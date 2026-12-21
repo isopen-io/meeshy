@@ -11,6 +11,7 @@ import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallScreen } from './call-screen';
+import { duoCornerView } from './call-stage';
 import { STOW_REDUCED_MS } from '@/lib/calls/call-pill-motion';
 
 /**
@@ -67,6 +68,8 @@ beforeAll(async () => {
   renderToStaticMarkup(<CallScreen call={call({ cameraOn: false, members: { 'u-peer': member({ cameraOn: false }) } })} canShare initiallyExpanded />);
   await import('./call-control-actions');
   await import('./call-rails');
+  /* Ma vignette du coin vit dans son chunk (#17982) : l'écran ne la peint qu'une fois chargée, comme l'appel qui sonne la précharge. */
+  await duoCornerView.load();
   await new Promise((resolve) => setTimeout(resolve, 0));
   /* Le cadre des rails arrivé, un second rendu amorce le contenu d'un rail, qu'il charge à son tour. */
   renderToStaticMarkup(<CallScreen call={call({ cameraOn: false, members: { 'u-peer': member({ cameraOn: false }) } })} canShare initiallyExpanded />);

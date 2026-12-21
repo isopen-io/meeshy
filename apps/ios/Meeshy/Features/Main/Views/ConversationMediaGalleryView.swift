@@ -250,6 +250,8 @@ struct ConversationMediaGalleryView: View {
     /// la lecture ; la règle est au SDK, `+Transport.swift` la peint.
     @State var playPauseFade = FullscreenPlayPauseFade()
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var motionReduced: Bool { MeeshyMotion.shouldReduce(system: reduceMotion, userForced: forcedReduceMotion) }
 
     /// **La pièce à laquelle la barre RÉPOND** — `nil` au repos, ce qui
     /// est l'état nominal : le visualiseur est NU tant qu'on n'a pas demandé à
@@ -432,7 +434,7 @@ struct ConversationMediaGalleryView: View {
         .onReceive(videoManager.$player) { videoManagerPlayer = $0 }
         .onReceive(videoManager.$isPlaying) {
             videoManagerIsPlaying = $0
-            playPauseFade = playPauseFade.playback(isPlaying: $0)
+            syncPlayPauseFade()
         }
         .task(id: playPauseFade) { await fadePlayPauseAfterDelay() }
         .sheet(isPresented: $showFullEmojiPicker) { fullEmojiPickerSheet }
@@ -472,8 +474,8 @@ struct ConversationMediaGalleryView: View {
             }
         }
         .allowsHitTesting(chrome)
-        .animation(.easeInOut(duration: 0.2), value: stagePresentation)
-        .animation(.easeInOut(duration: 0.2), value: overlays)
+        .meeshyMotion(.rise, value: stagePresentation)
+        .meeshyMotion(.rise, value: overlays)
     }
 
     /// **Ce que le visualiseur a monté au-dessus de la scène — site UNIQUE**
@@ -514,6 +516,7 @@ struct ConversationMediaGalleryView: View {
         .adaptiveOnChange(of: currentPageID) { oldID, newID in
             handlePageChange(from: oldID, to: newID)
         }
+        .adaptiveOnChange(of: scenePlaying) { _, _ in syncPlayPauseFade() }
         // Le pager vit autant que la galerie : toute sortie, même venue de
         // l'hôte, rend la piste — ou la laisse à la fenêtre PiP qui la joue.
         .onDisappear { stopActiveVideoAudio() }
@@ -599,7 +602,7 @@ struct ConversationMediaGalleryView: View {
                 // ses deux transports vivent dans `+Menu.swift`.
                 overflowMenu
             }
-            .padding(.horizontal, MediaGalleryStage.gutter + 2)
+            .padding(.horizontal, MediaGalleryStage.topCorridorInset)
             .frame(height: MediaGalleryStage.topCorridorHeight)
 
             // LE CADRE, puis LES DEUX BANDES DU COULOIR BAS. Ce qui se pose sur
@@ -662,15 +665,14 @@ struct ConversationMediaGalleryView: View {
                         isExpanded: captionExpanded,
                         maxExpandedHeight: cadreCaptionMaxHeight,
                         onToggle: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                 captionExpanded.toggle()
                             }
                         }
                     )
                     .id(att.id)
                 } else if let caption = servedCaption(att.id) {
-                    captionLanguageRow(att.id)
-                    captionOverlay(caption, links: captionLinks[att.id] ?? [:])
+                    captionOverlay(caption, links: captionLinks[att.id] ?? [:], accessory: captionTranslationRow(att.id))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

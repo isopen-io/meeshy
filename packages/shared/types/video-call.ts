@@ -429,7 +429,7 @@ export interface CallParticipantJoinedEvent {
  */
 export interface CallParticipantLeftEvent {
   readonly callId: string;
-  readonly participantId: string;         // Database participant ID
+  readonly participantId: string;         // Identifiant de la LIGNE CallParticipant, pas celui de call:peer-reconnecting
   readonly userId?: string;               // User ID (for removing WebRTC connections)
   readonly mode: CallMode;                // Peut changer (SFU→P2P)
 }
@@ -671,6 +671,12 @@ export interface CallReconnectedEvent {
  * Relayé aux AUTRES participants de la room de l'appel quand l'un d'eux émet
  * `call:reconnecting`. `participantId` / `userId` sont ceux que le serveur a
  * résolus pour l'émetteur — jamais ceux de la charge du client.
+ *
+ * Deux identités sous le même nom de champ (#25359) : ici `participantId` est
+ * `CallParticipant.participantId` — la clé vers `Participant.id`, rendue par
+ * `resolveActiveCallParticipantId` —, alors que celui de `call:participant-left`
+ * est l'identifiant de la LIGNE `CallParticipant`. Rien ne les égale : un client
+ * retrouve le pair par `userId`, toujours.
  */
 export interface CallPeerReconnectingEvent {
   readonly callId: string;

@@ -40,7 +40,7 @@ final class GalleryCaptionSharedRuleGuardTests: XCTestCase {
 
     func test_laGalerieMonteLaCouchePartagee() throws {
         let code = try source()
-        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String]) -> some View {", dans: code) else {
+        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String], accessory: AnyView?) -> some View {", dans: code) else {
             return XCTFail("`captionOverlay` introuvable — la garde ne mesurerait rien.")
         }
         XCTAssertTrue(couche.contains("MediaCaptionOverlay("),
@@ -56,7 +56,7 @@ final class GalleryCaptionSharedRuleGuardTests: XCTestCase {
     /// choisie par le lecteur.
     func test_laGalerieNeReplieJamaisParElleMeme() throws {
         let code = try source()
-        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String]) -> some View {", dans: code) else {
+        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String], accessory: AnyView?) -> some View {", dans: code) else {
             return XCTFail("`captionOverlay` introuvable.")
         }
         XCTAssertFalse(couche.contains("lineLimit("),
@@ -72,11 +72,33 @@ final class GalleryCaptionSharedRuleGuardTests: XCTestCase {
     /// que le nom de l'auteur — deux alignements pour une même colonne.
     func test_leRetraitEstCeluiDeSaColonne() throws {
         let code = try source()
-        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String]) -> some View {", dans: code) else {
+        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String], accessory: AnyView?) -> some View {", dans: code) else {
             return XCTFail("`captionOverlay` introuvable.")
         }
         XCTAssertTrue(couche.contains("horizontalInset:"),
                       "L'hôte doit DIRE son retrait — c'est ce qui permet à trois surfaces de partager "
                           + "la règle sans partager leur colonne (directive porteur 2026-09-01).")
+    }
+
+    /// **La même bascule de langue a UN contrôle, à UNE place** (#21858, règle 7).
+    ///
+    /// Un média de message posait sa rangée de drapeaux AU-DESSUS du bandeau,
+    /// une scène la posait DANS l'emplacement de la légende : deux contrôles,
+    /// deux places, pour le même geste. Les deux natures montent désormais
+    /// `MediaCaptionTranslationRow` dans `accessory:`, sœur du texte et hors de
+    /// la cible du dépli (#4934) ; sans route de demande, aucune pastille de
+    /// traduction (loi 4).
+    func test_laRangeeDeLangues_estCelleDesScenes_aLEmplacementDeLaLegende() throws {
+        let code = try source()
+        guard let rangee = corps("func captionTranslationRow(_ id: String) -> AnyView? {", dans: code) else {
+            return XCTFail("`captionTranslationRow` introuvable.")
+        }
+        XCTAssertTrue(rangee.contains("MediaCaptionTranslationRow("), "le contrôle des scènes, pas une rangée maison")
+        XCTAssertTrue(rangee.contains("onOpenTranslations: nil"), "une légende de message n'a pas de route de demande")
+        XCTAssertFalse(code.contains("GalleryCaptionLanguageRow("), "la seconde rangée ne revient pas")
+        guard let couche = corps("func captionOverlay(_ text: String, links: [String: String], accessory: AnyView?) -> some View {", dans: code) else {
+            return XCTFail("`captionOverlay` introuvable.")
+        }
+        XCTAssertTrue(couche.contains("accessory: accessory"), "la rangée passe à l'emplacement de la légende")
     }
 }
