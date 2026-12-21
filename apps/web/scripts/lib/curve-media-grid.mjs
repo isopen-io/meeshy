@@ -55,6 +55,11 @@ export function mediaGridCurveFailures({ root, count }) {
     `${root}apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+Pages.swift`,
     'utf8',
   );
+  // Le zoom de la page image a quitté `+Pages.swift` pour la règle du SDK (MediaZoomState, lot galerie du 2026-12-21).
+  const mediaZoomRuleSwift = readFileSync(
+    `${root}packages/MeeshySDK/Sources/MeeshyUI/Fullscreen/MediaZoomRule.swift`,
+    'utf8',
+  );
   const metricsDerived3 = readFileSync(`${root}apps/web/src/lib/reading-mode/metrics.ts`, 'utf8');
   const mediaGridLayoutDerived = readFileSync(`${root}apps/web/src/lib/view/media-grid-layout.ts`, 'utf8');
   const mediaStageDerived = readFileSync(`${root}apps/web/src/lib/view/media-stage.ts`, 'utf8');
@@ -195,10 +200,10 @@ export function mediaGridCurveFailures({ root, count }) {
     );
   }
 
-  // --- ConversationMediaGalleryView+Pages (zoom, seuil de fermeture) ---
+  // --- MediaZoomRule (zoom) et ConversationMediaGalleryView+Pages (seuil de fermeture) ---
   check(
     'page de la visionneuse : zoom maximal (maxScale)',
-    swiftNumber(galleryPagesSwift, 'maxScale'),
+    swiftNumber(mediaZoomRuleSwift, 'maxScale'),
     count(mediaStageDerived, 'MAX_SCALE'),
   );
   check(
