@@ -91,7 +91,7 @@ function Step({ season, step, online, busy, onClaim }: { readonly season: GameSe
           minHeight: 44,
           minWidth: 44,
           color: tint,
-          backgroundColor: state === 'claimed' ? `color-mix(in srgb, ${tint} 12%, transparent)` : 'transparent',
+          backgroundColor: state === 'locked' ? 'transparent' : `color-mix(in srgb, ${tint} ${state === 'ready' ? 20 : 12}%, transparent)`,
           border: `1px solid color-mix(in srgb, ${tint} ${state === 'locked' ? 24 : 40}%, transparent)`,
         }}
       >

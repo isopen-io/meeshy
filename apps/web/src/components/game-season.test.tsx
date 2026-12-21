@@ -254,7 +254,7 @@ describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
   });
 });
 
-describe('le bouton « Réclamer » se détache de la grille (#25400)', () => {
+describe('une halte prête se distingue d’une halte verrouillée, comme iOS (#25400)', () => {
   const html = renderToStaticMarkup(<GameSeason {...props()} />);
   const host = (): HTMLElement => {
     const node = document.createElement('div');
@@ -262,14 +262,15 @@ describe('le bouton « Réclamer » se détache de la grille (#25400)', () => {
     return node;
   };
 
-  test('une halte prête n’est pas remplie : un contour et un chiffre de la marque', () => {
+  test('une halte prête est teintée de la marque, une halte verrouillée reste nue', () => {
     const ready = host().querySelector<HTMLElement>('[data-game-season-state="ready"]');
-    expect(ready?.style.backgroundColor).toBe('transparent');
-    expect(ready?.getAttribute('style')).toContain('color-mix(in srgb, var(--color-ios-brand) 40%, transparent)');
+    const locked = host().querySelector<HTMLElement>('[data-game-season-state="locked"]');
+    expect(ready?.getAttribute('style')).toContain('background-color:color-mix(in srgb, var(--color-ios-brand) 20%, transparent)');
     expect(ready?.style.color).toBe('var(--color-ios-brand)');
+    expect(locked?.getAttribute('style')).toContain('background-color:transparent');
   });
 
-  test('seule une halte réclamée garde son fond', () => {
+  test('une halte réclamée garde un fond plus léger que la halte prête', () => {
     const claimed = host().querySelector<HTMLElement>('[data-game-season-state="claimed"]');
     expect(claimed?.getAttribute('style')).toContain('12%');
   });
