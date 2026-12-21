@@ -151,12 +151,13 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     expect(identity?.querySelector('[data-presence]')?.getAttribute('data-presence')).toBe('online');
   });
 
-  test('rôle, état, preuve d’e-mail et double authentification se disent en mots', async () => {
+  test('rôle, état et double authentification se disent en mots ; la preuve d’e-mail n’est dite que par la carte Contact', async () => {
     const { host } = await open();
     const identity = textOf(host.querySelector('[data-admin-identity]'));
     expect(identity).toContain('Modérateur');
     expect(identity).toContain('Actif');
-    expect(identity).toContain('E-mail vérifié');
+    expect(identity).not.toContain('E-mail vérifié');
+    expect(textOf(host.querySelector('[data-admin-summary="contact"]'))).toContain('Vérifié');
     expect(identity).toContain('Double authentification');
     expect(identity).not.toContain('MODERATOR');
   });

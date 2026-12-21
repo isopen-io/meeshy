@@ -338,18 +338,6 @@ function Badges({ membre, language, state }: { readonly membre: AdminUserDetail;
     <>
       <AdminRoleBadge language={language} role={membre.role} />
       <AdminInterpretedBadge value={state} />
-      {membre.email === '' ? null : membre.emailVerifiedAt === null ? (
-        <AdminBadge tone="neutral">{translateAdmin(language, 'admin.people.security.emailUnverified')}</AdminBadge>
-      ) : (
-        <AdminBadge tone="success" glyph="checkCircle">
-          {translateAdmin(language, 'admin.people.security.emailVerified')}
-        </AdminBadge>
-      )}
-      {membre.phoneVerifiedAt === null ? null : (
-        <AdminBadge tone="success" glyph="checkCircle">
-          {translateAdmin(language, 'admin.people.security.phoneVerified')}
-        </AdminBadge>
-      )}
       {membre.twoFactorEnabled ? (
         <AdminBadge tone="info" glyph="shieldCheck">
           {translateAdmin(language, 'admin.people.security.twoFactor')}
