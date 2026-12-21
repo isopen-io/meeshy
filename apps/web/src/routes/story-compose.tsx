@@ -580,10 +580,10 @@ function StoryStudio({
    * entier (format et disposition) : un échec ou une intention armée hors
    * ligne repart avec les deux.
    */
-  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false): Promise<void> {
+  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false, gesture = !resent): Promise<void> {
     if (!canPublishStudioDraft(draft) || publishing) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
-    if (!resent) cueStudioPublish();
+    if (gesture) cueStudioPublish();
     setChoice(chosen);
     outbox.arm({ choice: chosen, promoted });
     if (!online) {
@@ -695,7 +695,7 @@ function StoryStudio({
   useEffect(() => {
     if (!online || !pending.awaitingNetwork) return;
     pending.disarm();
-    void publishRef.current();
+    void publishRef.current(undefined, undefined, false, false);
   }, [online, pending.awaitingNetwork]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** LE DOCUMENT D'APERÇU (`studio-preview.ts`) — ce qui partira, adressé en local. */
