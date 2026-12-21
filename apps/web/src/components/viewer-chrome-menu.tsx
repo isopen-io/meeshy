@@ -5,7 +5,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { usePopsOn } from '@/lib/view/use-pops';
-import { viewerMenuShift } from '@/lib/view/viewer-menu-placement';
+import { viewerMenuInlineShift, viewerMenuShift } from '@/lib/view/viewer-menu-placement';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
@@ -34,6 +34,8 @@ export type ViewerMenuItem = {
   readonly group?: string | undefined;
   /** Le groupe se pose en RANGÉE de puces (plateau court) : mêmes rôles, même `aria-checked`. */
   readonly row?: boolean | undefined;
+  /** La section de l'entrée (lecture, fabrication, action — iOS) : un filet sépare deux sections voisines. */
+  readonly section?: string | undefined;
 };
 
 type MenuSection = { readonly group: string | undefined; readonly items: readonly ViewerMenuItem[] };
@@ -44,6 +46,12 @@ const sectionsOf = (items: readonly ViewerMenuItem[]): readonly MenuSection[] =>
     if (last !== undefined && item.group !== undefined && last.group === item.group) return [...sections.slice(0, -1), { group: last.group, items: [...last.items, item] }];
     return [...sections, { group: item.group, items: [item] }];
   }, []);
+
+const opensSection = (sections: readonly MenuSection[], index: number): boolean => {
+  const before = sections[index - 1]?.items.at(-1)?.section;
+  const after = sections[index]?.items[0]?.section;
+  return before !== undefined && after !== undefined && before !== after;
+};
 
 /** `below` : sous le bouton, aligné sur son bord de fin (barre haute). `beside` : du côté de la scène, aligné sur le bas du bouton (colonne d'actions). */
 export type ViewerMenuPlacement = 'below' | 'beside';
@@ -118,7 +126,7 @@ export function ViewerMenu({
 
   const menu = useLayerPresence(open ? true : null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-  const [shift, setShift] = useState(0);
+  const [shift, setShift] = useState({ block: 0, inline: 0, rtl: false });
   /* IL TIENT DANS LA FENÊTRE (#21530) — mesuré sans la transformation d'entrée : la boîte du bouton et la hauteur posée. */
   useLayoutEffect(() => {
     const box = menuRef.current;
@@ -128,11 +136,20 @@ export function ViewerMenu({
     const height = box.offsetHeight;
     const top = placement === 'beside' ? anchor.bottom - height : anchor.bottom + 4;
     const insets = safeAreaInsets();
-    setShift(viewerMenuShift({ top, bottom: top + height, viewportHeight: window.innerHeight, insetTop: insets.top, insetBottom: insets.bottom }));
+    const rtl = button.closest('[dir]')?.getAttribute('dir') === 'rtl';
+    const width = box.offsetWidth;
+    const left = rtl ? anchor.left : anchor.right - width;
+    setShift({
+      block: viewerMenuShift({ top, bottom: top + height, viewportHeight: window.innerHeight, insetTop: insets.top, insetBottom: insets.bottom }),
+      inline: placement === 'below' ? viewerMenuInlineShift({ left, right: left + width, viewportWidth: window.innerWidth }) : 0,
+      rtl,
+    });
   }, [open, placement, items.length]);
   const shown = items.filter((item) => item.onSelect !== undefined);
   if (shown.length === 0) return null;
-  const shifted: CSSProperties = shift === 0 ? {} : placement === 'beside' ? { bottom: `${-shift}px` } : { top: `calc(100% + ${shift}px)` };
+  const blockShifted: CSSProperties = shift.block === 0 ? {} : placement === 'beside' ? { bottom: `${-shift.block}px` } : { top: `calc(100% + ${shift.block}px)` };
+  const inlineShifted: CSSProperties = shift.inline === 0 ? {} : shift.rtl ? { left: `${shift.inline}px` } : { right: `${-shift.inline}px` };
+  const shifted: CSSProperties = { ...blockShifted, ...inlineShifted };
 
   return (
     <div ref={rootRef} className="pointer-events-auto relative shrink-0" onPointerDown={(event) => event.stopPropagation()}>
@@ -180,7 +197,7 @@ export function ViewerMenu({
             '--layer-shift': MENU_PLACED[placement].shift,
           } as CSSProperties)}
         >
-          {sectionsOf(shown).map((section) => {
+          {sectionsOf(shown).map((section, index, sections) => {
             const row = section.group !== undefined && section.items.every((item) => item.row === true);
             const entries = section.items.map((item) => {
               const base = {
@@ -222,12 +239,18 @@ export function ViewerMenu({
                 </button>
               );
             });
+            const rule = opensSection(sections, index) ? (
+              <div key={`rule:${section.items[0]?.key ?? index}`} aria-hidden="true" data-viewer-menu-separator="" className="mx-3 my-1 h-px" style={{ backgroundColor: 'var(--color-edge)' }} />
+            ) : null;
             return section.group === undefined ? (
-              entries
+              [rule, ...entries]
             ) : (
-              <div key={`group:${section.group}`} role="group" aria-label={section.group} {...(row ? { 'data-viewer-menu-row': '' } : {})} className={row ? 'flex justify-between px-1' : 'grid'}>
-                {entries}
-              </div>
+              [
+                rule,
+                <div key={`group:${section.group}`} role="group" aria-label={section.group} {...(row ? { 'data-viewer-menu-row': '' } : {})} className={row ? 'flex justify-between px-1' : 'grid'}>
+                  {entries}
+                </div>,
+              ]
             );
           })}
         </div>

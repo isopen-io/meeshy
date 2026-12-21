@@ -271,23 +271,25 @@ export function StoryTopBar({
             items={[
               {
                 key: 'fullscreen',
+                section: 'reading',
                 label: translate(language, fullscreen ? 'story.viewer.fullscreen.exit' : 'story.viewer.fullscreen.enter'),
                 glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
                 onSelect: onToggleFullscreen,
               },
-              { key: 'save', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
-              { key: 'share', label: translate(language, 'story.action.forward'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
-              { key: 'imager', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
+              { key: 'save', section: 'making', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
+              { key: 'share', section: 'making', label: translate(language, 'story.action.forward'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
+              { key: 'imager', section: 'making', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
                 key: 'comments',
+                section: 'acting',
                 label: translate(language, commentsDisabled ? 'feed.post.menu.comments_on' : 'feed.post.menu.comments_off'),
                 glyph: <GlyphSvg glyph={FEED_GLYPHS.chatCircle} size={18} />,
                 onSelect: onToggleComments,
               },
-              { key: 'report', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport, destructive: true },
-              { key: 'makePrivate', label: translate(language, 'moderation.makePrivate.action'), glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: ownStory ? undefined : onMakePrivate },
-              { key: 'remove', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
-              { key: 'delete', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
+              { key: 'report', section: 'acting', label: translate(language, 'report.action'), glyph: <GlyphSvg glyph={GLYPHS.warningCircle} size={18} />, onSelect: ownStory ? undefined : onReport, destructive: true },
+              { key: 'makePrivate', section: 'acting', label: translate(language, 'moderation.makePrivate.action'), glyph: <GlyphSvg glyph={GLYPHS.lock} size={18} />, onSelect: ownStory ? undefined : onMakePrivate },
+              { key: 'remove', section: 'acting', label: translate(language, 'moderation.remove.action'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: onRemove, destructive: true },
+              { key: 'delete', section: 'acting', label: translate(language, 'storiesMine.action.delete'), glyph: <GlyphSvg glyph={NOTIFICATIONS_GLYPHS.trash} size={18} />, onSelect: ownStory ? onDelete : undefined, destructive: true },
             ]}
           />
         </>

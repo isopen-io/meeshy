@@ -312,6 +312,18 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(calls).toEqual(['share', 'imager']);
   });
 
+  test('le menu « … » range ses entrées dans les trois sections d’iOS, séparées d’un filet muet : lecture, fabrication, action (#21820)', () => {
+    const el = mount(topBar({
+      onToggleFullscreen: () => undefined,
+      onSave: () => undefined,
+      onShare: () => undefined,
+      onReport: () => undefined,
+    }));
+    click(el.querySelector('[data-story-options]'));
+    const order = Array.from(el.querySelector('[role="menu"]')?.children ?? []).map((node) => node.getAttribute('data-viewer-menu-item') ?? (node.hasAttribute('data-viewer-menu-separator') ? '—' : '?'));
+    expect(order).toEqual(['fullscreen', '—', 'save', 'share', '—', 'report']);
+  });
+
   test('« Plein écran » ouvre le menu, et son libellé dit le retour quand la session est en plein écran', () => {
     const calls: string[] = [];
     const el = mount(topBar({ onToggleFullscreen: () => calls.push('fullscreen'), onReport: () => undefined }));
