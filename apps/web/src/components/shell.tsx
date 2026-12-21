@@ -8,7 +8,6 @@ import { apiDeps } from '@/lib/api/deps';
 import { departureStore } from '@/lib/conversation-departure';
 import { sessionStore } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { conversationPreviewStore } from '@/lib/notifications/conversation-preview';
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner-store';
@@ -167,11 +166,18 @@ const EmailGateHost = lazy(chargerGardeEmail);
  * (la connexion l'alimente) ; sa première bannière va chercher la peinture et
  * les libellés.
  */
+/* Les libellés d'une ligne de notification ne se chargent qu'avec la bannière ou l'aperçu : leur chargeur
+   (sept langues) quitte la première peinture (#21663). */
+const chargerLibellesNotification = () =>
+  import('@/lib/i18n-notification-row-catalog').then(({ loadNotificationRowCatalog }) =>
+    loadNotificationRowCatalog(currentInterfaceLanguage()),
+  );
+
 const chargerBanniereNotification = () =>
   Promise.all([
     import('./notification-toast'),
     loadInterfaceCatalog(currentInterfaceLanguage()),
-    loadNotificationRowCatalog(currentInterfaceLanguage()),
+    chargerLibellesNotification(),
   ]).then(([m]) => ({
     default: m.NotificationToastHost,
   }));
@@ -182,7 +188,7 @@ const NotificationToastHost = lazy(chargerBanniereNotification);
  * bannière qui l'a ouvert, d'où son propre magasin et son propre hôte.
  */
 const ConversationPreviewHost = lazy(() =>
-  Promise.all([loadConversationPreviewHost(), loadNotificationRowCatalog(currentInterfaceLanguage())]).then(([m]) => ({
+  Promise.all([loadConversationPreviewHost(), chargerLibellesNotification()]).then(([m]) => ({
     default: m.ConversationPreviewHost,
   })),
 );
