@@ -2,7 +2,8 @@
  * « Est dans la conversation » ENTRE SANGS (#25217) — la configuration fantôme
  * ne s'applique pas au Sang.
  *
- * Un compte qui coupe sa présence (`showOnlineStatus`) n'est plus annoncé à la
+ * Un compte qui retient sa présence dans la conversation (mode fantôme,
+ * `shouldShareTrace(…, 'conversationPresence')`, #25343) n'est plus annoncé à la
  * room de la conversation, mais ses Sangs participants le voient quand même :
  * arrivée, activité, départ et instantané. Un ami ordinaire ne le voit pas, un
  * Sang dont l'accord n'est pas tenu non plus. Le lien est la loi de
@@ -69,7 +70,10 @@ function setup(options: { readonly ghosts?: readonly string[] } = {}) {
   const handler = new ConversationViewingHandler({
     io: io as never,
     prisma: prisma as never,
-    privacyPreferencesService: { shouldShowOnlineStatus: async (userId: string) => !ghosts.includes(userId) },
+    privacyPreferencesService: {
+      shouldShowOnlineStatus: async () => true,
+      shouldShareTrace: async (userId: string) => !ghosts.includes(userId),
+    },
     connectedUsers: connectedUsers as never,
     socketToUser,
   });

@@ -7,7 +7,9 @@
  * « La configuration fantôme ne s'applique pas au Sang. » La décision est celle
  * de `bloodBondedAmong` (lien RÉEL accordé des deux côtés, aucun blocage,
  * comptes utilisables ; l'âge n'y entre pas, #25223), sur les seuls
- * participants VIVANTS de la conversation (`scanLiveParticipants`).
+ * participants VIVANTS de la conversation (`scanLiveParticipants`). Le SUJET
+ * doit l'être aussi : un compte parti ou banni n'est nommé à personne. Sa ligne
+ * vient dans la même lecture que celles de ses Sangs.
  *
  * Coût, indépendant de la taille de la conversation : les liens de Sang
  * STOCKÉS du sujet d'abord (`liensStockesAuMoins`, un sur-ensemble des Sangs
@@ -46,11 +48,12 @@ export async function conversationBloodReaders(
   });
   if (stored.length === 0) return NONE;
   const scan = await scanLiveParticipants<LiveRow>(prisma, query.conversationId, { userId: true }, {
-    narrowing: [{ userId: { in: [...stored] } }],
+    narrowing: [{ userId: { in: [...stored, subject] } }],
     onError: query.onError,
     scanLabel: 'trace-blood',
   });
   if (!scan.complete) return NONE;
   const live = scan.rows.flatMap((row) => (row.userId ? [row.userId] : []));
+  if (!live.includes(subject)) return NONE;
   return bloodBondedAmong(prisma, { anchorUserId: subject, otherUserIds: live });
 }

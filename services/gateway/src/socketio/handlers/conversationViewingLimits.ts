@@ -1,11 +1,25 @@
 /**
- * Les deux plafonds du registre des regards (#9047, #23700), partagés par
+ * Les deux plafonds du registre des regards (#9047, #23700) et la file bornée des
+ * ouvertures en attente d'authentification, partagés par
  * `ConversationViewingHandler` et par le registre des regards entre Sangs
  * (`conversationViewingBlood.ts`, #25217).
  */
 
 /** Ouvertures retenues au plus par socket en attente d'authentification (#9047). */
 export const MAX_PENDING_OPENINGS = 3;
+
+/** Retient une ouverture reçue avant l'authentification : seules les dernières comptent. */
+export const withPendingOpening = (pending: ReadonlySet<string> | undefined, conversationId: string): ReadonlySet<string> =>
+  new Set([...[...(pending ?? [])].filter(id => id !== conversationId), conversationId].slice(-MAX_PENDING_OPENINGS));
+
+/** Retire une ouverture en attente ; `undefined` quand il n'en reste aucune. */
+export const withoutPendingOpening = (
+  pending: ReadonlySet<string> | undefined,
+  conversationId: string,
+): ReadonlySet<string> | undefined => {
+  const remaining = [...(pending ?? [])].filter(id => id !== conversationId);
+  return remaining.length > 0 ? new Set(remaining) : undefined;
+};
 
 /**
  * **CONVERSATIONS QU'UNE SOCKET PEUT TENIR OUVERTES À LA FOIS** (#23700).

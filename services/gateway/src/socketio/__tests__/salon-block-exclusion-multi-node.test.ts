@@ -125,7 +125,7 @@ async function startNode(adapter: AdapterConstructor, prisma: PrismaClient): Pro
   const deps = { io: io as never, prisma, connectedUsers, socketToUser, userSockets };
   const viewing = new ConversationViewingHandler({
     ...deps,
-    privacyPreferencesService: { shouldShowOnlineStatus: async () => true },
+    privacyPreferencesService: { shouldShowOnlineStatus: async () => true, shouldShareTrace: async () => true },
   });
   const status = new StatusHandler({
     ...deps,

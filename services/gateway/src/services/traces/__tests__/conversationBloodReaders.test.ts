@@ -46,7 +46,9 @@ const relationRows = (links: readonly CircleLink[]): Row[] =>
     return link[1] === SANG_SANS_ACCORD ? { ...row, grantedByHigh: 'CLOSE' } : row;
   });
 
-function world(options: { readonly links?: readonly CircleLink[]; readonly failRelations?: boolean } = {}) {
+function world(
+  options: { readonly links?: readonly CircleLink[]; readonly failRelations?: boolean; readonly subject?: Row } = {},
+) {
   const members = [GHOST, SANG, AMI, SANG_SANS_ACCORD, SANG_MINEUR, SANG_BANNI, SANG_BLOQUEUR, SANG_DESACTIVE];
   const base = messagingWorld({
     users: [...members, SANG_AILLEURS].map((id) => ({
@@ -62,6 +64,7 @@ function world(options: { readonly links?: readonly CircleLink[]; readonly failR
         userId,
         isActive: true,
         ...(userId === SANG_BANNI ? { bannedAt: new Date('2026-12-01T00:00:00.000Z') } : {}),
+        ...(userId === GHOST ? options.subject ?? {} : {}),
       })),
       { id: 'pb0000000000000000000000', conversationId: OTHER_CONV, userId: SANG_AILLEURS, isActive: true },
     ],
@@ -112,6 +115,11 @@ describe('conversationBloodReaders — les Sangs d’un sujet dans une conversat
     expect(readers.has(SANG_AILLEURS)).toBe(false);
     expect(readers.has(SANG_BANNI)).toBe(false);
     expect([...readers].sort()).toEqual([SANG, SANG_MINEUR].sort());
+  });
+
+  it('un sujet qui n’est plus participant VIVANT de la conversation (parti, ou banni) n’est nommé à personne', async () => {
+    expect((await world({ subject: { isActive: false } }).read()).size).toBe(0);
+    expect((await world({ subject: { bannedAt: new Date('2026-12-01T00:00:00.000Z') } }).read()).size).toBe(0);
   });
 
   it('sans aucun lien de Sang stocké : une lecture de liens, AUCUNE lecture de participants', async () => {

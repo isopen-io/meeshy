@@ -8,10 +8,10 @@
  *
  * Signal d'ACTIVITÉ, sur le modèle de `typing:start` : il voyage dans la room
  * de la conversation, n'expose ni `isOnline` ni `lastActiveAt`, et exclut les
- * pairs bloqués dans les deux sens. Un utilisateur qui a coupé
- * `showOnlineStatus` n'est annoncé qu'à ses Sangs (#25217,
- * `conversationViewingBlood.ts`) — il voit les autres, les autres ne le voient
- * pas.
+ * pairs bloqués dans les deux sens. Un utilisateur qui retient la trace
+ * `conversationPresence` (mode fantôme, #25343) ou son statut en ligne n'est
+ * annoncé qu'à ses Sangs (#25217, `conversationViewingBlood.ts`) — il voit les
+ * autres, les autres ne le voient pas.
  *
  * Tout vit en mémoire : aucune écriture en base, un registre borné par le
  * nombre de sockets connectés, vidé à `disconnecting`.
@@ -56,9 +56,10 @@ import {
   type ViewingDeviceIO,
   type ViewingPeerDevices,
 } from '../viewingDeviceRegistry';
-import { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS } from './conversationViewingLimits';
+import { MAX_PENDING_OPENINGS, MAX_VIEWED_CONVERSATIONS, withPendingOpening, withoutPendingOpening } from './conversationViewingLimits';
 import { BloodViewings } from './conversationViewingBlood';
 import { conversationBloodReaders } from '../../services/traces/conversationBloodReaders';
+import { bloodBondedAmong } from '../../services/traces/bloodBond';
 
 const logger = enhancedLogger.child({ module: 'ConversationViewingHandler' });
 
@@ -77,7 +78,7 @@ export interface ViewingIO extends ViewingDeviceIO {
 export interface ConversationViewingHandlerDependencies {
   io: ViewingIO;
   prisma: PrismaClient;
-  privacyPreferencesService: Pick<PrivacyPreferencesService, 'shouldShowOnlineStatus'>;
+  privacyPreferencesService: Pick<PrivacyPreferencesService, 'shouldShareTrace' | 'shouldShowOnlineStatus'>;
   connectedUsers: Map<string, SocketUser>;
   socketToUser: Map<string, string>;
   /** Injectable pour les tests ; l'horloge murale en production (#16752). */
@@ -219,6 +220,7 @@ export class ConversationViewingHandler {
       readersOf: (userId, conversationId) => conversationBloodReaders(this.prisma, {
         subjectUserId: userId, conversationId, onError: error => logger.warn('viewing blood read failed', { conversationId, cause: String(error) }),
       }),
+      bondedTo: (readerUserId, ghostUserIds) => bloodBondedAmong(this.prisma, { anchorUserId: readerUserId, otherUserIds: ghostUserIds }),
       onEmitError: (error, event, conversationId) => logger.error('viewing broadcast failed', { error, event, conversationId }),
     });
   }
@@ -312,6 +314,7 @@ export class ConversationViewingHandler {
   async retractViewingForDepartedMember(conversationId: string, userId: string): Promise<void> {
     try {
       this.blood.closeDeparted(conversationId, userId);
+      this.blood.forgetReader(conversationId, userId);
       const socketIds = [...(this.byConversation.get(conversationId)?.get(userId) ?? [])];
       if (socketIds.length === 0) return;
 
@@ -410,11 +413,11 @@ export class ConversationViewingHandler {
     // Les poser séparément en coûterait deux pour un savoir identique, pris au
     // même instant.
     const viewers = await this.viewersOf(conversationId);
-    const alreadyHere = [...new Set([...viewers, ...this.blood.visibleTo(userId, conversationId)])].filter(id => id !== userId && !blockRelated.has(id));
+    const ghosts = (await this.blood.visibleTo(userId, [conversationId])).get(conversationId) ?? [];
+    const alreadyHere = [...new Set([...viewers, ...ghosts])].filter(id => id !== userId && !blockRelated.has(id));
     socket.emit(SERVER_EVENTS.VIEWING_SNAPSHOT, { conversationId, userIds: alreadyHere });
 
-    const announces = await this.privacyPreferencesService.shouldShowOnlineStatus(userId, user.isAnonymous);
-    if (!announces) return this.blood.open(socket.id, userId, conversationId);
+    if (!(await this.sharesConversationPresence(userId, user.isAnonymous))) return this.blood.open(socket.id, userId, conversationId);
 
     // `wasHere` RESTE LOCAL, et la lecture de grappe qu'on vient de faire ne
     // l'alimente PAS (#23599, constat d'audit).
@@ -592,10 +595,11 @@ export class ConversationViewingHandler {
     // ce socket — donc tout `viewing:start` qu'il envoie attend derrière elle.
     // `occupied` n'est borné que par le nombre de ses fils qui ont un lecteur
     // local : en série, N échéances d'une seconde se SUIVENT.
+    const ghosts = await this.blood.visibleTo(userId, occupied);
     const perConversation = await Promise.all(
       occupied.map(async conversationId => ({
         conversationId,
-        userIds: [...new Set([...(await this.viewersOf(conversationId)), ...this.blood.visibleTo(userId, conversationId)])]
+        userIds: [...new Set([...(await this.viewersOf(conversationId)), ...(ghosts.get(conversationId) ?? [])])]
           .filter(id => id !== userId && !blockRelated.has(id)),
       })),
     );
@@ -610,19 +614,13 @@ export class ConversationViewingHandler {
    * fois ; seules les dernières ouvertures comptent.
    */
   private holdUntilAuthenticated(socketId: string, conversationId: string): void {
-    const previous = [...(this.pendingBySocket.get(socketId) ?? [])].filter(id => id !== conversationId);
-    this.pendingBySocket.set(socketId, new Set([...previous, conversationId].slice(-MAX_PENDING_OPENINGS)));
+    this.pendingBySocket.set(socketId, withPendingOpening(this.pendingBySocket.get(socketId), conversationId));
   }
 
   private release(socketId: string, conversationId: string): void {
-    const pending = this.pendingBySocket.get(socketId);
-    if (!pending) return;
-    const remaining = [...pending].filter(id => id !== conversationId);
-    if (remaining.length === 0) {
-      this.pendingBySocket.delete(socketId);
-      return;
-    }
-    this.pendingBySocket.set(socketId, new Set(remaining));
+    const remaining = withoutPendingOpening(this.pendingBySocket.get(socketId), conversationId);
+    if (remaining) this.pendingBySocket.set(socketId, remaining);
+    else this.pendingBySocket.delete(socketId);
   }
 
   private async retractAll(socketId: string): Promise<void> {
@@ -730,6 +728,21 @@ export class ConversationViewingHandler {
     } catch (error) {
       logger.error('viewing broadcast failed', { error, event, conversationId: payload.conversationId });
     }
+  }
+
+  /**
+   * LA PORTE DE L'ANNONCE (#25343) : la trace `conversationPresence` de la loi
+   * du mode fantôme (`shouldShareTrace`, FERMÉE : des préférences illisibles la
+   * retiennent), ET le statut en ligne, qui la gouvernait seul avant elle. La
+   * loi laisserait passer `showConversationPresence: true` sous
+   * `showOnlineStatus: false` ; l'union garde caché qui l'était.
+   */
+  private async sharesConversationPresence(userId: string, isAnonymous: boolean): Promise<boolean> {
+    const [trace, online] = await Promise.all([
+      this.privacyPreferencesService.shouldShareTrace(userId, isAnonymous, 'conversationPresence'),
+      this.privacyPreferencesService.shouldShowOnlineStatus(userId, isAnonymous),
+    ]);
+    return trace && online;
   }
 
   /**

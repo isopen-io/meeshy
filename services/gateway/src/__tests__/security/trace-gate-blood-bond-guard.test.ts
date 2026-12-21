@@ -20,8 +20,11 @@
  * (`DETTE_SANG`) : une entrée qui ne lit plus la loi brute, ou qui a gagné son
  * Sang, rougit à son tour — l'inventaire ne garde que ce qui est vrai.
  *
- * Sa limite est écrite : il juge la PRÉSENCE d'une entrée liée au Sang dans le
- * fichier, pas qu'elle gouverne chaque lecture brute de ce fichier.
+ * Une entrée liée au Sang compte quand le fichier l'APPELLE : un import ou un
+ * nom cité sans appel ne certifie rien.
+ *
+ * Sa limite est écrite : il juge la PRÉSENCE d'un appel à une entrée liée au
+ * Sang dans le fichier, pas qu'il gouverne chaque lecture brute de ce fichier.
  *
  * @jest-environment node
  */
@@ -55,7 +58,7 @@ const BLOOD_ENTRIES = [
   'conversationBloodReaders',
 ] as const;
 
-const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\b`);
+const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\s*(?:\\?\\.\\s*)?\\(`);
 
 const DETTE_SANG: Readonly<Record<string, string>> = {
   'socketio/autoDeliveryReceipt.ts':
@@ -121,6 +124,18 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
     expect(
       traceDoorVerdict('const show = await privacy.shouldShowTypingIndicator(userId, false);\nawait bloodTypingRooms(prisma, input);'),
     ).toBe('sang');
+    expect(
+      traceDoorVerdict(
+        "import { conversationBloodReaders } from './conversationBloodReaders';\nawait privacy.shouldShowOnlineStatus(userId, false);",
+      ),
+    ).toBe('brute');
+    expect(traceDoorVerdict('await partySharesTrace(prisma, party, kind);\nconst gate = conversationBloodReaders;')).toBe('brute');
+    expect(
+      traceDoorVerdict('await partySharesTrace(prisma, party, kind);\nawait visibility.readersBloodBondedTo?.(actor, others);'),
+    ).toBe('sang');
+    expect(
+      traceDoorVerdict('await partySharesTrace(prisma, party, kind);\ntype Port = { readersBloodBondedTo?(a: string): void };'),
+    ).toBe('brute');
   });
 
   it('chaque entrée composée du Sang est définie dans un module qui lit le lien (#25240)', () => {
