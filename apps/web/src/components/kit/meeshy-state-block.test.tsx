@@ -99,6 +99,17 @@ describe('MeeshyStateBlock — ce qu’on lit et ce qu’on touche', () => {
     expect(container.querySelector('[data-gesture="report"]')?.textContent).toBe('Signaler');
   });
 
+  test('une sortie principale peut être un geste neutre à contour, et la seconde porter l’encre d’erreur (#21916)', () => {
+    const container = mount(
+      <MeeshyStateBlock kind="denied" title="Bloqué" primary={{ title: 'Débloquer', kind: 'outline', data: { 'data-gesture': 'unblock' }, perform: () => {} }} secondary={{ title: 'Signaler aussi', isDestructive: true, data: { 'data-gesture': 'report' }, perform: () => {} }} />,
+    );
+    expect(container.querySelector('[data-gesture="unblock"]')?.getAttribute('data-kind')).toBe('outline');
+    const report = container.querySelector('[data-gesture="report"]') as HTMLElement;
+    expect(report.getAttribute('data-kind')).toBe('text');
+    expect(report.style.getPropertyValue('--kit-button-ink')).toContain('err');
+    expect(mount(<MeeshyStateBlock kind="error" title="Erreur" primary={action('Réessayer')} />).querySelector('.kit-state__primary')?.getAttribute('data-kind')).toBe('primary');
+  });
+
   test('un bloc qui ne peut pas se résoudre ne dessine rien', () => {
     expect(mount(<MeeshyStateBlock kind="error" title="Erreur" />).querySelector('[data-kit-state-block]')).toBeNull();
   });

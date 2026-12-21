@@ -313,13 +313,35 @@ describe('les conversations en commun', () => {
     expect(etat?.fetchStatus ?? 'idle').toBe('idle');
   });
 
-  test('sur un compte BLOQUÉ, nos conversations restent, en lecture seule, sous « Ce qui reste » (planche Etat-Bloque, #21806)', async () => {
-    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), sharedConversationsWith('u-kwame'));
+  test('sur un compte BLOQUÉ, nos conversations se résument en UNE rangée « Lecture seule », avant « Copier son lien » dans le même verre (#21913)', async () => {
+    const shared = sharedConversationsWith('u-kwame');
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), shared);
     const el = await mount('yann.legoff');
-    const rows = el.querySelectorAll('[data-profile-conversations]');
-    expect(rows.length).toBeGreaterThan(0);
-    expect([...rows].every((node) => node.closest('[data-profile-blocked-remains]') !== null)).toBe(true);
-    expect(el.querySelector('[data-profile-conversations-retry]')).toBeNull();
+    const remains = el.querySelector('[data-profile-blocked-remains]');
+    expect(remains?.hasAttribute('aria-label')).toBe(false);
+    const heading = document.getElementById(remains?.getAttribute('aria-labelledby') ?? '');
+    expect(text(heading)).toBe('Ce qui reste');
+    expect(remains?.querySelectorAll('[data-profile-conversation]').length).toBe(0);
+    const row = remains?.querySelector('[data-profile-blocked-shared]');
+    expect(row?.getAttribute('data-accessory')).toBe('chevron');
+    expect(text(row?.querySelector('.kit-row__title'))).toBe(`${shared.length} conversation${shared.length > 1 ? 's' : ''} en commun`);
+    expect(text(row?.querySelector('.kit-row__subtitle'))).toBe('Lecture seule');
+    expect(row?.querySelector('.kit-row__subtitle-lead svg')).not.toBeNull();
+    const copy = remains?.querySelector('[data-profile-card-copy]');
+    expect(row?.parentElement).toBe(copy?.parentElement ?? null);
+    expect(row !== null && row !== undefined && copy !== null && copy !== undefined && Boolean(row.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    act(() => (row as HTMLButtonElement).click());
+    await settle();
+    const links = [...document.querySelectorAll('[data-profile-blocked-shared-list] [data-profile-conversation] a')];
+    expect(links.length).toBe(shared.length);
+    expect(links.every((a) => (a.getAttribute('href') ?? '').startsWith('/c/'))).toBe(true);
+  });
+
+  test('sur un compte BLOQUÉ sans conversation en commun, aucune rangée de synthèse', async () => {
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), []);
+    const el = await mount('yann.legoff');
+    expect(el.querySelector('[data-profile-blocked-shared]')).toBeNull();
+    expect(el.querySelector('[data-profile-blocked-remains] [data-profile-card-copy]')).not.toBeNull();
   });
 });
 
@@ -353,7 +375,7 @@ describe('la ligne de la demande, lue sur le FIL', () => {
 });
 
 describe('bloqué par le lecteur', () => {
-  test('la fiche bloquée est le bloc d’état du kit : « Débloquer », puis « Signaler », puis « Ce qui reste » et « Copier son lien » (#21806)', async () => {
+  test('la fiche bloquée est le bloc d’état du kit : « Débloquer », puis « Signaler aussi », puis « Ce qui reste » et « Copier son lien » (#21806)', async () => {
     const el = await mount('yann.legoff');
     const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
     expect(block?.getAttribute('data-kind')).toBe('denied');
@@ -361,7 +383,12 @@ describe('bloqué par le lecteur', () => {
     const unblock = block?.querySelector('[data-profile-action="unblock"]');
     const report = block?.querySelector('[data-profile-action="report"]');
     expect(text(unblock)).toBe('Débloquer');
-    expect(text(report)).toBe('Signaler');
+    expect(text(report)).toBe('Signaler aussi');
+    /* La planche : « Débloquer » neutre à contour, « Signaler aussi » à l'encre d'erreur, son drapeau devant (#21916). */
+    expect(unblock?.getAttribute('data-kind')).toBe('outline');
+    expect(report?.getAttribute('data-kind')).toBe('text');
+    expect((report as HTMLElement | null)?.style.getPropertyValue('--kit-button-ink')).toContain('err');
+    expect(report?.querySelector('.kit-button__glyph svg')).not.toBeNull();
     expect(unblock !== null && unblock !== undefined && report !== null && report !== undefined && Boolean(unblock.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     const remains = el.querySelector('[data-profile-blocked-remains]');
     expect(text(remains?.querySelector('[data-kit-section-title]'))).toBe('Ce qui reste');

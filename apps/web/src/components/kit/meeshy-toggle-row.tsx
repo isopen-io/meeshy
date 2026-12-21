@@ -39,6 +39,8 @@ export type MeeshyToggleRowContent = {
   readonly disabled?: boolean | undefined;
   readonly leading?: ReactNode;
   readonly titleAccessory?: ReactNode;
+  /** Un glyphe muet devant le sous-titre (le cadenas de « Lecture seule », #21913). */
+  readonly subtitleLeading?: ReactNode;
   readonly trailing?: ReactNode;
 };
 
@@ -129,7 +131,16 @@ function Body({ resolved }: { readonly resolved: Resolved }) {
                 <span aria-hidden="true">{content.titleAccessory}</span>
               )}
             </span>
-            {subtitle === null ? null : <span className="kit-row__subtitle">{subtitle}</span>}
+            {subtitle === null ? null : (
+              <span className="kit-row__subtitle">
+                {content.subtitleLeading === undefined || content.subtitleLeading === null ? null : (
+                  <span className="kit-row__subtitle-lead" aria-hidden="true">
+                    {content.subtitleLeading}
+                  </span>
+                )}
+                {subtitle}
+              </span>
+            )}
           </span>
         </span>
         <span className="kit-row__accessories kit-row__dimmed" aria-hidden="true">
