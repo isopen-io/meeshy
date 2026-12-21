@@ -190,11 +190,17 @@ export function decodeError(payload: unknown): { readonly callId: string | null;
   return { callId: str(payload.callId), code, message: str(payload.message) ?? code };
 }
 
-export function decodeIceRefresh(payload: unknown): { readonly callId: string; readonly iceServers: readonly RTCIceServer[] } | null {
+/** La durée de vie des identifiants, en secondes, telle que la passerelle la dit — `null` quand elle ne la dit pas (un TTL nul ou négatif n'en est pas un). */
+export function decodeIceTtl(value: unknown): number | null {
+  const ttl = num(value);
+  return ttl !== null && ttl > 0 ? ttl : null;
+}
+
+export function decodeIceRefresh(payload: unknown): { readonly callId: string; readonly iceServers: readonly RTCIceServer[]; readonly ttl: number | null } | null {
   if (!isRecord(payload)) return null;
   const callId = str(payload.callId);
   const iceServers = decodeIceServers(payload.iceServers);
-  return callId === null || iceServers === null ? null : { callId, iceServers };
+  return callId === null || iceServers === null ? null : { callId, iceServers, ttl: decodeIceTtl(payload.ttl) };
 }
 
 /** La réponse d'un accusé `{ success, data?, error? }`. */
