@@ -51,7 +51,7 @@ struct MyFriendsScreen: View {
             }
             .accessibilityIdentifier("contacts.more.affiliates")
         } label: {
-            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
         }
         .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
         .accessibilityIdentifier("contacts.more")

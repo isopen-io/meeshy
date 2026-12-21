@@ -34,6 +34,23 @@ export const ringJoinStamp = (onRing: boolean | undefined, now: Date = new Date(
 export const isRingJoinOnly = (line: RingJoinLine | null | undefined): boolean =>
   !!line && !!line.ringJoinedAt && !line.answeredAt;
 
+/** Une ligne d'appel lue avec son titulaire, telle que `include: { participant }` la rend. */
+export type OwnedRingJoinLine = RingJoinLine & {
+  readonly leftAt?: Date | null;
+  readonly participant?: { readonly userId?: string | null } | null;
+};
+
+/**
+ * LA RELANCE NE REPREND QU'UN APPEL OÙ L'ON A PRIS PART (#24466). Vrai quand
+ * toutes les lignes VIVANTES de `userId` ne sont que des sonneries : l'appel
+ * qu'une app relancée rejoindrait seule, micro ouvert, est un appel que
+ * l'utilisateur n'a jamais décroché. Aucune ligne vivante ⇒ faux (rien à dire).
+ */
+export const holdsOnlyRingJoinLines = (lines: readonly OwnedRingJoinLine[], userId: string): boolean => {
+  const live = lines.filter((line) => line.participant?.userId === userId && !line.leftAt);
+  return live.length > 0 && live.every(isRingJoinOnly);
+};
+
 /**
  * Le client rejoint sans marqueur une ligne qui porte le sien : il a décroché.
  * Écriture gardée (la clé peut être absente) ; une panne se journalise et ne

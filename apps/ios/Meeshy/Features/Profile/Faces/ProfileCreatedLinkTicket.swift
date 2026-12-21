@@ -207,7 +207,7 @@ struct ProfileCreatedLinkTicket: View {
 
     private var copyButton: some View {
         MeeshyGlassButton(systemImage: "doc.on.doc", label: ProfileLinksCopy.copyLink(ticket.title), size: .s36,
-                          glyphTint: Self.tint(of: ticket.family), action: { copy() })
+                          tone: .theme, glyphTint: Self.tint(of: ticket.family), action: { copy() })
     }
 
     @ViewBuilder

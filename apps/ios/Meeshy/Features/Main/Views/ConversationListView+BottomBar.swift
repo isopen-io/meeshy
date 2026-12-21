@@ -63,7 +63,7 @@ struct ConversationListBottomBar: View {
         }
         .padding(.top, MeeshySpacing.xsPlus)
         .padding(.bottom, MeeshySpacing.xs)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous), tone: .theme)
     }
 
     // MARK: - Themed Search Bar
@@ -112,7 +112,7 @@ struct ConversationListBottomBar: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.md)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous), tone: .theme)
         // Le contour porte l'état « recherche ouverte » : il reste par-dessus le verre.
         .overlay(
             RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous)

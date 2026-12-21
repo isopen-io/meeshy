@@ -232,6 +232,6 @@ private struct CallHeaderPillGlass: ViewModifier {
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
             .overlay(Capsule().stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
-            .meeshyGlass(in: Capsule(), tint: MeeshyColors.success.opacity(MeeshyOpacity.light), isInteractive: true)
+            .meeshyGlass(in: Capsule(), tone: .theme, tint: MeeshyColors.success.opacity(MeeshyOpacity.light), isInteractive: true)
     }
 }
