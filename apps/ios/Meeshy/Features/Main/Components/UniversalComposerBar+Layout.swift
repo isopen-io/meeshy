@@ -179,7 +179,7 @@ extension UniversalComposerBar {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
+        .modifier(ComposerRestPlate(atRest: restsCompact, shape: Self.panelShape, tint: panelGlassTint)) // petite au repos, une plaque au focus (#25386)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)
@@ -198,9 +198,7 @@ extension UniversalComposerBar {
                 attachments = draft.attachments
             }
         }
-        .adaptiveOnChange(of: selectedLanguage) { _, newValue in
-            currentLanguage = newValue
-        }
+        .adaptiveOnChange(of: selectedLanguage) { _, newValue in currentLanguage = newValue }
         .adaptiveOnChange(of: storyId) { oldId, newId in
             if let oldId {
                 if effectiveIsRecording { forceStopRecording() }
@@ -268,9 +266,7 @@ extension UniversalComposerBar {
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
                 text += emoji
-                DispatchQueue.main.async {
-                    injectedEmoji.wrappedValue = ""
-                }
+                DispatchQueue.main.async { injectedEmoji.wrappedValue = "" }
             }
         }
     }
