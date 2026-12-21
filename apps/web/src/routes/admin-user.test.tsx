@@ -186,6 +186,8 @@ describe('l’en-tête d’identité — le vrai nom, l’état en mots', () => 
     const link = host.querySelector<HTMLAnchorElement>('[data-admin-link="member-journal"]');
     if (auditOpens()) {
       expect(link?.getAttribute('href')).toBe(`/admin/audit?subject=${ID}`);
+      expect(link?.closest('[data-admin-identity]')).not.toBeNull();
+      expect(link?.closest('[data-admin-page-header]')).toBeNull();
     } else {
       expect(link).toBeNull();
       expect(textOf(host)).not.toContain('Journal de ce membre');

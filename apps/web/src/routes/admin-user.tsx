@@ -218,18 +218,6 @@ export function AdminUserFiche({
         language={language}
         title={entity.label}
         place={{ section: 'users', fiche: true }}
-        actions={
-          reach.opens('audit') ? (
-            <AdminLink
-              target={{ kind: 'section', section: 'audit', search: { subject: membre.id } }}
-              anchor="member-journal"
-              className="inline-flex items-center rounded-chip px-4 text-body font-medium"
-              style={{ minHeight: 44, border: '1px solid var(--color-edge)', color: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.people.journal')}
-            </AdminLink>
-          ) : undefined
-        }
       />
       <AdminOfflineNotice language={language} />
       <AdminFiche
@@ -246,6 +234,18 @@ export function AdminUserFiche({
               ...(entity.presence === undefined ? {} : { presence: entity.presence }),
             }}
             badges={<Badges membre={membre} language={language} state={state} />}
+            actions={
+              reach.opens('audit') ? (
+                <AdminLink
+                  target={{ kind: 'section', section: 'audit', search: { subject: membre.id } }}
+                  anchor="member-journal"
+                  className="inline-flex items-center rounded-chip px-4 text-body font-medium"
+                  style={{ minHeight: 44, border: '1px solid var(--color-edge)', color: 'var(--color-ios-brand)' }}
+                >
+                  {translateAdmin(language, 'admin.people.journal')}
+                </AdminLink>
+              ) : undefined
+            }
           />
         }
         aside={<AdminMemberMeta membre={membre} language={language} now={now} onAnnounce={annonceur.announce} />}
