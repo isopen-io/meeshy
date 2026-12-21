@@ -617,8 +617,11 @@ function gloryOnHub(view: EngagementWithGame): Body {
   const served = view.game?.glory;
   if (served === undefined) return EMPTY;
   const body = glory(view);
-  const next = served.next === null ? gameText('game.rank.top') : rankLabel(served.next.rank, servedDivision(served.next));
-  return { ...body, value: gameText('game.rank.glory', { glory: formatCount(served.glory) }), valueId: 'glory', line: chip(next, element('rank'), 'rank_next') };
+  const value = { value: gameText('game.rank.glory', { glory: formatCount(served.glory) }), valueId: 'glory' as const };
+  if (served.next === null) return { ...body, ...value, line: chip(gameText('game.rank.top'), element('rank'), 'rank_next') };
+  const missing = served.gloryMissing ?? Math.max(0, served.next.minGlory - served.glory);
+  const rank = rankLabel(served.next.rank, servedDivision(served.next));
+  return { ...body, ...value, line: chip(gameText('game.rank.next', { missing: formatCount(missing), rank }), element('rank'), 'glory_missing', 'rank_next') };
 }
 
 const HUB_BODIES: Partial<Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now: Date) => Body>>> = { meesh: meeshOnHub, glory: gloryOnHub };

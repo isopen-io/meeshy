@@ -11,6 +11,7 @@ import { ENGAGEMENT_LONG_FIXTURE, gameBlockLongFixture } from '@/lib/api/game-fi
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { interfaceDirection, SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { formatCount } from '@/lib/view/game-copy';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ProgressionBody } from './progression';
@@ -191,7 +192,17 @@ describe('la première page : un nom en petit, une valeur en grand, une seule li
   test('la carte de la Gloire : l’en-tête dit le rang, la carte dit la gloire et le rang suivant', () => {
     const card = hub(porteur()).querySelector('[data-concept-card="glory"]');
     expect(card?.querySelector('[data-concept-value]')?.getAttribute('data-fact')).toBe('glory');
-    expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-fact')).toBe('rank_next');
+    expect(card?.querySelector('[data-concept-line]')?.getAttribute('data-facts')).toBe('glory_missing rank_next');
+  });
+
+  test('la carte de la Gloire dit le rang suivant AVEC le manque, jamais un nom de rang nu que l’on prendrait pour le sien', () => {
+    const progress = porteur();
+    const served = progress.game?.glory;
+    const card = hub(progress).querySelector('[data-concept-card="glory"]');
+    const line = plain(card?.querySelector('[data-concept-line]')?.textContent);
+    expect(line).toContain('de gloire jusqu’à');
+    expect(line).toContain(formatCount(served?.gloryMissing ?? -1));
+    expect(identities(card as Element)).not.toContain('rank');
   });
 });
 
