@@ -119,7 +119,7 @@ internal struct _InlineRenderer: View {
                     attachment: player.attachment,
                     accentColor: player.accentColor,
                     showPlayBadge: false,
-                    showDurationBadge: player.controls.contains(.duration),
+                    showDurationBadge: Self.showsRestingDuration(controls: player.controls),
                     onTap: surfaceTapAction == .expand ? player.onExpand : nil
                 )
                 playButton
@@ -423,6 +423,14 @@ internal struct _InlineRenderer: View {
     /// son deviendraient inatteignables pendant la lecture.
     nonisolated static func autoHidesControls(surfaceTapAction: SurfaceTapAction) -> Bool {
         surfaceTapAction == .toggleControls
+    }
+
+    /// La durée d'une vidéo au REPOS est une information, pas un contrôle
+    /// (#25191) : toute vignette qu'on peut lancer la dit, comme la galerie,
+    /// la citation et l'onglet Médias. `.duration` gouverne le TEMPS DE
+    /// LECTURE de la barre du bas, que le jeu `.inlineMinimal` tait (#8231).
+    nonisolated static func showsRestingDuration(controls: MeeshyVideoPlayer.ControlSet) -> Bool {
+        !controls.isDisjoint(with: [.playPause, .duration])
     }
 
     private var surfaceTapAction: SurfaceTapAction {
