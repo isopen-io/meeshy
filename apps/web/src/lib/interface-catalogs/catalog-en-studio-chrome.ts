@@ -71,7 +71,7 @@ const enStudioChrome = {
   'composer.reelOffer.body': 'Your post has a single video: as a reel, it plays full screen in Reels.',
   'composer.reelOffer.reel': 'It’s a Reel',
   'composer.reelOffer.post': 'It’s a Post',
-  'story.studio.tool.close': 'Close tool',
+  'story.studio.tool.done': 'Done',
   'story.studio.camera.quick.holdFilm': 'Hold: film',
   'story.studio.camera.quick.videoOnly': 'Hold to film',
   'story.studio.camera.quick.photo': 'Take a photo',

@@ -18,7 +18,7 @@ import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
 import type { StudioCameraFramesDeps, StudioCameraFramesHandle } from '@/routes/story-compose-camera-frames';
-import { ROUND_GLASS } from '@/routes/story-compose-chrome';
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 
 /** La famille « Cadres » (#10190) : chargée au premier toucher, jamais avec la caméra. */
 const StudioCameraFrames = lazy(() => import('@/routes/story-compose-camera-frames'));
@@ -683,16 +683,15 @@ export function StudioCamera({
       ) : null}
 
       <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 px-3 pt-safe">
-        <button
-          type="button"
-          data-story-camera-close
-          onClick={close}
-          aria-label={translate(lang, 'story.studio.camera.close')}
-          className={`${ROUND_GLASS} mt-1.5`}
-          style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-        >
-          <GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />
-        </button>
+        <MeeshyGlassButton
+          label={translate(lang, 'story.studio.camera.close')}
+          glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />}
+          onPress={close}
+          size={44}
+          tone="deep"
+          className="btn-press mt-1.5"
+          data={{ 'data-story-camera-close': '' }}
+        />
         {/* Le flash suit le (X) : son curseur s'allonge vers la fin de la
             ligne, collé à lui — il a la place de le faire. */}
         <StudioCameraFlash
@@ -717,17 +716,16 @@ export function StudioCamera({
             </span>
             {takesPending ? (
               <>
-                <button
-                  type="button"
-                  data-story-camera-drop-segment
-                  aria-label={translate(lang, 'story.studio.camera.dropSegment')}
+                <MeeshyGlassButton
+                  label={translate(lang, 'story.studio.camera.dropSegment')}
+                  glyph={<GlyphSvg glyph={CALLS_GLYPHS.backspace} size={18} />}
+                  onPress={dropLast}
+                  size={44}
+                  tone="deep"
                   disabled={placing}
-                  onClick={dropLast}
-                  className={`${ROUND_GLASS} transition-transform active:scale-[0.98] motion-reduce:transition-none`}
-                  style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-                >
-                  <GlyphSvg glyph={CALLS_GLYPHS.backspace} size={18} />
-                </button>
+                  className="btn-press"
+                  data={{ 'data-story-camera-drop-segment': '' }}
+                />
                 <button
                   type="button"
                   data-story-camera-validate
@@ -735,7 +733,7 @@ export function StudioCamera({
                   aria-busy={placing || undefined}
                   disabled={placing}
                   onClick={() => void place()}
-                  className="grid size-11 place-items-center rounded-full transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="btn-press grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: placing ? 0.6 : 1 }}
                 >
                   <GlyphSvg glyph={GLYPHS.check} size={18} />
@@ -800,32 +798,30 @@ export function StudioCamera({
           {/* LE CADENAS — pendant l'appui long qui filme, du côté de début
               du déclencheur ; il grandit à mesure que le doigt s'approche. */}
           {recording === null ? (
-            <button
-              type="button"
-              data-story-camera-frames-toggle
-              aria-label={translate(lang, 'story.studio.camera.frames')}
-              aria-expanded={framesOpen}
-              onClick={() => setFramesOpen((shown) => !shown)}
-              className={ROUND_GLASS}
-              style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)', ...(frameId !== null ? { boxShadow: '0 0 0 2px var(--color-ios-brand)' } : {}) }}
-            >
-              <svg aria-hidden="true" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <rect x="7" y="7" width="10" height="10" rx="1" />
-              </svg>
-            </button>
+            <MeeshyGlassButton
+              label={translate(lang, 'story.studio.camera.frames')}
+              glyph={
+                <svg aria-hidden="true" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <rect x="7" y="7" width="10" height="10" rx="1" />
+                </svg>
+              }
+              onPress={() => setFramesOpen((shown) => !shown)}
+              size={44}
+              tone="deep"
+              activation={{ expanded: framesOpen }}
+              glyphTint={frameId !== null && !framesOpen ? 'var(--color-ios-brand)' : undefined}
+              className="btn-press"
+              data={{ 'data-story-camera-frames-toggle': '' }}
+            />
           ) : (
             <span
               aria-hidden="true"
               data-story-camera-lock={recording === 'hold' ? (lockProgress > 0 ? 'near' : 'shown') : undefined}
-              className="glass grid size-11 place-items-center rounded-full motion-safe:transition-transform"
-              style={
-                recording === 'hold'
-                  ? { color: 'var(--color-ios-ink)', transform: `scale(${1 + lockProgress * 0.25})` }
-                  : { visibility: 'hidden' }
-              }
+              className="grid size-11 place-items-center rounded-full motion-safe:transition-transform"
+              style={recording === 'hold' ? { transform: `scale(${1 + lockProgress * 0.25})` } : { visibility: 'hidden' }}
             >
-              <GlyphSvg glyph={GLYPHS.lock} size={20} />
+              <MeeshyGlassButtonFace size={44} tone="deep" glyph={<GlyphSvg glyph={GLYPHS.lock} size={20} />} />
             </span>
           )}
           <button
@@ -881,17 +877,16 @@ export function StudioCamera({
               style={{ width: recording !== null ? 28 : 60, height: recording !== null ? 28 : 60, borderRadius: recording !== null ? 8 : 999, backgroundColor: recording !== null || !photoFirst ? 'var(--color-error)' : '#fff' }}
             />
           </button>
-          <button
-            type="button"
-            data-story-camera-flip
-            aria-label={translate(lang, 'story.studio.camera.flip')}
+          <MeeshyGlassButton
+            label={translate(lang, 'story.studio.camera.flip')}
+            glyph={<GlyphSvg glyph={CALL_SCREEN_GLYPHS.cameraRotate} size={20} />}
+            onPress={flip}
+            size={44}
+            tone="deep"
             disabled={recording !== null || switching}
-            onClick={flip}
-            className={ROUND_GLASS}
-            style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-          >
-            <GlyphSvg glyph={CALL_SCREEN_GLYPHS.cameraRotate} size={20} />
-          </button>
+            className="btn-press"
+            data={{ 'data-story-camera-flip': '' }}
+          />
         </div>
       </div>
     </div>

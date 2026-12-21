@@ -71,7 +71,7 @@ const esStudioChrome = {
   'composer.reelOffer.body': 'Tu publicación tiene un solo vídeo: como reel, se abre a pantalla completa en Reels.',
   'composer.reelOffer.reel': 'Es un reel',
   'composer.reelOffer.post': 'Es una publicación',
-  'story.studio.tool.close': 'Cerrar la herramienta',
+  'story.studio.tool.done': 'Listo',
   'story.studio.camera.quick.holdFilm': 'Mantener: grabar',
   'story.studio.camera.quick.videoOnly': 'Mantén para grabar',
   'story.studio.camera.quick.photo': 'Hacer una foto',

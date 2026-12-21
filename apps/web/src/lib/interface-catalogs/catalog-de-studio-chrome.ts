@@ -71,7 +71,7 @@ const deStudioChrome = {
   'composer.reelOffer.body': 'Dein Beitrag enthält nur ein Video: Als Reel läuft es im Vollbild unter Reels.',
   'composer.reelOffer.reel': 'Es ist ein Reel',
   'composer.reelOffer.post': 'Es ist ein Beitrag',
-  'story.studio.tool.close': 'Werkzeug schließen',
+  'story.studio.tool.done': 'Fertig',
   'story.studio.camera.quick.holdFilm': 'Halten: filmen',
   'story.studio.camera.quick.videoOnly': 'Zum Filmen halten',
   'story.studio.camera.quick.photo': 'Foto aufnehmen',

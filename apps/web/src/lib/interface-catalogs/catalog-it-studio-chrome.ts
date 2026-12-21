@@ -71,7 +71,7 @@ const itStudioChrome = {
   'composer.reelOffer.body': 'Il tuo post contiene un solo video: come reel, si apre a schermo intero nei Reel.',
   'composer.reelOffer.reel': 'È un reel',
   'composer.reelOffer.post': 'È un post',
-  'story.studio.tool.close': 'Chiudi lo strumento',
+  'story.studio.tool.done': 'Fine',
   'story.studio.camera.quick.holdFilm': 'Tieni premuto: filma',
   'story.studio.camera.quick.videoOnly': 'Tieni premuto per filmare',
   'story.studio.camera.quick.photo': 'Scatta una foto',

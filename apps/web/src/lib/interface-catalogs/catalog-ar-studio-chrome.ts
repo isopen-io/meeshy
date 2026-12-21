@@ -71,7 +71,7 @@ const arStudioChrome = {
   'composer.reelOffer.body': 'منشورك يحتوي على فيديو واحد فقط: كريل، يُعرض بملء الشاشة في الريلز.',
   'composer.reelOffer.reel': 'إنه ريل',
   'composer.reelOffer.post': 'إنه منشور',
-  'story.studio.tool.close': 'إغلاق الأداة',
+  'story.studio.tool.done': 'تم',
   'story.studio.camera.quick.holdFilm': 'اضغط مطولًا: تصوير',
   'story.studio.camera.quick.videoOnly': 'اضغط مطولًا للتصوير',
   'story.studio.camera.quick.photo': 'التقاط صورة',

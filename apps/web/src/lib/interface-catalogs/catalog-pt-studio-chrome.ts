@@ -71,7 +71,7 @@ const ptStudioChrome = {
   'composer.reelOffer.body': 'Sua publicação tem um único vídeo: como reel, ela abre em tela cheia nos Reels.',
   'composer.reelOffer.reel': 'É um reel',
   'composer.reelOffer.post': 'É uma publicação',
-  'story.studio.tool.close': 'Fechar a ferramenta',
+  'story.studio.tool.done': 'OK',
   'story.studio.camera.quick.holdFilm': 'Manter: filmar',
   'story.studio.camera.quick.videoOnly': 'Mantenha para filmar',
   'story.studio.camera.quick.photo': 'Tirar uma foto',

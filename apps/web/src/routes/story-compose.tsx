@@ -95,6 +95,7 @@ import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, 
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
 import { StudioAddSceneButton } from '@/routes/story-compose-scene-rails';
+import { useRiseRebound } from '@/routes/studio-rebound';
 import { withBackgroundForward, withOverlayAsBackground } from '@/lib/stories/studio-scene-edit';
 import { useStudioReelAutoSwitch } from '@/routes/use-studio-reel-auto-switch';
 import { useStudioSceneColumns } from '@/routes/use-studio-scene-columns';
@@ -826,7 +827,8 @@ function StoryStudio({
     ...(cameraEngine !== undefined ? { engine: cameraEngine } : {}),
   });
   const cameraToAdd = () => ((cameraAdds.current = true), quick.retake());
-  const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} disabled={publishing} />;
+  const boltRebound = useRiseRebound(animated);
+  const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
     setEditingId(null);

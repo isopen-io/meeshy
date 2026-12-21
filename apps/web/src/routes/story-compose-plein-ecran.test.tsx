@@ -96,7 +96,8 @@ describe('le rail droit : des TUILES libellées, et l’historique', () => {
     const tiles = [...el.querySelectorAll('[data-story-studio-rail] [data-story-tile]')];
     expect(tiles.map((tile) => tile.getAttribute('data-story-option'))).toEqual(['add', 'add-text']);
     expect(el.querySelector('[data-story-option="add-page"]')?.closest('[data-story-studio-rail]')).toBeNull();
-    expect(tiles.every((tile) => tile.textContent === '' && tile.getAttribute('aria-label') !== null && tile.className.split(' ').includes('glass'))).toBe(true);
+    const disc = (tile: Element) => (tile.classList.contains('kit-btn') ? tile : tile.querySelector('.kit-btn'));
+    expect(tiles.every((tile) => tile.textContent === '' && tile.getAttribute('aria-label') !== null && (disc(tile)?.className ?? '').split(' ').includes('glass'))).toBe(true);
   });
 
   test('Annuler n’existe qu’après un geste, défait la frappe ; Rétablir la rend', () => {
@@ -197,7 +198,7 @@ describe('le panneau Cadre (#8414)', () => {
     click(el.querySelector('[data-story-option="frame"]'));
     await flush(() => el.querySelector('[data-story-frame-panel]') !== null);
     const tokens = (el.querySelector('[data-story-frame-panel]')?.className ?? '').split(/\s+/);
-    const door = (el.querySelector('[data-story-option="add"]')?.className ?? '').split(/\s+/);
+    const door = (el.querySelector('[data-story-option="add"] .kit-btn')?.className ?? '').split(/\s+/);
     expect(tokens).toContain('glass');
     expect(door).toContain('glass');
     expect(tokens).not.toContain('glass-prominent');
@@ -442,7 +443,9 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     // #8713 : annuler reste en bas de la colonne, « même pour les outils ».
     expect(el.querySelector('[data-story-trailing-foot] [data-story-option="undo"]')?.closest('[inert]')).toBeNull();
     const close = el.querySelector('[data-story-frame-panel] [data-story-tool-close]');
-    expect(close?.getAttribute('aria-label')).toBe('Fermer l’outil');
+    expect(close?.textContent).toBe('OK');
+    expect(close?.hasAttribute('aria-label')).toBe(false);
+    expect(close?.querySelector('svg')).toBeNull();
     // La tuile qui l'a ouvert est devenue inerte : le focus entre dans l'outil.
     expect(document.activeElement).toBe(close);
 

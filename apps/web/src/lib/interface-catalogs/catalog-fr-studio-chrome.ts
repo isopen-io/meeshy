@@ -75,7 +75,7 @@ const frStudioChrome = {
   'composer.reelOffer.reel': 'C’est un Réel',
   'composer.reelOffer.post': 'C’est un Post',
   // L'outil ouvert et la capture rapide (#8654).
-  'story.studio.tool.close': 'Fermer l’outil',
+  'story.studio.tool.done': 'OK',
   'story.studio.camera.quick.holdFilm': 'Maintenir : filmer',
   'story.studio.camera.quick.videoOnly': 'Maintenir pour filmer',
   'story.studio.camera.quick.photo': 'Prendre une photo',

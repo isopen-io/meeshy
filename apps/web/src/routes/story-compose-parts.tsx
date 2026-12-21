@@ -8,6 +8,7 @@ import { MEDIA_CAPTION_MAX } from '@/lib/stories/media-caption';
 import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioUploadState } from '@/lib/stories/studio';
 import { Link } from '@/routes/route-table';
+import { StudioRoundFace } from '@/routes/story-compose-chrome';
 
 /**
  * LES PIÈCES DU STUDIO DE STORY (#6900, élargies par #6943/#6944) —
@@ -84,15 +85,8 @@ export function StudioDoorButton({
     <label
       title={label}
       aria-disabled={disabled}
-      className="glass grid place-items-center rounded-full focus-within:outline-2 focus-within:outline-offset-2"
-      style={{
-        width: TARGET,
-        height: TARGET,
-        color: 'var(--color-ios-ink)',
-        outlineColor: 'var(--color-ios-brand)',
-        opacity: disabled ? 0.4 : 1,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-      }}
+      className="btn-press relative grid size-11 shrink-0 place-items-center rounded-full focus-within:outline-2 focus-within:outline-offset-2"
+      style={{ outlineColor: 'var(--color-ios-brand)', cursor: disabled ? 'not-allowed' : 'pointer' }}
     >
       <input
         type="file"
@@ -107,7 +101,7 @@ export function StudioDoorButton({
           if (file !== undefined) onSelect(file);
         }}
       />
-      {glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />}
+      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} />
     </label>
   );
 }
@@ -238,7 +232,7 @@ export function StudioAssetRow({
             type="button"
             onClick={onRetry}
             disabled={locked}
-            className="rounded-chip px-3 font-semibold"
+            className="btn-press rounded-chip px-3 font-semibold"
             style={{ minHeight: TARGET, color: 'var(--color-ios-brand)', opacity: locked ? 0.4 : 1 }}
           >
             {translate(lang, 'story.studio.upload.retry')}
@@ -250,7 +244,7 @@ export function StudioAssetRow({
           disabled={locked}
           aria-label={removeLabel}
           title={removeLabel}
-          className="grid shrink-0 place-items-center rounded-full"
+          className="btn-press grid shrink-0 place-items-center rounded-full"
           style={{ width: TARGET, height: TARGET, color: 'var(--color-ios-ink-2)', opacity: locked ? 0.4 : 1 }}
         >
           <Glyph name="x" size={16} />

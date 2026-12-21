@@ -681,6 +681,52 @@
   }
 }
 
+/* LE REBOND DU STUDIO (#25401) — ce qui confirme un geste (ajout, publication,
+   bascule allumee) s'enfonce puis revient sur le ressort du kit. `scale` seul :
+   il se compose avec le `transform` d'un objet de la scene. Sous
+   `prefers-reduced-motion`, un fondu sur le jeton reduit. */
+@keyframes studioRebound {
+  from {
+    scale: 0.92;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+@keyframes studioReboundAgain {
+  from {
+    scale: 0.92;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+@keyframes studioReboundFade {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.studio-rebound {
+  animation: studioRebound var(--motion-morph-duration) var(--motion-morph);
+}
+
+.studio-rebound.studio-rebound-again {
+  animation-name: studioReboundAgain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-rebound,
+  .studio-rebound.studio-rebound-again {
+    animation-name: studioReboundFade;
+  }
+}
+
 /* UN OUTIL OUVERT PREND TOUTE LA PLACE (#8654) — l'en-tete, les rails et
    leurs (+) cedent en fondu, sans quitter leur place (la scene ne saute
    pas). */
