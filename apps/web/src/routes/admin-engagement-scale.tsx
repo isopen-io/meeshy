@@ -1,5 +1,6 @@
 import { lazy, Suspense, useId } from 'react';
 
+import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminTabPanel, AdminTabs, useAdminTab } from '@/components/admin/tabs';
@@ -10,6 +11,7 @@ import { AdminEngagementScalePanel } from '@/routes/admin-engagement-scale-parts
 import { adminListRoute } from '@/lib/admin/admin-routes';
 import type { AdminReach } from '@/lib/admin/use-admin-reach';
 import { href } from '@/routes/route-table';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 /* Le calendrier des saisons (#10232) : un bloc, chargé à la demande, jamais une route neuve (budget du module d'entrée). */
 const GameSeasonsBlock = lazy(() => import('@/routes/admin-game-seasons-lazy'));
@@ -36,6 +38,7 @@ function EngagementScaleTabs({ language, reach }: { readonly language: AdminLang
   const [tab, setTab] = useAdminTab<ScreenTab>(SCREEN_TABS, 'scale');
   const game = reach.can('canManageGame');
   const active = game ? tab : 'scale';
+  const announcer = useLiveAnnouncer();
   return (
     <>
       {game ? (
@@ -55,17 +58,22 @@ function EngagementScaleTabs({ language, reach }: { readonly language: AdminLang
       {active === 'seasons' ? (
         <AdminTabPanel idBase={tabsBase} tab="seasons">
           <Suspense fallback={<AdminSkeleton rows={4} />}>
-            <GameSeasonsBlock language={language} />
+            <GameSeasonsBlock language={language} onAnnounce={announcer.announce} />
           </Suspense>
         </AdminTabPanel>
       ) : null}
       {active === 'packs' ? (
         <AdminTabPanel idBase={tabsBase} tab="packs">
           <Suspense fallback={<AdminSkeleton rows={4} />}>
-            <PacksRegistryBlock language={language} auditHref={reach.can('canViewAuditLogs') ? `${href(adminListRoute('audit', reach.space))}?family=packs` : null} />
+            <PacksRegistryBlock
+              language={language}
+              auditHref={reach.can('canViewAuditLogs') ? `${href(adminListRoute('audit', reach.space))}?family=packs` : null}
+              onAnnounce={announcer.announce}
+            />
           </Suspense>
         </AdminTabPanel>
       ) : null}
+      {active === 'scale' ? null : <AdminAnnouncement text={announcer.text} tone={announcer.tone} />}
     </>
   );
 }

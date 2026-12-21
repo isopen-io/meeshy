@@ -54,7 +54,6 @@ const f = {
   'admin.moderation.fiche.loading': 'Loading the report',
   'admin.moderation.fiche.received': 'Reported by {reporter} · {when}',
   'admin.moderation.fiche.notFound': 'This report no longer exists',
-  'admin.moderation.fiche.back': 'Back to reports',
 
   'admin.moderation.stat.received': 'Received',
   'admin.moderation.stat.openFor': 'Open for',

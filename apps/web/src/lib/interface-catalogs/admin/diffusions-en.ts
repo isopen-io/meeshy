@@ -2,7 +2,6 @@ import type { AdminCatalogFragment } from './fragment';
 import type fr from './diffusions-fr';
 
 const f = {
-  'admin.broadcast.list.subtitle': 'To every account or to some of them.',
   'admin.broadcast.list.caption': 'Broadcast list',
   'admin.broadcast.list.search': 'Search by name or subject',
   'admin.broadcast.list.count': '{count} broadcasts',
@@ -71,7 +70,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Loading the broadcast',
   'admin.broadcast.fiche.notFound': 'This broadcast no longer exists',
-  'admin.broadcast.fiche.back': 'Back to broadcasts',
   'admin.broadcast.fiche.created': 'Created {when}',
   'admin.broadcast.fiche.createdBy': 'Created {when} by {author}',
   'admin.broadcast.stat.recipients': 'Recipients',

@@ -12,6 +12,7 @@ import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
 import { AdminReportsPanel } from './admin-reports';
+import { interpretReportStatus } from '@/lib/admin/interpret/enums';
 import { translateAdmin } from '@/lib/i18n-admin-catalog';
 
 /**
@@ -78,7 +79,15 @@ const ROWS = [
 function Screen({ deps, lens }: { readonly deps: AdminDeps; readonly lens?: boolean }) {
   return (
     <AdminSectionScreen section="reports" language="fr" title="Signalements">
-      {() => <AdminReportsPanel language="fr" deps={deps} now={() => NOW} {...(lens === true ? { lens: <p data-lens-probe>lens</p> } : {})} />}
+      {() => <AdminReportsPanel language="fr" deps={deps} now={() => NOW} {...(lens === true
+            ? {
+                lens: (announce: (message: string) => void) => (
+                  <button type="button" data-lens-probe onClick={() => announce('Lens publiée')}>
+                    lens
+                  </button>
+                ),
+              }
+            : {})} />}
     </AdminSectionScreen>
   );
 }
@@ -126,6 +135,22 @@ describe('deux files, deux onglets dans l’adresse (#25402)', () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps, '/admin/reports?tab=lens', BIGBOSS, true);
     expect(host.querySelector('[data-lens-probe]')).not.toBeNull();
+  });
+
+  test('sur l’onglet Lens, « Statistiques » des signalements quitte l’en-tête (#25402)', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps, '/admin/reports?tab=lens', BIGBOSS, true);
+    expect(host.querySelector('[data-admin-reports-stats-open]')).toBeNull();
+    mounter.unmountAll();
+    const reports = await open(deps, '/admin/reports', BIGBOSS, true);
+    expect(reports.querySelector('[data-admin-reports-stats-open]')).not.toBeNull();
+  });
+
+  test('un geste de la file des lens se dit dans la pastille de l’écran (#25402)', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps, '/admin/reports?tab=lens', BIGBOSS, true);
+    await mounter.click(host.querySelector<HTMLElement>('[data-lens-probe]'));
+    expect(host.querySelector('[data-admin-announcement]')?.textContent).toBe('Lens publiée');
   });
 });
 
@@ -206,6 +231,18 @@ describe('l’état de la file : des puces de statut au-dessus de la liste, les 
     expect(host.querySelector('[data-admin-stat]')).toBeNull();
     expect(host.textContent).not.toContain('sur 50 signalements');
     expect(host.querySelector('[data-admin-filter="status"]')).toBeNull();
+  });
+
+  test('un filtre secondaire ou la portée d’un élément retire les comptes globaux des puces (#25402)', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    for (const url of ['/admin/reports?reportType=spam', `/admin/reports?reportedEntityId=${OBJECT_ID(2)}`]) {
+      const host = await open(deps, url);
+      expect(chip(host, 'pending')?.textContent).not.toContain('12');
+      expect(chip(host, 'pending')?.textContent).toBe(interpretReportStatus('pending', 'fr').label);
+      mounter.unmountAll();
+    }
+    const byStatus = await open(deps, '/admin/reports?status=pending');
+    expect(chip(byStatus, 'pending')?.textContent).toContain('12');
   });
 
   test('toucher « En attente » filtre la liste, relit la passerelle, et la puce dit qu’elle est posée', async () => {

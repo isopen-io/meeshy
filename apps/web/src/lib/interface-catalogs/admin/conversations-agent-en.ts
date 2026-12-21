@@ -9,6 +9,7 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'Message content can only be read with a written reason, from the sheet.',
+  'admin.conversation.list.readQuestion': 'Can messages be read?',
   'admin.conversation.search': 'Search by title or identifier',
   'admin.conversation.list.caption': 'List of conversations',
   'admin.conversation.list.empty': 'No conversation',

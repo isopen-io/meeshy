@@ -71,10 +71,10 @@ public struct MeeshyAudioEditorView: View {
                 processingOverlay
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: controller.isPreparing)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: controller.activeTool)
-        .animation(.spring(response: 0.34, dampingFraction: 0.86), value: controller.mode)
-        .animation(.easeInOut(duration: 0.2), value: controller.isProcessing)
+        .meeshyMotion(.rise, value: controller.isPreparing)
+        .meeshyMotion(.morph, value: controller.activeTool)
+        .meeshyMotion(.morph, value: controller.mode)
+        .meeshyMotion(.rise, value: controller.isProcessing)
         .task { await controller.prepare() }
         .adaptiveOnChange(of: controller.isPreparing) { _, preparing in
             if !preparing { loadActiveAudio() }
@@ -327,24 +327,23 @@ public struct MeeshyAudioEditorView: View {
     private var transportControls: some View {
         HStack(spacing: 34) {
             transportButton(icon: "gobackward.5", size: 21, label: String(localized: "audio.editor.skip.backward.a11y", bundle: .module)) { skip(by: -5) }
-            Button {
-                togglePlayback()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(MeeshyColors.brandGradient)
-                        .frame(width: 60, height: 60)
-                        .shadow(color: accent.opacity(0.4), radius: 12)
-                    Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: MeeshyIconSize.xxl, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .offset(x: isPlaying ? 0 : 2)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isPlaying
-                ? String(localized: "audio.editor.pause", defaultValue: "Pause", bundle: .module)
-                : String(localized: "audio.editor.play", defaultValue: "Lire", bundle: .module))
+            AudioPlayerPlayControl(
+                availability: .ready,
+                isCompact: false,
+                isDark: isDark,
+                accent: accent,
+                isPlaying: isPlaying,
+                isLoading: false,
+                fileSize: 0,
+                playbackFraction: playbackProgress,
+                isLive: isPlaying || currentTime > 0,
+                percent: AudioWaveformChipLaw.ringPercent(fraction: playbackProgress, total: controller.activeDuration),
+                onPlay: { togglePlayback() },
+                onDownload: nil,
+                onOpenFullscreen: nil,
+                size: .s48,
+                inFullscreen: true
+            )
             transportButton(icon: "goforward.5", size: 21, label: String(localized: "audio.editor.skip.forward.a11y", bundle: .module)) { skip(by: 5) }
         }
     }
@@ -374,37 +373,22 @@ public struct MeeshyAudioEditorView: View {
 
     private func toolFAB(_ tool: AudioEditorTool) -> some View {
         let isActive = controller.activeTool == tool
-        return Button {
-            controller.selectTool(isActive ? nil : tool)
-        } label: {
-            VStack(spacing: MeeshySpacing.xs) {
-                ZStack {
-                    Circle()
-                        .fill(isActive ? AnyShapeStyle(MeeshyColors.brandGradient)
-                              : AnyShapeStyle(isDark ? Color.white.opacity(0.07)
-                                              : Color.black.opacity(0.05)))
-                        .frame(width: 50, height: 50)
-                        .overlay(
-                            Circle().strokeBorder(
-                                isActive ? Color.clear : accent.opacity(0.22),
-                                lineWidth: 1
-                            )
-                        )
-                    Image(systemName: tool.icon)
-                        .font(.system(size: MeeshyIconSize.lg, weight: .semibold))
-                        .foregroundColor(isActive ? .white : accent)
-                }
-                Text(tool.title)
-                    .meeshyScaledFont(MeeshyFont.captionSize, weight: .medium)
-                    .foregroundStyle(isActive ? theme.textPrimary : theme.textMuted)
-                    .lineLimit(1)
-            }
+        return VStack(spacing: MeeshySpacing.xs) {
+            MeeshyGlassButton(
+                systemImage: tool.icon,
+                label: tool.title,
+                size: .s48,
+                activation: .selected(isActive),
+                tint: accent,
+                action: { controller.selectTool(isActive ? nil : tool) }
+            )
+            Text(tool.title)
+                .meeshyScaledFont(MeeshyFont.captionSize, weight: .medium)
+                .foregroundStyle(isActive ? theme.textPrimary : theme.textMuted)
+                .lineLimit(1)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(tool.title)
-        .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
-
 
     // MARK: - History Strip
 
@@ -510,10 +494,7 @@ public struct MeeshyAudioEditorView: View {
                     .foregroundStyle(.white)
             }
             .padding(MeeshySpacing.xxl)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus)
-                    .fill(.ultraThinMaterial)
-            )
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus))
         }
         .transition(.opacity)
     }

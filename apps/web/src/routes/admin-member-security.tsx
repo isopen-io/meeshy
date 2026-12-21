@@ -8,7 +8,7 @@ import { lockReasonText } from '@/lib/admin/member-meta';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
-import { ADMIN_WRITABLE_CONSENTS, setAdminUserConsent, unlockAdminUser, type AdminConsent } from '@/lib/api/admin-user-security';
+import { ADMIN_WRITABLE_CONSENTS, setAdminUserConsent, type AdminConsent } from '@/lib/api/admin-user-security';
 import { setAdminUserTwoFactor, setAdminUserVerification, type AdminProofChannel } from '@/lib/api/admin-user-verifications';
 import { apiDeps } from '@/lib/api/deps';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
@@ -96,7 +96,6 @@ export function AdminMemberSecuritySection({
   language,
   sessions,
   onAnnounce,
-  onOpenPassword,
   onOpenSessions,
   deps = apiDeps,
   now = () => new Date(),
@@ -106,7 +105,6 @@ export function AdminMemberSecuritySection({
   /** Le nombre de sessions actives servi par `…/stats`, `null` tant qu'il ne l'est pas. */
   readonly sessions: number | null;
   readonly onAnnounce: (texte: string) => void;
-  readonly onOpenPassword: () => void;
   readonly onOpenSessions: () => void;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
@@ -124,17 +122,6 @@ export function AdminMemberSecuritySection({
         {label}
       </AdminButton>
     ) : null;
-
-  const unlock: MemberGesture = {
-    id: 'unlock',
-    title: t('admin.people.unlock.title'),
-    body: t('admin.people.unlock.body'),
-    confirmLabel: t('admin.people.unlock.confirm'),
-    tone: 'primary',
-    motive: { label: t('admin.edit.reason'), minLength: MOTIVE_MIN_OPTIONAL, required: false },
-    success: 'admin.people.unlock.done',
-    call: (reason) => unlockAdminUser({ ...deps, userId: membre.id, ...(reason === null || reason === '' ? {} : { reason }) }),
-  };
 
   const removeTwoFactor: MemberGesture = {
     id: 'remove-two-factor',
@@ -190,11 +177,6 @@ export function AdminMemberSecuritySection({
                 : translateAdmin(language, 'admin.people.password.changedOn', { date: adminDate(membre.lastPasswordChange, language) })}
             </span>
           }
-          action={
-            <AdminButton tone="danger" data={{ 'data-admin-password-open': '' }} onClick={onOpenPassword}>
-              {t('admin.password.title')}
-            </AdminButton>
-          }
         />
 
         {locked ? (
@@ -207,7 +189,6 @@ export function AdminMemberSecuritySection({
               </AdminBadge>
             }
             hint={lockReasonText(membre.lockedReason, language) ?? t('admin.people.lock.explain')}
-            action={button(unlock, t('admin.people.unlock.confirm'), 'primary')}
           />
         ) : null}
 

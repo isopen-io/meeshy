@@ -68,7 +68,7 @@ describe('une interface allemande ou arabe lit l’administration en anglais', (
 
         expect(host.querySelector('[data-admin-sidebar]')?.textContent).toContain('Administration');
         expect(host.querySelector('[data-admin-back-label]')?.textContent).toBe('Share links');
-        expect(host.querySelector('[data-admin-back]')?.getAttribute('aria-label')).toBe('Back to conversations');
+        expect(host.querySelector('[data-admin-back]')?.getAttribute('aria-label')).toBe('Back to Share links');
         expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Active');
       });
 
@@ -102,7 +102,7 @@ describe('une interface portugaise lit l’administration en portugais', () => {
     const host = await openShareLink('pt');
 
     expect(host.querySelector('[data-admin-back-label]')?.textContent).toBe('Links de compartilhamento');
-    expect(host.querySelector('[data-admin-back]')?.getAttribute('aria-label')).toBe('Voltar às conversas');
+    expect(host.querySelector('[data-admin-back]')?.getAttribute('aria-label')).toBe('Voltar para Links de compartilhamento');
     expect(host.textContent).toContain('20 de set. de 2026');
     expect(shellOf(host).getAttribute('lang')).toBe('pt');
     expect(shellOf(host).getAttribute('dir')).toBe('ltr');
