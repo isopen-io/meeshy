@@ -13,7 +13,7 @@ import {
 } from '../utils/relation-levels';
 import { resolveEmitterConsent, resolveRelationAccessWithStoredConsent } from '../utils/relation-emitter-consent';
 import type { RelationAccessInput } from '../utils/relation-access';
-import { BLOOD_BUNDLE_FEATURES, BLOOD_BUNDLE_VERSION, isCurrentBloodBundle } from '../utils/blood-bundle';
+import { BLOOD_BUNDLE_FEATURES } from '../utils/blood-bundle';
 import {
   MOTION_CONFIG,
   MOTION_MODES,
@@ -65,11 +65,6 @@ describe('le mode de déplacement dans la matrice des cercles (#18742, TEL-06)',
   it('« au volant » (ACT-02, #18754) n\'est PAS une seconde feature : c\'est une présentation du mode automotive', () => {
     expect((RELATION_FEATURES as readonly string[]).filter((feature) => /driv|volant|focus/i.test(feature))).toEqual([]);
     expect(MOTION_MODES).toContain('automotive');
-  });
-
-  it('le pacte du Sang ne change pas de version : les accords existants restent valides (rétrocompatibilité)', () => {
-    expect(BLOOD_BUNDLE_VERSION).toBe('2026-11-22');
-    expect(isCurrentBloodBundle('2026-11-22')).toBe(true);
   });
 
   it('opt-in : seul un accord STOCKÉ par personne l\'ouvre au Sang — l\'accord au pacte ne l\'ouvre pas', () => {

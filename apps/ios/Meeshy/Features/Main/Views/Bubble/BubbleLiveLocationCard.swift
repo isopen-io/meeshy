@@ -71,6 +71,33 @@ enum BubbleLocationLines {
     private static func isBlank(_ value: String?) -> Bool {
         value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
     }
+
+    /// Ce que dit la citation d'un lieu, à droite de son repère (#25302).
+    struct Quoted: Equatable {
+        let title: String
+        let subtitle: String?
+
+        var spoken: String { [title, subtitle].compactMap { $0 }.joined(separator: ", ") }
+    }
+
+    /// Le lieu de la carte du message cité : `message.location`, sinon sa pièce de lieu, comme la bulle les rend.
+    /// Rien pour un message protégé.
+    static func quotedPlace(of message: Message?, isProtected: Bool) -> SharedPlace? {
+        guard !isProtected, let message else { return nil }
+        if let place = message.location { return place }
+        guard let pin = message.attachments.first(where: { $0.type == .location }),
+              let latitude = pin.latitude, let longitude = pin.longitude else { return nil }
+        return SharedPlace(latitude: latitude, longitude: longitude,
+                           name: pin.originalName.isEmpty ? nil : pin.originalName)
+    }
+
+    /// Le nom et l'adresse de la carte, sinon le nom qu'elle a trouvé, sinon « Position » : jamais des coordonnées,
+    /// jamais une ligne vide. `found` ne vient que de ce que la carte a déjà résolu.
+    static func quoted(_ place: SharedPlace, found: String?) -> Quoted {
+        let shown = named(place, found: found)
+        let lines = LocationCardMetrics.infoLines(name: shown.name, address: shown.address)
+        return Quoted(title: lines.title ?? MediaKindLabel.name(.location), subtitle: lines.subtitle)
+    }
 }
 
 // MARK: - La vue
