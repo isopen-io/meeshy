@@ -84,7 +84,6 @@ const f = {
   'admin.conversation.members.state.active': 'Activo',
   'admin.conversation.members.state.left': 'Salió de la conversación',
   'admin.conversation.members.roleOf': 'Rol de {name}',
-  'admin.conversation.members.remove': 'Quitar',
   'admin.conversation.members.removeOf': 'Quitar a {name} de la conversación',
   'admin.conversation.members.creatorProtected': 'Protegido: el creador no puede ser degradado ni quitado',
   'admin.conversation.members.creatorRefused': 'El creador de la conversación está protegido: no puede ser degradado ni quitado.',

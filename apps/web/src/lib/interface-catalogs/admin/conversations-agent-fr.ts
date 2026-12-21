@@ -86,7 +86,6 @@ const f = {
   'admin.conversation.members.state.active': 'Actif',
   'admin.conversation.members.state.left': 'A quitté la conversation',
   'admin.conversation.members.roleOf': 'Rôle de {name}',
-  'admin.conversation.members.remove': 'Retirer',
   'admin.conversation.members.removeOf': 'Retirer {name} de la conversation',
   'admin.conversation.members.creatorProtected': 'Protégé : le créateur ne peut être ni rétrogradé ni retiré',
   'admin.conversation.members.creatorRefused': 'Le créateur de la conversation est protégé : il ne peut être ni rétrogradé ni retiré.',
