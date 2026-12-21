@@ -35,6 +35,7 @@ const f = {
   'admin.scale.minLevelFor': 'Nível mínimo — linha {row}',
   'admin.scale.maxFactorFor': 'Multiplicador máximo — linha {row}',
   'admin.scale.reset': 'Voltar aos padrões',
+  'admin.scale.reset.confirmBody': 'As alterações não salvas serão perdidas.',
   'admin.scale.save': 'Salvar',
   'admin.scale.saving': 'Salvando…',
   'admin.scale.saved': 'Tabela salva.',

@@ -44,6 +44,7 @@ const f = {
   'admin.scale.minLevelFor': 'Niveau minimal — ligne {row}',
   'admin.scale.maxFactorFor': 'Multiplicateur maximal — ligne {row}',
   'admin.scale.reset': 'Revenir aux défauts',
+  'admin.scale.reset.confirmBody': 'Les modifications non enregistrées seront perdues.',
   'admin.scale.save': 'Enregistrer',
   'admin.scale.saving': 'Enregistrement…',
   'admin.scale.saved': 'Barème enregistré.',

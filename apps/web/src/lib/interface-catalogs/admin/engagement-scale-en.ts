@@ -35,6 +35,7 @@ const f = {
   'admin.scale.minLevelFor': 'Minimum level — row {row}',
   'admin.scale.maxFactorFor': 'Maximum multiplier — row {row}',
   'admin.scale.reset': 'Reset to defaults',
+  'admin.scale.reset.confirmBody': 'Unsaved changes will be lost.',
   'admin.scale.save': 'Save',
   'admin.scale.saving': 'Saving…',
   'admin.scale.saved': 'Scale saved.',
