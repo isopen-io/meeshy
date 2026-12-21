@@ -106,7 +106,22 @@ describe('AdminButton répond à l’appui (#18412)', () => {
     expect(idle?.style.opacity).toBe('');
     expect(busy?.style.opacity).toBe('');
     expect(idle?.className.split(' ')).not.toContain('opacity-45');
-    expect(busy?.className.split(' ')).toContain('opacity-45');
+    expect(busy?.className.split(' ')).not.toContain('opacity-45');
+  });
+
+  test('un geste EN COURS ne se lit pas comme un geste interdit : anneau, curseur de progression, pas de voile', async () => {
+    const host = await mount(
+      <>
+        <AdminButton busy>Enregistrer</AdminButton>
+        <AdminButton disabled>Fermer</AdminButton>
+      </>,
+    );
+    const [busy, disabled] = [...host.querySelectorAll('button')];
+    expect(busy?.className.split(' ')).toContain('cursor-progress');
+    expect(busy?.querySelector('[data-admin-button-progress]')).not.toBeNull();
+    expect(busy?.textContent).toContain('Enregistrer');
+    expect(disabled?.className.split(' ')).toContain('opacity-45');
+    expect(disabled?.querySelector('[data-admin-button-progress]')).toBeNull();
   });
 });
 

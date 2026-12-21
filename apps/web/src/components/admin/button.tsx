@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+
 import { BRAND, EDGE, INK, SURFACE } from './tone';
 
 export type AdminButtonTone = 'primary' | 'secondary' | 'danger';
@@ -76,9 +78,14 @@ export function AdminButton({
       aria-busy={busy}
       {...(label === undefined ? {} : { 'aria-label': label })}
       {...(onClick === undefined ? {} : { onClick })}
-      className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold disabled:cursor-not-allowed', inactive ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
+      className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold', busy ? 'cursor-progress' : 'disabled:cursor-not-allowed', disabled && !busy ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
       style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? { whiteSpace: 'normal' } : {}) }}
     >
+      {busy ? (
+        <span data-admin-button-progress aria-hidden="true" className="inline-flex">
+          <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} />
+        </span>
+      ) : null}
       {children}
     </button>
   );
