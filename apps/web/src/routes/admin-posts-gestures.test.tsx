@@ -96,14 +96,33 @@ const gestures = (host: ParentNode, n: number) => host.querySelector(`[data-admi
 const stateText = (host: ParentNode, n: number) => host.querySelector(`[data-admin-row="${ID(n)}"]`)?.textContent ?? '';
 const confirmer = () => document.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]');
 const posts = (calls: readonly HttpRequest[]) => calls.filter((call) => call.method === 'POST');
+const menu = async (host: ParentNode, n: number) => {
+  await click(gestures(host, n)?.querySelector('[data-admin-overflow]') ?? null);
+  return [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-post-gesture]')];
+};
+const itemsOf = (items: readonly HTMLButtonElement[]) => items.map((item) => [item.getAttribute('data-admin-post-gesture'), item.getAttribute('data-admin-post-audience') ?? ''].filter(Boolean).join(':'));
+const closeMenu = () => click(document.querySelector('[data-sheet-close]'));
+const pick = async (host: ParentNode, n: number, gesture: string, audience?: string) => {
+  const items = await menu(host, n);
+  await click(items.find((item) => item.getAttribute('data-admin-post-gesture') === gesture && (audience === undefined || item.getAttribute('data-admin-post-audience') === audience)) ?? null);
+};
 
 describe('les gestes d’une publication, depuis la liste', () => {
-  test('une publiée offre « Mettre hors ligne » et l’audience ; une hors ligne, « Remettre en ligne » ; une supprimée, rien', async () => {
+  test('au repos, la ligne ne porte aucun geste en clair : un seul ⋯ par publication, jamais vingt boutons rouges (#25402)', async () => {
     const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));
-    expect(gestures(host, 1)?.querySelector('[data-admin-post-gesture="take-offline"]')).not.toBeNull();
-    expect(gestures(host, 1)?.querySelector('select[data-admin-post-gesture="set-visibility"]')).not.toBeNull();
-    expect(gestures(host, 2)?.querySelector('[data-admin-post-gesture="restore"]')).not.toBeNull();
-    expect(gestures(host, 2)?.querySelector('[data-admin-post-gesture="take-offline"]')).toBeNull();
+    expect(gestures(host, 1)?.querySelectorAll('[data-admin-post-gesture]')).toHaveLength(0);
+    expect(gestures(host, 1)?.querySelectorAll('[data-admin-overflow]')).toHaveLength(1);
+    expect(gestures(host, 1)?.querySelector('[data-admin-overflow]')?.getAttribute('aria-label')).toBe('Gestes sur cette publication');
+  });
+
+  test('une publiée offre l’audience puis « Mettre hors ligne » en dernier ; une hors ligne, « Remettre en ligne » ; une supprimée, rien', async () => {
+    const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));
+    const first = await menu(host, 1);
+    expect(itemsOf(first)).toEqual(['set-visibility:FRIENDS', 'set-visibility:COMMUNITY', 'set-visibility:PRIVATE', 'take-offline']);
+    expect(first.at(-1)?.style.color).toBe('var(--color-danger)');
+    await closeMenu();
+    expect(itemsOf(await menu(host, 2))).toEqual(['restore', 'set-visibility:FRIENDS', 'set-visibility:PRIVATE']);
+    await closeMenu();
     expect(gestures(host, 3)).toBeNull();
     expect(stateText(host, 2)).toContain('Hors ligne');
   });
@@ -115,7 +134,7 @@ describe('les gestes d’une publication, depuis la liste', () => {
     });
     const { host, calls } = await ouvrir(() => answer);
 
-    await click(gestures(host, 1)?.querySelector('[data-admin-post-gesture="take-offline"]') ?? null);
+    await pick(host, 1, 'take-offline');
     expect(document.querySelector('[data-admin-motive]')).toBeNull();
     const confirm = confirmer();
     await act(async () => confirm?.click());
@@ -130,7 +149,7 @@ describe('les gestes d’une publication, depuis la liste', () => {
 
   test('un refus défait l’effet : la ligne redevient « Publiée »', async () => {
     const { host } = await ouvrir(() => ({ ok: false, status: 403, error: 'nope', code: 'FORBIDDEN' }));
-    await click(gestures(host, 1)?.querySelector('[data-admin-post-gesture="take-offline"]') ?? null);
+    await pick(host, 1, 'take-offline');
     await click(confirmer());
     await mounter.settle();
     expect(stateText(host, 1)).toContain('Publiée');
@@ -139,7 +158,7 @@ describe('les gestes d’une publication, depuis la liste', () => {
 
   test('hors du rang souverain, le motif est demandé et part avec le geste', async () => {
     const { host, calls } = await ouvrir(() => ({ ok: true, data: view(2, { state: 'published', visibility: 'FRIENDS', moderationHiddenAt: null, moderationPriorVisibility: null }) }), ADMIN);
-    await click(gestures(host, 2)?.querySelector('[data-admin-post-gesture="restore"]') ?? null);
+    await pick(host, 2, 'restore');
     /* L’ADMIN trouve le motif proposé déjà écrit (#10562) : la confirmation est offerte d’emblée. */
     expect(confirmer()?.disabled).toBe(false);
     mounter.type(document, '[data-admin-motive]', 'Erreur de modération');
@@ -150,32 +169,23 @@ describe('les gestes d’une publication, depuis la liste', () => {
 
   test('changer l’audience : choisir « Amis » sur une hors ligne réservée aux amis, confirmer, la remet en ligne pour ses amis', async () => {
     const { host, calls } = await ouvrir(() => ({ ok: true, data: view(2, { state: 'published', visibility: 'FRIENDS', moderationHiddenAt: null, moderationPriorVisibility: null }) }));
-    const select = gestures(host, 2)?.querySelector('select') as HTMLSelectElement;
-    act(() => {
-      select.value = 'FRIENDS';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await mounter.settle();
+    await pick(host, 2, 'set-visibility', 'FRIENDS');
     await click(confirmer());
     expect(posts(calls)[0]?.body).toEqual({ gesture: 'set-visibility', visibility: 'FRIENDS' });
     expect(stateText(host, 2)).toContain('Publiée');
   });
 
-  test('le sélecteur ne propose que les audiences que la passerelle accepte : jamais plus large que l’auteur (#10471)', async () => {
+  test('le menu ne propose que les audiences que la passerelle accepte : jamais plus large que l’auteur, jamais celle déjà servie (#10471)', async () => {
     const { host } = await ouvrir(() => ({ ok: true, data: view(1) }));
-    const values = (n: number) => [...((gestures(host, n)?.querySelector('select') as HTMLSelectElement | null)?.options ?? [])].map((option) => option.value).filter((value) => value !== '');
-    expect(values(1)).toEqual(['PUBLIC', 'FRIENDS', 'COMMUNITY', 'PRIVATE']);
-    expect(values(2)).toEqual(['FRIENDS', 'PRIVATE']);
+    const audiences = (items: readonly HTMLButtonElement[]) => items.map((item) => item.getAttribute('data-admin-post-audience')).filter((value) => value !== null);
+    expect(audiences(await menu(host, 1))).toEqual(['FRIENDS', 'COMMUNITY', 'PRIVATE']);
+    await closeMenu();
+    expect(audiences(await menu(host, 2))).toEqual(['FRIENDS', 'PRIVATE']);
   });
 
   test('un refus AUDIENCE_WIDENING se dit en mots : l’audience de l’auteur, pas « pas le droit » (#10471)', async () => {
     const { host } = await ouvrir(() => ({ ok: false, status: 403, error: 'refusé', code: 'AUDIENCE_WIDENING' }));
-    const select = gestures(host, 1)?.querySelector('select') as HTMLSelectElement;
-    act(() => {
-      select.value = 'FRIENDS';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await mounter.settle();
+    await pick(host, 1, 'set-visibility', 'FRIENDS');
     await click(confirmer());
     await mounter.settle();
     const error = document.querySelector('[data-admin-confirm-error]')?.textContent ?? '';

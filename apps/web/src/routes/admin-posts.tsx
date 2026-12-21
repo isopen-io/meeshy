@@ -32,7 +32,7 @@ import { useSearch } from '@/lib/router';
 import type { AdminPage } from '@/lib/api/admin-page';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
-import { AdminPostGestureBar } from './admin-post-gestures';
+import { AdminPostGestureMenu } from './admin-post-gestures';
 import { AdminPostPreview } from './admin-post-preview';
 import { AdminPostsStatsBand } from './admin-posts-stats';
 
@@ -158,12 +158,11 @@ export function AdminPostsPanel({
           <AdminButton tone="secondary" onClick={() => setPreviewId(row.id)} data={{ 'data-admin-post-preview-open': row.id }}>
             {translateAdmin(language, 'admin.gesture.preview.open')}
           </AdminButton>
-          <AdminPostGestureBar
+          <AdminPostGestureMenu
             language={language}
             post={{ id: row.id, state: postStateOf(row, now), visibility: row.visibility, moderationPriorVisibility: row.moderationPriorVisibility }}
             onAnnounce={announcer.announce}
             deps={deps}
-            compact
             optimistic={{ key: listKey, apply: (before, intent, at) => applyGestureToRows(before as AdminPage<AdminPostRow>, row.id, intent, at) }}
           />
         </span>

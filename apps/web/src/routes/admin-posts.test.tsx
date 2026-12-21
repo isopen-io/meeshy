@@ -206,14 +206,15 @@ describe('AdminPostsPanel — les gestes se voient sans défiler de côté, et l
   test('la ligne se replie ENTRE les gestes, jamais au milieu d’un libellé ; la feuille de confirmation, elle, replie son texte', async () => {
     const { host } = await ouvrir();
     const cell = row(host, 3)?.querySelector('[data-admin-post-gestures]')?.closest('td');
-    const controls = [...(cell?.querySelectorAll('[data-admin-post-preview-open], [data-admin-post-gesture]') ?? [])];
+    const controls = [...(cell?.querySelectorAll('[data-admin-post-preview-open], [data-admin-overflow]') ?? [])];
 
-    expect(controls).toHaveLength(3);
+    expect(controls).toHaveLength(2);
     for (const control of controls) {
       expect(control.closest('.whitespace-nowrap')).not.toBeNull();
       expect(control.closest('.flex-wrap')).not.toBeNull();
     }
-    await click(cell?.querySelector('[data-admin-post-gesture="take-offline"]') ?? null);
+    await click(cell?.querySelector('[data-admin-overflow]') ?? null);
+    await click(document.querySelector('[data-admin-overflow-sheet] [data-admin-post-gesture="take-offline"]'));
     const sheet = document.querySelector('[data-admin-confirm]');
     expect(sheet).not.toBeNull();
     expect(sheet?.closest('.whitespace-nowrap')).toBeNull();
@@ -229,7 +230,7 @@ describe('AdminPostsPanel — les gestes se voient sans défiler de côté, et l
     expect(gestures?.parentElement?.className).toContain('grid');
     expect(gestures?.parentElement?.className).not.toContain('justify-between');
     expect(gestures?.previousElementSibling?.textContent).toBe('Gestes');
-    expect(gestures?.querySelectorAll('[data-admin-post-preview-open], [data-admin-post-gesture]')).toHaveLength(3);
+    expect(gestures?.querySelectorAll('[data-admin-post-preview-open], [data-admin-overflow]')).toHaveLength(2);
   });
 });
 
