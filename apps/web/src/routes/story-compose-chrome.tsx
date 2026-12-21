@@ -132,14 +132,16 @@ export function StudioRoundFace({
   disabled = false,
   tone = 'theme',
   glyphTint,
+  badge,
 }: {
   readonly glyph: ReactNode;
   readonly active?: boolean;
   readonly disabled?: boolean;
   readonly tone?: MeeshyGlassTone;
   readonly glyphTint?: string;
+  readonly badge?: ReactNode;
 }) {
-  return <MeeshyGlassButtonFace size={44} tone={tone} kind={active ? 'active' : 'normal'} disabled={disabled} glyphTint={glyphTint} glyph={glyph} />;
+  return <MeeshyGlassButtonFace size={44} tone={tone} kind={active ? 'active' : 'normal'} disabled={disabled} glyphTint={glyphTint} glyph={glyph} badge={badge} />;
 }
 
 /** Le verre DENSE du kit, celui des menus du studio (⋯, appui long d'un objet). */

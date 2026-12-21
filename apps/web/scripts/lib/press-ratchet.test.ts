@@ -98,8 +98,9 @@ const sourcesOfTree = () =>
  * 10 sur l’arbre fusionné avec dev (le volet du flash ne déclare plus de durée littérale).
  * La console d'administration (#25402) passe ses gestes sur AdminButton, AdminCopyButton et AdminRetryButton : 644 et
  * 10 sur l’arbre fusionné avec dev.
+ * Fusion de dev dans la passe du studio (#25401) : 642 et 10 remesurés sur l’arbre fusionné.
  */
-const PLAFOND = { mute: 644, durations: 10 } as const;
+const PLAFOND = { mute: 642, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

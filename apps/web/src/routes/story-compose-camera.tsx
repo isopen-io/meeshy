@@ -27,6 +27,7 @@ import { createBrowserCameraEngine, type CameraEngine, type CameraOpenResult } f
 import { dropLastTake, segmentBadge, segmentCount, segmentCountLabel, takeToPlace } from '@/lib/stories/studio-capture-segments';
 import { cameraFlashPlan, quickCaptureArmedHold, quickCaptureArmedTap, quickCaptureRelease, type CameraFacing } from '@/lib/stories/studio-quick-capture';
 import { browserCaptureClock, useCaptureLimitWatch, useElapsedWhile, type CaptureClock } from '@/lib/view/capture-countdown';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
@@ -158,6 +159,7 @@ export function StudioCamera({
   clock = browserCaptureClock,
   onTake,
   onClose,
+  leaving = false,
 }: {
   readonly lang: InterfaceLanguage;
   readonly kind: PublicationKind;
@@ -188,6 +190,8 @@ export function StudioCamera({
   readonly clock?: CaptureClock;
   readonly onTake: (file: File) => void;
   readonly onClose: () => void;
+  /** Quittée, la couche tient le temps de son fondu de sortie (`useLayerPresence`). */
+  readonly leaving?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -636,7 +640,7 @@ export function StudioCamera({
       aria-modal="true"
       aria-label={translate(lang, 'story.studio.camera.title')}
       className="fixed inset-0 z-50 overflow-hidden bg-black"
-      style={{ touchAction: 'none' }}
+      {...layerMotion(leaving, { ...INFORM_FADE, touchAction: 'none' })}
       onPointerDown={onViewDown}
       onPointerMove={onViewMove}
       onPointerUp={onViewEnd}
@@ -711,6 +715,9 @@ export function StudioCamera({
         </div>
       ) : null}
 
+      <span className="sr-only" role="status" data-story-camera-recording-status>
+        {recording === null ? '' : translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
+      </span>
       <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 px-3 pt-safe">
         {recording === null ? (
           <>
@@ -744,7 +751,6 @@ export function StudioCamera({
                 tone="deep"
                 role="timer"
                 data-story-camera-recording={recording === 'locked' ? 'locked' : ''}
-                aria-label={translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
                 className="flex h-8 items-center gap-1 rounded-full px-2.5 text-caption font-bold tabular-nums"
                 style={{ color: 'var(--color-ios-ink)' }}
               >

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MEESHY_EDGE_RAILS_RECIPE } from '@/components/kit/meeshy-edge-rails-recipe';
 import type { GlyphName } from '@/components/glyphs';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -59,6 +60,18 @@ export function TimeMark({ size = 20 }: { readonly size?: number }) {
   );
 }
 
+const POSED_DOT = (
+  <span
+    className="block rounded-full"
+    style={{
+      inlineSize: MEESHY_EDGE_RAILS_RECIPE.carriedDotSide,
+      blockSize: MEESHY_EDGE_RAILS_RECIPE.carriedDotSide,
+      margin: MEESHY_EDGE_RAILS_RECIPE.carriedDotInset,
+      backgroundColor: 'var(--color-ios-brand)',
+    }}
+  />
+);
+
 /** Une PORTE du couloir gauche (« à GAUCHE ce qu'on POSE sur la scène »,
  * `meeshy-composer-modele.md` § 6) — un `<label>` autour d'un `<input
  * type=file>` masqué, motif `composer-tray.tsx` : un bouton qui appellerait
@@ -71,6 +84,7 @@ export function StudioDoorButton({
   door,
   onSelect,
   disabled = false,
+  posed = false,
 }: {
   readonly label: string;
   readonly glyph: GlyphName | 'layer';
@@ -81,6 +95,8 @@ export function StudioDoorButton({
    * au premier clic sur Publier ; poser un média après n'atteindrait jamais
    * la publication en cours, et laisserait croire à l'auteur qu'il compte. */
   readonly disabled?: boolean;
+  /** Un média est déjà posé par cette porte : le point de marque du kit le dit. */
+  readonly posed?: boolean;
 }) {
   return (
     <label
@@ -102,7 +118,7 @@ export function StudioDoorButton({
           if (file !== undefined) onSelect(file);
         }}
       />
-      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} />
+      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} badge={posed ? POSED_DOT : null} />
     </label>
   );
 }
