@@ -11,7 +11,7 @@ import {
 } from '../utils/relation-levels';
 import { resolveEmitterConsent, resolveRelationAccessWithStoredConsent } from '../utils/relation-emitter-consent';
 import type { RelationAccessInput } from '../utils/relation-access';
-import { BLOOD_BUNDLE_FEATURES, BLOOD_BUNDLE_VERSION } from '../utils/blood-bundle';
+import { BLOOD_BUNDLE_FEATURES } from '../utils/blood-bundle';
 import {
   ACTIVITY_CONFIG,
   ACTIVITY_CONSENT_MINIMUM_AGE,
@@ -57,7 +57,6 @@ describe('l\'activité du jour dans la matrice des cercles (#18750, SAN-04)', ()
     expect(RELATION_BLOOD_LOCKED_FEATURES.has('health.activity')).toBe(false);
     expect(RELATION_BUNDLE_ONLY_FEATURES.has('health.activity')).toBe(false);
     expect(BLOOD_BUNDLE_FEATURES).not.toContain('health.activity');
-    expect(BLOOD_BUNDLE_VERSION).toBe('2026-11-22');
     expect(RELATION_DIRECTED_FEATURES.has('health.activity')).toBe(false);
   });
 

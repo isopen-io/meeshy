@@ -23,7 +23,6 @@ enum SettingsDestination: String, CaseIterable, Hashable {
     case transcriptionMine, transcriptionAuto
     case mediaDownload
     case lentilleList, readingModes, riviereMode
-    case messageGestures
     case storage, exportData
     case helpCenter
     case about, terms, privacyPolicy, licenses
@@ -50,7 +49,7 @@ enum SettingsDestination: String, CaseIterable, Hashable {
         case .shop: return .shop
         case .logout: return .logoutConfirmation
         case .theme, .interfaceLanguage, .transcriptionMine, .transcriptionAuto,
-             .lentilleList, .readingModes, .riviereMode, .messageGestures:
+             .lentilleList, .readingModes, .riviereMode:
             return .control
         }
     }
@@ -84,7 +83,7 @@ enum SettingsPresentation: Equatable {
 /// teinte. Les blocs du pied n'ont pas de titre : ce sont des boutons seuls.
 enum SettingsBlockID: String, Hashable {
     case account, notifications, appearance, voice, transcription, media
-    case interfaceFeatures, beta, dataStorage, help, about
+    case interfaceFeatures, dataStorage, help, about
     case session, deleteAccount
 
     var anchor: String { "settings.section.\(rawValue)" }
@@ -99,7 +98,6 @@ enum SettingsBlockID: String, Hashable {
         case .media: return String(localized: "settings.section.media", defaultValue: "Médias", bundle: .main)
         case .interfaceFeatures:
             return String(localized: "settings.section.interface_features", defaultValue: "Fonctions de l'interface", bundle: .main)
-        case .beta: return String(localized: "settings.section.beta", defaultValue: "Bêta", bundle: .main)
         case .dataStorage: return String(localized: "settings.section.data_storage", defaultValue: "Données et stockage", bundle: .main)
         case .help: return String(localized: "settings.section.help", bundle: .main)
         case .about: return String(localized: "settings.section.about", bundle: .main)
@@ -116,7 +114,6 @@ enum SettingsBlockID: String, Hashable {
         case .transcription: return "text.quote"
         case .media: return "photo.on.rectangle.angled"
         case .interfaceFeatures: return "switch.2"
-        case .beta: return "testtube.2"
         case .dataStorage: return "externaldrive.fill"
         case .help: return "questionmark.circle.fill"
         case .about: return "info.circle.fill"
@@ -132,7 +129,6 @@ enum SettingsBlockID: String, Hashable {
         case .appearance, .media, .dataStorage: return MeeshyColors.warningHex
         case .transcription: return MeeshyColors.indigo300Hex
         case .interfaceFeatures: return MeeshyColors.indigo400Hex
-        case .beta: return MeeshyColors.indigo600Hex
         case .help: return MeeshyColors.successHex
         case .about: return MeeshyColors.infoHex
         case .session: return MeeshyColors.brandPrimaryHex
@@ -168,7 +164,6 @@ enum SettingsLayout {
         SettingsBlock(id: .transcription, stratum: .life, destinations: [.transcriptionMine, .transcriptionAuto]),
         SettingsBlock(id: .media, stratum: .life, destinations: [.mediaDownload]),
         SettingsBlock(id: .interfaceFeatures, stratum: .annex, destinations: [.lentilleList, .readingModes, .riviereMode]),
-        SettingsBlock(id: .beta, stratum: .annex, destinations: [.messageGestures]),
         SettingsBlock(id: .dataStorage, stratum: .annex, destinations: [.storage, .exportData]),
         SettingsBlock(id: .help, stratum: .annex, destinations: [.helpCenter]),
         SettingsBlock(id: .about, stratum: .annex, destinations: [.about, .terms, .privacyPolicy, .licenses]),

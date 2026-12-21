@@ -328,8 +328,9 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(sheet.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
     }
 
-    /// La flamme et la pastille d'acte : verre du kit, neutre (ni teinte ni
-    /// accent) et hors du toucher ; ressorts remplacés par les jetons.
+    /// La flamme : verre du kit, neutre (ni teinte ni accent) ; ressorts
+    /// remplacés par les jetons. L'acte qui avance n'a plus de capsule à lui :
+    /// il passe par la pastille de synchronisation (#25336).
     func test_headerFlame_andActPill_animateThroughTheKit_withNeutralGlass() throws {
         let flame = try source(Self.views + "ConversationHeaderFlame.swift")
         for token in Self.handDrawnGlass + [".spring(", ".easeInOut"] {
@@ -339,9 +340,9 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(flame.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
         guard let pill = flame.range(of: "struct ConversationActAdvancePill") else { return XCTFail("pastille d'acte introuvable") }
         let body = String(flame[pill.lowerBound...].prefix(1800))
-        XCTAssertTrue(body.contains(".meeshyGlass(in: Capsule())"), "verre neutre : ni teinte ni accent")
-        XCTAssertTrue(body.contains(".allowsHitTesting(false)"), "la pastille reste insensible au toucher")
-        XCTAssertTrue(body.contains(".meeshyMotion(.rise, value: watch.shown)"))
+        XCTAssertFalse(body.contains("Capsule()"), "l'acte ne peint plus sa capsule : la pastille de synchronisation le dit")
+        XCTAssertTrue(body.contains(".allowsHitTesting(false)"), "l'ancre reste insensible au toucher")
+        XCTAssertTrue(body.contains("SyncPillAnnouncements.shared.post("), "l'acte passe par la pastille de synchronisation")
     }
 
     /// « Hors ligne » est dit une fois, par le bandeau de connexion : la

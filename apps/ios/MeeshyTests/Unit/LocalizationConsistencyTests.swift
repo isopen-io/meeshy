@@ -452,6 +452,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Settings/ViewModels/PhoneChangeFlowModel.swift",  // 2
         "apps/ios/Meeshy/Features/Contacts/PhonePromptSheet.swift",  // 11
         "apps/ios/Meeshy/Features/Settings/Views/NotificationSettingsView.swift",  // 56
+        "apps/ios/Meeshy/Features/Settings/Views/SyncPillSettingsSection.swift",  // #25336
         "apps/ios/Meeshy/Features/Main/Views/ConversationView.swift",  // 49
         // Cohésion de `ConversationView` : le cliquet suit le CODE, pas le chemin (leçon 578). Les
         // clés ont quitté l'hôte avec leur code — le consentement vocal, la bannière d'erreur, les
