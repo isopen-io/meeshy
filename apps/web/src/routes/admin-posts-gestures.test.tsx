@@ -195,7 +195,8 @@ describe('les gestes d’une publication, depuis la liste', () => {
 
   test('le filtre d’état part à la passerelle', async () => {
     const { host, calls } = await ouvrir(() => ({ ok: true, data: view(1) }));
-    const filter = host.querySelector('[data-admin-filter="state"]') as HTMLSelectElement;
+    await click(host.querySelector('[data-admin-filters-more]'));
+    const filter = document.querySelector('[data-admin-filters-sheet] [data-admin-filter="state"]') as HTMLSelectElement;
     expect([...filter.options].map((option) => option.textContent)).toEqual(['Tous', 'Publiée', 'Hors ligne', 'Privée', 'Expirée', 'Retirée']);
     act(() => {
       filter.value = 'offline';

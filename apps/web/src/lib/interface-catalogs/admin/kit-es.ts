@@ -75,6 +75,7 @@ const f = {
   'admin.kit.refused.invalid': 'La acción fue rechazada: la información no es válida.',
   'admin.kit.close': 'Cerrar',
   'admin.kit.more': 'Más acciones',
+  'admin.kit.stats': 'Estadísticas',
   'admin.kit.moreOf': 'Más acciones — {name}',
   'admin.kit.copiedShort': 'Copiado',
   'admin.kit.summary.open': 'Abrir',

@@ -78,6 +78,7 @@ const f = {
   'admin.kit.refused.invalid': 'Le geste a été refusé : les informations sont invalides.',
   'admin.kit.close': 'Fermer',
   'admin.kit.more': 'Plus d’actions',
+  'admin.kit.stats': 'Statistiques',
   'admin.kit.moreOf': 'Plus d’actions — {name}',
   'admin.kit.copiedShort': 'Copié',
   'admin.kit.summary.open': 'Ouvrir',

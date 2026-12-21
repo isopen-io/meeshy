@@ -75,6 +75,7 @@ const f = {
   'admin.kit.refused.invalid': 'The action was refused: the information is invalid.',
   'admin.kit.close': 'Close',
   'admin.kit.more': 'More actions',
+  'admin.kit.stats': 'Statistics',
   'admin.kit.moreOf': 'More actions — {name}',
   'admin.kit.copiedShort': 'Copied',
   'admin.kit.summary.open': 'Open',
