@@ -13,6 +13,7 @@ import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
 import { resetStickerCatalogueForTests } from '@/lib/stickers/catalogue';
 import { STICKER_FAVORITES_KEY } from '@/lib/stickers/favorites';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -470,5 +471,65 @@ describe('la puce « GIF » de la feuille des stickers (#23058)', () => {
     const host = await mountWithGifs();
 
     expect(host.querySelector('[data-sticker-tab="meeshy:gif"]')).toBe(null);
+  });
+});
+
+/**
+ * **ON DÉFILE DANS LA VUE DES STICKERS, ET LA PUCE CHOISIE RESTE EN VUE** (#25387, demande porteur du 2026-12-21).
+ * La feuille plein écran rend un corps `div` sans défilement (`Sheet`, `bodyAs="div"`) : c'est à la feuille des
+ * stickers de désigner SON conteneur de défilement, sous la rangée des puces qui, elle, ne défile pas avec.
+ */
+describe('la vue des stickers se parcourt (#25387)', () => {
+  let restore: (() => void) | null = null;
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  const recordReveals = (): { readonly element: Element; readonly options: unknown }[] => {
+    const calls: { element: Element; options: unknown }[] = [];
+    restore = stubPrototype(Element.prototype, 'scrollIntoView', function scrollIntoViewSpy(this: Element, options?: boolean | ScrollIntoViewOptions) {
+      calls.push({ element: this, options });
+    });
+    return calls;
+  };
+
+  test('le contenu vit dans un conteneur qui défile, et la rangée des puces reste hors de lui', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, [sticker('a')]);
+    const host = await mount();
+    const scroller = host.querySelector('[data-sticker-scroll]');
+
+    expect(scroller).not.toBe(null);
+    expect(scroller?.className).toContain('overflow-y-auto');
+    expect(scroller?.className).toContain('min-h-0');
+    expect(scroller?.className).toContain('flex-1');
+    expect(scroller?.querySelector('[data-sticker-library]')).not.toBe(null);
+    expect(scroller?.contains(host.querySelector('[role="tablist"]'))).toBe(false);
+  });
+
+  test('toucher une puce la fait entrer en vue dans sa rangée, et le contenu repart en haut de la catégorie choisie', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    const reveals = recordReveals();
+    const host = await mount();
+    const scroller = host.querySelector<HTMLElement>('[data-sticker-scroll]');
+    if (scroller !== null) scroller.scrollTop = 480;
+
+    const shop = host.querySelector<HTMLElement>('[data-sticker-tab="shop"]');
+    await mounter.click(shop);
+    await act(settle);
+
+    expect(reveals.some(({ element }) => element === shop)).toBe(true);
+    expect(reveals.find(({ element }) => element === shop)?.options).toMatchObject({ inline: 'nearest', block: 'nearest' });
+    expect(host.querySelector('[data-sticker-tab="shop"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector<HTMLElement>('[data-sticker-scroll]')?.scrollTop).toBe(0);
+  });
+
+  test('à l’ouverture, la puce de la catégorie montrée est déjà en vue, même au bout de la rangée', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
+    const reveals = recordReveals();
+    const host = await mount();
+    await act(settle);
+
+    expect(reveals.some(({ element }) => element === host.querySelector('[data-sticker-tab="mine"]'))).toBe(true);
   });
 });
