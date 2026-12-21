@@ -1,7 +1,7 @@
 package me.meeshy.sdk.model
 
 /** Les boutons de la rangée d'actions du détail, dans l'ordre où l'écran les pose. */
-enum class CommunityDetailAction { MEMBERS, INVITE, CHANNEL, SETTINGS, JOIN }
+enum class CommunityDetailAction { INVITE, CHANNEL, SETTINGS, JOIN }
 
 /** Les entrées du menu « … » de l'en-tête, dans l'ordre où l'écran les pose. */
 enum class CommunityHeaderMenuItem { SETTINGS, LEAVE, REPORT }
@@ -68,10 +68,12 @@ data class CommunityAccess(
 
     val showsHeaderMenu: Boolean get() = headerMenu.isNotEmpty()
 
-    /** La rangée d'actions : Membres · Inviter · Channel · Réglages, ou Rejoindre à la place des réglages. */
+    /** La statistique « Membres » EST l'entrée vers les membres (iOS `membersStat`, #21859). */
+    val statOpensMembers: Boolean get() = canSeeMembers
+
+    /** La rangée d'actions : Inviter · Conversation · Réglages, ou Rejoindre à la place des réglages. */
     val detailActions: List<CommunityDetailAction>
         get() = buildList {
-            if (canSeeMembers) add(CommunityDetailAction.MEMBERS)
             if (canInvite) add(CommunityDetailAction.INVITE)
             if (canAddChannel) add(CommunityDetailAction.CHANNEL)
             if (canEditSettings) add(CommunityDetailAction.SETTINGS)

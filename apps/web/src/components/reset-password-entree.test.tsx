@@ -30,7 +30,6 @@ afterEach(() => {
     root.unmount();
   });
   container.remove();
-  Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
 });
 
 type TokenReply = ApiResult<{ readonly valid: boolean; readonly requires2FA?: boolean }>;

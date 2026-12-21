@@ -6,6 +6,7 @@ import { AdminEntityIdentity } from '@/components/admin/entity-chip';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminListToolbar } from '@/components/admin/list-toolbar';
 import { AdminMomentText, AdminNotProvided } from '@/components/admin/meta';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import type { AdminTarget } from '@/lib/admin/admin-routes';
 import type { AdminEntityRef } from '@/components/admin/entity-chip';
 import { NARROW_LIST_FRAME, useLocalAdminList, type LocalListState } from '@/lib/admin/conversation-paged-list';
@@ -191,17 +192,23 @@ function MemberActions({ language, member, gestures, online, chosenRole, onRole,
         </select>
       ) : null}
       {gestures.canRemove ? (
-        <button
-          type="button"
-          data-admin-action="member-remove"
-          aria-label={translateAdmin(language, 'admin.conversation.members.removeOf', { name })}
+        <AdminOverflowMenu
+          language={language}
+          label={translateAdmin(language, 'admin.kit.moreOf', { name })}
+          title={name}
           disabled={!online}
-          onClick={onRemove}
-          className={`rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
-          style={{ ...CONTROL, color: 'var(--color-danger)' }}
-        >
-          {translateAdmin(language, 'admin.conversation.members.remove')}
-        </button>
+          items={[
+            {
+              id: 'member-remove',
+              label: translateAdmin(language, 'admin.conversation.members.removeOf', { name }),
+              tone: 'danger',
+              glyph: 'userMinus',
+              disabled: !online,
+              data: { 'data-admin-action': 'member-remove' },
+              onSelect: onRemove,
+            },
+          ]}
+        />
       ) : null}
     </span>
   );

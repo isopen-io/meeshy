@@ -22,7 +22,6 @@ const f = {
   'admin.people.row.activate': 'Activate',
   'admin.people.row.verifyEmail': 'Verify the email',
   'admin.people.row.named': '{action} — {name}',
-  'admin.people.row.none': 'Nothing to do',
   'admin.people.security.emailVerified': 'E-mail verified',
   'admin.people.security.emailUnverified': 'E-mail not verified',
   'admin.people.security.phoneVerified': 'Phone verified',

@@ -32,7 +32,6 @@
     <string name="community_create_title">مجتمع جديد</string>
     <string name="community_detail_action_invite">دعوة</string>
     <string name="community_detail_action_join">انضمام</string>
-    <string name="community_detail_action_members">الأعضاء</string>
     <string name="community_detail_action_settings">الإعدادات</string>
     <string name="community_detail_leave_button">مغادرة</string>
     <string name="community_detail_leave_confirm_message">لن يكون لديك بعد الآن وصول إلى محادثات هذا المجتمع.</string>

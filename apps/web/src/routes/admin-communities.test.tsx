@@ -6,6 +6,7 @@ import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
+import { stubGlobal } from '@/test-support/global-patch';
 import { resultatServi } from '@/test-support/served-pagination';
 
 import { adminCommunitiesQueryKey, decodeAdminCommunityRow } from '@/lib/api/admin-communities';
@@ -217,6 +218,16 @@ describe('AdminCommunitiesPanel — recherche, tri, filtres, pagination dans l�
 });
 
 describe('AdminCommunitiesPanel — les états dessinés', () => {
+  test('hors ligne, l’écran le dit sous l’en-tête (#25402)', async () => {
+    const rendre = stubGlobal(navigator, 'onLine', false);
+    try {
+      const { host } = await ouvrir();
+      expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
+    } finally {
+      rendre();
+    }
+  });
+
   test('squelette tant que rien n’est arrivé', async () => {
     const { host } = await ouvrir(() => new Promise(() => undefined));
     expect(host.querySelector('[data-admin-list-skeleton]')).not.toBeNull();

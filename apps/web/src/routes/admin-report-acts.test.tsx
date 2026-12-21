@@ -39,8 +39,21 @@ const click = async (element: Element | null) => {
   await mounter.settle();
 };
 
+const openActs = async (host: Element, id: string) => click(host.querySelector(`[data-admin-report-acts="${id}"] [data-admin-overflow]`));
+
+const actItems = () => [...document.querySelectorAll<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-report-act]')];
+
 describe('traiter un signalement en un geste', () => {
-  test('une publication signalée offre « Mettre hors ligne », « Mettre en privé », « Classer » ; un commentaire, « Retirer le commentaire »', async () => {
+  test('au repos, la ligne ne porte qu’un ⋯ nommé, jamais un geste destructif en clair (#25402)', async () => {
+    const { deps } = depsOf({ ok: true, data: {} });
+    const host = await mount(<AdminReportActBar language="fr" report={{ id: REPORT, reportedType: 'post', status: 'pending' }} onAnnounce={() => undefined} deps={deps} />, adminIdentityFixture({ role: 'BIGBOSS' }));
+    expect(host.querySelectorAll('[data-admin-report-act]')).toHaveLength(0);
+    const triggers = host.querySelectorAll(`[data-admin-report-acts="${REPORT}"] [data-admin-overflow]`);
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]?.getAttribute('aria-label')).toBe('Traiter ce signalement');
+  });
+
+  test('une publication signalée offre « Mettre en privé », « Classer », puis « Mettre hors ligne » en dernier et en danger ; un commentaire, « Retirer le commentaire »', async () => {
     const { deps } = depsOf({ ok: true, data: {} });
     const host = await mount(
       <>
@@ -50,15 +63,20 @@ describe('traiter un signalement en un geste', () => {
       </>,
       adminIdentityFixture({ role: 'BIGBOSS' }),
     );
-    expect([...host.querySelectorAll(`[data-admin-report-acts="${REPORT}"] [data-admin-report-act]`)].map((b) => b.textContent)).toEqual(['Mettre hors ligne', 'Mettre en privé', 'Classer']);
-    expect(host.querySelector('[data-admin-report-acts="c"] [data-admin-report-act="remove-comment"]')?.textContent).toBe('Retirer le commentaire');
+    await openActs(host, REPORT);
+    expect(actItems().map((b) => b.textContent)).toEqual(['Mettre en privé', 'Classer', 'Mettre hors ligne']);
+    expect(actItems()[2]?.style.color).toBe('var(--color-danger)');
+    await click(document.querySelector('[data-sheet-close]'));
+    await openActs(host, 'c');
+    expect(actItems().map((b) => b.getAttribute('data-admin-report-act'))).toEqual(['dismiss', 'remove-comment']);
     expect(host.querySelector('[data-admin-report-acts="r"]')).toBeNull();
   });
 
   test('au rang souverain : un appui, une confirmation, et l’acte part avec la clôture', async () => {
     const { deps, calls } = depsOf({ ok: true, data: { report: { id: REPORT, status: 'resolved' }, target: null } });
     const host = await mount(<AdminReportActBar language="fr" report={{ id: REPORT, reportedType: 'post', status: 'pending' }} onAnnounce={() => undefined} deps={deps} />, adminIdentityFixture({ role: 'BIGBOSS' }));
-    await click(host.querySelector('[data-admin-report-act="take-offline"]'));
+    await openActs(host, REPORT);
+    await click(document.querySelector('[data-admin-report-act="take-offline"]'));
     expect(document.querySelector('[data-admin-confirm]')?.textContent).toContain('la personne qui a signalé reçoit une réponse');
     await click(document.querySelector('[data-admin-action="confirm"]'));
     expect(calls[0]?.path).toBe(`/api/v1/admin/reports/${REPORT}/act`);
@@ -68,7 +86,8 @@ describe('traiter un signalement en un geste', () => {
   test('hors du rang souverain, le motif est demandé et part avec l’acte', async () => {
     const { deps, calls } = depsOf({ ok: true, data: { report: { id: REPORT, status: 'dismissed' }, target: null } });
     const host = await mount(<AdminReportActBar language="fr" report={{ id: REPORT, reportedType: 'user', status: 'pending' }} onAnnounce={() => undefined} deps={deps} />, adminIdentityFixture({ role: 'MODERATOR' }));
-    await click(host.querySelector('[data-admin-report-act="dismiss"]'));
+    await openActs(host, REPORT);
+    await click(document.querySelector('[data-admin-report-act="dismiss"]'));
     mounter.type(document, '[data-admin-motive]', 'Non fondé');
     await click(document.querySelector('[data-admin-action="confirm"]'));
     expect(calls[0]?.body).toEqual({ action: 'dismiss', reason: 'Non fondé' });
@@ -87,13 +106,12 @@ describe('un signalement qui vise le lecteur ne se traite pas par lui (#10458)',
       </>,
       adminIdentityFixture({ role: 'MODERATOR' }),
     );
-    const mine = [...host.querySelectorAll(`[data-admin-report-acts="${REPORT}"] [data-admin-report-act]`)] as HTMLButtonElement[];
-    expect(mine.map((button) => button.disabled)).toEqual([true, true, true]);
     expect(host.querySelector(`[data-admin-report-acts="${REPORT}"] [data-admin-report-self]`)?.textContent).toBe('Ce signalement vise votre propre contenu : un autre modérateur le traitera.');
     expect(host.querySelector(`[data-admin-report-acts="${REPORT}"]`)?.getAttribute('aria-describedby')).toBe(host.querySelector(`[data-admin-report-acts="${REPORT}"] [data-admin-report-self]`)?.id);
-    expect((host.querySelector('[data-admin-report-acts="u"] [data-admin-report-act="dismiss"]') as HTMLButtonElement).disabled).toBe(true);
-    expect((host.querySelector('[data-admin-report-acts="o"] [data-admin-report-act="dismiss"]') as HTMLButtonElement).disabled).toBe(false);
     expect(host.querySelector('[data-admin-report-acts="o"] [data-admin-report-self]')).toBeNull();
+    await openActs(host, REPORT);
+    const mine = actItems();
+    expect(mine.map((button) => button.disabled)).toEqual([true, true, true]);
     await click(mine[2] ?? null);
     expect(document.querySelector('[data-admin-confirm]')).toBeNull();
     expect(calls).toHaveLength(0);

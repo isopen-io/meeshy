@@ -64,7 +64,6 @@ export function UsageSummary({ language, deps, onOpen }: SummaryProps) {
       glyph="heartbeat"
       title={translateAdmin(language, 'admin.dash.zone.usage')}
       values={summaryValues(stats, ['usage-engagement', 'usage-active-rate', 'usage-growth', 'usage-per-user'])}
-      sentence={translateAdmin(language, 'admin.dash.zone.usage.hint')}
       state={summaryStateOf(block)}
       {...summaryRetryOf(block)}
       onOpen={onOpen}
@@ -72,18 +71,16 @@ export function UsageSummary({ language, deps, onOpen }: SummaryProps) {
   );
 }
 
-/** Les tendances sont des GRAPHIQUES : la carte n'en lit aucun — elle reprend la croissance et le rythme des taux déjà lus. */
+/** Les tendances sont des GRAPHIQUES : la carte n'en lit aucun et ne redit pas les taux de la carte Usage — elle ouvre les graphes. */
 export function TrendsSummary({ language, deps, onOpen }: SummaryProps) {
   const block = useDashBlock(kpisRead(deps));
-  const stats = usageStats(block.status === 'ready' ? block.data : null, language);
   return (
     <AdminSummaryCard
       language={language}
       id="trends"
       glyph="chartLine"
       title={translateAdmin(language, 'admin.dash.zone.trends')}
-      values={summaryValues(stats, ['usage-growth', 'usage-per-user'])}
-      sentence={translateAdmin(language, 'admin.dash.zone.trends.hint')}
+      values={[]}
       state={summaryStateOf(block)}
       {...summaryRetryOf(block)}
       onOpen={onOpen}
@@ -101,7 +98,7 @@ export function PeopleSummary({ language, deps, onOpen }: SummaryProps) {
       id="people"
       glyph="users"
       title={translateAdmin(language, 'admin.dash.zone.people')}
-      values={summaryValues(stats, ['platform-users', 'platform-anonymous'])}
+      values={summaryValues(stats, ['platform-anonymous'])}
       sentence={captionOf(stats, 'platform-anonymous')}
       state={summaryStateOf(block)}
       {...summaryRetryOf(block)}

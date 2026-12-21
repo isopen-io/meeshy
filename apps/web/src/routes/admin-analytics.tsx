@@ -107,6 +107,7 @@ export function AdminAnalyticsPanel({
         language={language}
         title={translateAdmin(language, 'admin.nav.analytics')}
         subtitle={translateAdmin(language, 'admin.analytics.subtitle')}
+        place={{ section: 'analytics' }}
       />
       <AdminOfflineNotice language={language} />
       <AdminTabs

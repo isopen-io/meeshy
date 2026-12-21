@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { AdminFilterChips, AdminListToolbar, type AdminToolbarFilter } from '@/components/admin/list-toolbar';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
+import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminRetryButton } from '@/components/admin/states';
 import { BRAND } from '@/components/admin/tone';
 import { formatCount } from '@/lib/admin/interpret/numbers';
 import {
@@ -209,17 +209,7 @@ export function AdminRankingPanel({ language, deps = apiDeps, now = defaultNow }
           <AdminInlineNotice
             tone="warning"
             text={translateAdmin(language, 'admin.kit.cached')}
-            action={
-              <button
-                type="button"
-                data-admin-retry
-                onClick={() => void query.refetch()}
-                className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-              >
-                {translateAdmin(language, 'admin.kit.retry')}
-              </button>
-            }
+            action={<AdminRetryButton language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
           />
         ) : null}
       </div>

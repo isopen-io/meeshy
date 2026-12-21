@@ -8,7 +8,6 @@ const f = {
   'admin.broadcast.list.count': '{count} difusões',
   'admin.broadcast.list.countOne': '1 difusão',
   'admin.broadcast.list.empty': 'Nenhuma difusão',
-  'admin.broadcast.list.emptyAction': 'Escrever uma difusão',
   'admin.broadcast.list.filteredEmpty': 'Nenhuma difusão com estes filtros',
   'admin.broadcast.filter.status': 'Estado',
   'admin.broadcast.col.name': 'Nome',

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
+import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { pathOf, routedTransport } from '@/test-support/routed-transport';
@@ -69,6 +70,26 @@ const click = async (element: Element | null) => {
 const posts = (gateway: ReturnType<typeof gatewayOf>['gateway']) => gateway.calls().filter((call) => call.method === 'POST');
 const stateOf = (host: ParentNode, id: string) => host.querySelector(`[data-admin-publication="${id}"] [data-admin-publication-state]`)?.getAttribute('data-admin-publication-state');
 const confirmer = () => document.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]');
+
+describe('les états de la liste des publications (#25402)', () => {
+  const monterAvec = async (reply: (request: HttpRequest) => ApiResult<unknown> | undefined) => {
+    const gateway = routedTransport(reply);
+    const host = await mount(<AdminUserPublicationsSection userId={USER} language="fr" onAnnounce={() => undefined} deps={{ source: 'gateway', transport: gateway.transport }} now={NOW} />, ADMIN);
+    await mounter.settle();
+    await mounter.settle();
+    return host;
+  };
+
+  test('une lecture refusée se dit avec « Réessayer »', async () => {
+    const host = await monterAvec((request) => (request.method === 'GET' ? { ok: false, status: 500, error: 'panne' } : undefined));
+    expect(host.querySelector('[data-admin-absence] [data-admin-error] [data-admin-retry]')).not.toBeNull();
+  });
+
+  test('une liste vide est l’état vide du kit', async () => {
+    const host = await monterAvec((request) => (request.method === 'GET' ? { ok: true, data: [], pagination: { total: 0, offset: 0, limit: 24, hasMore: false } } : undefined));
+    expect(host.querySelector('[data-admin-empty]')?.textContent).toContain(translateAdmin('fr', 'admin.people.publications.empty'));
+  });
+});
 
 describe('les publications d’un membre', () => {
   test('chaque publication dit son texte, son type, sa date, son audience et son état ; une vignette quand elle en a une', async () => {
