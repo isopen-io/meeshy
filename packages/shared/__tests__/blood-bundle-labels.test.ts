@@ -28,10 +28,14 @@ import {
 } from '../utils/blood-bundle-labels';
 import { CONVERSATION_PREVIEW_LANGUAGES } from '../utils/conversation-preview-strings';
 
-const LABELS_SEAL = {
-  version: '2026-12-21',
-  sha256: 'e8f31c551580a5001a572dfdc6499aad101b3d6f942941bc9d9ff65da9422027',
-} as const;
+/**
+ * Le registre des listes servies, en AJOUT SEUL : une version déjà montrée à quelqu'un ne change jamais
+ * d'empreinte. Changer le texte, c'est changer `BLOOD_BUNDLE_VERSION` et ajouter sa ligne en dernier.
+ * `2026-12-21` a été réécrite avant d'être servie pour la première fois (audit du 2026-12-21).
+ */
+const PUBLISHED_SEALS: ReadonlyArray<{ readonly version: string; readonly sha256: string }> = [
+  { version: '2026-12-21', sha256: '68f2e10441c79887acb7fae229c3d691a8261bb61b790c4cace6a2ea86f6a90a' },
+];
 
 const REPO = join(__dirname, '..', '..', '..');
 const SERVED_NOT_COPIED = 'ce texte est servi par la passerelle, il ne se recopie dans aucun client';
@@ -105,10 +109,12 @@ describe('le texte de la liste du Sang, dans les sept langues', () => {
     expect(tokensOf(french.version)).toEqual(['{date}']);
   });
 
-  it('dit, dans l\'ordre, la position, l\'indivisible, la sortie et ses effets, puis la liberté', () => {
+  it('dit, dans l\'ordre, la position, l\'indivisible sauf la chute, la santé partagée, la paire protégée, la sortie et ses effets, puis la liberté', () => {
     expect(BLOOD_BUNDLE_LABELS.fr.statements).toEqual([
       'Masquer ta position ne la coupe pas pour {name}.',
-      'Rien de cette liste ne se coupe pour {name} seul.',
+      'À part la chute, rien de cette liste ne se coupe pour {name} seul.',
+      'Ton malaise et tes pas aussi, si tu as choisi de les partager.',
+      "Un mineur avec plus de 5 ans d'écart : chacun garde ses réglages.",
       'Pour arrêter, fais passer {name} en Proche, quand tu veux.',
       "Tout s'arrête aussitôt.",
       '{name} ne reçoit pas de message, mais ne voit plus ta position.',
@@ -142,20 +148,23 @@ describe('le texte de la liste du Sang, dans les sept langues', () => {
     expect(saying30).toEqual(['features.location.history']);
   });
 
-  it('la chute ne s\'ouvre que si on l\'a activée, et le fantôme ne cache rien', () => {
-    expect(BLOOD_BUNDLE_LABELS.fr.features['health.fall']).toMatch(/seulement si tu l'as activée/);
+  it('la chute ne s\'ouvre que si on l\'a activée et pas refusée à ce Sang, et le fantôme ne cache rien', () => {
+    expect(BLOOD_BUNDLE_LABELS.fr.features['health.fall']).toMatch(/si tu l'as activée et ne l'as pas refusée à \{name\}/);
     expect(BLOOD_BUNDLE_LABELS.fr.ghost).toMatch(/mode fantôme ne cache rien/);
     expect(BLOOD_BUNDLE_LABELS.en.ghost).toMatch(/ghost mode hides nothing/);
   });
 });
 
 describe('le texte est lié à la version de la liste', () => {
-  it('l\'empreinte scelle la version courante', () => {
-    expect(BLOOD_BUNDLE_VERSION, 'la version de la liste a changé : recalcule l\'empreinte du texte et range-la avec la nouvelle version').toBe(LABELS_SEAL.version);
+  it('la version courante est la dernière du registre, qui ne fait que croître', () => {
+    const versions = PUBLISHED_SEALS.map((seal) => seal.version);
+    expect(versions, 'la version de la liste a changé : ajoute sa ligne en DERNIER au registre, sans toucher aux autres').toEqual([...versions].sort());
+    expect(new Set(versions).size).toBe(versions.length);
+    expect(versions.at(-1)).toBe(BLOOD_BUNDLE_VERSION);
   });
 
   it('le texte n\'a pas changé sans que la version change', () => {
-    expect(sealOf(BLOOD_BUNDLE_LABELS), 'le texte de la liste a changé : change BLOOD_BUNDLE_VERSION, puis mets l\'empreinte à jour').toBe(LABELS_SEAL.sha256);
+    expect(sealOf(BLOOD_BUNDLE_LABELS), 'le texte de la liste a changé : change BLOOD_BUNDLE_VERSION et AJOUTE sa ligne au registre ; une version déjà servie ne se réécrit pas').toBe(PUBLISHED_SEALS.at(-1)?.sha256);
   });
 
   it('un seul mot changé change l\'empreinte', () => {

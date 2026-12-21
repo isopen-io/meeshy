@@ -550,7 +550,7 @@ export const callersIn = (contents, nsNames) => {
 const PENDING_CLIENT_ENTRIES = {
   // La liste de ce que le Sang ouvre, servie dans la langue du lecteur (#25220) : le web la montrera avant une
   // demande de Sang, au rituel et dans la fiche du lien (#20362).
-  'relations.bloodBundle': { issue: 25220, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },
+  'relations.bloodBundle': { issue: 20362, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },
   // La position en direct d'une conversation chiffrée (#24660, PR #24946) : la passerelle relaie avant que les
   // clients ne chiffrent et n'envoient leurs points.
   'e2Ee.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le point chiffré de la position en direct, relayé sans clair' },

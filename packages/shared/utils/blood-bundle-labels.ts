@@ -74,7 +74,7 @@ const FR: BloodBundleCopy = {
     talkie: 'Talkie : {name} peut te parler en direct.',
     bring: 'Bring : {name} peut faire sonner ton téléphone pour une urgence.',
     together: 'Ensemble : regarder ou écouter la même chose, en même temps.',
-    'health.fall': "L'alerte de chute, seulement si tu l'as activée.",
+    'health.fall': "L'alerte de chute, si tu l'as activée et ne l'as pas refusée à {name}.",
   },
   ghost: 'Entre vous, le mode fantôme ne cache rien, dans les deux sens :',
   traces: {
@@ -87,7 +87,9 @@ const FR: BloodBundleCopy = {
   },
   statements: [
     'Masquer ta position ne la coupe pas pour {name}.',
-    'Rien de cette liste ne se coupe pour {name} seul.',
+    'À part la chute, rien de cette liste ne se coupe pour {name} seul.',
+    'Ton malaise et tes pas aussi, si tu as choisi de les partager.',
+    "Un mineur avec plus de 5 ans d'écart : chacun garde ses réglages.",
     'Pour arrêter, fais passer {name} en Proche, quand tu veux.',
     "Tout s'arrête aussitôt.",
     '{name} ne reçoit pas de message, mais ne voit plus ta position.',
@@ -125,7 +127,7 @@ const EN: BloodBundleCopy = {
     talkie: 'Talkie: {name} can talk to you live.',
     bring: 'Bring: {name} can make your phone ring for an emergency.',
     together: 'Together: watch or listen to the same thing at the same time.',
-    'health.fall': 'The fall alert, only if you turned it on.',
+    'health.fall': "The fall alert, if you turned it on and didn't refuse it to {name}.",
   },
   ghost: 'Between you, ghost mode hides nothing, both ways:',
   traces: {
@@ -138,7 +140,9 @@ const EN: BloodBundleCopy = {
   },
   statements: [
     'Hiding your location does not turn it off for {name}.',
-    'Nothing on this list can be turned off for {name} alone.',
+    'Apart from falls, nothing on this list can be turned off for {name} alone.',
+    'Feeling unwell and your steps too, if you chose to share them.',
+    'A minor and more than 5 years apart: each keeps their own settings.',
     'To stop, move {name} to Close, whenever you want.',
     'Everything stops right away.',
     '{name} gets no message, but no longer sees your location.',
@@ -176,7 +180,7 @@ const ES: BloodBundleCopy = {
     talkie: 'Talkie: {name} puede hablarte en directo.',
     bring: 'Bring: {name} puede hacer sonar tu teléfono en una emergencia.',
     together: 'Juntos: ver o escuchar lo mismo al mismo tiempo.',
-    'health.fall': 'La alerta de caídas, solo si la has activado.',
+    'health.fall': 'La alerta de caídas, si la has activado y no se la has negado a {name}.',
   },
   ghost: 'Entre vosotros, el modo fantasma no oculta nada, en ambos sentidos:',
   traces: {
@@ -189,7 +193,9 @@ const ES: BloodBundleCopy = {
   },
   statements: [
     'Ocultar tu ubicación no la desactiva para {name}.',
-    'Nada de esta lista se desactiva solo para {name}.',
+    'Salvo las caídas, nada de esta lista se desactiva solo para {name}.',
+    'También tu malestar y tus pasos, si decidiste compartirlos.',
+    'Un menor y más de 5 años de diferencia: cada uno conserva sus ajustes.',
     'Para parar, pasa a {name} a Cercano, cuando quieras.',
     'Todo se detiene al instante.',
     '{name} no recibe ningún mensaje, pero deja de ver tu ubicación.',
@@ -227,7 +233,7 @@ const PT: BloodBundleCopy = {
     talkie: 'Talkie: {name} pode falar com você ao vivo.',
     bring: 'Bring: {name} pode fazer seu telefone tocar numa emergência.',
     together: 'Juntos: ver ou ouvir a mesma coisa ao mesmo tempo.',
-    'health.fall': 'O alerta de queda, só se você o ativou.',
+    'health.fall': 'O alerta de queda, se você o ativou e não o recusou a {name}.',
   },
   ghost: 'Entre vocês, o modo fantasma não esconde nada, nos dois sentidos:',
   traces: {
@@ -240,7 +246,9 @@ const PT: BloodBundleCopy = {
   },
   statements: [
     'Ocultar sua localização não a desativa para {name}.',
-    'Nada desta lista se desativa só para {name}.',
+    'Fora a queda, nada desta lista se desativa só para {name}.',
+    'Seu mal-estar e seus passos também, se você escolheu compartilhá-los.',
+    'Um menor e mais de 5 anos de diferença: cada um mantém seus ajustes.',
     'Para parar, passe {name} para Próximo, quando quiser.',
     'Tudo para na hora.',
     '{name} não recebe mensagem, mas deixa de ver sua localização.',
@@ -278,7 +286,7 @@ const DE: BloodBundleCopy = {
     talkie: 'Talkie: {name} kann live mit dir sprechen.',
     bring: 'Bring: {name} kann dein Telefon im Notfall klingeln lassen.',
     together: 'Gemeinsam: dasselbe zur selben Zeit sehen oder hören.',
-    'health.fall': 'Der Sturzalarm, nur wenn du ihn aktiviert hast.',
+    'health.fall': 'Der Sturzalarm, wenn du ihn aktiviert und {name} nicht verweigert hast.',
   },
   ghost: 'Zwischen euch verbirgt der Geistermodus nichts, in beide Richtungen:',
   traces: {
@@ -291,7 +299,9 @@ const DE: BloodBundleCopy = {
   },
   statements: [
     'Deinen Standort zu verbergen schaltet ihn für {name} nicht ab.',
-    'Nichts auf dieser Liste lässt sich nur für {name} abschalten.',
+    'Außer dem Sturzalarm lässt sich nichts auf dieser Liste nur für {name} abschalten.',
+    'Auch dein Unwohlsein und deine Schritte, wenn du sie teilen willst.',
+    'Minderjährig und mehr als 5 Jahre Abstand: Jeder behält seine Einstellungen.',
     'Um aufzuhören, stufe {name} auf „Nah“ zurück, wann du willst.',
     'Alles endet sofort.',
     '{name} erhält keine Nachricht, sieht deinen Standort aber nicht mehr.',
@@ -329,7 +339,7 @@ const IT: BloodBundleCopy = {
     talkie: 'Talkie: {name} può parlarti in diretta.',
     bring: "Bring: {name} può far squillare il tuo telefono in un'emergenza.",
     together: 'Insieme: guardare o ascoltare la stessa cosa nello stesso momento.',
-    'health.fall': "L'avviso di caduta, solo se l'hai attivato.",
+    'health.fall': "L'avviso di caduta, se l'hai attivato e non l'hai negato a {name}.",
   },
   ghost: 'Tra voi, la modalità fantasma non nasconde nulla, in entrambi i sensi:',
   traces: {
@@ -342,7 +352,9 @@ const IT: BloodBundleCopy = {
   },
   statements: [
     'Nascondere la tua posizione non la disattiva per {name}.',
-    'Nulla di questa lista si disattiva solo per {name}.',
+    'Tranne la caduta, nulla di questa lista si disattiva solo per {name}.',
+    'Anche il tuo malessere e i tuoi passi, se hai scelto di condividerli.',
+    'Un minore e più di 5 anni di differenza: ognuno mantiene le sue impostazioni.',
     'Per smettere, porta {name} a Stretto, quando vuoi.',
     'Tutto si ferma subito.',
     '{name} non riceve messaggi, ma non vede più la tua posizione.',
@@ -380,7 +392,7 @@ const AR: BloodBundleCopy = {
     talkie: 'Talkie: يمكن أن يتحدث إليك {name} مباشرةً.',
     bring: 'Bring: يمكن أن يجعل {name} هاتفك يرنّ في حالة طارئة.',
     together: 'معًا: مشاهدة الشيء نفسه أو الاستماع إليه في الوقت نفسه.',
-    'health.fall': 'تنبيه السقوط، فقط إذا فعّلته.',
+    'health.fall': 'تنبيه السقوط، إذا فعّلته ولم ترفضه لـ{name}.',
   },
   ghost: 'بينكما، لا يُخفي وضع الشبح شيئًا، في الاتجاهين:',
   traces: {
@@ -393,7 +405,9 @@ const AR: BloodBundleCopy = {
   },
   statements: [
     'إخفاء موقعك لا يوقفه عن {name}.',
-    'لا شيء في هذه القائمة يُوقَف عن {name} وحده.',
+    'باستثناء السقوط، لا شيء في هذه القائمة يُوقَف عن {name} وحده.',
+    'وعكتك وخطواتك أيضًا، إذا اخترت مشاركتها.',
+    'قاصر وفارق يزيد على 5 سنوات: يحتفظ كلٌّ منكما بإعداداته.',
     'للإيقاف، انقل {name} إلى «مقرّب» متى شئت.',
     'يتوقف كل شيء فورًا.',
     'لا يتلقى {name} أي رسالة، لكنه لا يعود يرى موقعك.',
