@@ -18,6 +18,7 @@ import { GameTouch } from '@/components/game-touch';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { medalOfAxis } from '@/lib/game/medal';
 import { rarityRim, visibleRarity, type AchievementRarityMap } from '@/lib/game/rarity';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -320,16 +321,22 @@ export function GeneratedAchievements({ sections }: { sections: readonly Achieve
 
 
 
+const SKELETON_ROWS = ['a', 'b', 'c', 'd'] as const;
+
 export function ProgressionSkeleton() {
   return (
     <div className="flex flex-col gap-5 px-4 py-3" aria-busy="true" aria-label={gameText('game.progression.loading')}>
-      <div className="grid grid-cols-2 gap-3">
-        {[0, 1].map((i) => (
-          <div key={i} className="h-28 rounded-card" style={{ backgroundColor: CARD }} />
-        ))}
+      <div data-progression-skeleton-line="" className="flex items-center" style={{ minHeight: 44 }}>
+        <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.6, height: 20 }} />
       </div>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-36 rounded-card" style={{ backgroundColor: CARD }} />
+      {SKELETON_ROWS.map((key) => (
+        <div key={key} data-progression-skeleton-row="" className="flex items-center gap-3 rounded-card px-4 py-4" style={{ backgroundColor: CARD }}>
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.4, height: 11 }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.7 }} />
+          </div>
+        </div>
       ))}
     </div>
   );

@@ -13,6 +13,7 @@ import { MeeshyButton } from './kit/meeshy-button';
 import { LeagueGem } from './game/league-gem';
 import { GameRequirementLine, GameTouch } from './game-touch';
 import { Trophy } from './game/trophy';
+import { GameSkeletonRows } from './game-skeleton';
 
 /**
  * LA LIGUE PUBLIQUE (#9384, conception II.7) — la gemme et le rang de la
@@ -104,16 +105,6 @@ export function LeagueStandings({ entries, league }: { readonly entries: readonl
         );
       })}
     </ol>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div role="status" aria-busy="true" data-game-skeleton="" className="flex flex-col gap-1">
-      {[0, 1, 2, 3, 4].map((row) => (
-        <div key={row} className="rounded-chip" style={{ height: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }} />
-      ))}
-    </div>
   );
 }
 
@@ -233,7 +224,7 @@ export function GameLeague(props: GameLeagueProps) {
             {gameText('game.league.empty')}
           </p>
         ) : null}
-        {week.status === 'loading' ? <Skeleton /> : null}
+        {week.status === 'loading' ? <GameSkeletonRows count={5} /> : null}
         {week.status === 'error' ? (
           <div role="alert" className="flex flex-col gap-2">
             <p className="text-caption" style={{ color: GAME_ERROR }}>

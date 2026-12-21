@@ -108,6 +108,16 @@ describe('les états d’attente', () => {
     expect(html).not.toContain('data-game-standing=');
   });
 
+  test('le classement et la ligue entre amis attendent en squelettes du kit (#25400)', () => {
+    const host = document.createElement('div');
+    host.innerHTML =
+      renderToStaticMarkup(<GameLeague {...props({ week: { status: 'loading' } })} />) +
+      renderToStaticMarkup(<GameFriendsLeague state={{ status: 'loading' }} names={new Map()} now={NOW} onRetry={() => undefined} />);
+    const skeletons = [...host.querySelectorAll('[data-game-skeleton]')];
+    expect(skeletons).toHaveLength(2);
+    for (const skeleton of skeletons) expect(skeleton.querySelectorAll('[data-kit-skeleton]').length).toBeGreaterThan(2);
+  });
+
   test('le classement en erreur : le message et « Réessayer »', async () => {
     let retried = 0;
     const host = await mount(<GameLeague {...props({ week: { status: 'error', message: 'panne' }, onRetryWeek: () => (retried += 1) })} />);

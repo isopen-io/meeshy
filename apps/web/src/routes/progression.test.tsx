@@ -261,6 +261,15 @@ describe('les autres états', () => {
     expect(skeleton).not.toContain('spinner');
   });
 
+  test('le squelette a la forme de la page, en squelettes du kit : une ligne, puis quatre rangées de carte (#25400)', () => {
+    const html = renderToStaticMarkup(<ProgressionSkeleton />);
+    const rows = html.split('data-progression-skeleton-row=""').slice(1);
+    expect(rows).toHaveLength(4);
+    for (const row of rows) expect(row.split('data-progression-skeleton-row')[0]).toMatch(/data-kit-skeleton="" data-shape="circle"/);
+    expect(html).toMatch(/data-progression-skeleton-line=""[^>]*>\s*<span class="kit-skeleton"/);
+    expect(html.match(/data-kit-skeleton=""/g)?.length ?? 0).toBeGreaterThan(8);
+  });
+
   test('l’erreur est une alerte NOMMÉE avec sa reprise ; hors ligne, c’est la coupure qui est nommée', () => {
     const noop = () => undefined;
     const online = renderToStaticMarkup(<ProgressionError message="Erreur 500" online onRetry={noop} />);
