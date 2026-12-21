@@ -7,7 +7,7 @@ import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors'
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
-import { AvatarRing, ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
+import { ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -317,6 +317,7 @@ export function ProfileHero({
       name={name}
       {...(avatar === null ? {} : { src: avatar })}
       {...(shownMood === undefined ? {} : { mood: shownMood })}
+      {...(decor.ring === null ? {} : { ring: decor.ring, ringOutset: true, ringRoom: decorSpill })}
     />
   );
   return (
@@ -364,15 +365,13 @@ export function ProfileHero({
       </div>
       <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
         <span className="block rounded-chip" style={{ padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
-          <AvatarRing ring={decor.ring} size={90} room={decorSpill}>
-            {viewable('avatar') ? (
-              <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
-                {avatarImage}
-              </ProfileImageButton>
-            ) : (
-              avatarImage
-            )}
-          </AvatarRing>
+          {viewable('avatar') ? (
+            <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
+              {avatarImage}
+            </ProfileImageButton>
+          ) : (
+            avatarImage
+          )}
         </span>
         {/* Sa cible est posée ICI, à côté du bouton de la photo : un bouton dans
             un bouton n'est pas du HTML valide. `inset` = le liseré de 4 px. */}

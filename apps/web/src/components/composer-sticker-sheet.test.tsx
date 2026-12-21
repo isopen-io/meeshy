@@ -13,6 +13,7 @@ import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
 import { resetStickerCatalogueForTests } from '@/lib/stickers/catalogue';
 import { STICKER_FAVORITES_KEY } from '@/lib/stickers/favorites';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { catalogueFetch } from '@/test-support/sticker-catalogue-files';
 
@@ -487,13 +488,9 @@ describe('la vue des stickers se parcourt (#25387)', () => {
 
   const recordReveals = (): { readonly element: Element; readonly options: unknown }[] => {
     const calls: { element: Element; options: unknown }[] = [];
-    const real = HTMLElement.prototype.scrollIntoView;
-    restore = () => {
-      HTMLElement.prototype.scrollIntoView = real;
-    };
-    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, options?: boolean | ScrollIntoViewOptions) {
+    restore = stubPrototype(Element.prototype, 'scrollIntoView', function scrollIntoViewSpy(this: Element, options?: boolean | ScrollIntoViewOptions) {
       calls.push({ element: this, options });
-    };
+    });
     return calls;
   };
 
@@ -517,7 +514,7 @@ describe('la vue des stickers se parcourt (#25387)', () => {
     const scroller = host.querySelector<HTMLElement>('[data-sticker-scroll]');
     if (scroller !== null) scroller.scrollTop = 480;
 
-    const shop = host.querySelector('[data-sticker-tab="shop"]');
+    const shop = host.querySelector<HTMLElement>('[data-sticker-tab="shop"]');
     await mounter.click(shop);
     await act(settle);
 

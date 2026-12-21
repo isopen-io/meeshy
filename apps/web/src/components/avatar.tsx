@@ -8,7 +8,7 @@ import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/ut
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { UserPresenceStatus } from '@/lib/api/types';
 import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
-import { AvatarRingFrame, ringedAvatarSize } from './avatar-ring';
+import { AvatarRing, AvatarRingFrame, ringedAvatarSize } from './avatar-ring';
 import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { identityTarget } from '@/lib/view/identity-target';
@@ -237,6 +237,12 @@ type AvatarProps = {
   /** `false` : le contour sans ses films illustrés — la seule surface qui le retire est la cellule de frappe (#16114). */
   ringDecor?: boolean;
   /**
+   * Le contour posé AUTOUR de l'empreinte plutôt que dedans (#25388) — l'en-tête d'un profil, la page d'une humeur :
+   * le visage garde sa taille et la boîte grandit (`AvatarRing`). Ce que l'avatar porte se pose toujours au-dessus des
+   * films du cadre, sur l'empreinte.
+   */
+  ringOutset?: boolean;
+  /**
    * **CE QUE LA PERSONNE ÉCOUTE OU REGARDE** (#16729) — tel que le serveur l'a servi
    * à ce lecteur (`useListeningBand`) : la catégorie pour un Proche, le titre et
    * l'origine pour un Sang. Le texte TOURNE en orbite autour du cercle (#22495) ; le lecteur
@@ -294,7 +300,14 @@ export const avatarPhotoEvents = {
 } as const;
 
 export function Avatar(props: AvatarProps) {
-  const { ring, ringRoom, ringDecor, ...bare } = props;
+  const { ring, ringRoom, ringDecor, ringOutset, ...bare } = props;
+  if (ring !== undefined && ring !== null && ringOutset === true) {
+    return (
+      <AvatarRing ring={ring} size={props.size} room={ringRoom ?? 0} decor={ringDecor ?? true} overlay={adornmentLayer(bare, true)}>
+        {renderAvatar(bare, false, true)}
+      </AvatarRing>
+    );
+  }
   if (ring !== undefined && ring !== null) {
     return (
       <AvatarRingFrame ring={ring} size={props.size} room={ringRoom ?? 0} decor={ringDecor ?? true} overlay={adornmentLayer(bare, true)}>
@@ -328,7 +341,7 @@ function renderAvatar({
   battery,
   unreachable,
   circle,
-}: Omit<AvatarProps, 'ring'>, storyRingSeparated = false, adornedByFrame = false) {
+}: Omit<AvatarProps, 'ring' | 'ringRoom' | 'ringDecor' | 'ringOutset'>, storyRingSeparated = false, adornedByFrame = false) {
   const showsImage = src !== undefined && src !== '';
   const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
   /* Une humeur VIDE n'est pas une humeur : `withMoods` la filtre déjà en
