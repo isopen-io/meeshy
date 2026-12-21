@@ -9,13 +9,6 @@ import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
 /** Les contrôles de la grande bannière d'appel (iOS `CallInAppBannerControl`, phase entrante). */
 enum class CallBannerControl { Microphone, Camera, Filter, Message, Decline, Answer }
 
-/** Une entrée du tiroir du filtre (iOS `CallInAppBannerFilterEntry`) : la voix d'abord, puis les looks de l'image. */
-sealed interface CallBannerFilterEntry {
-    data object VoiceIsolation : CallBannerFilterEntry
-
-    data class Look(val preset: VideoFilterPreset) : CallBannerFilterEntry
-}
-
 /** Ce que fait le lâcher de la poignée (iOS `CallInAppBannerDrag`). */
 enum class CallBannerDrag { Open, Stow, Settle }
 
@@ -37,27 +30,25 @@ object CallInAppBannerRule {
     const val STOW_PREDICTED_DP = 80f
     const val FLICK_HORIZON_SECONDS = 0.25f
 
-    /** Les contrôles d'un appel entrant, de gauche à droite : la caméra n'existe qu'en vidéo. */
+    /**
+     * Les contrôles d'un appel entrant, de gauche à droite : la caméra et le filtre n'existent qu'en vidéo. Sur Android
+     * rien de la voix ne se règle avant le décroché (la chaîne audio porte bruit, écho et gain sans sélecteur) : un
+     * filtre d'appel audio n'aurait que des puces inertes, il ne se dessine pas (#25501, `decisions.md` ADR-048).
+     */
     fun controls(isVideo: Boolean): List<CallBannerControl> =
         listOf(CallBannerControl.Microphone) +
-            (if (isVideo) listOf(CallBannerControl.Camera) else emptyList()) +
-            listOf(CallBannerControl.Filter, CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer)
+            (if (isVideo) listOf(CallBannerControl.Camera, CallBannerControl.Filter) else emptyList()) +
+            listOf(CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer)
 
-    /**
-     * Ce que la bannière dessine (iOS `controls`, phase entrante) : tout, filtre compris — avant le décroché il est
-     * offert à TOUT appel, la voix se règle aussi —, et sans « Message » quand le refus n'a nulle part où écrire
-     * ([CallDeclineReplyTarget] nul).
-     */
+    /** Ce que la bannière dessine (iOS `controls`, phase entrante) : [controls], sans « Message » quand le refus n'a nulle part où écrire. */
     fun shown(isVideo: Boolean, canReply: Boolean): List<CallBannerControl> =
         controls(isVideo).filter { canReply || it != CallBannerControl.Message }
 
-    /**
-     * Le tiroir du filtre (iOS `filterTray`) : la voix d'abord (l'isolation vocale, déjà portée par la chaîne audio de
-     * l'appel), puis les looks de l'image quand l'appel est vidéo.
-     */
-    fun filterTray(isVideo: Boolean): List<CallBannerFilterEntry> =
-        listOf<CallBannerFilterEntry>(CallBannerFilterEntry.VoiceIsolation) +
-            (if (isVideo) CallEffectsModeRule.colors.map { CallBannerFilterEntry.Look(it) } else emptyList())
+    /** Le tiroir du filtre : les looks de l'image, en vidéo seulement ; vide en audio (le filtre n'y est pas dessiné). */
+    fun filterTray(isVideo: Boolean): List<VideoFilterPreset> = if (isVideo) CallEffectsModeRule.colors else emptyList()
+
+    /** La voix isolée par la chaîne audio se DIT dans le tiroir de la vidéo, comme un état : jamais comme une puce touchable. */
+    fun statesVoiceIsolation(isVideo: Boolean): Boolean = isVideo
 
     /** Un look choisi allume le contrôle du filtre ; le naturel le laisse au repos (iOS `selectedFilter == .natural`). */
     fun filterIsLit(selected: VideoFilterPreset): Boolean = selected != VideoFilterPreset.Natural
