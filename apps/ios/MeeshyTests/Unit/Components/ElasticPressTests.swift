@@ -45,15 +45,17 @@ final class ElasticPressTests: XCTestCase {
 
     func test_theCard_andEveryRepostCardOfTheFeed_answerThePress() throws {
         let body = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCardBody.swift")
-        let story = try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryRepostEmbedCell.swift")
+        let story = try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedSceneAutoplay.swift")
         XCTAssertTrue(body.contains(".modifier(ElasticPress())"))
-        XCTAssertTrue(story.contains(".modifier(ElasticPress())"))
+        XCTAssertTrue(story.contains("OpensCard(isEnabled: onTap != nil) { onTap?() }"), "la story repartagée")
 
+        // Le bouton de la carte agit APRÈS son rebond (#25231) : `CardBounceButton` sous `ElasticPress`.
         for path in ["Meeshy/Features/Main/Views/FeedRepostQuoteCard.swift",
                      "Meeshy/Features/Main/Views/ReelRepostEmbedCell.swift",
                      "Meeshy/Features/Main/Views/PostDetailView+RepostEmbed.swift"] {
             let source = try AppSourceGuard.unit(path)
-            XCTAssertTrue(source.contains(".buttonStyle(ElasticPressButtonStyle())"), path)
+            XCTAssertTrue(source.contains("CardBounceButton(action:"), path)
+            XCTAssertTrue(source.contains(".modifier(ElasticPress())"), path)
         }
     }
 
