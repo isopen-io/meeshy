@@ -474,6 +474,42 @@ describe('un appel de groupe sonne comme un appel direct (#25357)', () => {
     expect((h.links[1] as FakeLink).deps.holdAnswer).toBeUndefined();
   });
 
+  test('un membre qui rejoint pendant que le décroché ouvre le micro reçoit l’offre une fois le micro là', async () => {
+    let grant: (value: MediaStream) => void = () => undefined;
+    const microphone = stream([track('audio')]);
+    const h = warm({ acquireMedia: () => new Promise<MediaStream>((resolve) => (grant = resolve)) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    await flush();
+    const accepted = h.engine.accept();
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, joinedPayload(B));
+    grant(microphone);
+    await accepted;
+    await flush();
+    const arrived = h.links.find((link) => link.deps.remoteUserId === B);
+    expect(arrived?.offers).toBe(1);
+    expect(arrived?.deps.localStream).toBe(microphone);
+  });
+
+  test('décroché aussitôt, micro pas encore accordé : les offres arrivées pendant son ouverture sont gardées puis répondues', async () => {
+    let grant: (value: MediaStream) => void = () => undefined;
+    const microphone = stream([track('audio')]);
+    const h = warm({ acquireMedia: () => new Promise<MediaStream>((resolve) => (grant = resolve)) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    const accepted = h.engine.accept();
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, offerFrom(B));
+    await flush();
+    expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_SIGNAL);
+    grant(microphone);
+    await accepted;
+    await flush();
+    expect(h.links.map((link) => link.received.filter((entry) => entry === 'answer-released').length)).toEqual([1, 1]);
+    for (const link of h.links) expect(link.deps.localStream.getTracks()).toEqual(microphone.getTracks());
+  });
+
   test('le membre arrivé pendant la sonnerie puis parti n’est jamais appelé', async () => {
     const h = warm({ ...granted, acquireMedia: async () => stream([track('audio')]) });
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());

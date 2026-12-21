@@ -42,7 +42,7 @@ export type Session = {
   mutedWhileRinging: boolean;
   /** Le flux distant d'un lien RETENU pendant la sonnerie (#24457) : rien ne s'entend avant le décroché, il paraît alors. */
   heldRemote: Map<string, MediaStream>;
-  /** Un membre arrivé PENDANT la sonnerie d'un groupe (#25357) : on lui offre au décroché. */
+  /** Un membre arrivé pendant la sonnerie d'un groupe, ou pendant que le décroché ouvre le micro (#25357) : on lui offre une fois le média là. */
   heldJoined: Map<string, unknown>;
   /** Une REPRISE (« Reprendre l'appel ») : la liaison a la grâce du serveur pour se rétablir (#24459, iOS `isResumingCall`). */
   resuming: boolean;
