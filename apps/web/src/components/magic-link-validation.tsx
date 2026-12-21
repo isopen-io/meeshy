@@ -10,6 +10,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { placeMagicLinkValidationFailure } from '@/lib/view/auth-feedback';
 import { landingAfterSession } from '@/lib/session-guard';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { href, Link, navigate } from '@/routes/route-table';
 
 import { AccountReplacementPrompt, deviceProvenSessions } from './account-replacement-prompt';
@@ -129,18 +130,18 @@ export function MagicLinkValidation({
       <AuthHeader back="login" backSearch={{ next: returnUrl ?? undefined }} blazon="brand" />
       <div className="flex flex-1 flex-col justify-center gap-6 px-8 text-center">
         {state === 'validating' ? (
-          <>
-            <span aria-hidden="true" className="mx-auto" style={{ color: 'var(--ios-indigo-500)' }}>
+          <div className="grid gap-6" {...layerMotion(false, INFORM_FADE)}>
+            <span aria-hidden="true" className="auth-wait-pulse mx-auto" style={{ color: 'var(--ios-indigo-500)' }}>
               <GlyphSvg glyph={AUTH_GLYPHS.magicWand} size={56} />
             </span>
             <p aria-busy="true" style={{ color: 'var(--color-ios-ink-2)' }}>
               {translate(language, 'magicLink.validating')}
             </p>
-          </>
+          </div>
         ) : null}
 
         {state === 'invalid' ? (
-          <>
+          <div className="grid gap-6" {...layerMotion(false, INFORM_FADE)}>
             <Glyph name="warningCircle" size={48} className="mx-auto" style={{ color: 'var(--ios-error)' }} />
             <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
               {translate(language, 'magicLink.invalid.title')}
@@ -157,7 +158,7 @@ export function MagicLinkValidation({
                 {translate(language, 'magicLink.requestNew')}
               </Link>
             </div>
-          </>
+          </div>
         ) : null}
 
         {state === 'ask' && asked !== null ? (
@@ -187,7 +188,7 @@ export function MagicLinkValidation({
         {state === 'age-blocked' ? <AgeBlocked language={language} onConfirm={() => go(href('login'), true)} /> : null}
 
         {state === 'offline' ? (
-          <>
+          <div className="grid gap-6" {...layerMotion(false, INFORM_FADE)}>
             <p role="alert" style={{ color: 'var(--ios-error)' }}>
               {message}
             </p>
@@ -199,7 +200,7 @@ export function MagicLinkValidation({
             >
               {translate(language, 'magicLink.retry')}
             </button>
-          </>
+          </div>
         ) : null}
       </div>
     </AuthColumn>

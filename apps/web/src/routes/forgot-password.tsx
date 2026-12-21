@@ -123,7 +123,7 @@ export default function ForgotPasswordScreen({
       <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-10">
         {sent ? (
           <div className="flex flex-1 flex-col" {...layerMotion(false, INFORM_FADE)}>
-            <EmailSentNotice email={email} focusOnMount />
+            <EmailSentNotice email={email} focusOnMount headingLevel="h1" />
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="grid w-full gap-6" noValidate>
@@ -135,9 +135,9 @@ export default function ForgotPasswordScreen({
             </span>
 
             <div className="grid justify-items-center gap-1 text-center">
-              <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+              <h1 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
                 {translate(language, 'login.forgotPassword.label')}
-              </h2>
+              </h1>
               <p className="text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
                 {translateRecovery(language, 'recovery.forgot.lead')}
               </p>

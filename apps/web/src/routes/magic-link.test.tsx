@@ -584,3 +584,30 @@ describe('MagicLinkFlow — le compte à rebours se nomme dans la langue d’int
     }
   });
 });
+
+describe('MagicLinkValidation — chaque état entre en fondu, l’attente pulse (#25365)', () => {
+  afterEach(leaveEmailLink);
+
+  test('la baguette pulse pendant la validation ; le refus hors ligne entre en fondu', async () => {
+    const offline: Awaited<ReturnType<typeof auth.validateMagicLink>> = { ok: false, status: 0, error: 'Failed to fetch' };
+    let answer: (value: typeof offline) => void = () => undefined;
+    const validate: typeof auth.validateMagicLink = () => new Promise((resolve) => {
+      answer = resolve;
+    });
+    arriveByEmailLink('/auth/magic-link', 'm-pulse');
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<MagicLinkValidation token="m-pulse" returnUrl={null} validate={validate} go={() => undefined} />);
+      await Promise.resolve();
+    });
+    expect(container.querySelector('.auth-wait-pulse')).not.toBeNull();
+    expect(container.querySelector('[aria-busy="true"]')?.closest('[data-layer-motion]')).not.toBeNull();
+    await act(async () => {
+      answer(offline);
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    });
+    expect(container.querySelector('[role="alert"]')?.closest('[data-layer-motion]')).not.toBeNull();
+  });
+});
