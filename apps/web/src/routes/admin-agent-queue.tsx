@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { AdminFormError } from '@/components/admin/form';
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminButton } from '@/components/admin/button';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
@@ -221,24 +222,31 @@ function QueueRow({
             {translateAdmin(language, 'admin.agentPanel.queue.edit')}
           </AdminButton>
         ) : null}
-        <AdminButton
-          tone="danger"
+        <AdminOverflowMenu
+          language={language}
+          label={translateAdmin(language, 'admin.kit.more')}
+          anchor={`agent-queue-${item.id}`}
           disabled={!online}
-          data={{ 'data-agent-queue-cancel': item.id }}
-          onClick={() =>
-            ask({
-              id: `cancel:${item.id}`,
-              title: translateAdmin(language, 'admin.agentPanel.queue.cancel'),
-              body: translateAdmin(language, 'admin.agentPanel.queue.cancelBody'),
-              confirmLabel: translateAdmin(language, 'admin.agentPanel.queue.cancel'),
+          items={[
+            {
+              id: 'cancel',
+              label: translateAdmin(language, 'admin.agentPanel.queue.cancel'),
               tone: 'danger',
-              act: () => cancelAgentQueueItem({ ...deps, id: item.id }),
-              success: translateAdmin(language, 'admin.agentPanel.queue.cancelled'),
-            })
-          }
-        >
-          {translateAdmin(language, 'admin.agentPanel.queue.cancel')}
-        </AdminButton>
+              glyph: 'x',
+              data: { 'data-agent-queue-cancel': item.id },
+              onSelect: () =>
+                ask({
+                  id: `cancel:${item.id}`,
+                  title: translateAdmin(language, 'admin.agentPanel.queue.cancel'),
+                  body: translateAdmin(language, 'admin.agentPanel.queue.cancelBody'),
+                  confirmLabel: translateAdmin(language, 'admin.agentPanel.queue.cancel'),
+                  tone: 'danger',
+                  act: () => cancelAgentQueueItem({ ...deps, id: item.id }),
+                  success: translateAdmin(language, 'admin.agentPanel.queue.cancelled'),
+                }),
+            },
+          ]}
+        />
       </div>
     </li>
   );

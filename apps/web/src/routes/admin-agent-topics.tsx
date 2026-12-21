@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { AdminFormError } from '@/components/admin/form';
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminButton } from '@/components/admin/button';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { BRAND, EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
@@ -130,43 +131,52 @@ function TopicList({
                 <AdminButton data={{ 'data-agent-topic-open': topic.id }} label={translateAdmin(language, 'admin.agentPanel.topics.edit', { label: topic.label })} onClick={() => onOpen(topic.id)}>
                   {translateAdmin(language, 'admin.agentPanel.topics.edit', { label: topic.label })}
                 </AdminButton>
-                {topic.isActive ? (
-                  <AdminButton
-                    disabled={!online}
-                    data={{ 'data-agent-topic-deactivate': topic.id }}
-                    onClick={() =>
-                      ask({
-                        id: `deactivate:${topic.id}`,
-                        title: translateAdmin(language, 'admin.agentPanel.topics.deactivate'),
-                        body: translateAdmin(language, 'admin.agentPanel.topics.deactivateBody', { label: topic.label }),
-                        confirmLabel: translateAdmin(language, 'admin.agentPanel.topics.deactivate'),
-                        tone: 'danger',
-                        act: () => deleteAgentTopic({ ...deps, id: topic.id, hard: false }),
-                        success: translateAdmin(language, 'admin.agentPanel.topics.deactivated'),
-                      })
-                    }
-                  >
-                    {translateAdmin(language, 'admin.agentPanel.topics.deactivate')}
-                  </AdminButton>
-                ) : null}
-                <AdminButton
-                  tone="danger"
+                <AdminOverflowMenu
+                  language={language}
+                  label={translateAdmin(language, 'admin.kit.more')}
+                  title={topic.label}
+                  anchor={`agent-topic-${topic.id}`}
                   disabled={!online}
-                  data={{ 'data-agent-topic-delete': topic.id }}
-                  onClick={() =>
-                    ask({
-                      id: `delete:${topic.id}`,
-                      title: translateAdmin(language, 'admin.agentPanel.topics.delete'),
-                      body: translateAdmin(language, 'admin.agentPanel.topics.deleteBody', { label: topic.label }),
-                      confirmLabel: translateAdmin(language, 'admin.agentPanel.topics.delete'),
-                      tone: 'danger',
-                      act: () => deleteAgentTopic({ ...deps, id: topic.id, hard: true }),
-                      success: translateAdmin(language, 'admin.agentPanel.topics.deleted'),
-                    })
-                  }
-                >
-                  {translateAdmin(language, 'admin.agentPanel.topics.delete')}
-                </AdminButton>
+                  items={[
+                    ...(topic.isActive
+                      ? [
+                          {
+                            id: 'deactivate',
+                            label: translateAdmin(language, 'admin.agentPanel.topics.deactivate'),
+                            glyph: 'prohibit' as const,
+                            data: { 'data-agent-topic-deactivate': topic.id },
+                            onSelect: () =>
+                              ask({
+                                id: `deactivate:${topic.id}`,
+                                title: translateAdmin(language, 'admin.agentPanel.topics.deactivate'),
+                                body: translateAdmin(language, 'admin.agentPanel.topics.deactivateBody', { label: topic.label }),
+                                confirmLabel: translateAdmin(language, 'admin.agentPanel.topics.deactivate'),
+                                tone: 'danger',
+                                act: () => deleteAgentTopic({ ...deps, id: topic.id, hard: false }),
+                                success: translateAdmin(language, 'admin.agentPanel.topics.deactivated'),
+                              }),
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'delete',
+                      label: translateAdmin(language, 'admin.agentPanel.topics.delete'),
+                      tone: 'danger' as const,
+                      glyph: 'trash' as const,
+                      data: { 'data-agent-topic-delete': topic.id },
+                      onSelect: () =>
+                        ask({
+                          id: `delete:${topic.id}`,
+                          title: translateAdmin(language, 'admin.agentPanel.topics.delete'),
+                          body: translateAdmin(language, 'admin.agentPanel.topics.deleteBody', { label: topic.label }),
+                          confirmLabel: translateAdmin(language, 'admin.agentPanel.topics.delete'),
+                          tone: 'danger',
+                          act: () => deleteAgentTopic({ ...deps, id: topic.id, hard: true }),
+                          success: translateAdmin(language, 'admin.agentPanel.topics.deleted'),
+                        }),
+                    },
+                  ]}
+                />
               </div>
             </li>
           ))}

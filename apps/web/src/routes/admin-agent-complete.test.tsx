@@ -102,6 +102,12 @@ async function monter(identity = ADMIN, ...extra: readonly RoutedReply[]) {
 
 const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const confirmer = () => mounter.click($('[data-admin-confirm] [data-admin-action="confirm"]'));
+/** Le destructif et le rare d'une ligne vivent derrière son ⋯ (#25447) : au repos, ils ne sont pas dessinés. */
+const parPlus = async (anchor: string, item: string) => {
+  expect($(item)).toBeNull();
+  await mounter.click($(`[data-admin-overflow="${anchor}"]`));
+  await mounter.click($(item));
+};
 const ecritures = (calls: () => readonly HttpRequest[]) => calls().filter((call) => call.method !== 'GET');
 const annonce = () => [...document.querySelectorAll('[data-admin-announcement]')].map((node) => node.textContent ?? '').join(' | ');
 const soumettre = async (selector: string) => {
@@ -348,7 +354,7 @@ describe('la fiche de l’agent sur une conversation suivie', () => {
     await mounter.click($(`[data-agent-role-assign="${U}"]`));
     await mounter.click($(`[data-agent-role-unlock="${U}"]`));
     await confirmer();
-    await mounter.click($(`[data-agent-role-reset="${U}"]`));
+    await parPlus(`agent-role-${U}`, `[data-agent-role-reset="${U}"]`);
     expect($('[data-admin-confirm]')?.textContent).toContain('TOUTES les conversations');
     await confirmer();
     expect(ecritures(calls)).toEqual([
@@ -377,7 +383,7 @@ describe('la file de livraison', () => {
     await mounter.click($('[data-agent-queue-edit="q1"]'));
     mounter.type(document, '[data-agent-queue-text="q1"]', 'Bonsoir');
     await mounter.click($('[data-agent-queue-save="q1"]'));
-    await mounter.click($('[data-agent-queue-cancel="q1"]'));
+    await parPlus('agent-queue-q1', '[data-agent-queue-cancel="q1"]');
     await confirmer();
     expect(ecritures(calls)).toEqual([
       { method: 'PATCH', path: '/api/v1/admin/agent/delivery-queue/q1', body: { content: 'Bonsoir' } },
@@ -467,9 +473,9 @@ describe('les sujets', () => {
   test('désactiver et supprimer se confirment : DELETE, puis DELETE ?hard=true', async () => {
     const { calls } = await monter();
     await ouvrir('topics');
-    await mounter.click($('[data-agent-topic-deactivate="t1"]'));
+    await parPlus('agent-topic-t1', '[data-agent-topic-deactivate="t1"]');
     await confirmer();
-    await mounter.click($('[data-agent-topic-delete="t1"]'));
+    await parPlus('agent-topic-t1', '[data-agent-topic-delete="t1"]');
     expect($('[data-admin-confirm]')?.textContent).toContain('sans retour possible');
     await confirmer();
     expect(ecritures(calls).map((call) => `${call.method} ${call.path}`)).toEqual([
