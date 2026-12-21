@@ -159,12 +159,13 @@ class ComposerOneLineLayoutTest {
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, phone360)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
     }
 
-    @Test fun `sur 360 dp avec le focus la langue et le micro restent, la camera cede, et le texte garde de quoi s'ecrire`() {
+    @Test fun `sur 360 dp avec le focus la langue, la camera et le micro restent, l'emoji cede, et le texte garde de quoi s'ecrire`() {
         val fitted = ComposerOneLineLayout.fit(placement(focused = true), phone360)
         assertThat(fitted.wand).isEqualTo(Spot.ABOVE_ADD)
         assertThat(fitted.fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
         assertThat(fitted.mic).isTrue()
-        assertThat(fitted.camera).isFalse()
+        assertThat(fitted.camera).isTrue()
+        assertThat(fitted.emoji).isFalse()
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, phone360)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
     }
 
@@ -180,7 +181,7 @@ class ComposerOneLineLayoutTest {
         val beside = placement()
         val none = beside.copy(camera = false, mic = false)
         assertThat(ComposerOneLineLayout.textWidthDp(none, room) - ComposerOneLineLayout.textWidthDp(beside, room))
-            .isEqualTo(2 * ComposerOneLineGeometry.SIDE_DOOR_DP + ComposerOneLineGeometry.BESIDE_GAP_DP + ComposerOneLineGeometry.GAP_DP)
+            .isEqualTo(2 * (ComposerOneLineGeometry.SIDE_DOOR_DP + ComposerOneLineGeometry.BESIDE_GAP_DP))
     }
 
     @Test fun `une ligne assez large ou une largeur inconnue ne fait rien ceder`() {
@@ -189,12 +190,19 @@ class ComposerOneLineLayoutTest {
         assertThat(ComposerOneLineLayout.fit(rest, ComposerOneLineLayout.Room(rowWidthDp = 0f))).isEqualTo(rest)
     }
 
-    @Test fun `trop etroite la ligne fait monter la baguette et @, puis cede la camera et en dernier le micro ; jamais l'emoji`() {
+    @Test fun `trop etroite la ligne fait monter la baguette et @, puis cede l'emoji, la camera et en dernier le micro`() {
         val fitted = ComposerOneLineLayout.fit(placement(), ComposerOneLineLayout.Room(rowWidthDp = 200f))
         assertThat(fitted.aboveAdd).containsExactly(AboveAdd.MENTION, AboveAdd.WAND).inOrder()
+        assertThat(fitted.emoji).isFalse()
         assertThat(fitted.camera).isFalse()
         assertThat(fitted.mic).isFalse()
-        assertThat(fitted.emoji).isTrue()
+    }
+
+    @Test fun `l'emoji du champ cede avant la camera et le micro poses a cote de lui (#25394)`() {
+        val room = ComposerOneLineLayout.Room(rowWidthDp = 320f, trailing = true)
+        val fitted = ComposerOneLineLayout.fit(placement(), room)
+        assertThat(fitted.emoji).isFalse()
+        assertThat(fitted.mic).isTrue()
     }
 
     @Test fun `sans (+) la colonne au-dessus compte des qu'une porte y monte`() {
@@ -237,8 +245,9 @@ class ComposerOneLineLayoutTest {
             placement(),
             placement().copy(wand = Spot.ABOVE_ADD),
             placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD),
-            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, camera = false),
-            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, camera = false, mic = false),
+            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, emoji = false),
+            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, emoji = false, camera = false),
+            placement().copy(wand = Spot.ABOVE_ADD, mention = Spot.ABOVE_ADD, emoji = false, camera = false, mic = false),
         ).maxOf { ComposerOneLineLayout.textWidthDp(it, narrow) }
         assertThat(ComposerOneLineLayout.textWidthDp(fitted, narrow)).isEqualTo(widest)
     }

@@ -58,6 +58,7 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.message.MessageComposerSendButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -181,25 +182,32 @@ internal fun ComposerInputRow(
                     }
                 }
             }
-            ComposerInputCapsule(
-                value = fieldValue,
-                onValueChange = onFieldChange,
-                accentColor = accentColor,
-                onSend = actions.onReturn,
-                modifier = Modifier.weight(1f, fill = false).width(fieldWidth).testTag(COMPOSER_FIELD_TAG),
-                showMic = false,
-                fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
-                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
-                iconTint = iconTint,
-                protectionTint = protectionTint,
-                onRequestVoice = actions.onRequestVoice,
-                focusRequester = focusRequester,
-                onFocusChange = onFocusChange,
-                placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
-                fieldModifier = fieldModifier,
-                holdState = holdState,
-            )
-            ComposerBesideDoors(drawn, recording, iconTint, actions, holdState)
+            // Le champ et les portes posées à côté de lui (#25394) vont ensemble, à l'écart serré des portes rondes.
+            Row(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.BESIDE_GAP_DP.dp),
+            ) {
+                ComposerInputCapsule(
+                    value = fieldValue,
+                    onValueChange = onFieldChange,
+                    accentColor = accentColor,
+                    onSend = actions.onReturn,
+                    modifier = Modifier.weight(1f, fill = false).width(fieldWidth).testTag(COMPOSER_FIELD_TAG),
+                    showMic = false,
+                    fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
+                    fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
+                    iconTint = iconTint,
+                    protectionTint = protectionTint,
+                    onRequestVoice = actions.onRequestVoice,
+                    focusRequester = focusRequester,
+                    onFocusChange = onFocusChange,
+                    placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
+                    fieldModifier = fieldModifier,
+                    holdState = holdState,
+                )
+                ComposerBesideDoors(drawn, recording, iconTint, actions, holdState)
+            }
             if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
@@ -271,10 +279,9 @@ private fun ComposerBesideDoors(
 
 @Composable
 private fun BesideGlass(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp).composerInnerGlass(CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { content() }
+    MeeshyGlass(modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp), shape = CircleShape) {
+        Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
+    }
 }
 
 /** La fin du champ (A3, B1) : l'emoji, (@), puis la langue avec le focus. */

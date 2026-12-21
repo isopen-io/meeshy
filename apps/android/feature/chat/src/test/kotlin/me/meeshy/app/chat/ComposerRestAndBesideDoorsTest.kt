@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 
 /** #25394 — la barre est petite au repos ; la caméra et le micro sont posés À CÔTÉ du champ (iOS #25386). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w600dp-h900dp")
 class ComposerRestAndBesideDoorsTest {
 
     @get:Rule
