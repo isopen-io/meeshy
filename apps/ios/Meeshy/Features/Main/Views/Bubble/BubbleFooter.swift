@@ -200,17 +200,24 @@ struct BubbleFooter: View, Equatable {
         }
     }
 
-    /// Trailing meta: timestamp + delivery check (or retry button on failure).
+    /// Trailing meta: delivery check (or retry button on failure) THEN
+    /// timestamp, on ONE line — the check sits before the time (directive
+    /// porteur du 2026-12-21, #25458).
     @ViewBuilder
     private var metaTrailing: some View {
         integrityMark
         editMark
         externalMark(tint: metaColor)
+        deliveryMark
         if let timestamp = model.timestamp {
             Text(timestamp)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(metaColor)
         }
+    }
+
+    @ViewBuilder
+    private var deliveryMark: some View {
         if model.delivery != nil {
             if model.isFailed, let onRetry = actions.onRetry {
                 Button(action: { onRetry() }) {
