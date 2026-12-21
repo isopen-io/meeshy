@@ -127,6 +127,7 @@ struct LinksPage<Content: View>: View {
                 systemImage: action.systemImage,
                 label: action.label,
                 size: .s40,
+                tone: .theme,
                 glyphTint: accent,
                 action: action.perform
             )

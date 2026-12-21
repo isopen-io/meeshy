@@ -7,6 +7,11 @@ import SwiftUI
 ///
 /// Agnostique : un nombre, une disposition, des rangs. Aucun utilisateur, membre, ami
 /// ou cercle. La sélection est portée par des rangs ; l'hôte la tient.
+///
+/// Le détourage et la marque de sélection se peignent DERRIÈRE la cellule (#25388) : une
+/// cellule `MeeshyAvatar` garde son point, son humeur et sa pastille de cercle au-dessus.
+/// Une cellule qui porte des badges se pose avec `clipsCells: false` — l'avatar rogne déjà
+/// son visage, et le rogner encore couperait ses badges.
 public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
     private let count: Int
     private let layout: MeeshyAvatarGroupLayout
@@ -23,6 +28,7 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
     private let surface: Color?
     private let onPress: (() -> Void)?
     private let breathes: Bool
+    private let clipsCells: Bool
     private let cell: (Int, CGFloat) -> Cell
     private let trailing: Trailing
 
@@ -46,6 +52,7 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
                 surface: Color? = nil,
                 onPress: (() -> Void)? = nil,
                 breathes: Bool = true,
+                clipsCells: Bool = true,
                 @ViewBuilder cell: @escaping (Int, CGFloat) -> Cell,
                 @ViewBuilder trailing: () -> Trailing) {
         self.count = count
@@ -63,6 +70,7 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
         self.surface = surface
         self.onPress = onPress
         self.breathes = breathes
+        self.clipsCells = clipsCells
         self.cell = cell
         self.trailing = trailing()
     }
@@ -123,10 +131,8 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
         let isDuo = recipe.effectiveLayout == .duo
         return HStack(spacing: -overlap) {
             ForEach(0..<recipe.visibleCount, id: \.self) { index in
-                cell(index, diameter)
-                    .frame(width: diameter, height: diameter)
-                    .clipShape(Circle())
-                    .overlay(Circle().strokeBorder(ground, lineWidth: ring))
+                shaped(cell(index, diameter))
+                    .avatarCutout(ground, width: ring)
                     .scaleEffect(isDuo && index == 1 && isBreathing && !reduceMotion ? 1.04 : 1)
                     .zIndex(Double(recipe.visibleCount - index))
             }
@@ -143,7 +149,7 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
             .overlay(Text(verbatim: text)
                 .meeshyScaledFont(MeeshyFont.smallSize, weight: .black, design: .rounded)
                 .foregroundStyle(.secondary))
-            .overlay(Circle().strokeBorder(ground, lineWidth: ring))
+            .avatarCutout(ground, width: ring)
     }
 
     // MARK: - Rangée et grille
@@ -174,7 +180,7 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
 
     private func captionedCell(index: Int) -> some View {
         VStack(spacing: MeeshySpacing.sm) {
-            cell(index, diameter).frame(width: diameter, height: diameter).clipShape(Circle())
+            shaped(cell(index, diameter))
             if let text = caption?(index) {
                 Text(verbatim: text)
                     .meeshyScaledFont(MeeshyFont.smallSize, weight: .semibold)
@@ -182,6 +188,12 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
                     .lineLimit(1)
             }
         }
+    }
+
+    @ViewBuilder
+    private func shaped<Body: View>(_ body: Body) -> some View {
+        let framed = body.frame(width: diameter, height: diameter)
+        if clipsCells { framed.clipShape(Circle()) } else { framed }
     }
 
     private func isSelected(_ index: Int) -> Bool {
@@ -197,7 +209,7 @@ public struct MeeshyAvatarGroup<Cell: View, Trailing: View>: View {
         let enabled = isEnabled?(index) ?? true
         let accent = tint ?? MeeshyColors.brandPrimary
         let marked = body()
-            .overlay(
+            .background(
                 Circle().strokeBorder(accent, lineWidth: 2.5).padding(-4)
                     .frame(width: diameter, height: diameter)
                     .opacity(isSelected(index) ? 1 : 0),
@@ -234,11 +246,12 @@ extension MeeshyAvatarGroup where Trailing == EmptyView {
                 surface: Color? = nil,
                 onPress: (() -> Void)? = nil,
                 breathes: Bool = true,
+                clipsCells: Bool = true,
                 @ViewBuilder cell: @escaping (Int, CGFloat) -> Cell) {
         self.init(count: count, layout: layout, size: size, max: max, selection: selection,
                   onSelectionChange: onSelectionChange, summary: summary, showsChevron: showsChevron, label: label,
                   caption: caption, isEnabled: isEnabled, tint: tint, surface: surface, onPress: onPress,
-                  breathes: breathes, cell: cell, trailing: { EmptyView() })
+                  breathes: breathes, clipsCells: clipsCells, cell: cell, trailing: { EmptyView() })
     }
 }
 

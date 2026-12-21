@@ -23,6 +23,11 @@ struct ShareSheetHostActions {
     /// Le titre de l'hôte quand il diffère du plan (« Envoyer avec Meeshy »
     /// dans l'extension de partage).
     var navigationTitle: String?
+    /// Ce qui part peut-il aller DANS Meeshy (#25346) ? Faux quand la loi de
+    /// transfert le refuse mais que le message sort hors de Meeshy : l'écran
+    /// ne montre alors ni destinataires ni barre d'envoi, et garde ce qu'on
+    /// peut en faire — « Partager » en tête.
+    var sendsInMeeshy = true
 }
 
 /// Le fragment « Connectez-vous pour envoyer » — le partage est gardé.
@@ -85,13 +90,13 @@ struct ShareSheetView: View {
                         LazyVStack(alignment: .leading, spacing: MeeshySpacing.lg, pinnedViews: []) {
                             ShareContentZone(model: model, plan: plan, accentColor: accentColor, isDark: isDark)
                             actionsZone(plan)
-                            recipientsZone
+                            if actions.sendsInMeeshy { recipientsZone }
                         }
                         .padding(.vertical, MeeshySpacing.md)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom) {
-                        if actions.signIn == nil {
+                        if actions.signIn == nil && actions.sendsInMeeshy {
                             ShareSendBar(model: model, plan: plan, accentColor: accentColor, onSend: send)
                         }
                     }
@@ -110,7 +115,7 @@ struct ShareSheetView: View {
                     }
                 }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: ShareSheetCopy.searchPrompt)
+            .modifier(ShareRecipientSearch(isOffered: actions.sendsInMeeshy, text: $searchText))
             .adaptiveOnChange(of: searchText) { _, value in Task { await model.search(value) } }
         }
         .task { await model.load() }
@@ -379,6 +384,22 @@ struct ShareSheetView: View {
         } else if model.deliveries.contains(where: { $0.key.hasPrefix("pub:") && $0.value == .sent }) {
             toastFired = true
             ShareSheetHostBridge.announce(ShareSheetCopy.published, open: nil)
+        }
+    }
+}
+
+/// La recherche d'un destinataire n'existe que là où l'on peut envoyer dans
+/// Meeshy (#25346) : sans destinataire à trouver, le champ serait inerte.
+private struct ShareRecipientSearch: ViewModifier {
+    let isOffered: Bool
+    @Binding var text: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOffered {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: ShareSheetCopy.searchPrompt)
+        } else {
+            content
         }
     }
 }

@@ -280,6 +280,7 @@ public struct ConversationScrollControlsView: View {
             // aperçu pièce jointe) — toutes les infos restent visibles.
             .meeshyGlass(
                 in: shape,
+                tone: .theme,
                 tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85),
                 isInteractive: true
             )
@@ -621,7 +622,7 @@ public struct ConversationScrollControlsView: View {
             accentColor: accentColor,
             avatarURL: face.avatarURL
         )
-        .overlay(Circle().strokeBorder(Color(hex: accentColor), lineWidth: MeeshyBorder.emphasis))
+        .avatarCutout(Color(hex: accentColor), width: MeeshyBorder.emphasis)
         .offset(x: offsetX)
     }
 

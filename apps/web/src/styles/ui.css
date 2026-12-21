@@ -168,3 +168,19 @@
     background-color: color-mix(in srgb, transparent, currentColor 10%);
   }
 }
+
+@layer components {
+  [data-menu-item]:hover {
+    background-color: color-mix(in srgb, var(--color-ios-ink) 6%, transparent);
+  }
+
+  [data-menu-item]:focus-visible {
+    background-color: color-mix(in srgb, var(--color-ios-ink) 6%, transparent);
+    outline: 2px solid var(--color-ios-brand);
+    outline-offset: -2px;
+  }
+
+  [data-menu-item]:active {
+    background-color: color-mix(in srgb, var(--color-ios-ink) 12%, transparent);
+  }
+}

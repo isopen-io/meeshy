@@ -66,14 +66,27 @@ const CONTEXT_AFTER = 80;
  * (une passerelle qui aurait trouvé sur un champ que le client ne voit pas),
  * le début du texte, sans marque.
  */
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+
+function foldedRange(text: string, needle: string): { readonly index: number; readonly end: number } | null {
+  const folded = fold(needle);
+  if (folded === '') return null;
+  const chars = [...text.matchAll(/./gsu)].map((m) => ({ folded: fold(m[0]), start: m.index, end: m.index + m[0].length }));
+  const units = chars.flatMap((char) => char.folded.split('').map(() => char));
+  const at = chars.map((char) => char.folded).join('').indexOf(folded);
+  const first = units[at];
+  const last = units[at + folded.length - 1];
+  return first === undefined || last === undefined ? null : { index: first.start, end: last.end };
+}
+
 export function snippetOf(text: string, needle: string): SearchSnippet {
   const flat = text.replace(/\s+/g, ' ').trim();
-  const index = needle === '' ? -1 : flat.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase());
-  if (index === -1) {
+  const range = foldedRange(flat, needle);
+  if (range === null) {
     const head = flat.slice(0, CONTEXT_BEFORE + CONTEXT_AFTER);
     return { before: '', match: '', after: head.length < flat.length ? `${head}…` : head };
   }
-  const end = index + needle.length;
+  const { index, end } = range;
   const start = Math.max(0, index - CONTEXT_BEFORE);
   const stop = Math.min(flat.length, end + CONTEXT_AFTER);
   return {

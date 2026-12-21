@@ -45,9 +45,9 @@ final class SettingsLayoutTests: XCTestCase {
                        [.account, .notifications, .appearance, .voice, .transcription, .media])
     }
 
-    func test_blocks_annex_areInterfaceFeaturesBetaDataHelpAbout() {
+    func test_blocks_annex_areInterfaceFeaturesDataHelpAbout() {
         XCTAssertEqual(SettingsLayout.blocks(in: .annex).map(\.id),
-                       [.interfaceFeatures, .beta, .dataStorage, .help, .about])
+                       [.interfaceFeatures, .dataStorage, .help, .about])
     }
 
     func test_blocks_footer_isTheSessionThenAccountDeletionAlone() {
@@ -87,13 +87,12 @@ final class SettingsLayoutTests: XCTestCase {
                        [.lentilleList, .readingModes, .riviereMode])
     }
 
-    /// #25116 (D5) — Réglages › Bêta › « Nouveaux gestes des messages »,
-    /// juste après les fonctions de l'interface, comme la planche le dessine.
-    func test_beta_carriesTheMessageGesturesToggleAlone() {
-        XCTAssertEqual(SettingsLayout.block(containing: .messageGestures)?.id, .beta)
-        XCTAssertEqual(SettingsLayout.block(containing: .messageGestures)?.destinations, [.messageGestures])
-        XCTAssertEqual(SettingsDestination.messageGestures.presentation, .control)
-        XCTAssertTrue(SettingsLayout.unfoldsAnnex(toReach: .messageGestures))
+    /// #25301 — tenir et deux touchers ouvrent le menu, bêta ou non :
+    /// l'interrupteur « Nouveaux gestes des messages » n'avait plus d'effet,
+    /// il a quitté les Réglages avec son bloc Bêta.
+    func test_destinations_noMessageGesturesToggleNorBetaBlockRemains() {
+        XCTAssertFalse(SettingsDestination.allCases.map(\.rawValue).contains("messageGestures"))
+        XCTAssertFalse(SettingsLayout.blocks.map(\.id.rawValue).contains("beta"))
     }
 
     func test_voice_isASingleRow() {
@@ -122,7 +121,7 @@ final class SettingsLayoutTests: XCTestCase {
     func test_presentation_inlineControls_areTheTogglesAndPickers() {
         let controls = SettingsDestination.allCases.filter { $0.presentation == .control }
         XCTAssertEqual(Set(controls), [.theme, .interfaceLanguage, .transcriptionMine, .transcriptionAuto,
-                                       .lentilleList, .readingModes, .riviereMode, .messageGestures])
+                                       .lentilleList, .readingModes, .riviereMode])
     }
 
     func test_rowContent_opensTheSheetItsDestinationDeclares() {
@@ -174,10 +173,10 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertFalse(SettingsLayout.unfoldsAnnex(toReach: .deleteAccount))
     }
 
-    func test_annexSummary_namesTheFiveFoldedBlocks() {
+    func test_annexSummary_namesTheFourFoldedBlocks() {
         XCTAssertEqual(SettingsLayout.annexSummary,
                        SettingsLayout.blocks(in: .annex).compactMap(\.id.title).joined(separator: " · "))
-        XCTAssertEqual(SettingsLayout.blocks(in: .annex).compactMap(\.id.title).count, 5)
+        XCTAssertEqual(SettingsLayout.blocks(in: .annex).compactMap(\.id.title).count, 4)
     }
 
     func test_blockAnchors_areDistinct_andKeepTheInviteAnchors() {

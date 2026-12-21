@@ -89,7 +89,7 @@ struct ComposerGestureTipCard: View {
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.xs)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .theme)
         .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
         .onTapGesture(perform: onDismiss)
         .padding(.horizontal, MeeshySpacing.md)

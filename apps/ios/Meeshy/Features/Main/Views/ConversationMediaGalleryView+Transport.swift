@@ -123,7 +123,8 @@ extension ConversationMediaGalleryView {
     var cadreCenterPlayPause: some View {
         if let scene = currentScene {
             if scene.moves {
-                GalleryScenePlayPause(isPlaying: scenePlaying, accentColor: accentColor) {
+                GalleryScenePlayPause(isPlaying: scenePlaying, isVisible: playPauseFade.isVisible,
+                                      accentColor: accentColor) {
                     scenePlaying.toggle()
                 }
             }
@@ -146,12 +147,7 @@ extension ConversationMediaGalleryView {
     func fadePlayPauseAfterDelay() async {
         guard let delay = playPauseFade.fadeDelay else { return }
         guard await cancellableSleep(for: .seconds(delay)), !Task.isCancelled else { return }
-        withAnimation(playPauseFadeAnimation) { playPauseFade = playPauseFade.fading() }
-    }
-
-    /// « Réduire les animations » : le bouton part et revient sans fondu.
-    var playPauseFadeAnimation: Animation? {
-        reduceMotion ? nil : .easeOut(duration: 0.25)
+        meeshyWithMotion(.rise, reduceMotion: motionReduced) { playPauseFade = playPauseFade.fading() }
     }
 
     /// **La durée, discrète** : petite, tabulaire, faible opacité, à droite —

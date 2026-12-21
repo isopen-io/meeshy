@@ -102,8 +102,8 @@ export type PeerLink = {
   readonly setVideoTrack: (track: MediaStreamTrack | null) => Promise<void>;
   readonly setAudioTrack: (track: MediaStreamTrack | null) => Promise<void>;
   readonly setIceServers: (servers: readonly RTCIceServer[]) => void;
-  /** Le réseau a changé (#19776) : une reprise ICE tout de suite, veillée, sans annoncer de reconnexion. */
-  readonly restartIce: () => void;
+  /** Le réseau a changé (#19776) : une reprise ICE tout de suite, veillée, sans annoncer de reconnexion. `firstNegotiation` : aussi avant la première connexion (#24459). */
+  readonly restartIce: (options?: { readonly firstNegotiation?: boolean }) => void;
   readonly connection: () => RTCPeerConnection;
   readonly close: () => void;
 };
@@ -271,9 +271,10 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   let audioTransceiver: RTCRtpTransceiver | null = null;
   let videoTransceiver: RTCRtpTransceiver | null = null;
 
-  /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. */
+  /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. Retenu (sonnerie), il se tait : l'échec se dit au décroché (#25358). */
   const relayMissing = (): boolean => {
     if (transport !== 'relay' || hasRelay(servers)) return false;
+    if (held) return true;
     if (!closed) (deps.onRelayMissing ?? (() => deps.onState('failed')))();
     return true;
   };
@@ -495,6 +496,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     answer: async () => {
       if (closed || !held) return;
       held = false;
+      if (relayMissing()) return;
       if (pc.signalingState !== 'have-remote-offer') return;
       await attachLocalTracks();
       if (!everConnected) deps.onState('connecting');
@@ -578,8 +580,9 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       pc.setConfiguration({ ...pc.getConfiguration(), iceServers: [...next], ...(transport === 'relay' || relayForced ? { iceTransportPolicy: 'relay' as const } : {}) });
     },
 
-    restartIce: () => {
-      if (closed || !everConnected) return;
+    restartIce: (options) => {
+      /* Une première négociation n'est relancée que sur demande expresse : le guet de « Connexion… » (#24459, iOS `evaluateConnecting`). */
+      if (closed || (!everConnected && options?.firstNegotiation !== true)) return;
       graceTimer = clearTimer(graceTimer);
       restartTimer = clearTimer(restartTimer);
       restartAttempt = 1;

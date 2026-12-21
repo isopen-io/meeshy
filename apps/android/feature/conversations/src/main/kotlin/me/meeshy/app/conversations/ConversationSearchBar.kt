@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.conversationlist.ConversationSearchRestLaw
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -57,12 +60,19 @@ import me.meeshy.ui.theme.MeeshyTheme
 private val ActiveGradient = listOf(MeeshyPalette.Error, MeeshyPalette.Indigo300)
 private const val ACTIVE_ICON_SCALE = 1.15f
 
+internal const val SEARCH_PLATE_TAG = "conversation-search-plate"
+
 /**
  * Pilule de verre flottante (iOS `themedSearchBar`). Le focus est hissé : l'hôte
  * possède [focusRequester] et [isFocused] pour pouvoir le rendre au masquage.
  * La loupe bascule le focus et prend le dégradé erreur -> indigo300 à l'échelle
  * 1,15 ; la bordure passe à 2 dp en dégradé ; la croix d'effacement (erreur)
  * apparaît dès que le texte est non vide.
+ *
+ * UNE plaque, UN verre (#25393) : au repos, une capsule de la moitié de la
+ * largeur, centrée ; au focus (ou tant qu'une requête filtre), toute la largeur,
+ * et [panel] — la bande des communautés — paraît DANS la plaque, au-dessus du
+ * champ, comme la plaque de saisie porte la réponse au-dessus de sa ligne.
  */
 @Composable
 internal fun ConversationSearchBar(
@@ -75,6 +85,7 @@ internal fun ConversationSearchBar(
     onToggleFocus: () -> Unit = {},
     onDashboard: () -> Unit = {},
     onGlobalSearch: () -> Unit = {},
+    panel: @Composable () -> Unit = {},
 ) {
     val haptics = rememberMeeshyHaptics()
     val shape = RoundedCornerShape(MeeshyRadius.xlPlus)
@@ -84,119 +95,138 @@ internal fun ConversationSearchBar(
         animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion),
         label = "searchIconScale",
     )
+    val expanded = ConversationSearchRestLaw.isExpanded(focused = isFocused, queryIsEmpty = query.isEmpty())
+    val plateFraction by animateFloatAsState(
+        targetValue = ConversationSearchRestLaw.plateFraction(expanded),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, reduceMotion),
+        label = "searchPlateFraction",
+    )
     val idleBorder = MeeshyTheme.tokens.inputBorder
     val borderModifier = if (isFocused) {
         Modifier.border(2.dp, Brush.horizontalGradient(ActiveGradient), shape)
     } else {
         Modifier.border(1.dp, idleBorder, shape)
     }
-    MeeshyGlassSurface(
-        shape = shape,
-        // Edge-to-edge : la pilule se pose au-dessus de la barre de navigation
-        // Android et du clavier, jamais dessous.
+    // Edge-to-edge : la pilule se pose au-dessus de la barre de navigation
+    // Android et du clavier, jamais dessous.
+    Box(
         modifier = modifier
             .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
             .fillMaxWidth()
-            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)
-            .bounceOnFocus(isFocused)
-            .then(borderModifier),
+            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
+        MeeshyGlassSurface(
+            shape = shape,
+            modifier = Modifier
+                .fillMaxWidth(plateFraction)
+                .testTag(SEARCH_PLATE_TAG)
+                .bounceOnFocus(isFocused)
+                .then(borderModifier),
         ) {
-            val searchLabel = stringResource(R.string.conversations_search_bar_toggle)
-            val searchHint = stringResource(R.string.accessibility_search_list_hint)
-            IconButton(
-                onClick = {
-                    haptics.light()
-                    onToggleFocus()
-                },
-                modifier = Modifier
-                    .size(32.dp)
-                    .semantics {
-                        contentDescription = "$searchLabel. $searchHint"
-                        selected = isFocused
-                    },
-            ) {
-                GradientIcon(
-                    imageVector = Icons.Filled.Search,
-                    brush = if (isFocused) Brush.horizontalGradient(ActiveGradient) else null,
-                    mutedTint = MeeshyTheme.tokens.textMuted,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MeeshyTheme.tokens.textPrimary),
-                cursorBrush = SolidColor(MeeshyPalette.Indigo500),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = MeeshySpacing.sm)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { onFocusChanged(it.isFocused) },
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.conversations_search_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MeeshyTheme.tokens.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            Column {
+                panel()
+                Row(
+                    modifier = Modifier.padding(
+                        horizontal = if (expanded) MeeshySpacing.lg else MeeshySpacing.md,
+                        vertical = MeeshySpacing.md,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val searchLabel = stringResource(R.string.conversations_search_bar_toggle)
+                    val searchHint = stringResource(R.string.accessibility_search_list_hint)
+                    IconButton(
+                        onClick = {
+                            haptics.light()
+                            onToggleFocus()
+                        },
+                        modifier = Modifier
+                            .size(32.dp)
+                            .semantics {
+                                contentDescription = "$searchLabel. $searchHint"
+                                selected = isFocused
+                            },
+                    ) {
+                        GradientIcon(
+                            imageVector = Icons.Filled.Search,
+                            brush = if (isFocused) Brush.horizontalGradient(ActiveGradient) else null,
+                            mutedTint = MeeshyTheme.tokens.textMuted,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MeeshyTheme.tokens.textPrimary),
+                        cursorBrush = SolidColor(MeeshyPalette.Indigo500),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = MeeshySpacing.sm)
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { onFocusChanged(it.isFocused) },
+                        decorationBox = { inner ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.conversations_search_hint),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MeeshyTheme.tokens.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = query.isNotEmpty(),
+                        enter = meeshyPopIn(reduceMotion),
+                        exit = meeshyPopOut(reduceMotion),
+                    ) {
+                        IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                imageVector = Icons.Filled.Cancel,
+                                contentDescription = stringResource(R.string.conversations_search_bar_clear),
+                                tint = MeeshyPalette.Error,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        inner()
                     }
-                },
-            )
-            AnimatedVisibility(
-                visible = query.isNotEmpty(),
-                enter = meeshyPopIn(reduceMotion),
-                exit = meeshyPopOut(reduceMotion),
-            ) {
-                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.Cancel,
-                        contentDescription = stringResource(R.string.conversations_search_bar_clear),
-                        tint = MeeshyPalette.Error,
-                        modifier = Modifier.size(20.dp),
-                    )
+                    IconButton(
+                        onClick = {
+                            haptics.medium()
+                            onDashboard()
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        GradientIcon(
+                            imageVector = Icons.Filled.GridView,
+                            contentDescription = stringResource(R.string.conversations_open_dashboard),
+                            brush = Brush.linearGradient(listOf(MeeshyPalette.Warning, MeeshyPalette.Indigo500)),
+                            mutedTint = MeeshyPalette.Warning,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.medium()
+                            onGlobalSearch()
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        GradientIcon(
+                            imageVector = Icons.Filled.ManageSearch,
+                            contentDescription = stringResource(R.string.conversations_open_global_search),
+                            brush = Brush.linearGradient(listOf(MeeshyPalette.Indigo600, MeeshyPalette.Indigo300)),
+                            mutedTint = MeeshyPalette.Indigo500,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
-            }
-            IconButton(
-                onClick = {
-                    haptics.medium()
-                    onDashboard()
-                },
-                modifier = Modifier.size(32.dp),
-            ) {
-                GradientIcon(
-                    imageVector = Icons.Filled.GridView,
-                    contentDescription = stringResource(R.string.conversations_open_dashboard),
-                    brush = Brush.linearGradient(listOf(MeeshyPalette.Warning, MeeshyPalette.Indigo500)),
-                    mutedTint = MeeshyPalette.Warning,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(
-                onClick = {
-                    haptics.medium()
-                    onGlobalSearch()
-                },
-                modifier = Modifier.size(32.dp),
-            ) {
-                GradientIcon(
-                    imageVector = Icons.Filled.ManageSearch,
-                    contentDescription = stringResource(R.string.conversations_open_global_search),
-                    brush = Brush.linearGradient(listOf(MeeshyPalette.Indigo600, MeeshyPalette.Indigo300)),
-                    mutedTint = MeeshyPalette.Indigo500,
-                    modifier = Modifier.size(22.dp),
-                )
             }
         }
     }

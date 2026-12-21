@@ -48,6 +48,29 @@ class CallScreenSemanticsTest {
     }
 
     @Test
+    fun `once the callee's device rings the outgoing screen says it rings, without the wait hint (#24241)`() {
+        rule.setContent {
+            MeeshyTheme {
+                CallOutgoingRingingBody(ui(CallState.Offering), OutgoingRingingLabel.PeerRinging, CallPeerVisual.EMPTY, true, {})
+            }
+        }
+        rule.onNodeWithText("Ringing…").assertExists()
+        rule.onNodeWithText("Calling…").assertDoesNotExist()
+        rule.onNodeWithText("The other person hasn't answered yet.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the outgoing screen reads the ringing of the callee's device from the call state`() {
+        rule.setContent {
+            MeeshyTheme {
+                CallOutgoingRingingScreen(ui(CallState.Offering), CallPeerVisual.EMPTY, true, {})
+            }
+        }
+        rule.onNodeWithText("Ringing…").assertExists()
+        rule.onNodeWithText("Connecting…").assertDoesNotExist()
+    }
+
+    @Test
     fun `a transient failure offers a labelled retry`() {
         rule.setContent {
             MeeshyTheme {

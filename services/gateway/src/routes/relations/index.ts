@@ -4,6 +4,7 @@ import { registerRelationLower } from './lower';
 import { registerRelationRitual } from './ritual';
 import { registerRelationSettings } from './settings';
 import { registerBloodBundle } from './blood-bundle';
+import { registerBloodBundleListing } from './blood-bundle-listing';
 import { registerRelationNowPlaying } from './nowPlaying';
 import { registerRelationLocations } from './locations';
 import { registerRelationLocationRequest } from './locationRequest';
@@ -56,4 +57,5 @@ export async function relationsRoutes(fastify: FastifyInstance): Promise<void> {
   registerRelationRitual(fastify);
   registerRelationSettings(fastify);
   registerBloodBundle(fastify);
+  registerBloodBundleListing(fastify);
 }

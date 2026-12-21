@@ -51,7 +51,7 @@ public struct LinksFaceStack: View {
 
     private var group: some View {
         MeeshyAvatarGroup(count: members.count, layout: .stack, size: .s26, max: LinksFaceMember.stackLimit,
-                          summary: summary, label: label, tint: tint, breathes: false) { index, diameter in
+                          summary: summary, label: label, tint: tint, breathes: false, clipsCells: false) { index, diameter in
             face(at: index, diameter: diameter)
         }
     }

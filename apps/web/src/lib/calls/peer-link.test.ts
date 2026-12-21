@@ -406,6 +406,16 @@ describe('reprise ICE', () => {
     expect(fake.calls).not.toContain('createOffer:restart');
   });
 
+  test('restartIce { firstNegotiation } relance une connexion qui ne s\'établit pas, une seule fois, sans la dire « reconnexion » (#24459)', async () => {
+    const { peer, fake, states, timers } = link();
+    await peer.offer();
+    peer.restartIce({ firstNegotiation: true });
+    await flush();
+    expect(fake.calls.filter((call) => call === 'createOffer:restart')).toHaveLength(1);
+    expect(states).not.toContain('reconnecting');
+    expect(timers.some((timer) => timer.active && timer.ms === ICE_RESTART_WATCHDOG_MS)).toBe(true);
+  });
+
   test('si la veille trouve le lien connecté mais l’offre sans réponse, elle l’annule sans rien renvoyer', async () => {
     const { peer, fake, states, runTimers } = link();
     fake.setState('connected');
@@ -760,6 +770,29 @@ describe('lien retenu pendant la sonnerie (#24457)', () => {
     expect(sent).toEqual([]);
     expect(states).toEqual([]);
     expect(fake.pc.signalingState).toBe('have-remote-offer');
+  });
+
+  test('masqué sans relais, l\u2019offre reçue pendant la sonnerie ne dit rien : aucun échec, aucune négociation', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ holdAnswer: true, transport: 'relay', iceServers: [{ urls: 'stun:stun.example.test' }], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(missing).toBe(0);
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.calls).not.toContain('setRemote:offer');
+    expect(fake.calls.some((call) => call.startsWith('setLocal:'))).toBe(false);
+  });
+
+  test('masqué sans relais, le décroché dit l\u2019échec une fois, sans réponse ni candidat', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ holdAnswer: true, transport: 'relay', iceServers: [{ urls: 'stun:stun.example.test' }], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    await peer.answer();
+    await peer.answer();
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.calls.some((call) => call.startsWith('setLocal:'))).toBe(false);
   });
 
   test('un candidat reçu pendant la retenue est appliqué, pas perdu', async () => {
