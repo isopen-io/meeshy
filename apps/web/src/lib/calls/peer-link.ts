@@ -274,6 +274,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   /** Masqué sans TURN, le lien ne négocie RIEN : un candidat hôte ou réflexif révélerait l'adresse. */
   const relayMissing = (): boolean => {
     if (transport !== 'relay' || hasRelay(servers)) return false;
+    if (held) return true;
     if (!closed) (deps.onRelayMissing ?? (() => deps.onState('failed')))();
     return true;
   };
@@ -494,7 +495,9 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   return {
     answer: async () => {
       if (closed || !held) return;
+      const blocked = relayMissing();
       held = false;
+      if (blocked) return void relayMissing();
       if (pc.signalingState !== 'have-remote-offer') return;
       await attachLocalTracks();
       if (!everConnected) deps.onState('connecting');
