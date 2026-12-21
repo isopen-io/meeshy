@@ -15,9 +15,10 @@ import type { Session } from './engine-session';
 
 export const QUALITY_INTERVAL_MS = 2_000;
 export const QUALITY_REPORT_MS = 5_000;
+export const ANALYTICS_SNAPSHOT_MS = 60_000;
 
 export type EngineQualityDeps = {
-  readonly deps: Pick<CallEngineDeps, 'createQualityLoop' | 'watchNetwork' | 'watchNetworkPath' | 'transport' | 'now' | 'repeat' | 'reports'>;
+  readonly deps: Pick<CallEngineDeps, 'createQualityLoop' | 'watchNetwork' | 'watchNetworkPath' | 'transport' | 'now' | 'repeat' | 'reports' | 'platform'>;
   readonly read: () => ActiveCall | null;
   readonly update: (fn: (call: ActiveCall) => ActiveCall) => void;
   readonly emit: (event: string, payload: unknown) => void;
@@ -31,6 +32,23 @@ export type EngineQuality = { readonly start: () => void };
 
 export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
   const { deps, read, update, emit } = ctx;
+  /** Les instantanés déjà partis, par appel : la minuterie vit ici, dans le chunk, jamais dans le moteur. */
+  let snapshots = { callId: '', count: 0 };
+
+  /**
+   * Un onglet fermé ou tué ne passe jamais par `finish` (#25370) : toutes les 60 s d'un appel CONNECTÉ, le rapport
+   * part avec `endReason: 'in_progress'` (iOS `startAnalyticsSnapshots`, Android `CallAnalyticsController`) — jamais
+   * en reconnexion, où les stats sont gelées. Le rapport final part toujours à `finish`.
+   */
+  const snapshot = (callId: string): void => {
+    const connectedAt = ctx.session().telemetry.connectedAt;
+    const call = read();
+    if (connectedAt === null || call?.phase.kind !== 'connected') return;
+    const due = Math.floor((deps.now() - connectedAt) / ANALYTICS_SNAPSHOT_MS);
+    if (due <= (snapshots.callId === callId ? snapshots.count : 0)) return;
+    snapshots = { callId, count: due };
+    deps.reports.final(ctx.session().telemetry, { callId, now: deps.now(), isVideo: call.media === 'video', endReason: 'in_progress', platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
+  };
 
   /** Un relevé : le niveau et la survie à l'écran, l'échantillon au rapport de fin, le rapport à la passerelle (5 s au plus). */
   const sample = async (): Promise<void> => {
@@ -44,6 +62,7 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
     session.telemetry = withMedia(withCodec(withSample(session.telemetry, total), codec), media, total.jitter);
     update((current) => ({ ...current, quality: { level: total.level, packetLoss: total.packetLoss, rtt: total.rtt, jitter: total.jitter, audioKbps: total.audioKbps, videoKbps: total.videoKbps, survival: stage, profile, audioBitrate } }));
     if (total.level === 'poor') session.troubled = true;
+    snapshot(callId);
     if (deps.now() - session.lastQualityReport < QUALITY_REPORT_MS) return;
     session.lastQualityReport = deps.now();
     deps.reports.quality(callId, total, deps.now(), (payload) => emit(CLIENT_EVENTS.CALL_QUALITY_REPORT, payload));
