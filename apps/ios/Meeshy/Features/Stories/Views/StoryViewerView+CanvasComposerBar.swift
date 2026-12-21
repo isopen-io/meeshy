@@ -224,7 +224,7 @@ struct StoryComposerBarView: View {
                 mentionController.retarget(mentionContext)
                 mentionController.handleQuery(in: text)
             },
-            onStartRecording: { audioRecorder.startRecording(); HapticFeedback.medium() },
+            onStartRecording: { audioRecorder.startRecording() },
             onStopRecordingToAttachment: { stopRecordingToAttachment() },
             onSendRecording: { sendStoryRecording() },
             onCancelRecording: { audioRecorder.cancelRecording() },

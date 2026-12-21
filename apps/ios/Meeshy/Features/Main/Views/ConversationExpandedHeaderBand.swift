@@ -282,6 +282,8 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
     /// et la pill de jour doit démarrer sous elle. Dépliée, la pill se retire
     /// — sa hauteur n'est pas publiée, pour ne pas faire sauter le fil.
     let onBandHeightChange: (CGFloat) -> Void
+    /// Le bas qu'atteint, dans la bande, ce qui pend sous elle — la flamme (#25194).
+    let onHangingBottomChange: (CGFloat) -> Void
 
     var body: some View {
         VStack {
@@ -291,6 +293,10 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
                 typingBar()
             } else {
                 expandedBand()
+                    .coordinateSpace(name: HeaderFlameHanging.space)
+                    .onPreferenceChange(HeaderHangingBottomKey.self) { bottom in
+                        if measuresBandHeight { onHangingBottomChange(bottom) }
+                    }
                     .hiddenTowardsEdge(hidesBandForScroll, .top)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         if measuresBandHeight { onBandHeightChange(height) }
@@ -478,16 +484,19 @@ struct ConversationHeaderState {
     var searchQuery = ""
     /// Hauteur MESURÉE de la bande d'en-tête repliée (#7998).
     var bandHeight: CGFloat = 0
+    /// Le bas, dans la bande, de ce qui pend sous elle (la flamme, #25194) ; 0 sans rien.
+    var hangingBottom: CGFloat = 0
     /// La flamme du jour touchée par le lecteur (#9031) — elle revient au
     /// prochain dépliement ; retenue par `ConversationHeaderMemory`.
     var flameDismissed = false
     /// Ce que l'en-tête cède au panneau d'ajout de la barre quand il prend tout l'écran (#24592).
     let panelCover = ComposerPanelHostCover()
 
-    /// L'en-tête déclaré à la barre : son bas dans la fenêtre, une fois la bande mesurée ; l'aperçu n'en déclare pas.
+    /// L'en-tête déclaré à la barre : son bas dans la fenêtre, une fois la bande mesurée, sous la flamme qui pend
+    /// d'elle (#25194) ; l'aperçu n'en déclare pas.
     func composerHost(safeAreaTop: CGFloat, isPreview: Bool) -> ComposerHostHeader? {
         guard bandHeight > 0, !isPreview else { return nil }
-        return ComposerHostHeader(bottom: safeAreaTop + bandHeight, cover: panelCover)
+        return ComposerHostHeader(bottom: safeAreaTop + max(bandHeight, hangingBottom), cover: panelCover)
     }
 }
 

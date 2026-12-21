@@ -645,7 +645,8 @@ struct ConversationView: View {
             typingBar: { typingHeaderBar },
             expandedBand: { expandedHeaderBand },
             searchBar: { searchBar },
-            onBandHeightChange: { headerState.bandHeight = $0 }
+            onBandHeightChange: { headerState.bandHeight = $0 },
+            onHangingBottomChange: { headerState.hangingBottom = $0 }
         ).modifier(ConversationActAdvanceAnchor(conversationId: isAnonymous ? nil : conversation?.id, below: headerState.bandHeight))
         .modifier(ComposerPanelHeaderYield(cover: headerState.panelCover, travel: windowInsets.top + headerState.bandHeight, reduceMotion: reduceMotion))
     }
