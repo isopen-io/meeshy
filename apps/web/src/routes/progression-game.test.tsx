@@ -140,10 +140,8 @@ describe('la ligne de Mee', () => {
     expect(line).toContain('min-height:44px');
   });
 
-  test('sans guide du moment, Mee propose le carnet des règles', () => {
-    const line = renderToStaticMarkup(<MeeLine line={null} open={false} onToggle={() => undefined} panelId="guide" />);
-    expect(line).toContain('href="/me/progression/regles"');
-    expect(line).not.toContain('<button');
+  test('sans guide du moment, Mee se tait : la rangée des règles reste le seul chemin vers elles (#25400)', () => {
+    expect(renderToStaticMarkup(<MeeLine line={null} open={false} onToggle={() => undefined} panelId="guide" />)).toBe('');
   });
 });
 

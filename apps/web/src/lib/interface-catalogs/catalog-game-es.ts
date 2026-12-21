@@ -445,7 +445,6 @@ const es = {
   'game.hero.mint_price': '{price} → una Meesh',
   'game.hero.mint_cost': 'tu nivel sigue la luz que te queda',
   'game.hero.mint_glory': '+{glory} de gloria',
-  'game.hero.mee_idle': '¿Una duda? Tócame, te lo explico.',
   'game.photo.referral.headline': 'Únete a mí en Meeshy',
   'game.photo.referral.share_text': 'Únete a mí en Meeshy: {link}',
   'game.photo.referral.flame_days': '{days} d',

@@ -457,7 +457,6 @@ const ar = {
   'game.hero.mint_price': 'Meesh واحدة مقابل {price}',
   'game.hero.mint_cost': 'ومستواك يتبع النور الباقي لك',
   'game.hero.mint_glory': '\u2066+{glory}\u2069 من المجد',
-  'game.hero.mee_idle': 'عندك سؤال؟ المسني وسأشرح لك.',
   'game.photo.referral.headline': 'انضم إليّ على Meeshy',
   'game.photo.referral.share_text': 'انضم إليّ على Meeshy: ⁦{link}⁩',
   'game.photo.referral.flame_days': '⁦{days}⁩ ي',

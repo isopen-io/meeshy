@@ -256,8 +256,22 @@ describe('la fiche d’un concept : même gabarit partout', () => {
     expect(fiche('level', playing).querySelector('#game-mint')).toBeNull();
   });
 
+  test('league placée : la carte de résumé mène à la Ligue, « Aller plus loin » ne la redit pas (#25400)', () => {
+    const page = fiche('league', playing);
+    expect(page.querySelectorAll('a[href="/me/progression/ligue"]')).toHaveLength(1);
+    expect(page.querySelector('[data-fiche-section="more"]')).toBeNull();
+  });
+
+  test('league non placée : « Aller plus loin » reste le chemin vers la Ligue', () => {
+    const game = playing.game;
+    const league = game?.league;
+    if (game === undefined || league === undefined) throw new Error('fixture sans ligue');
+    const unplaced: EngagementWithGame = { ...playing, game: { ...game, league: { ...league, current: null } } };
+    const more = fiche('league', unplaced).querySelector('[data-fiche-section="more"]');
+    expect([...(more?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href'))).toEqual(['/me/progression/ligue']);
+  });
+
   for (const [concept, href] of [
-    ['league', '/me/progression/ligue'],
     ['season', '/me/progression/saison'],
     ['prestige', '/me/progression/prestige'],
     ['badges', '/me/progression/badges'],

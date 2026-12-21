@@ -629,10 +629,14 @@ const BODIES: Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now
   atlas,
 };
 
+/** La Ligue placée a sa carte de résumé, qui mène déjà à la page : « Aller plus loin » ne la redit pas (#25400). */
+const leagueSummaryShown = (view: EngagementWithGame): boolean => view.game?.league?.access === 'open' && view.game.league.current !== null;
+
 /** « Aller plus loin » : la sous-page du concept, et elle seule (carte de navigation, `progression-nav.ts`). */
-function moreOf(concept: ProgressionConcept): readonly ConceptMore[] {
+function moreOf(concept: ProgressionConcept, view: EngagementWithGame): readonly ConceptMore[] {
   const page = subpageOf(concept);
-  return page === undefined ? [] : [{ to: page, label: gameText(`game.concept.${SUBPAGE_CONCEPT[page]}.more`) }];
+  if (page === undefined || (page === 'progressionLigue' && leagueSummaryShown(view))) return [];
+  return [{ to: page, label: gameText(`game.concept.${SUBPAGE_CONCEPT[page]}.more`) }];
 }
 
 export type ConceptViewOptions = {
@@ -660,7 +664,7 @@ export function conceptView(concept: ProgressionConcept, view: EngagementWithGam
     use: gameText(`game.concept.${concept}.use`),
     tips: [gameText(`game.concept.${concept}.tip.1`), gameText(`game.concept.${concept}.tip.2`)],
     facts: body.facts.filter((one) => one.id !== body.valueId),
-    more: moreOf(concept),
+    more: moreOf(concept, view),
   };
 }
 
