@@ -53,14 +53,16 @@ function StudioQuickCaptureHint({ lang, capture }: { readonly lang: InterfaceLan
         // gris sont fixes, jamais ceux du schéma. Les tailles suivent la
         // LARGEUR de la carte (`cqw`) : sur un petit écran, le bloc tient sous
         // l'invite d'écriture centrale, sans jamais descendre sous la légende
-        // d'avant (14 px) pour les gestes.
+        // d'avant (14 px) pour les gestes. Sur une carte étroite (320 px
+        // d'écran), l'invitation n'est plus que lue : peinte, elle montait
+        // sur l'invite d'écriture (#25468).
         className="pointer-events-none absolute inset-x-4 flex flex-col items-center gap-1.5 text-center leading-snug"
         style={{ color: 'rgba(156,163,175,0.95)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)' }}
       >
         <p data-story-empty-scene-title className="font-bold" style={{ color: 'rgba(243,244,246,0.92)', fontSize: 'clamp(16px, 5.9cqw, 22px)' }}>
           {translate(lang, 'story.studio.scene.empty.title')}
         </p>
-        <p data-story-empty-scene-invite className="text-balance" style={{ fontSize: 'clamp(12px, 4cqw, 15px)' }}>
+        <p data-story-empty-scene-invite className="text-balance @max-[16rem]:sr-only" style={{ fontSize: 'clamp(12px, 4cqw, 15px)' }}>
           {translate(lang, 'story.studio.scene.empty.invite')}
         </p>
         <div
