@@ -70,11 +70,11 @@ export function callStatusKey(call: StatusInput): PlainCallKey | null {
   }
 }
 
-/** « Réessayer » d'iOS : après un échec passager ou une absence de réponse, jamais après un raccroché. */
+/** « Réessayer » d'iOS (`CallRetryPolicy`) : après un échec passager seulement — jamais après un raccroché, un refus, une absence de réponse ou un occupé. */
 export function canRetry(call: Pick<ActiveCall, 'phase' | 'direction'>): boolean {
   if (call.phase.kind !== 'ended' || call.direction !== 'outgoing' || refusalKeyOf(call.phase.detail) !== null) return false;
   const reason = call.phase.reason;
-  return reason === 'failed' || reason === 'connectionLost' || reason === 'missed' || reason === 'busy';
+  return reason === 'failed' || reason === 'connectionLost';
 }
 
 export type CallLayout = 'portrait' | 'video-duo' | 'grid' | 'screen';

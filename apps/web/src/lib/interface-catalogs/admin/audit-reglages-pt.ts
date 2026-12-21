@@ -5,7 +5,6 @@ import type fr from './audit-reglages-fr';
    traduction du lot « audit-reglages ». Les clés sont celles du fragment français, ni plus ni moins. */
 const f = {
   // ── Audit log: the screen ──────────────────────────────────────────────────
-  'admin.audit.subtitle': 'Cada gesto de administração e cada leitura de conteúdo privado deixa um rastro.',
   'admin.audit.list.caption': 'Registro de auditoria',
   'admin.audit.list.count': '{count} entradas',
   'admin.audit.list.empty': 'Nenhum rastro por enquanto',
@@ -14,7 +13,7 @@ const f = {
   'admin.audit.list.onAdminGeneric': 'Ações de um único administrador',
   'admin.audit.list.onSubject': 'Ações relativas a {name}',
   'admin.audit.list.onSubjectGeneric': 'Ações relativas a um único membro',
-  'admin.audit.list.onReset': 'Ver todo o rastro',
+  'admin.audit.list.onRemove': 'Remover',
   'admin.audit.filter.family': 'Família de ações',
   'admin.audit.filter.entity': 'Item envolvido',
   'admin.audit.filter.period': 'Período',

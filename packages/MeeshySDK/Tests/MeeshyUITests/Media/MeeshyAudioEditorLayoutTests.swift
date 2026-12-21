@@ -70,4 +70,28 @@ final class MeeshyAudioEditorLayoutTests: XCTestCase {
             + "le contenu tient à l'écran."
         )
     }
+
+    // MARK: - Le kit (#21831, #21517)
+
+    func test_playback_isTheKitControl_withAPercentThatIsNotAButton() throws {
+        let code = try editorSource()
+        XCTAssertTrue(code.contains("AudioPlayerPlayControl("), "Une seule façon de jouer un audio : l'atome du kit.")
+        XCTAssertTrue(code.contains("inFullscreen: true"), "L'éditeur EST la vue plein écran : le pourcentage n'y ouvre rien.")
+        XCTAssertFalse(code.contains("Image(systemName: isPlaying ? \"pause.fill\" : \"play.fill\")"),
+                       "Aucun bouton de lecture redessiné.")
+    }
+
+    func test_motion_passesThroughMeeshyMotion_neverALocalCurve() throws {
+        let code = try editorSource()
+        XCTAssertFalse(code.contains(".spring("), "Le ressort est un jeton de MeeshyMotion.")
+        XCTAssertFalse(code.contains(".easeInOut"), "La courbe est un jeton de MeeshyMotion.")
+        XCTAssertTrue(code.contains(".meeshyMotion("))
+    }
+
+    func test_toolsAndOverlay_wearTheKitGlass() throws {
+        let code = try editorSource()
+        XCTAssertFalse(code.contains(".ultraThinMaterial"), "La surcouche de traitement porte le verre du kit.")
+        XCTAssertTrue(code.contains(".meeshyGlass(in: RoundedRectangle"))
+        XCTAssertTrue(code.contains("activation: .selected(isActive)"), "L'outil actif se dit par l'activation du bouton de verre.")
+    }
 }

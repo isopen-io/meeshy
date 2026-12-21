@@ -8,7 +8,7 @@ import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -99,6 +99,12 @@ const waitForSearch = () =>
   });
 
 describe('la liste — nommée, jamais par identifiant', () => {
+  test('l’en-tête de liste se réduit à son titre, comme les autres listes (#25402)', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps);
+    expectListHeaderBare(host);
+  });
+
   test('chaque diffusion dit son nom, son objet, son statut et où en est sa livraison', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);

@@ -1,4 +1,5 @@
-import { act } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { act, useState } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import type { AdminDeps } from '@/lib/api/admin';
@@ -91,6 +92,45 @@ describe('traiter un signalement en un geste', () => {
     mounter.type(document, '[data-admin-motive]', 'Non fondé');
     await click(document.querySelector('[data-admin-action="confirm"]'));
     expect(calls[0]?.body).toEqual({ action: 'dismiss', reason: 'Non fondé' });
+  });
+});
+
+describe('la feuille de confirmation survit à la bascule optimiste (#25402)', () => {
+  test('la ligne passe close avant la réponse : la feuille reste montée et occupée jusqu’à la réponse', async () => {
+    let release: (value: ApiResult<unknown>) => void = () => undefined;
+    const answer = new Promise<ApiResult<unknown>>((resolve) => {
+      release = resolve;
+    });
+    const transport: AdminDeps['transport'] = Object.assign(async () => ({ ok: false as const, status: 0, error: 'jamais appelé' }), {
+      request: async <T,>(): Promise<ApiResult<T>> => (await answer) as ApiResult<T>,
+    });
+    const deps = { source: 'gateway', transport } satisfies AdminDeps;
+    const Host = () => {
+      const client = useQueryClient();
+      const [status, setStatus] = useState(() => {
+        client.setQueryData(['admin', 'reports-witness'], { status: 'pending' });
+        return 'pending';
+      });
+      return (
+        <AdminReportActBar
+          language="fr"
+          report={{ id: REPORT, reportedType: 'post', status }}
+          onAnnounce={() => undefined}
+          optimistic={{ key: ['admin', 'reports-witness'], apply: (before) => { setStatus('resolved'); return before; } }}
+          deps={deps}
+        />
+      );
+    };
+    const host = await mount(<Host />, adminIdentityFixture({ role: 'BIGBOSS' }));
+    await openActs(host, REPORT);
+    await click(document.querySelector('[data-admin-report-act="take-offline"]'));
+    await click(document.querySelector('[data-admin-action="confirm"]'));
+    expect(host.querySelector(`[data-admin-report-acts="${REPORT}"] [data-admin-overflow]`)).toBeNull();
+    expect(document.querySelector('[data-admin-confirm]')).not.toBeNull();
+    expect(document.querySelector('[data-admin-action="confirm"]')?.getAttribute('aria-busy')).toBe('true');
+    await act(async () => release({ ok: true, data: { report: { id: REPORT, status: 'resolved' }, target: null } }));
+    await mounter.settle();
+    expect(document.querySelector('[data-admin-confirm]')).toBeNull();
   });
 });
 

@@ -789,7 +789,7 @@ async function main() {
 
       // TÉLÉPHONE (430 px) : la barre nomme le parent, la page ne répète pas le fil.
       await page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
-      check(await attendre(() => present(page, '[data-admin-page-title]')), 'téléphone : la fiche d’un membre se peint');
+      check(await attendre(() => present(page, '[data-admin-fiche] [data-admin-identity]')), 'téléphone : la fiche d’un membre se peint');
       check((await texteDe(page, '[data-admin-page-title]')) === MEMBRE.displayName, `téléphone : le titre est le NOM du membre (« ${await texteDe(page, '[data-admin-page-title]')} »)`);
       check((await texteDe(page, '[data-admin-page-kind]')).includes('Membre'), 'téléphone : son genre passe en surtitre');
       check((await texteDe(page, '[data-admin-back-label]')) === 'Comptes' && (await visible('[data-admin-back]')), 'téléphone : la barre du haut nomme le parent, « ‹ Comptes »');
@@ -819,7 +819,7 @@ async function main() {
           const tete = document.querySelector('[data-admin-page-header]');
           const colonne = tete?.parentElement?.getBoundingClientRect();
           if (tete === null || colonne === undefined) return { titre: '', depasse: -1 };
-          const bords = [tete, ...tete.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+          const bords = [tete, ...tete.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
           const depasse = Math.max(0, ...bords.map((r) => Math.max(r.right - colonne.right, colonne.left - r.left)));
           return { titre: document.querySelector('[data-admin-page-title]')?.textContent ?? '', depasse: Math.ceil(depasse) };
         });
@@ -848,7 +848,7 @@ async function main() {
       // BUREAU (1280 px) : le fil dans la page, plus de barre de retour en double.
       await page.setViewportSize({ width: 1280, height: 860 });
       await page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
-      await attendre(() => present(page, '[data-admin-trail]'));
+      await attendre(() => present(page, '[data-admin-fiche] [data-admin-identity]'));
       check(await visible('[data-admin-trail]'), 'bureau : le fil d’Ariane est à l’écran');
       const fil = await page.evaluate(() => [...document.querySelectorAll('[data-admin-trail] li')].map((li) => li.textContent?.trim()));
       check(JSON.stringify(fil) === JSON.stringify(['Personnes', 'Comptes', MEMBRE.displayName]), `bureau : « Personnes › Comptes › ${MEMBRE.displayName} » (${fil.join(' › ')})`);

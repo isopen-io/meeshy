@@ -160,4 +160,17 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
             )
         }
     }
+
+    // MARK: - Lecture / pause : l'atome du kit, pourcentage non interactif (#21831)
+
+    func test_transportPlay_isTheKitControl_whosePercentIsNotAButton() throws {
+        let source = try strippedSource()
+        let control = try window(after: "private func playButton(", in: source, span: 1200)
+        XCTAssertTrue(control.contains("AudioPlayerPlayControl("), "une seule façon de jouer un audio : l'atome du kit")
+        XCTAssertTrue(control.contains("inFullscreen: true"), "en plein écran, le pourcentage n'est pas un bouton")
+        XCTAssertTrue(control.contains("onOpenFullscreen: nil"), "le plein écran ne s'ouvre pas lui-même")
+        XCTAssertTrue(source.contains("onChromeInteraction()\n        if player.attachmentId == attachment.id"),
+                      "toucher lecture garde le chrome affiché, comme avant")
+    }
 }
+

@@ -54,7 +54,6 @@ const f = {
   'admin.moderation.fiche.loading': 'Carregando a denúncia',
   'admin.moderation.fiche.received': 'Denunciado por {reporter} · {when}',
   'admin.moderation.fiche.notFound': 'Esta denúncia não existe mais',
-  'admin.moderation.fiche.back': 'Voltar às denúncias',
 
   'admin.moderation.stat.received': 'Recebida',
   'admin.moderation.stat.openFor': 'Aberta há',

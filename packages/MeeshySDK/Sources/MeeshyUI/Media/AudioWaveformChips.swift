@@ -109,14 +109,21 @@ struct AudioWaveformCounter: View, Equatable {
 
 /// Le temps qui reste, à côté du spectre ou à droite de la capsule (#21694), en chiffres à chasse fixe qui roulent
 /// sous `MeeshyMotion`. Muette pour VoiceOver : la valeur de la piste dit déjà la position, et le lecteur d'écran ne
-/// doit pas lire « moins ».
-struct AudioRemainingClock: View, Equatable {
+/// doit pas lire « moins ». Public (#21831) : le mini-lecteur et le plein écran montent LE MÊME décompte que la bulle.
+public struct AudioRemainingClock: View, Equatable {
     let total: TimeInterval
     let elapsed: TimeInterval
     let isCompact: Bool
     let isDark: Bool
 
-    var body: some View {
+    public init(total: TimeInterval, elapsed: TimeInterval, isCompact: Bool, isDark: Bool) {
+        self.total = total
+        self.elapsed = elapsed
+        self.isCompact = isCompact
+        self.isDark = isDark
+    }
+
+    public var body: some View {
         if let text = AudioWaveformChipLaw.remainingLabel(total: total, elapsed: elapsed) {
             Text(text)
                 .meeshyScaledFont(isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize, weight: .semibold)
@@ -170,7 +177,9 @@ struct AudioWaveformTotalDuration: View, Equatable {
 
 /// Le pourcentage d'avancement, écrit en petit sous l'anneau de la commande,
 /// hors de son cercle (#21526, #21749). Avec un hôte qui ouvre le plein écran,
-/// c'est un bouton nommé ; sans hôte, un texte que les touchers traversent. Ses
+/// et hors plein écran, c'est un bouton nommé ; sinon une VALEUR que les
+/// touchers traversent (« Lecture, 37 % ») — en plein écran, jamais un bouton
+/// (`percentIsInteractive`, #21831). Ses
 /// glyphes sont contourés : il se lit sur la bulle claire comme sombre.
 ///
 /// `percent` est ce qui est ÉCRIT (ce que dit l'anneau : la lecture, ou un
@@ -184,27 +193,32 @@ struct AudioProgressPercentBadge: View, Equatable {
     let playbackPercent: Int
     let isDark: Bool
     let topInset: CGFloat
+    /// Le contrôle est posé dans la vue plein écran : le pourcentage n'y est
+    /// qu'une valeur affichée, jamais un bouton (#21831).
+    let inFullscreen: Bool
     let onOpenFullscreen: (() -> Void)?
 
     @Environment(\.locale) private var locale
 
     init(percent: Int, playbackPercent: Int? = nil, isDark: Bool, topInset: CGFloat = 0,
-         onOpenFullscreen: (() -> Void)?) {
+         inFullscreen: Bool = false, onOpenFullscreen: (() -> Void)?) {
         self.percent = percent
         self.playbackPercent = playbackPercent ?? percent
         self.isDark = isDark
         self.topInset = topInset
+        self.inFullscreen = inFullscreen
         self.onOpenFullscreen = onOpenFullscreen
     }
 
     static func == (lhs: AudioProgressPercentBadge, rhs: AudioProgressPercentBadge) -> Bool {
         lhs.percent == rhs.percent && lhs.playbackPercent == rhs.playbackPercent && lhs.isDark == rhs.isDark
-            && lhs.topInset == rhs.topInset
+            && lhs.topInset == rhs.topInset && lhs.inFullscreen == rhs.inFullscreen
             && (lhs.onOpenFullscreen == nil) == (rhs.onOpenFullscreen == nil)
     }
 
     var body: some View {
-        if AudioProgressRingRecipe.percentIsTappable(hasFullscreen: onOpenFullscreen != nil), let onOpenFullscreen {
+        if AudioProgressRingRecipe.percentIsInteractive(inFullscreen: inFullscreen, hasFullscreen: onOpenFullscreen != nil),
+           let onOpenFullscreen {
             Button(action: onOpenFullscreen) {
                 glyphs
                     .padding(.horizontal, AudioProgressRingRecipe.percentTouchInset)
@@ -223,7 +237,8 @@ struct AudioProgressPercentBadge: View, Equatable {
             glyphs
                 .padding(.top, topInset)
                 .allowsHitTesting(false)
-                .accessibilityLabel(AudioWaveformChipLaw.percentText(percent, locale: locale))
+                .accessibilityLabel(String(localized: "media.audio.playback", defaultValue: "Lecture", bundle: .module))
+                .accessibilityValue(AudioWaveformChipLaw.percentText(percent, locale: locale))
         }
     }
 

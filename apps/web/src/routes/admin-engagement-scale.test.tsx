@@ -390,6 +390,16 @@ describe('l’édition et l’enregistrement', () => {
     );
   });
 
+  test('un refus passe aussi par la pastille, à l’encre d’erreur (#25402)', async () => {
+    const host = await mountPanel(scaleTransport({ putRefused: 'Barème invalide' }));
+
+    await enregistrer(host);
+
+    const pastille = host.querySelector('[data-admin-announcement]');
+    expect(pastille?.textContent).toBe(translateAdmin('fr', 'admin.scale.saveFailed', { error: 'Barème invalide' }));
+    expect(pastille?.getAttribute('data-announce-tone')).toBe('error');
+  });
+
   test('« revenir aux défauts » vit derrière ⋯, se confirme, puis remet le brouillon aux défauts sans rien envoyer (#25402)', async () => {
     const custom = { ...SERVED, scale: { ...DEFAULT_ENGAGEMENT_SCALE, multiplier: { ...DEFAULT_ENGAGEMENT_SCALE.multiplier, maxFactor: 3 } } };
     const spy = scaleTransport({ getBody: custom });
