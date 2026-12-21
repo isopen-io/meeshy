@@ -4,11 +4,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { loadAdminInterfaceCatalog } from '@/lib/i18n-admin-catalog';
-import { lensModerationTextKeysOf } from '@/lib/lens-packs/moderation-texts';
+import { lensModerationText, lensModerationTextKeysOf, type LensModerationTextKey } from '@/lib/lens-packs/moderation-texts';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { AdminLensModerationPanel } from './admin-lens-moderation-block';
+import AdminLensModerationBlock, { AdminLensModerationPanel } from './admin-lens-moderation-block';
 
 /**
  * W16 (#11322) — LA MODÉRATION DES LENS : la file, le document servi relu par
@@ -68,12 +68,17 @@ const gateway = (route: Router) => {
   return { calls, deps: { source: 'gateway' as const, transport } };
 };
 
-const mount = (deps: ReturnType<typeof gateway>['deps']) =>
-  mounter.mount(
+const announced: { readonly message: string; readonly tone: string }[] = [];
+const said = (done: string) => announced.some((entry) => entry.message === lensModerationText('fr', `done.${done}` as LensModerationTextKey) && entry.tone === 'neutral');
+
+const mount = (deps: ReturnType<typeof gateway>['deps']) => {
+  announced.length = 0;
+  return mounter.mount(
     <QueryClientProvider client={new QueryClient()}>
-      <AdminLensModerationPanel language="fr" deps={deps} />
+      <AdminLensModerationPanel language="fr" deps={deps} onAnnounce={(message, tone = 'neutral') => announced.push({ message, tone })} />
     </QueryClientProvider>,
   );
+};
 
 const type = async (input: HTMLInputElement | null, value: string) => {
   typeInto(input, value);
@@ -101,7 +106,7 @@ describe('AdminLensModerationPanel', () => {
     await type(row.querySelector('input[name="endsAt"]'), '2026-12-31T23:59');
     await type(row.querySelector('input[name="communities"]'), '64b7f0c2a1b2c3d4e5f60718');
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-approve="aurore"]'));
-    await until(() => host.querySelector('[data-lens-done="approved"]') !== null);
+    await until(() => said('approved'));
     expect(calls.find((call) => call.method === 'POST')).toMatchObject({
       path: '/api/v1/packs/lens/aurore/review',
       body: { decision: 'approve', window: { startsAt: '2026-12-01T00:00:00Z', endsAt: '2026-12-31T23:59:00Z' }, communities: ['64b7f0c2a1b2c3d4e5f60718'] },
@@ -120,6 +125,7 @@ describe('AdminLensModerationPanel', () => {
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-reject="aurore"]'));
     await until(() => host.querySelector('[data-lens-refusal="self-review"]') !== null);
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({ decision: 'reject' });
+    expect(announced.at(-1)).toEqual({ message: lensModerationText('fr', 'refusal.self-review'), tone: 'error' });
   });
 
   test('retirer une lens publiée, avec un mot', async () => {
@@ -128,7 +134,7 @@ describe('AdminLensModerationPanel', () => {
     await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
     await type(host.querySelector('[data-lens-published="neige"] input[name="note"]'), 'Signalée');
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-withdraw="neige"]'));
-    await until(() => host.querySelector('[data-lens-done="withdrawn"]') !== null);
+    await until(() => said('withdrawn'));
     expect(calls.find((call) => call.method === 'POST')).toMatchObject({ path: '/api/v1/packs/lens/neige/withdraw', body: { note: 'Signalée' } });
   });
 
@@ -143,9 +149,10 @@ describe('AdminLensModerationPanel', () => {
     await until(() => host.querySelector('[data-lens-restore="neige"]') !== null);
     expect(host.querySelector('[data-lens-withdrawn-hint]')?.textContent).toContain('ne reviennent pas');
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-restore="neige"]'));
-    await until(() => host.querySelector('[data-lens-done="restored"]') !== null);
+    await until(() => said('restored'));
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.path)).toEqual(['/api/v1/packs/lens/neige/withdraw', '/api/v1/packs/lens/neige/restore']);
-    expect(host.querySelector('[data-lens-done="restored"]')?.textContent).toContain('réinstalle');
+    expect(announced.at(-1)?.message).toContain('réinstalle');
+    expect(host.querySelector('[data-lens-done]')).toBeNull();
     expect(host.querySelector('[data-lens-restore="neige"]')).toBeNull();
   });
 
@@ -160,7 +167,7 @@ describe('AdminLensModerationPanel', () => {
     await until(() => host.querySelector('[data-lens-refusal="not-found"]') !== null);
     await type(host.querySelector<HTMLInputElement>('[data-lens-restore-slug]'), ' brume ');
     await mounter.click(host.querySelector<HTMLElement>('[data-lens-restore-by-slug]'));
-    await until(() => host.querySelector('[data-lens-done="restored"]') !== null);
+    await until(() => said('restored'));
     expect(calls.filter((call) => call.method === 'POST').map((call) => call.path)).toEqual(['/api/v1/packs/lens/givre/restore', '/api/v1/packs/lens/brume/restore']);
   });
 
@@ -174,6 +181,33 @@ describe('AdminLensModerationPanel', () => {
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-retry]'));
     await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
     expect(calls.filter((call) => call.path.endsWith('/pending')).length).toBeGreaterThan(before);
+  });
+
+  test('les gestes sont des boutons du kit : publier en principal, refuser et retirer en danger (#25402)', async () => {
+    const { deps } = gateway(() => undefined);
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
+    const color = (selector: string) => host.querySelector<HTMLElement>(selector)?.style.color;
+    expect(host.querySelector('[data-lens-approve="aurore"]')?.className).toContain('btn-press');
+    expect(host.querySelector('[data-lens-approve="aurore"]')?.className).toContain('text-ios-on-brand');
+    expect(color('[data-lens-reject="aurore"]')).toBe('var(--color-danger)');
+    expect(color('[data-lens-withdraw="neige"]')).toBe('var(--color-danger)');
+    expect(host.querySelector('[data-lens-restore-by-slug]')?.className).toContain('btn-press');
+  });
+
+  test('l’onglet ne redit pas son nom : ni titre, ni paragraphe d’explication (#25402)', async () => {
+    const { deps } = gateway(() => undefined);
+    const host = await mounter.mount(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminLensModerationBlock language="fr" deps={deps} onAnnounce={() => undefined} />
+      </QueryClientProvider>,
+    );
+    await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
+    expect(host.querySelector('[data-admin-lens-moderation-block]')).not.toBeNull();
+    expect(host.querySelector('h2')).toBeNull();
+    expect(host.querySelector('[data-admin-info="lens-moderation"] button')).not.toBeNull();
+    const hint = [...host.querySelectorAll('p')].filter((paragraph) => paragraph.textContent === lensModerationText('fr', 'hint'));
+    expect(hint.every((paragraph) => paragraph.classList.contains('sr-only'))).toBe(true);
   });
 
   test('les textes existent dans les quatre langues de l’administration', () => {
