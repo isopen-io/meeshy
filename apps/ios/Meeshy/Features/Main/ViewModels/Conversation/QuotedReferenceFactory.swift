@@ -44,6 +44,9 @@ enum QuotedReferenceFactory {
             attachmentFacts: representative.map { facts(of: $0, mediaMayTravel: mediaMayTravel) }
         )
         reference.quotedExitNature = quoted.contentExitLaw.nature
+        if mediaMayTravel, representative?.type == .audio {
+            reference.quotedAudioKindWire = representative?.audioKind?.rawValue
+        }
         reference.authorIsAnonymous = quoted.senderIsAnonymous || !quoted.senderHasAccount
         if named == nil, !messageIsProtected {
             let tiles = quoted.attachments.filter { $0.type == .image || $0.type == .video }

@@ -49,11 +49,7 @@ final class LocalizationConsistencyTests: XCTestCase {
     static let sdkCatalogPath = "packages/MeeshySDK/Sources/MeeshyUI/Resources/Localizable.xcstrings"
 
     /// Documented exceptions. Keep empty; add a key only with a justifying comment.
-    private static let orphanAllowlist: Set<String> = [
-        // #25346 : « Transférer » est devenu « Envoyer » (#21305). Ces trois clés ne sont plus lues ;
-        // elles quittent le catalogue dans le lot qui le rouvre, et leur ligne d'ici avec elles.
-        "message-detail.tab.forward", "story.mine.forward", "focal.author.block.menu.forward",
-    ]
+    private static let orphanAllowlist: Set<String> = []
     private static let rawAllowlist: Set<String> = []
 
     // MARK: - Tests

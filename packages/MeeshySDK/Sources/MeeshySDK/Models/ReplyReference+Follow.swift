@@ -74,6 +74,7 @@ public extension ReplyReference {
         copy.quotedExpiresAt = quotedExpiresAt
         copy.quotedExitNature = quotedExitNature
         copy.quotedAudioTracks = quotedAudioTracks
+        copy.quotedAudioKindWire = quotedAudioKindWire
         copy.quotedPieceCount = quotedPieceCount
         copy.authorIsAnonymous = authorIsAnonymous
         return copy

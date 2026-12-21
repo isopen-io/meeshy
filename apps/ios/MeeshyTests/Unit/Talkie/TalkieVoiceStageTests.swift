@@ -1,5 +1,6 @@
 import Combine
 import MeeshySDK
+import MeeshyUI
 import XCTest
 @testable import Meeshy
 

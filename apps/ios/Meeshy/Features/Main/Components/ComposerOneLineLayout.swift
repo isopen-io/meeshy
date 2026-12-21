@@ -120,7 +120,7 @@ nonisolated enum ComposerOneLineLayout {
         let wand: Spot
         let mention: Spot
         let fieldEnd: FieldEnd
-        /// L'emoji du champ est devenu le sticker à droite du champ (B2, C1).
+        /// Le sticker à droite du champ, au repos comme au focus (#25386 ; était le palier B2, C1).
         let stickerOnRight: Bool
 
         /// La colonne au-dessus de (+), dans l'ordre où elle se lit du haut vers le bas (B3).
@@ -146,7 +146,7 @@ nonisolated enum ComposerOneLineLayout {
             mention: offer.mentions ? spot(.mention, focused: focused, risen: risen, resting: veryLong ? .aboveAdd : .field) : .absent,
             // Très long, le champ n'a plus d'icône — sauf la langue d'un message qu'on modifie (H2).
             fieldEnd: veryLong && !(context.editing && context.fieldFocused) ? .none : fieldEnd(context),
-            stickerOnRight: offer.emoji && !short)
+            stickerOnRight: offer.emoji)
     }
 
     private static func spot(_ item: AboveAdd, focused: Bool, risen: [AboveAdd], resting: Spot) -> Spot {
