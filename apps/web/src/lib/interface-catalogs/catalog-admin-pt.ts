@@ -155,6 +155,8 @@ const pt = {
   'admin.list.yes': 'Sim',
   'admin.list.no': 'Não',
   'admin.list.reset': 'Redefinir',
+  'admin.list.filters': 'Filtros',
+  'admin.list.filtersPosed': 'Filtros · {count}',
   'admin.list.pageSize': 'Por página',
   'admin.list.range': '{from}–{to} de {total}',
   'admin.list.sortBy': 'Ordenar por {column}',

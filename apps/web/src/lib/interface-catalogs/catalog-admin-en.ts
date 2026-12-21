@@ -155,6 +155,8 @@ const en = {
   'admin.list.yes': 'Yes',
   'admin.list.no': 'No',
   'admin.list.reset': 'Reset',
+  'admin.list.filters': 'Filters',
+  'admin.list.filtersPosed': 'Filters · {count}',
   'admin.list.pageSize': 'Per page',
   'admin.list.range': '{from}–{to} of {total}',
   'admin.list.sortBy': 'Sort by {column}',

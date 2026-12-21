@@ -183,6 +183,8 @@ const fr = {
   'admin.list.yes': 'Oui',
   'admin.list.no': 'Non',
   'admin.list.reset': 'Réinitialiser',
+  'admin.list.filters': 'Filtres',
+  'admin.list.filtersPosed': 'Filtres · {count}',
   'admin.list.pageSize': 'Par page',
   'admin.list.range': '{from}–{to} sur {total}',
   'admin.list.sortBy': 'Trier par {column}',
