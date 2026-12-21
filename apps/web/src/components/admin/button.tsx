@@ -20,6 +20,8 @@ const SIZE: Readonly<Record<AdminButtonSize, { readonly height: number; readonly
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
+const WRAP = { whiteSpace: 'normal', maxWidth: '100%', flexWrap: 'wrap', paddingInline: 'clamp(0.75rem, 3vw, 1rem)' } as const;
+
 const TONE_STYLE: Readonly<Record<AdminButtonTone, { readonly className: string; readonly style: Readonly<Record<string, string>> }>> = {
   /* Un aplat de la marque, comme `AdminConfirmSheet` et `AdminErrorState` : jamais un dégradé vers
      l'indigo clair, sous lequel le texte blanc tombait à ~3:1. */
@@ -82,7 +84,7 @@ export function AdminButton({
       {...(popup === undefined ? {} : { 'aria-haspopup': popup })}
       {...(onClick === undefined ? {} : { onClick })}
       className={['btn-press inline-flex items-center justify-center gap-2', SIZE[size].className, 'text-body font-semibold', busy ? 'cursor-progress' : 'disabled:cursor-not-allowed', disabled && !busy ? 'opacity-45' : '', FOCUS, palette.className].filter(Boolean).join(' ')}
-      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? { whiteSpace: 'normal' } : {}) }}
+      style={{ ...palette.style, minHeight: SIZE[size].height, outlineColor: BRAND, ...(wrap ? WRAP : {}) }}
     >
       {busy ? (
         <span data-admin-button-progress aria-hidden="true" className="inline-flex">

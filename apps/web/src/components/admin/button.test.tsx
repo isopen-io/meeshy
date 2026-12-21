@@ -41,6 +41,14 @@ describe('AdminButton — le bouton commun de l’administration', () => {
     expect(big?.className).not.toContain('whitespace-nowrap');
   });
 
+  test('un bouton qui se replie (`wrap`) tient dans une colonne de 195 px : borné à sa colonne, marge qui suit la largeur (#25402)', async () => {
+    const host = await mount(<AdminButton tone="primary" wrap>Réessayer</AdminButton>);
+    const style = buttonOf(host).style;
+    expect(style.maxWidth).toBe('100%');
+    expect(style.flexWrap).toBe('wrap');
+    expect(style.paddingInline).toContain('vw');
+  });
+
   test('secondaire et danger : une surface bordée, le danger porte le ton du danger', async () => {
     const host = await mount(
       <>
