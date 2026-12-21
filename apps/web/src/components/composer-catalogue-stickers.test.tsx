@@ -89,6 +89,22 @@ describe('CatalogueStickerPanel', () => {
     expect(new Set(moods)).toEqual(new Set(['rage']));
   });
 
+  test('une puce touchée entre en vue dans sa rangée, même au bout de la rangée (#25387)', async () => {
+    const revealed: string[] = [];
+    const real = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement, options?: boolean | ScrollIntoViewOptions) {
+      if (typeof options === 'object' && options.inline === 'nearest') revealed.push(this.getAttribute('data-catalogue-mood') ?? this.getAttribute('data-catalogue-pack') ?? '?');
+    };
+    try {
+      const host = await open();
+      await mounter.click(host.querySelector('[data-catalogue-mood="rage"]'));
+      await mounter.click(host.querySelector('[data-catalogue-pack="all"]'));
+      expect(revealed).toEqual(['rage', 'all']);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = real;
+    }
+  });
+
   test('choisir un sticker remet son image fixe et son gabarit `cat.<id>`', async () => {
     const picked: CataloguePicked[] = [];
     const host = await open({ draft: 'jpp', onPick: (p) => picked.push(p) });
