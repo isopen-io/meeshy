@@ -10,8 +10,10 @@ const stripComments = (text) =>
 
 const tokensOf = (literal) => literal.split(/\s+/).map((token) => token.replace(/^[^\w-]+|[^\w-]+$/g, ''));
 
+const KIT_KIND = /\bkind(?:=|\s*:\s*)(["'`])glass\1/g;
+
 const measureSource = (text) => {
-  const literals = [...stripComments(text).matchAll(LITERAL)].map((match) => tokensOf(match[2]));
+  const literals = [...stripComments(text).replace(KIT_KIND, ' ').matchAll(LITERAL)].map((match) => tokensOf(match[2]));
   const glassLiterals = literals.filter((tokens) => tokens.some((token) => KIT_GLASS_CLASSES.includes(token)));
   return {
     calls: glassLiterals.reduce((sum, tokens) => sum + tokens.filter((token) => KIT_GLASS_CLASSES.includes(token)).length, 0),

@@ -28,6 +28,7 @@ import { useObjectUrl } from '@/lib/game-photo/use-object-url';
 import { usePhotoAuthor } from '@/lib/game-photo/use-photo-author';
 import { nextFocusIndex } from '@/lib/view/focus-trap';
 import { gameErrorMessage, gameText } from '@/lib/view/game-copy';
+import { INFORM_FADE, layerMotion, useLayerLeave } from '@/lib/view/layer-presence';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { GameAtmosphereChoice } from './game-atmosphere-choice';
@@ -156,7 +157,9 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
   const plate = useMemo(() => authorPlateOf(moment.emblem, author), [moment.emblem, author]);
   const [state, dispatch] = useReducer(flowReducer, { step: 'offer' } as FlowState);
   const panel = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => dispatch({ type: 'close' }), []);
+  const exit = useLayerLeave();
+  const leave = exit.leave;
+  const close = useCallback(() => leave(() => dispatch({ type: 'close' })), [leave]);
   /* Le retour matériel (coque Android) et Échap ferment le déroulé, pas l'écran d'en dessous. */
   useBackDismiss(close, { escape: true });
   const { ref: stage, play } = useChoreography<HTMLDivElement>(env.playOptions);
@@ -732,7 +735,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
           atmosphere.defer();
           setChoosingAtmosphere(false);
         }}
-        onClose={close}
+        onClose={() => dispatch({ type: 'close' })}
       />
     );
   }
@@ -746,11 +749,12 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
       tabIndex={-1}
       onKeyDown={onKeyDown}
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 60%, transparent)' }}
+      {...layerMotion(exit.leaving, { ...INFORM_FADE, backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 60%, transparent)' })}
     >
       <div
+        data-photo-panel=""
         className="flex max-h-dvh w-full max-w-md flex-col gap-3 overflow-y-auto overflow-x-clip overscroll-x-none rounded-card px-4 py-4 pt-safe pb-safe"
-        style={{ backgroundColor: 'var(--color-ios-surface)' }}
+        {...layerMotion(exit.leaving, { backgroundColor: 'var(--color-ios-surface)' })}
       >
         <div className="flex items-center justify-between gap-2">
           <p className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>

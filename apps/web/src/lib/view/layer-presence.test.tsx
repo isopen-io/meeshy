@@ -6,7 +6,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { DIALOG_FADE_MS, SHEET_MOTION_CURVE } from './dialog-exit';
-import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from './layer-presence';
+import { LAYER_MOTION_MS, layerMotion, useLayerLeave, useLayerPresence } from './layer-presence';
 
 /**
  * UNE COUCHE MONTÉE SOUS CONDITION ENTRE ET SORT EN MOUVEMENT (#18327) — menu ancré, bandeau, toast,
@@ -130,5 +130,37 @@ describe('les couches du kit qui sortent en mouvement (#18327)', () => {
   test('chaque site pose le mouvement de couche sur ce qu’il monte', () => {
     const muets = SITES.filter((site) => !/\blayerMotion\(/.test(readFileSync(new URL(`../../${site}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
     expect(muets).toEqual([]);
+  });
+});
+
+function Panel({ onGone }: { readonly onGone: () => void }) {
+  const exit = useLayerLeave();
+  return (
+    <div data-panel {...layerMotion(exit.leaving)}>
+      <button type="button" onClick={() => exit.leave(onGone)}>
+        fermer
+      </button>
+    </div>
+  );
+}
+
+describe('useLayerLeave (#25400)', () => {
+  test('la couche qui se ferme d’elle-même joue sa sortie, puis rend la main à son hôte', async () => {
+    const gone: string[] = [];
+    const host = await mounter.mount(<Panel onGone={() => gone.push('x')} />);
+    await mounter.click(host.querySelector('button'));
+    await mounter.click(host.querySelector('button'));
+    expect(host.querySelector('[data-panel]')?.hasAttribute('data-leaving')).toBe(true);
+    expect(gone).toEqual([]);
+    await wait(LAYER_MOTION_MS + 30);
+    expect(gone).toEqual(['x']);
+  });
+
+  test('sous « Réduire les animations », la main revient tout de suite', async () => {
+    reduceMotion();
+    const gone: string[] = [];
+    const host = await mounter.mount(<Panel onGone={() => gone.push('x')} />);
+    await mounter.click(host.querySelector('button'));
+    expect(gone).toEqual(['x']);
   });
 });

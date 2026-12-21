@@ -10,7 +10,8 @@ import { loadGameCatalogParts } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { divisionLabel, editionName, formatCount, gameText, pointsLabel, rankName } from '@/lib/view/game-copy';
 
-import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_ON_WARM, GAME_WARM, GameCard } from './game-surface';
+import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_WARM, GameCard } from './game-surface';
+import { GameMintButton } from './game-mint-button';
 
 /**
  * LE CADRE DE LA FRAPPE (#9537 ; épopée § 5, #11178) — LA section de frappe de Progression, et la seule. Dans la fiche
@@ -163,20 +164,17 @@ export function GameMintPreview(props: GameMintPreviewProps) {
 
       {mint.canMint ? (
         <>
-          <button
-            type="button"
-            data-game-mint-action=""
-            disabled={!online || minting}
-            aria-busy={minting}
-            onClick={onMint}
-            className="flex flex-col items-center rounded-chip px-4 py-2 text-body font-bold disabled:opacity-80"
-            style={{ minHeight: 44, backgroundColor: GAME_WARM, color: GAME_ON_WARM }}
-          >
-            <span>{minting ? gameText('game.mint.minting') : gameText('game.mint.action')}</span>
-            <span data-fact="mint_glory" className="text-title font-semibold opacity-80">
-              {gameText('game.hero.mint_glory', { glory: formatCount(mint.gloryGained) })}
-            </span>
-          </button>
+          <GameMintButton
+            title={gameText('game.mint.action')}
+            minting={minting}
+            disabled={!online}
+            onMint={onMint}
+            marker="data-game-mint-action"
+            glory={{
+              text: gameText('game.hero.mint_glory', { glory: formatCount(mint.gloryGained) }),
+              node: <span data-fact="mint_glory">{gameText('game.hero.mint_glory', { glory: formatCount(mint.gloryGained) })}</span>,
+            }}
+          />
           {online ? null : (
             <p className="text-caption" style={{ color: GAME_INK_2 }}>
               {gameText('game.mint.offline')}

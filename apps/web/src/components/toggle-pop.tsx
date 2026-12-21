@@ -26,3 +26,12 @@ export function RollingCount({ value, className = '' }: { readonly value: number
     </span>
   );
 }
+
+export function RollOn<T>({ value, className = 'inline-block', children }: { readonly value: T; readonly className?: string; readonly children: ReactNode }) {
+  const pops = usePopsOn(value);
+  return (
+    <span key={pops} className={`${className} ${pops === 0 ? '' : 'kit-count-roll'}`.trim()}>
+      {children}
+    </span>
+  );
+}

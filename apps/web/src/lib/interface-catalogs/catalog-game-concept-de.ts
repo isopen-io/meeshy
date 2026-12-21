@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const de = {
   'game.progression.title': 'Meine Legende',
-  'game.concept.why_label': 'Wozu es dient',
   'game.concept.how_label': 'Wie es funktioniert',
   'game.fiche.what': 'Was ist das?',
   'game.fiche.where': 'Wo ich stehe',
@@ -113,7 +112,8 @@ const de = {
   'game.concept.chip.chest.claimed': 'Gabe geöffnet',
   'game.concept.chip.can_mint': 'Prägen möglich',
   'game.concept.chip.mint_covered': 'Genug zum Prägen einer Meesh',
-  'game.concept.chip.week': 'Woche {week}',
+  'game.concept.chip.week': 'Woche {week} / {total}',
+  'game.concept.section.act': 'Du bist dran',
   'game.concept.chip.no_elan': 'Kein Schwung aktiv',
   'game.concept.chip.factor': 'Funken ×{factor}',
   'game.concept.chip.seen_by': 'Sichtbar für: {who}',
@@ -263,7 +263,6 @@ const de = {
   'game.notebook.legacy_quarantine': 'Eine alte Chronik auf diesem Gerät gehört zu keinem bekannten Konto: Sie wird niemandem gezeigt.',
   'game.notebook.legacy_delete': 'Alte Chronik löschen',
   'game.notebook.device_only': 'Deine Fotos leben auf diesem Gerät.',
-  'game.notebook.device_q': 'Wo leben meine Fotos?',
   'game.notebook.intro': 'Die Chronik hält in Fotos die Momente fest, in denen sich deine Ahnen zeigen.',
   'game.succes.intro': 'Eine Heldentat belohnt ein erstes Mal oder eine Glanzleistung.',
   'game.defis.intro': 'Jede Herausforderung ist eine Stufe, die du in einer Familie von Aktionen erreichst.',
@@ -274,7 +273,6 @@ const de = {
   'game.constellation.next.other': '{count} Sternfragmente bis zum nächsten Stern',
   'game.constellation.how': 'Zehn Fragmente lassen einen Stern aufleuchten und schenken einen Profilschmuck, ohne Spielvorteil.',
   'game.constellation.visibility': 'Dein Himmel und sein Schmuck sind so sichtbar, wie du deine Trophäen eingestellt hast.',
-  'game.concept.what_label': 'Was es ist',
   'game.fiche.use': 'So nutze ich es',
   'game.concept.fact.held': 'Dein Licht',
   'game.concept.fact.convertible': 'Funken',

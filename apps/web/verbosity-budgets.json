@@ -217,8 +217,8 @@
       "firstScreen": 108
     },
     "me-progression-atlas": {
-      "total": 78,
-      "firstScreen": 73
+      "total": 79,
+      "firstScreen": 64
     },
     "me-progression-badges": {
       "total": 162,
@@ -257,7 +257,7 @@
       "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
-      "total": 154,
+      "total": 156,
       "firstScreen": 100
     },
     "me-progression-vitrine": {
@@ -603,15 +603,15 @@
     },
     "me-progression-atlas": {
       "de": {
-        "total": 75,
-        "firstScreen": 73
-      },
-      "a": {
         "total": 78,
         "firstScreen": 73
       },
-      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
-      "issue": 22003
+      "a": {
+        "total": 79,
+        "firstScreen": 64
+      },
+      "motif": "Un seul en-tête (#25400) : la page ne redit plus « 3 / 12 » en haut, la carte dit son compte en clair au-dessus de sa jauge (« 3 langues sur 12 »), comme GamePageShell d'iOS ; le premier écran descend de 73 à 64",
+      "issue": 25400
     },
     "me-progression-badges": {
       "de": {
@@ -984,6 +984,18 @@
       },
       "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
       "issue": 25271
+    },
+    "me-progression-tableau-de-bord": {
+      "de": {
+        "total": 154,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 156,
+        "firstScreen": 100
+      },
+      "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant (« Jusqu’à Murmure III »), au lieu de redire le rang de l'en-tête ; la capsule de l'en-tête montre le solde de Meeshes, comme MeeshCapsule d'iOS",
+      "issue": 25400
     }
   }
 }

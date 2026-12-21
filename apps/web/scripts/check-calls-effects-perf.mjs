@@ -302,10 +302,17 @@ try {
   check(await appears(page, '[data-call-mode="effects"]'), 'le mode Effets s’ouvre');
   await page.click('[data-call-effects-category="color"]');
   await page.click('[data-carousel-item="golden"]');
+  const faceCarousel = '[data-call-mode="effects"] [data-call-mode-carousel]';
+  const carouselGone = (timeout) => until(page, (selector) => document.querySelector(selector) === null, faceCarousel, timeout);
   await page.click('[data-call-effects-category="face"]');
   await page.click('[data-carousel-item="volcano"]');
-  /* Un choix rend le menu de base (#18186) : la mesure fait glisser le carrousel, rouvert par sa puce. */
-  await page.click('[data-call-effects-category="face"]');
+  /*
+   * Un choix rend le menu de base (#18186) : la mesure fait glisser le carrousel, rouvert par sa puce. La puce se
+   * touche une fois le carrousel PARTI, et la mesure ne part qu'une fois sa piste LÀ — le run 50880256029 (tranche 2)
+   * n'en a trouvé aucune sous la première glisse, enchaînée sans attendre ni l'un ni l'autre.
+   */
+  if (await carouselGone(1500)) await page.click('[data-call-effects-category="face"]');
+  check(await appears(page, `${faceCarousel} [data-call-row-scroll]`), 'le carrousel des visages rouvert par sa puce avant la mesure');
   await measure(page, 'effet (Doré + Éruption)');
 
   /*
@@ -313,8 +320,6 @@ try {
    * refermé puis rouvert par sa puce, et « Bébé » s'y touche comme « Éruption » plus haut. Le toucher referme le
    * carrousel (#18186) — sauf si la glisse avait déjà posé « Bébé » : il reste alors ouvert, coché.
    */
-  const faceCarousel = '[data-call-mode="effects"] [data-call-mode-carousel]';
-  const carouselGone = (timeout) => until(page, (selector) => document.querySelector(selector) === null, faceCarousel, timeout);
   if ((await page.$(faceCarousel)) !== null) {
     await page.click('[data-call-effects-category="face"]');
     await carouselGone();

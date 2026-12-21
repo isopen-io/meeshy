@@ -349,7 +349,11 @@ async function runScheme(colorScheme) {
     ];
     for (const [label, text] of alignmentCases) {
       await writeAsAuthor(page, text, tag);
-      await twoFrames(page);
+      // Le premier texte POSÉ rebondit (`studioRebound`, scale 0,92 → 1, #25401)
+      // sur le corps de l'objet, jamais sur la saisie : mesurée en vol, la boîte
+      // peinte est plus petite que sa mise en page (37,18 px pour 39 en CI).
+      // L'alignement est une loi du REPOS — elle se lit au terme du rebond.
+      await settledMotion(page);
       const alignement = await page.evaluate(() => {
         const textarea = document.querySelector('#story-studio-text');
         const peint = document.querySelector('[data-scene-text]');
