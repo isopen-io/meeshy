@@ -10,6 +10,9 @@ extension UniversalComposerBar {
               mentions: mentionSource != nil, camera: resolvedOnCamera != nil, language: true)
     }
 
+    /// Au repos, la barre n'est qu'un champ compact entre deux boutons flottants (#25386).
+    var restsCompact: Bool { ComposerRestLaw.isAtRest(.init(engaged: oneLine.menuFocus.engaged(fieldFocused: isFocused), hasContent: hasContent, recording: effectiveIsRecording, panelOpen: showAttachOptions, accompanied: editBanner != nil || replyBanner != nil || customAttachmentsPreview != nil, bandOpen: oneLine.emojiRail || ephemeralRailOpen || dominantProtection != nil)) }
+
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(
             stage: oneLine.stage, fieldFocused: oneLine.menuFocus.engaged(fieldFocused: isFocused), wordCount: ComposerOneLineLayout.wordCount(text),
