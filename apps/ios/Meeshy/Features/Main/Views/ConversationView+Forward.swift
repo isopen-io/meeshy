@@ -2,7 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - « Transférer » : l'écran de partage unique et ses portes (#9039, #10947)
+// MARK: - « Envoyer » : l'écran de partage unique et ses portes (#9039, #10947, #25346)
 
 extension ConversationView {
 
@@ -35,7 +35,7 @@ extension ConversationView {
                 onImageDiscussion: MessageCardDiscussion.offers(messages: viewModel.messages, endingAt: msgToForward.id)
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
                 onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
-                onShareOut: shareOutMedia(of: msgToForward, piece: pieceId)
+                onShareOut: shareOutMedia(of: msgToForward, piece: pieceId), sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
             ),
             onDismiss: {
                 composerState.forwardMessage = nil

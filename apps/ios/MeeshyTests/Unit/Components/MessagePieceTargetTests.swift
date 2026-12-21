@@ -632,11 +632,15 @@ final class MessagePieceTargetTests: XCTestCase {
 
     func test_galleryMenu_sharesAtTheTopLevelOnlyWithoutASendSheet() throws {
         let menu = try source("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Menu.swift")
-        XCTAssertTrue(menu.contains("if subject.offersExternalShare && offersShareWithoutSendSheet {"),
+        XCTAssertTrue(menu.contains("if subject.offersExternalShare(hasSendSheet: onForwardMedia != nil, piece: currentAttachment) {"),
                       "dans une conversation, « Partager » vit dans la feuille d'envoi, pas dans le ⋯")
-        XCTAssertTrue(menu.contains("guard onForwardMedia == nil, let att = currentAttachment else { return false }"),
-                      "le ⋯ ne garde « Partager » que si l'hôte n'a pas de feuille d'envoi")
-        XCTAssertTrue(menu.contains("return !ComposableAttachment.isProtected(att)"), "jamais sur un média protégé")
+        let piece = photo("p1")
+        let subject = GallerySaveSubject.media(MediaSaveRequest(kind: .image, origin: .transmitted,
+                                                                remoteURLString: piece.fileUrl))
+        XCTAssertFalse(subject.offersExternalShare(hasSendSheet: true, piece: piece), "la feuille d'envoi porte « Partager »")
+        XCTAssertTrue(subject.offersExternalShare(hasSendSheet: false, piece: piece), "sans feuille d'envoi, le ⋯ le garde")
+        XCTAssertFalse(subject.offersExternalShare(hasSendSheet: false, piece: photo("p2", isBlurred: true)),
+                       "jamais sur un média protégé")
         XCTAssertTrue(menu.contains("MessageActionVerb.forward"), "le ⋯ garde « Envoyer », le verbe de la table")
     }
 }

@@ -559,7 +559,8 @@ final class MessageMenuRecetteTests: XCTestCase {
                       "« Envoyer » de « Plus… » ouvre la feuille d'envoi, comme le porteur l'a tranché le 2026-12-20")
         XCTAssertFalse(sheets.contains("overlayState.shareMessage"), "plus de feuille système de premier niveau")
         let forward = try source("Features/Main/Views/ConversationView+Forward.swift")
-        XCTAssertTrue(forward.contains("sendsInMeeshy:"), "la feuille d'envoi sait quand le message ne part pas dans Meeshy")
+        XCTAssertTrue(forward.contains("sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)"),
+                      "la feuille d'envoi sait quand le message ne part pas dans Meeshy")
         let sheet = try source("Features/Share/ShareSheetView.swift")
         XCTAssertTrue(sheet.contains("if actions.sendsInMeeshy"), "sans envoi Meeshy, ni destinataires ni barre d'envoi")
     }
