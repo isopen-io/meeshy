@@ -40,7 +40,7 @@ const arSignup = {
   'signup.referral.checking': 'جارٍ التحقق من الرمز…',
   'signup.offline': 'غير متصل — لا يمكن إنشاء حساب الآن.',
   'signup.error.offline': 'لا يوجد اتصال. تحقّق من شبكتك وحاول مرة أخرى.',
-  'signup.error.phoneConflict': 'هذا الرقم مرتبط بالفعل بحساب. أدخل رقمًا آخر أو سجّل الدخول.',
+  'signup.error.phoneConflict': 'لا يمكن استخدام هذا الرقم. أدخل رقمًا آخر أو سجّل الدخول.',
   'signup.error.usernameRule': 'من {min} إلى {max} حرفًا: حروف لاتينية بدون تشكيل وأرقام و - و _.',
   'signup.error.rateLimited': 'محاولات تسجيل كثيرة جدًا. حاول مرة أخرى لاحقًا.',
   'signup.error.rateLimitedIn.one': 'محاولات تسجيل كثيرة جدًا. حاول مرة أخرى بعد دقيقة واحدة.',

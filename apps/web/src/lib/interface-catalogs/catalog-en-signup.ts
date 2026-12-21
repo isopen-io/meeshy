@@ -40,7 +40,7 @@ const enSignup = {
   'signup.referral.checking': 'Checking the code…',
   'signup.offline': 'Offline — you can’t create an account right now.',
   'signup.error.offline': 'No connection. Check your network and try again.',
-  'signup.error.phoneConflict': 'This number is already linked to an account. Enter another, or sign in.',
+  'signup.error.phoneConflict': 'This number can’t be used. Enter another, or sign in.',
   'signup.error.usernameRule': 'From {min} to {max} characters: unaccented letters, digits, - and _.',
   'signup.error.rateLimited': 'Too many sign-up attempts. Try again later.',
   'signup.error.rateLimitedIn.one': 'Too many sign-up attempts. Try again in one minute.',

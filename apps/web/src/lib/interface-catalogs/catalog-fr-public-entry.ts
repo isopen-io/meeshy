@@ -14,7 +14,6 @@ const frPublicEntry = {
   'login.offline': 'Hors ligne — la connexion n’est pas possible pour l’instant.',
   'login.title': 'Connexion',
   'login.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
-  'login.error.locked': 'Compte verrouillé — réessayez plus tard.',
   'login.error.rateLimited': 'Trop de tentatives de connexion. Réessayez dans quelques minutes.',
   'login.error.invalidCredentials': 'Identifiants invalides.',
   'login.error.generic': 'La connexion a échoué — réessayez dans un instant. ({code})',

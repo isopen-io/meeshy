@@ -41,7 +41,7 @@ const frSignup = {
   'signup.referral.checking': 'Vérification du code…',
   'signup.offline': 'Hors ligne — la création de compte n’est pas possible pour l’instant.',
   'signup.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
-  'signup.error.phoneConflict': 'Ce numéro est déjà rattaché à un compte. Saisissez-en un autre, ou connectez-vous.',
+  'signup.error.phoneConflict': 'Ce numéro ne peut pas être utilisé. Saisissez-en un autre, ou connectez-vous.',
   'signup.error.usernameRule': 'De {min} à {max} caractères : lettres sans accent, chiffres, - et _.',
   'signup.error.rateLimited': 'Trop de tentatives d’inscription. Réessayez plus tard.',
   'signup.error.rateLimitedIn.one': 'Trop de tentatives d’inscription. Réessayez dans une minute.',

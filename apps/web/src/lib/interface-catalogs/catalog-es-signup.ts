@@ -40,7 +40,7 @@ const esSignup = {
   'signup.referral.checking': 'Verificando el código…',
   'signup.offline': 'Sin conexión: no se puede crear una cuenta por ahora.',
   'signup.error.offline': 'Sin conexión. Comprueba tu red e inténtalo de nuevo.',
-  'signup.error.phoneConflict': 'Este número ya está vinculado a una cuenta. Introduce otro o inicia sesión.',
+  'signup.error.phoneConflict': 'Este número no se puede usar. Introduce otro o inicia sesión.',
   'signup.error.usernameRule': 'De {min} a {max} caracteres: letras sin acentos, números, - y _.',
   'signup.error.rateLimited': 'Demasiados intentos de registro. Inténtalo más tarde.',
   'signup.error.rateLimitedIn.one': 'Demasiados intentos de registro. Inténtalo de nuevo en un minuto.',

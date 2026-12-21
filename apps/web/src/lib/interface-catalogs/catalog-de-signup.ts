@@ -40,7 +40,7 @@ const deSignup = {
   'signup.referral.checking': 'Code wird geprüft…',
   'signup.offline': 'Offline — gerade kann kein Konto erstellt werden.',
   'signup.error.offline': 'Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.',
-  'signup.error.phoneConflict': 'Diese Nummer ist bereits mit einem Konto verknüpft. Gib eine andere ein oder melde dich an.',
+  'signup.error.phoneConflict': 'Diese Nummer kann nicht verwendet werden. Gib eine andere ein oder melde dich an.',
   'signup.error.usernameRule': 'Von {min} bis {max} Zeichen: Buchstaben ohne Akzente, Ziffern, - und _.',
   'signup.error.rateLimited': 'Zu viele Registrierungsversuche. Versuche es später erneut.',
   'signup.error.rateLimitedIn.one': 'Zu viele Registrierungsversuche. Versuche es in einer Minute erneut.',
