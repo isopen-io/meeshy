@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { MEESHY_EDGE_RAILS_RECIPE } from '@/components/kit/meeshy-edge-rails-recipe';
@@ -84,7 +84,7 @@ export function StudioDoorButton({
   door,
   onSelect,
   disabled = false,
-  posed = false,
+  posed = null,
 }: {
   readonly label: string;
   readonly glyph: GlyphName | 'layer';
@@ -95,9 +95,11 @@ export function StudioDoorButton({
    * au premier clic sur Publier ; poser un média après n'atteindrait jamais
    * la publication en cours, et laisserait croire à l'auteur qu'il compte. */
   readonly disabled?: boolean;
-  /** Un média est déjà posé par cette porte : le point de marque du kit le dit. */
-  readonly posed?: boolean;
+  /** Un média est déjà posé par cette porte : le point de marque du kit le
+   * montre, et cette phrase courte le DIT au lecteur d'écran (#25517). */
+  readonly posed?: string | null;
 }) {
+  const posedId = useId();
   return (
     <label
       title={label}
@@ -112,13 +114,19 @@ export function StudioDoorButton({
         disabled={disabled}
         className="sr-only"
         aria-label={label}
+        {...(posed === null ? {} : { 'aria-describedby': posedId })}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) onSelect(file);
         }}
       />
-      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} badge={posed ? POSED_DOT : null} />
+      {posed === null ? null : (
+        <span id={posedId} className="sr-only">
+          {posed}
+        </span>
+      )}
+      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} badge={posed === null ? null : POSED_DOT} />
     </label>
   );
 }
