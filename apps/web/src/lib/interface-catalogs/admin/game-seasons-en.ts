@@ -109,6 +109,8 @@ const f = {
   'admin.gameSeasons.proposal.approve': 'Approve',
   'admin.gameSeasons.proposal.approving': 'Approving…',
   'admin.gameSeasons.proposal.reject': 'Reject',
+  'admin.gameSeasons.proposal.rejectTitle': 'Reject the proposal for season {number}?',
+  'admin.gameSeasons.proposal.rejectBody': 'It leaves the queue and nothing is applied to the calendar.',
   'admin.gameSeasons.proposal.rejectReason': 'Reason for rejecting (optional)',
   'admin.gameSeasons.proposal.approved': 'Proposal approved: season {number} is scheduled (revision {revision}).',
   'admin.gameSeasons.proposal.rejected': 'Proposal rejected.',

@@ -316,6 +316,14 @@
     <string name="settings_storage">Archiviazione</string>
     <string name="settings_switch_account_message">Passa da un account all’altro senza disconnetterti.</string>
     <string name="settings_switch_account_title">Cambia account</string>
+    <string name="settings_sync_pill_close_ones">Avvisi dei miei cari</string>
+    <string name="settings_sync_pill_connection">Connessione e offline</string>
+    <string name="settings_sync_pill_game">Atto del Gioco</string>
+    <string name="settings_sync_pill_outbox">Invii in corso</string>
+    <string name="settings_sync_pill_title">Pillola di sincronizzazione</string>
+    <string name="settings_sync_pill_typing_communities">Digitazione nelle community e nei canali</string>
+    <string name="settings_sync_pill_typing_direct">Digitazione nelle mie chat private</string>
+    <string name="settings_sync_pill_typing_groups">Digitazione nei gruppi</string>
     <string name="settings_terms_of_service">Condizioni d\'uso</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_dark">Scuro</string>

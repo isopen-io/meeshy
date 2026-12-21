@@ -360,6 +360,27 @@ async function main() {
       await page.waitForTimeout(500);
       await cliche(page, 'fiche-membre-cartes', { fullPage: true });
 
+      /* LE ⋯ DE L'ÉDITION RAPIDE GARDE SON DISQUE (#25532) — à 430 px, la rangée des gestes est une
+         colonne : enfant direct, le ⋯ s'y étirait en pilule pleine largeur, lue comme une seconde
+         action nominale vide. Mesuré dans les deux schémas. */
+      for (const schema of ['light', 'dark']) {
+        const vue = schema === 'light' ? ctx : await openContext(browser, { base, avecAgent: true, schema });
+        if (schema === 'dark') {
+          await vue.page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
+          await attendre(() => present(vue.page, '[data-admin-quick-gestures] [data-admin-overflow]'));
+        }
+        const disque = await vue.page.evaluate(() => {
+          const rect = document.querySelector('[data-admin-quick-gestures] [data-admin-overflow]')?.getBoundingClientRect();
+          return rect === undefined ? null : { largeur: rect.width, hauteur: rect.height };
+        });
+        check(
+          disque !== null && disque.largeur <= 48 && Math.abs(disque.largeur - disque.hauteur) <= 1,
+          `${schema} : le ⋯ de l'édition rapide est un disque à 430 px (${disque === null ? 'absent' : `${Math.round(disque.largeur)} × ${Math.round(disque.hauteur)}`})`,
+        );
+        await vue.page.locator('[data-admin-quick-gestures]').screenshot({ path: join(CAPTURE_DIR, `fiche-membre-gestes-${schema}.png`) });
+        if (schema === 'dark') await vue.close();
+      }
+
       /* LA FICHE NE PEINT PAS D'HORODATAGE BRUT — « Inscrit le
          2026-01-12T08:30:00.000Z » est ce qu'un écran affiche quand il rend la
          charge au lieu de la LIRE, et aucun témoin unitaire ne le voit. */

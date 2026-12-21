@@ -6,7 +6,6 @@ import type fr from './liens-fr';
 const f = {
   // ── Contact requests ───────────────────────────────────────────────────────
   'admin.invitation.list.caption': 'Pedidos de contato',
-  'admin.invitation.list.count': '{count} pedidos',
   'admin.invitation.list.empty': 'Nenhum pedido de contato',
   'admin.invitation.list.filteredEmpty': 'Nenhum pedido corresponde a estes filtros',
   'admin.invitation.list.onSender': 'Pedidos enviados por {name}',
@@ -56,7 +55,6 @@ const f = {
 
   // ── Share links ────────────────────────────────────────────────────────────
   'admin.shareLink.list.caption': 'Links de compartilhamento',
-  'admin.shareLink.list.count': '{count} links',
   'admin.shareLink.list.empty': 'Nenhum link de compartilhamento',
   'admin.shareLink.list.filteredEmpty': 'Nenhum link corresponde a estes filtros',
   'admin.shareLink.search.label': 'Buscar um link pelo nome',
@@ -142,7 +140,6 @@ const f = {
 
   // ── Tracking links ─────────────────────────────────────────────────────────
   'admin.tracking.list.caption': 'Links de rastreamento',
-  'admin.tracking.list.count': '{count} links',
   'admin.tracking.list.empty': 'Nenhum link de rastreamento',
   'admin.tracking.list.filteredEmpty': 'Nenhum link de rastreamento corresponde a estes filtros',
   'admin.tracking.list.onCreator': 'Links criados por {name}',

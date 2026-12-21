@@ -84,9 +84,9 @@ public struct MeeshyChipRow<ID: Hashable & Sendable, ChipLabel: View>: View {
 
     /// La pastille de la courante GLISSE d'une puce à l'autre au lieu de
     /// basculer sur place (choix simple seulement, aucun mouvement sous
-    /// « Réduire les animations »). Seule la rangée d'onglets du panneau
-    /// d'ajout la demande ; par défaut, aucune rangée ne glisse.
-    func glidingSelection(_ glides: Bool = true) -> MeeshyChipRow {
+    /// « Réduire les animations »). Les rangées d'ONGLETS la demandent (panneau
+    /// d'ajout, atelier Imager) ; par défaut, aucune rangée ne glisse.
+    public func glidingSelection(_ glides: Bool = true) -> MeeshyChipRow {
         var copy = self
         copy.glidesSelection = glides
         return copy

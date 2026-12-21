@@ -7,7 +7,10 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.TypingEvent
 import me.meeshy.sdk.notification.ActiveConversationStore
 import me.meeshy.sdk.outbox.OfflineQueuePillProviding
@@ -32,6 +35,9 @@ interface SyncPillTypingSource {
 
     /** La conversation à l'écran : sa frappe se voit déjà dans le fil, la pastille la tait. */
     val openConversationId: Flow<String?>
+
+    /** Le type de chaque conversation en cache (`direct`, `group`, `community`…) : OÙ l'on écrit (#25340). */
+    val conversationTypes: Flow<Map<String, String>> get() = flowOf(emptyMap())
 }
 
 @Singleton
@@ -39,6 +45,7 @@ class SocketSyncPillTypingSource @Inject constructor(
     private val sockets: MessageSocketManager,
     private val session: SessionRepository,
     private val active: ActiveConversationStore,
+    private val conversations: ConversationRepository,
 ) : SyncPillTypingSource {
     override val started: Flow<TypingEvent> = sockets.typingStarted
     override val stopped: Flow<TypingEvent> = sockets.typingStopped
@@ -47,6 +54,8 @@ class SocketSyncPillTypingSource @Inject constructor(
     }
     override val selfId: String? get() = session.currentUserId
     override val openConversationId: Flow<String?> = active.conversationId
+    override val conversationTypes: Flow<Map<String, String>> =
+        conversations.cachedConversations().map { list -> list.associate { it.id to it.type } }.distinctUntilChanged()
 }
 
 @Singleton

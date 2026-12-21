@@ -115,6 +115,8 @@ const f = {
   'admin.gameSeasons.proposal.approve': 'Valider',
   'admin.gameSeasons.proposal.approving': 'Validation…',
   'admin.gameSeasons.proposal.reject': 'Rejeter',
+  'admin.gameSeasons.proposal.rejectTitle': 'Rejeter la proposition de la saison {number} ?',
+  'admin.gameSeasons.proposal.rejectBody': 'Elle quitte la file et rien n’est appliqué au calendrier.',
   'admin.gameSeasons.proposal.rejectReason': 'Raison du rejet (facultative)',
   'admin.gameSeasons.proposal.approved': 'Proposition validée : la saison {number} est programmée (révision {revision}).',
   'admin.gameSeasons.proposal.rejected': 'Proposition rejetée.',

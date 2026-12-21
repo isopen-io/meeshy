@@ -81,4 +81,12 @@ describe('la page d’un hashtag', () => {
     const region = el.querySelector('[data-feed-announce]');
     expect(region?.getAttribute('role')).toBe('status');
   });
+
+  test('l’état vide est le bloc d’état du kit, avec son glyphe et le même titre, comme l’erreur et le hors-ligne (#21866)', async () => {
+    const el = await mountWith([{ posts: [], nextCursor: null }]);
+    const block = el.querySelector('[data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('empty');
+    expect(block?.querySelector('[data-kit-state-art-glyph] svg')).not.toBeNull();
+    expect(block?.querySelector('.kit-state__title')?.textContent).toBe('Rien sous #voyage');
+  });
 });

@@ -57,6 +57,11 @@ const fr = {
   'done.withdrawn': 'Pack retiré',
   'done.updated': 'Pack mis à jour',
   'done.reset': 'Pack remis au dépôt',
+  'more': 'Plus d’actions pour {slug}',
+  'confirm.withdraw.title': 'Retirer « {slug} » ?',
+  'confirm.withdraw.body': 'Le pack quitte la boutique ; le publier de nouveau le rend.',
+  'confirm.reset.title': 'Revenir au dépôt pour « {slug} » ?',
+  'confirm.reset.body': 'La surcharge est effacée : prix, ordre, fenêtre et ciblage reprennent ceux du dépôt.',
 } as const;
 
 export type RegistryTextKey = keyof typeof fr;
@@ -109,6 +114,11 @@ const en = {
   'done.withdrawn': 'Pack withdrawn',
   'done.updated': 'Pack updated',
   'done.reset': 'Pack reverted to the repository',
+  'more': 'More actions for {slug}',
+  'confirm.withdraw.title': 'Withdraw “{slug}”?',
+  'confirm.withdraw.body': 'The pack leaves the store; publishing it again brings it back.',
+  'confirm.reset.title': 'Revert “{slug}” to the repository?',
+  'confirm.reset.body': 'The override is erased: price, order, window and targeting go back to the repository’s.',
 } satisfies Texts;
 
 const es = {
@@ -157,6 +167,11 @@ const es = {
   'done.withdrawn': 'Pack retirado',
   'done.updated': 'Pack actualizado',
   'done.reset': 'Pack devuelto al repositorio',
+  'more': 'Más acciones para {slug}',
+  'confirm.withdraw.title': '¿Retirar «{slug}»?',
+  'confirm.withdraw.body': 'El pack sale de la tienda; publicarlo de nuevo lo devuelve.',
+  'confirm.reset.title': '¿Volver al repositorio para «{slug}»?',
+  'confirm.reset.body': 'Se borra la sobrecarga: precio, orden, ventana y segmentación vuelven a los del repositorio.',
 } satisfies Texts;
 
 const pt = {
@@ -205,6 +220,11 @@ const pt = {
   'done.withdrawn': 'Pacote retirado',
   'done.updated': 'Pacote atualizado',
   'done.reset': 'Pacote devolvido ao repositório',
+  'more': 'Mais ações para {slug}',
+  'confirm.withdraw.title': 'Retirar «{slug}»?',
+  'confirm.withdraw.body': 'O pack sai da loja; publicá-lo de novo traz de volta.',
+  'confirm.reset.title': 'Voltar ao repositório para «{slug}»?',
+  'confirm.reset.body': 'A sobrecarga é apagada: preço, ordem, janela e segmentação voltam aos do repositório.',
 } satisfies Texts;
 
 const TEXTS: Readonly<Record<AdminLanguage, Texts>> = { fr, en, es, pt };

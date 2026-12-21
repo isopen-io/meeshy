@@ -249,6 +249,30 @@ describe('AdminConfirmSheet — tout geste sensible passe par ici', () => {
     expect(confirmer(host)?.disabled).toBe(false);
   });
 
+  test('un motif BORNÉ ne se saisit pas au-delà de sa borne, et le compteur le dit (#25549)', async () => {
+    const { host, reponses } = await ouvrir({ motive: { label: 'Raison', minLength: 0, required: false, kind: 'note', maxLength: 10 } });
+    expect(motif(host)?.maxLength).toBe(10);
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('0 sur 10 caractères');
+
+    const champ = motif(host);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(champ, 'abcdefghijKLMNOP');
+      champ?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(motif(host)?.value).toBe('abcdefghij');
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('10 sur 10 caractères');
+    expect(host.querySelector('[data-admin-motive-count]')?.getAttribute('data-admin-motive-full')).toBe('true');
+    await act(async () => confirmer(host)?.click());
+    expect(reponses.confirmations).toEqual(['abcdefghij']);
+  });
+
+  test('un motif borné ET minimal dit le minimum tant qu’il n’est pas atteint, puis la borne (#25549)', async () => {
+    const { host } = await ouvrir({ motive: { label: 'Motif', minLength: 3, required: true, maxLength: 20 } });
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('0 sur 3 caractères minimum');
+    mounter.type(host, '[data-admin-motive]', 'assez long');
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('10 sur 20 caractères');
+  });
+
   test('annuler appelle onCancel', async () => {
     const { host, reponses } = await ouvrir();
     await act(async () => annuler(host)?.click());

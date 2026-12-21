@@ -11,7 +11,7 @@ import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { preloadedView } from '@/lib/calls/preloaded-view';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { readyForFirstRender } from './call-overlay';
+import { readyForFirstRender, STATE_ICONS_BUDGET_MS } from './call-overlay';
 import { CallScreen, isLivePhase } from './call-screen';
 import { OptionalChunk } from './optional-chunk';
 
@@ -79,6 +79,42 @@ describe("l'écran d'appel et ses chunks", () => {
     await readyForFirstRender(base);
     const outgoing = renderToStaticMarkup(<CallScreen call={base} />);
     expect(outgoing).toContain('data-call-pill="mic-muted"');
+  });
+
+  test('chunk des icônes jamais résolu : la préparation du premier rendu d’un appel sortant rend la main au plafond', async () => {
+    const started = performance.now();
+    await readyForFirstRender({ ...base, phase: { kind: 'outgoing' } } as ActiveCall, { budgetMs: 30, loadIcons: () => new Promise<void>(() => undefined) });
+    const waited = performance.now() - started;
+    expect(waited).toBeGreaterThanOrEqual(25);
+    expect(waited).toBeLessThan(STATE_ICONS_BUDGET_MS);
+    expect(STATE_ICONS_BUDGET_MS).toBeLessThanOrEqual(150);
+  });
+
+  test('chunk déjà là : aucune attente de plafond, la préparation se résout aussitôt', async () => {
+    const started = performance.now();
+    await readyForFirstRender(base, { budgetMs: 5_000, loadIcons: () => Promise.resolve() });
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  test('la sonnerie ne paie aucun délai et ne demande pas les icônes', async () => {
+    const asked: string[] = [];
+    const started = performance.now();
+    await readyForFirstRender({ ...base, phase: { kind: 'incoming' } } as ActiveCall, { budgetMs: 5_000, loadIcons: () => (asked.push('icons'), new Promise<void>(() => undefined)) });
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(asked).toEqual([]);
+  });
+
+  test('composer, appeler quand même et rejoindre demandent le chunk des icônes dès l’intention, avant le moteur et l’écran', () => {
+    const actions = readFileSync(join(SRC, 'lib', 'calls', 'call-actions.ts'), 'utf8');
+    const dial = /const dial = [^]*?\n};/.exec(actions)?.[0] ?? '';
+    expect(dial.indexOf("import('@/components/call-state-icon-row')")).toBeGreaterThan(-1);
+    expect(dial.indexOf("import('@/components/call-state-icon-row')")).toBeLessThan(dial.indexOf('run(fn)'));
+    const dialed = ['start', 'startAnyway', 'join'].filter((action) => new RegExp(`\\n  ${action}: [^\\n]*(?:\\n    [^\\n]*)*?dial\\(\\(engine\\) => engine\\.(?:start|join)\\(`).test(actions));
+    expect(dialed).toEqual(['start', 'startAnyway', 'join']);
+  });
+
+  test('la coquille ne paie pas ce préchargement : la couche d’appel n’importe pas le chunk des icônes', () => {
+    expect(readFileSync(join(SRC, 'components', 'call-layer.tsx'), 'utf8')).not.toContain('call-state-icon-row');
   });
 
   test('une vue chargée à part dont l’import est rejeté ne retire que cette vue : le reste de l’écran reste', async () => {

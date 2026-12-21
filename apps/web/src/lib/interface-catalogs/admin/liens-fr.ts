@@ -7,7 +7,6 @@
 const f = {
   // ── Demandes de contact ────────────────────────────────────────────────────
   'admin.invitation.list.caption': 'Demandes de contact',
-  'admin.invitation.list.count': '{count} demandes',
   'admin.invitation.list.empty': 'Aucune demande de contact',
   'admin.invitation.list.filteredEmpty': 'Aucune demande ne correspond à ces filtres',
   'admin.invitation.list.onSender': 'Demandes envoyées par {name}',
@@ -58,7 +57,6 @@ const f = {
 
   // ── Liens de partage ───────────────────────────────────────────────────────
   'admin.shareLink.list.caption': 'Liens de partage',
-  'admin.shareLink.list.count': '{count} liens',
   'admin.shareLink.list.empty': 'Aucun lien de partage',
   'admin.shareLink.list.filteredEmpty': 'Aucun lien ne correspond à ces filtres',
   'admin.shareLink.search.label': 'Rechercher un lien par son nom',
@@ -146,7 +144,6 @@ const f = {
 
   // ── Liens de suivi ─────────────────────────────────────────────────────────
   'admin.tracking.list.caption': 'Liens de suivi',
-  'admin.tracking.list.count': '{count} liens',
   'admin.tracking.list.empty': 'Aucun lien de suivi',
   'admin.tracking.list.filteredEmpty': 'Aucun lien de suivi ne correspond à ces filtres',
   'admin.tracking.list.onCreator': 'Liens créés par {name}',
