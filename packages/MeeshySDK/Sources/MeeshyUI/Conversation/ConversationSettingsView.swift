@@ -196,19 +196,7 @@ public struct ConversationSettingsView: View {
                 // L'envoi se lit SUR le contrôle d'édition (#25399) : un seul
                 // contenu monté à la fois, aucun voile sur la bannière.
                 PhotosPicker(selection: $bannerItem, matching: .images) {
-                    Group {
-                        if isUploadingBanner {
-                            MeeshyProgressRing(progress: nil, label: uploadingLabel, diameter: MeeshyIconSize.xl,
-                                               showsPercent: false, tone: .deep)
-                        } else {
-                            Label(bannerEditLabel, systemImage: "photo.fill")
-                                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .padding(.horizontal, MeeshySpacing.smPlus)
-                    .padding(.vertical, MeeshySpacing.xsPlus)
-                    .meeshyGlass(in: Capsule(), tone: .deep)
+                    BannerEditFace(isUploading: isUploadingBanner, editLabel: bannerEditLabel, uploadingLabel: uploadingLabel)
                 }
                 .disabled(isUploadingBanner)
                 .padding(MeeshySpacing.sm)
@@ -225,15 +213,7 @@ public struct ConversationSettingsView: View {
                 .avatarCutout(theme.backgroundPrimary, width: 2)
 
                 PhotosPicker(selection: $avatarItem, matching: .images) {
-                    Group {
-                        if isUploadingAvatar {
-                            MeeshyProgressRing(progress: nil, label: uploadingLabel,
-                                               diameter: CGFloat(MeeshyGlassButtonSize.s32.diameter), showsPercent: false)
-                        } else {
-                            MeeshyGlassButtonFace(systemImage: "pencil", size: .s32, glyphTint: avatarPencilColor)
-                        }
-                    }
-                    .meeshyTapTarget()
+                    AvatarEditFace(isUploading: isUploadingAvatar, pencilColor: avatarPencilColor, uploadingLabel: uploadingLabel)
                 }
                 .disabled(isUploadingAvatar)
                 // Le disque du kit tait son glyphe : le nom passe par le sélecteur.
@@ -242,6 +222,63 @@ public struct ConversationSettingsView: View {
             }
             .offset(y: -avatarOverlap)
             .padding(.bottom, -avatarOverlap)
+        }
+    }
+
+    // Le label d'un `PhotosPicker` est une closure `@Sendable`, hors de
+    // l'acteur principal : les modificateurs du kit (`meeshyGlass`,
+    // `meeshyTapTarget`), isolés `@MainActor`, s'appliquent dans le `body`
+    // de ces faces, que SwiftUI évalue sur l'acteur principal ; leur `init`
+    // est non isolé, comme celui de `MessageCardBackdropThumb`.
+    private struct BannerEditFace: View {
+        let isUploading: Bool
+        let editLabel: String
+        let uploadingLabel: String
+
+        nonisolated init(isUploading: Bool, editLabel: String, uploadingLabel: String) {
+            self.isUploading = isUploading
+            self.editLabel = editLabel
+            self.uploadingLabel = uploadingLabel
+        }
+
+        var body: some View {
+            Group {
+                if isUploading {
+                    MeeshyProgressRing(progress: nil, label: uploadingLabel, diameter: MeeshyIconSize.xl,
+                                       showsPercent: false, tone: .deep)
+                } else {
+                    Label(editLabel, systemImage: "photo.fill")
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.smPlus)
+            .padding(.vertical, MeeshySpacing.xsPlus)
+            .meeshyGlass(in: Capsule(), tone: .deep)
+        }
+    }
+
+    private struct AvatarEditFace: View {
+        let isUploading: Bool
+        let pencilColor: Color
+        let uploadingLabel: String
+
+        nonisolated init(isUploading: Bool, pencilColor: Color, uploadingLabel: String) {
+            self.isUploading = isUploading
+            self.pencilColor = pencilColor
+            self.uploadingLabel = uploadingLabel
+        }
+
+        var body: some View {
+            Group {
+                if isUploading {
+                    MeeshyProgressRing(progress: nil, label: uploadingLabel,
+                                       diameter: CGFloat(MeeshyGlassButtonSize.s32.diameter), showsPercent: false)
+                } else {
+                    MeeshyGlassButtonFace(systemImage: "pencil", size: .s32, glyphTint: pencilColor)
+                }
+            }
+            .meeshyTapTarget()
         }
     }
 
