@@ -66,6 +66,26 @@ export async function sendMissedCallNotifications(
 }
 
 /**
+ * Un appelé qui REFUSE sur l'appareil A est `endedBy`, donc exclu du
+ * call_cancel : son appareil B, réveillé par la seule push et sans socket,
+ * sonnerait jusqu'à son délai. Seul l'INITIATEUR qui raccroche reste exclu.
+ * Doute (lecture impossible, initiateur inconnu) ⇒ exclu, comme avant.
+ */
+async function calleeRefusedTheCall(
+  prisma: Pick<PrismaClient, 'callSession'>,
+  call: { readonly callId: string; readonly endedBy?: string; readonly reason?: string }
+): Promise<boolean> {
+  if (call.reason !== 'rejected' || !call.endedBy) return false;
+  try {
+    const session = await prisma.callSession.findUnique({ where: { id: call.callId }, select: { initiatorId: true } });
+    return !!session?.initiatorId && session.initiatorId !== call.endedBy;
+  } catch (error) {
+    logger.error('call_cancel initiator lookup failed — endedBy stays excluded', { callId: call.callId, error });
+    return false;
+  }
+}
+
+/**
  * Sonnerie fantôme (app suspendue) — le fanout socket `call:ended` n'atteint
  * pas un appelé dont le socket n'est JAMAIS monté (réseau pauvre : la push
  * VoIP passe par APNs mais le WebSocket ne s'établit pas ; le freshness
@@ -85,10 +105,10 @@ export async function sendMissedCallNotifications(
  */
 export async function sendNeverJoinedCancellationPushes(
   deps: {
-    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant'>;
+    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant' | 'callSession'>;
     readonly pushService: Pick<PushNotificationService, 'sendToUser'>;
   },
-  call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string }
+  call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string; readonly reason?: string }
 ): Promise<void> {
   const { callId, conversationId } = call;
   try {
@@ -109,7 +129,7 @@ export async function sendNeverJoinedCancellationPushes(
         .map((line) => line.participant?.userId)
         .filter((uid): uid is string => !!uid)
     );
-    if (call.endedBy) excluded.add(call.endedBy);
+    if (call.endedBy && !(await calleeRefusedTheCall(deps.prisma, call))) excluded.add(call.endedBy);
 
     const targets = members
       .map((m) => m.userId)
