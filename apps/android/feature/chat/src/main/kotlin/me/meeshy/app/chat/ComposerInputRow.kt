@@ -58,6 +58,7 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.message.MessageComposerSendButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -269,12 +270,15 @@ private fun ComposerBesideDoors(
     }
 }
 
+/** Le verre d'une porte posée à côté du champ : l'entrée unique du kit (K01), jamais un verre dessiné à la main. */
 @Composable
 private fun BesideGlass(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp).composerInnerGlass(CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { content() }
+    MeeshyGlass(
+        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp),
+        shape = CircleShape,
+    ) {
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
+    }
 }
 
 /** La fin du champ (A3, B1) : l'emoji, (@), puis la langue avec le focus. */

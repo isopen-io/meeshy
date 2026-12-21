@@ -189,7 +189,7 @@ class ComposerOneLineLayoutTest {
         assertThat(ComposerOneLineLayout.fit(rest, ComposerOneLineLayout.Room(rowWidthDp = 0f))).isEqualTo(rest)
     }
 
-    @Test fun `trop etroite la ligne fait monter la baguette et @, puis cede la camera et en dernier le micro ; jamais l'emoji`() {
+    @Test fun `trop etroite la ligne fait monter la baguette et @, puis cede la camera et en dernier le micro, jamais l'emoji`() {
         val fitted = ComposerOneLineLayout.fit(placement(), ComposerOneLineLayout.Room(rowWidthDp = 200f))
         assertThat(fitted.aboveAdd).containsExactly(AboveAdd.MENTION, AboveAdd.WAND).inOrder()
         assertThat(fitted.camera).isFalse()
