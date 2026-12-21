@@ -22,6 +22,7 @@ import { AuthHeader } from './auth-header';
 import { Field } from './field';
 import { Glyph } from './glyph';
 import { PasswordInput } from './password-input';
+import { PasswordStrength } from './password-strength';
 
 /**
  * LE FLUX DE RÉINITIALISATION DU MOT DE PASSE (T-reset, #5672) — extrait en
@@ -146,7 +147,7 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
 
   return (
     <AuthColumn>
-      <AuthHeader back="login" title={translateRecovery(language, 'recovery.reset.newPassword')} />
+      <AuthHeader {...(state === 'done' ? {} : { back: 'login' as const })} title={translateRecovery(language, 'recovery.reset.newPassword')} />
 
       {state === 'checking' ? (
         <div className="grid flex-1 place-items-center gap-4 px-8 text-center">
@@ -240,6 +241,8 @@ export function ResetPasswordFlow({ token, deps = defaultDeps }: { token: string
               />
             )}
           </Field>
+
+          <PasswordStrength language={language} password={password} />
 
           <Field
             id="reset-password-confirm"
