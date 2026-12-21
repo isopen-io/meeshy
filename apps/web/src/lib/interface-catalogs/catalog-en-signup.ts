@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const enSignup = {
-  'signup.emailTaken.message': 'An account already exists with this address.',
+  'signup.emailTaken.message': 'This address can’t be used. Enter another, or sign in.',
   'signup.emailTaken.sendLink': 'Get a sign-in link',
   'signup.emailTaken.forgotPassword': 'Forgot password?',
   'signup.emailTaken.isItYou': 'Is this you?',

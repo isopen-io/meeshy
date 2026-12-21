@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const deSignup = {
-  'signup.emailTaken.message': 'Mit dieser Adresse existiert bereits ein Konto.',
+  'signup.emailTaken.message': 'Diese Adresse kann nicht verwendet werden. Gib eine andere ein oder melde dich an.',
   'signup.emailTaken.sendLink': 'Anmeldelink erhalten',
   'signup.emailTaken.forgotPassword': 'Passwort vergessen?',
   'signup.emailTaken.isItYou': 'Sind Sie das?',

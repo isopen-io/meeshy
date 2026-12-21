@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const arSignup = {
-  'signup.emailTaken.message': 'يوجد حساب بهذا العنوان بالفعل.',
+  'signup.emailTaken.message': 'لا يمكن استخدام هذا العنوان. أدخل عنوانًا آخر أو سجّل الدخول.',
   'signup.emailTaken.sendLink': 'تلقي رابط تسجيل الدخول',
   'signup.emailTaken.forgotPassword': 'نسيت كلمة المرور؟',
   'signup.emailTaken.isItYou': 'هل هذا أنت؟',

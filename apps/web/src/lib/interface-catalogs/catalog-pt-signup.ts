@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const ptSignup = {
-  'signup.emailTaken.message': 'Já existe uma conta com este endereço.',
+  'signup.emailTaken.message': 'Este endereço não pode ser utilizado. Introduza outro ou inicie sessão.',
   'signup.emailTaken.sendLink': 'Receber um link de acesso',
   'signup.emailTaken.forgotPassword': 'Esqueceu a senha?',
   'signup.emailTaken.isItYou': 'É você?',

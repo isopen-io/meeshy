@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const esSignup = {
-  'signup.emailTaken.message': 'Ya existe una cuenta con esta dirección.',
+  'signup.emailTaken.message': 'Esta dirección no se puede usar. Introduce otra o inicia sesión.',
   'signup.emailTaken.sendLink': 'Recibir un enlace de inicio de sesión',
   'signup.emailTaken.forgotPassword': '¿Olvidaste tu contraseña?',
   'signup.emailTaken.isItYou': '¿Eres tú?',

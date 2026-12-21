@@ -5,7 +5,7 @@
  * ce qui se passe, et le lien de connexion en un geste.
  */
 const frSignup = {
-  'signup.emailTaken.message': 'Un compte existe déjà avec cette adresse.',
+  'signup.emailTaken.message': 'Cette adresse ne peut pas être utilisée. Saisissez-en une autre, ou connectez-vous.',
   'signup.emailTaken.sendLink': 'Recevoir un lien de connexion',
   'signup.emailTaken.forgotPassword': 'Mot de passe oublié ?',
   'signup.emailTaken.isItYou': 'Est-ce vous ?',
