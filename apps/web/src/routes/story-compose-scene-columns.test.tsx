@@ -63,6 +63,7 @@ describe('une scène à fond IMAGE : les effets à droite, le carrousel à la pl
     click(el.querySelector('[data-story-option="effect:visual"]'));
     await flush(() => el.querySelector('[data-story-effect-carousel="visual"]') !== null);
     expect(el.querySelector('[data-story-option="effect:visual"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('[data-story-effect-carousel="visual"]')?.getAttribute('data-glass-tone')).toBe('theme');
     expect(el.querySelector('[data-story-socle-row]')).toBeNull();
     expect(publishButton(el)).toBeNull();
     // « Aucun » puis les huit filtres, chacun peint sur le fond RÉEL.
