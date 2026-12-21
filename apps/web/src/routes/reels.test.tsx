@@ -818,6 +818,19 @@ describe('Réels — le menu « … » de la barre haute (#11156)', () => {
     return [...window.document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')];
   };
 
+  test('le « … » a le disque du retour : même cible, même face de verre des visionneuses (#21863)', () => {
+    const view = mountBar(hostOf([]));
+    const bar = view.container.querySelector('[data-viewer-top-bar]');
+    const button = bar?.querySelector<HTMLButtonElement>('[data-feed-post-menu]');
+    const back = bar?.querySelector<HTMLButtonElement>('[data-reels-back]');
+    expect(button?.className).toBe(back?.className ?? 'absent');
+    const disc = button?.firstElementChild;
+    const backDisc = back?.firstElementChild;
+    expect(disc?.hasAttribute('data-viewer-disc')).toBe(true);
+    expect(disc?.className).toBe(backDisc?.className ?? 'absent');
+    view.unmount();
+  });
+
   test('le « … » est dans la barre haute, APRÈS « Retour », nommé et annoncé comme un menu', () => {
     const view = mountBar(hostOf([]));
     const bar = view.container.querySelector('[data-viewer-top-bar]');
