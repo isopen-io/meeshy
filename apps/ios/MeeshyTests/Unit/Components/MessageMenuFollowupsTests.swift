@@ -476,6 +476,10 @@ final class MessageMenuRecetteTests: XCTestCase {
 
     private var shareLabel: String { String(localized: "action.share", defaultValue: "Partager", bundle: .main) }
 
+    private func message() -> Message {
+        Message(id: "m1", conversationId: "c1", senderId: "u2", content: "Bonjour", originalLanguage: "fr")
+    }
+
     func test_forwardVerb_ordinary_saysSendWithThePostGlyph() {
         XCTAssertEqual(MessageActionVerb.forward.label,
                        String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main),

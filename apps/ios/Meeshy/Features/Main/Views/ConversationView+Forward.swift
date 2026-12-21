@@ -35,8 +35,7 @@ extension ConversationView {
                 onImageDiscussion: MessageCardDiscussion.offers(messages: viewModel.messages, endingAt: msgToForward.id)
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
                 onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
-                onShareOut: shareOutMedia(of: msgToForward, piece: pieceId),
-                sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
+                onShareOut: shareOutMedia(of: msgToForward, piece: pieceId), sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
             ),
             onDismiss: {
                 composerState.forwardMessage = nil
