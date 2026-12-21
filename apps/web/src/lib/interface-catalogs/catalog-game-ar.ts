@@ -738,7 +738,6 @@ const ar = {
   'game.settings.hidden.body': 'يُخفي اللعبة على هذا الجهاز ويُغلقها أمام الآخرين.',
   'game.settings.hidden.note': 'يخفي اللعبة على هذا الجهاز، ويغلق كؤوسك ورتبتك وإرثك وأطلسك أمام الآخرين، ويخرجك من المبارزة العامة. تبقى الشرارات والكؤوس محفوظة.',
   'game.settings.hidden.note_q': 'ماذا يُخفي هذا الخيار؟',
-  'game.settings.hidden.card': 'اللعبة مخفية على هذا الجهاز.',
   'game.settings.hidden.show': 'إعادة عرض اللعبة',
   'game.settings.hidden.reopen_note': 'تبقى إعدادات الظهور مغلقة: أعد فتحها هنا.',
   'game.settings.visibility.title': 'من يرى ماذا',

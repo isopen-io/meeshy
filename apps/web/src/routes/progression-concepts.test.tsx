@@ -307,8 +307,8 @@ describe('« Jeu masqué »', () => {
     const page = hub(playing);
     expect(page.querySelector('#game-hidden')).not.toBeNull();
     expect(cards(page)).toEqual([]);
-    expect(page.querySelectorAll('[data-progression-row]')).toHaveLength(0);
-    expect(page.querySelector('#game-hidden a[href="/me/progression/reglages"]')).not.toBeNull();
+    expect([...page.querySelectorAll('[data-progression-row]')].filter((row) => row.closest('#game-hidden') === null)).toHaveLength(0);
+    expect(page.querySelector('#game-hidden a[href="/me/progression/reglages"]')?.getAttribute('data-progression-row')).toBe('game-hidden-settings');
     expect(page.querySelector('#game-hidden [data-game-show]')).not.toBeNull();
   });
 
@@ -317,6 +317,7 @@ describe('« Jeu masqué »', () => {
     for (const concept of ['missions', 'badges', 'level'] as const) {
       const page = fiche(concept, playing);
       expect({ concept, fiche: page.querySelector('[data-concept-fiche]') !== null, card: page.querySelector('#game-hidden') !== null }).toEqual({ concept, fiche: false, card: true });
+      expect({ concept, unknown: page.querySelector('[data-fiche-unknown]') !== null }).toEqual({ concept, unknown: false });
     }
   });
 

@@ -285,14 +285,12 @@ export function ConceptFiche({
   const article = useRef<HTMLElement>(null);
   useFicheFocus(article);
 
+  if (hidden) return <GameHiddenCard />;
   if (!shownConcepts(progress, hidden).includes(concept)) {
     return (
-      <>
-        {hidden ? <GameHiddenCard /> : null}
-        <p data-fiche-unknown="" className="rounded-card px-4 py-4 text-caption" style={{ backgroundColor: GAME_CARD, color: GAME_INK_2 }}>
-          {gameText('game.fiche.unknown')}
-        </p>
-      </>
+      <p data-fiche-unknown="" className="rounded-card px-4 py-4 text-caption" style={{ backgroundColor: GAME_CARD, color: GAME_INK_2 }}>
+        {gameText('game.fiche.unknown')}
+      </p>
     );
   }
 

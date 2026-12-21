@@ -724,7 +724,6 @@ const de = {
   'game.settings.hidden.body': 'Blendet das Spiel auf diesem Gerät aus und schließt es für andere.',
   'game.settings.hidden.note': 'Blendet das Spiel auf diesem Gerät aus, verbirgt Trophäen, Rang, Erbe und Atlas vor anderen, nimmt dich aus dem öffentlichen Turnier. Funken und Trophäen bleiben erhalten.',
   'game.settings.hidden.note_q': 'Was blendet das aus?',
-  'game.settings.hidden.card': 'Das Spiel ist auf diesem Gerät ausgeblendet.',
   'game.settings.hidden.show': 'Spiel wieder anzeigen',
   'game.settings.hidden.reopen_note': 'Deine Sichtbarkeitseinstellungen bleiben geschlossen: Öffne sie hier.',
   'game.settings.visibility.title': 'Wer was sieht',

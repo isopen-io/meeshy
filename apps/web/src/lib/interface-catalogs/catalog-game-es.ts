@@ -724,7 +724,6 @@ const es = {
   'game.settings.hidden.body': 'Oculta el juego en este dispositivo y lo cierra a los demás.',
   'game.settings.hidden.note': 'Oculta el juego en este dispositivo, cierra tus trofeos, tu rango, tu Legado y tu Atlas a los demás, te saca de la justa pública. Chispas y trofeos se conservan.',
   'game.settings.hidden.note_q': '¿Qué oculta esta opción?',
-  'game.settings.hidden.card': 'El juego está oculto en este dispositivo.',
   'game.settings.hidden.show': 'Volver a mostrar el juego',
   'game.settings.hidden.reopen_note': 'Tus ajustes de visibilidad siguen cerrados: ábrelos aquí.',
   'game.settings.visibility.title': 'Quién ve qué',

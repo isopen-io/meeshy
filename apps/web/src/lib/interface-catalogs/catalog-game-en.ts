@@ -724,7 +724,6 @@ const en = {
   'game.settings.hidden.body': 'Hides the game on this device and closes it to others.',
   'game.settings.hidden.note': 'Hides the game on this device, closes your trophies, rank, Legacy and Atlas to others, takes you out of the public joust. Sparks and trophies are kept.',
   'game.settings.hidden.note_q': 'What does hiding do?',
-  'game.settings.hidden.card': 'The game is hidden on this device.',
   'game.settings.hidden.show': 'Show the game again',
   'game.settings.hidden.reopen_note': 'Your visibility settings stay closed: reopen them here.',
   'game.settings.visibility.title': 'Who sees what',

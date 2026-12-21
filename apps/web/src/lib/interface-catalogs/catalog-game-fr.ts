@@ -741,7 +741,6 @@ const fr = {
   'game.settings.hidden.body': 'Masque le jeu sur cet appareil et le ferme aux autres.',
   'game.settings.hidden.note': 'Masque le jeu sur cet appareil, ferme tes trophées, ton rang, ton Héritage et ton Atlas aux autres, te retire de la joute publique. Étincelles et trophées gardés.',
   'game.settings.hidden.note_q': 'Que cache le masque ?',
-  'game.settings.hidden.card': 'Le jeu est masqué sur cet appareil.',
   'game.settings.hidden.show': 'Réafficher le jeu',
   'game.settings.hidden.reopen_note': 'Tes réglages de visibilité restent fermés : rouvre-les ici.',
   'game.settings.visibility.title': 'Qui voit quoi',

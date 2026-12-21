@@ -724,7 +724,6 @@ const it = {
   'game.settings.hidden.body': 'Nasconde il gioco su questo dispositivo e lo chiude agli altri.',
   'game.settings.hidden.note': 'Nasconde il gioco su questo dispositivo, chiude trofei, rango, Eredità e Atlante agli altri, ti toglie dal torneo pubblico. Scintille e trofei restano custoditi.',
   'game.settings.hidden.note_q': 'Cosa nasconde?',
-  'game.settings.hidden.card': 'Il gioco è nascosto su questo dispositivo.',
   'game.settings.hidden.show': 'Mostra di nuovo il gioco',
   'game.settings.hidden.reopen_note': 'Le tue impostazioni di visibilità restano chiuse: riaprile qui.',
   'game.settings.visibility.title': 'Chi vede cosa',

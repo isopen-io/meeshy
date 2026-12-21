@@ -724,7 +724,6 @@ const pt = {
   'game.settings.hidden.body': 'Oculta o jogo neste aparelho e o fecha aos outros.',
   'game.settings.hidden.note': 'Esconde o jogo neste aparelho, fecha seus troféus, seu título, sua Herança e seu Atlas para os outros, tira você do torneio público. Faíscas e troféus são guardados.',
   'game.settings.hidden.note_q': 'O que oculta esta opção?',
-  'game.settings.hidden.card': 'O jogo está oculto neste aparelho.',
   'game.settings.hidden.show': 'Mostrar o jogo de novo',
   'game.settings.hidden.reopen_note': 'Suas configurações de visibilidade continuam fechadas: reabra-as aqui.',
   'game.settings.visibility.title': 'Quem vê o quê',
