@@ -426773,7 +426773,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce que vous retenez, vous ne le recevez plus des autres. Vos traces passent quand même entre vous et votre cercle de Sang."
+            "value": "Ce que vous retenez, on vous le retient. Vos traces passent quand même au Sang."
           }
         },
         "it": {
@@ -427337,7 +427337,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous n'envoyez pas vos accusés de remise : ceux des autres ne vous parviennent pas."
+            "value": "Sans vos accusés de remise, vous ne recevez pas ceux des autres."
           }
         },
         "it": {
@@ -427384,7 +427384,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous n'envoyez pas vos accusés de lecture : ceux des autres ne vous parviennent pas."
+            "value": "Sans vos accusés de lecture, vous ne recevez pas ceux des autres."
           }
         },
         "it": {
@@ -427431,7 +427431,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vous ne montrez pas ce que vous consultez : ce que les autres consultent ne vous parvient pas."
+            "value": "Vous cachez ce que vous ouvrez : vous ne voyez pas ce que les autres ouvrent."
           }
         },
         "it": {
