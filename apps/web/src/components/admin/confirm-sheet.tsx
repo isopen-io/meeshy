@@ -1,17 +1,16 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { Sheet } from '@/components/sheet';
 import { useAdminMotive } from '@/lib/admin/use-admin-motive';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
 import { AdminGlyph } from './admin-glyph';
+import { AdminButton } from './button';
 import { AdminInfoAlone } from './admin-glyph';
 import { AdminFormError, motiveState } from './form';
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-/** Les gestes d'une confirmation sont de GROS boutons (#10562) : 52 px, au-delà du plancher de 44. */
-const BIG = 52;
 
 /**
  * **TOUT GESTE DESTRUCTIF OU SENSIBLE PASSE PAR ICI** (#8876) — une feuille
@@ -65,6 +64,7 @@ export function AdminConfirmSheet({
   error,
   onConfirm,
   onCancel,
+  children,
 }: {
   readonly language: AdminLanguage;
   readonly title: string;
@@ -86,6 +86,7 @@ export function AdminConfirmSheet({
   readonly error?: string | null;
   readonly onConfirm: (motive: string | null) => void;
   readonly onCancel: () => void;
+  readonly children?: ReactNode;
 }) {
   const rank = useAdminMotive(language);
   const isNote = requested?.kind === 'note';
@@ -93,14 +94,14 @@ export function AdminConfirmSheet({
   const fallback = motive === undefined || isNote ? undefined : rank.fallback;
   const [text, setText] = useState(fallback ?? '');
   const field = useRef<HTMLTextAreaElement>(null);
-  const cancel = useRef<HTMLButtonElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const motiveId = useId();
 
   /* `<dialog>.showModal()` (la feuille) place le focus sur le premier élément
      focalisable APRÈS les effets des enfants : on attend un tour pour le
      reprendre, sans quoi il resterait sur la croix de fermeture. */
   useEffect(() => {
-    const timer = setTimeout(() => (motive === undefined ? cancel.current : field.current)?.focus(), 0);
+    const timer = setTimeout(() => (motive === undefined ? actions.current?.querySelector<HTMLButtonElement>('[data-admin-action="cancel"]') : field.current)?.focus(), 0);
     return () => clearTimeout(timer);
   }, [motive]);
 
@@ -116,7 +117,6 @@ export function AdminConfirmSheet({
   });
   const trimmed = state.trimmed;
   const tooShort = motive !== undefined && state.tooShort;
-  const blocked = busy || tooShort;
   const sent = motive === undefined ? null : fallback === undefined ? trimmed : state.sent;
 
   return (
@@ -149,6 +149,8 @@ export function AdminConfirmSheet({
           </div>
         </div>
 
+        {children}
+
         {motive === undefined ? null : (
           <label htmlFor={motiveId} className="grid gap-1">
             <span className="text-caption font-medium" style={{ color: INK2 }}>
@@ -180,29 +182,13 @@ export function AdminConfirmSheet({
 
         <AdminFormError text={error ?? ''} data={{ 'data-admin-confirm-error': '' }} />
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            ref={cancel}
-            data-admin-action="cancel"
-            disabled={busy}
-            onClick={onCancel}
-            className={`rounded-card px-5 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
-            style={{ minHeight: BIG, border: `1px solid ${EDGE}`, color: INK, backgroundColor: SURFACE, outlineColor: BRAND }}
-          >
+        <div ref={actions} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <AdminButton size="lg" disabled={busy} data={{ 'data-admin-action': 'cancel' }} onClick={onCancel}>
             {translateAdmin(language, 'admin.kit.cancel')}
-          </button>
-          <button
-            type="button"
-            data-admin-action="confirm"
-            disabled={blocked}
-            aria-busy={busy}
-            onClick={() => onConfirm(sent)}
-            className={`rounded-card px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
-            style={{ minHeight: BIG, backgroundColor: tone === 'danger' ? 'var(--color-danger)' : BRAND, outlineColor: BRAND }}
-          >
+          </AdminButton>
+          <AdminButton size="lg" tone={tone} filled={tone === 'danger'} busy={busy} disabled={tooShort} data={{ 'data-admin-action': 'confirm' }} onClick={() => onConfirm(sent)}>
             {busy ? translateAdmin(language, 'admin.kit.confirm.busy') : confirmLabel}
-          </button>
+          </AdminButton>
         </div>
       </div>
     </Sheet>

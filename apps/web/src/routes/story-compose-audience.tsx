@@ -89,6 +89,7 @@ export const AudienceChip = memo(function AudienceChip({
   open,
   onOpen,
   disabled = false,
+  compact = false,
 }: {
   readonly lang: InterfaceLanguage;
   /** Ce qui PARTIRA — l'audience CHOISIE, le défaut de la passerelle pour le
@@ -102,6 +103,9 @@ export const AudienceChip = memo(function AudienceChip({
    * porte l'audience du geste ; en changer après coup serait ignoré en
    * silence par la séquence déjà partie. */
   readonly disabled?: boolean;
+  /** Une publication armée ou en vol : la capsule Publier porte alors la
+   * seule information, la puce cède son mot et garde son icône. */
+  readonly compact?: boolean;
 }) {
   const valueId = useId();
   const label = shownLabel(lang, value);
@@ -130,7 +134,7 @@ export const AudienceChip = memo(function AudienceChip({
       }}
     >
       <AudienceIcon visibility={value} size={16} />
-      <span id={valueId} className="hidden min-w-0 truncate text-caption font-semibold min-[360px]:block">
+      <span id={valueId} className={`hidden min-w-0 truncate text-caption font-semibold ${compact ? '' : 'min-[360px]:block'}`}>
         {label}
         {source === 'default' ? <span className="sr-only">{` · ${translate(lang, 'story.studio.audience.defaultMark')}`}</span> : null}
       </span>

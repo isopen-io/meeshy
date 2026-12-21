@@ -177,9 +177,11 @@ function LignePreference({
             </span>
           ) : null}
         </label>
-        <p className="break-words text-caption" style={{ color: INK2 }} data-admin-preference-value="">
-          {interpretPreferenceValue(categorie, cle, valeur, language)}
-        </p>
+        {typeof valeur === 'boolean' ? null : (
+          <p className="break-words text-caption" style={{ color: INK2 }} data-admin-preference-value="">
+            {interpretPreferenceValue(categorie, cle, valeur, language)}
+          </p>
+        )}
       </div>
       <Controle id={idControle} categorie={categorie} cle={cle} valeur={valeur} language={language} desactive={lectureSeule} onChange={onChange} />
     </li>

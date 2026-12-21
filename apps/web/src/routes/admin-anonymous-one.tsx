@@ -164,7 +164,7 @@ export function AdminAnonymousFiche({
         header={
           <AdminIdentityHeader
             language={language}
-            title={entity.label}
+            name={entity.label}
             secondary={translateAdmin(language, 'admin.people.anonymous.kind')}
             avatar={{
               initials: initialsOf(entity.label),
@@ -263,7 +263,7 @@ export function AdminAnonymousFiche({
           <PermissionList fiche={fiche} language={language} />
         </AdminFicheSection>
       </AdminDetailSheet>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

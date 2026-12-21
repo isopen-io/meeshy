@@ -457,11 +457,11 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     const el = mount(harness({}).deps);
     selectFile(el, 'visual', image());
     await flush(() => el.querySelector('[data-story-option="frame"]') !== null);
-    const row = () => el.querySelector('[data-story-socle-row]')?.className ?? '';
+    const row = () => el.querySelector('[data-story-socle-row]')?.getAttribute('data-studio-chrome') ?? 'absent';
     const chrome = () =>
       ['[data-story-studio-top]', '[data-story-studio-rail="leading"]', '[data-story-trailing-options]'].map((selector) => el.querySelector(selector)?.getAttribute('data-studio-chrome') ?? 'absent');
     expect(chrome()).toEqual(['shown', 'shown', 'shown']);
-    expect(row()).not.toContain('hidden');
+    expect(row()).toBe('shown');
 
     click(el.querySelector('[data-story-option="frame"]'));
     await flush(() => el.querySelector('[data-story-frame-panel]') !== null);
@@ -469,7 +469,7 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     expect(chrome()).toEqual(['hidden', 'hidden', 'shown']);
     expect(el.querySelector('[data-story-studio-top]')?.getAttribute('aria-hidden')).toBe('true');
     expect(el.querySelector('[data-story-studio-rail="leading"]')?.hasAttribute('inert')).toBe(true);
-    expect(row().split(' ')).toContain('hidden');
+    expect(row()).toBe('hidden');
     // #8713 : annuler reste en bas de la colonne, « même pour les outils ».
     expect(el.querySelector('[data-story-trailing-foot] [data-story-option="undo"]')?.closest('[inert]')).toBeNull();
     const close = el.querySelector('[data-story-frame-panel] [data-story-tool-close]');
@@ -486,7 +486,7 @@ describe('lot 6 — la scène se touche sans s’entourer', () => {
     click(el.querySelector('[data-story-option="background:exit"]'));
     await flush(() => el.querySelector('[data-story-option="background:exit"]') === null);
     expect(chrome()).toEqual(['shown', 'shown', 'shown']);
-    expect(row().split(' ')).not.toContain('hidden');
+    expect(row()).toBe('shown');
   });
 
   test('l’édition d’un texte est un outil : le chrome cède aussi', async () => {

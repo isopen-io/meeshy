@@ -9,6 +9,7 @@ import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminInlineField, type AdminInlineStatus } from '@/components/admin/inline-field';
 import { BRAND, INK, INK2, INK3 } from '@/components/admin/tone';
 import { interpretPresence, interpretRole } from '@/lib/admin/interpret/enums';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { adminDate } from '@/lib/admin/interpret/time';
 import { ageOf, formatYears } from '@/lib/admin/member-meta';
 import { useAdminMotive } from '@/lib/admin/use-admin-motive';
@@ -258,6 +259,7 @@ export function AdminMemberQuickEdit({
   const suggestions = pseudoTaken ? (writes.failureOf('username')?.suggestions ?? []) : [];
   const roles = ADMIN_ROLES.map((role) => ({ value: role, label: interpretRole(role, language).label }));
   const field = { language, readOnly: !writable } as const;
+  const body = useLayerPresence(folded ? null : true);
 
   return (
     <section aria-labelledby={titleId} data-admin-quick-edit={folded ? 'folded' : 'open'} className={`${GLASS_CARD_CLASS} @container grid gap-4 p-4 md:p-5`} style={GLASS_CARD_EDGE}>
@@ -285,12 +287,12 @@ export function AdminMemberQuickEdit({
           className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ width: 44, height: 44, color: BRAND, outlineColor: BRAND }}
         >
-          <AdminGlyph name={folded ? 'caretDown' : 'caretUp'} size={18} />
+          <AdminGlyph name="caretDown" size={18} style={{ rotate: folded ? '0deg' : '180deg', transition: 'rotate var(--motion-reduced-duration) var(--motion-reduced)' }} />
         </button>
       </div>
 
-      {folded ? null : (
-        <div id={bodyId} className="grid gap-4">
+      {body.value === null ? null : (
+        <div id={bodyId} className="grid gap-4" {...layerMotion(body.leaving)}>
           <div className="grid grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
             <div className="grid gap-2">
               <AdminInlineField

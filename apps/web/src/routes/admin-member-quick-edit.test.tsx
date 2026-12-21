@@ -286,6 +286,24 @@ describe('les gestes du compte, dans la carte', () => {
 });
 
 describe('une section condensée, repliable', () => {
+  test('replier tourne le chevron et fait sortir le contenu en fondu, sans animer la hauteur (#25402)', async () => {
+    window.localStorage.removeItem('meeshy.admin.quickEdit.folded');
+    const { host } = await open(member());
+    const toggle = () => host.querySelector<HTMLButtonElement>('[data-admin-quick-edit-toggle]');
+    const caret = () => toggle()?.querySelector<SVGElement>('svg');
+    expect(caret()?.style.rotate).toBe('180deg');
+    const body = () => host.querySelector<HTMLElement>(`[id="${toggle()?.getAttribute('aria-controls') ?? ''}"]`);
+    expect(body()?.hasAttribute('data-layer-motion')).toBe(true);
+
+    await mounter.click(toggle());
+    expect(caret()?.style.rotate).toBe('0deg');
+    expect(body()?.hasAttribute('data-leaving')).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    await mounter.settle();
+    expect(body()).toBeNull();
+    window.localStorage.removeItem('meeshy.admin.quickEdit.folded');
+  });
+
   test('replier cache le contenu, le dit (aria-expanded), et le repli survit au remontage', async () => {
     window.localStorage.removeItem('meeshy.admin.quickEdit.folded');
     const first = await open(member());
@@ -294,6 +312,8 @@ describe('une section condensée, repliable', () => {
     await mounter.click(toggle());
     expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
     expect(first.host.querySelector('[data-admin-quick-edit]')?.getAttribute('data-admin-quick-edit')).toBe('folded');
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    await mounter.settle();
     expect(view(first.host, 'username')).toBeNull();
     /* Repliée, la carte garde ses GESTES : la section se condense, elle ne se vide pas. */
     expect(first.host.querySelector('[data-admin-quick-password]')).not.toBeNull();

@@ -92,7 +92,7 @@ import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
 import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, StudioSocleCard, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
 import { StudioAddPanel } from '@/routes/story-compose-add';
-import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
+import { chromeFade, FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
 import { StudioAddSceneButton } from '@/routes/story-compose-scene-rails';
@@ -113,7 +113,7 @@ import { useStudioObjects } from '@/routes/use-studio-objects';
 import { ALL_DOORS, uploadKey, useStudioUploads } from '@/routes/use-studio-uploads';
 import { useStudioTimeline } from '@/routes/use-studio-timeline';
 import { useStudioQuickCapture } from '@/routes/use-studio-quick-capture';
-import { StudioPendingBand, StudioPendingCancel, useStudioPendingSend } from '@/routes/story-compose-pending';
+import { StudioPendingBand, StudioPendingCancel, StudioPendingStatus, useStudioPendingSend } from '@/routes/story-compose-pending';
 import { useStudioOutbox } from '@/routes/use-studio-outbox';
 import { studioChrome, studioOpenTool } from '@/lib/stories/studio-focus';
 import type { StudioBackgroundEdit } from '@/lib/stories/studio-background-tools';
@@ -583,6 +583,7 @@ function StoryStudio({
   async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false): Promise<void> {
     if (!canPublishStudioDraft(draft) || publishing) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
+    if (!resent) cueStudioPublish();
     setChoice(chosen);
     outbox.arm({ choice: chosen, promoted });
     if (!online) {
@@ -833,6 +834,7 @@ function StoryStudio({
   const boltRebound = useRiseRebound(animated);
   const objectLayer = useLayerPresence(objectMenu);
   useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
+  useArrivalRebound(stageRef, page.id, soundSrc ? ['sound'] : [], () => '[data-story-studio-sound-toggle]');
   useCapsuleArrival(!isStudioDraftEmpty(draft) || publishing);
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
@@ -941,7 +943,7 @@ function StoryStudio({
             {animatedToggle}
           </div>
         ) : (
-          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} hidden={!chrome.leadingRail} {...(retouching ? {} : { add: { open: addOpen && !publishing, onToggle: () => setAddOpen((open) => !open), onCamera: cameraToAdd } })}>
+          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} soundPosed={page.sound !== null} hidden={!chrome.leadingRail} {...(retouching ? {} : { add: { open: addOpen && !publishing, onToggle: () => setAddOpen((open) => !open), onCamera: cameraToAdd } })}>
             {/* L'ÉCLAIR puis le CADRE, après les portes (#8713). */}
             {retouching ? null : animatedToggle}
             {page.background !== null ? (
@@ -1068,7 +1070,7 @@ function StoryStudio({
         {/* La carte se MONTRE quand elle a une ligne visible ; sinon elle reste
             pour le lecteur d'écran et le clavier (l'état « Prêt », « Retirer »). */}
         {!retouching ? (
-          <StudioSocleCard shown={showsSocleCard && chrome.socleCard}>
+          <StudioSocleCard shown={showsSocleCard} yielded={!chrome.socleCard}>
             <StudioPageAssets
               lang={lang}
               page={page}
@@ -1081,6 +1083,7 @@ function StoryStudio({
           </StudioSocleCard>
         ) : null}
         <StudioPendingBand lang={lang} online={online} pending={pendingGestures} unsent={outbox.unsent === null ? null : { discard: discardUnsent }} volatile={outbox.volatile} />
+        <StudioPendingStatus pending={pendingGestures} label={publishLabel} />
         {retouching ? (
           <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
         ) : addOpen && !publishing ? (
@@ -1096,8 +1099,8 @@ function StoryStudio({
         ) : columns.carousel !== null ? (
           <div className="pb-3">{columns.carousel}</div>
         ) : (
-          <div data-story-socle-row className={`flex items-center gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
-            <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} />
+          <div data-story-socle-row {...chromeFade(chrome.socleRow)} className="flex items-center gap-2.5 pb-3">
+            <AudienceChip lang={lang} value={audienceValue} source={audienceSource} open={audienceOpen} onOpen={openAudience} disabled={publishing} compact={pendingGestures.awaitingNetwork || pendingGestures.sending} />
             <span aria-hidden="true" className="flex-1" />
             <StudioPendingCancel lang={lang} pending={pendingGestures} />
             {kind === 'POST' ? (
@@ -1121,7 +1124,7 @@ function StoryStudio({
               layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
               checkedKinds={publishedKinds(armed)}
               toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
-              onPrimary={() => (cueStudioPublish(), requestPublish())}
+              onPrimary={requestPublish}
               onChoose={(chosen) => {
                 reelAuto.authorChose();
                 reelOffer.choose(chosen);

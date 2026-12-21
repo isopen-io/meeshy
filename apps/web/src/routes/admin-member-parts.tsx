@@ -90,7 +90,6 @@ export function useMemberWrite({
       const message = refusalOf(result, language);
       setState({ phase: 'error', message });
       setFailure(result);
-      onAnnounce(message);
       return null;
     }
     client.setQueryData(adminUserDetailQueryKey(userId), result.data);
@@ -155,7 +154,7 @@ export function MemberSection({
         <div className="flex flex-wrap items-center justify-end gap-3">
           <AdminFormStatus
             phase={state.phase}
-            text={state.phase === 'saving' ? translateAdmin(language, 'admin.section.saving') : state.phase === 'idle' ? '' : state.message}
+            text={state.phase === 'saving' ? translateAdmin(language, 'admin.section.saving') : state.phase === 'error' ? state.message : ''}
             data={{ 'data-admin-section-state': state.phase }}
           />
           {dirty === null ? null : (

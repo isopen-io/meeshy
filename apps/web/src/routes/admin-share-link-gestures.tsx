@@ -1,8 +1,10 @@
 import { useState } from 'react';
 
+import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { AdminGlyph, type AdminGlyphName } from '@/components/admin/admin-glyph';
-import { AdminMetaRow } from '@/components/admin/meta';
+import { AdminCopyButton, AdminMetaRow } from '@/components/admin/meta';
 import { Sheet } from '@/components/sheet';
 import { shareLinkGestures, type ShareLinkGesture } from '@/lib/admin/share-link-model';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
@@ -19,7 +21,6 @@ import {
 } from '@/lib/api/admin-share-links';
 import type { AdminLinkAck } from '@/lib/api/admin-share-links-person';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
-import { copyPlainText } from '@/lib/view/copy-text';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
@@ -41,8 +42,6 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
  */
 type Sheet = ShareLinkGesture | null;
 
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-
 const GLYPH: Readonly<Record<ShareLinkGesture, AdminGlyphName>> = { close: 'linkBreak', reopen: 'linkSimple', reveal: 'eye' };
 
 const ANCHOR: Readonly<Record<ShareLinkGesture, string>> = { close: 'close-link', reopen: 'reopen-link', reveal: 'reveal-secret' };
@@ -54,47 +53,12 @@ const patchedActive =
     return current === null ? before : { ...current, isActive };
   };
 
-function GestureButton({ anchor, label, glyph, danger, disabled, onClick }: {
-  readonly anchor: string;
-  readonly label: string;
-  readonly glyph: AdminGlyphName;
-  readonly danger: boolean;
-  readonly disabled: boolean;
-  readonly onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-admin-action={anchor}
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
-      style={{
-        minHeight: 44,
-        backgroundColor: 'var(--color-ios-surface)',
-        color: danger ? 'var(--color-danger)' : 'var(--color-ios-ink)',
-        border: '1px solid var(--color-edge)',
-        outlineColor: 'var(--color-ios-brand)',
-      }}
-    >
-      <AdminGlyph name={glyph} size={16} />
-      {label}
-    </button>
-  );
-}
-
-/** Une clé révélée : en `code`, sous l'ancre des identifiants techniques, avec sa copie annoncée. */
 function SecretRow({ language, label, value, onAnnounce }: {
   readonly language: AdminLanguage;
   readonly label: string;
   readonly value: string;
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
 }) {
-  const copy = async () => {
-    const outcome = await copyPlainText(value);
-    onAnnounce(translateAdmin(language, outcome === 'copied' ? 'admin.shareLink.secret.copied' : 'admin.kit.copyFailed'), outcome === 'copied' ? 'neutral' : 'error');
-  };
-
   return (
     <AdminMetaRow
       label={label}
@@ -103,16 +67,14 @@ function SecretRow({ language, label, value, onAnnounce }: {
           <code data-admin-technical-id className="font-mono text-caption" style={{ color: 'var(--color-ios-ink)', overflowWrap: 'anywhere' }}>
             {value}
           </code>
-          <button
-            type="button"
-            data-admin-action="copy-secret"
-            onClick={() => void copy()}
-            className={`inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-            style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-          >
-            <AdminGlyph name="copy" size={14} />
-            {translateAdmin(language, 'admin.shareLink.secret.copy')}
-          </button>
+          <AdminCopyButton
+            language={language}
+            value={value}
+            anchor="copy-secret"
+            label={translateAdmin(language, 'admin.shareLink.secret.copy')}
+            copiedMessage={translateAdmin(language, 'admin.shareLink.secret.copied')}
+            onAnnounce={onAnnounce}
+          />
         </span>
       }
     />
@@ -135,17 +97,6 @@ function RevealedSecretSheet({ language, secret, onClose, onAnnounce }: {
           <SecretRow language={language} label={translateAdmin(language, 'admin.shareLink.secret.linkId')} value={secret.linkId} onAnnounce={onAnnounce} />
           <SecretRow language={language} label={translateAdmin(language, 'admin.shareLink.secret.identifier')} value={secret.identifier} onAnnounce={onAnnounce} />
         </dl>
-        <div className="flex justify-end">
-          <button
-            type="button"
-            data-admin-action="close-secret"
-            onClick={onClose}
-            className={`rounded-chip px-5 text-body font-semibold text-ios-on-brand ${FOCUS}`}
-            style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-          >
-            {translateAdmin(language, 'admin.shareLink.secret.close')}
-          </button>
-        </div>
       </div>
     </Sheet>
   );
@@ -223,19 +174,29 @@ export function ShareLinkGestures({
   const toggleError = toggle.state.phase === 'error' ? toggle.state.message : null;
   const revealError = reveal.state.phase === 'error' ? reveal.state.message : null;
 
+  const offered = shareLinkGestures(link, reach);
+  const nominal = offered.find((gesture) => gesture === 'reopen') ?? null;
+  const rare: readonly AdminOverflowItem[] = offered
+    .filter((gesture) => gesture !== nominal)
+    .map((gesture) => ({
+      id: gesture,
+      label: t(`admin.shareLink.gesture.${gesture}`),
+      glyph: GLYPH[gesture],
+      ...(gesture === 'close' ? { tone: 'danger' as const } : {}),
+      disabled: !online,
+      data: { 'data-admin-action': ANCHOR[gesture] },
+      onSelect: () => open(gesture),
+    }));
+
   return (
     <>
-      {shareLinkGestures(link, reach).map((gesture) => (
-        <GestureButton
-          key={gesture}
-          anchor={ANCHOR[gesture]}
-          label={t(`admin.shareLink.gesture.${gesture}`)}
-          glyph={GLYPH[gesture]}
-          danger={gesture === 'close'}
-          disabled={!online || running}
-          onClick={() => open(gesture)}
-        />
-      ))}
+      {nominal === null ? null : (
+        <AdminButton busy={running} disabled={!online} data={{ 'data-admin-action': ANCHOR[nominal] }} onClick={() => open(nominal)}>
+          <AdminGlyph name={GLYPH[nominal]} size={16} />
+          {t(`admin.shareLink.gesture.${nominal}`)}
+        </AdminButton>
+      )}
+      <AdminOverflowMenu language={language} label={t('admin.kit.more')} items={rare} disabled={!online || running} />
       {sheet === 'close' ? (
         <AdminConfirmSheet
           {...common(toggleError)}
