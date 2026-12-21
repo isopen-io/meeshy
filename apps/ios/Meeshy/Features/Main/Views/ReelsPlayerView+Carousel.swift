@@ -74,7 +74,7 @@ struct ReelImageView: View {
                 dots
                     .padding(.horizontal, MeeshySpacing.smPlus)
                     .frame(minHeight: MeeshyControlSize.tapTarget)
-                    .reelMediaIndicatorPlacement(safeAreaTop: safeAreaTop)
+                    .modifier(ReelMediaIndicatorPlacement(safeAreaTop: safeAreaTop))
             }
         }
         .ignoresSafeArea()
@@ -238,10 +238,13 @@ nonisolated enum ReelChromeGeometry {
     static let mediaIndicatorTrailing: CGFloat = FullscreenChromeMetrics.edgeInset
 }
 
-extension View {
-    /// Pose l'indicateur de médias d'un réel à SA place, la même pour les deux natures.
-    func reelMediaIndicatorPlacement(safeAreaTop: CGFloat) -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+/// Pose l'indicateur de médias d'un réel à SA place, la même pour les deux natures.
+struct ReelMediaIndicatorPlacement: ViewModifier {
+    let safeAreaTop: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .padding(.top, ReelChromeGeometry.mediaIndicatorTop(safeAreaTop: safeAreaTop))
             .padding(.trailing, ReelChromeGeometry.mediaIndicatorTrailing)
     }

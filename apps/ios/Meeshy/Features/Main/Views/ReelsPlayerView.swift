@@ -97,7 +97,6 @@ struct ReelsPlayerView: View {
             }
 
             backControls
-            keyCommands
         }
         // `edgeDrag` est désormais exprimé dans le sens de la LECTURE ; `.offset`,
         // lui, est en espace ÉCRAN et n'est PAS retourné par SwiftUI (contrairement
@@ -414,6 +413,7 @@ struct ReelsPlayerView: View {
 
     private var backControls: some View {
         ZStack(alignment: .topLeading) {
+            keyCommands
             // Left-edge drag strip — "retour angle gauche". Confined to the
             // leading 18pt so it never competes with the vertical pager.
             Color.clear

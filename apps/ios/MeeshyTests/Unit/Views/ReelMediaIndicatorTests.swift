@@ -93,8 +93,8 @@ final class ReelMediaIndicatorTests: XCTestCase {
         let host = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView.swift"))
         XCTAssertFalse(carousel.contains(".padding(.bottom, 150)"))
-        XCTAssertTrue(carousel.contains(".reelMediaIndicatorPlacement(safeAreaTop:"))
-        XCTAssertTrue(page.contains(".reelMediaIndicatorPlacement(safeAreaTop:"))
+        XCTAssertTrue(carousel.contains(".modifier(ReelMediaIndicatorPlacement(safeAreaTop:"))
+        XCTAssertTrue(page.contains(".modifier(ReelMediaIndicatorPlacement(safeAreaTop:"))
         XCTAssertTrue(host.contains("ReelChromeGeometry.topBarTop(safeAreaTop: safeArea.top)"))
         XCTAssertFalse(host.contains("max(safeArea.top, 50)"))
     }

@@ -183,7 +183,7 @@ struct ReelPageView: View {
                 ReelMediaGalleryDots(total: total, currentIndex: currentIndex) {
                     showMediaGallery = true
                 }
-                .reelMediaIndicatorPlacement(safeAreaTop: safeAreaTop)
+                .modifier(ReelMediaIndicatorPlacement(safeAreaTop: safeAreaTop))
                 .fullscreenChromeVisibility(!chromeHidden)
             }
 
