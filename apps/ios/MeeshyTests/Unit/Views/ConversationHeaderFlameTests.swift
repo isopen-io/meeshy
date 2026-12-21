@@ -136,6 +136,16 @@ final class ConversationHeaderFlameTests: XCTestCase {
                                        streakDays: streak, day: "2026-10-01")
     }
 
+    // MARK: - Ce que la flamme occupe sous la bande (#25194)
+
+    func test_hangingBottom_shownFlame_endsBelowTheAvatarByItsGapAndHeight() {
+        XCTAssertEqual(HeaderFlameHanging.bottom(avatarBottom: 60, flameHeight: 14), 60 + HeaderFlameHanging.gapUnderAvatar + 14)
+    }
+
+    func test_hangingBottom_noFlame_hangsNothing() {
+        XCTAssertEqual(HeaderFlameHanging.bottom(avatarBottom: 60, flameHeight: nil), 0)
+    }
+
     func test_headerFlame_withoutARunningStreak_showsNothing() {
         XCTAssertTrue(HeaderFlameVisibility.hasRunningStreak(engagement()))
         XCTAssertFalse(HeaderFlameVisibility.hasRunningStreak(engagement(streak: 0)))

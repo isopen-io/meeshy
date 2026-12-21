@@ -571,7 +571,6 @@ struct AudioPostComposerView: View {
         // pas demandé serait une perte silencieuse (#4657).
         trimRange = 0...max(0.001, audioRecorder.duration)
         phase = .transcribing
-        HapticFeedback.light()
         Task {
             if let seconds = try? await AVURLAsset(url: url).load(.duration).seconds,
                seconds.isFinite, seconds > 0 {
@@ -597,6 +596,7 @@ struct AudioPostComposerView: View {
             return
         }
         acceptRecording(url: localURL, mimeType: Self.mimeType(forExtension: localURL.pathExtension))
+        HapticFeedback.light()
     }
 
     /// La copie porte le nom choisi : c'est lui que la file relit pour le
