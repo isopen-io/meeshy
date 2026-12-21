@@ -167,15 +167,22 @@ public object ComposerOneLineLayout {
     /**
      * **Le texte garde toujours de quoi s'écrire**, sur le téléphone le plus étroit : tant que [textWidthDp] passe sous
      * [MIN_TEXT_DP], une porte cède, la plus redondante d'abord : la baguette et @ montent au-dessus de (+), là où le
-     * palier long les pose déjà (B2, B3), puis la caméra posée à côté du champ part (#25394) — elle garde un chemin
-     * VISIBLE, sa tuile dans le panneau de (+), et l'appui long de (+) (G5) —, et en tout dernier recours le micro, quand
-     * une police agrandie ne laisse plus rien au texte. L'emoji et la langue ne cèdent jamais. **Une cession ne vaut que si elle rend de la place** : quand aucune ne suffit, la ligne garde
+     * palier long les pose déjà (B2, B3), puis l'emoji du champ (l'onglet Emoji du panneau de (+) le garde, et le clavier
+     * a les siens), puis la caméra posée à côté du champ (#25394) — elle garde un chemin VISIBLE, sa tuile dans le panneau
+     * de (+), et l'appui long de (+) (G5) —, et en tout dernier recours le micro, quand une police agrandie ne laisse plus
+     * rien au texte. La langue ne cède jamais. **Une cession ne vaut que si elle rend de la place** : quand aucune ne suffit, la ligne garde
      * celle qui laisse le plus de texte, jamais une colonne au-dessus de (+) qui coûte plus qu'elle ne libère.
      */
     public fun fit(placement: Placement, room: Room): Placement {
         if (room.rowWidthDp <= 0f) return placement
-        val steps = YIELDS.runningFold(placement) { kept, yieldOne -> yieldOne(kept) }
-        return steps.firstOrNull { textWidthDp(it, room) >= MIN_TEXT_DP } ?: steps.maxBy { textWidthDp(it, room) }
+        return YIELDS.fold(placement) { kept, yieldOne ->
+            val yielded = yieldOne(kept)
+            when {
+                textWidthDp(kept, room) >= MIN_TEXT_DP -> kept
+                textWidthDp(yielded, room) > textWidthDp(kept, room) -> yielded
+                else -> kept
+            }
+        }
     }
 
     /** La largeur que le texte reçoit dans le champ, une fois la ligne, ses bords et les portes du champ servis. */
@@ -184,7 +191,7 @@ public object ComposerOneLineLayout {
         val column = if (room.plus || placement.aboveAdd.isNotEmpty()) side else 0f
         val trailing = if (room.trailing) side else 0f
         val beside = placement.besideDoors.let { doors ->
-            if (doors == 0) 0f else doors * ComposerOneLineGeometry.SIDE_DOOR_DP + (doors - 1) * ComposerOneLineGeometry.BESIDE_GAP_DP + ComposerOneLineGeometry.GAP_DP
+            doors * (ComposerOneLineGeometry.SIDE_DOOR_DP + ComposerOneLineGeometry.BESIDE_GAP_DP)
         }
         val field = room.rowWidthDp - 2 * ComposerOneLineGeometry.ROW_INSET_DP - column - trailing - beside
         return minOf(field, room.fieldCapDp) - fieldChromeDp(placement, room)
@@ -205,6 +212,7 @@ public object ComposerOneLineLayout {
     private val YIELDS: List<(Placement) -> Placement> = listOf(
         { it.copy(wand = if (it.wand == Spot.FIELD) Spot.ABOVE_ADD else it.wand) },
         { it.copy(mention = if (it.mention == Spot.FIELD) Spot.ABOVE_ADD else it.mention) },
+        { it.copy(emoji = false) },
         { it.copy(camera = false) },
         { it.copy(mic = false) },
     )
