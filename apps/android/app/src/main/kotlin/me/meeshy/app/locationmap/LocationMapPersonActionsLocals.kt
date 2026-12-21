@@ -110,7 +110,7 @@ class LocationMapPersonActionsLocals @Inject constructor(
         val online by network.isOnline.collectAsState()
         val direct = remember { MapPersonDirect(opener::openOrCreate, toasts, strings) }
         val context = LocalContext.current
-        val check = remember(context) { MapPersonCheck(checks::ask, toasts, context::getString) }
+        val check = remember(context) { MapPersonCheck(checks::ask, toasts) { id -> context.getString(id) } }
         val actions: LocationMapPersonActions = remember(navigator, scope, online) {
             { pin, close -> personActions(pin, close, isOffline = !online, PersonGo(direct, check, scope, navigator)) }
         }
