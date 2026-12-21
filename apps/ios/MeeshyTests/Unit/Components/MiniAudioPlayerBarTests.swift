@@ -349,7 +349,30 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         XCTAssertFalse(code.contains("ProgressView("), "La barre linéaire redisait l'anneau : elle est partie.")
         XCTAssertTrue(code.contains("MeeshyProgressRing("), "L'anneau est celui du kit (K09), pas un arc local.")
         XCTAssertFalse(code.contains(".trim(from:"), "Aucun arc redessiné à la main.")
-        XCTAssertTrue(code.contains("MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress)"))
+        XCTAssertTrue(code.contains("MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress,"))
+    }
+
+    // MARK: - Le même contrôle que partout ailleurs (#21831)
+
+    func test_playGlyph_isTheKitControl_notARedrawnGlyph() throws {
+        let code = try barSource()
+        XCTAssertTrue(code.contains("AudioPlayerPlayControl("), "Une seule façon de jouer un audio : l'atome du kit.")
+        XCTAssertFalse(code.contains("Image(systemName: isPlaying ? \"pause.fill\" : \"play.fill\")"),
+                       "Le glyphe lecture / pause n'est plus redessiné dans la barre.")
+        XCTAssertTrue(code.contains("size: .s32"), "Le plus petit disque du kit, dans le cadre de toucher de 44 pt.")
+    }
+
+    func test_showsRemainingClock_forAFileSound_andTheTalkie_notTheVoiceNote() {
+        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .file),
+                      "Le décompte « −m:ss » est obligatoire sur toute lecture de fichier son.")
+        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .talkie))
+        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .voice))
+        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: nil))
+    }
+
+    func test_remainingClock_isTheKitClock() throws {
+        let code = try barSource()
+        XCTAssertTrue(code.contains("AudioRemainingClock("), "Le décompte du mini-lecteur est celui de la bulle.")
     }
 
     func test_quantized_outOfBounds_isClamped() {

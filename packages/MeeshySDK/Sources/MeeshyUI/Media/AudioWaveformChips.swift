@@ -109,14 +109,21 @@ struct AudioWaveformCounter: View, Equatable {
 
 /// Le temps qui reste, à côté du spectre ou à droite de la capsule (#21694), en chiffres à chasse fixe qui roulent
 /// sous `MeeshyMotion`. Muette pour VoiceOver : la valeur de la piste dit déjà la position, et le lecteur d'écran ne
-/// doit pas lire « moins ».
-struct AudioRemainingClock: View, Equatable {
+/// doit pas lire « moins ». Public (#21831) : le mini-lecteur et le plein écran montent LE MÊME décompte que la bulle.
+public struct AudioRemainingClock: View, Equatable {
     let total: TimeInterval
     let elapsed: TimeInterval
     let isCompact: Bool
     let isDark: Bool
 
-    var body: some View {
+    public init(total: TimeInterval, elapsed: TimeInterval, isCompact: Bool, isDark: Bool) {
+        self.total = total
+        self.elapsed = elapsed
+        self.isCompact = isCompact
+        self.isDark = isDark
+    }
+
+    public var body: some View {
         if let text = AudioWaveformChipLaw.remainingLabel(total: total, elapsed: elapsed) {
             Text(text)
                 .meeshyScaledFont(isCompact ? MeeshyFont.captionSize : MeeshyFont.smallSize, weight: .semibold)
