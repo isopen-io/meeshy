@@ -300,13 +300,15 @@ final class ComposerLanguagePillReachTests: XCTestCase {
     /// #22113 — au repos, la rangée de la conversation est celle de
     /// `vues/Main.png` : ni porte Photos (l'appui long sur la caméra l'ouvre),
     /// ni porte Sticker (l'onglet du tiroir la sert). La caméra est là.
-    func test_conversationRow_atRest_hasNoPhotosNorStickerDoor() throws {
+    /// #25386 : au repos, le sticker flotte à droite de la petite pastille,
+    /// comme au focus ; la caméra reste à côté du champ, sans porte Photos.
+    func test_conversationRow_atRest_hasNoPhotosDoor_andFloatsTheSticker() throws {
         let screen = RenderedScreen(Harness(width: 402, protectionsActive: false, servesStickerTab: true, focused: false),
                                     size: CGSize(width: 402, height: 874))
         screens.append(screen)
-        XCTAssertNotNil(posed(Self.cameraLabel, in: screen), "La caméra reste à l'angle — libellés : \(screen.labels)")
+        XCTAssertNotNil(posed(Self.cameraLabel, in: screen), "La caméra reste à côté du champ — libellés : \(screen.labels)")
         XCTAssertFalse(screen.labels.contains(Self.photosLabel), "Plus de porte Photos — libellés : \(screen.labels)")
-        XCTAssertFalse(screen.labels.contains(Self.stickerLabel), "Plus de porte Sticker — libellés : \(screen.labels)")
+        XCTAssertTrue(screen.labels.contains(Self.stickerLabel), "Le sticker flotte au repos — libellés : \(screen.labels)")
     }
 
     /// #22113, revue du lot : une porte ne disparaît parce qu'un AUTRE chemin
