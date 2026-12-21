@@ -75,11 +75,10 @@ struct ComposerKeyboardStickerReader: UIViewRepresentable {
             textView = found
             if #available(iOS 18.0, *) { found.supportsAdaptiveImageGlyph = true }
             let center = NotificationCenter.default
-            let onMain: (@escaping (ProbeView) -> Void) -> (Notification) -> Void = { act in
-                { [weak self] _ in MainActor.assumeIsolated { if let self { act(self) } } }
-            }
             observers = [
-                center.addObserver(forName: UITextView.textDidChangeNotification, object: found, queue: .main, using: onMain { $0.takeKeyboardStickers() }),
+                center.addObserver(forName: UITextView.textDidChangeNotification, object: found, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.takeKeyboardStickers() }
+                },
             ]
         }
 
