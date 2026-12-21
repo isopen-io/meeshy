@@ -24,18 +24,25 @@ public data class LocationMapActions(
     val hasAskedExtend: Boolean = false,
     /** Le champ spectral du Talkie, en fond de la fiche entière tant que je parle à cette personne. */
     val talkieField: PersonCardBackdrop? = null,
+    /** « Tu vas bien ? » (#25270), offert seulement si le cercle ouvre le Bring et en ligne ([RelationCheckOffer]). */
+    val onAskWellbeing: (() -> Unit)? = null,
+    /** « Dispo pour un appel ? » (#25270), offert seulement si le cercle ouvre la dispo d'appel et en ligne. */
+    val onAskCall: (() -> Unit)? = null,
 ) {
     public companion object {
         /**
          * La fiche d'une personne (#22546) : sans règle propre à l'hôte, ce que l'application fournit pour elle
          * ([LocalLocationMapPersonActions]) ; avec une règle (le profil d'origine), l'hôte tranche Écrire, Appeler et
-         * Partager la mienne, et les tuiles Talkie et Bring qu'il ne pose pas viennent de l'application.
+         * Partager la mienne, et les tuiles Talkie et Bring qu'il ne pose pas viennent de l'application, comme les demandes
+         * « Tu vas bien ? » et « Dispo pour un appel ? » (#25270), qui ne dépendent que du cercle.
          */
         public fun resolve(host: LocationMapActions?, provided: LocationMapActions): LocationMapActions =
             host?.copy(
                 talkie = host.talkie ?: provided.talkie,
                 bring = host.bring ?: provided.bring,
                 talkieField = host.talkieField ?: provided.talkieField,
+                onAskWellbeing = host.onAskWellbeing ?: provided.onAskWellbeing,
+                onAskCall = host.onAskCall ?: provided.onAskCall,
             ) ?: provided
     }
 }
@@ -45,10 +52,10 @@ public enum class PersonCardAction { CALL, WRITE, TALKIE, BRING }
 
 /**
  * Ce qui vit derrière ⋯, dans l'ordre du menu d'iOS (`UnifiedMapCardOverflow`). « Itinéraire » n'y vit que si la ligne de
- * distance, qui le lance d'un toucher, n'est pas là (#24046). « Historique » et « Charge de la batterie » n'existent pas
- * encore sur Android (#22569).
+ * distance, qui le lance d'un toucher, n'est pas là (#24046). « Tu vas bien ? » et « Dispo pour un appel ? » suivent
+ * (#25270). « Historique » et « Charge de la batterie » n'existent pas encore sur Android (#22569).
  */
-internal enum class PersonCardMore { DIRECTIONS, SHARE_MINE, ASK_EXTEND }
+internal enum class PersonCardMore { DIRECTIONS, SHARE_MINE, ASK_EXTEND, ASK_WELLBEING, ASK_CALL }
 
 /** La ligne sous l'en-tête : la distance à moi (elle lance l'itinéraire), ou l'invitation à autoriser ma position, ou rien. */
 internal sealed interface PersonCardDistance {
@@ -73,6 +80,8 @@ internal data class PersonCardLayout(val actions: List<PersonCardAction>, val mo
                     PersonCardMore.DIRECTIONS -> distance !is PersonCardDistance.Known
                     PersonCardMore.SHARE_MINE -> actions.onShareMine != null
                     PersonCardMore.ASK_EXTEND -> actions.onAskExtend != null
+                    PersonCardMore.ASK_WELLBEING -> actions.onAskWellbeing != null
+                    PersonCardMore.ASK_CALL -> actions.onAskCall != null
                 }
             },
         )

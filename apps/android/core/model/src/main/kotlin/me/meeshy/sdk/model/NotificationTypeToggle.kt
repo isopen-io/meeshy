@@ -52,6 +52,8 @@ public object NotificationTypeToggle {
         "circle_signal", "circle_signal_cleared",
         // « Dispo pour un appel » (#18743) et sa fin : le serveur décide de l'audience, aucun interrupteur par type.
         "call_availability", "call_availability_ended",
+        // « Dispo pour un appel ? » et les réponses aux demandes de proche (#25268, #25270) : la passerelle seule en décide.
+        "wellbeing_answered", "call_ask", "call_ask_answered",
     )
 
     private val GROUPS: List<ToggleGroup> = listOf(
@@ -82,6 +84,8 @@ public object NotificationTypeToggle {
         ) { it.contactRequestEnabled },
         ToggleGroup(setOf("contact_recently_active")) { it.contactActivityEnabled },
         ToggleGroup(setOf("blood_proximity")) { it.bloodProximityEnabled },
+        // « Tu vas bien ? » suit le réglage du Bring (#25268, `isNotificationTypeEnabled` de `packages/shared`).
+        ToggleGroup(setOf("wellbeing_ask")) { it.bringEnabled },
         ToggleGroup(setOf("device_battery", "device_battery_ask")) { it.deviceBatteryEnabled },
         ToggleGroup(setOf("device_unreachable")) { it.deviceUnreachableEnabled },
         ToggleGroup(

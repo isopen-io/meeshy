@@ -15,6 +15,10 @@ import me.meeshy.sdk.model.relation.RelationRitualStep
 import me.meeshy.sdk.model.relation.RelationsConfig
 import me.meeshy.sdk.model.relation.LocationAskAck
 import me.meeshy.sdk.model.relation.LocationAskBody
+import me.meeshy.sdk.model.relation.RelationCheckAnswerAck
+import me.meeshy.sdk.model.relation.RelationCheckAnswerBody
+import me.meeshy.sdk.model.relation.RelationCheckAskAck
+import me.meeshy.sdk.model.relation.RelationCheckAskBody
 import me.meeshy.sdk.model.relation.SharedLocationOwnSnapshotWire
 import me.meeshy.sdk.model.relation.SharedLocationRequestAck
 import me.meeshy.sdk.model.relation.SharedLocationRequestBody
@@ -113,6 +117,23 @@ interface RelationsApi {
         @Path("userId") userId: String,
         @Body body: LocationAskBody,
     ): ApiResponse<LocationAskAck>
+
+    /**
+     * « Tu vas bien ? » / « Dispo pour un appel ? » (#25268, #25270) : `{ kind: 'wellbeing' | 'call' }` adressée à [userId].
+     * La loi de la paire décide ; une par paire et par type toutes les 10 minutes (`RELATION_CHECK_TOO_SOON`).
+     */
+    @POST(ApiRoutesRelations.BY_USER_ID_CHECK_ASK)
+    suspend fun askCheck(
+        @Path("userId") userId: String,
+        @Body body: RelationCheckAskBody,
+    ): ApiResponse<RelationCheckAskAck>
+
+    /** Répondre à une demande reçue (#25268) : `{ answer: 'fine' | 'available' | 'not-now' }`, une fois, du seul sollicité. */
+    @POST(ApiRoutesRelations.CHECKS_BY_ASK_ID_ANSWER)
+    suspend fun answerCheck(
+        @Path("askId") askId: String,
+        @Body body: RelationCheckAnswerBody,
+    ): ApiResponse<RelationCheckAnswerAck>
 
     /** Les niveaux, leurs libellés des sept langues et leurs icônes. */
     @GET(ApiRoutesRelations.CONFIG)

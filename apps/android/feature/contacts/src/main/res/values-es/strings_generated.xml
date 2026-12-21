@@ -88,4 +88,9 @@
     <string name="phone_prompt_too_short">Este número es demasiado corto: al menos %1$d dígitos.</string>
     <string name="phone_prompt_verify">Verificar</string>
     <string name="profile_actions_news_notify">Notificaciones de sus novedades</string>
+    <string name="relation_check_call_action">¿Disponible para una llamada?</string>
+    <string name="relation_check_wellbeing_action">¿Estás bien?</string>
+    <string name="unified_map_card_vital_call_until">hasta %1$s</string>
+    <string name="unified_map_card_vital_steps">%1$s pasos</string>
+    <string name="unified_map_card_vital_unwell_since">desde %1$s</string>
 </resources>

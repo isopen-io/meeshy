@@ -384,6 +384,12 @@
             android:name=".battery.BatteryAskAnswerReceiver"
             android:exported="false" />
 
+        <!-- « Je vais bien » / « Oui, dispo » / « Pas maintenant » de « Tu vas bien ? » et « Dispo pour un appel ? »
+             (#25270) : POST /relations/checks/:askId/answer. « Appeler » ouvre MainActivity, prouvé. -->
+        <receiver
+            android:name=".relationcheck.RelationCheckAnswerReceiver"
+            android:exported="false" />
+
         <!-- Widget « Ma Flamme » (#20566, miroir de MeeshyWidgets.GameFlameWidget iOS) : la Flamme et les
              actes du jour, lus au cache ; un appui ouvre Ma Légende. -->
         <receiver

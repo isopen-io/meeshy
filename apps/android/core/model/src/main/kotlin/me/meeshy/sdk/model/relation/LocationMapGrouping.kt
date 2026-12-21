@@ -7,13 +7,14 @@ import me.meeshy.sdk.model.location.ProfileWhereStamp
 import me.meeshy.sdk.model.location.SlippyMap
 
 /**
- * HORS LIGNE, L'ÉPINGLE DIT L'ÂGE DE SA POSITION (#22682), iso `LocationMapPinsLayer.lastKnownStamp` (iOS, #22662, vue E2 :
- * « épingles grisées datées ») : « il y a 7 min », puis l'heure. En ligne, rien ; une position servie sans heure ne dit
- * aucun âge.
+ * L'ÉPINGLE DIT L'ÂGE DE SA POSITION dès qu'elle n'est plus en direct (#25270), iso `LocationMapPinsLayer.ageStamp` (iOS,
+ * #25267) : posée en ligne comme dernière connue hors ligne (#22682, vue E2 : « épingles grisées datées ») — « il y a
+ * 7 min », puis l'heure. En direct, rien : l'onde le dit. Une position servie sans heure ne dit aucun âge.
  */
 public object UnifiedMapPinStamp {
     public fun of(updatedAtMillis: Long?, isOffline: Boolean, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): ProfileWhereStamp? {
-        if (!isOffline || updatedAtMillis == null) return null
+        if (updatedAtMillis == null) return null
+        if (!isOffline && SharedLocationFreshness.of(updatedAtMillis, nowMillis) is SharedLocationFreshness.Live) return null
         return ProfileWhereStamp.of(updatedAtMillis, nowMillis, zone)
     }
 }
