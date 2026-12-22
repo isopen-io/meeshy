@@ -1,12 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-
 import { FLAG_LIMIT_PLAIN } from '@/lib/reading-mode/metrics';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { ARRIVAL_MOTION_MS } from '@/lib/view/arrival-motion';
-import { FLAG_HANDOFF_OUT_END, type FlagMotionKind } from '@/lib/view/flag-handoff';
+import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
 import { Flags, PrismPastille, ReactionChip } from './message-blocks';
+import { VanishingInPlace } from './vanishing-in-place';
 
 /**
  * LA LIGNE BASSE DE LA RANGÉE PLATE — extraite de `focal-row.tsx` (#8536),
@@ -54,20 +52,6 @@ import { Flags, PrismPastille, ReactionChip } from './message-blocks';
  */
 const noPick = (): void => {};
 
-function VanishingFlags({ children }: { readonly children: ReactNode }) {
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setGone(true), ARRIVAL_MOTION_MS * FLAG_HANDOFF_OUT_END);
-    return () => clearTimeout(timer);
-  }, []);
-  if (gone) return null;
-  return (
-    <div data-flags-vanishing className="thread-flags-vanishing" style={{ height: 0 }} aria-hidden inert>
-      {children}
-    </div>
-  );
-}
-
 export function FocalBottomLine({
   mounts,
   elected,
@@ -99,7 +83,7 @@ export function FocalBottomLine({
   readonly reactorsFor?: string;
   readonly flagMotion?: FlagMotionKind;
 }) {
-  const fresh = useFreshReactions(messageId, reactions.map(([glyph]) => glyph));
+  const fresh = useFreshReactions(messageId, reactions);
   if (!mounts && elected) {
     return (
       <div data-loupe-follow className="flex items-center gap-1 pt-1" aria-hidden>
@@ -109,11 +93,11 @@ export function FocalBottomLine({
   }
   if (!mounts) {
     return flagMotion === 'vanishing' && footerLanguages.length > 0 ? (
-      <VanishingFlags>
+      <VanishingInPlace marker="data-flags-vanishing">
         <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--color-meta)' }}>
           <Flags languages={footerLanguages} active={activeLanguage} onPick={noPick} limit={FLAG_LIMIT_PLAIN} />
         </div>
-      </VanishingFlags>
+      </VanishingInPlace>
     ) : null;
   }
   const flagged = onPickLanguage !== undefined && footerLanguages.length > 0;
@@ -151,7 +135,7 @@ export function FocalBottomLine({
             glyph={glyph}
             count={count}
             mine={mine}
-            fresh={fresh.has(glyph)}
+            impact={fresh.get(glyph)}
             {...(onReact === undefined ? {} : { onToggle: () => onReact(glyph), ...(reactorsFor === undefined ? {} : { reactorsFor }) })}
           />
         );
