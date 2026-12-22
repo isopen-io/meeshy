@@ -13,6 +13,8 @@ import { CallOverlaySlot, retryableView } from './call-layer';
  * garde Refuser / Raccrocher, et l'appel suivant retente le chargement au lieu de relire le rejet.
  */
 
+const appelsAvant = callStore.getState();
+
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
@@ -23,6 +25,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await act(async () => {});
+  callStore.setState({ call: appelsAvant.call, waiting: appelsAvant.waiting });
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });

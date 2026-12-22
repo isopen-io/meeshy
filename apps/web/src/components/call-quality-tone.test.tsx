@@ -7,6 +7,7 @@ import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { callRoundDiameter, callRoundOf, callRoundTone } from '@/test-support/call-round';
 
 import { Arrives } from './call-arrives';
 import { CallModerationMenu } from './call-moderation-menu';
@@ -84,13 +85,21 @@ describe('le ton du verre d’appel', () => {
     expect(darkClass).toContain('glass-call-prominent');
   });
 
-  test('le bouton de modération d’une tuile change de ton en fondu, comme la capsule', async () => {
-    const { plays, darkClass } = await toneCycle(
-      (prominent) => <CallModerationMenu member={member} language="fr" moderation={{ canModerate: () => true, mute: () => undefined, remove: () => undefined }} glyphs={{ more: '…', mute: 'm', remove: 'r' }} prominent={prominent} />,
-      '[data-call-moderate]',
-    );
-    expectFadeInThenOut(plays);
-    expect(darkClass).toContain('glass-call-prominent');
+  test('le bouton de modération d’une tuile est le verre du kit, plus dense sur un écran clair, et ne se remonte pas en changeant de ton (#21990)', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const menu = (prominent: boolean) => <CallModerationMenu member={member} language="fr" moderation={{ canModerate: () => true, mute: () => undefined, remove: () => undefined }} glyphs={{ more: '…', mute: 'm', remove: 'r' }} prominent={prominent} />;
+    await act(async () => root.render(menu(false)));
+    const button = host.querySelector('[data-call-moderate]');
+    expect(callRoundTone(button)).toBe('glass');
+    expect(callRoundDiameter(button)).toBe('44px');
+    expect(callRoundOf(button)?.getAttribute('data-glass-tone')).toBe('deep');
+    await act(async () => root.render(menu(true)));
+    expect(host.querySelector('[data-call-moderate]')).toBe(button);
+    expect(callRoundOf(button)?.getAttribute('data-glass-tone')).toBe('onLight');
+    await act(async () => root.unmount());
+    host.remove();
   });
 
   test('la capsule de la une passe d’une personne à un écran partagé en fondu, sans se remonter', async () => {
