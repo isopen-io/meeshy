@@ -3,7 +3,7 @@
   "read_by": [
     "apps/web/scripts/measure-weight.mjs"
   ],
-  "note": "L'application est servie en UNE fois : le lecteur paie la premiere peinture, puis plus rien tant que le hash ne bouge pas (service worker, variante A). Un plafond exprime par ECRAN n'a donc pas de sujet ici — celui qui compte est la PREMIERE PEINTURE, payee une fois. (Le legacy Next.js, retire le 2026-09-24 avec #7668, servait un DOCUMENT par ecran, ~8 Ko a chaque ecran et a chaque session.)",
+  "note": "L'application est servie en UNE fois : le lecteur paie la premiere peinture, puis plus rien tant que le hash ne bouge pas (service worker, variante A). Un plafond exprime par ECRAN n'a donc pas de sujet ici — celui qui compte est la PREMIERE PEINTURE, payee une fois. (Le legacy Next.js, retire le 2026-09-24 avec #7668, servait un DOCUMENT par ecran, ~8 Ko a chaque ecran et a chaque session.) (Depuis D-269, #25664 : seul le SOCLE HORS LIGNE est precache a l'installation ; le reste du code se paie a son premier usage, une fois, puis se relit depuis le seau `meeshy-code` du worker.)",
   "first_paint": {
     "subject": "document + feuille + modules que le document reference lui-meme, gzip -9. Les chunks d'ecran charges a la demande n'y sont pas : c'est ce que le decoupage par route achete.",
     "kb": {
@@ -1696,6 +1696,20 @@
       "value": 154768,
       "status": "MESURE le 2026-10-12 (#10158) — cliquet EXACT, sans marge (un binaire ne derive pas)",
       "source": "Octets bruts des sous-ensembles latins de Google Fonts : Cinzel 25 888 · Cinzel Decorative 700 15 428 · Cinzel Decorative 900 14 540 · Cormorant Garamond 37 776 · Fraunces 36 560 (67 388 avec l axe opsz, ecarte) · Manrope 24 576. Un cadre en peint deux ou trois (titre, sur-titre et date, message) : 50 a 115 Ko, une fois, au premier cadre compose. Aucun ne dessine l arabe, le cyrillique, le grec, l hebreu ni le CJK : ces textes prennent la pile systeme (D10), choisie par leurs plages Unicode, et leur unicode-range garantit qu ils ne telechargent aucun fichier."
+    }
+  },
+  "precache": {
+    "subject": "Le MANIFESTE DE PRECACHE du service worker (dist/sw.js, variante A), gzip -9 de chaque fichier liste : ce que tout visiteur dont le document inscrit le worker telecharge en arriere-plan a l'installation, anonyme compris. Il ne porte que le SOCLE HORS LIGNE (vite/precache-socle.ts : document, entree, liste, fil, reglages, avec leur fermeture statique) ; le reste du code se range a l'usage dans le seau `meeshy-code` (D-269, #25664). Mesure par scripts/check-precache.mjs, qui refuse aussi tout ecran d'administration au manifeste.",
+    "read_by": [
+      "apps/web/scripts/check-precache.mjs"
+    ],
+    "entries": {
+      "value": 565,
+      "status": "2026-12-22 (#25664) : MESURE 547 entrees (480 scripts, 31 feuilles, 18 documents, 10 svg, 7 png, le manifeste) sur `bun run build` puis `node scripts/check-precache.mjs`, contre 2 145 avant ce lot (2 019 scripts, dont les 61 `admin-*.js`). Plafond = mesure + ~3 % : un ecran du socle qui grossit sa fermeture statique se voit ici avant d'etre paye par tous a l'installation."
+    },
+    "gzip_kb": {
+      "value": 1170,
+      "status": "2026-12-22 (#25664) : MESURE 1 132 Ko gzip -9 (3 254 Ko bruts) contre 5 035 Ko gzip -9 (16 264 Ko bruts) avant ce lot, meme commande. Le fil en porte l'essentiel : sa fermeture statique pese ~625 Ko gzip, ce que tout lecteur qui ouvre une conversation telecharge de toute facon. Plafond = mesure + ~3 %."
     }
   }
 }
