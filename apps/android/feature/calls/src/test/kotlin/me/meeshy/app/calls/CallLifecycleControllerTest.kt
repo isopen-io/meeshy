@@ -151,6 +151,33 @@ class CallLifecycleControllerTest {
     }
 
     @Test
+    fun `a camera back while the app went to the background stops again and waits for its return`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+        rig.controller.onAppState(foreground = false, isVideoCall = true, userCameraOn = true)
+
+        val settled = rig.controller.onCameraRecovery(restarted = true, onHold = false)
+
+        assertThat(settled).isFalse()
+        assertThat(rig.captures).containsExactly(false, false).inOrder()
+        assertThat(rig.announced).containsExactly(false)
+        assertThat(rig.controller.isInterrupted).isTrue()
+        assertThat(rig.fellBack).isEqualTo(0)
+    }
+
+    @Test
+    fun `a camera back in the picture in picture window is announced`() {
+        val rig = Rig(pip = true)
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+        rig.controller.onAppState(foreground = false, isVideoCall = true, userCameraOn = true)
+
+        val settled = rig.controller.onCameraRecovery(restarted = true, onHold = false)
+
+        assertThat(settled).isTrue()
+        assertThat(rig.announced).containsExactly(false, true).inOrder()
+    }
+
+    @Test
     fun `a recovery after the hold says the camera is active again`() {
         val rig = Rig()
         rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)

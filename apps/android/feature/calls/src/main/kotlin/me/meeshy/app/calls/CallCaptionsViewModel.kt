@@ -22,8 +22,12 @@ internal const val BAND_LINES = 2
 @HiltViewModel
 class CallCaptionsViewModel @Inject constructor(
     private val captions: CallCaptionsController,
+    private val microphoneDoor: CallMicrophoneDoor = CallMicrophoneDoor(),
 ) : ViewModel() {
     val state: StateFlow<CallCaptionsState> = captions.state
+
+    /** #24381 — l'écran prête sa porte du micro à la capture de MA voix ; la fonction rendue la reprend. */
+    fun lendMicrophoneDoor(ask: suspend () -> Boolean): () -> Unit = microphoneDoor.lend(ask)
     val journalRequests: SharedFlow<Unit> = captions.journalRequests
     val reader: CallCaptionReader get() = captions.reader
     val peerName: String get() = captions.peerDisplayName

@@ -49,7 +49,7 @@ struct OnboardingOverlay: View {
                                               removal: .move(edge: .leading).combined(with: .opacity)))
             }
         }
-        .meeshyAnimation(.spring(response: 0.5, dampingFraction: 0.86), value: model.card)
+        .meeshyMotion(.travel, value: model.card)
         .adaptiveOnChange(of: model.lastReward) { _, reward in
             guard let reward else { return }
             celebrate(reward)
@@ -121,13 +121,14 @@ struct OnboardingOverlay: View {
         HapticFeedback.success()
         flightArrived = false
         flight = reward
-        meeshyWithAnimation(.spring(response: 0.9, dampingFraction: 0.82).delay(0.15),
-                            reduced: .easeOut(duration: 1.2).delay(0.6),
+        let timing = OnboardingRewardFlightTiming(reduce: reduceMotion)
+        meeshyWithAnimation(timing.flightAnimation, reduced: timing.flightAnimation,
                             reduceMotion: reduceMotion) { flightArrived = true }
-        delays.run(after: .seconds(reduceMotion ? 1.9 : 0.85)) {
+        delays.run(after: .milliseconds(timing.settleMilliseconds)) {
             if !reduceMotion {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.45)) { pillBump = true }
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.7).delay(0.2)) { pillBump = false }
+                withAnimation(MeeshyMotion.animation(.morph, reduce: false)) { pillBump = true }
+                withAnimation(MeeshyMotion.animation(.morph, reduce: false)?
+                    .delay(MeeshyMotion.followUpDelay(reduce: false))) { pillBump = false }
             }
             if self.flight == reward { self.flight = nil }
         }
@@ -163,7 +164,7 @@ struct OnboardingHost: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .meeshyAnimation(.easeInOut(duration: 0.35), value: model.isPresented)
+            .meeshyMotion(.rise, value: model.isPresented)
             // Un deep link ou un push qui a mené ailleurs que la racine passe
             // d'abord : lu AVANT l'état serveur, publié dès l'abonnement.
             .onReceive(Publishers.CombineLatest(router.$path, router.$deepLinkProfileUser)
@@ -271,5 +272,32 @@ extension View {
     func onboardingHost(storyViewModel: StoryViewModel, router: Router, tabletDestinationIsOpen: Bool = false) -> some View {
         modifier(OnboardingHost(storyViewModel: storyViewModel, router: router,
                                 tabletDestinationIsOpen: tabletDestinationIsOpen))
+    }
+}
+
+/// L'horaire de l'envol du « +N » vers la pastille des points (#25800), DÉRIVÉ
+/// du jeton `travel` de K26 : la pastille bosse quand l'envol ARRIVE, jamais
+/// sur un délai recopié. Sous « Réduire les animations », le « +N » ne vole
+/// pas : il reste lisible `reducedHoldMilliseconds`, puis s'efface du fondu
+/// court du même jeton — le fondu seul (160 ms) ne laisserait pas le lire.
+nonisolated struct OnboardingRewardFlightTiming: Equatable, Sendable {
+    static let reducedHoldMilliseconds = 1_600
+
+    let startDelayMilliseconds: Int
+    let motionMilliseconds: Int
+    let isReduced: Bool
+
+    init(reduce: Bool) {
+        let recipe = MeeshyMotionRecipe.resolve(token: .travel, reduce: reduce)
+        isReduced = reduce
+        startDelayMilliseconds = reduce ? Self.reducedHoldMilliseconds : MeeshyMotion.delayMilliseconds(index: 2)
+        motionMilliseconds = recipe.effectiveDurationMilliseconds
+    }
+
+    /// L'instant où l'envol est posé : la pastille bosse, le « +N » part.
+    var settleMilliseconds: Int { startDelayMilliseconds + motionMilliseconds }
+
+    var flightAnimation: Animation? {
+        MeeshyMotion.animation(.travel, reduce: isReduced)?.delay(Double(startDelayMilliseconds) / 1000)
     }
 }

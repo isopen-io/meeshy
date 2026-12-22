@@ -99,6 +99,9 @@ internal data class ConversationRowActions(
             onViewProfile = peerId?.let { id -> navigation.onViewProfile?.let { open -> { open(id) } } },
             onCreateShareLink = navigation.onCreateShareLink?.let { open -> { open(conversation.id) } },
             onManageMembers = navigation.onManageMembers?.let { open -> { accent -> open(conversation.id, accent) } },
+            onJoinCall = ConversationRowJoinRequest.of(conversation, currentUserId)?.let { request ->
+                navigation.onJoinCall?.let { open -> { open(request) } }
+            } ?: onJoinCall,
             onCall = navigation.onCall?.takeIf { conversation.type == "direct" }
                 ?.let { open -> { open(conversation.id, conversation.displayTitle(currentUserId), peerId) } },
         )

@@ -9,6 +9,7 @@ class CallVideoBadgeAccessibilityTest {
         peerMuted = "Contact en sourdine",
         peerNetworkWeak = "Réseau faible (contact)",
         reconnecting = "Reconnexion…",
+        networkLost = "Réseau perdu",
     )
 
     private fun label(
@@ -40,6 +41,18 @@ class CallVideoBadgeAccessibilityTest {
             .isEqualTo("Les Copains, Participants 5, Durée")
         assertThat(CallVideoBadgeAccessibility.label(phrases, "Signal faible", false, true, false, includesDuration = false))
             .isEqualTo("Signal faible, Réseau faible (contact)")
+    }
+
+    @Test
+    fun `un reseau perdu se dit avant la reconnexion`() {
+        assertThat(CallVideoBadgeAccessibility.label(phrases, null, false, false, true, networkLost = true))
+            .isEqualTo("Durée, Réseau perdu, Reconnexion…")
+    }
+
+    @Test
+    fun `un reseau perdu remplace le reseau faible du contact, comme son icone remplace la sienne`() {
+        assertThat(CallVideoBadgeAccessibility.label(phrases, null, false, true, false, networkLost = true))
+            .isEqualTo("Durée, Réseau perdu")
     }
 
     @Test

@@ -24,12 +24,16 @@ struct ActivationInviteView: View {
                     phoneStep
                 }
                 if model.isComplete {
+                    // Ce qui se confirme paraît d'un rebond franc (#25800) ; sous
+                    // « Réduire les animations », le fondu du même jeton.
                     Text(String(localized: "activation.complete", defaultValue: "Votre compte est validé. Merci !", bundle: .main))
                         .font(.body.weight(.semibold))
                         .foregroundStyle(MeeshyColors.success)
+                        .meeshyTransition(.scale(scale: 0.85).combined(with: .opacity))
                 }
                 closeButton
             }
+            .meeshyMotion(.morph, value: model.isComplete)
             .padding(MeeshySpacing.xxl)
             .iPadFormWidth()
         }
@@ -65,7 +69,10 @@ struct ActivationInviteView: View {
     @ViewBuilder
     private var proofs: some View {
         if model.proven.contains(.email) {
-            proofLine(String(localized: "activation.email.done", defaultValue: "Adresse confirmée ✓", bundle: .main))
+            // Une seule clé pour « Adresse confirmée ✓ » sur iOS, celle de
+            // l'écran du code ; `activation.email.done` reste au catalogue
+            // pour le manifeste Android qui la lit.
+            proofLine(String(localized: "emailVerification.success", defaultValue: "Adresse confirmée ✓", bundle: .main))
         }
         if model.proven.contains(.phone) {
             proofLine(String(localized: "activation.phone.done", defaultValue: "Numéro confirmé ✓", bundle: .main))
@@ -83,16 +90,10 @@ struct ActivationInviteView: View {
             Text(String(localized: "activation.phone.label", defaultValue: "Ajoutez un numéro pour sécuriser et récupérer votre compte", bundle: .main))
                 .font(.body.weight(.semibold))
                 .foregroundStyle(theme.textPrimary)
-            Button {
+            MeeshyButton(String(localized: "activation.phone.add", defaultValue: "Ajouter mon numéro", bundle: .main),
+                         systemImage: "phone.badge.plus", kind: .outline, size: .s50, width: .fill) {
                 showsPhoneFlow = true
-            } label: {
-                Label(String(localized: "activation.phone.add", defaultValue: "Ajouter mon numéro", bundle: .main), systemImage: "phone.badge.plus")
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .foregroundStyle(theme.textPrimary)
-                    .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).stroke(MeeshyColors.indigo400.opacity(MeeshyOpacity.strong), lineWidth: MeeshyBorder.emphasis))
             }
-            .buttonStyle(.plain)
         }
     }
 
@@ -121,21 +122,27 @@ struct ActivationInviteView: View {
 struct ActivationEmailStep: View {
     let onProven: () -> Void
     private let sendsOnAppear: Bool
+    /// Tu quand l'hôte écrit déjà « Confirmez votre adresse e-mail » en titre
+    /// (la garde de l'e-mail) : la phrase ne s'écrit pas deux fois (#25800).
+    private let showsLabel: Bool
     @StateObject private var code: EmailVerificationViewModel
     @State private var sent = false
     private var theme: ThemeManager { ThemeManager.shared }
 
-    init(email: String, sendsOnAppear: Bool = false, onProven: @escaping () -> Void) {
+    init(email: String, sendsOnAppear: Bool = false, showsLabel: Bool = true, onProven: @escaping () -> Void) {
         self.onProven = onProven
         self.sendsOnAppear = sendsOnAppear
+        self.showsLabel = showsLabel
         _code = StateObject(wrappedValue: EmailVerificationViewModel(email: email))
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            Text(String(localized: "activation.email.label", defaultValue: "Confirmez votre adresse e-mail", bundle: .main))
-                .font(.body.weight(.semibold))
-                .foregroundStyle(theme.textPrimary)
+            if showsLabel {
+                Text(String(localized: "activation.email.label", defaultValue: "Confirmez votre adresse e-mail", bundle: .main))
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(theme.textPrimary)
+            }
             if sent {
                 Text(String(format: String(localized: "activation.email.sent", defaultValue: "Code envoyé à %@.", bundle: .main), code.email))
                     .font(.footnote)
@@ -150,6 +157,7 @@ struct ActivationEmailStep: View {
                 sendButton
             }
         }
+        .meeshyMotion(.rise, value: sent)
         .task {
             guard sendsOnAppear, !sent, !code.isResending else { return }
             await code.resendCode()
@@ -161,19 +169,13 @@ struct ActivationEmailStep: View {
         }
     }
 
+    /// Le bouton du kit : pendant l'envoi il garde « Recevoir le code » et dit
+    /// « en cours » (#25800). `activation.email.sending` n'a plus de lecteur
+    /// iOS ; elle reste au catalogue pour le manifeste Android.
     private var sendButton: some View {
-        Button {
+        MeeshyButton(String(localized: "activation.email.send", defaultValue: "Recevoir le code", bundle: .main),
+                     kind: .primary, size: .s50, width: .fill, isPending: code.isResending) {
             Task { await code.resendCode() }
-        } label: {
-            Text(code.isResending
-                 ? String(localized: "activation.email.sending", defaultValue: "Envoi…", bundle: .main)
-                 : String(localized: "activation.email.send", defaultValue: "Recevoir le code", bundle: .main))
-                .font(.body.weight(.bold))
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .foregroundStyle(.white)
-                .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(MeeshyColors.brandGradient))
         }
-        .buttonStyle(.plain)
-        .disabled(code.isResending)
     }
 }

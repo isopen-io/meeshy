@@ -1299,18 +1299,20 @@ final class CallViewHintContrastTests: XCTestCase {
         try AppSourceGuard.callViewSource()
     }
 
-    /// #24183 — le texte de l'indice vit dans `CallOutgoingStatus.hint` ; l'écran ne fait plus
-    /// que le PEINDRE, et c'est là, au point de rendu, que son opacité se garde.
+    /// #25705 — l'indice redisait la ligne d'état : il passe à VoiceOver et n'est plus peint. Ce qui
+    /// se garde au point de rendu est l'encre de la ligne qui le porte.
     func test_outgoingWaitingHint_meetsContrastThreshold() throws {
         let source = try callViewSource()
-        guard let range = source.range(of: "if let hint = status.hint") else {
-            XCTFail("le rendu de CallOutgoingStatus.hint est introuvable dans l'écran d'appel"); return
+        guard let range = source.range(of: "Text(status.text)") else {
+            XCTFail("le rendu de CallOutgoingStatus est introuvable dans l'écran d'appel"); return
         }
-        let endIdx = source.index(range.upperBound, offsetBy: 200, limitedBy: source.endIndex) ?? source.endIndex
+        let endIdx = source.index(range.upperBound, offsetBy: 400, limitedBy: source.endIndex) ?? source.endIndex
         let vicinity = String(source[range.lowerBound..<endIdx])
+        XCTAssertTrue(vicinity.contains(".accessibilityHint(status.hint ?? \"\")"), "l'indice reste dit à VoiceOver")
+        XCTAssertFalse(source.contains("Text(status.hint"), "l'indice ne se peint plus")
         XCTAssertFalse(
             vicinity.contains(".opacity(0.45)"),
-            "the outgoing-waiting hint at .white.opacity(0.45) computes to ~4.4:1 contrast on the " +
+            "the outgoing-waiting line at .white.opacity(0.45) computes to ~4.4:1 contrast on the " +
             "near-black call background, just under WCAG AA's 4.5:1 threshold for small text."
         )
     }

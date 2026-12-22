@@ -51,7 +51,7 @@ export function StudioEffectCarousel({
         <span aria-hidden="true" style={{ color: 'var(--color-ios-ink)' }}>
           <EffectMark effect={effect} size={18} />
         </span>
-        <h2 className="flex-1 text-check font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+        <h2 className="flex-1 text-secondary font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
           {title}
         </h2>
         <MeeshyGlassButton

@@ -313,7 +313,7 @@
 //   acier de l'enclume et du coin, bois du marteau, poussières d'argent, d'or et de diamant, nuit
 //   du prisme, halo de la lumière. Couleurs de DESSIN du jeu, indépendantes du thème de
 //   conversation : aucun `accentColor` ne peut les remplacer. Valeur MESURÉE le 2026-10-21 en local.
-const REFERENCE_LITERAL_COLOR_COUNT = 168;
+const REFERENCE_LITERAL_COLOR_COUNT = 164;
 // 2026-10-06 (#9516, vague 2 du jeu, iOS) — variables inconnues 444 → 445 :
 // `GameAtlasViews.swift` calcule `Color(hex: $0.colorHex)` depuis
 // `LanguageData.info(for: code)` — la teinte ASSOCIÉE À UNE LANGUE de l'atlas

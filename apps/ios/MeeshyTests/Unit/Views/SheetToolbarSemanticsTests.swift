@@ -141,7 +141,8 @@ final class SheetToolbarSemanticsTests: XCTestCase {
             // en sortent : leurs feuilles ferment par le ✕ de l'en-tête partagé
             // des liens, et le sélecteur de conversation par `.cancellationAction`.
             "InviteFriendsSheet.swift",
-            "MagicLinkView.swift",
+            // #25800 — `MagicLinkView.swift` en sort : son ✕ « Fermer » est
+            // posé en `.cancellationAction`, comme toutes les portes d'accès.
             "MyStoriesView.swift",
             // #12520 — `SecurityVerificationView.swift` en sort : réécrite sur
             // le numéro réel, elle ferme par `.confirmationAction`.

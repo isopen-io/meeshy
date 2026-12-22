@@ -22,6 +22,7 @@ afterAll(async () => {
 beforeEach(() => gamePrefs.set({ hidden: false, celebrations: true }));
 afterEach(() => {
   unmountAll();
+  gamePrefs.set({ hidden: false, celebrations: true });
   appQueryClient.removeQueries({ queryKey: GAME_SETTINGS_QUERY_KEY });
 });
 
