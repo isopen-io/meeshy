@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
 import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
+import { callEngineFailureStore } from '@/lib/calls/call-engine-failure-store';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callResumeGate } from '@/lib/calls/call-resume-gate';
@@ -128,7 +129,6 @@ export function RetriedChunk({ view, retryMs = 3000, lateAfterMs = 0, rescue = n
 
 /** L'étage (#25590), chargé à la connexion du socket par le pont d'appel. */
 const callStage = retryableView(() => import('./call-stage-layer'));
-setCallStageWarm(callStage.preload);
 
 /* Le secours quand l'ÉTAGE tarde ou ne vient pas : posé hors de `#root`, au-dessus de tout, comme l'étage. */
 function StageRescue() {
@@ -163,6 +163,14 @@ const CallBackPromptLayer = lazy(() =>
    son catalogue lui-même, la coquille n'en paie qu'un `import()`. */
 const MaybeDrivingLayer = lazy(() => import('./maybe-driving-layer'));
 
+/* « L'appel n'a pas pu démarrer · Réessayer » (#25560) : son chunk et son catalogue partent avec l'étage, à la connexion
+   du socket — la coupure qui retient le moteur retiendrait aussi un chunk cherché à l'échec, et l'échec se tairait. Une
+   vue qui se RETENTE, comme l'étage : un `lazy()` garderait son rejet jusqu'au rechargement, le défaut même qu'elle dit. */
+const callEngineFailure = retryableView(() =>
+  Promise.all([import('./call-engine-failure-layer'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module),
+);
+setCallStageWarm(() => Promise.all([callStage.preload(), callEngineFailure.preload().catch(() => undefined)]));
+
 /**
  * « REPRENDRE L'APPEL » DANS LA PILE DU HAUT (#9279) — la coquille l'empile
  * AU-DESSUS du mini-lecteur, comme `FloatingCallPillView` puis
@@ -177,13 +185,14 @@ export function CallResumeSlot() {
   );
 }
 
-export function CallLayer({ stage = callStage }: { readonly stage?: RetryableView }) {
+export function CallLayer({ stage = callStage, engineFailure = callEngineFailure }: { readonly stage?: RetryableView; readonly engineFailure?: RetryableView }) {
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
   const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   const callingBack = useStore(callBackPromptStore, (state) => state.request !== null);
   const maybeDriving = useStore(maybeDrivingStore, (state) => state.held !== null);
+  const engineFailed = useStore(callEngineFailureStore, (state) => state.retry !== null);
   const staged = active || recording || rating || hasCall;
   return (
     <>
@@ -197,6 +206,7 @@ export function CallLayer({ stage = callStage }: { readonly stage?: RetryableVie
           <MaybeDrivingLayer />
         </OptionalChunk>
       ) : null}
+      {engineFailed ? <RetriedChunk view={engineFailure} /> : null}
       {staged ? <RetriedChunk view={stage} lateAfterMs={1000} rescue={<StageRescue />} /> : null}
       {hasCall ? <RetriedChunk view={peerAudio} /> : null}
     </>
