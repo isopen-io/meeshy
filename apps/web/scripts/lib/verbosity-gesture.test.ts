@@ -10,7 +10,7 @@ const recordingPage = () => {
   const locator = (selector: string) => ({
     first: () => ({
       click: async () => void calls.push(['click', selector]),
-      pressSequentially: async (text: string) => void calls.push(['press', selector, text]),
+      fill: async (text: string) => void calls.push(['fill', selector, text]),
       waitFor: async () => void calls.push(['waitFor', selector]),
     }),
   });
@@ -22,13 +22,13 @@ type ListedView = { readonly name: string; readonly path: string; readonly scope
 const listedViews = (): readonly ListedView[] => (JSON.parse(readFileSync(VIEWS_PATH, 'utf8')) as { views: readonly ListedView[] }).views;
 
 describe('les gestes qui mènent à une vue sans adresse (#25825)', () => {
-  test('un toucher, une frappe et une attente se jouent dans l’ordre, sur le premier élément désigné', async () => {
+  test('un toucher, une saisie d’un seul tenant et une attente se jouent dans l’ordre, sur le premier élément désigné', async () => {
     const { calls, page } = recordingPage();
     await playGesture(page, [{ tap: '[data-search-global]' }, { type: '[data-global-search] input', text: 'lecture' }, { waitFor: '[data-search-community]' }]);
     expect(calls).toEqual([
       ['click', '[data-search-global]'],
       ['click', '[data-global-search] input'],
-      ['press', '[data-global-search] input', 'lecture'],
+      ['fill', '[data-global-search] input', 'lecture'],
       ['waitFor', '[data-search-community]'],
     ]);
   });
