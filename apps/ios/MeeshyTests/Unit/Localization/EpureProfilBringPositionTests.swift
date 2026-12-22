@@ -169,7 +169,9 @@ final class ProfileShareLocationLineTests: XCTestCase {
         XCTAssertFalse(row.contains(".font("), "aucune police posée sur place")
         XCTAssertFalse(row.contains("RoundedRectangle"), "aucun fond dessiné sur place")
         XCTAssertTrue(row.contains("ShareMyLocationSheet("), "la feuille de choix reste")
-        XCTAssertTrue(row.contains("center.stopSharing(with: userId)"), "l'arrêt reste celui du centre")
+        XCTAssertTrue(row.contains("SharedLocationStop.run(userId, center: center)"), "l'arrêt passe par le site unique")
+        let stop = try code("Features/SharedLocation/AnchoredOutcomeNote.swift")
+        XCTAssertTrue(stop.contains("center.stopSharing(with: userId)"), "l'arrêt reste celui du centre")
     }
 
     func test_row_takesTheProfileAccent() throws {

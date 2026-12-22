@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MeeshySDK
 import MeeshyUI
 
@@ -23,10 +24,10 @@ struct TogetherPlayerCard: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             header
             media
-            if surface.phase == .ready { controls }
+            controls
         }
         .padding(MeeshySpacing.md)
-        .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(.regularMaterial))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus), tone: .theme)
         .frame(maxWidth: 440)
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.md)
@@ -34,6 +35,10 @@ struct TogetherPlayerCard: View {
         .task(id: session.sessionId) { await start() }
         .adaptiveOnChange(of: session.playback) { _, playback in
             driver?.apply(playback, clockOffsetMs: clockOffsetMs)
+        }
+        .adaptiveOnChange(of: surface.phase) { _, phase in
+            guard phase == .unavailable else { return }
+            UIAccessibility.post(notification: .announcement, argument: TogetherWording.unavailable)
         }
         .onDisappear { surface.stop() }
     }
@@ -58,49 +63,58 @@ struct TogetherPlayerCard: View {
         }
     }
 
+    /// Le média lui-même : la vidéo, une fois prête. L'attente, la lecture et l'échec se lisent sur le bouton du média.
     @ViewBuilder private var media: some View {
-        switch surface.phase {
-        case .loading:
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 60)
-        case .unavailable:
-            Text(TogetherWording.unavailable)
-                .font(.footnote)
-                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
-        case .ready:
-            if session.started.media == .video, let player = surface.player {
-                TogetherVideoLayer(player: player)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-                    .accessibilityHidden(true)
-            }
+        if surface.phase == .ready, session.started.media == .video, let player = surface.player {
+            TogetherVideoLayer(player: player)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+                .accessibilityHidden(true)
         }
     }
 
+    /// Le bouton du média porte SON état (règle 9) : l'anneau pendant le chargement, ▶ / ⏸ prêt, ↻ après un échec.
     private var controls: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Button {
-                driver?.gesture(surface.playing ? .pause : .play)
-            } label: {
-                Image(systemName: surface.playing ? "pause.fill" : "play.fill")
-                    .font(.title3)
-                    .foregroundStyle(MeeshyColors.brandPrimary)
-                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-            }
-            .accessibilityLabel(surface.playing ? TogetherWording.pause : TogetherWording.play)
-            .accessibilityIdentifier("together.playPause")
-            Slider(
-                value: Binding(get: { scrubbingMs ?? surface.progressMs }, set: { scrubbingMs = $0 }),
-                in: 0...max(surface.durationMs, 1),
-                onEditingChanged: { editing in
-                    guard !editing, let target = scrubbingMs else { return }
-                    scrubbingMs = nil
-                    driver?.gesture(.seek(toMs: target))
-                }
+            MeeshyMediaTransferControl(
+                state: TogetherMediaControl.state(for: surface.phase),
+                isPlayable: true,
+                isPlaying: surface.playing,
+                size: .s44,
+                tone: .theme,
+                tint: MeeshyColors.brandPrimary,
+                onPlay: { driver?.gesture(surface.playing ? .pause : .play) },
+                onRetry: { Task { await retry() } }
             )
-            .tint(MeeshyColors.brandPrimary)
-            .accessibilityLabel(TogetherWording.position)
+            .accessibilityIdentifier("together.playPause")
+            if surface.phase == .ready {
+                Slider(
+                    value: Binding(get: { scrubbingMs ?? surface.progressMs }, set: { scrubbingMs = $0 }),
+                    in: 0...max(surface.durationMs, 1),
+                    onEditingChanged: { editing in
+                        guard !editing, let target = scrubbingMs else { return }
+                        scrubbingMs = nil
+                        driver?.gesture(.seek(toMs: target))
+                    }
+                )
+                .tint(MeeshyColors.brandPrimary)
+                .accessibilityLabel(TogetherWording.position)
+            } else if surface.phase == .unavailable {
+                Text(TogetherWording.unavailable)
+                    .font(.footnote)
+                    .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+            Spacer(minLength: 0)
         }
+        .frame(minHeight: MeeshyControlSize.tapTarget)
+    }
+
+    private func retry() async {
+        surface.stop()
+        surface.reset()
+        await start()
     }
 
     private func start() async {
@@ -109,5 +123,17 @@ struct TogetherPlayerCard: View {
         await surface.load(attachmentId: session.started.attachmentId)
         surface.onTick = { [weak driver] in driver?.tick() }
         driver.apply(session.playback, clockOffsetMs: clockOffsetMs)
+    }
+}
+
+/// L'étape du lecteur « ensemble » lue comme l'état du bouton de média du kit : le chargement est un téléchargement à
+/// l'avancement inconnu, l'indisponible un échec qu'on peut reprendre.
+enum TogetherMediaControl {
+    static func state(for phase: TogetherAVSurface.Phase) -> MeeshyMediaTransferState {
+        switch phase {
+        case .loading: return .downloading(progress: nil)
+        case .ready: return .ready
+        case .unavailable: return .failed
+        }
     }
 }

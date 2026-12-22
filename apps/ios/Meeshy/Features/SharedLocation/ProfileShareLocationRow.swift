@@ -22,6 +22,7 @@ struct ProfileShareLocationRow: View {
     @State private var choosing = false
     @State private var asking = false
     @State private var askNote: LocationAskNote?
+    @State private var stopNote: AnchoredOutcomeNote?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(userId: String, displayName: String, circle: RelationLevel? = nil, tint: Color? = nil,
@@ -39,6 +40,9 @@ struct ProfileShareLocationRow: View {
             VStack(alignment: .leading, spacing: 0) {
                 arrangement(line)
                     .padding(.vertical, MeeshySpacing.xs)
+                InlineOutcomeNote(note: $stopNote)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.bottom, stopNote == nil ? 0 : MeeshySpacing.sm)
                 askLine
             }
             .meeshyMotion(.morph, value: askNote)
@@ -141,17 +145,9 @@ struct ProfileShareLocationRow: View {
         tint ?? LocationMapTint.color(for: circle)
     }
 
+    /// L'issue d'« Arrêter » se dit sous la rangée, à la place du bouton qui vient de partir (`SharedLocationStop`).
     private func stop() async {
-        let outcome = await center.stopSharing(with: userId)
-        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: userId) }
-        switch outcome {
-        case nil:
-            return
-        case .withdrawalPending:
-            FeedbackToastManager.shared.showNotice(ShareLocationWording.problem(.withdrawalPending))
-        case let problem?:
-            FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
-        }
+        stopNote = await SharedLocationStop.run(userId, center: center)
     }
 }
 

@@ -187,7 +187,7 @@ struct UnifiedMapPersonCardRow<MyCard: View, KnownCard: View>: View {
             proxy.scrollTo(id, anchor: .center)
             return
         }
-        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .center) }
     }
 
     /// Tirer vers le bas : la rangée suit le doigt ; relâchée au-delà des trois quarts, elle rend la main, sinon elle

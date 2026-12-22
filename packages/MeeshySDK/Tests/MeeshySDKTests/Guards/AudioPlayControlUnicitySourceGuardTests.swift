@@ -54,7 +54,6 @@ final class AudioPlayControlUnicitySourceGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/Bubble/QuotedAudioPreview.swift": converge,
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+ComposerBanners.swift": converge,
         "apps/ios/Meeshy/Features/Main/Components/StatusBubbleOverlay.swift": converge,
-        "apps/ios/Meeshy/Features/Together/TogetherPlayerCard.swift": converge,
         "packages/MeeshySDK/Sources/MeeshyUI/Story/Controls/SoundLibraryPicker.swift": converge,
     ]
 
