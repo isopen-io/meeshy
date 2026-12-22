@@ -6,7 +6,7 @@ import type { PhotoEnv } from '@/lib/game-photo/env';
 import { startMoment, type PhotoMoment } from '@/lib/game-photo/moments';
 import type { PhotoFiles } from '@/lib/game-photo/render';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
-import { by, choose, env, rank, scene, settle, setupGamePhotoFlowTests, takeFrame, type FlowLog } from '@/test-support/game-photo-flow-harness';
+import { afterExit, by, choose, env, rank, scene, settle, setupGamePhotoFlowTests, takeFrame, type FlowLog } from '@/test-support/game-photo-flow-harness';
 
 import { GamePhotoFlow } from './game-photo-flow';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
@@ -53,7 +53,7 @@ describe('la proposition', () => {
     const { env: e, log } = env();
     const host = await open(rank, e, log);
     await click(by(host, 'data-photo-close'));
-    await settle();
+    await afterExit();
     expect(log.deferred).toEqual([]);
     expect(log.closed).toEqual([{ deferred: false }]);
   });
@@ -137,7 +137,7 @@ describe('le selfie', () => {
     await click(choose(host, 'selfie'));
     await settle();
     await click(by(host, 'data-photo-close'));
-    await settle();
+    await afterExit();
     expect(log.stops).toBeGreaterThanOrEqual(1);
   });
 });
@@ -453,7 +453,7 @@ describe('le résultat : partager, enregistrer, garder', () => {
   test('fermer le résultat ne laisse rien en attente', async () => {
     const { host, log } = await toResult();
     await click(by(host, 'data-photo-close'));
-    await settle();
+    await afterExit();
     expect(log.deferred).toEqual([]);
     expect(log.closed).toEqual([{ deferred: false }]);
   });
@@ -467,7 +467,7 @@ describe('quand le navigateur ne sait pas composer', () => {
     await settle();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('ne sait pas composer');
     await click(by(host, 'data-photo-close'));
-    await settle();
+    await afterExit();
     expect(log.closed).toEqual([{ deferred: false }]);
   });
 });
@@ -479,7 +479,7 @@ describe('le clavier', () => {
     await act(async () => {
       host.querySelector('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    await settle();
+    await afterExit();
     expect(log.closed).toEqual([{ deferred: false }]);
   });
 
@@ -528,7 +528,7 @@ describe('une vraie couche modale', () => {
     await act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    await settle();
+    await afterExit();
     expect(log.closed).toEqual([{ deferred: false }]);
     trigger.remove();
   });
@@ -540,7 +540,7 @@ describe('une vraie couche modale', () => {
     await act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await settle();
+    await afterExit();
     expect(log.deferred).toEqual([]);
     expect(log.closed).toEqual([{ deferred: false }]);
   });
@@ -1087,5 +1087,19 @@ describe('la carte d’auteur', () => {
     await click(choose(host, 'card'));
     await settle();
     expect(host.querySelector('[data-photo-stage] [data-photo-art="author"] svg')).not.toBeNull();
+  });
+});
+
+describe('le déroulé entre et sort en mouvement', () => {
+  test('le panneau porte le mouvement de feuille, et fermer le fait sortir avant de le rendre', async () => {
+    const { env: e, log } = env();
+    const host = await open(rank, e, log);
+    const panel = by(host, 'data-photo-panel');
+    expect(panel?.hasAttribute('data-layer-motion')).toBe(true);
+    await click(by(host, 'data-photo-close'));
+    expect(by(host, 'data-photo-panel')?.hasAttribute('data-leaving')).toBe(true);
+    expect(log.closed).toEqual([]);
+    await afterExit();
+    expect(log.closed).toEqual([{ deferred: false }]);
   });
 });

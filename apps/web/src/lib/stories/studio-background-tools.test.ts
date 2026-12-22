@@ -16,8 +16,8 @@ import {
  * en bas de la scène en masquant ce qui y serait ».
  */
 describe('studioBackgroundSections — ce que le fond sert en ligne', () => {
-  test('fond image : le Cadre, le filtre, la description', () => {
-    expect(studioBackgroundSections({ mediaType: 'image', retouching: false })).toEqual(['frame', 'filter', 'describe']);
+  test('fond image : le Cadre et la description ; le filtre n’a qu’une porte, l’« Effet visuel » de la scène', () => {
+    expect(studioBackgroundSections({ mediaType: 'image', retouching: false })).toEqual(['frame', 'describe']);
   });
 
   test('fond vidéo : ni filtre (il ne se cuit que dans une image, #8798)', () => {
@@ -56,16 +56,16 @@ describe('studioBackgroundEditOpened — toute porte d’édition du fond devien
   });
 
   test('une section que ce fond ne sert pas : le rail seul, jamais un panneau sans effet', () => {
-    expect(studioBackgroundEditOpened({ requested: 'filter', served: studioBackgroundSections({ mediaType: 'video', retouching: false }) })).toEqual({ open: null });
+    expect(studioBackgroundEditOpened({ requested: 'crop', served: studioBackgroundSections({ mediaType: 'image', retouching: false }) })).toEqual({ open: null });
   });
 });
 
 describe('studioBackgroundToolTapped — toucher un outil ouvre ses contrôles, le retoucher les range', () => {
   test('ouvre, bascule, referme — le rail reste', () => {
-    const filtre = studioBackgroundToolTapped('filter', { open: null });
-    expect(filtre).toEqual({ open: 'filter' });
-    expect(studioBackgroundToolTapped('describe', filtre)).toEqual({ open: 'describe' });
-    expect(studioBackgroundToolTapped('filter', filtre)).toEqual({ open: null });
+    const cadre = studioBackgroundToolTapped('frame', { open: null });
+    expect(cadre).toEqual({ open: 'frame' });
+    expect(studioBackgroundToolTapped('describe', cadre)).toEqual({ open: 'describe' });
+    expect(studioBackgroundToolTapped('frame', cadre)).toEqual({ open: null });
   });
 });
 

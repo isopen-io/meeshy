@@ -32,7 +32,7 @@ export const columnPriority = <Row,>(column: AdminColumn<Row>): 1 | 2 | 3 => col
 function PrimaryCell({ target, children }: { readonly target: AdminTarget | null; readonly children: ReactNode }) {
   if (target === null) return <div style={{ minHeight: 44 }} className="flex min-w-0 items-center">{children}</div>;
   return (
-    <AdminLink target={target} className="flex min-w-0 items-center" style={{ minHeight: 44, color: INK }}>
+    <AdminLink target={target} className="btn-press-fade flex min-w-0 items-center" style={{ minHeight: 44, color: INK }}>
       {children}
     </AdminLink>
   );
@@ -92,7 +92,7 @@ export function AdminResponsiveRows<Row>({
                 key={rowKey(row)}
                 data-admin-row={rowKey(row)}
                 {...(rowAttributes?.(row) ?? {})}
-                className="transition-colors hover:bg-[color-mix(in_srgb,var(--color-ios-ink-3)_6%,transparent)]"
+                className="transition-colors hover:bg-[color-mix(in_srgb,var(--color-ios-ink-3)_6%,transparent)] active:bg-[color-mix(in_srgb,var(--color-ios-ink-3)_8%,transparent)]"
                 style={{ height: 52 }}
               >
                 {tableColumns.map((column) => (
@@ -113,20 +113,22 @@ export function AdminResponsiveRows<Row>({
               key={rowKey(row)}
               data-admin-card={rowKey(row)}
               {...(rowAttributes?.(row) ?? {})}
-              className="grid gap-2 rounded-card p-4"
-              style={{ backgroundColor: SURFACE, border: `1px solid ${EDGE}` }}
+              className="grid gap-2 rounded-card bg-[var(--color-ios-surface)] p-4 transition-colors active:bg-[color-mix(in_srgb,var(--color-ios-ink-3)_8%,var(--color-ios-surface))]"
+              style={{ border: `1px solid ${EDGE}` }}
             >
               {primary === undefined ? null : <PrimaryCell target={rowTarget(row)}>{primary.cell(row)}</PrimaryCell>}
               <dl className="grid gap-2">
                 {cardColumns
                   .filter((column) => column.primary !== true)
-                  .map((column) => (
+                  .map((column) => ({ column, cell: column.cell(row) }))
+                  .filter(({ cell }) => cell !== null)
+                  .map(({ column, cell }) => (
                     <div key={column.id} className={column.stacked === true ? 'grid gap-1' : 'flex items-baseline justify-between gap-3'}>
                       <dt className="shrink-0 text-caption" style={{ color: INK2 }}>
                         {column.header}
                       </dt>
                       <dd className={`min-w-0 break-words text-body${column.stacked === true ? '' : ' text-end'}`} style={{ color: INK }}>
-                        {column.cell(row)}
+                        {cell}
                       </dd>
                     </div>
                   ))}

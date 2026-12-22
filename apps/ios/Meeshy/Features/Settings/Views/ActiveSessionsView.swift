@@ -214,7 +214,7 @@ struct ActiveSessionsView: View {
                 Spacer().frame(height: 40)
             }
             // Une session déconnectée s'efface et la liste remonte en douceur.
-            .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: viewModel.otherSessions.map(\.id))
+            .meeshyMotion(.rise, value: viewModel.otherSessions.map(\.id))
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.top, MeeshySpacing.lg)
         }
@@ -317,16 +317,11 @@ struct ActiveSessionsView: View {
         )
     }
 
+    /// Un petit bouton texte du kit : 36 pt visibles, 44 pt de toucher.
     private func revokeButton(_ session: UserSession, title: String) -> some View {
-        Button {
-            viewModel.requestRevoke(session)
-        } label: {
-            Text(String(localized: "sessions.revoke.button", defaultValue: "Déconnecter", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.error)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-        }
+        MeeshyButton(String(localized: "sessions.revoke.button", defaultValue: "Déconnecter", bundle: .main),
+                     kind: .text, size: .s36, tint: MeeshyColors.error,
+                     action: { viewModel.requestRevoke(session) })
         .disabled(viewModel.isRevoking)
         // « sessions_revoke » : le bouton reste un élément VoiceOver distinct, qui
         // nomme l'appareil qu'il déconnecte.
@@ -339,26 +334,11 @@ struct ActiveSessionsView: View {
     // MARK: - Revoke All Button
 
     private var revokeAllButton: some View {
-        Button {
-            viewModel.requestRevokeAll()
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                    .font(MeeshyFont.relative(13, weight: .semibold))
-                    .accessibilityHidden(true)
-                Text(String(localized: "sessions_revoke_all", defaultValue: "Déconnecter les autres appareils", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                    .fill(MeeshyColors.error)
-            )
-        }
-        .disabled(viewModel.isRevoking)
-        .opacity(viewModel.isRevoking ? 0.6 : 1.0)
+        MeeshyButton(String(localized: "sessions_revoke_all", defaultValue: "Déconnecter les autres appareils", bundle: .main),
+                     systemImage: "rectangle.portrait.and.arrow.right",
+                     kind: .danger, width: .fill, isPending: viewModel.isRevoking,
+                     action: { viewModel.requestRevokeAll() })
+            .disabled(viewModel.isRevoking)
     }
 
     // MARK: - Attribution

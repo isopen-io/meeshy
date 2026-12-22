@@ -62,10 +62,12 @@ describe('une frappe possible', () => {
     expect(page).toContain('Frapper avec Mee et Meo');
   });
 
-  test('la gloire est DANS le bouton, et rien ne promet le niveau d’après : aucun calcul (#11178)', () => {
+  test('la gloire se lit en légende SOUS le bouton, qui garde son titre entier, et rien ne promet le niveau d’après : aucun calcul (#11178)', () => {
     const sparks = { pocket: 40_000, cycle: 90_000, lifetime: 250_000, debt: 0 };
     const spending = renderToStaticMarkup(<GameMintPreview {...props({ score: sparks.pocket, debitablePoints: sparks.pocket, sparks })} />);
-    expect(spending).toMatch(new RegExp(`data-game-mint-action=""[\\s\\S]*data-fact="mint_glory"[^>]*>\\+${formatCount(GLORY_POINTS.mint, 'fr')} de gloire<`));
+    expect(spending).toMatch(new RegExp(`data-game-mint-action=""[\\s\\S]*data-game-mint-glory=""[^>]*aria-hidden="true"[^>]*><span data-fact="mint_glory">\\+${formatCount(GLORY_POINTS.mint, 'fr')} de gloire<`));
+    expect(spending).not.toContain('kit-button__trailing');
+    expect(spending).toMatch(/class="kit-button__title">Frapper avec Mee et Meo</);
     expect(spending).not.toContain('data-game-mint-impact');
     expect(text(spending)).not.toContain('→');
     expect(text(spending)).not.toMatch(/badge|Restera|Après/i);
@@ -82,6 +84,16 @@ describe('une frappe possible', () => {
     expect(html).toContain('data-game-actor="meo"');
   });
 
+  test('frapper est un bouton de verre du kit, à la teinte chaude, qui dit aussi sa gloire au lecteur d’écran (#25400)', () => {
+    const html = renderToStaticMarkup(<GameMintPreview {...props()} />);
+    expect(html).toMatch(/data-kit-button=""[^>]*data-kind="glass"[^>]*aria-label="[^"]*gloire"[^>]*data-game-mint-action=""/);
+  });
+
+  test('frapper est un verre de thème teinté, jamais la dalle neutre d’un fond de média (#25400)', () => {
+    const html = renderToStaticMarkup(<GameMintPreview {...props()} />);
+    expect(html).toMatch(/data-glass-tone="theme"[^>]*data-kit-button=""[^>]*data-kind="glass"[^>]*data-kit-button-tinted=""[^>]*data-game-mint-action=""/);
+  });
+
   test('le toucher frappe', async () => {
     let minted = 0;
     const host = await mount(<GameMintPreview {...props({}, { onMint: () => (minted += 1) })} />);
@@ -91,14 +103,14 @@ describe('une frappe possible', () => {
 
   test('en cours : le bouton s’occupe et ne se laisse pas retoucher', () => {
     const busy = renderToStaticMarkup(<GameMintPreview {...props({}, { minting: true })} />);
-    expect(busy).toMatch(/data-game-mint-action=""[^>]*disabled/);
-    expect(busy).toContain('aria-busy="true"');
+    expect(busy).toMatch(/aria-busy="true"[^>]*data-game-mint-action=""/);
+    expect(busy).toContain('data-kit-button-busy');
     expect(text(busy)).toContain('Frappe en cours');
   });
 
   test('hors ligne : la frappe attend la connexion, et le dit', () => {
     const offline = renderToStaticMarkup(<GameMintPreview {...props({}, { online: false })} />);
-    expect(offline).toMatch(/data-game-mint-action=""[^>]*disabled/);
+    expect(offline).toMatch(/aria-disabled="true"[^>]*data-game-mint-action=""/);
     expect(text(offline)).toContain('Hors ligne');
   });
 

@@ -8,14 +8,15 @@
  */
 const f = {
   'admin.moderation.list.caption': 'Liste des signalements',
-  'admin.moderation.list.count': '{count} signalement(s)',
   'admin.moderation.list.empty': 'Aucun signalement',
   'admin.moderation.list.filteredEmpty': 'Aucun signalement pour ces filtres',
   'admin.moderation.list.onEntity': 'Signalements qui visent un seul élément : retirez le filtre pour revoir toute la file.',
   'admin.moderation.list.onEntityReset': 'Voir toute la file',
 
   'admin.moderation.stats.heading': 'État de la file',
-  'admin.moderation.stats.ofTotal': 'sur {total} signalements',
+  'admin.moderation.stats.open': 'Statistiques',
+  'admin.moderation.tab.reports': 'Signalements',
+  'admin.moderation.tab.lens': 'Lens',
   'admin.moderation.stats.average': 'Délai moyen de résolution',
   'admin.moderation.stats.averageNote': 'Hors dossiers classés sans suite, qui n’ont pas de date de résolution.',
   'admin.moderation.stats.averageNone': 'Aucun dossier résolu ou rejeté pour le moment.',
@@ -53,7 +54,6 @@ const f = {
   'admin.moderation.fiche.loading': 'Chargement du signalement',
   'admin.moderation.fiche.received': 'Signalé par {reporter} · {when}',
   'admin.moderation.fiche.notFound': 'Ce signalement n’existe plus',
-  'admin.moderation.fiche.back': 'Retour aux signalements',
 
   'admin.moderation.stat.received': 'Reçu',
   'admin.moderation.stat.openFor': 'Ouvert depuis',

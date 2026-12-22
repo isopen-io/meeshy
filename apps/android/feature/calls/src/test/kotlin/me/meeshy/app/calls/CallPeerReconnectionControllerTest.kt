@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
 import me.meeshy.sdk.model.call.CallQualityAlertPayload
 import me.meeshy.sdk.model.call.CallRules
+import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
 import me.meeshy.sdk.model.call.CallSignalMapper
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.socket.SocketEventNames
@@ -60,6 +61,8 @@ class CallPeerReconnectionControllerTest {
         init {
             every { signals.qualityAlerts } returns MutableSharedFlow<CallQualityAlertPayload>()
             every { signals.participantLeft } returns left
+            every { signals.screenCaptureAlerts } returns MutableSharedFlow<CallScreenCaptureAlertPayload>()
+            every { signals.mediaToggles } returns MutableSharedFlow<CallMediaTogglePayload>()
             val seam = if (withSeam) {
                 object : CallPeerReconnectionSignals {
                     override val reconnecting: Flow<CallPeerReconnectingPayload> = this@Rig.reconnecting

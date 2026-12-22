@@ -102,11 +102,10 @@ describe('qui porte la colonne', () => {
   });
 
   /* LA BANDE BASSE A UN SEUL SITE depuis #10101 (`thread-composer-chrome.tsx`) :
-     au téléphone elle porte le verre, sur ordinateur le dock de la colonne —
-     `components/thread-desktop.test.tsx` rend les deux gabarits. */
+     sa plaque de verre est un calque derrière la barre (#25712). */
   test('le bandeau qui remplace le composeur', () => {
     expect(writeLockSource).toContain('<ThreadComposerChrome');
-    expect(chromeSource).toContain(`'thread-composer-chrome thread-column glass-prominent'`);
+    expect(chromeSource).toContain(`${CLASS_ATTR}="thread-composer-chrome thread-column"`);
   });
 
   test('le chargement : racine, en-tête et rangées fantômes bornés', () => {

@@ -37,7 +37,7 @@ private struct CallCameraZoomModifier: ViewModifier {
                 CallZoomIndicator(label: CameraZoomPolicy.label(forDisplay: zoom.displayFactor, locale: locale))
                     .padding(.bottom, MeeshySpacing.sm)
                     .opacity(isIndicatorVisible && isZoomable ? 1 : 0)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: isIndicatorVisible)
+                    .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: isIndicatorVisible)
             }
             .simultaneousGesture(pinch, including: isZoomable ? .all : .subviews)
             .highPriorityGesture(resetTap, including: isZoomed ? .all : .subviews)

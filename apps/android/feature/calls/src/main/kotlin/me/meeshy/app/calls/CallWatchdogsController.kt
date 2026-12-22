@@ -81,12 +81,14 @@ class CallWatchdogsController @Inject constructor(
     /**
      * L'appelé vient de décrocher sans l'offre du pair en main (iOS `scheduleSdpOfferTimeout`) : à 30 s sans offre
      * l'appel se termine, une seule fois, et la passerelle l'apprend. Le motif est celui d'une connexion qui n'aboutit pas,
-     * comme iOS qui dit `call.error.timeout` pour les deux bornes : l'écran de fin le dit et propose « Réessayer ». Inerte hors `Connecting` ; une offre déjà tamponnée
+     * comme iOS qui dit `call.error.timeout` pour les deux bornes : l'écran de fin le dit, sans « Réessayer », réservé à un
+     * appel composé (#25575). Inerte hors `Connecting` ; une offre déjà tamponnée
      * par le préchauffage n'arme rien (l'appelant ne l'appelle pas).
      */
     fun armOfferWatchdog() {
         val host = host ?: return
-        if (offerJob != null || host.callState !is CallState.Connecting) return
+        // Une reprise n'attend pas d'offre bornée (iOS `rejoinActiveCall`) : sa seule borne est la fenêtre de reprise.
+        if (offerJob != null || host.callState !is CallState.Connecting || host.isResumingCall) return
         offerJob = host.scope.launch {
             offerWatchdog.countdown().collect {
                 offerJob = null
@@ -217,6 +219,7 @@ class CallWatchdogsController @Inject constructor(
      * Offering → Connecting transition never re-arms): an answered call whose ICE
      * never established sat on « Connexion… » forever, since the server's ring
      * timeout stops applying once answered and heartbeats only start in Connected.
+     * A resumed call gets the resume window (#24466, iOS `connectingFailBudget`).
      */
     private fun syncConnectingWatchdog(state: CallState) {
         val host = host ?: return
@@ -227,7 +230,7 @@ class CallWatchdogsController @Inject constructor(
         }
         if (connectingWatchdogJob != null) return
         connectingWatchdogJob = host.scope.launch {
-            connectingWatchdog.countdown().collect {
+            connectingWatchdog.countdown(host.isResumingCall).collect {
                 host.dispatch(CallEvent.ConnectionFailed(CONNECT_TIMED_OUT))
                 host.endOnWire()
                 host.endMedia()

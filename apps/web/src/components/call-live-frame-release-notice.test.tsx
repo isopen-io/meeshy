@@ -41,7 +41,7 @@ const mount = (language: InterfaceLanguage = 'fr', live = true) => {
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<CallControlFeedback language={language} nameOf={() => null} live={live} />));
+  act(() => root.render(<CallControlFeedback language={language} nameOf={() => null} live={live} post={() => undefined} />));
   const region = () => host.querySelector<HTMLElement>('[data-call-live-frame-released]');
   const done = () => {
     act(() => root.unmount());

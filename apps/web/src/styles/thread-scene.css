@@ -420,25 +420,8 @@ button.focus-stamp::after {
   pointer-events: none;
 }
 /*
- * CETTE BANDE N'A AUCUN MATÉRIAU, ET C'EST UNE DETTE SUIVIE (#7143) — pas
- * une sobriété voulue. #6213 a fait FLOTTER les deux bords du fil
- * (`thread.tsx`, `absolute inset-x-0 bottom-0`) pour que le contenu sorte
- * par l'arête ; en haut, la bande était DÉJÀ habillée du verre du site unique
- * (`thread-header.tsx`, `glass` — D-51) et son flou a enfin eu quelque chose
- * à flouter. En bas, rien ne l'habillait, et rien ne l'habille : mesuré au
- * navigateur, `.thread-composer-chrome` rend `background: rgba(0,0,0,0)` et
- * `backdrop-filter: none`, sur ses trois couches jusqu'au `[data-composer]`.
- *
- * Conséquence AU REPOS (le chrome revenu, 2,5 s après le geste, et après un
- * saut à la citation qui ne l'escamote même pas) : le rail, la pilule
- * « Message… » et le ＋ se peignent par-dessus des bulles qui restent
- * lisibles dessous — deux textes entrelacés, ce que D-50 interdit déjà pour
- * tout le chrome flottant de la v2.0 (« aucun flottant ne recouvre un texte
- * au repos »), et que `check-day-pill-rest.mjs` ne garde que pour la pilule.
- *
- * Le remède est le VERRE du site (`styles/glass.css`), jamais un dégradé de
- * masquage : le porteur a fait retirer ces voiles le 2026-09-14 (#6537,
- * « supprimer ces voiles, non pas simplement les rendre invisible »).
+ * Sa matière : `thread-composer.css` (§ plaque, #25712). Transparente, elle laisse le champ et les portes occulter
+ * chacun ce qu'ils couvrent ; jamais un dégradé de masquage (#6537).
  */
 .thread-composer-chrome {
   transition:
@@ -473,29 +456,6 @@ button.focus-stamp::after {
 [data-day-pill='revealed'] .thread-day-pill[data-hidden],
 .thread-day-pill[data-hidden] {
   opacity: 0;
-}
-
-/* L'ACTE QUI AVANCE (#17367) — sous la pilule de jour, jamais sur elle ni sur le
-   composeur ; entrée en `opacity`/`transform` seulement (aucune image perdue
-   pendant la frappe), immobile sous « réduire les animations ». */
-.thread-act-pill {
-  top: calc(var(--day-pill-top) + 2.5rem);
-  animation: thread-act-pill-in 220ms ease-out both;
-}
-@keyframes thread-act-pill-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .thread-act-pill {
-    animation: none;
-  }
 }
 
 /* LE BOUTON « DÉFILER VERS LE BAS » — cible tactile ≥ 44 px
@@ -534,7 +494,7 @@ button.focus-stamp::after {
     animation: thread-scroll-to-bottom-fade var(--motion-reduced-duration) var(--motion-reduced) backwards;
   }
 }
-.thread-scroll-to-bottom:active {
+button.thread-scroll-to-bottom:active {
   transform: scale(0.96);
 }
 

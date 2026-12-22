@@ -77,9 +77,9 @@ const CONVERSATION = {
   unreadCount: 0,
 } as unknown as Conversation;
 
-type Props = { readonly composing: boolean; readonly expanded?: boolean };
+type Props = { readonly composing: boolean; readonly expanded?: boolean; readonly onToggleExpanded?: () => void };
 
-const header = ({ composing, expanded = false }: Props) => (
+const header = ({ composing, expanded = false, onToggleExpanded = () => {} }: Props) => (
   <ThreadHeader
     title="Équipe Lyon"
     accent="#0ea5e9"
@@ -88,7 +88,7 @@ const header = ({ composing, expanded = false }: Props) => (
     group
     otherUnread={3}
     expanded={expanded}
-    onToggleExpanded={() => {}}
+    onToggleExpanded={onToggleExpanded}
     readingMenuRows={[]}
     onSelectReadingMode={() => {}}
     composing={composing}
@@ -112,6 +112,28 @@ describe('pendant la saisie, l’en-tête se réduit au retour et à l’avatar,
     const el = mount(header({ composing: true }));
     act(() => (el.querySelector('[data-thread-header-compact-avatar]') as HTMLElement).click());
     expect(el.querySelector('.thread-header-actions')).not.toBeNull();
+    expect(el.querySelector('h1')).not.toBeNull();
+  });
+
+  test('toucher l’avatar compact DÉPLIE l’en-tête quand il était replié, comme iOS — même si le focus quitte le composeur (#21801)', () => {
+    asAccount();
+    let expanded = false;
+    const toggle = () => {
+      expanded = !expanded;
+    };
+    const el = mount(header({ composing: true, expanded, onToggleExpanded: toggle }));
+    act(() => (el.querySelector('[data-thread-header-compact-avatar]') as HTMLElement).click());
+    expect(expanded).toBe(true);
+    rerender({ composing: false, expanded, onToggleExpanded: toggle });
+    expect(el.querySelector('[data-thread-expanded]')).not.toBeNull();
+  });
+
+  test('déjà déplié, toucher l’avatar compact ne le replie pas', () => {
+    asAccount();
+    let toggles = 0;
+    const el = mount(header({ composing: true, expanded: true, onToggleExpanded: () => (toggles += 1) }));
+    act(() => (el.querySelector('[data-thread-header-compact-avatar]') as HTMLElement).click());
+    expect(toggles).toBe(0);
     expect(el.querySelector('h1')).not.toBeNull();
   });
 

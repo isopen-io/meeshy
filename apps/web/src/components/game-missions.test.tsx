@@ -5,12 +5,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { gameBlockFixture, gameFactsFixture } from '@/lib/api/game-fixture';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { recordRebounds } from '@/test-support/record-rebounds';
 
 import { GameMissions } from './game-missions';
 import { personalWindowLabel } from '@/lib/game/personal-outside-window';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me/progression' });
@@ -95,7 +96,7 @@ describe('changer de mission', () => {
   test('sans Meesh : le changement n’est pas offert, et la ligne dit combien il manque', () => {
     const html = renderToStaticMarkup(<GameMissions {...props({ balance: 0 })} />);
     expect(html).not.toContain('data-game-reroll=""');
-    expect(text(html)).toContain('Changer · 1 Meesh');
+    expect(html).toMatch(/data-game-spend-reroll=""[^>]*aria-label="Changer · 1 Meesh"/);
     expect(text(html)).toContain('Il manque 1 Meesh');
   });
 
@@ -108,7 +109,7 @@ describe('changer de mission', () => {
   test('hors ligne : le bouton se tait et l’écran le dit', () => {
     const html = renderToStaticMarkup(<GameMissions {...props({}, { online: false })} />);
     expect(html).toContain('data-game-reroll=""');
-    expect(html).toMatch(/data-game-reroll=""[^>]*disabled/);
+    expect(html).toMatch(/aria-disabled="true"[^>]*data-game-reroll=""/);
   });
 
   test('le toucher envoie l’identifiant de LA mission', async () => {
@@ -495,10 +496,94 @@ describe('la photo de fin de mission', () => {
     expect(renderToStaticMarkup(<GameMissions {...pending} now={new Date('2026-10-06T19:00:00.000Z')} />)).not.toContain('data-mission-photo');
   });
 
+  test('le bouton est LE bouton photo du jeu : un verre du kit sur la carte, glyphe caméra (#25400)', async () => {
+    const host = await mount(<GameMissions {...done(() => undefined)} now={new Date('2026-10-06T19:00:00.000Z')} />);
+    const button = host.querySelector<HTMLElement>('[data-mission-photo]');
+    expect(button?.hasAttribute('data-game-photo-button')).toBe(true);
+    expect(button?.className ?? '').toContain('kit-btn');
+    expect(button?.getAttribute('data-glass-tone')).toBe('theme');
+  });
+
   test('le toucher remet la mission à l’hôte', async () => {
     const taken: string[] = [];
     const host = await mount(<GameMissions {...done((mission) => taken.push(`${mission.id}:${mission.templateKey}:${mission.target}`))} now={new Date('2026-10-06T19:00:00.000Z')} />);
     await click(host.querySelector<HTMLElement>('[data-mission-photo]'));
     expect(taken).toEqual(['m-perso:send-texts:5']);
+  });
+});
+
+describe('les gestes de la fiche Rêve sont des boutons de verre du kit, et ils répondent (#25400)', () => {
+  const done = (patch: Parameters<typeof gameBlockFixture>[0] = {}) => {
+    const items = gameBlockFixture().missions.items.map((m) => ({ ...m, progress: m.target, completedAt: '2026-10-05T10:00:00.000Z' }));
+    return props({ missions: items, ...patch });
+  };
+
+  test('« Ouvrir » est un bouton de verre du kit, à la teinte chaude', async () => {
+    const host = await mount(<GameMissions {...done()} />);
+    const open = host.querySelector('[data-game-chest-open]');
+    expect(open?.getAttribute('data-kit-button')).toBe('');
+    expect(open?.getAttribute('data-kind')).toBe('glass');
+  });
+
+  test('pendant l’ouverture, le bouton reste et dit qu’il travaille ; le coffre rebondit au geste, sans se remonter', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameMissions {...done()} />);
+    const disk = host.querySelector('[data-game-chest-disk]');
+    await rerender(host, <GameMissions {...done()} chestOpening />);
+    played.restore();
+    expect(host.querySelector('[data-game-chest-open]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-game-chest-disk]')).toBe(disk);
+    expect(played.targets).toContain(disk as Element);
+    expect(host.querySelector('[data-game-pop]')).toBeNull();
+  });
+
+  test('l’Offrande ouverte : la ligne qui remplace le bouton prend le focus', async () => {
+    const host = await mount(<GameMissions {...done()} />);
+    host.querySelector<HTMLElement>('[data-game-chest-open]')?.focus();
+    await rerender(host, <GameMissions {...done({ chestClaimed: true, chestReward: { points: 120, fragment: true, freeze: true } })} />);
+    expect(document.activeElement).toBe(host.querySelector('[data-game-chest-claimed]'));
+  });
+
+  test('« Changer » est un bouton de verre du kit qui garde son nom complet', async () => {
+    const host = await mount(<GameMissions {...props()} />);
+    const reroll = host.querySelector('[data-game-reroll]');
+    expect(reroll?.getAttribute('data-kit-button')).toBe('');
+    expect(reroll?.getAttribute('data-kind')).toBe('glass');
+    expect(reroll?.getAttribute('aria-label')).toContain('1 Meesh');
+  });
+
+  test('pendant le changement, le bouton dit qu’il travaille ; la remplaçante entre en scène', async () => {
+    const host = await mount(<GameMissions {...props()} />);
+    expect(host.querySelector('[data-game-mission-arrival]')).toBeNull();
+    await rerender(host, <GameMissions {...props({}, { pendingRerollId: 'm-medium' })} />);
+    expect(host.querySelector('[data-game-mission="m-medium"] [data-game-reroll]')?.getAttribute('aria-busy')).toBe('true');
+    const items = gameBlockFixture().missions.items.map((m) => (m.id === 'm-medium' ? { ...m, id: 'm-new' } : m));
+    await rerender(host, <GameMissions {...props({ missions: items })} />);
+    expect(host.querySelector('[data-game-mission="m-new"]')?.hasAttribute('data-game-mission-arrival')).toBe(true);
+    expect(host.querySelectorAll('[data-game-mission-arrival]')).toHaveLength(1);
+  });
+
+  test('le prix du changement n’est dit qu’une fois : sur le bouton, et la ligne de dépense garde son nom pour le lecteur d’écran', () => {
+    const html = renderToStaticMarkup(<GameMissions {...props()} />);
+    const spend = html.slice(html.indexOf('data-game-spend-reroll'));
+    expect(spend).toMatch(/^data-game-spend-reroll=""[^>]*role="group"[^>]*aria-label="[^"]+"/);
+    expect(text(spend.slice(spend.indexOf('>') + 1)).trim().startsWith('Changer')).toBe(false);
+  });
+});
+
+const glidingGauges = (html: string): readonly { readonly glides: boolean; readonly jumps: boolean }[] => {
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  return [...host.querySelectorAll('[role="progressbar"]')].map((bar) => ({
+    glides: bar.querySelector('[data-game-gauge-fill]') !== null,
+    jumps: /width:\s*\d/.test(bar.innerHTML),
+  }));
+};
+
+describe('le Rêve : chaque jauge glisse depuis sa valeur d’avant, jamais un saut de largeur (#25400)', () => {
+  test('toutes les jauges sont la jauge du jeu, translatée', () => {
+    const gauges = glidingGauges(renderToStaticMarkup(<GameMissions {...props()} />));
+    expect(gauges.length).toBeGreaterThan(0);
+    for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
   });
 });

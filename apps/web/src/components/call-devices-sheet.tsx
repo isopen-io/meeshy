@@ -15,8 +15,7 @@ import {
 import { loadCallEngine } from '@/lib/calls/call-actions';
 import { acquireChosenInput } from '@/lib/calls/call-media';
 import { callOutputStore } from '@/lib/calls/call-output';
-import type { ShellAudioRoute } from '@/lib/calls/shell-call';
-import type { ShellAudioRoutes } from '@/lib/calls/shell-call-runtime';
+import type { ShellAudioRoute, ShellAudioRoutes } from '@/lib/calls/shell-audio-route';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
@@ -29,7 +28,7 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  *
  * La SORTIE a deux moteurs : `setSinkId` sur le web, les routes natives
  * (écouteur, haut-parleur, filaire, Bluetooth) dans la coque Android
- * (`shell-call-runtime.ts`, #8049) — la WebView n'a pas `setSinkId`, et le
+ * (`shell-audio-route.ts`, #8049) — la WebView n'a pas `setSinkId`, et le
  * routage d'un appel s'y fait par `AudioManager`, pas par l'élément.
  */
 
@@ -82,7 +81,7 @@ function useShellRoutes(): readonly [ShellAudioRoutes | null, (route: ShellAudio
   useEffect(() => {
     if (!__SHELL__) return undefined;
     let alive = true;
-    void import('@/lib/calls/shell-call-runtime')
+    void import('@/lib/calls/shell-audio-route')
       .then(({ shellAudioRoutes }) => shellAudioRoutes())
       .then((next) => {
         if (alive) setRoutes(next);
@@ -93,7 +92,7 @@ function useShellRoutes(): readonly [ShellAudioRoutes | null, (route: ShellAudio
     };
   }, []);
   const choose = (route: ShellAudioRoute) =>
-    void import('@/lib/calls/shell-call-runtime')
+    void import('@/lib/calls/shell-audio-route')
       .then(({ setShellAudioRoute }) => setShellAudioRoute(route))
       .then((next) => setRoutes(next))
       .catch(() => undefined);

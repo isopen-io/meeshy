@@ -48,12 +48,12 @@ import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.MessageEffects
-import me.meeshy.sdk.model.composer.ComposerRestLaw
 import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
 import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
+import me.meeshy.sdk.model.composer.ComposerPlateLaw
 import me.meeshy.sdk.model.composer.ComposerTextEmojis
 import me.meeshy.sdk.model.composer.ComposerTextReadingMemo
 import me.meeshy.sdk.model.composer.UnicodeEmojiNames
@@ -520,17 +520,6 @@ internal fun ChatComposer(
         fieldFocused = false
         minimized = true
     }
-    // PETITE AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau, réponse ni bande, la ligne se fait compacte.
-    val atRest = ComposerRestLaw.isAtRest(
-        ComposerRestLaw.Context(
-            engaged = fieldFocused,
-            hasContent = hasContent,
-            recording = voice.isRecording,
-            panelOpen = panelOpen,
-            accompanied = isEditing || replyBanner != null,
-            bandOpen = emojiRailOpen,
-        ),
-    )
     val line = rememberComposerLine(
         text = fieldValue.text,
         fieldFocused = fieldFocused,
@@ -584,7 +573,31 @@ internal fun ChatComposer(
             val protection = ComposerToolbarLaw.dominant(effects.flags)
             val protectionTint = protection?.let { composerProtectionColor(it) }
             val iconTint = composerIconTint(effects.flags)
-            ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint) {
+            // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
+            val bandAvailable = !isEndToEnd && !affordances.isReadOnly
+            val bandOccupant = ComposerFieldBandOccupant.resolve(
+                recording = voice.isRecording,
+                panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
+                optionsOpen = !isEditing && wandPage != null,
+                mentionsOpen = false,
+                mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
+                noticeShowing = protectionNotice.notice != null,
+                textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
+            )
+            val slowed = composerOpen && !isEditing && slowMode.isActive && !slowMode.canSend
+            val formatting = composerOpen && fieldFocused && !fieldValue.selection.collapsed
+            val plateShown = ComposerPlateLaw.isShown(
+                ComposerPlateLaw.Context(
+                    recording = voice.isRecording,
+                    panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen,
+                    quoted = isEditing || replyBanner != null,
+                    attached = pendingSlot != null || clipboardContent != null,
+                    bandOpen = bandAvailable && bandOccupant != ComposerFieldBandOccupant.Empty,
+                    formatting = formatting,
+                    notice = !composerOpen || slowed,
+                ),
+            )
+            ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown) {
                 if (cameraChooserOpen) {
                     ComposerViewfinderHost(
                         canSendImages = affordances.canSendImages,
@@ -594,30 +607,20 @@ internal fun ChatComposer(
                         onDismiss = { cameraChooserOpen = false },
                     )
                 }
-                if (isEditing) ComposerEditRow(editingOriginalText, onCancelEdit)
-                if (replyBanner != null) ComposerReplyRow(replyBanner, accentColor, onCancelReply)
-                pendingSlot?.invoke()
-                if (clipboardContent != null) {
+                ComposerContextBand(if (isEditing) editingOriginalText.orEmpty() else null) { ComposerEditRow(it, onCancelEdit) }
+                ComposerContextBand(replyBanner) { ComposerReplyRow(it, accentColor, onCancelReply) }
+                ComposerContextBand(pendingSlot) { it() }
+                ComposerContextBand(clipboardContent) { clip ->
                     ClipboardContentPreview(
-                        clip = clipboardContent,
+                        clip = clip,
                         accentColor = accentColor,
                         onRemove = onRemoveClipboard,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                     )
                 }
-                // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
-                val bandAvailable = !isEndToEnd && !affordances.isReadOnly
                 if (bandAvailable) {
                     ComposerFieldBand(
-                        occupant = ComposerFieldBandOccupant.resolve(
-                            recording = voice.isRecording,
-                            panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
-                            optionsOpen = !isEditing && wandPage != null,
-                            mentionsOpen = false,
-                            mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
-                            noticeShowing = protectionNotice.notice != null,
-                            textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
-                        ),
+                        occupant = bandOccupant,
                         notice = protectionNotice.notice,
                         accentColor = accentColor,
                         onInsertEmoji = { emoji ->
@@ -664,7 +667,7 @@ internal fun ChatComposer(
                     }
                     ComposerClosedNotice(closure = closure, isEndToEnd = isEndToEnd, accentColor = accentColor)
                 } else {
-                    if (!isEditing && slowMode.isActive && !slowMode.canSend) {
+                    if (slowed) {
                         ComposerSlowModeNotice(
                             remainingSeconds = slowMode.remainingSeconds,
                             modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
@@ -676,7 +679,7 @@ internal fun ChatComposer(
                         accentColor = accentColor,
                         onHoldEffect = onHoldEffect,
                         formatBar = {
-                            if (fieldFocused && !fieldValue.selection.collapsed) {
+                            if (formatting) {
                                 ComposerFormatBar(
                                     accentColor = accentColor,
                                     onFormat = { style ->
@@ -764,7 +767,6 @@ internal fun ChatComposer(
                             placeholder = placeholder,
                             recording = voice.isRecording,
                             holdState = hold,
-                            atRest = atRest,
                             onFocusChange = { focused ->
                                 fieldFocused = focused
                                 if (focused) {

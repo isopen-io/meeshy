@@ -165,7 +165,7 @@ struct SettingsView: View {
         isAnnexUnfolded = SettingsLayout.annexUnfolded(current: isAnnexUnfolded, reaching: focus.destination)
         let reduce = reduceMotion
         Task { await DelayedUI.perform(after: MeeshyMotion.pushSettle) {
-            meeshyWithAnimation(MeeshyAnimation.springDefault, reduceMotion: reduce) { proxy.scrollTo(anchor, anchor: .center) }
+            meeshyWithMotion(.travel, reduceMotion: reduce) { proxy.scrollTo(anchor, anchor: .center) }
         } }
     }
 
@@ -294,13 +294,23 @@ struct SettingsView: View {
     // MARK: - Appearance
 
     private var themeRow: some View {
-        settingsRow(icon: theme.preference.icon, title: String(localized: "settings.theme", bundle: .main), color: theme.preference.tintColor) {
+        VStack(alignment: .leading, spacing: 0) {
+            settingsRow(icon: Self.themeTileIcon, title: String(localized: "settings.theme", bundle: .main), color: MeeshyColors.indigo400Hex) {
+                EmptyView()
+            }
             SettingsThemePicker(selection: theme.preference, onSelect: selectTheme)
+                .padding(.horizontal, MeeshySpacing.md + 2)
+                .padding(.bottom, MeeshySpacing.sm + 2)
         }
     }
 
+    /// La tuile de la rangée Thème est FIXE et hors des trois glyphes du
+    /// sélecteur : reprendre celui de la préférence redisait le segment choisi
+    /// juste dessous (et `circle.lefthalf.filled` est celui d'Auto).
+    static let themeTileIcon = "paintpalette.fill"
+
     private func selectTheme(_ pref: ThemePreference) {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             theme.preference = pref
             theme.syncWithSystem(colorScheme)
         }
@@ -382,7 +392,7 @@ struct SettingsView: View {
             SettingsRowSentence(text: readingModesEnabled ? SettingsOrientation.riviereMode : SettingsOrientation.riviereUnavailable)
                 .contentTransition(.opacity)
         }
-        .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: readingModesEnabled)
+        .meeshyMotion(.rise, value: readingModesEnabled)
     }
 
     private func featureToggle(_ flag: LentilleFeatureFlag, title: String, isOn: Binding<Bool>) -> some View {

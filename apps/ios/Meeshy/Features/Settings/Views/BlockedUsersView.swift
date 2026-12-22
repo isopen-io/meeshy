@@ -163,6 +163,11 @@ struct BlockedUsersView: View {
         .refreshable { await viewModel.loadBlocked() }
     }
 
+    /// « Débloquer Ana » : le bouton nomme la personne qu'il débloque.
+    static func unblockLabel(for name: String) -> String {
+        String(format: String(localized: "blocked.users.unblock.a11y", defaultValue: "Débloquer %@", bundle: .main), name)
+    }
+
     private func blockedUserRow(_ user: BlockedUser) -> some View {
         let color = DynamicColorGenerator.colorForName(user.name)
 
@@ -190,20 +195,10 @@ struct BlockedUsersView: View {
 
             Spacer()
 
-            Button {
-                userToUnblock = user
-            } label: {
-                Text(String(localized: "blocked.users.unblock.action", defaultValue: "Débloquer", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                    .foregroundStyle(Color(hex: accentColor))
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.xs)
-                    .background(
-                        Capsule()
-                            .fill(Color(hex: accentColor).opacity(MeeshyOpacity.light))
-                    )
-            }
-            .accessibilityLabel(String(localized: "blocked.users.unblock.a11y", defaultValue: "Débloquer \(user.name)", bundle: .main))
+            MeeshyButton(String(localized: "blocked.users.unblock.action", defaultValue: "Débloquer", bundle: .main),
+                         kind: .tinted, size: .s36, tint: Color(hex: accentColor),
+                         action: { userToUnblock = user })
+                .accessibilityLabel(Self.unblockLabel(for: user.name))
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)

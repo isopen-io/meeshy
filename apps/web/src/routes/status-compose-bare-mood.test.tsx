@@ -90,18 +90,36 @@ function typeNote(el: ParentNode, value: string): void {
 const CHOICE = MOOD_CHOICES[1] ?? '';
 const pick = (el: ParentNode): void => click(el, `[data-mood-choice="${CHOICE}"]`);
 
+const BARE = 'dialog[data-confirm-dialog="mood-bare"]';
+
 describe('valider une humeur sans un mot', () => {
-  test('demande avant de publier, et rien ne part', async () => {
+  test('demande avant de publier, dans la feuille de confirmation, et rien ne part', async () => {
     const el = await mount();
     const before = fixtureMoods().length;
     pick(el);
     click(el, '[data-mood-publish]');
     await settle();
 
-    const ask = required<HTMLElement>(el, '[data-mood-bare]');
-    expect(ask.getAttribute('role')).toBe('alertdialog');
+    const ask = required<HTMLDialogElement>(document.body, BARE);
+    expect(ask.open).toBe(true);
     expect(ask.textContent).toContain('Publier votre humeur sans un petit mot ?');
+    expect(required<HTMLElement>(ask, '[data-confirm="cancel"]').textContent).toBe('Ajouter un mot');
+    expect(required<HTMLElement>(ask, '[data-confirm="confirm"]').textContent).toBe('Publier quand même');
     expect(fixtureMoods().length).toBe(before);
+  });
+
+  test('le bas de l’écran ne change pas de contenu quand la question se pose', async () => {
+    const el = await mount();
+    pick(el);
+    const screen = (): readonly string[] =>
+      [...required<HTMLElement>(el, 'main').children].filter((child) => child.tagName !== 'DIALOG').map((child) => child.outerHTML);
+    const before = screen();
+    click(el, '[data-mood-publish]');
+    await settle();
+
+    expect(document.body.querySelector(BARE)).not.toBeNull();
+    expect(screen()).toEqual(before);
+    expect(required<HTMLElement>(el, 'header').querySelector('[data-mood-publish]')).not.toBeNull();
   });
 
   test('« Ajouter un mot » referme la question et rend le focus au champ', async () => {
@@ -109,10 +127,11 @@ describe('valider une humeur sans un mot', () => {
     const before = fixtureMoods().length;
     pick(el);
     click(el, '[data-mood-publish]');
-    click(el, '[data-mood-bare-add]');
+    await settle();
+    click(document.body, `${BARE} [data-confirm="cancel"]`);
     await settle();
 
-    expect(el.querySelector('[data-mood-bare]')).toBeNull();
+    expect(document.body.querySelector(BARE)).toBeNull();
     expect(document.activeElement).toBe(required<HTMLInputElement>(el, '[data-mood-note]'));
     expect(fixtureMoods().length).toBe(before);
   });
@@ -122,7 +141,8 @@ describe('valider une humeur sans un mot', () => {
     const before = fixtureMoods().length;
     pick(el);
     click(el, '[data-mood-publish]');
-    click(el, '[data-mood-bare-publish]');
+    await settle();
+    click(document.body, `${BARE} [data-confirm="confirm"]`);
     await settle();
 
     expect(fixtureMoods().length).toBe(before + 1);
@@ -137,28 +157,8 @@ describe('valider une humeur sans un mot', () => {
     click(el, '[data-mood-publish]');
     await settle();
 
-    expect(el.querySelector('[data-mood-bare]')).toBeNull();
+    expect(document.body.querySelector(BARE)).toBeNull();
     expect(fixtureMoods().length).toBe(before + 1);
-  });
-
-  test('écrire un mot pendant la question la retire d’elle-même', async () => {
-    const el = await mount();
-    pick(el);
-    click(el, '[data-mood-publish]');
-    typeNote(el, 'un mot');
-
-    expect(el.querySelector('[data-mood-bare]')).toBeNull();
-    expect(el.querySelector('[data-mood-publish]')).not.toBeNull();
-  });
-
-  test('les deux réponses sont des cibles de 44 points', async () => {
-    const el = await mount();
-    pick(el);
-    click(el, '[data-mood-publish]');
-
-    for (const selector of ['[data-mood-bare-add]', '[data-mood-bare-publish]']) {
-      expect(required<HTMLElement>(el, selector).style.minHeight).toBe('44px');
-    }
   });
 });
 
@@ -212,17 +212,19 @@ describe('choisir une humeur se sent, publier se voit', () => {
     expect(cues).toContain('medium');
   });
 
-  test('Publier est le bouton du kit : il garde la marque et se dit occupé pendant l’envoi', async () => {
+  test('Publier est la pastille de verre du kit, teintée de la marque comme iOS, et se dit occupé pendant l’envoi', async () => {
     const el = await mount();
     pick(el);
     typeNote(el, 'en forme');
     const publish = required<HTMLElement>(el, '[data-mood-publish]');
-    expect(publish.hasAttribute('data-kit-button')).toBe(true);
+    expect(publish.classList.contains('glass-prominent')).toBe(true);
+    expect(publish.getAttribute('data-glass-tint')).toBe('accent');
+    expect(publish.style.getPropertyValue('--accent')).toBe('var(--color-ios-brand)');
     expect(publish.getAttribute('aria-disabled')).toBeNull();
     act(() => publish.click());
     const flying = required<HTMLElement>(el, '[data-mood-publish]');
     expect(flying.getAttribute('aria-busy')).toBe('true');
-    expect(flying.getAttribute('data-kind')).toBe('primary');
+    expect(flying.textContent).toBe('Publication…');
     await settle();
   });
 });

@@ -14,24 +14,7 @@ struct SettingsSectionCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: icon)
-                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    .foregroundStyle(Color(hex: color))
-                    /* L'ICÔNE EST DÉCORATIVE — relevé en revue
-                       d'accessibilité : sans ce masque, VoiceOver
-                       annonce le NOM DU SYMBOLE avant le titre, « waveform and
-                       mic, PROFIL VOCAL », « externaldrive fill, DONNÉES ».
-                       Une `Image(systemName:)` sans libellé prend le nom de
-                       l'asset comme libellé par défaut ; le titre à côté dit
-                       déjà tout ce que l'icône illustre. */
-                    .accessibilityHidden(true)
-                Text(title.uppercased())
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(hex: color))
-                    .tracking(1.2)
-            }
-            .padding(.leading, MeeshySpacing.xs)
+            SettingsSectionHeader(title: title, icon: icon, color: color)
 
             if let sentence {
                 SettingsSentence(text: sentence)

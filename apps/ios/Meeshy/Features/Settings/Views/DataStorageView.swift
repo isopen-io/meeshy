@@ -48,26 +48,18 @@ struct DataStorageView: View {
 
     private var cacheSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "settings.data.storage.section.cache", defaultValue: "Cache média", bundle: .main), icon: "externaldrive.fill", color: accentColor)
+            SettingsSectionHeader(title: String(localized: "settings.data.storage.section.cache", defaultValue: "Cache média", bundle: .main), icon: "externaldrive.fill", color: accentColor)
 
-            VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
-                HStack(spacing: MeeshySpacing.md) {
-                    fieldIcon("folder.fill", color: accentColor)
-
-                    Text(String(localized: "settings.data.storage.cache.description", defaultValue: "Chargé plus vite, vidé après 7 jours.", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .regular))
-                        .foregroundStyle(theme.textMuted)
-
-                    Spacer()
-
+            SettingsCard(tint: accentColor) {
+                SettingsRow(icon: "folder.fill",
+                            title: String(localized: "settings.data.storage.cache.description", defaultValue: "Chargé plus vite, vidé après 7 jours.", bundle: .main),
+                            color: accentColor) {
                     Text(MediaFormat.bytes(Int64(cacheSize)))
                         .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
                         .foregroundStyle(Color(hex: accentColor))
                 }
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.smPlus)
+                .accessibilityElement(children: .combine)
             }
-            .background(SettingsSectionBackground(tint: accentColor))
         }
     }
 
@@ -79,34 +71,5 @@ struct DataStorageView: View {
         let videoSize = await CacheCoordinator.shared.video.estimatedDiskBytes()
         let thumbnailSize = await CacheCoordinator.shared.thumbnails.estimatedDiskBytes()
         cacheSize = imageSize + audioSize + videoSize + thumbnailSize
-    }
-
-    // MARK: - Helpers
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(Color(hex: color))
-                // Décorative — jumelle de `SettingsView.settingsSection` : sans
-                // ce masque, VoiceOver annonce le nom du symbole avant le titre.
-                .accessibilityHidden(true)
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-    }
-
-    private func fieldIcon(_ name: String, color: String) -> some View {
-        Image(systemName: name)
-            .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .medium))
-            .foregroundStyle(Color(hex: color))
-            .frame(width: 28, height: 28)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                    .fill(Color(hex: color).opacity(0.12))
-            )
     }
 }

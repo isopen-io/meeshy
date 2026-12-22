@@ -31,6 +31,7 @@ export function useStudioReelOffer(params: {
   readonly promoted: boolean;
   readonly requestPublish: () => void;
   readonly choose: (choice: PublishChoice) => void;
+  readonly restore: (intent: { readonly choice: PublishChoice; readonly promoted: boolean }) => void;
   readonly dialog: ReactNode;
 } {
   const [formatChosen, setFormatChosen] = useState(false);
@@ -51,6 +52,11 @@ export function useStudioReelOffer(params: {
     params.setChoice(choice);
   };
 
+  const restore = (intent: { readonly choice: PublishChoice; readonly promoted: boolean }) => {
+    choose(intent.choice);
+    setPromoted(intent.promoted);
+  };
+
   const answer = (chosen: PublishChoice, asReel: boolean) => {
     setOpen(false);
     setFormatChosen(true);
@@ -69,5 +75,5 @@ export function useStudioReelOffer(params: {
     </Suspense>
   ) : null;
 
-  return { promoted, requestPublish, choose, dialog };
+  return { promoted, requestPublish, choose, restore, dialog };
 }

@@ -1,8 +1,8 @@
 import { sendNeverJoinedCancellationPushes } from '../call-missed-notifications';
 
-type Line = { ringJoinedAt?: Date | null; answeredAt?: Date | null; participant: { userId: string } };
+type Line = { role?: string; ringJoinedAt?: Date | null; answeredAt?: Date | null; participant: { userId: string } };
 
-const run = async (lines: Line[], endedBy = 'caller') => {
+const fanOut = async (lines: Line[], endedBy = 'caller', reason?: string) => {
   const sendToUser = jest.fn().mockResolvedValue(undefined);
   const prisma = {
     participant: { findMany: jest.fn().mockResolvedValue(['caller', 'callee', 'other'].map((userId) => ({ userId }))) },
@@ -10,11 +10,18 @@ const run = async (lines: Line[], endedBy = 'caller') => {
   };
   await sendNeverJoinedCancellationPushes(
     { prisma: prisma as never, pushService: { sendToUser } as never },
-    { callId: 'c1', conversationId: 'v1', endedBy }
+    { callId: 'c1', conversationId: 'v1', endedBy, reason }
   );
-  return sendToUser.mock.calls.map(([payload]) => (payload as { userId: string }).userId).sort();
+  return sendToUser.mock.calls.map(([push]) => push as { userId: string; payload: { data: Record<string, string> } });
 };
 
+const run = async (lines: Line[], endedBy = 'caller', reason?: string) =>
+  (await fanOut(lines, endedBy, reason)).map((push) => push.userId).sort();
+
+const cancelReasons = async (lines: Line[], endedBy: string, reason?: string) =>
+  Object.fromEntries((await fanOut(lines, endedBy, reason)).map((push) => [push.userId, push.payload.data.reason ?? null]));
+
+const callerLine: Line = { role: 'initiator', ringJoinedAt: null, participant: { userId: 'caller' } };
 const ring = new Date('2026-12-18T10:00:00Z');
 
 describe('call_cancel après un appel manqué', () => {
@@ -45,5 +52,42 @@ describe('call_cancel après un appel manqué', () => {
 
   it('exclut toujours endedBy, même en sonnerie seule', async () => {
     expect(await run([{ ringJoinedAt: ring, participant: { userId: 'caller' } }])).toEqual(['callee', 'other']);
+  });
+
+  it('un refus de l\'appelé prévient SON compte (autres appareils sans socket)', async () => {
+    expect(await run([callerLine, { ringJoinedAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual(['callee', 'other']);
+  });
+
+  it('un refus sans ligne de sonnerie prévient aussi le compte de l\'appelé', async () => {
+    expect(await run([callerLine], 'callee', 'rejected')).toEqual(['callee', 'other']);
+  });
+
+  it('un refus depuis une ligne SANS marqueur (iOS rejoint à la sonnerie sans onRing) prévient le compte de l\'appelé', async () => {
+    expect(await run([callerLine, { ringJoinedAt: null, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual(['callee', 'other']);
+  });
+
+  it('un refus d\'un appelé qui avait répondu ne le prévient pas', async () => {
+    expect(await run([callerLine, { ringJoinedAt: null, answeredAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual(['other']);
+  });
+
+  it('un refus dont l\'initiateur est inconnu garde endedBy exclu (doute)', async () => {
+    expect(await run([{ ringJoinedAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual(['caller', 'other']);
+  });
+
+  it('le raccroché de l\'appelant avant réponse ne prévient pas l\'appelant', async () => {
+    expect(await run([callerLine], 'caller', 'missed')).toEqual(['callee', 'other']);
+    expect(await run([callerLine], 'caller', 'rejected')).toEqual(['callee', 'other']);
+    expect(await run([], 'caller', 'rejected')).toEqual(['callee', 'other']);
+  });
+
+  it('le compte de l\'appelé qui REFUSE apprend que le refus vient d\'ailleurs ; les autres membres non (#25563)', async () => {
+    expect(await cancelReasons([callerLine, { ringJoinedAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual({
+      callee: 'declined_elsewhere',
+      other: null,
+    });
+  });
+
+  it('un appel manqué ne dit aucun refus (#25563)', async () => {
+    expect(await cancelReasons([callerLine], 'caller', 'missed')).toEqual({ callee: null, other: null });
   });
 });

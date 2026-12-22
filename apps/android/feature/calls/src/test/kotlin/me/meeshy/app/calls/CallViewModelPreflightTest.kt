@@ -233,6 +233,40 @@ class CallViewModelPreflightTest {
     }
 
     @Test
+    fun `a transiently failed outgoing call proposes something, so a minimised end reopens the end screen (25692)`() {
+        val vm = vm()
+        vm.start(outgoing)
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+
+        assertThat(vm.state.value.canRetry).isTrue()
+        assertThat(vm.endProposes()).isTrue()
+    }
+
+    @Test
+    fun `an outgoing call nobody answers proposes a message, so a minimised end reopens the end screen (25692)`() {
+        val vm = vm()
+        vm.start(outgoing)
+
+        dispatcher.scheduler.advanceTimeBy(45_000)
+        dispatcher.scheduler.runCurrent()
+
+        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Missed)
+        assertThat(vm.endProposes()).isTrue()
+    }
+
+    @Test
+    fun `a failed incoming call or a live call proposes nothing (25692)`() {
+        val vm = vm()
+        vm.start(incoming)
+        assertThat(vm.endProposes()).isFalse()
+
+        vm.onSignal(CallEvent.ConnectionFailed("x"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.endProposes()).isFalse()
+    }
+
+    @Test
     fun `answering a video call without video opens no camera, keeps the video screen and tells the peer`() {
         val vm = vm()
         vm.start(incomingVideo)

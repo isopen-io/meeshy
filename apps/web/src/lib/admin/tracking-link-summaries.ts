@@ -6,7 +6,7 @@ import { translateAdmin, type AdminLanguage, type AdminPlainCatalogKey } from '@
 import { interpretTrackingTarget } from './interpret/enums';
 import { countryName } from './interpret/language';
 import { formatCount } from './interpret/numbers';
-import { topDatum, trackingCountryData, trackingShareAddress, trackingTargetRef } from './tracking-link-model';
+import { topDatum, trackingCountryData, trackingTargetRef } from './tracking-link-model';
 
 /**
  * **LA FICHE D'UN LIEN DE SUIVI, EN CARTES** (spec 2026-10-04 § 3, lot
@@ -48,10 +48,8 @@ export function trackingLinkSummaryOf(
   const none = t('admin.value.notProvided');
 
   switch (section) {
-    case 'destination': {
-      const address = trackingShareAddress(link);
-      return { values: [], sentence: address === '' ? null : translateAdmin(language, 'admin.tracking.card.share', { address }) };
-    }
+    case 'destination':
+      return { values: [], sentence: null };
     case 'campaign':
       return {
         values: [
@@ -71,10 +69,7 @@ export function trackingLinkSummaryOf(
     case 'stats': {
       const top = topDatum(trackingCountryData(link.stats.byCountry, language));
       return {
-        values: [
-          v('admin.tracking.strip.confirmed', formatCount(link.stats.confirmedClicks, language)),
-          v('admin.tracking.card.countries', formatCount(link.stats.byCountry.length, language)),
-        ],
+        values: [v('admin.tracking.card.countries', formatCount(link.stats.byCountry.length, language))],
         sentence:
           top === null ? t('admin.tracking.chart.none') : translateAdmin(language, 'admin.tracking.chart.top', { label: top.label, count: formatCount(top.value, language) }),
       };

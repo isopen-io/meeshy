@@ -1,8 +1,10 @@
 package me.meeshy.app.chat
 
+import android.content.Context
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import javax.inject.Inject
@@ -23,6 +25,8 @@ import me.meeshy.sdk.game.GameRealtimeApplier
 import me.meeshy.sdk.model.game.GameActAdvance
 import me.meeshy.sdk.model.game.GameActAdvanceWatch
 import me.meeshy.sdk.model.game.GameMissions
+import me.meeshy.sdk.syncpill.SyncPillGameAnnouncement
+import me.meeshy.sdk.syncpill.SyncPillGameAnnouncements
 
 /**
  * L'ACTE DU RÊVE QUI AVANCE, vu à l'envoi (#17367, tranche Android #19717) — miroir d'iOS
@@ -42,6 +46,7 @@ class ChatActAdvanceController internal constructor(
     private val missionsUpdated: Flow<Unit>,
     private val hidden: () -> Boolean,
     private val clock: () -> Long,
+    private val announce: (GameActAdvance) -> Unit = {},
 ) : ChatController {
 
     @Inject
@@ -50,6 +55,8 @@ class ChatActAdvanceController internal constructor(
         applier: GameRealtimeApplier,
         missions: GameMissionsUpdatedBinding,
         prefs: GameDevicePrefsStore,
+        @ApplicationContext context: Context,
+        pill: SyncPillGameAnnouncements,
     ) : this(
         cached = { progress.cachedProgress()?.game?.missions },
         refresh = { progress.refresh() },
@@ -57,6 +64,9 @@ class ChatActAdvanceController internal constructor(
         missionsUpdated = missions.updated.map { },
         hidden = { prefs.current().hidden },
         clock = System::currentTimeMillis,
+        announce = { advance ->
+            pill.announce(SyncPillGameAnnouncement("game.actAdvance.${System.currentTimeMillis()}", actAdvanceLabel(context.resources, advance)))
+        },
     )
 
     private val _shown = MutableStateFlow<GameActAdvance?>(null)
@@ -120,8 +130,10 @@ class ChatActAdvanceController internal constructor(
         null
     }
 
+    /** L'avance se DIT dans la pastille globale (#25340) : il n'y a plus de capsule d'acte dans le fil. */
     private fun show(host: ChatControllerHost, advance: GameActAdvance) {
         _shown.value = advance
+        announce(advance)
         fading?.cancel()
         fading = host.scope.launch {
             delay(GameActAdvanceWatch.SHOWN_MILLIS)
@@ -138,6 +150,3 @@ abstract class ChatActAdvanceModule {
     @IntoSet
     abstract fun controller(impl: ChatActAdvanceController): ChatController
 }
-
-/** Aucun acte (tests, aperçus, contrôleur absent). */
-internal val NO_ACT_ADVANCE: StateFlow<GameActAdvance?> = MutableStateFlow(null)

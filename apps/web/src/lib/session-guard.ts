@@ -1,6 +1,7 @@
-import { ADMIN_ROUTE_KEYS, type AdminFicheRouteKey, type AdminListRouteKey } from './admin/admin-routes';
+import { isAdminRouteKey } from './admin/admin-route-key';
+import type { AdminFicheRouteKey, AdminListRouteKey } from './admin/admin-routes';
 import type { SessionState } from './api/session';
-import { clampReturnPath } from './view/magic-link';
+import { clampReturnPath } from './view/return-path';
 
 /**
  * LA GARDE DE ROUTE (#5555, E6) — pure. Elle décide, elle ne navigue pas :
@@ -394,29 +395,6 @@ const PRIVATE_ROUTES: ReadonlySet<string> = new Set<RouteKey>([
   'notifications',
   'profile',
   'settings',
-  'admin',
-  'adminUsers',
-  'adminUser',
-  'adm',
-  'admUsers',
-  'admUser',
-  'adminConversations',
-  'admConversations',
-  'adminConversation',
-  'admConversation',
-  /* LE PILOTAGE DE L'AGENT (#6733) — privées comme le reste de
-     l'administration : sans cette déclaration elles seraient PUBLIQUES par
-     défaut, et cet écran porte la relance de l'agent, qui peut faire publier
-     un message dans une vraie conversation. */
-  'adminAgent',
-  'admAgent',
-  'adminAnonymous',
-  'admAnonymous',
-  'adminAnonymousOne',
-  'admAnonymousOne',
-  /* LA VUE DE DIEU (#8876) — le reste, dérivé de la table des sections : voir
-     la raison écrite sur `RouteKey` plus haut. */
-  ...ADMIN_ROUTE_KEYS,
 ]);
 const AUTH_ROUTES: ReadonlySet<string> = new Set<RouteKey>(['login', 'signup', 'welcome', 'magicLink', 'forgotPassword']);
 
@@ -439,7 +417,11 @@ export function resolveRouteAccess(input: {
 }): RouteAccessDecision {
   if (input.source === 'fixtures') return 'allow';
 
-  if (PRIVATE_ROUTES.has(input.routeKey)) {
+  /* L'ADMINISTRATION EST PRIVÉE, TOUTE (#6733, #8876, #25590) — y compris le
+     pilotage de l'agent, qui peut faire publier un message dans une vraie
+     conversation : toute clé `adm…`/`admin…` l'est par son nom
+     (`isAdminRouteKey`), sans que la table des sections entre au premier pixel. */
+  if (PRIVATE_ROUTES.has(input.routeKey) || isAdminRouteKey(input.routeKey)) {
     if (input.sessionStatus === 'authenticated') return 'allow';
     /**
      * L'INVITÉ D'UN LIEN N'ENTRE QUE DANS SON FIL (#5561).
@@ -476,7 +458,7 @@ export function resolveRouteAccess(input: {
  * que le parseur d'URL efface (#6743 : `/\t/evil.com` devient `//evil.com`,
  * et `history.replaceState` LÈVE sur une autre origine, faisant tomber
  * `SessionGate`, `main.tsx`) — est celle de `clampReturnPath`
- * (`view/magic-link.ts`, le retour d'un lien magique) : UNE SEULE garde,
+ * (`view/return-path.ts`, le retour d'un lien magique) : UNE SEULE garde,
  * réemployée, jamais recopiée. Deux clampages d'une même valeur hostile
  * divergeraient au premier correctif.
  *

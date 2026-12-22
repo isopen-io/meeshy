@@ -95,6 +95,15 @@ describe('le hub : la bande « À traiter », six cartes résumées, le détail 
     expect(text(host, '[data-admin-summary="system"] [data-admin-summary-sentence]')).toBe('Tous les services répondent.');
   });
 
+  test('aucun chiffre n’est dit par deux cartes, et les notes des zones restent derrière leur (i)', async () => {
+    const { host } = await dashboard();
+    const values = (zone: Zone) => [...host.querySelectorAll(`[data-admin-summary="${zone}"] dl > div`)].map((pair) => flat(pair.textContent));
+    expect(values('people').some((value) => value.startsWith('Comptes1 200'))).toBe(false);
+    expect(values('trends')).toEqual([]);
+    expect(host.querySelector('[data-admin-summary="usage"] [data-admin-summary-sentence]')).toBeNull();
+    expect(host.querySelector('[data-admin-summary="trends"] [data-admin-summary-sentence]')).toBeNull();
+  });
+
   test('la bande « À traiter » : une pastille par file non vide, chacune vers la liste filtrée', async () => {
     const { host } = await dashboard();
     const pills = [...host.querySelectorAll('[data-admin-todo]')];
@@ -305,13 +314,35 @@ describe('À traiter — la file de modération et les diffusions en cours', () 
   test('les signalements récents sont NOMMÉS — l’entité, le motif, le moment, le statut — jamais leur contenu', async () => {
     const { host } = await dashboard({ open: 'todo' });
     const rows = [...host.querySelectorAll('[data-admin-block="moderation"] li[data-admin-row]')].map((row) => flat(row.textContent));
-    expect(rows).toEqual(['Message de Awa DiopHarcèlement · il y a 3 minutesEn attenteClasser', 'Jean DupontMembre · Indésirable · il y a 3 heuresEn cours d’examenClasser']);
-    // #10394 — chaque signalement ouvert se traite depuis la ligne : « Classer » pour un message ou un membre.
-    expect(host.querySelectorAll('[data-admin-block="moderation"] [data-admin-report-act="dismiss"]').length).toBe(2);
+    expect(rows).toEqual(['Message de Awa DiopHarcèlement · il y a 3 minutesEn attente', 'Jean DupontMembre · Indésirable · il y a 3 heuresEn cours d’examen']);
+    // #10394, #25402 — chaque signalement ouvert se traite depuis la ligne, derrière son ⋯ : « Classer » pour un message ou un membre.
+    expect(host.querySelectorAll('[data-admin-block="moderation"] [data-admin-report-acts] [data-admin-overflow]').length).toBe(2);
+    expect(host.querySelectorAll('[data-admin-block="moderation"] [data-admin-report-act]').length).toBe(0);
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-block="moderation"] [data-admin-overflow]'));
+    expect([...document.querySelectorAll('[data-admin-overflow-sheet] [data-admin-report-act]')].map((item) => item.getAttribute('data-admin-report-act'))).toEqual(['dismiss']);
 
     expect(host.textContent).not.toContain('EXTRAIT-SECRET');
     expect(host.textContent).not.toContain('note interne');
     expect(host.textContent).not.toContain('harcèle depuis');
+  });
+
+  test('classer un signalement depuis le tableau de bord le montre classé AVANT la relecture de la file (#25402)', async () => {
+    let recentReads = 0;
+    const replies: readonly RoutedReply[] = [
+      (request) => (request.path.endsWith('/act') ? { ok: true, data: { report: { id: 'x', status: 'dismissed' }, target: null } } : undefined),
+      (request) => {
+        if (!request.path.includes('reports/recent')) return undefined;
+        recentReads += 1;
+        return recentReads > 1 ? { ok: false, status: 503, error: 'indisponible' } : undefined;
+      },
+    ];
+    const { host } = await dashboard({ open: 'todo', replies });
+    const row = host.querySelector('[data-admin-block="moderation"] li[data-admin-row]');
+    await mounter.click(row?.querySelector<HTMLElement>('[data-admin-overflow]') ?? null);
+    await mounter.click(document.querySelector<HTMLElement>('[data-admin-overflow-sheet] [data-admin-report-act="dismiss"]'));
+    await mounter.click(document.querySelector<HTMLElement>('[data-admin-action="confirm"]'));
+    await settle(host);
+    expect(flat(host.querySelector('[data-admin-block="moderation"] li[data-admin-row]')?.textContent)).toContain('Classé sans suite');
   });
 
   test('les diffusions en cours : le nom, l’objet, la progression en mots, la barre accessible', async () => {
@@ -324,6 +355,7 @@ describe('À traiter — la file de modération et les diffusions en cours', () 
 
     const bar = block?.querySelector('[role="progressbar"]');
     expect(bar?.getAttribute('aria-valuenow')).toBe('25');
+    expect(bar?.closest('[data-kit-meter]')).not.toBeNull();
     expect(flat(bar?.getAttribute('aria-label'))).toBe('Progression de l’envoi de Nouveautés de septembre : 25 %');
   });
 });

@@ -77,6 +77,16 @@ const en = {
   'settings.privacy.analytics.info': 'Anonymous usage metrics: screens opened, features used, crashes. Never your message content or your contacts. The setting takes effect immediately.',
   'settings.media.autosave.question': 'Which media are saved?',
   'settings.media.autosave.note': 'Received images and videos join the gallery, once. Never an ephemeral, blurred or view-once media.',
+  'settings.sync_pill.title': 'Sync pill',
+  'settings.sync_pill.question': 'What is always shown?',
+  'settings.sync_pill.footer': 'Failed sends and alerts from your close ones are always shown.',
+  'settings.sync_pill.typing_direct': 'Typing in my private chats',
+  'settings.sync_pill.typing_groups': 'Typing in groups',
+  'settings.sync_pill.typing_communities': 'Typing in communities and channels',
+  'settings.sync_pill.connection': 'Connection and offline',
+  'settings.sync_pill.outbox': 'Sending in progress',
+  'settings.sync_pill.close_ones': 'Updates from my close ones',
+  'settings.sync_pill.game': 'Game act',
 } as const satisfies CircleNotifyCatalog;
 
 export default en;

@@ -9,6 +9,7 @@ import { loadBatteryCatalog } from '@/lib/i18n-battery-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { BUILTIN_RING_PACKS } from '@/lib/profile-decor/catalog';
 import { createActMounter } from '@/test-support/act-mount';
+import { fixtureRealtimeSettled } from '@/test-support/fixture-realtime-settled';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import type { ConversationFlags } from '@/lib/api/preferences';
@@ -42,6 +43,8 @@ beforeAll(async () => {
   await loadInterfaceCatalog('fr');
   await loadBatteryCatalog('fr');
   await loadNotificationRowCatalog('fr');
+  await fixtureRealtimeSettled();
+  appQueryClient.clear();
 });
 
 afterAll(async () => {
@@ -70,7 +73,7 @@ const serve = ({ who = ADA, circle = true, battery = true, mood }: { readonly wh
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 /** Attend qu'un marqueur paraisse : un catalogue ou un chunk arrive à son rythme, jamais en un tour fixe. */
 const until = async (host: Element, mark: string) => {
-  for (let i = 0; i < 40 && host.querySelector(mark) === null; i += 1) await settle();
+  for (let i = 0; i < 300 && host.querySelector(mark) === null; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 };
 
 describe('l’avatar d’une personne porte ce qui lui a été servi (#25388)', () => {

@@ -454,46 +454,33 @@ struct FriendRow: View, Equatable {
 /// - la caméra : un toucher la lance pour prendre et envoyer une photo, un appui long ouvre le plateau des
 ///   pièces jointes du composeur. VoiceOver offre l'appui long comme action « Joindre un fichier ».
 struct FriendReachButtons: View {
-    private static let attachPress: Double = 0.4
-
     let userId: String
     let name: String
     let onReach: (ConversationComposerDoor?) -> Void
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            Button { onReach(nil) } label: { glyph("bubble.left.fill") }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "friends.row.write.a11y", defaultValue: "Écrire à \(name)", bundle: .main))
-                .accessibilityIdentifier("friends.row.write.\(userId)")
-            camera
-        }
-    }
-
-    private var camera: some View {
-        glyph("camera.fill")
-            .onTapGesture { onReach(.camera) }
-            .onLongPressGesture(minimumDuration: Self.attachPress) {
-                HapticFeedback.light()
-                onReach(.attachments)
-            }
-            .accessibilityElement()
-            .accessibilityLabel(Text(String(localized: "friends.row.photo.a11y", defaultValue: "Envoyer une photo à \(name)", bundle: .main)))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onReach(.camera) }
-            .accessibilityAction(named: Text(String(localized: "friends.row.attach.a11y", defaultValue: "Joindre un fichier", bundle: .main))) {
-                onReach(.attachments)
-            }
+        HStack(spacing: ContactReachRecipe.spacing) {
+            MeeshyGlassButton(
+                systemImage: "bubble.left.fill",
+                label: String(localized: "friends.row.write.a11y", defaultValue: "Écrire à \(name)", bundle: .main),
+                size: ContactReachRecipe.size,
+                tone: ContactReachRecipe.tone,
+                glyphTint: MeeshyColors.indigo500,
+                action: { onReach(nil) }
+            )
+            .accessibilityIdentifier("friends.row.write.\(userId)")
+            MeeshyGlassButton(
+                systemImage: "camera.fill",
+                label: String(localized: "friends.row.photo.a11y", defaultValue: "Envoyer une photo à \(name)", bundle: .main),
+                size: ContactReachRecipe.size,
+                tone: ContactReachRecipe.tone,
+                glyphTint: MeeshyColors.indigo500,
+                onLongPress: { onReach(.attachments) },
+                longPressLabel: String(localized: "friends.row.attach.a11y", defaultValue: "Joindre un fichier", bundle: .main),
+                action: { onReach(.camera) }
+            )
             .accessibilityIdentifier("friends.row.camera.\(userId)")
-    }
-
-    private func glyph(_ systemImage: String) -> some View {
-        Image(systemName: systemImage)
-            .font(.caption.weight(.bold))
-            .foregroundStyle(MeeshyColors.indigo500)
-            .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-            .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
-            .meeshyTapTarget()
+        }
     }
 }
 

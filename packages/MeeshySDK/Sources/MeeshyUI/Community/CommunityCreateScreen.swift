@@ -8,10 +8,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
-    }
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     public var onCreated: ((MeeshyCommunity) -> Void)?
     public var onDismiss: (() -> Void)?
@@ -145,8 +143,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
         .frame(height: 160)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         .shadow(color: Color(hex: color).opacity(0.35), radius: 12, y: 6)
-        .meeshyAnimation(MeeshyAnimation.springDefault, value: viewModel.name)
-        .meeshyAnimation(MeeshyAnimation.springDefault, value: viewModel.selectedEmoji)
+        .meeshyMotion(.morph, value: viewModel.name)
+        .meeshyMotion(.morph, value: viewModel.selectedEmoji)
     }
 
     // MARK: - Form Fields
@@ -216,7 +214,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 HStack(spacing: MeeshySpacing.smPlus) {
                     ForEach(Self.popularEmojis, id: \.self) { emoji in
                         Button {
-                            meeshyWithAnimation(MeeshyAnimation.springBouncy, reduceMotion: reduceMotion) {
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                                 viewModel.selectedEmoji = viewModel.selectedEmoji == emoji ? "" : emoji
                             }
                         } label: {
@@ -281,7 +279,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
         .padding(MeeshySpacing.mdPlus)
         .background(theme.backgroundSecondary.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.isPrivate)
+        .meeshyMotion(.morph, value: viewModel.isPrivate)
     }
 
     // MARK: - Member Search Section
@@ -314,7 +312,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     .meeshyTransition(.opacity)
                 }
             }
-            .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.memberSearch.isEmpty)
+            .meeshyMotion(.morph, value: viewModel.memberSearch.isEmpty)
             .padding(MeeshySpacing.md)
             .background(theme.backgroundSecondary.opacity(0.5))
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
@@ -350,43 +348,50 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 .meeshyTransition(.opacity)
             }
         }
-        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.isSearchingMembers)
-        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.searchResults.count)
+        .meeshyMotion(.morph, value: viewModel.isSearchingMembers)
+        .meeshyMotion(.morph, value: viewModel.searchResults.count)
     }
 
+    /// Un membre choisi : la capsule ENTIÈRE est le bouton « Retirer <nom> » — la croix de 8 pt n'était qu'un
+    /// glyphe, sa cible s'étend sur toute la hauteur tactile sans déborder sur les capsules voisines.
     private func selectedMemberBadge(_ user: UserSearchResult) -> some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            Text(user.displayName ?? user.username)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white)
-            Button {
-                meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) {
-                    viewModel.selectedMembers.removeAll { $0.id == user.id }
-                }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.8))
+        let name = user.displayName ?? user.username
+        return Button {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
+                viewModel.selectedMembers.removeAll { $0.id == user.id }
             }
-            .accessibilityLabel(String(localized: "community.members.remove", bundle: .module))
-        }
-        .padding(.horizontal, MeeshySpacing.smPlus)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(
-            LinearGradient(
-                colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
-                startPoint: .leading,
-                endPoint: .trailing
+        } label: {
+            HStack(spacing: MeeshySpacing.xs) {
+                Text(name)
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.white)
+                Image(systemName: "xmark")
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, MeeshySpacing.smPlus)
+            .padding(.vertical, MeeshySpacing.xsPlus)
+            .background(
+                LinearGradient(
+                    colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
             )
-        )
-        .clipShape(Capsule())
+            .clipShape(Capsule())
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(String(localized: "community.members.remove", bundle: .module)) \(name)")
         .meeshyPopTransition()
     }
 
     private func searchResultRow(_ user: UserSearchResult) -> some View {
         let isSelected = viewModel.selectedMembers.contains { $0.id == user.id }
         return Button {
-            meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 if isSelected {
                     viewModel.selectedMembers.removeAll { $0.id == user.id }
                 } else {
@@ -434,43 +439,18 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
     // MARK: - Create Button
 
     private var createButton: some View {
-        Button {
-            Task {
-                let community = await viewModel.createCommunity()
-                if let community {
-                    onCreated?(community)
-                }
-            }
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                if viewModel.isCreating {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: "plus.circle.fill")
-                }
-                Text(String(localized: "community.create.button", defaultValue: "Créer la communauté", bundle: .module))
-            }
-            .font(.system(size: 16, weight: .semibold, design: .rounded))
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .background(
-                LinearGradient(
-                    colors: viewModel.isValid
-                        ? [MeeshyColors.indigo500, MeeshyColors.indigo700]
-                        : [Color.gray.opacity(0.4)],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
-            .shadow(
-                color: viewModel.isValid ? MeeshyColors.brandPrimary.opacity(0.3) : .clear,
-                radius: 10, y: 4
-            )
-        }
-        .disabled(!viewModel.isValid || viewModel.isCreating)
-        .padding(.top, MeeshySpacing.sm)
+        let isCreating = viewModel.isCreating
+        return MeeshyButton(String(localized: "community.create.button", defaultValue: "Créer la communauté", bundle: .module),
+                            systemImage: "plus.circle.fill", kind: .primary, size: .s56, width: .fill,
+                            isPending: isCreating,
+                            action: {
+                                Task {
+                                    if let community = await viewModel.createCommunity() {
+                                        onCreated?(community)
+                                    }
+                                }
+                            })
+            .disabled(!viewModel.isValid || isCreating)
+            .padding(.top, MeeshySpacing.sm)
     }
 }

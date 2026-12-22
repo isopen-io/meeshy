@@ -101,25 +101,23 @@ struct ComposerGlassDoorGlyph: View {
     }
 }
 
-/// **Le micro et la caméra : deux disques de verre du kit** (#24651), à la hauteur de la pastille de langue :
-/// le micro avant la baguette, la caméra au bout du champ. Le verre est l'entrée du kit (`meeshyGlass`, Liquid
-/// Glass sur iOS 26, dessiné avant), teinté comme la pastille ; le glyphe lit la loi de la barre (`iconTint`).
-/// Sa cible de 44 pt de haut déborde du champ sans le grandir.
+/// **Le micro et la caméra : deux boutons ronds de verre du kit, À CÔTÉ du champ** (#25386, qui sort du champ les
+/// disques de #24651) : de la cote de (+) et du sticker, qui flottent avec eux au repos et se posent sur la
+/// plaque au focus. Le verre est l'entrée du kit (`meeshyGlass`), teinté comme la pastille de langue ; le glyphe
+/// lit la loi de la barre (`iconTint`). Sa cible fait 44 pt et déborde de la rangée sans la grandir.
 struct ComposerFieldGlassDisc: View {
     let symbol: String
     let tint: Color
 
-    /// La hauteur de la pastille de langue : une ligne `caption2` et ses deux marges `xs`, qui suit Dynamic Type.
-    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = ComposerFieldGlassDisc.pillSide
-    static let pillSide: CGFloat = ComposerBarMetrics.fieldDiscSide
+    static let side: CGFloat = ComposerBarMetrics.controlSide
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.caption.weight(.semibold))
-            .foregroundColor(tint)
-            .frame(width: side, height: side)
+            .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .foregroundStyle(tint)
+            .frame(width: Self.side, height: Self.side)
             .meeshyGlass(in: Circle(), tone: .theme, tint: tint.opacity(0.18))
-            .frame(width: max(side, ComposerBarMetrics.fieldDoorWidth), height: MeeshyControlSize.tapTarget)
+            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
             .contentShape(Rectangle())
             .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
     }

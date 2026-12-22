@@ -21,6 +21,14 @@ describe('appel masqué sans relais TURN (#11507)', () => {
     expect(h.requested.some(([event]) => event === CLIENT_EVENTS.CALL_END)).toBe(true);
   });
 
+  test('la fin part avec la raison « failed » : le serveur ne la range pas en appel manqué', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    joined(h);
+    (h.links[0] as FakeLink).deps.onRelayMissing?.();
+    expect(h.requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END)).toEqual([[CLIENT_EVENTS.CALL_END, { callId: 'call-1', reason: 'failed' }]]);
+  });
+
   test('le motif a son libellé propre, et « Réessayer » n’est pas proposé (le même essai échouerait)', async () => {
     const h = harness();
     await h.engine.start(DIRECT);

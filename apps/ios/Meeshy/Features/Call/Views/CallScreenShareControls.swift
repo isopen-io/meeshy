@@ -174,7 +174,7 @@ struct CallScreenShareBanner: View, Equatable {
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 0)
             if showsStop {
-                CallShareStopButton(stop: onStop)
+                CallStopButton.screenShare(label: CallScreenShareCopy.label(isSharing: true), stop: onStop)
             }
         }
         .padding(.leading, MeeshySpacing.mdPlus)

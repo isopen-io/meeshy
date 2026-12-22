@@ -1027,6 +1027,33 @@ class CallViewModelTest {
     }
 
     @Test
+    fun `a failed incoming call offers no retry and retry stays inert`() = runTest {
+        val vm = vm()
+        vm.start(incomingAudio)
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+
+        vm.retry()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.state.value.canRetry).isFalse()
+        coVerify(exactly = 0) { signalManager.emitInitiate(any(), any()) }
+    }
+
+    @Test
+    fun `an outgoing A then a failed incoming B never re-dials A`() = runTest {
+        val vm = vm()
+        vm.start(outgoingVideo)
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+        vm.start(incomingAudio)          // l'écran échoué de A se pose, B entre
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+
+        assertThat(vm.state.value.canRetry).isFalse()
+        vm.retry()
+
+        coVerify(exactly = 1) { signalManager.emitInitiate("conv-1", true) }
+    }
+
+    @Test
     fun `retry is inert for a non-retryable end (a plain hangup never re-dials)`() = runTest {
         val vm = vm()
         vm.start(outgoingVideo)
@@ -1786,6 +1813,73 @@ class CallViewModelTest {
         waitingTimerFlow.emit(Unit) // ...so a later timer fire must not re-end it
 
         verify(exactly = 0) { signalManager.emitEnd(any()) }
+    }
+
+    private fun answeredElsewhere(id: String) = CallEndedSignal(id, CallEvent.RemoteHangUp, answeredElsewhere = true)
+
+    @Test
+    fun `a call answered elsewhere leaves the connected call alone and retires the waiting banner without ending it`() = runTest {
+        val vm = vm().connect() // active connected call-9
+        incomingOffers.emit(offer(callId = "call-77"))
+        assertThat(vm.state.value.waitingBanner).isNotNull()
+
+        endedCalls.emit(answeredElsewhere("call-77")) // the user picked B up on another device
+        waitingTimerFlow.emit(Unit) // the countdown must not refuse B on the wire afterwards
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+        assertThat(vm.state.value.waitingBanner).isNull()
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
+    }
+
+    @Test
+    fun `an incoming ring answered elsewhere ends silently`() = runTest {
+        val vm = vm()
+        vm.start(incomingAudio) // ringing incoming call-9
+
+        endedCalls.emit(answeredElsewhere("call-9"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
+        verify(exactly = 0) { signalManager.emitAnalytics(any(), any()) }
+    }
+
+    @Test
+    fun `a call still connecting when answered elsewhere yields silently, analytics included`() = runTest {
+        val vm = vm()
+        vm.start(incomingAudio) // ringing incoming call-9
+        vm.accept() // this device answered too, and lost the race: connecting
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+
+        endedCalls.emit(answeredElsewhere("call-9"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
+        verify(exactly = 0) { signalManager.emitAnalytics(any(), any()) }
+    }
+
+    @Test
+    fun `an established call is never ended by its own already-answered frame`() = runTest {
+        val vm = vm().connect() // connected call-9
+
+        endedCalls.emit(answeredElsewhere("call-9"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
+    }
+
+    @Test
+    fun `an already-answered frame for an unknown call is inert`() = runTest {
+        val vm = vm().connect()
+        incomingOffers.emit(offer(callId = "call-77"))
+
+        endedCalls.emit(answeredElsewhere("call-stranger"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+        assertThat(vm.state.value.waitingBanner).isNotNull()
     }
 
     @Test

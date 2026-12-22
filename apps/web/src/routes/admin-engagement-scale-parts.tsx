@@ -6,6 +6,7 @@ import { DEFAULT_ENGAGEMENT_SCALE, type EngagementScale } from '@meeshy/shared/t
 import { AdminFormError } from '@/components/admin/form';
 import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { AdminLink } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminResponsiveRows, type AdminColumn } from '@/components/admin/responsive-rows';
@@ -38,6 +39,7 @@ import { OperationsSections } from '@/routes/admin-engagement-scale-operations';
 import { AbuseSection, LinkVisitSection } from '@/routes/admin-engagement-scale-rules';
 import { BigPointsNotice, LoyaltyTab, StreaksTab } from '@/routes/admin-engagement-scale-tiers';
 import { AdminAnnouncement } from '@/components/admin/announcement';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 /**
  * LE BARÈME DE POINTS (#8906, #8959) — chaque opération de la plateforme,
@@ -164,16 +166,16 @@ function ScaleEditor({
   const [tab, setTab] = useState<ScaleTab>('operations');
   const [draft, setDraft] = useState<ScaleDraft>(() => draftOf(document.scale));
   const [saving, setSaving] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const announcer = useLiveAnnouncer();
   const [error, setError] = useState('');
   /* Le barème VALIDÉ qui attend sa confirmation : il vaut pour tous les membres (audit 2026-10-04). */
   const [pending, setPending] = useState<EngagementScale | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   const ask = (): void => {
     const scale = scaleOfDraft(draft);
     if (scale === null) {
       setError(translateAdmin(language, 'admin.scale.invalid'));
-      setAnnouncement('');
       return;
     }
     setError('');
@@ -186,18 +188,24 @@ function ScaleEditor({
     setSaving(false);
     setPending(null);
     if (!result.ok) {
-      setError(translateAdmin(language, 'admin.scale.saveFailed', { error: result.error }));
+      const failure = translateAdmin(language, 'admin.scale.saveFailed', { error: result.error });
+      setError(failure);
+      announcer.announce(failure, 'error');
       return;
     }
     queryClient.setQueryData(ADMIN_ENGAGEMENT_SCALE_QUERY_KEY, result.data);
     setDraft(draftOf(result.data.scale));
-    setAnnouncement(translateAdmin(language, 'admin.scale.saved'));
+    announcer.announce(translateAdmin(language, 'admin.scale.saved'));
   };
 
+  const defaults = draftOf(DEFAULT_ENGAGEMENT_SCALE);
+  const atDefaults = JSON.stringify(draft) === JSON.stringify(defaults);
+
   const reset = (): void => {
-    setDraft(draftOf(DEFAULT_ENGAGEMENT_SCALE));
+    setResetting(false);
+    setDraft(defaults);
     setError('');
-    setAnnouncement(translateAdmin(language, 'admin.scale.resetDone'));
+    announcer.announce(translateAdmin(language, 'admin.scale.resetDone'));
   };
 
   return (
@@ -269,13 +277,38 @@ function ScaleEditor({
           <AdminButton type="submit" tone="primary" busy={saving} data={{ 'data-scale-save': '' }}>
             {translateAdmin(language, saving ? 'admin.scale.saving' : 'admin.scale.save')}
           </AdminButton>
-          <AdminButton data={{ 'data-scale-reset': '' }} onClick={reset}>
-            {translateAdmin(language, 'admin.scale.reset')}
-          </AdminButton>
+          <AdminOverflowMenu
+            language={language}
+            label={translateAdmin(language, 'admin.kit.more')}
+            anchor="scale"
+            items={[
+              {
+                id: 'reset',
+                label: translateAdmin(language, 'admin.scale.reset'),
+                tone: 'danger',
+                glyph: 'arrowClockwise',
+                disabled: atDefaults,
+                data: { 'data-scale-reset': '' },
+                onSelect: () => setResetting(true),
+              },
+            ]}
+          />
         </div>
 
-        <AdminAnnouncement text={announcement} />
+        <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
       </form>
+      {resetting ? (
+        <AdminConfirmSheet
+          language={language}
+          title={translateAdmin(language, 'admin.scale.reset')}
+          body={translateAdmin(language, 'admin.scale.reset.confirmBody')}
+          confirmLabel={translateAdmin(language, 'admin.scale.reset')}
+          tone="danger"
+          busy={false}
+          onConfirm={reset}
+          onCancel={() => setResetting(false)}
+        />
+      ) : null}
       {pending === null ? null : (
         <AdminConfirmSheet
           language={language}

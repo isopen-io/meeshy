@@ -55,7 +55,7 @@ extension MessageCardExportSheet {
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
         .opacity(ready || pinch != nil || cropping ? 1 : 0.7)
-        .animation(.easeInOut(duration: 0.2), value: ready)
+        .meeshyMotion(.rise, value: ready)
         .overlay(alignment: .topTrailing) { cropControl(rendered) }
         .gesture(cardPinch)
     }
@@ -77,7 +77,7 @@ extension MessageCardExportSheet {
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, MeeshySpacing.sm)
                             .padding(.vertical, MeeshySpacing.xs)
-                            .adaptiveGlass(in: Capsule())
+                            .meeshyGlass(in: Capsule())
                             .offset(x: 6, y: -12)
                     }
                 }
@@ -133,7 +133,7 @@ extension MessageCardExportSheet {
     /// `MessageCardScales` ; la partie devient la partie désignée, et son onglet s'ouvre.
     func rescale(_ part: MessageCardPartID, by factor: Double) {
         format.disposition.scales[part] = format.disposition.scales.pinched(part, by: factor, limit: scaleLimit(of: part))
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             touched = true
             focus = part
             tab = MessageCardExportTab.of(part)
@@ -163,7 +163,7 @@ extension MessageCardExportSheet {
                     .monospacedDigit()
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.vertical, MeeshySpacing.xs)
-                    .adaptiveGlass(in: Capsule())
+                    .meeshyGlass(in: Capsule())
                     .offset(x: CGFloat(region.x) * scale + MeeshySpacing.xs, y: max(0, CGFloat(region.y) * scale - MeeshySpacing.xxl))
             }
             .allowsHitTesting(false)
@@ -291,8 +291,8 @@ struct MessageCardCompositionBar: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: mode)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: showsPost)
+        .meeshyMotion(.rise, value: mode)
+        .meeshyMotion(.rise, value: showsPost)
     }
 
     private func select(_ next: PostCommentCardMode) {

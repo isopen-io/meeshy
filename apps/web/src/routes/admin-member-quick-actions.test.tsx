@@ -13,7 +13,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { AdminMemberContactSection } from './admin-member-contact';
 import { AdminMemberQuickActions } from './admin-member-quick-actions';
-import { AdminMemberRoleSection } from './admin-member-role';
+import { AdminMemberQuickEdit } from './admin-member-quick-edit';
 
 /**
  * **LES ACTIONS EN UN CLIC** (#8289, demande porteur) — « Activer le compte »,
@@ -100,24 +100,28 @@ function transportRetenu(reponse: (req: HttpRequest) => ApiResult<unknown>) {
   return { deps: { source: 'gateway' as const, transport }, appels, liberer };
 }
 
+const dites: string[] = [];
+
 function Fiche({ initial, deps }: { readonly initial: AdminUserDetail; readonly deps: { readonly source: 'gateway'; readonly transport: HttpTransport } }) {
   const fiche = useQuery({ queryKey: adminUserDetailQueryKey(initial.id), queryFn: () => initial, initialData: initial, staleTime: Infinity });
   const m = fiche.data;
   return (
     <>
-      <AdminMemberQuickActions membre={m} language="fr" onAnnounce={() => {}} deps={deps} />
+      <AdminMemberQuickActions membre={m} language="fr" onAnnounce={(texte) => dites.push(texte)} deps={deps} />
       <AdminMemberContactSection membre={m} language="fr" onAnnounce={() => {}} deps={deps} />
-      <AdminMemberRoleSection membre={m} language="fr" onAnnounce={() => {}} onOpenBan={() => {}} deps={deps} />
+      <AdminMemberQuickEdit membre={m} language="fr" onAnnounce={() => {}} onOpenPassword={() => {}} onOpenBan={() => {}} deps={deps} />
     </>
   );
 }
 
-const monter = (initial: AdminUserDetail, t: ReturnType<typeof transportRetenu>) =>
-  mounter.mount(
+const monter = (initial: AdminUserDetail, t: ReturnType<typeof transportRetenu>) => {
+  dites.length = 0;
+  return mounter.mount(
     <QueryClientProvider client={appQueryClient}>
       <Fiche initial={initial} deps={t.deps} />
     </QueryClientProvider>,
   );
+};
 
 const badge = (host: ParentNode, channel: string) => host.querySelector(`[data-admin-contact="${channel}"] [data-admin-verified]`)?.getAttribute('data-admin-verified');
 
@@ -134,8 +138,8 @@ describe('« Valider l’e-mail » — un clic, le badge bascule AVANT la répon
 
     await t.liberer();
     expect(badge(host, 'email')).toBe('true');
-    expect(host.querySelector('[data-admin-quick="email"]')).toBeNull();
-    expect(host.querySelector('[data-admin-quick-state]')?.textContent).toBe('Modifications enregistrées');
+    expect(dites).toEqual(['Modifications enregistrées']);
+    expect(host.querySelector('[data-admin-quick-actions]')).toBeNull();
   });
 
   test('refus : l’instantané revient et le motif se lit', async () => {
@@ -148,6 +152,7 @@ describe('« Valider l’e-mail » — un clic, le badge bascule AVANT la répon
     await t.liberer();
     expect(badge(host, 'email')).toBe('false');
     expect(host.querySelector('[data-admin-quick-state]')?.textContent).toBe('Refusé : votre rôle ne permet pas de modifier ce membre');
+    expect(dites).toEqual([]);
   });
 });
 
@@ -177,13 +182,12 @@ describe('« Activer le compte » — actif ET sorti de `blocked`, en un geste',
 
     expect(host.querySelector('dialog')).toBeNull();
     expect(badge(host, 'email')).toBe('true');
-    expect(host.querySelector('#admin-member-active')?.getAttribute('aria-checked')).toBe('true');
-    expect(host.querySelector('[data-admin-section-save="role"]')?.hasAttribute('disabled')).toBe(true);
+    expect(host.querySelector('[data-admin-inline="active"]')?.textContent).toContain('Actif');
 
     await t.liberer();
     expect(t.appels.map((a) => a.body)).toEqual([{ isActive: true }, { emailVerified: true }]);
-    expect(host.querySelector('[data-admin-quick="activate"]')).toBeNull();
-    expect(host.querySelector('[data-admin-quick-state]')?.textContent).toBe('Compte activé');
+    expect(dites).toEqual(['Compte activé']);
+    expect(host.querySelector('[data-admin-quick-actions]')).toBeNull();
   });
 
   test('un compte actif portant un numéro n’a rien à activer', async () => {

@@ -166,7 +166,7 @@ struct CreateTrackingLinkView: View {
     }
 
     private func choose(_ target: TrackingLinkTarget) {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             draft.choose(target)
         }
     }
@@ -176,7 +176,7 @@ struct CreateTrackingLinkView: View {
     }
 
     private func toggleMeasure() {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             showsMeasure.toggle()
         }
     }

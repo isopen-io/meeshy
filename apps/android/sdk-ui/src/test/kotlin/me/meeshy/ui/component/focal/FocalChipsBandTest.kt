@@ -53,6 +53,17 @@ class FocalChipsBandTest {
     }
 
     @Test
+    fun `le bouton d'ajout d'une reaction est a gauche des drapeaux et des reactions`() {
+        show(state(flags = flags("fr", "en", active = "fr"), reactions = listOf(ReactionEntry("👍", 2))))
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val add = compose.onNodeWithContentDescription(context.getString(me.meeshy.ui.R.string.focal_focus_add_reaction)).fetchSemanticsNode()
+        val right = add.boundsInRoot.right
+        listOf("lang-fr", "👍 2").forEach { label ->
+            assertThat(compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.left).isAtLeast(right)
+        }
+    }
+
+    @Test
     fun `un tap sur une reaction la bascule`() {
         val toggled = mutableListOf<String>()
         show(

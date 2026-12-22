@@ -190,7 +190,7 @@ internal fun ContentLinkCardStatsBand(
     }
 }
 
-/** « Envoyer » sur la face : l'avion blanc des autres « Envoyer » de l'app, sans chiffre. */
+/** « Transférer » sur la face (#25759) : la flèche du transfert d'un message, blanche, sans chiffre. */
 @Composable
 private fun SendButton(label: String, onSend: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
@@ -210,7 +210,7 @@ private fun SendButton(label: String, onSend: () -> Unit) {
             }
             .clickable(onClick = send),
     ) {
-        Icon(MeeshyIcons.Send, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(FaceLayout.statGlyph))
+        Icon(MeeshyIcons.ForwardMessage, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(FaceLayout.statGlyph))
     }
 }
 

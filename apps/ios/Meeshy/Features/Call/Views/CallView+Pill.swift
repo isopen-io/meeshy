@@ -121,10 +121,10 @@ extension CallView {
         CallActionSet.resolve(actionContext)
     }
 
-    /// Le déploiement du (…) : un ressort, ou un simple fondu avec Réduire
-    /// les animations — jamais une bascule sèche.
-    var disclosureAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.85)
+    /// Le déploiement du (…) : le rebond discret `rise` du kit, ou son fondu
+    /// court avec Réduire les animations — jamais une bascule sèche.
+    var disclosureAnimation: Animation? {
+        MeeshyMotion.animation(.rise, reduce: reduceMotion)
     }
 
     // MARK: - Pill

@@ -31,17 +31,12 @@ struct InviteChoicesPanel: View {
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.md)
+        // Le verre du kit (ton du thème) porte le panneau ; son bord se lit par le verre, sans filet posé à la main.
         .background(
-            (isDark ? MeeshyColors.indigo950 : Color.white)
-                .opacity(0.94)
-                .background(.ultraThinMaterial)
+            Color.clear
+                .meeshyGlass(in: Rectangle(), tone: .theme)
                 .ignoresSafeArea(edges: .bottom)
         )
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(isDark ? MeeshyColors.indigo800.opacity(0.55) : MeeshyColors.indigo100)
-                .frame(height: 1)
-        }
     }
 
     @ViewBuilder

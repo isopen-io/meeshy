@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Keyboard
@@ -48,7 +47,6 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerCounterState
 import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
-import me.meeshy.sdk.model.composer.ComposerRestLaw
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -58,11 +56,12 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.message.MessageComposerSendButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
-import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -89,9 +88,9 @@ internal class ComposerLineActions(
 
 /**
  * **La ligne de saisie** (iOS `composerRow`, planche du 2026-12-17, A1–C2) : [ ce qui monte au-dessus de (+) · (+) ]
- * [ champ : baguette · texte · emoji · @ · langue au focus ] [ caméra · micro, À CÔTÉ du champ (#25394) ]
- * [ compteur au-dessus · sticker, Envoyer ou coche ]. Au repos ([atRest], [ComposerRestLaw]), le champ ne prend que la
- * moitié de la largeur, centré, et les portes rondes flottent autour de lui ; au focus il s'étend, d'un seul `morph`.
+ * [ micro ] [ champ : baguette · texte · emoji · @ · langue au focus ] [ caméra ] [ compteur au-dessus · sticker, Envoyer
+ * ou coche ]. Le micro et la caméra sont À CÔTÉ du champ (#25394), le micro à sa gauche ; le champ prend toute la largeur
+ * restante, au repos comme au focus (#25553).
  * Elle ne décide rien : [placement] et [trailing] viennent des lois ([ComposerOneLineLayout], [ComposerTrailingSlot]) ;
  * elle MESURE sa largeur et la remet à [ComposerOneLineLayout.fit], pour que le texte garde de quoi s'écrire sur le
  * téléphone le plus étroit.
@@ -123,8 +122,6 @@ internal fun ComposerInputRow(
     recording: Boolean = false,
     /** La zone de maintien qui tient le micro ; `null` : le micro se touche comme un bouton. */
     holdState: ComposerHoldState? = null,
-    /** La barre est au repos ([ComposerRestLaw]) : champ compact au centre (#25394). */
-    atRest: Boolean = false,
 ) {
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
@@ -138,33 +135,30 @@ internal fun ComposerInputRow(
             plus = showsPlus,
             trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
             languagePillDp = languagePillDp,
-            fieldCapDp = if (atRest) maxWidth.value * ComposerRestLaw.FIELD_SHARE else Float.POSITIVE_INFINITY,
         )
         val drawn = remember(placement, room, hasPhotoDoor) {
             ComposerOneLineLayout.fit(if (hasPhotoDoor) placement else placement.copy(camera = false), room)
         }
-        val fieldFraction by animateFloatAsState(
-            targetValue = ComposerRestLaw.fieldFraction(atRest),
-            animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, LocalReduceMotion.current),
-            label = "composer-field-fraction",
-        )
-        val fieldWidth = maxWidth * fieldFraction
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = ComposerOneLineGeometry.ROW_INSET_DP.dp, vertical = MeeshySpacing.smPlus),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.GAP_DP.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.GAP_DP.dp),
         ) {
             if (showsPlus || drawn.aboveAdd.isNotEmpty()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    drawn.aboveAdd.forEach { item ->
-                        when (item) {
-                            ComposerOneLineLayout.AboveAdd.MENTION -> mention()
-                            ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                    if (drawn.aboveAdd.isNotEmpty()) {
+                        ComposerAboveAddGlass {
+                            drawn.aboveAdd.forEach { item ->
+                                when (item) {
+                                    ComposerOneLineLayout.AboveAdd.MENTION -> mention()
+                                    ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                                }
+                            }
                         }
                     }
                     if (showsPlus) {
@@ -181,25 +175,35 @@ internal fun ComposerInputRow(
                     }
                 }
             }
-            ComposerInputCapsule(
-                value = fieldValue,
-                onValueChange = onFieldChange,
-                accentColor = accentColor,
-                onSend = actions.onReturn,
-                modifier = Modifier.weight(1f, fill = false).width(fieldWidth).testTag(COMPOSER_FIELD_TAG),
-                showMic = false,
-                fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
-                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
-                iconTint = iconTint,
-                protectionTint = protectionTint,
-                onRequestVoice = actions.onRequestVoice,
-                focusRequester = focusRequester,
-                onFocusChange = onFocusChange,
-                placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
-                fieldModifier = fieldModifier,
-                holdState = holdState,
-            )
-            ComposerBesideDoors(drawn, recording, iconTint, actions, holdState)
+            // Le micro, le champ et la caméra (#25394, #25553) vont ensemble, à l'écart serré des portes rondes.
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.BESIDE_GAP_DP.dp),
+            ) {
+                if (drawn.mic) {
+                    ComposerBesideDoor { ComposerMicDoor(iconTint = iconTint, onRequestVoice = actions.onRequestVoice, holdState = holdState) }
+                }
+                ComposerInputCapsule(
+                    value = fieldValue,
+                    onValueChange = onFieldChange,
+                    accentColor = accentColor,
+                    onSend = actions.onReturn,
+                    modifier = Modifier.weight(1f).testTag(COMPOSER_FIELD_TAG),
+                    showMic = false,
+                    fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
+                    fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
+                    iconTint = iconTint,
+                    protectionTint = protectionTint,
+                    onRequestVoice = actions.onRequestVoice,
+                    focusRequester = focusRequester,
+                    onFocusChange = onFocusChange,
+                    placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
+                    fieldModifier = fieldModifier,
+                    holdState = holdState,
+                )
+                if (drawn.camera) ComposerBesideDoor { ComposerPhotoDoor(recording, iconTint, actions) }
+            }
             if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
@@ -237,44 +241,39 @@ internal const val COMPOSER_FIELD_TAG = "composer-field"
 internal const val COMPOSER_BESIDE_TAG = "composer-beside-doors"
 
 /**
- * **La caméra et le micro sortent du champ** (#25394, iOS `ComposerFieldSideDoors`) : deux portes rondes de verre posées
- * à côté de la capsule, hors d'elle, au repos comme au focus. La caméra ouvre la caméra au toucher et la photothèque à
- * l'appui long ; pendant une prise, elle devient la photothèque (I5). Le micro reste la porte du maintien.
+ * **La caméra et le micro sortent du champ** (#25394, iOS `ComposerFieldSideDoors`) : une porte ronde posée à côté de la
+ * capsule, hors d'elle, du même verre que (+), au repos comme au focus.
  */
 @Composable
-private fun ComposerBesideDoors(
-    placement: ComposerOneLineLayout.Placement,
-    recording: Boolean,
-    iconTint: Color,
-    actions: ComposerLineActions,
-    holdState: ComposerHoldState?,
-) {
-    if (placement.besideDoors == 0) return
-    Row(
-        modifier = Modifier.testTag(COMPOSER_BESIDE_TAG),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.BESIDE_GAP_DP.dp),
+private fun ComposerBesideDoor(content: @Composable () -> Unit) {
+    MeeshyGlass(
+        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp).testTag(COMPOSER_BESIDE_TAG),
+        shape = CircleShape,
+        tone = MeeshyGlassTone.Theme,
     ) {
-        if (placement.camera) {
-            BesideGlass {
-                when (ComposerVoiceBandLaw.photoDoor(recording)) {
-                    ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
-                    ComposerVoiceBandLaw.PhotoDoor.CAMERA -> actions.onCamera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
-                }
-            }
-        }
-        if (placement.mic) {
-            BesideGlass { ComposerMicDoor(iconTint = iconTint, onRequestVoice = actions.onRequestVoice, holdState = holdState) }
-        }
+        Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
     }
 }
 
+/** Les portes au-dessus de (+) n'ont pas de verre à elles : elles partagent une capsule, derrière elles (#25712). */
 @Composable
-private fun BesideGlass(content: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp).composerInnerGlass(CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { content() }
+private fun ComposerAboveAddGlass(content: @Composable () -> Unit) {
+    Box {
+        MeeshyGlass(modifier = Modifier.matchParentSize(), shape = CircleShape, tone = MeeshyGlassTone.Theme) {}
+        Column(
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { content() }
+    }
+}
+
+/** La caméra au toucher, la photothèque à l'appui long ; pendant une prise, la photothèque (I5). */
+@Composable
+private fun ComposerPhotoDoor(recording: Boolean, iconTint: Color, actions: ComposerLineActions) {
+    when (ComposerVoiceBandLaw.photoDoor(recording)) {
+        ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
+        ComposerVoiceBandLaw.PhotoDoor.CAMERA -> actions.onCamera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
+    }
 }
 
 /** La fin du champ (A3, B1) : l'emoji, (@), puis la langue avec le focus. */

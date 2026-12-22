@@ -46,6 +46,7 @@ internal fun CallAudioStageSwitch(
     peer: CallPeerVisual,
     modifier: Modifier = Modifier,
     signalingDegraded: Boolean = false,
+    networkLost: Boolean = false,
     peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
     reduceMotion: Boolean = rememberCallReduceMotion(),
     /** #18488 : the height of the stage, to tighten the compact avatar on a low window; 0 = unknown, the 56 dp avatar. */
@@ -65,6 +66,7 @@ internal fun CallAudioStageSwitch(
                 peer = peer,
                 modifier = Modifier.testTag(CALL_AUDIO_STAGE_TAG),
                 signalingDegraded = signalingDegraded,
+                networkLost = networkLost,
                 peerSpeech = peerSpeech,
             )
         }
@@ -79,6 +81,7 @@ internal fun CallAudioStageSwitch(
                 state = state,
                 peer = peer,
                 signalingDegraded = signalingDegraded,
+                networkLost = networkLost,
                 peerSpeech = peerSpeech,
                 avatarDp = CallAudioStageLayout.compactAvatarDp(stageHeightDp),
                 modifier = Modifier.testTag(CALL_COMPACT_AUDIO_HEADER_TAG),
@@ -98,6 +101,7 @@ internal fun CallCompactAudioHeader(
     peer: CallPeerVisual,
     modifier: Modifier = Modifier,
     signalingDegraded: Boolean = false,
+    networkLost: Boolean = false,
     peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
     avatarDp: Float = CallAudioStageLayout.COMPACT_AVATAR_DP,
 ) {
@@ -130,7 +134,7 @@ internal fun CallCompactAudioHeader(
                 }
             }
         }
-        CallStagePills(state, signalingDegraded, horizontalAlignment = Alignment.Start)
+        CallStagePills(state, signalingDegraded, horizontalAlignment = Alignment.Start, networkLost = networkLost)
     }
 }
 

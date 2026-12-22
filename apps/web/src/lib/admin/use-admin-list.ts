@@ -4,7 +4,7 @@ import type { AdminPage } from '@/lib/api/admin-page';
 import { unwrap } from '@/lib/api/client';
 import type { ApiResult } from '@/lib/api/http';
 
-import { parseListState, toggleSort, withFilter, withPage, type ListSpec, type ListState } from './list-state';
+import { parseListState, toggleSort, withFilter, withIdFilter, withPage, type ListSpec, type ListState } from './list-state';
 import { useAdminListState } from './use-list-state';
 
 export type { AdminPage };
@@ -24,6 +24,7 @@ export type AdminListController<Row, S extends string, F extends string, I exten
   readonly query: UseQueryResult<AdminPage<Row>>;
   readonly sort: (key: S) => void;
   readonly filter: (key: F, value: string | null) => void;
+  readonly filterId: (key: I, value: string | null) => void;
   readonly page: (next: { readonly offset?: number; readonly limit?: number }) => void;
   readonly reset: () => void;
 };
@@ -64,6 +65,7 @@ export function useAdminList<Row, S extends string, F extends string, I extends 
     query,
     sort: (key) => list.write(toggleSort(list.state, key, spec)),
     filter: (key, value) => list.write(withFilter(list.state, key, value ?? '', spec)),
+    filterId: (key, value) => list.write(withIdFilter(list.state, key, value, spec)),
     page: (next) => list.write(withPage(list.state, next, spec)),
     reset: () => {
       list.setDraft('');

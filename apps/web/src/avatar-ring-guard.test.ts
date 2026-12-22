@@ -44,11 +44,12 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/device-account-list.tsx', combien: 1, pourquoi: 'les comptes mémorisés sur l’appareil : la carte locale ne garde que nom et photo, et le compte actif a déjà son disque' },
   { fichier: 'routes/onboarding-visuals.tsx', combien: 1, pourquoi: 'illustration décorative de l’arrivée (`aria-hidden`) — le visage du nouveau compte, sans décor équipé à ce stade' },
   { fichier: 'routes/onboarding-profile.tsx', combien: 1, pourquoi: 'l’aperçu de « Montre-toi » (#17237) — la photo que le nouveau compte pose, sans décor équipé à ce stade' },
-  { fichier: 'components/global-search-results.tsx', combien: 1, pourquoi: `l’auteur d’un post trouvé (#21983) est un \`FeedAuthor\` : nom et photo seulement — ${NON_SERVI}` },
+  { fichier: 'components/global-search-results.tsx', combien: 2, pourquoi: `l’auteur d’un post trouvé (#21983) est un \`FeedAuthor\` : nom et photo seulement — ${NON_SERVI} ; une communauté trouvée (#25788) : ${ENTITE}` },
   { fichier: 'components/thread-chrome.tsx', combien: 1, pourquoi: `les visages de 22 px de la pastille de retour en bas (#21705) : l’entrée de frappe ne porte que nom et photo — ${NON_SERVI}` },
   { fichier: 'components/call-bubble.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-grid-screen.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-portrait.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
+  { fichier: 'components/call-incoming-banner.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-waiting-banner.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-pip-window.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'routes/call-detail-parts.tsx', combien: 2, pourquoi: `appels, l’en-tête et les participants de la fiche — ${NON_SERVI}` },
@@ -70,9 +71,9 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'routes/admin-member-images.tsx', combien: 1, pourquoi: ADMIN },
 ];
 
-const BALISES = ['<Avatar', '<PeerAvatar', '<RingedAvatar'];
+const BALISES = ['<Avatar', '<AvatarFace', '<PeerAvatar', '<RingedAvatar', '<DeferredPeerAvatar'];
 /** Les relais qui RÉPANDENT `{...props}` dans `Avatar` : leur hôte choisit. */
-const RELAIS = ['components/author-avatar.tsx', 'components/peer-avatar.tsx'];
+const RELAIS = ['components/author-avatar.tsx', 'components/peer-avatar.tsx', 'components/deferred-peer-avatar.tsx'];
 
 const fichiers = (): readonly string[] => {
   const found: string[] = [];

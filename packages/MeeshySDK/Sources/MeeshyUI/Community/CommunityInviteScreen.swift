@@ -154,24 +154,22 @@ public struct CommunityInviteScreen<ViewModel: CommunityInviteModeling>: View {
 
             Spacer()
 
-            if alreadyInvited {
-                Image(systemName: "checkmark.circle.fill")
-                    .meeshyScaledFont(MeeshyIconSize.xl)
-                    .foregroundStyle(MeeshyColors.success)
-            } else {
-                Button {
-                    Task { await viewModel.inviteUser(userId: user.id) }
-                } label: {
-                    Text(String(localized: "community.invite.button", defaultValue: "Invite", bundle: .module))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .padding(.vertical, MeeshySpacing.xsPlus)
-                        .background(MeeshyColors.indigo500)
-                        .clipShape(Capsule())
+            // La coche prend la place du bouton, là où on a touché (.morph) ; l'attente se dit par le bouton du kit.
+            Group {
+                if alreadyInvited {
+                    Image(systemName: "checkmark.circle.fill")
+                        .meeshyScaledFont(MeeshyIconSize.xl)
+                        .foregroundStyle(MeeshyColors.success)
+                        .meeshyTransition(.scale.combined(with: .opacity))
+                } else {
+                    MeeshyButton(String(localized: "community.invite.button", defaultValue: "Invite", bundle: .module),
+                                 kind: .primary, size: .s36, isPending: viewModel.invitingUserId == user.id,
+                                 action: { Task { await viewModel.inviteUser(userId: user.id) } })
+                        .disabled(viewModel.invitingUserId == user.id)
+                        .meeshyTransition(.opacity)
                 }
-                .disabled(viewModel.invitingUserId == user.id)
             }
+            .meeshyMotion(.morph, value: alreadyInvited)
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)

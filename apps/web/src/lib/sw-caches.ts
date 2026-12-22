@@ -60,6 +60,20 @@ export const SW_RETIRED_DEPLOYMENT_CONFIG_CACHE = 'deployment-config';
 export const SW_PACK_ASSETS_CACHE = 'meeshy-pack-assets';
 
 /**
+ * LE SEAU DU CODE VU (#25664, D-269) — les scripts et feuilles de `/assets/`
+ * que le précache ne porte pas (tout ce qui n'est pas le socle hors ligne,
+ * `vite/precache-socle.ts`), rangés en Cache-First au premier usage : leur nom
+ * porte l'empreinte de leur contenu, ils ne changent donc jamais sous la même
+ * adresse. Un écran déjà ouvert se rouvre ainsi hors ligne sans que tout
+ * visiteur ait payé l'application entière à l'installation. Hors de
+ * `SW_RUNTIME_CACHES` : ce n'est pas une donnée de lecteur (le même fichier
+ * sert tout le monde), ni la fin d'un compte ni une mise à jour ne le purgent —
+ * son plafond d'entrées l'évince, et une page de l'ancienne version y retrouve
+ * encore ses chunks après l'activation de la neuve.
+ */
+export const SW_CODE_CACHE = 'meeshy-code';
+
+/**
  * LE NAMESPACE DU LEGACY, dont la v2 a HÉRITÉ la responsabilité (#6702) : son
  * worker ne s'exécutera plus jamais, donc plus rien d'autre n'effacera ce qu'il
  * a laissé. `public/sw-legacy-purge.js` le purge à l'activation ; ce littéral

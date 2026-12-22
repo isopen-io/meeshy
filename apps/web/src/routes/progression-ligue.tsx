@@ -8,7 +8,8 @@ import { GameArchiveRetry, GameLeagueWeekRecord, leagueShown, needsLeagueWeekArc
 import { GameDuo } from '@/components/game-duo';
 import { GameFriendsLeague, type FriendsState } from '@/components/game-friends-league';
 import { GameLeague, type WeekState } from '@/components/game-league';
-import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2 } from '@/components/game-surface';
+import { MeeshySegmented, type MeeshySegmentedOption } from '@/components/kit/meeshy-segmented';
+import { GAME_BRAND, GAME_CARD, GAME_INK_2 } from '@/components/game-surface';
 import { shownLevelOf } from '@/lib/game/ladder';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
@@ -77,58 +78,14 @@ export function LigueBody(props: LigueBodyProps) {
     );
   }
 
-  const tabs: ReadonlyArray<readonly [Tab, string]> = [
-    ['mine', gameText('game.league.tab.mine')],
-    ['friends', gameText('game.league.tab.friends')],
-  ];
+  const tabOf = (id: Tab, title: string): MeeshySegmentedOption<Tab> => ({ id, title, controls: 'game-league-panel', marker: { name: 'data-game-league-tab', value: id } });
+  const tabs = [tabOf('mine', gameText('game.league.tab.mine')), tabOf('friends', gameText('game.league.tab.friends'))];
+  const current = tabs.find((option) => option.id === tab);
 
   return (
     <>
-      <div
-        role="tablist"
-        aria-label={gameText('game.league.title')}
-        className="flex gap-2"
-        onKeyDown={(event) => {
-          /* Le clavier circule entre les onglets (flèches, début, fin) : le focus suit la sélection. */
-          const order = tabs.map(([key]) => key);
-          const index = order.indexOf(tab);
-          const target =
-            event.key === 'ArrowRight' || event.key === 'ArrowLeft'
-              ? order[(index + 1) % order.length]
-              : event.key === 'Home'
-                ? order[0]
-                : event.key === 'End'
-                  ? order[order.length - 1]
-                  : undefined;
-          if (target === undefined) return;
-          event.preventDefault();
-          onTab(target);
-          requestAnimationFrame(() => document.getElementById(`game-league-tab-${target}`)?.focus());
-        }}
-      >
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            id={`game-league-tab-${key}`}
-            aria-selected={tab === key}
-            tabIndex={tab === key ? 0 : -1}
-            aria-controls="game-league-panel"
-            data-game-league-tab={key}
-            onClick={() => onTab(key)}
-            className="flex-1 rounded-chip px-4 text-body font-semibold"
-            style={{
-              minHeight: 44,
-              backgroundColor: tab === key ? `color-mix(in srgb, ${GAME_BRAND} 18%, transparent)` : GAME_CARD,
-              color: tab === key ? GAME_BRAND : GAME_INK,
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div id="game-league-panel" role="tabpanel" aria-labelledby={`game-league-tab-${tab}`} className="flex flex-col gap-5">
+      <MeeshySegmented role="tabs" tone="theme" label={gameText('game.league.title')} value={tab} onChange={onTab} options={tabs} />
+      <div id="game-league-panel" role="tabpanel" aria-label={current?.title} className="flex flex-col gap-5">
         {tab === 'mine' ? (
           <GameLeague
             league={league}

@@ -60,6 +60,8 @@ internal fun CallCaptionsBandHost(
     hasOwnGlass: Boolean,
     modifier: Modifier = Modifier,
     opensJournal: Boolean = true,
+    /** #24220 — iOS `showsFooter` : la plaque de l'appel prend la ligne du pied (et de « Journal ») tant qu'elle est montrée. */
+    showsFooter: Boolean = true,
     viewModel: CallCaptionsViewModel = hiltViewModel(),
 ) {
     val captions by viewModel.state.collectAsStateWithLifecycle()
@@ -76,6 +78,7 @@ internal fun CallCaptionsBandHost(
         peerName = state.peerName,
         hasOwnGlass = hasOwnGlass,
         opensJournal = opensJournal,
+        showsFooter = showsFooter,
     )
 }
 
@@ -129,6 +132,7 @@ internal fun CallCaptionsBand(
     peerName: String = "",
     hasOwnGlass: Boolean = false,
     opensJournal: Boolean = true,
+    showsFooter: Boolean = true,
 ) {
     val region = stringResource(R.string.call_captions_region)
     val swallowsTouch = Modifier.pointerInput(Unit) { detectTapGestures { } }
@@ -140,6 +144,7 @@ internal fun CallCaptionsBand(
             captures = captures,
             peerName = peerName,
             opensJournal = opensJournal,
+            showsFooter = showsFooter,
             modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
         )
     }
@@ -160,6 +165,7 @@ private fun CallCaptionsContent(
     captures: List<CallLiveCapture>,
     peerName: String,
     opensJournal: Boolean,
+    showsFooter: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val you = stringResource(R.string.call_avatar_you)
@@ -198,9 +204,11 @@ private fun CallCaptionsContent(
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-            CallCaptionsFootNote(footer, modifier = Modifier.weight(1f))
-            if (opensJournal) CallJournalButton(isOpen = false, onClick = onOpenJournal)
+        if (showsFooter) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+                CallCaptionsFootNote(footer, modifier = Modifier.weight(1f))
+                if (opensJournal) CallJournalButton(isOpen = false, onClick = onOpenJournal)
+            }
         }
     }
 }

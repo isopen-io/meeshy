@@ -9,7 +9,9 @@ import { EXIT_ATTRIBUTE } from './exit-presence';
  * La liste observée suit la ligne focalisée ; quand elle devient inerte (sa
  * sortie commence, `exit-presence.tsx`) ou quitte la liste, le focus passe à
  * la ligne suivante, sinon à la précédente, sinon à `fallback()` — quand la
- * liste entière disparaît avec sa dernière ligne.
+ * liste entière disparaît avec sa dernière ligne. La sortie d'une ligne se lit
+ * aussi sur ce qui la PORTE : une section qui se replie avec sa dernière ligne
+ * la rend inerte sans la marquer (#25411).
  */
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -20,11 +22,11 @@ const rowOf = (list: Element, target: EventTarget | null): Element | null => {
   return row !== null && row.parentElement === list ? row : null;
 };
 
-const LEAVING = `[${EXIT_ATTRIBUTE}], [inert]`;
-
-/** Une ligne reste tant que ni elle ni son conteneur (la section qui se replie avec sa dernière ligne) ne sortent. */
+/** Une ligne reste si ni elle ni ce qui la porte n'est inerte : une section qui sort emporte ses lignes (#25411). */
 const stays = (element: Element | null): element is HTMLElement =>
-  element instanceof HTMLElement && element.tagName === 'LI' && element.closest(LEAVING) === null && !element.hasAttribute('data-pagination-footer');
+  element instanceof HTMLElement && element.tagName === 'LI' && !element.hasAttribute(EXIT_ATTRIBUTE) && element.closest('[inert]') === null && !element.hasAttribute('data-pagination-footer');
+
+const ancestorsOf = (node: Element): readonly Element[] => (node.parentElement === null ? [] : [node.parentElement, ...ancestorsOf(node.parentElement)]);
 
 const walk = (from: Node | null, step: (node: Element) => Element | null): HTMLElement | null => {
   const start = from instanceof Element ? from : null;
@@ -45,8 +47,6 @@ export function handFocusFrom(row: Element, siblings: { readonly next: Node | nu
     focusableIn(walk(siblings.next, (node) => node.nextElementSibling)) ?? focusableIn(walk(siblings.previous, (node) => node.previousElementSibling)) ?? fallback();
   target?.focus();
 }
-
-const ancestorsOf = (node: Element): readonly Element[] => (node.parentElement === null || node.parentElement === document.body ? [] : [node.parentElement, ...ancestorsOf(node.parentElement)]);
 
 function watch(node: HTMLElement, fallback: () => HTMLElement | null): () => void {
   const held: { row: Element | null } = { row: null };
@@ -69,6 +69,8 @@ function watch(node: HTMLElement, fallback: () => HTMLElement | null): () => voi
   });
   node.addEventListener('focusin', remember);
   observer.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['inert', EXIT_ATTRIBUTE] });
+  /* La DERNIÈRE ligne ne sort pas seule : sa section entière devient inerte et se replie (#25411). Le focus doit
+     partir au début de ce repli, pas à sa fin — un navigateur le rend sinon à `<body>`. */
   ancestorsOf(node).forEach((ancestor) => observer.observe(ancestor, { attributes: true, attributeFilter: ['inert', EXIT_ATTRIBUTE] }));
   return () => {
     node.removeEventListener('focusin', remember);

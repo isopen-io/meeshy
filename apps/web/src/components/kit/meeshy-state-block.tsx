@@ -22,6 +22,10 @@ export type MeeshyStateBlockAction = {
   readonly isPending?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly data?: Readonly<Record<`data-${string}`, string>> | undefined;
+  /** Sortie principale : `outline` en fait un geste neutre à contour (planche Etat-Bloque, #21916). */
+  readonly kind?: 'primary' | 'outline' | undefined;
+  /** Sortie seconde : l'encre d'erreur sémantique (« Signaler aussi »). */
+  readonly isDestructive?: boolean | undefined;
   readonly perform: () => void;
 };
 
@@ -75,7 +79,8 @@ function Exit({ action, kind, pendingLabel, isSecondary }: { readonly action: Me
   return (
     <MeeshyButton
       title={action.title}
-      kind={kind}
+      kind={kind === 'primary' ? (action.kind ?? 'primary') : kind}
+      isDestructive={action.isDestructive}
       glyph={action.glyph}
       isPending={isPending}
       disabled={isPending || action.disabled === true}

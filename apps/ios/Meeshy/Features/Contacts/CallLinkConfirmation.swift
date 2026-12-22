@@ -195,20 +195,23 @@ struct CallLinkConfirmationSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: MeeshySpacing.sm) {
-                Button(action: onCall) {
-                    Label(String(localized: "call.link.confirm.call", defaultValue: "Appeler", bundle: .main),
-                          systemImage: target.isVideo ? "video.fill" : "phone.fill")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                MeeshyButton(
+                    String(localized: "call.link.confirm.call", defaultValue: "Appeler", bundle: .main),
+                    systemImage: target.isVideo ? "video.fill" : "phone.fill",
+                    kind: .primary,
+                    size: .s56,
+                    width: .fill,
+                    action: onCall
+                )
+                .keyboardShortcut(.defaultAction)
 
-                Button(role: .cancel, action: onCancel) {
-                    Text(String(localized: "call.link.confirm.cancel", defaultValue: "Annuler", bundle: .main))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+                MeeshyButton(
+                    String(localized: "call.link.confirm.cancel", defaultValue: "Annuler", bundle: .main),
+                    kind: .text,
+                    width: .fill,
+                    action: onCancel
+                )
+                .keyboardShortcut(.cancelAction)
             }
         }
         .padding(.horizontal, MeeshySpacing.xl)

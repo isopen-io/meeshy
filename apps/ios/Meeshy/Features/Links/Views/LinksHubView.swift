@@ -42,17 +42,37 @@ struct LinksHubView: View {
 
 // MARK: - L'en-tête des pages de liens
 
-/// L'action de l'en-tête d'une page de liens : un disque de verre du kit, à droite.
+/// L'action de l'en-tête d'une page de liens : un disque de verre du kit, à droite. Avec `menu`, le disque
+/// ouvre un menu ANCRÉ à lui (règle 4) au lieu d'une feuille d'actions qui surgirait au bas de l'écran.
 struct LinksPageAction {
     let label: String
     let systemImage: String
+    let menu: [LinksPageMenuItem]
     let perform: () -> Void
 
     init(label: String, systemImage: String = "plus", perform: @escaping () -> Void) {
         self.label = label
         self.systemImage = systemImage
+        self.menu = []
         self.perform = perform
     }
+
+    init(label: String, systemImage: String = "ellipsis", menu: [LinksPageMenuItem]) {
+        self.label = label
+        self.systemImage = systemImage
+        self.menu = menu
+        self.perform = {}
+    }
+}
+
+/// Une entrée du menu ancré au disque de l'en-tête.
+struct LinksPageMenuItem: Identifiable {
+    let label: String
+    let systemImage: String
+    var isDestructive = false
+    let perform: () -> Void
+
+    var id: String { label }
 }
 
 /// L'EN-TÊTE DE PARRAINAGE, pour toutes les pages de liens (#18429).
@@ -122,7 +142,20 @@ struct LinksPage<Content: View>: View {
 
     @ViewBuilder
     private var trailing: some View {
-        if let action {
+        if let action, !action.menu.isEmpty {
+            Menu {
+                ForEach(action.menu) { item in
+                    Button(role: item.isDestructive ? .destructive : nil, action: item.perform) {
+                        Label(item.label, systemImage: item.systemImage)
+                    }
+                }
+            } label: {
+                MeeshyGlassButtonFace(systemImage: action.systemImage, size: .s40, tone: .theme, glyphTint: accent)
+                    .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s40.hitSlack))
+                    .meeshyMotion(.morph, value: action.systemImage)
+            }
+            .accessibilityLabel(action.label)
+        } else if let action {
             MeeshyGlassButton(
                 systemImage: action.systemImage,
                 label: action.label,

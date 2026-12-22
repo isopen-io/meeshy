@@ -1,6 +1,7 @@
 package me.meeshy.app.community
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -236,7 +237,10 @@ private fun LoadedDetail(
     val posts = if (state.tab == CommunityDetailTab.FEED && access.canReadPosts && postsSlot != null) postsSlot(community.id, access.canPublishPosts, snackbar) else null
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item(key = "header", contentType = "header") { DetailHeader(community, accentHex, state.headerEmoji) }
-        item(key = "stats", contentType = "stats") { StatsRow(community) }
+        item(key = "stats", contentType = "stats") {
+            val openMembers = navigation.onOpenMembers?.takeIf { access.statOpensMembers }
+            StatsRow(community, openMembers?.let { open -> { open(community.id) } })
+        }
         item(key = "actions", contentType = "actions") {
             ActionsSection(
                 access = access,
@@ -403,7 +407,7 @@ private fun CommunityEmojiMark(emoji: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StatsRow(community: Community) {
+private fun StatsRow(community: Community, onOpenMembers: (() -> Unit)?) {
     val tokens = MeeshyTheme.tokens
     Column(
         Modifier
@@ -416,7 +420,7 @@ private fun StatsRow(community: Community) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StatItem(Modifier.weight(1f), community.memberCount, stringResource(R.string.community_detail_stats_members), MeeshyIcons.GroupFilled)
+            StatItem(Modifier.weight(1f), community.memberCount, stringResource(R.string.community_detail_stats_members), MeeshyIcons.GroupFilled, onOpenMembers)
             Box(Modifier.width(1.dp).height(30.dp).background(tokens.hairline))
             StatItem(Modifier.weight(1f), community.conversationCount, stringResource(R.string.community_detail_stats_channels), MeeshyIcons.Chat)
         }
@@ -439,9 +443,14 @@ private fun OnlineLine(count: Int) {
 }
 
 @Composable
-private fun StatItem(modifier: Modifier, value: Int, label: String, icon: ImageVector) {
+private fun StatItem(modifier: Modifier, value: Int, label: String, icon: ImageVector, onClick: (() -> Unit)? = null) {
     val tokens = MeeshyTheme.tokens
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val haptics = rememberMeeshyHaptics()
+    val entry = if (onClick == null) modifier else modifier
+        .clip(RoundedCornerShape(10.dp))
+        .clickable(role = Role.Button, onClickLabel = label) { haptics.light(); onClick() }
+        .semantics(mergeDescendants = true) {}
+    Column(entry, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(icon, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(14.dp))
             Text(value.toString(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = tokens.textPrimary)
@@ -465,7 +474,6 @@ private fun ActionsSection(
     val actions = remember(access) {
         access.detailActions.filter { action ->
             when (action) {
-                CommunityDetailAction.MEMBERS -> navigation.onOpenMembers != null
                 CommunityDetailAction.INVITE -> navigation.onInvite != null
                 CommunityDetailAction.CHANNEL -> navigation.addChannelSheet != null
                 CommunityDetailAction.SETTINGS -> navigation.onOpenSettings != null
@@ -493,7 +501,6 @@ private fun ActionsSection(
                     onClick = {
                         haptics.light()
                         when (action) {
-                            CommunityDetailAction.MEMBERS -> navigation.onOpenMembers?.invoke(communityId)
                             CommunityDetailAction.INVITE -> navigation.onInvite?.invoke(communityId)
                             CommunityDetailAction.CHANNEL -> onAddChannel()
                             CommunityDetailAction.SETTINGS -> navigation.onOpenSettings?.invoke(communityId)
@@ -526,7 +533,6 @@ private fun ActionsSection(
 
 @Composable
 private fun CommunityDetailAction.face(): Pair<ImageVector, String> = when (this) {
-    CommunityDetailAction.MEMBERS -> MeeshyIcons.GroupFilled to stringResource(R.string.community_detail_action_members)
     CommunityDetailAction.INVITE -> MeeshyIcons.PersonAdd to stringResource(R.string.community_detail_action_invite)
     CommunityDetailAction.CHANNEL -> MeeshyIcons.ForumFilled to stringResource(R.string.community_detail_action_channel)
     CommunityDetailAction.SETTINGS -> MeeshyIcons.SettingsFilled to stringResource(R.string.community_detail_action_settings)

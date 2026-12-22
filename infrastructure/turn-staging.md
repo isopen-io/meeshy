@@ -222,6 +222,44 @@ Attendu : `Allocate SUCCES` ×2, `CreatePermission … OK` ×2,
 `Donnees relais A -> B ARRIVEES` et `B -> A ARRIVEES`, puis un code de sortie 0. Un mot
 de passe faux doit rendre `401 Unauthorized`.
 
+## Recette : un appel forcé en relais aboutit, paire élue lue (#19249, #12235)
+
+L'allocation de la sonde ci-dessus prouve que le relais délivre ; elle ne prouve
+pas qu'un APPEL passe. `infrastructure/scripts/turn-relay-call-probe.mjs` établit
+un appel complet dans un vrai Chrome (deux `RTCPeerConnection`, une piste audio,
+`iceTransportPolicy: 'relay'`), lit la paire élue par `getStats` **des deux côtés**
+et mesure le temps de connexion. Le verdict est le code de sortie : 0 relais exercé
+sur les deux côtés, 1 appel établi sans relais ou non établi, 2 lecture impossible.
+Ses témoins de logique : `node --test infrastructure/scripts/turn-relay-call/*.test.mjs`
+(joués par `ci.yml`, sans réseau ni navigateur).
+
+Depuis une machine HORS de l'hôte (un appel dont l'émetteur est sur l'hôte n'exerce
+pas la traversée), identifiants par l'environnement, jamais en argument :
+
+```sh
+export TURN_PROBE_USERNAME=… TURN_PROBE_CREDENTIAL=…   # fichier 600, jamais affichés
+#   ou TURN_SECRET=<64 hex du .env de STAGING> : l'outil forge l'identifiant, 10 minutes
+node infrastructure/scripts/turn-relay-call-probe.mjs turn.staging.meeshy.me 3480 udp
+node infrastructure/scripts/turn-relay-call-probe.mjs turn.staging.meeshy.me 3480 tcp
+node infrastructure/scripts/turn-relay-call-probe.mjs turn.staging.meeshy.me 443  tls
+```
+
+Attendu, une ligne JSON par transport : `"ok":true`, `a.local` et `a.remote` à
+`relay`, `a.relayProtocol` égal au transport demandé, `outcome:"connected"`, et
+`withinBudget:true` (cible de connexion 2 s, `TURN_PROBE_BUDGET_MS`). Un
+`withinBudget:false` avec `ok:true` n'est pas un échec de relais : c'est une
+lenteur, donc un bug à ouvrir (§ Roadmap, dimension 2), pas un rouge de recette.
+`CHROME_BIN` désigne le navigateur (`google-chrome` par défaut).
+
+**Recette humaine, deux appareils (le cas que la sonde ne couvre pas : l'application).**
+1. Sur le compte de staging de chaque appareil, activer « Masquer mon adresse » (relais
+   seul) ou mettre l'un des deux sur un réseau qui coupe l'UDP direct.
+2. Lancer un appel audio ; relever dans le journal de la passerelle
+   `ICE servers configured` avec `turnServers` ≥ 2.
+3. Pendant l'appel, ouvrir les statistiques de qualité : la paire élue est de type
+   `relay`. Couper le réseau 5 s : « Reconnexion… » apparaît puis l'appel reprend seul.
+4. Reporter le résultat dans #19249, par transport (UDP, TCP, 443).
+
 **Témoin négatif (pare-feu).** Il ne délivre rien au coturn de production.
 - `fuite <ip:port>,…` : un relais de staging fait un Send vers chaque destination.
   Avec un écouteur UDP temporaire sur un port libre hors des deux plages (ici

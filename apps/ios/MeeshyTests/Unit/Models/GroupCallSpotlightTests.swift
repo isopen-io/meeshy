@@ -307,7 +307,7 @@ final class GroupCallSpotlightTests: XCTestCase {
         XCTAssertTrue(zoom.contains(".highPriorityGesture(resetTap, including: isZoomed ? .all : .subviews)"), "zoomé, le double toucher l'emporte sur le toucher du chrome : il ne le range ni ne le rend")
         XCTAssertFalse(zoom.contains("simultaneousGesture(resetTap"), "un double toucher simultané faisait basculer le chrome deux fois")
         XCTAssertTrue(zoom.contains("private var isZoomed: Bool { zoom > 1 }"), "à 1×, aucun double toucher : le toucher simple n'attend rien")
-        XCTAssertTrue(zoom.contains("reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2"), "Réduire les animations : un fondu court")
+        XCTAssertTrue(zoom.contains("CallChromeStow.shortFade(reduceMotion: reduceMotion)"), "Réduire les animations : un fondu court")
         XCTAssertTrue(zoom.contains(".clipped()"), "l'image zoomée ne déborde pas sur l'en-tête")
     }
 

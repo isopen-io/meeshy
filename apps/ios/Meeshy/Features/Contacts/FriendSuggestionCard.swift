@@ -57,7 +57,7 @@ struct FriendSuggestionCard: View, Equatable {
                 userName: suggestion.name,
                 accentColor: Color(hex: dressing.accentColor),
                 onError: { FeedbackToastManager.shared.showError($0) },
-                onSuccess: { FeedbackToastManager.shared.showSuccess($0) }
+                onSuccess: { UIAccessibility.post(notification: .announcement, argument: $0) }
             )
             .padding(.horizontal, MeeshySpacing.md)
         }

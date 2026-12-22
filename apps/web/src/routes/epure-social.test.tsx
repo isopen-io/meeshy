@@ -164,9 +164,9 @@ describe('/notifications : trois pastilles et « Plus »', () => {
 });
 
 describe('un état vide tient en une ligne', () => {
-  test('notifications : le titre seul', () => {
-    const text = seen(renderToStaticMarkup(<NotificationsEmpty language="fr" category="all" />));
-    expect(text).toBe('Aucune notification');
+  test('notifications : le titre, plus sa sortie (#25786)', () => {
+    const text = seen(renderToStaticMarkup(<NotificationsEmpty language="fr" category="all" onExit={() => undefined} />));
+    expect(text).toBe('Aucune notification Actualiser');
   });
 
   test('appels : le titre seul, sous « Tous » comme sous « Manqués »', () => {

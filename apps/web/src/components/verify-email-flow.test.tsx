@@ -7,6 +7,8 @@ import { arriveByEmailLink, tokenInHistory } from '@/test-support/email-link-arr
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { ApiResult } from '@/lib/api/http';
 import type { VerifyEmailData, VerifyEmailRequest } from '@/lib/api/verify-email';
+import { sessionStore } from '@/lib/api/session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
 import { takeOnboardingWaiver } from '@/lib/onboarding/landing-waiver';
 import type { ArrivalDeps } from '@/lib/arrival/arrival';
 import { forgetPendingVerification, holdPendingVerification } from '@/lib/pending-verification';
@@ -22,6 +24,8 @@ import { VerifyEmailFlow, type VerifyEmailFlowDeps } from './verify-email-flow';
  * réseau possible.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+isolateSessionStore();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/' });
@@ -501,12 +505,41 @@ describe('VerifyEmailFlow — ne dit rien deux fois (épure #17666)', () => {
   });
 });
 
+describe('VerifyEmailFlow — sans adresse, en session (#25453)', () => {
+  const sessionAvant = sessionStore.getState().session;
+
+  beforeAll(() => {
+    act(() => sessionStore.getState().establish({ user: { id: 'u-ada', username: 'ada', displayName: 'Ada' }, token: 'jwt', sessionToken: 'sess', expiresIn: 3_600 }));
+  });
+
+  afterAll(() => {
+    act(() => sessionStore.setState({ session: sessionAvant }));
+  });
+
+  test('le chevron rend la liste, aucune connexion par e-mail n’est offerte', () => {
+    const { clock, now } = fakeClock();
+    const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    expect(el.querySelector('a[data-verify-enter-address]')).toBeNull();
+    expect(el.querySelector('a[data-auth-back]')).not.toBeNull();
+  });
+});
+
 describe('VerifyEmailFlow — une sortie, et des boutons qui répondent au doigt (#25365)', () => {
-  test('sans adresse : le chevron de l’en-tête est la seule sortie', () => {
+  test('sans adresse : aucun « Retour à la connexion » ne double le chevron de l’en-tête', () => {
     const { clock, now } = fakeClock();
     const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
     expect([...el.querySelectorAll('a')].filter((a) => a.textContent?.includes('Retour à la connexion'))).toEqual([]);
     expect(el.querySelector('a[data-auth-back]')).not.toBeNull();
+  });
+
+  test('sans adresse, hors session : « Saisir mon adresse », pleine largeur, ouvre la connexion par e-mail (#25453)', () => {
+    const { clock, now } = fakeClock();
+    const el = mount(null, { verifyEmail: verifyStub([]).verifyEmail, resendVerification: resendStub().resendVerification, clock, now });
+    const action = el.querySelector<HTMLAnchorElement>('a[data-verify-enter-address]');
+    expect(action?.textContent).toBe('Saisir mon adresse');
+    expect(action?.getAttribute('href')).toBe('/auth/magic-link');
+    expect(action?.className).toContain('w-full');
+    expect(action?.hasAttribute('data-auth-back')).toBe(false);
   });
 
   test('« Renvoyer le code » s’estompe sous le doigt', () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 // @ts-expect-error — module .mjs sans déclaration de types ; ce témoin
 // interroge son API publique exactement comme le pilote le fait.
-import { auditDeepLinkPage, auditFirstPaintChunks, auditShellDist } from './check-shell-dist.mjs';
+import { auditDeepLinkPage, auditFirstPaintChunks, auditShellDist, shellWeightRun } from './check-shell-dist.mjs';
 import { INSTITUTIONAL_ROUTES } from './lib/institutional-routes.mjs';
 
 /**
@@ -285,5 +285,15 @@ describe('auditFirstPaintChunks — le runtime Capacitor reste hors de la premi�
   test('un morceau chargé plus tard peut le porter : seuls ceux de index.html comptent', () => {
     const read = (chunk: string): string => (chunk === '/assets/shell-push-runtime-abc.js' ? 'o("PushNotifications");' : '');
     expect(auditFirstPaintChunks(html, read)).toEqual([]);
+  });
+});
+
+describe('le poids du dist de la coque (#25751)', () => {
+  test('le dist construit est mesuré par measure-weight sous la cible Capacitor, sans seconde construction', () => {
+    expect(shellWeightRun('dist-capacitor')).toEqual({
+      command: 'node',
+      args: ['scripts/measure-weight.mjs', '--dist', 'dist-capacitor'],
+      env: { MEESHY_TARGET: 'capacitor' },
+    });
   });
 });

@@ -17,7 +17,7 @@
  * langue, sous-ressources présentes dans le dist, aucun script externe — et son
  * poids gzip est confronté à `budgets.json › landing_page.kb`.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -35,6 +35,7 @@ import { INTERFACE_LANGUAGE_KEY } from '../src/lib/inline-interface-language-boo
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { minifyInlineScript } from './lib/minify-inline-script';
 import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 import { sitemapXml } from './lib/sitemap';
 
@@ -74,15 +75,16 @@ function themeColors(): { readonly dark: string; readonly light: string } {
   return { dark, light };
 }
 
+/** Son nom se lit dans le manifeste de construction : l'URL n'en porte plus que l'empreinte (#25747). */
 function producedSheet(): string {
-  const css = readdirSync(join(DIST, 'assets')).filter((file) => file.startsWith('landing-') && file.endsWith('.css'));
+  const css = readChunkManifest(DIST).filesDesignatedBy(/^assets\/landing-[^/]+\.css$/);
   if (css.length !== 1) {
     throw new Error(
       `Attendu UNE feuille \`landing-*.css\` dans dist/assets, trouvé ${css.length}. ` +
         'Lancer `vite build` d’abord, et vérifier l’entrée CSS `landing` de vite.config.ts.',
     );
   }
-  return readFileSync(join(DIST, 'assets', css[0]!), 'utf8');
+  return readFileSync(join(DIST, css[0]!), 'utf8');
 }
 
 const SUBRESOURCES = [/<(?:img|script|source)\b[^>]*\ssrc="(\/[^"]*)"/g, /<link\b[^>]*\shref="(\/[^"]*)"/g, /url\((\/[^)"']*)\)/g] as const;

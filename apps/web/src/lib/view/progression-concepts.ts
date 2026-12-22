@@ -2,6 +2,7 @@ import { LEAGUE_MIN_LEVEL } from '@meeshy/shared/utils/game/league';
 import { sparksReading } from '@/lib/game/ladder';
 import { meeshDisplayEdition } from '@meeshy/shared/utils/game/mint';
 import { MISSIONS_MIN_LEVEL } from '@meeshy/shared/utils/game/missions';
+import { SEASON_WEEKS, liveSeasonTense } from '@meeshy/shared/utils/game/season';
 import { SHOWCASE_DEFAULT_VISIBILITY } from '@meeshy/shared/utils/game/trophies';
 import { progressionConcepts, type ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 import type { EngagementAxisFamily } from '@meeshy/shared/types/engagement';
@@ -10,6 +11,7 @@ import type { TreasuryTierKey } from '@meeshy/shared/utils/game/treasury';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import type { GameDetailFact, GameDetailFamily } from '@/lib/game/detail-families';
 import { shownLevelOf } from '@/lib/game/ladder';
+import { localMoment } from '@/lib/game/local-moment';
 import { personalMissionClock } from '@/lib/game/personal-mission-clock';
 import { SUBPAGE_CONCEPT, subpageOf } from '@/lib/game/progression-nav';
 import { translateGamePlural } from '@/lib/i18n-game-catalog';
@@ -32,7 +34,7 @@ import {
   shownRank,
   sparksCumulLine,
 } from '@/lib/view/game-copy';
-import { leagueName, remainingLabel, timerLabel, visibilityLabel, zoneLabel } from '@/lib/view/game-copy-v2';
+import { dayLabel, leagueName, remainingLabel, timerLabel, visibilityLabel, zoneLabel } from '@/lib/view/game-copy-v2';
 import { conceptStateOf, type ConceptState, type FactId } from '@/lib/view/progression-state';
 
 /**
@@ -454,18 +456,28 @@ function league(view: EngagementWithGame, now: Date): Body {
   };
 }
 
-function season(view: EngagementWithGame): Body {
+/** Sans saison en cours, comme iOS : le prochain voyage par sa date d'ouverture, ou son numéro s'il est déjà ouvert à l'horloge locale. */
+function seasonAwaited(view: EngagementWithGame, now: Date): string {
+  const upcoming = view.game?.seasonUpcoming;
+  if (upcoming === undefined || upcoming === null) return gameText('game.concept.season.none');
+  const tense = liveSeasonTense({ served: 'upcoming', startDay: upcoming.startDay, endDay: upcoming.endDay }, localMoment(now));
+  return tense === 'upcoming'
+    ? gameText('game.door.season.upcoming', { date: dayLabel(upcoming.startDay, currentInterfaceLanguage()) })
+    : gameText('game.door.season', { number: formatCount(upcoming.number) });
+}
+
+function season(view: EngagementWithGame, now: Date): Body {
   const served = view.game?.season;
   if (served === undefined || served === null) {
     const none = note(gameText('game.season.none'));
-    return { value: gameText('game.concept.season.none'), valueId: 'season', line: chip(gameText('game.season.path'), none, 'season_path'), gauge: null, facts: [], primary: none };
+    return { value: seasonAwaited(view, now), valueId: 'season', line: null, gauge: null, facts: [], primary: none };
   }
   const steps = fraction(served.steps, served.stepsTotal);
   const week = formatCount(served.week);
   return {
     value: steps,
     valueId: 'season_steps',
-    line: chip(gameText('game.concept.chip.week', { week }), about('season_week'), 'season_week'),
+    line: chip(gameText('game.concept.chip.week', { week, total: formatCount(SEASON_WEEKS) }), about('season_week'), 'season_week'),
     gauge: ratio(served.steps, served.stepsTotal),
     primary: element('seal'),
     facts: [
@@ -580,6 +592,39 @@ function atlas(view: EngagementWithGame): Body {
   };
 }
 
+function meeshOnHub(view: EngagementWithGame): Body {
+  const body = meesh(view);
+  const game = view.game;
+  const wallet = view.meesh;
+  if (game === undefined) {
+    if (wallet === undefined) return body;
+    return { ...body, value: translateGamePlural(currentInterfaceLanguage(), 'game.progression.minted', wallet.mintedLifetime), valueId: 'minted' };
+  }
+  const { treasury, mint } = game;
+  const opens = treasury.next === null ? null : treasuryOpensLine(treasury.next);
+  const next = gameText('game.mint.number_label', { number: formatCount(mint.number) });
+  const value =
+    treasury.tier !== null
+      ? { value: treasuryName(treasury.tier), valueId: 'treasury_tier' as const }
+      : opens !== null
+        ? { value: opens, valueId: 'treasury_next' as const }
+        : { value: next, valueId: 'mint_next' as const };
+  const line = mint.canMint ? chip(next, about('mint_next'), 'mint_next') : chip(toMeesh(mint.missingPoints, mint.number), about('mint_missing'), 'mint_missing', 'mint_next');
+  return { ...body, ...value, line };
+}
+
+function gloryOnHub(view: EngagementWithGame): Body {
+  const served = view.game?.glory;
+  if (served === undefined) return EMPTY;
+  const body = glory(view);
+  const value = { value: gameText('game.rank.glory', { glory: formatCount(served.glory) }), valueId: 'glory' as const };
+  if (served.next === null) return { ...body, ...value, line: chip(gameText('game.rank.top'), element('rank'), 'rank_next') };
+  const rank = rankLabel(served.next.rank, servedDivision(served.next));
+  return { ...body, ...value, line: chip(gameText('game.fact.missing_for.rank', { rank }), element('rank'), 'rank_next') };
+}
+
+const HUB_BODIES: Partial<Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now: Date) => Body>>> = { meesh: meeshOnHub, glory: gloryOnHub };
+
 const BODIES: Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now: Date) => Body>> = {
   level,
   points,
@@ -598,14 +643,23 @@ const BODIES: Readonly<Record<ProgressionConcept, (view: EngagementWithGame, now
   atlas,
 };
 
+/** La Ligue placée a sa carte de résumé, qui mène déjà à la page : « Aller plus loin » ne la redit pas (#25400). */
+const leagueSummaryShown = (view: EngagementWithGame): boolean => view.game?.league?.access === 'open' && view.game.league.current !== null;
+
 /** « Aller plus loin » : la sous-page du concept, et elle seule (carte de navigation, `progression-nav.ts`). */
-function moreOf(concept: ProgressionConcept): readonly ConceptMore[] {
+function moreOf(concept: ProgressionConcept, view: EngagementWithGame): readonly ConceptMore[] {
   const page = subpageOf(concept);
-  return page === undefined ? [] : [{ to: page, label: gameText(`game.concept.${SUBPAGE_CONCEPT[page]}.more`) }];
+  if (page === undefined || (page === 'progressionLigue' && leagueSummaryShown(view))) return [];
+  return [{ to: page, label: gameText(`game.concept.${SUBPAGE_CONCEPT[page]}.more`) }];
 }
 
-export function conceptView(concept: ProgressionConcept, view: EngagementWithGame, now: Date = new Date()): ConceptView {
-  const body = BODIES[concept](view, now);
+export type ConceptViewOptions = {
+  /** Le sommaire : l'en-tête y dit déjà le rang et le solde, les cartes ne les redisent pas. */
+  readonly hub?: boolean;
+};
+
+export function conceptView(concept: ProgressionConcept, view: EngagementWithGame, now: Date = new Date(), options: ConceptViewOptions = {}): ConceptView {
+  const body = ((options.hub === true ? HUB_BODIES[concept] : undefined) ?? BODIES[concept])(view, now);
   const urgent = body.urgent ?? null;
   const line = urgent ?? body.line;
   return {
@@ -624,7 +678,7 @@ export function conceptView(concept: ProgressionConcept, view: EngagementWithGam
     use: gameText(`game.concept.${concept}.use`),
     tips: [gameText(`game.concept.${concept}.tip.1`), gameText(`game.concept.${concept}.tip.2`)],
     facts: body.facts.filter((one) => one.id !== body.valueId),
-    more: moreOf(concept),
+    more: moreOf(concept, view),
   };
 }
 
@@ -660,9 +714,21 @@ export type FicheView = {
   readonly facts: readonly ConceptFact[];
   /** La phrase d'état, quand elle ne redit aucun fait déjà à l'écran. Sans elle ni donnée, la section n'est pas rendue. */
   readonly state: ConceptState | null;
+  /** La ligne du héros générique, quand les gestes de la fiche ne la disent pas déjà. */
+  readonly heroLine: ConceptChipView | null;
 };
 
-const shownByGenericHero = (shown: ConceptView): ReadonlySet<FactId> => new Set([shown.valueId, ...(shown.emblem === null ? [] : [shown.emblem.id]), ...(shown.line?.facts ?? [])]);
+const shownByGenericHero = (shown: ConceptView, heroLine: ConceptChipView | null): ReadonlySet<FactId> =>
+  new Set([shown.valueId, ...(shown.emblem === null ? [] : [shown.emblem.id]), ...(heroLine?.facts ?? [])]);
+
+/** Les faits que les GESTES de la fiche montrent déjà : les gels de la Flamme, le coffre et le jour de prisme du Rêve (iOS `gesturesShow`). */
+function gesturesShow(concept: ProgressionConcept, view: EngagementWithGame): ReadonlySet<FactId> {
+  const game = view.game;
+  if (game === undefined) return new Set();
+  if (concept === 'flame') return new Set(['freezes']);
+  if (concept === 'missions' && (game.missions.unlocked || game.missions.items.length > 0)) return new Set(['chest', 'prism_day']);
+  return new Set();
+}
 
 /**
  * « OÙ J'EN SUIS » NE REDIT RIEN (#11178, épopée § 3.3) : un fait ne paraît qu'une fois par écran. On compare les
@@ -671,8 +737,11 @@ const shownByGenericHero = (shown: ConceptView): ReadonlySet<FactId> => new Set(
  */
 export function ficheView(concept: ProgressionConcept, view: EngagementWithGame, now: Date = new Date()): FicheView {
   const shows = pieceOf(concept, view)?.shows ?? null;
-  if (shows === 'all') return { hero: 'piece', facts: [], state: null };
-  const onScreen = shows ?? shownByGenericHero(conceptView(concept, view, now));
+  if (shows === 'all') return { hero: 'piece', facts: [], state: null, heroLine: null };
+  const gestures = gesturesShow(concept, view);
+  const shown = conceptView(concept, view, now);
+  const heroLine = shows === null && shown.line !== null && shown.line.facts.every((id) => !gestures.has(id)) ? shown.line : null;
+  const onScreen = new Set([...(shows ?? shownByGenericHero(shown, heroLine)), ...gestures]);
   const said = conceptStateOf(concept, view);
   const state = said === null || said.facts.some((id) => onScreen.has(id)) ? null : said;
   const told = new Set([...onScreen, ...(state?.facts ?? [])]);
@@ -680,6 +749,7 @@ export function ficheView(concept: ProgressionConcept, view: EngagementWithGame,
     hero: shows === null ? 'generic' : 'piece',
     facts: BODIES[concept](view, now).facts.filter((one) => !told.has(one.id)),
     state,
+    heroLine,
   };
 }
 

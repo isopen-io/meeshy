@@ -5,10 +5,11 @@ import { AdminBadge, AdminInterpretedBadge, AdminLanguageBadge } from '@/compone
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminEntityChip, AdminLink } from '@/components/admin/entity-chip';
 import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminInlineNotice, AdminOfflineNotice, AdminRetryButton } from '@/components/admin/states';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { BRAND, INK2 } from '@/components/admin/tone';
 import { interpretPostState, interpretPostType, interpretPostVisibility } from '@/lib/admin/interpret/enums';
@@ -23,18 +24,16 @@ import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
 import { adminPostQueryKey, loadAdminPost, type AdminPostFiche } from '@/lib/api/admin-posts-detail';
-import { ApiError, unwrap } from '@/lib/api/client';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useParams } from '@/lib/router';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
-import { gestureEffect } from '@/lib/admin/post-gestures';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
-import { AdminPostRemoval, PostAudioTrack, PostCommentsSection, PostEngagementSection, PostMediaSection, PostStorySection, PostViewersSection } from './admin-post-parts';
+import { AdminPostFicheGestures, PostAudioTrack, PostCommentsSection, PostEngagementSection, PostMediaSection, PostStorySection, PostViewersSection } from './admin-post-parts';
 import { AdminCommentRemoval } from './admin-comment-removal';
-import { AdminPostGestureBar } from './admin-post-gestures';
 
 /**
  * **LA FICHE D'UNE PUBLICATION** (#8876) — `/admin/posts/$post` ·
@@ -207,29 +206,16 @@ export function AdminPostPanel({
   });
 
   const fiche = query.data;
-  const section = translateAdmin(language, 'admin.nav.posts');
-  const header = (name: string | null) => (
-    <AdminPageHeader
-      language={language}
-      title={name ?? section}
-      place={{ section: 'posts', fiche: true }}
-    />
-  );
-
   if (fiche === undefined || fiche === null) {
-    const failure = query.error;
     return (
-      <div className="grid gap-6" data-admin-screen="post">
-        {header(null)}
-        {query.isPending ? (
-          <AdminSkeleton rows={4} />
-        ) : failure instanceof ApiError && failure.status === 403 ? (
-          <AdminDeniedInline language={language} />
-        ) : failure instanceof ApiError && failure.status === 404 ? (
-          <AdminEmptyState title={translateAdmin(language, 'admin.posts.notFound')} glyph="newspaper" />
-        ) : (
-          <AdminErrorState language={language} onRetry={() => void query.refetch()} />
-        )}
+      <div data-admin-screen="post">
+        <AdminFicheState
+          language={language}
+          section="posts"
+          status={adminFicheStatusOf(query)}
+          notFound={translateAdmin(language, 'admin.posts.notFound')}
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
@@ -286,23 +272,13 @@ export function AdminPostPanel({
 
   return (
     <div className="grid gap-6" data-admin-screen="post">
-      {header(label)}
+      <AdminPageHeader language={language} title={label} place={{ section: 'posts', fiche: true }} />
       <AdminOfflineNotice language={language} />
       {query.isError ? (
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.kit.cached')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void query.refetch()}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
+          action={<AdminRetryButton language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
         />
       ) : null}
       <AdminFiche
@@ -310,7 +286,7 @@ export function AdminPostPanel({
         header={
           <AdminIdentityHeader
             language={language}
-            title={label}
+            name={label}
             {...(secondary === null ? {} : { secondary })}
             {...(fiche.author === null
               ? { glyph: 'newspaper' as const }
@@ -327,15 +303,7 @@ export function AdminPostPanel({
             actions={
               reach.can('canModerateContent') ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <AdminPostGestureBar
-                    language={language}
-                    post={{ id: fiche.id, state: postStateOf(fiche, now), visibility: fiche.visibility, moderationPriorVisibility: fiche.moderationPriorVisibility }}
-                    onAnnounce={announcer.announce}
-                    deps={deps}
-                    optimistic={{ key: adminPostQueryKey(postId), apply: (before, intent, at) => (before === null || before === undefined ? before : gestureEffect(before as AdminPostFiche, intent, at)) }}
-                    invalidate={[['admin', 'posts']]}
-                  />
-                  <AdminPostRemoval language={language} fiche={fiche} deps={deps} onAnnounce={announcer.announce} />
+                  <AdminPostFicheGestures language={language} fiche={fiche} deps={deps} onAnnounce={announcer.announce} now={now} />
                 </div>
               ) : undefined
             }
@@ -345,7 +313,6 @@ export function AdminPostPanel({
           <AdminStatStrip
             items={[
               { id: 'likes', label: translateAdmin(language, 'admin.posts.stat.likes'), value: formatCount(fiche.counts.likes, language) },
-              { id: 'comments', label: translateAdmin(language, 'admin.posts.stat.comments'), value: formatCount(fiche.counts.comments, language) },
               { id: 'shares', label: translateAdmin(language, 'admin.posts.stat.shares'), value: formatCount(fiche.counts.shares, language) },
               { id: 'views', label: translateAdmin(language, 'admin.posts.stat.views'), value: formatCount(fiche.counts.views, language) },
               { id: 'bookmarks', label: translateAdmin(language, 'admin.posts.stat.bookmarks'), value: formatCount(fiche.counts.bookmarks, language) },
@@ -393,7 +360,7 @@ export function AdminPostPanel({
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

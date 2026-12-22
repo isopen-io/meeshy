@@ -170,7 +170,7 @@ function ViewsStat({ model, language, onViewers }: { readonly model: ContentCard
   );
 }
 
-/** « ENVOYER » (#21307) — une commande de 44 × 44, glyphe blanc et plein comme ses voisins, sans chiffre : elle ouvre la vue d'envoi. */
+/** « TRANSFÉRER » (#25759, « Envoyer » jusque-là, #21307) — une commande de 44 × 44, glyphe blanc et plein comme ses voisins, sans chiffre : elle ouvre la vue d'envoi. */
 function SendStat({ label, onSend }: { readonly label: string; readonly onSend: () => void }) {
   return (
     <button
@@ -185,7 +185,7 @@ function SendStat({ label, onSend }: { readonly label: string; readonly onSend: 
       }}
     >
       <span className="content-card-glyph">
-        <GlyphSvg glyph={CONTENT_CARD_GLYPHS.paperPlaneTiltFill} size={STAT_GLYPH_SIDE} />
+        <GlyphSvg glyph={CONTENT_CARD_GLYPHS.arrowBendUpRightFill} size={STAT_GLYPH_SIDE} />
       </span>
     </button>
   );

@@ -4,10 +4,10 @@ import { COMPOSE_LOCK_WORDS, graphemeCount } from './compose-language';
  * LA BARRE TIENT SUR UNE LIGNE, ET LA LIGNE SE LIBÈRE QUAND LE TEXTE GRANDIT (#24424, planche du porteur
  * `docs/product/barre-de-saisie-une-ligne/README.md` § A, B, C, H) — jumelle de `ComposerOneLineLayout.swift`.
  *
- * Au repos : `(+)` · champ [baguette · texte · @ · langue au focus] · caméra · micro · bouton de droite.
+ * Au repos : `(+)` · micro · champ [baguette · texte · @ · langue au focus] · caméra · bouton de droite.
  *
  * LA CAMÉRA ET LE MICRO SORTENT DU CHAMP (#25394, miroir iOS #25386, retour porteur du 2026-12-21) : deux portes rondes
- * posées À CÔTÉ de la capsule, au repos comme au focus. Baguette, @ et langue restent dans le champ. Trois paliers
+ * posées À CÔTÉ de la capsule, le micro à sa gauche, la caméra à sa droite (#25553), au repos comme au focus. Baguette, @ et langue restent dans le champ. Trois paliers
  * comptés sur le texte du champ décident où chaque icône se pose : court, tout est dans le champ ; long, le micro
  * part, la baguette monte au-dessus de (+), le sticker paraît à droite ; très long, @ monte à son tour et le champ ne
  * porte plus que du texte.
@@ -41,6 +41,8 @@ export const LINE_LANGUAGE_WORD_LIMIT = COMPOSE_LOCK_WORDS;
 export const LINE_DOOR_WIDTH = 44;
 /** Ce que le TEXTE garde, quoi qu'il arrive : sous un doigt, le champ ne se saisit plus (#24670). */
 export const LINE_FIELD_TEXT_FLOOR = 44;
+/** L'invite « Message… » entière : tant qu'elle ne tient pas, @ quitte le champ — taper « @ » ouvre la même liste (#25553). */
+export const LINE_PLACEHOLDER_WIDTH = 88;
 /**
  * Ce que la rangée prend autour de la capsule, DANS sa boîte de contenu : la porte `(+)` (44) et deux `gap-2` (16).
  * `px-3` n'y figure pas — `rowWidth` est la largeur de CONTENU de la rangée, padding déjà retiré.
@@ -198,12 +200,14 @@ export function lineFieldWidth({ context, placement }: { readonly context: LineC
  * 110 px au lieu des 72 que `check-thread-chrome` autorise. Le palier `long` du TEXTE y monte la baguette ; la place,
  * elle, ne peut pas se le permettre. Les deux délestages ne se confondent donc pas.
  *
- * Chaque cran reste un état que la planche DESSINE — celui que le texte produit en grandissant : le micro quitte la
- * barre à `long` (B2), la fin du champ se vide à `veryLong` (B3). On ne retire que ce qui est déjà retirable.
+ * On retire d'abord ce qui garde un autre chemin (#25553) : @ (taper « @ » ouvre la même liste) dès que l'invite ne tient
+ * plus, puis la caméra (appui long de `(+)`, et son panneau), puis la langue. Le micro part en dernier.
  */
-const SOULAGEMENTS: readonly ((placement: LinePlacement) => LinePlacement)[] = [
-  (placement) => ({ ...placement, mic: false }),
-  (placement) => ({ ...placement, fieldEnd: 'none' }),
+const SOULAGEMENTS: readonly { readonly floor: number; readonly soulager: (placement: LinePlacement) => LinePlacement }[] = [
+  { floor: LINE_PLACEHOLDER_WIDTH, soulager: (placement) => (placement.mention === 'field' ? { ...placement, mention: 'absent' } : placement) },
+  { floor: LINE_FIELD_TEXT_FLOOR, soulager: (placement) => ({ ...placement, camera: false }) },
+  { floor: LINE_FIELD_TEXT_FLOOR, soulager: (placement) => ({ ...placement, fieldEnd: 'none' }) },
+  { floor: LINE_FIELD_TEXT_FLOOR, soulager: (placement) => ({ ...placement, mic: false }) },
 ];
 
 /**
@@ -218,7 +222,7 @@ export function linePlacement(context: LineContext): LinePlacement {
   const base = placeAt(context);
   if (!(context.rowWidth > 0)) return base;
   return SOULAGEMENTS.reduce(
-    (placement, soulager) => (lineFieldWidth({ context, placement }) >= LINE_FIELD_TEXT_FLOOR ? placement : soulager(placement)),
+    (placement, { floor, soulager }) => (lineFieldWidth({ context, placement }) >= floor ? placement : soulager(placement)),
     base,
   );
 }

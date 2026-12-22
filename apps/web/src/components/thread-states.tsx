@@ -1,9 +1,10 @@
 import { Glyph } from '@/components/glyph';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useGuestFocus } from '@/lib/view/guest-focus';
-import { Link } from '@/routes/route-table';
+import { href, Link, navigate } from '@/routes/route-table';
 
 /**
  * LES TROIS ÉTATS DU FIL, AVANT SON RENDU RÉEL (#5650, F5/§5 étape 10) —
@@ -64,57 +65,41 @@ function MinimalHeader({ preview }: PreviewProp) {
 }
 
 /** `status === 'refused'` (D-6) — 403/404 confondus : « elle n'existe pas,
- * ou vous n'en êtes pas membre », jamais l'un ou l'autre distingué. */
+ * ou vous n'en êtes pas membre », jamais l'un ou l'autre distingué. Le bloc
+ * d'état du kit (#25761), sa sortie ramène à la liste. */
 export function ThreadRefused({ preview }: PreviewProp = {}) {
   const focus = useGuestFocus();
+  const language = currentInterfaceLanguage();
+  const exits = preview !== true && !focus;
   return (
     <div className={rootClass(preview)}>
       <MinimalHeader preview={preview} />
-      <div className="grid flex-1 content-center justify-items-center gap-3 px-8 text-center">
-        <span style={{ color: 'var(--color-ios-ink-3)' }}>
-          <Glyph name="lock" size={28} />
-        </span>
-        <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(currentInterfaceLanguage(), 'thread.state.refused.title')}
-        </p>
-        <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(currentInterfaceLanguage(), 'thread.state.refused.body')}
-        </p>
-        {preview === true || focus ? null : (
-          <Link
-            to="list"
-            className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-            style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-          >
-            {translate(currentInterfaceLanguage(), 'thread.state.backToList')}
-          </Link>
-        )}
+      <div className="grid flex-1 content-center px-8">
+        <MeeshyStateBlock
+          kind="denied"
+          title={translate(language, 'thread.state.refused.title')}
+          message={translate(language, 'thread.state.refused.body')}
+          glyph={<Glyph name="lock" size={28} />}
+          primary={exits ? { title: translate(language, 'thread.state.backToList'), perform: () => navigate(href('list')) } : undefined}
+        />
       </div>
     </div>
   );
 }
 
 /** `status === 'error'` — la même carrosserie que `ThreadRefused`, un
- * échec RÉSEAU plutôt qu'un refus : « Réessayer » plutôt qu'un retour seul. */
-export function ThreadError({ onRetry, preview }: { readonly onRetry: () => void } & PreviewProp) {
+ * échec RÉSEAU plutôt qu'un refus : « Réessayer », occupé pendant l'essai. */
+export function ThreadError({ onRetry, isPending = false, preview }: { readonly onRetry: () => void; readonly isPending?: boolean | undefined } & PreviewProp) {
+  const language = currentInterfaceLanguage();
   return (
     <div className={rootClass(preview)}>
       <MinimalHeader preview={preview} />
-      <div role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-8 text-center">
-        <span style={{ color: 'var(--color-error)' }}>
-          <Glyph name="warningCircle" size={28} />
-        </span>
-        <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(currentInterfaceLanguage(), 'thread.state.error.title')}
-        </p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-          style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-        >
-          {translate(currentInterfaceLanguage(), 'common.retry')}
-        </button>
+      <div className="grid flex-1 content-center px-8">
+        <MeeshyStateBlock
+          kind="error"
+          title={translate(language, 'thread.state.error.title')}
+          primary={{ title: translate(language, 'common.retry'), perform: onRetry, isPending }}
+        />
       </div>
     </div>
   );

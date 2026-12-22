@@ -14,6 +14,7 @@ import { SeasonEditor } from '@/routes/admin-game-seasons-editor';
 import { ExportSection } from '@/routes/admin-game-seasons-export';
 import { longDay, themeLabel } from '@/routes/admin-game-seasons-fields';
 import { ProposalsSection } from '@/routes/admin-game-seasons-proposals';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
  * **JEU — SAISONS** (#10232, #10233) — le calendrier des saisons servi par la passerelle, à piloter : la liste des
@@ -116,7 +117,15 @@ function SeasonsList({
   );
 }
 
-export function AdminGameSeasonsPanel({ language, deps }: { readonly language: AdminLanguage; readonly deps: AdminDeps }) {
+export function AdminGameSeasonsPanel({
+  language,
+  deps,
+  onAnnounce,
+}: {
+  readonly language: AdminLanguage;
+  readonly deps: AdminDeps;
+  readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
+}) {
   const [from, setFrom] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);
   const query = useQuery({
@@ -163,7 +172,7 @@ export function AdminGameSeasonsPanel({ language, deps }: { readonly language: A
         <SeasonEditor key={row.number} language={language} deps={deps} list={list} row={row} onClose={() => setSelected(null)} />
       ) : null}
 
-      <ProposalsSection language={language} deps={deps} list={list} />
+      <ProposalsSection language={language} deps={deps} list={list} onAnnounce={onAnnounce} />
       <ExportSection language={language} deps={deps} />
     </div>
   );

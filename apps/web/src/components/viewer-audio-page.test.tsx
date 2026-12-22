@@ -228,6 +228,16 @@ describe('Le plein écran audio prend la forme du type de son (#21693)', () => {
     expect(page()?.querySelectorAll('[data-viewer-audio-duration]').length).toBe(1);
   });
 
+  test('un talkie pose son temps après le spectre, comme la bulle (#21761)', async () => {
+    await openViewer([voice({ audioKind: 'talkie' })]);
+    expect(page()?.querySelector('[data-viewer-audio-position]')?.getAttribute('data-counter-place')).toBe('inline');
+  });
+
+  test('un vocal garde son temps au centre de ses barres (#21761)', async () => {
+    await openViewer([voice({ audioKind: 'voice' })]);
+    expect(page()?.querySelector('[data-viewer-audio-position]')?.getAttribute('data-counter-place')).toBe('center');
+  });
+
   test('un talkie garde en plein écran le titre qu’il porte dans la bulle', async () => {
     await openViewer([voice({ audioKind: 'talkie' })]);
     expect(page()?.querySelector('[data-voice-kind="talkie"]')?.textContent).toContain('Talkie');
@@ -454,5 +464,21 @@ describe('Dans le fil, on balaie entre les vocaux de la conversation (#8333)', (
     });
     await until(() => dialog()?.getAttribute('data-viewer-attachment') === A1);
     expect(dialog()?.getAttribute('data-viewer-attachment')).toBe(A1);
+  });
+});
+
+describe('Un son qui ne se lit pas le dit en toutes lettres (#21669)', () => {
+  test('en échec, la page écrit « Lecture impossible » en statut, sans second bouton', async () => {
+    await openViewer([voice()]);
+    expect(page()?.querySelector('[data-viewer-audio-failed]')).toBeNull();
+    act(() => {
+      page()?.querySelector('audio')?.dispatchEvent(new Event('error'));
+    });
+    const notice = page()?.querySelector<HTMLElement>('[data-viewer-audio-failed]');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(notice?.textContent).toBe('Lecture impossible — Réessayer');
+    expect(notice?.querySelector('button, a, [tabindex]')).toBeNull();
+    const named = [...(page()?.querySelectorAll('button') ?? [])].filter((button) => button.getAttribute('aria-label') === 'Lecture impossible — Réessayer');
+    expect(named.length).toBe(1);
   });
 });

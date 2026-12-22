@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 
 import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminField } from '@/components/admin/form';
+import { AdminButton } from '@/components/admin/button';
 import { BRAND, EDGE, INK, INK2, INK3, SURFACE } from '@/components/admin/tone';
 import { formatCount } from '@/lib/admin/interpret/numbers';
 import type { ChoiceOption } from '@/lib/admin/broadcast-form';
@@ -204,17 +205,10 @@ export function ChoiceField({
         <ul className="flex flex-wrap gap-2">
           {selected.map((value) => (
             <li key={value}>
-              <button
-                type="button"
-                data-admin-choice-remove={value}
-                aria-label={translateAdmin(language, 'admin.broadcast.compose.choice.remove', { name: nameOf(value) })}
-                onClick={() => toggle(value)}
-                className={`inline-flex items-center gap-2 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-                style={{ minHeight: 44, border: `1px solid ${BRAND}`, color: BRAND, outlineColor: BRAND, backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
-              >
+              <AdminButton label={translateAdmin(language, 'admin.broadcast.compose.choice.remove', { name: nameOf(value) })} data={{ 'data-admin-choice-remove': value }} onClick={() => toggle(value)}>
                 {nameOf(value)}
                 <AdminGlyph name="x" size={12} />
-              </button>
+              </AdminButton>
             </li>
           ))}
         </ul>

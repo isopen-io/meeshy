@@ -1,4 +1,5 @@
 import { AdminEntityIdentity } from '@/components/admin/entity-chip';
+import { AdminButton } from '@/components/admin/button';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminListToolbar, type AdminToolbarFilter } from '@/components/admin/list-toolbar';
 import { AdminMomentText } from '@/components/admin/meta';
@@ -113,7 +114,6 @@ export function AdminTrackingLinksPanel({ language, deps = apiDeps, now = defaul
     { id: 'created', header: translateAdmin(language, 'admin.tracking.col.created'), sortKey: 'createdAt', priority: 3, cell: (row) => moment(row.createdAt) },
   ];
 
-  const total = list.query.data?.total;
   const creatorId = list.state.ids.createdBy;
   const named = list.query.data?.rows.find((row) => row.creator?.id === creatorId)?.creator ?? null;
 
@@ -122,7 +122,6 @@ export function AdminTrackingLinksPanel({ language, deps = apiDeps, now = defaul
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.trackingLinks')}
-        subtitle={translateAdmin(language, 'admin.tracking.subtitle')}
         place={{ section: 'trackingLinks' }}
       />
       <AdminOfflineNotice language={language} />
@@ -135,15 +134,9 @@ export function AdminTrackingLinksPanel({ language, deps = apiDeps, now = defaul
               : translateAdmin(language, 'admin.tracking.list.onCreator', { name: personLabel(named, language) })
           }
           action={
-            <button
-              type="button"
-              data-admin-list-reset
-              onClick={list.reset}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-            >
+            <AdminButton data={{ 'data-admin-list-reset': '' }} onClick={list.reset}>
               {translateAdmin(language, 'admin.tracking.list.onCreatorReset')}
-            </button>
+            </AdminButton>
           }
         />
       )}
@@ -161,7 +154,6 @@ export function AdminTrackingLinksPanel({ language, deps = apiDeps, now = defaul
             search={{ label: translateAdmin(language, 'admin.tracking.search.label'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.tracking.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.tracking.list.empty') }}

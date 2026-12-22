@@ -59,7 +59,7 @@ extension StoryViewerView {
         // Pré-résolution des identités voisines dès l'ouverture : le
         // premier switch de groupe présente un interstitiel déjà complet.
         prefetchNeighborGroupIntros()
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
+        withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
             appear = StoryViewerAppearance(scale: 1.0, cornerRadius: 0)
         }
         triggerInitialActionIfNeeded()
