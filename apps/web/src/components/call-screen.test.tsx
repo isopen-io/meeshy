@@ -13,6 +13,7 @@ import { callSignalingStore } from '@/lib/calls/call-signaling';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallStudioCatalog } from '@/lib/i18n-call-studio-catalog';
+import { callDiscOf, callRoundBlurs, callRoundOf, callRoundTone, callRoundToneInHtml } from '@/test-support/call-round';
 
 import { CallModePending, CallScreen, loadColdCallViews } from './call-screen';
 import { ThreadCallButton } from './thread-call-button';
@@ -222,7 +223,7 @@ describe('CallScreen — la pilule de verre (#8391)', () => {
   });
 
   test('Réduire est un bouton de verre isolé', () => {
-    expect(screen({ members: { 'u-peer': member() } })).toMatch(/aria-label="Réduire"[^>]*class="glass-call/);
+    expect(callRoundToneInHtml(screen({ members: { 'u-peer': member() } }), 'Réduire')).toBe('glass');
   });
 
   test('UN seul chemin vers la conversation : « Conversation » dans l’en-tête, juste à droite de Réduire (#8436)', () => {
@@ -231,7 +232,7 @@ describe('CallScreen — la pilule de verre (#8391)', () => {
     const order = ['aria-label="Réduire"', 'data-call-conversation'].map((marker) => header.indexOf(marker));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order[0]).toBeLessThan(order[1] as number);
-    expect(header).toMatch(/aria-label="Conversation"[^>]*class="glass-call/);
+    expect(callRoundToneInHtml(header, 'Conversation')).toBe('glass');
     expect(html).not.toContain('data-call-control="messages"');
   });
 
@@ -1199,7 +1200,7 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
     await releaseHappyDomIfRegistered();
   });
 
-  const GLASS = '.glass-call, .glass-call-prominent';
+  const GLASS = '.glass-call, .glass-call-prominent, .kit-btn[data-kit-btn-glass="neutral"]:not([data-glass-nested])';
 
   const nestedGlass = async (overrides: Partial<ActiveCall>, openPanel: boolean) => {
     const host = document.createElement('div');
@@ -1231,7 +1232,7 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
     expect(view.nested).toEqual([]);
   });
 
-  const BLUR = '.glass-call, .glass-call-prominent';
+  const BLUR = '.glass-call, .glass-call-prominent, .kit-btn[data-kit-btn-glass="neutral"]:not([data-glass-nested])';
   const DISC = 'glass-call-disc';
 
   const mountPill = async (overrides: Partial<ActiveCall>, expand: boolean) => {
@@ -1252,7 +1253,13 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
     return { pill, buttons, done };
   };
 
-  const discOf = (button: HTMLElement) => (button.classList.contains(DISC) ? button : button.querySelector(`.${DISC}`));
+  const discOf = (button: HTMLElement) => callDiscOf(button);
+  const isFilled = (button: HTMLElement) => {
+    const tone = callRoundTone(button);
+    if (tone === 'active' || tone === 'danger') return true;
+    const round = (button.querySelector('span[class*="rounded-full"]') ?? button) as HTMLElement;
+    return round.style.background !== '' || round.style.backgroundColor !== '';
+  };
 
   test('(#17345) chaque bouton au repos de la pilule porte son disque de verre dessiné : (…), Micro, Sortie', async () => {
     const view = await mountPill({ cameraOn: true, members: { 'u-peer': member() } }, false);
@@ -1266,10 +1273,9 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
     const view = await mountPill({ isGroup: true, cameraOn: true, members: { 'u-peer': member(), 'u-b': member({ userId: 'u-b', name: 'Bintou' }) } }, true);
     expect(view.buttons.length).toBeGreaterThan(4);
     for (const button of view.buttons) {
-      const round = (button.querySelector('span[class*="rounded-full"]') ?? button) as HTMLElement;
-      const filled = discOf(button) != null || round.style.background !== '' || round.style.backgroundColor !== '';
+      const filled = discOf(button) != null || isFilled(button);
       expect([button.getAttribute('aria-label'), filled]).toEqual([button.getAttribute('aria-label'), true]);
-      expect(round.style.background).not.toBe('transparent');
+      expect(callRoundTone(button)).not.toBe('glass');
     }
     view.done();
   });
@@ -1292,7 +1298,7 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
       expect(rail.querySelectorAll(BLUR)).toHaveLength(0);
       const buttons = [...rail.querySelectorAll('button')] as HTMLElement[];
       expect(buttons.length).toBeGreaterThan(1);
-      for (const button of buttons) expect([button.getAttribute('aria-label'), discOf(button) != null || button.style.background !== '' || (button.querySelector('span[class*="rounded-full"]') as HTMLElement | null)?.style.background !== '']).toEqual([button.getAttribute('aria-label'), true]);
+      for (const button of buttons) expect([button.getAttribute('aria-label'), discOf(button) != null || isFilled(button), callRoundBlurs(button)]).toEqual([button.getAttribute('aria-label'), true, false]);
     }
     view.done();
   });
@@ -1311,20 +1317,20 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
   test('(#17345) enclenché reste un plein blanc, Fin reste rouge : ni l’un ni l’autre ne devient un disque de verre', async () => {
     const view = await mountPill({ micMuted: true, members: { 'u-peer': member() } }, false);
     const mic = view.pill.querySelector('[aria-pressed="true"]') as HTMLElement;
-    expect(mic.classList.contains(DISC)).toBe(false);
-    expect(mic.style.background).toContain('--color-on-media');
+    expect(callRoundTone(mic)).toBe('active');
+    expect(callRoundOf(mic)?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--color-on-media)');
     const hangup = view.pill.querySelector('[aria-label="Raccrocher"]') as HTMLElement | null;
-    expect(hangup?.classList.contains(DISC)).toBe(false);
-    expect(hangup?.style.background).toContain('--ios-error-strong');
+    expect(callRoundTone(hangup)).toBe('danger');
+    expect(callRoundOf(hangup)?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-error-strong)');
     view.done();
   });
 
   test('la sonnerie et l’écran de fin : les boutons neutres sont de verre, Refuser et Fin rouges, Accepter vert', () => {
     const incoming = screen({ phase: { kind: 'incoming' }, media: 'video', direction: 'incoming' });
-    expect(incoming).toMatch(/aria-label="Répondre sans vidéo"[^>]*class="glass-call/);
-    expect(incoming).toMatch(/aria-label="Refuser avec un message"[^>]*class="glass-call/);
+    expect(callRoundToneInHtml(incoming, 'Répondre sans vidéo')).toBe('glass');
+    expect(callRoundToneInHtml(incoming, 'Refuser avec un message')).toBe('glass');
     expect(incoming).not.toMatch(/aria-label="Refuser"[^>]*class="glass-call/);
-    expect(screen({ phase: { kind: 'ended', reason: 'missed', detail: null } })).toMatch(/aria-label="Fermer"[^>]*class="glass-call/);
+    expect(callRoundToneInHtml(screen({ phase: { kind: 'ended', reason: 'missed', detail: null } }), 'Fermer')).toBe('glass');
   });
 });
 

@@ -112,8 +112,10 @@ const sourcesOfTree = () =>
  * fusionné avec dev.
  * La fiche membre (#25496) : la rangée d'une conversation répond à l'appui (`btn-press-fade`) : 580 et 10 sur l'arbre
  * fusionné avec dev (fdeefe95d66).
+ * Les boutons de l'appel au verre du kit (#21990) : `CallButton` écrit son enfoncement en littéral, ses deux
+ * `<button>` sont reconnus : 578 et 10 sur l'arbre fusionné avec dev (9f638f442de).
  */
-const PLAFOND = { mute: 580, durations: 10 } as const;
+const PLAFOND = { mute: 578, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

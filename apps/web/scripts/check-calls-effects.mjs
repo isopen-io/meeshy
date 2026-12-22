@@ -286,8 +286,9 @@ const jpegSize = async (path) => {
 
 const nestedGlass = (page) =>
   page.evaluate(() => {
-    const GLASS = '.glass-call, .glass-call-prominent';
-    return [...document.querySelectorAll(GLASS)].filter((glass) => glass.parentElement?.closest(GLASS) != null).length;
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    const glasses = [...document.querySelectorAll('*')].filter((node) => blurs(node) && (node.closest('[data-call-screen]') !== null || node.matches('.glass-call, .glass-call-prominent, .glass-call-danger')));
+    return glasses.filter((glass) => glasses.some((other) => other !== glass && other.contains(glass))).map((glass) => glass.outerHTML.slice(0, 160));
   });
 
 // <compact>
@@ -406,7 +407,7 @@ try {
 
       // ------------------------------------------------ 2. l'en-tête
       await auRepos(page);
-      const header = await page.$$eval('[data-call-header] button', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), glass: button.className.includes('glass-call'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
+      const header = await page.$$eval('[data-call-header] button', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), glass: [button, ...button.querySelectorAll('*')].some((node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
       const conversationAt = header.findIndex((button) => button.label === 'Conversation');
       const between = header.slice(1, Math.max(conversationAt, 1)).map((button) => button.label);
       check(header[0]?.label === 'Réduire' && conversationAt > 0 && between.length <= 1 && between.every((name) => name === 'Image dans l’image'), `${label} : l'en-tête porte Réduire · (Image dans l’image, là où elle est offerte) · « Conversation » (${header.map((b) => b.label).join(' · ')})`);
@@ -418,7 +419,7 @@ try {
       // ------------------------------------------------ 3. le rail de mon image
       check((await page.$('[data-call-row="mine"]')) === null && (await page.$('[data-call-self-controls], [data-call-self-row]')) === null, `${label} : le (…) ne double pas les commandes de ma caméra, et rien ne les pose autour de ma vignette`);
       await auRepos(page);
-      const mine = await page.$$eval('[data-call-rail="mine"] button', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), blur: ['glass-call', 'glass-call-prominent'].some((token) => button.classList.contains(token)), disc: button.classList.contains('glass-call-disc') || button.querySelector('.glass-call-disc') !== null, solid: (button.getAttribute('style') ?? '').includes('background'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
+      const mine = await page.$$eval('[data-call-rail="mine"] button', (buttons) => buttons.map((button) => ({ label: button.getAttribute('aria-label'), blur: [button, ...button.querySelectorAll('*')].some((node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none'), disc: button.querySelector('.glass-call-disc, .kit-btn[data-kit-btn-kind="soft"]') !== null || button.matches('.glass-call-disc'), solid: button.querySelector('.kit-btn[data-kit-btn-kind="active"], .kit-btn[data-kit-btn-kind="destructive"]') !== null || (button.getAttribute('style') ?? '').includes('background'), w: button.getBoundingClientRect().width, h: button.getBoundingClientRect().height })));
       const labels = mine.map((button) => button.label).filter((name) => name !== 'Retourner la caméra');
       check(JSON.stringify(labels) === JSON.stringify(['Couper la caméra', 'Effets de ma caméra', 'Partager l’écran']), `${label} : le rail de mon image : Caméra · Effets · Écran — ${mine.map((b) => b.label).join(' · ')}`);
       check(mine.every((button) => (button.disc || button.solid) && !button.blur && button.w >= TAP_FLOOR && button.h >= TAP_FLOOR), `${label} : les boutons du rail font ${TAP_FLOOR}, portent leur disque de verre (ou leur plein, enclenchés) et n'ont pas de flou à eux (#17345)`);
@@ -473,7 +474,10 @@ try {
       await auRepos(page);
       const faces = await page.$$eval('[data-call-mode="effects"] [data-carousel-item]', (chips) => chips.map((chip) => ({ id: chip.getAttribute('data-carousel-item'), h: chip.getBoundingClientRect().height, glyph: chip.querySelector('svg') !== null })));
       check(JSON.stringify(faces.map((chip) => chip.id)) === JSON.stringify(['none', 'smoothing', 'toad', 'angel', 'demon', 'volcano', 'baby']) && faces.every((chip) => chip.h >= TAP_FLOOR && chip.glyph), `${label} : sept effets de visage de ${TAP_FLOOR}, « Bébé » au bout (#19779), chacun son aperçu`);
-      check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, mode ouvert`);
+      {
+        const nested = await nestedGlass(page);
+        check(nested.length === 0, `${label} : aucun verre posé dans un verre, mode ouvert${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
+      }
       await page.click('[data-call-effects-category="color"]');
       const presets = await page.$$eval('[data-call-mode="effects"] [data-carousel-item]', (chips) => chips.map((chip) => chip.getAttribute('data-carousel-item')));
       check(JSON.stringify(presets) === JSON.stringify(['natural', 'golden', 'film', 'softNight', 'bright', 'velvet', 'sky', 'monochrome']), `${label} : « Couleur » : huit ambiances (${presets.join(' · ')})`);
