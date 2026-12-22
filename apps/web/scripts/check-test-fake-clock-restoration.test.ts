@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { fakeClockViolations, main, preloadRegistered } from './check-test-fake-clock-restoration.mjs';
 
 const webRoot = fileURLToPath(new URL('..', import.meta.url));
-const ts = createRequire(join(webRoot, 'package.json'))('typescript');
+const ts: typeof import('typescript') = createRequire(join(webRoot, 'package.json'))('typescript');
 const script = join(webRoot, 'scripts/check-test-fake-clock-restoration.mjs');
 
 const formsOf = (source: string) => fakeClockViolations(ts, source).map(({ form, where }) => `${form}:${where}`);
