@@ -12,7 +12,7 @@ import { usePops } from '@/lib/view/use-pops';
 import '@/styles/kit-motion.css';
 import '@/styles/viewer-chrome.css';
 
-import { PeerAvatar } from './peer-avatar';
+import { DeferredPeerAvatar } from './deferred-peer-avatar';
 import type { SoundCreditControl } from './background-sound-credit';
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph, GlyphSvg } from './glyph';
@@ -124,7 +124,7 @@ export function ViewerIdentity({
   );
   return (
     <div data-viewer-identity="" className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2" onPointerDown={stop}>
-      <PeerAvatar
+      <DeferredPeerAvatar
         presenceKey={identity.presenceKey}
         ringRef={identity.ringRef}
         initials={identity.initials}
