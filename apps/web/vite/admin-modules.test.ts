@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 
@@ -51,7 +52,7 @@ describe('UN critère « module d’administration », que le précache élargit
   });
 
   test('chaque voisin ouvert existe et serait, sans son ouverture, de l’administration', () => {
-    const root = join(import.meta.dir, '..');
+    const root = fileURLToPath(new URL('..', import.meta.url));
     expect(Object.keys(PUBLIC_ADMIN_NEIGHBOURS).filter((module) => !existsSync(join(root, module)))).toEqual([]);
     expect(Object.keys(PUBLIC_ADMIN_NEIGHBOURS).filter((module) => !/^src\/lib\/(admin\/|api\/admin)/.test(module))).toEqual([]);
   });
