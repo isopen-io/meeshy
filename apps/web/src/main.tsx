@@ -387,10 +387,35 @@ if (__SHELL__ && 'serviceWorker' in navigator) {
 }
 
 if (!__SHELL__ && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  /**
+   * LE RÉCHAUFFAGE LIT LA LISTE DES RESSOURCES CHARGÉES (#25664, D-269), et
+   * le navigateur n'en garde que 250 par défaut : un fil ouvert à froid en
+   * charge davantage, et les suivantes ne seraient rangées nulle part. Le
+   * tampon double chaque fois qu'il se remplit, tant que la page n'est pas
+   * contrôlée — ce que le gestionnaire agrandit garde les entrées en attente.
+   * Une horloge truquée (Playwright `clock`) remplace `performance` par un
+   * objet sans événements : rien ne se réchauffe alors, rien ne lève.
+   */
+  if (navigator.serviceWorker.controller === null && typeof performance.addEventListener === 'function') {
+    performance.addEventListener('resourcetimingbufferfull', () => {
+      if (navigator.serviceWorker.controller !== null) return;
+      performance.setResourceTimingBufferSize(performance.getEntriesByType('resource').length * 2);
+    });
+  }
   const inscrire = (): void => {
     void import('@/lib/app-update/service-worker').then(({ appUpdateController }) =>
       appUpdateController().register(),
     );
+    /**
+     * ET LE CODE CHARGÉ AVANT LE WORKER REJOINT SON SEAU (#25664, D-269) : le
+     * précache ne porte que le socle hors ligne, le reste se range à l'usage —
+     * une page que personne ne contrôlait n'a encore rien rangé.
+     */
+    if (navigator.serviceWorker.controller === null) {
+      void import('@/lib/net/code-cache-warmup').then(({ browserCodeCacheWarmup, warmCodeCache }) =>
+        warmCodeCache(browserCodeCacheWarmup()),
+      );
+    }
     /**
      * ET LE WORKER ZOMBIE DU PUSH LEGACY SE DÉSINSCRIT (#7305). `meeshy.me`
      * sert la v2 depuis le 2026-09-15 ; tout navigateur qui a connu le legacy

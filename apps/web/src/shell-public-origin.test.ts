@@ -21,7 +21,19 @@ import { describe, expect, test } from 'bun:test';
  * précède de l'origine déclarée au déploiement (#10208) — sur la même ligne. Une liste
  * `origins: [webOriginOf(…), location.origin]` (reconnaître un lien interne)
  * reste permise : elle ne compose rien.
+ *
+ * Et un module qui ne compose AUCUN lien, mais reconnaît les fichiers que la
+ * page a chargés depuis sa propre origine, lit l'origine de la PAGE par nature :
+ * dans la coque, ses chunks viennent bien de `https://localhost`. Il s'inscrit
+ * ci-dessous avec sa raison, jamais par un détour d'écriture.
  */
+
+const PAGE_ORIGIN_READERS: ReadonlyMap<string, string> = new Map([
+  [
+    'lib/net/code-cache-warmup.ts',
+    "le réchauffage du seau de code (#25664) ne garde que les chunks /assets/ de l'origine qui les a servis ; il ne compose aucun lien",
+  ],
+]);
 
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 
@@ -34,7 +46,7 @@ const sources = (dir: string): readonly string[] =>
 
 const rawOriginReads = (): readonly string[] =>
   sources(SRC)
-    .filter((path) => !path.endsWith('/lib/links/web-origin.ts'))
+    .filter((path) => !path.endsWith('/lib/links/web-origin.ts') && !PAGE_ORIGIN_READERS.has(relative(SRC, path)))
     .flatMap((path) =>
       readFileSync(path, 'utf8')
         .split('\n')
@@ -46,5 +58,13 @@ const rawOriginReads = (): readonly string[] =>
 describe("l'origine d'un lien partagé", () => {
   test("aucune lecture de location.origin n'échappe à webOriginOf", () => {
     expect(rawOriginReads()).toEqual([]);
+  });
+
+  test("un lecteur de l'origine de la page inscrit la lit encore et ne compose aucun lien : sinon il sort de la liste", () => {
+    const stale = [...PAGE_ORIGIN_READERS.keys()].filter((at) => {
+      const code = readFileSync(join(SRC, at), 'utf8');
+      return !/location\.origin/.test(code) || /webOriginOf\(|publicWebOrigin\(|navigator\.share|clipboard/.test(code);
+    });
+    expect(stale).toEqual([]);
   });
 });
