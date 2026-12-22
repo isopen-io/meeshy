@@ -5,7 +5,7 @@ import { TIER_ENCODING } from './call-quality';
 import type { PathProfile } from './call-data-profile';
 import { qualityReport } from './call-analytics-report';
 import { createQualityLoop } from './call-quality-loop';
-import { FREEZE_AFTER_MS, RESUME_AFTER_MS, SUSPEND_AFTER_MS } from './call-survival';
+import { FREEZE_AFTER_MS, RESUME_AFTER_MS } from './call-survival';
 
 type Encoding = Readonly<Record<string, unknown>>;
 
@@ -110,7 +110,7 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     expect(h.peers.get('a')?.senders.audio.encodings[0]).toMatchObject({ priority: 'high', networkPriority: 'high' });
   });
 
-  test('un réseau très dégradé gèle, puis SUSPEND la vidéo ; l’audio n’est jamais désactivé ; le retour du réseau la rend', async () => {
+  test('un réseau très dégradé gèle la vidéo à 2 i/s SANS la suspendre (piste toujours active) ; le retour du réseau la rend', async () => {
     const h = harness();
     h.add('a');
     const peer = h.peers.get('a') as ReturnType<typeof fakeConnection>;
@@ -121,9 +121,11 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     const frozen = await h.advance(FREEZE_AFTER_MS + 2_000);
     expect(frozen.at(-1)?.stage).toBe('frozen');
     expect(lastVideo(peer)).toMatchObject({ active: true, maxFramerate: 2 });
-    const suspended = await h.advance(SUSPEND_AFTER_MS);
-    expect(suspended.at(-1)?.stage).toBe('suspended');
-    expect(lastVideo(peer)).toMatchObject({ active: false });
+    expect(peer.senders.video.preference).toBe('maintain-resolution');
+    const held = await h.advance(60_000);
+    expect(held.at(-1)?.stage).toBe('frozen');
+    expect(peer.senders.video.sets.every((encodings) => encodings.every((encoding) => encoding.active !== false))).toBe(true);
+    expect(lastVideo(peer)).toMatchObject({ active: true, maxFramerate: 2 });
     network.loss = 0;
     network.rtt = 40;
     const resumed = await h.advance(RESUME_AFTER_MS + 2_000);
@@ -132,14 +134,14 @@ describe('la boucle de qualité d’un appel (#8047)', () => {
     expect(peer.senders.audio.sets.every((encodings) => encodings.every((encoding) => encoding.active !== false))).toBe(true);
   });
 
-  test('caméra coupée pendant la suspension : l’encodage est rendu neutre, la caméra rallumée émet', async () => {
+  test('caméra coupée pendant le gel : l’encodage est rendu neutre, la caméra rallumée émet', async () => {
     let wants = true;
     const h = harness({ wantsVideo: () => wants });
     h.add('a');
     const network = h.networks.get('a') as { loss: number; rtt: number };
     network.loss = 30;
-    await h.advance(FREEZE_AFTER_MS + SUSPEND_AFTER_MS + 2_000);
-    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toMatchObject({ active: false });
+    await h.advance(FREEZE_AFTER_MS + 2_000);
+    expect(lastVideo(h.peers.get('a') as ReturnType<typeof fakeConnection>)).toMatchObject({ active: true, maxFramerate: 2 });
     wants = false;
     const [tick] = await h.advance(2_000);
     expect(tick?.stage).toBe('sending');
