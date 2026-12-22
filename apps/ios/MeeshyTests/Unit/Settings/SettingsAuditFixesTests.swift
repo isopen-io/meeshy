@@ -392,5 +392,55 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(view.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl)"))
         for gone in [".ultraThinMaterial", "MeeshyAnimation.", ".fill(MeeshyColors.brandGradient)"] { XCTAssertFalse(view.contains(gone), gone) }
     }
+
+    // MARK: - Notifications, téléchargement auto, partage de lieu
+
+    func test_orderedDays_anyTapOrder_isStoredInTheOrderOfTheWeek() {
+        XCTAssertEqual(NotificationSettingsView.orderedDays([.sun, .mon, .wed]), [.mon, .wed, .sun])
+        XCTAssertEqual(NotificationSettingsView.orderedDays([]), [])
+        XCTAssertEqual(NotificationSettingsView.orderedDays(Set(DndDay.allCases)), DndDay.allCases)
+    }
+
+    func test_dnd_windowRowsExistOnlyWhenDndIsOn_andTheDaysAreKitChips() throws {
+        let view = try code(Self.views + "NotificationSettingsView.swift")
+        XCTAssertTrue(view.contains("if prefs.notification.dndEnabled {"))
+        XCTAssertTrue(view.contains(".meeshyMotion(.rise, value: prefs.notification.dndEnabled)"))
+        XCTAssertTrue(view.contains("MeeshyChipRow("))
+        XCTAssertTrue(view.contains("mode: .multiple"))
+        XCTAssertTrue(view.contains("accessibilityLabel: dayAccessibilityLabel($0)"))
+        XCTAssertFalse(view.contains("Capsule()"))
+        XCTAssertTrue(view.contains("MeeshyInfoNoted(note: SettingsInfoNotes.bringOff"), "la note (i) du Bring reste")
+    }
+
+    func test_notifications_sectionsAndRowsAreTheSDKs() throws {
+        let view = try code(Self.views + "NotificationSettingsView.swift")
+        XCTAssertTrue(view.contains("SettingsCard(tint: color, content: content)"))
+        XCTAssertTrue(view.contains("SettingsRow(icon: icon, title: title, color: color, trailing: trailing)"))
+        XCTAssertFalse(view.contains(".frame(width: 28, height: 28)"))
+    }
+
+    func test_mediaDownload_oneRowPerType_whoseMenuCarriesThePolicies() throws {
+        let view = try code(Self.views + "MediaDownloadSettingsView.swift")
+        XCTAssertEqual(view.components(separatedBy: "policyRow(title:").count - 1, 4)
+        XCTAssertTrue(view.contains("Picker(title, selection: binding)"))
+        XCTAssertTrue(view.contains(".accessibilityValue(binding.wrappedValue.shortLabel)"))
+        XCTAssertFalse(view.contains("policyPicker("))
+        for store in ["$store.preferences.image", "$store.preferences.audio", "$store.preferences.audioTranslation", "$store.preferences.video"] {
+            XCTAssertTrue(view.contains(store), store)
+        }
+    }
+
+    func test_mediaDownload_togglesAreTheSDKRow_withTheirNotes() throws {
+        let view = try code(Self.views + "MediaDownloadSettingsView.swift")
+        XCTAssertTrue(view.contains("SettingsRow(icon: icon, title: title, subtitle: subtitle, color: iconColor,"))
+        XCTAssertFalse(view.contains("fieldIcon("))
+        XCTAssertFalse(view.contains("Divider()"))
+    }
+
+    func test_locationSharing_checkExistsOnlyOnTheChosenRow_andMovesInMorph() throws {
+        let view = try code("Meeshy/Features/Settings/Components/LocationSharingSettingsSection.swift")
+        XCTAssertFalse(view.contains(".opacity(isSelected ? 1 : 0)"))
+        XCTAssertTrue(view.contains(".meeshyMotion(.morph, value: isSelected)"))
+    }
 }
 

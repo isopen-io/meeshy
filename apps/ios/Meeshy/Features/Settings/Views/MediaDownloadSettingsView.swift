@@ -33,9 +33,6 @@ struct MediaDownloadSettingsView: View {
     }
 
     private let accentColor = MeeshyColors.brandPrimaryHex
-    private static let fieldIconSide: CGFloat = 28
-    /// Le séparateur s'aligne sur le texte des lignes : leur marge, leur icône, puis l'espacement.
-    private static let separatorInset = MeeshySpacing.mdPlus + fieldIconSide + MeeshySpacing.md
 
     var body: some View {
         ZStack {
@@ -60,22 +57,7 @@ struct MediaDownloadSettingsView: View {
             captureSaveSection
             composerOpeningSection
             outgoingSection
-            policyPicker(
-                title: String(localized: "settings.media.download.images", defaultValue: "Images", bundle: .main), icon: "photo.fill", color: MeeshyColors.brandPrimaryHex,
-                binding: $store.preferences.image
-            )
-            policyPicker(
-                title: String(localized: "settings.media.download.audio", defaultValue: "Audio", bundle: .main), icon: "waveform", color: MeeshyColors.indigo600Hex,
-                binding: $store.preferences.audio
-            )
-            policyPicker(
-                title: String(localized: "settings.media.download.audio_translation", defaultValue: "Traductions audio", bundle: .main), icon: "character.bubble.fill", color: MeeshyColors.indigo400Hex,
-                binding: $store.preferences.audioTranslation
-            )
-            policyPicker(
-                title: String(localized: "settings.media.download.video", defaultValue: "Vidéo", bundle: .main), icon: "play.rectangle.fill", color: MeeshyColors.indigo300Hex,
-                binding: $store.preferences.video
-            )
+            receptionSection
             Spacer().frame(height: 40)
         }
         .padding(.horizontal, MeeshySpacing.lg)
@@ -94,7 +76,7 @@ struct MediaDownloadSettingsView: View {
                               icon: "photo.fill", iconColor: accentColor,
                               title: String(localized: "settings.media.autosave.photos", defaultValue: "Photos reçues", bundle: .main),
                               note: SettingsInfoNotes.galleryAutosave)
-                Divider().padding(.leading, Self.separatorInset)
+                SettingsSeparator(tint: accentColor)
                 captureToggle(isOn: Binding(get: { autoSaveTypes.videos },
                                             set: { enregistre in setAutoSave(photos: autoSaveTypes.photos, videos: enregistre) }),
                               icon: "play.rectangle.fill", iconColor: accentColor,
@@ -128,7 +110,7 @@ struct MediaDownloadSettingsView: View {
                               title: String(localized: "settings.media.capture.original.title",
                                             defaultValue: "Enregistrer l'original", bundle: .main),
                               note: SettingsInfoNotes.captureOriginal)
-                Divider().padding(.leading, Self.separatorInset)
+                SettingsSeparator(tint: MeeshyColors.indigo600Hex)
                 captureToggle(isOn: Binding(get: { captureRenderedMode == .automatic },
                                             set: { captureRenderedMode = $0 ? .automatic : .manual }),
                               icon: "camera.filters",
@@ -152,7 +134,7 @@ struct MediaDownloadSettingsView: View {
                               title: String(localized: "settings.media.opening.camera.title",
                                             defaultValue: "Armer la caméra", bundle: .main),
                               note: SettingsInfoNotes.cameraArming)
-                Divider().padding(.leading, Self.separatorInset)
+                SettingsSeparator(tint: MeeshyColors.indigo600Hex)
                 captureToggle(isOn: $openingOpensLibrary, icon: "photo.on.rectangle",
                               title: String(localized: "settings.media.opening.library.title",
                                             defaultValue: "Ouvrir la photothèque", bundle: .main),
@@ -175,7 +157,7 @@ struct MediaDownloadSettingsView: View {
                               title: String(localized: "settings.media.outgoing.compress.title",
                                             defaultValue: "Compression forte", bundle: .main),
                               note: SettingsInfoNotes.compression)
-                Divider().padding(.leading, Self.separatorInset)
+                SettingsSeparator(tint: MeeshyColors.indigo600Hex)
                 captureToggle(isOn: $keepsPhotoLocation, icon: "location",
                               title: String(localized: "settings.media.outgoing.location.title",
                                             defaultValue: "Conserver le lieu des photos", bundle: .main),
@@ -187,6 +169,8 @@ struct MediaDownloadSettingsView: View {
         }
     }
 
+    /// La rangée du SDK (#25634) : pastille, titre, (i) et sous-titre en un seul
+    /// dessin, plus de copie locale ; l'interrupteur se nomme par le titre.
     private func captureToggle(
         isOn: Binding<Bool>,
         icon: String,
@@ -195,75 +179,66 @@ struct MediaDownloadSettingsView: View {
         subtitle: String? = nil,
         note: MeeshyInfoNote? = nil
     ) -> some View {
-        HStack(spacing: MeeshySpacing.md) {
-            fieldIcon(icon, color: iconColor)
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                MeeshyInfoNoted(note: note, openNoteID: $openNoteID, tint: theme.textMuted) {
-                    Text(title)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                        .foregroundColor(theme.textPrimary)
-                }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .regular))
-                        .foregroundColor(theme.textMuted)
-                        .lineSpacing(2)
-                }
-            }
-            Spacer(minLength: MeeshySpacing.sm)
+        SettingsRow(icon: icon, title: title, subtitle: subtitle, color: iconColor,
+                    note: note, openNoteID: $openNoteID) {
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .tint(Color(hex: accentColor))
                 .accessibilityLabel(title)
         }
-        .padding(.horizontal, MeeshySpacing.mdPlus)
-        .padding(.vertical, MeeshySpacing.smPlus)
     }
 
-    // MARK: - Policy picker section
+    // MARK: - À la réception : une rangée par type
 
-    @ViewBuilder
-    private func policyPicker(
-        title: String,
-        icon: String,
-        color: String,
-        binding: Binding<AutoDownloadPolicy>
-    ) -> some View {
+    /// Quatre types × quatre politiques faisaient seize rangées radio au repos :
+    /// une rangée par type montre désormais sa valeur, et le choix s'ouvre dans
+    /// un menu ancré à la rangée.
+    private var receptionSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SettingsSectionHeader(title: title, icon: icon, color: color)
+            SettingsSectionHeader(title: String(localized: "settings.media.download.section", defaultValue: "À la réception", bundle: .main),
+                                  icon: "arrow.down.circle.fill", color: MeeshyColors.indigo600Hex)
+            SettingsCard(tint: MeeshyColors.indigo600Hex) {
+                policyRow(title: String(localized: "settings.media.download.images", defaultValue: "Images", bundle: .main),
+                          icon: "photo.fill", color: MeeshyColors.brandPrimaryHex, binding: $store.preferences.image)
+                SettingsSeparator(tint: MeeshyColors.indigo600Hex)
+                policyRow(title: String(localized: "settings.media.download.audio", defaultValue: "Audio", bundle: .main),
+                          icon: "waveform", color: MeeshyColors.indigo600Hex, binding: $store.preferences.audio)
+                SettingsSeparator(tint: MeeshyColors.indigo600Hex)
+                policyRow(title: String(localized: "settings.media.download.audio_translation", defaultValue: "Traductions audio", bundle: .main),
+                          icon: "character.bubble.fill", color: MeeshyColors.indigo400Hex, binding: $store.preferences.audioTranslation)
+                SettingsSeparator(tint: MeeshyColors.indigo600Hex)
+                policyRow(title: String(localized: "settings.media.download.video", defaultValue: "Vidéo", bundle: .main),
+                          icon: "play.rectangle.fill", color: MeeshyColors.indigo300Hex, binding: $store.preferences.video)
+            }
+        }
+    }
 
-            VStack(spacing: 0) {
-                ForEach(Array(AutoDownloadPolicy.allCases.enumerated()), id: \.element) { index, policy in
-                    Button {
-                        binding.wrappedValue = policy
-                    } label: {
-                        HStack(spacing: MeeshySpacing.md) {
-                            fieldIcon(policyIcon(policy), color: color)
-                            Text(policy.shortLabel)
-                                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                                .foregroundColor(theme.textPrimary)
-                            Spacer()
-                            if binding.wrappedValue == policy {
-                                Image(systemName: "checkmark")
-                                    .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                                    .foregroundColor(Color(hex: accentColor))
-                            }
-                        }
-                        .padding(.horizontal, MeeshySpacing.mdPlus)
-                        .padding(.vertical, MeeshySpacing.smPlus)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(title), \(policy.shortLabel)")
-                    .accessibilityAddTraits(binding.wrappedValue == policy ? .isSelected : [])
-
-                    if index != AutoDownloadPolicy.allCases.count - 1 {
-                        Divider().padding(.leading, Self.separatorInset)
-                    }
+    /// La rangée entière ouvre le menu système, ancré à elle ; la valeur se lit
+    /// en fin de rangée, les glyphes de politique restent dans les items.
+    /// VoiceOver entend « Images, Wi-Fi seul ».
+    private func policyRow(title: String, icon: String, color: String, binding: Binding<AutoDownloadPolicy>) -> some View {
+        Menu {
+            Picker(title, selection: binding) {
+                ForEach(AutoDownloadPolicy.allCases, id: \.self) { policy in
+                    Label(policy.shortLabel, systemImage: policyIcon(policy)).tag(policy)
                 }
             }
-            .background(SettingsSectionBackground(tint: color))
+            .pickerStyle(.inline)
+        } label: {
+            SettingsRow(icon: icon, title: title, color: color) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(binding.wrappedValue.shortLabel)
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                        .foregroundStyle(theme.textMuted)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
+                        .foregroundStyle(theme.textMuted)
+                }
+            }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(binding.wrappedValue.shortLabel)
     }
 
     private func policyIcon(_ policy: AutoDownloadPolicy) -> String {
@@ -273,18 +248,5 @@ struct MediaDownloadSettingsView: View {
         case .wifiOnly:            return "wifi"
         case .never:               return "xmark.octagon"
         }
-    }
-
-    // MARK: - Helpers
-
-    private func fieldIcon(_ name: String, color: String) -> some View {
-        Image(systemName: name)
-            .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .medium))
-            .foregroundColor(Color(hex: color))
-            .frame(width: Self.fieldIconSide, height: Self.fieldIconSide)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                    .fill(Color(hex: color).opacity(0.12))
-            )
     }
 }
