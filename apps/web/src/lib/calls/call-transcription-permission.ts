@@ -42,6 +42,9 @@ export type ConsentStorage = {
   readonly setItem: (key: string, value: string) => void;
 };
 
+/** Le stockage où l'accord se retient ET d'où il se retire : celui de l'appareil, `localStorage` le satisfait. */
+export type WithdrawableConsentStorage = ConsentStorage & { readonly removeItem: (key: string) => void };
+
 const CONSENT_GIVEN = '1';
 
 /** Une clé par lecteur : sur un appareil partagé, l'accord d'un compte n'est pas celui d'un autre. */
@@ -79,4 +82,26 @@ export function browserTranscriptionConsent(params: { readonly storage: ConsentS
       return 'authorized';
     },
   };
+}
+
+/** Un accord est-il retenu sur cet appareil pour ce lecteur ? Lu par la même clé que l'accord, jamais recopiée. */
+export function retainedTranscriptionConsent(params: { readonly storage: Pick<ConsentStorage, 'getItem'> | null; readonly scope: string }): boolean {
+  try {
+    return params.storage?.getItem(transcriptionConsentKey(params.scope)) === CONSENT_GIVEN;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * **RETIRER L'ACCORD DEPUIS LES RÉGLAGES** (#25709, D-270) — le web n'a pas de réglage système pour la reconnaissance
+ * vocale (iOS le retire dans Réglages) : c'est à Meeshy de l'offrir. Seul l'accord de CE lecteur sur CET appareil
+ * s'efface ; au prochain appel où seul l'autre lit, `notDetermined` repose la plaque. Un fait local : aucune route.
+ */
+export function withdrawTranscriptionConsent(params: { readonly storage: Pick<WithdrawableConsentStorage, 'removeItem'> | null; readonly scope: string }): void {
+  try {
+    params.storage?.removeItem(transcriptionConsentKey(params.scope));
+  } catch {
+    /* Le stockage refuse : il n'y a rien à retirer que l'on puisse atteindre. */
+  }
 }
