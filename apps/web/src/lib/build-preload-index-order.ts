@@ -131,8 +131,8 @@ export const preloadTableByCoOccurrence = (code: string): string => {
  * relit la chaîne (`ranged`), et refuse un chunk dont il ne reconnaît pas la définition plutôt que de laisser passer
  * des indices là où le préchargeur attend des noms.
  */
-const VITE_LOOKUP = '=>i.map(i=>d[i])';
-const RANGED_LOOKUP = '=>i?i.split(",").flatMap(r=>{const[a,b=a]=r.split("-").map(Number);return Array.from({length:b-a+1},(_,k)=>d[a+k])}):[]';
+const WRITTEN_MAP_DEPS_BODY = '=>i.map(i=>d[i])';
+const RANGED_MAP_DEPS_BODY = '=>i?i.split(",").flatMap(r=>{const[a,b=a]=r.split("-").map(Number);return Array.from({length:b-a+1},(_,k)=>d[a+k])}):[]';
 
 const runsOf = (list: string): string => {
   const indices = listOf(list);
@@ -147,6 +147,6 @@ const runsOf = (list: string): string => {
 
 export const rangedPreloadIndexLists = (code: string): string => {
   if (!code.includes('__vite__mapDeps([')) return code;
-  if (!code.includes(VITE_LOOKUP)) throw new Error('rangedPreloadIndexLists : la définition de __vite__mapDeps n’est pas celle que Vite écrit');
-  return code.replace(VITE_LOOKUP, RANGED_LOOKUP).replace(MAP_DEPS_CALL, (_call, list: string) => `__vite__mapDeps("${runsOf(list)}")`);
+  if (!code.includes(WRITTEN_MAP_DEPS_BODY)) throw new Error('rangedPreloadIndexLists : la définition de __vite__mapDeps n’est pas celle que Vite écrit');
+  return code.replace(WRITTEN_MAP_DEPS_BODY, RANGED_MAP_DEPS_BODY).replace(MAP_DEPS_CALL, (_call, list: string) => `__vite__mapDeps("${runsOf(list)}")`);
 };
