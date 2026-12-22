@@ -43,7 +43,7 @@ struct TalkieHoldModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scaleEffect(pressed && !reduceMotion ? 0.88 : 1)
-            .animation(reduceMotion ? nil : .spring(response: 0.16, dampingFraction: 0.6), value: pressed)
+            .animation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false), value: pressed)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
