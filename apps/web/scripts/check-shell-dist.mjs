@@ -42,6 +42,7 @@ import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
+import { chunkManifestPath } from './lib/chunk-manifest.mjs';
 import { allFiles } from './lib/files.mjs';
 import { INSTITUTIONAL_ROUTES } from './lib/institutional-routes.mjs';
 
@@ -376,6 +377,7 @@ async function auditDeepLink(dist) {
 
 async function main() {
   rmSync(OUT, { recursive: true, force: true });
+  rmSync(chunkManifestPath(OUT), { force: true });
 
   console.log(`  construction MEESHY_TARGET=capacitor → ${OUT_DIR}/ …`);
   const build = spawnSync('bunx', ['vite', 'build', '--outDir', OUT_DIR], {
@@ -391,6 +393,7 @@ async function main() {
        exactement le défaut que le nettoyage de fin de `main()` existe déjà
        pour éviter. */
     rmSync(OUT, { recursive: true, force: true });
+    rmSync(chunkManifestPath(OUT), { force: true });
     process.exit(1);
   }
 
@@ -410,6 +413,7 @@ async function main() {
      échouait — un gate non idempotent ment sur la deuxième exécution
      (#5604, revue-correction). */
   rmSync(OUT, { recursive: true, force: true });
+  rmSync(chunkManifestPath(OUT), { force: true });
 
   if (violations.length > 0) {
     console.error(`\n  ${OUT_DIR}/ ne respecte pas le contrat de la variante B (capacitor.config.ts) :\n`);
@@ -432,6 +436,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   main().catch((err) => {
     console.error('\n  check-shell-dist.mjs a échoué :', err);
     rmSync(OUT, { recursive: true, force: true });
+    rmSync(chunkManifestPath(OUT), { force: true });
     process.exit(1);
   });
 }
