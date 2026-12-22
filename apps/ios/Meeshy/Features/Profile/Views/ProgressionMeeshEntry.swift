@@ -181,18 +181,7 @@ struct ProgressionMeeshDetail: View {
             .padding(.top, MeeshySpacing.xs)
 
             if meesh.canMint {
-                // Le bouton RESTE pendant la frappe, avec son état dit : le faire disparaître au moment du tap donnerait
-                // l'impression que l'action a échoué. Il MONTRE qu'il travaille (#6467) par l'attente du bouton du kit
-                // (K40, #25583), et l'identifiant change avec l'état pour que le témoin le lise.
-                MeeshyButton(
-                    isMinting
-                        ? String(localized: "progression.meesh.minting", defaultValue: "Frappe en cours…", bundle: .main)
-                        : ProgressionCopy.meeshMintAction(meesh.mintCost),
-                    kind: .primary, width: .fill, tint: tint, isPending: isMinting, action: onMint
-                )
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier(isMinting ? "progression.meesh.minting" : "progression.meesh.mint")
-                .padding(.top, MeeshySpacing.xs)
+                mintButton
 
                 // L'ÉCHEC se lit ICI, sous l'action qu'on peut retenter — et non
                 // en haut de l'écran, sous le détail qui le cache.
@@ -218,6 +207,21 @@ struct ProgressionMeeshDetail: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progression.meesh.detail")
+    }
+
+    private var mintButton: some View {
+        // Le bouton RESTE pendant la frappe, avec son état dit : le faire disparaître au moment du tap donnerait
+        // l'impression que l'action a échoué. Il MONTRE qu'il travaille (#6467) par l'attente du bouton du kit
+        // (K40, #25583), et l'identifiant change avec l'état pour que le témoin le lise.
+        MeeshyButton(
+            isMinting
+                ? String(localized: "progression.meesh.minting", defaultValue: "Frappe en cours…", bundle: .main)
+                : ProgressionCopy.meeshMintAction(meesh.mintCost),
+            kind: .primary, width: .fill, tint: tint, isPending: isMinting, action: onMint
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(isMinting ? "progression.meesh.minting" : "progression.meesh.mint")
+        .padding(.top, MeeshySpacing.xs)
     }
 
     /// Les deux BORNES du registre de frappe.
