@@ -12,7 +12,6 @@ import {
   decodeIceServers,
   decodeIceTtl,
   decodeInitiated,
-  decodeMediaToggled,
   decodeParticipantJoined,
   decodeParticipantLeft,
   decodeSessionMembers,
@@ -50,6 +49,7 @@ import { canRetry } from './call-view';
 import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import { callErrorEffect } from './engine-call-error';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
@@ -432,6 +432,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const dropLink = (userId: string): void => {
     session.links.get(userId)?.close();
     session.links.delete(userId);
+    session.heldRemote.delete(userId);
+    session.heldJoined.delete(userId);
   };
 
   const dropPeer = (userId: string): void => {
@@ -476,7 +478,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const existing = session.links.get(userId);
     if (existing !== undefined) return existing;
     const call = read();
-    const held = call?.phase.kind === 'incoming';
+    /* La sonnerie, ou le décroché dont le micro s'ouvre encore : le lien se garde, `pickUp` lui donne ses pistes et sa réponse. */
+    const held = call?.phase.kind === 'incoming' || localStream === null;
     const stream = held ? ring.heldStream() : localStream;
     if (call === null || call.callId === null || stream === null) return null;
     const callId = call.callId;
@@ -508,7 +511,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       onChannel: (channel) => (token === generation ? captions()?.attach(userId, channel) : undefined),
       onRelayMissing: () => {
         if (token !== generation || read()?.phase.kind === 'ended') return;
-        leaveServer();
+        leaveServer(CLIENT_EVENTS.CALL_END, 'failed');
         finish('failed', RELAY_REQUIRED);
       },
     });
@@ -518,11 +521,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const preview = deps.createPreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents });
 
-  const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
+  const leaveServer = (event: string = CLIENT_EVENTS.CALL_END, reason?: string): void => {
     if (joinFlights.abandon(event)) return;
     const callId = read()?.callId ?? null;
     if (callId === null) return;
-    void request(event, { callId });
+    void request(event, reason === undefined ? { callId } : { callId, reason });
   };
 
   const hangupWith = (reason: CallEndReason, event?: string): void => {
@@ -631,6 +634,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
+    if (settled.kind === 'current' && !ack.ok) session.joinRefusal = { callId, code: ack.code };
     return settled.kind === 'current' ? ack : null;
   };
 
@@ -764,8 +768,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const onJoined = (payload: unknown): void => {
     const joined = decodeParticipantJoined(payload);
     const call = read();
-    if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended' || call.phase.kind === 'incoming') return;
+    if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended') return;
     if (joined.person.userId === deps.viewerId()) return;
+    /* Sonnerie, ou décroché dont le micro n'est pas encore là : on lui offrira une fois le média ouvert (#25357, iOS `pendingArrivals`). */
+    if (call.phase.kind === 'incoming' || localStream === null) {
+      if (call.isGroup) session.heldJoined.set(joined.person.userId, payload);
+      return;
+    }
     if (joined.iceServers !== null && joined.iceServers.length > 0) session.iceServers = joined.iceServers;
     const existing = session.links.get(joined.person.userId);
     const sameRow = joined.participantId !== null && session.currentRows.get(joined.person.userId) === joined.participantId;
@@ -847,18 +856,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ERROR: {
         const error = decodeError(payload);
         const call = read();
-        if (error === null || call === null || error.callId !== call.callId) return;
-        if (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting') finish('failed', error.code);
-        return;
-      }
-      case SERVER_EVENTS.CALL_MEDIA_TOGGLED: {
-        const toggled = decodeMediaToggled(payload);
-        const call = read();
-        if (toggled === null || call === null || call.callId !== toggled.callId) return;
-        const userId = userOf(toggled.userId, toggled.participantId);
-        if (userId === null) return;
-        const patch = toggled.mediaType === 'audio' ? { micMuted: !toggled.enabled } : toggled.mediaType === 'screen' ? { screenSharing: toggled.enabled } : { cameraOn: toggled.enabled };
-        update((current) => patchMember(current, userId, patch));
+        if (error === null || call === null) return;
+        const effect = callErrorEffect(error, call, session.joinRefusal);
+        if (effect === 'echo') session.joinRefusal = null;
+        else if (effect === 'reset') resetToIdle();
+        else if (effect === 'end') finish('remote');
+        else if (effect === 'fail') finish('failed', error.code);
+        else if (effect === 'notice') showNotice(controlState.notices, { kind: 'call-error', code: error.code });
         return;
       }
       case SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED: {
@@ -870,32 +874,22 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_TRANSCRIPTION_ACTIVE:
         captions()?.receive(event, payload);
         return;
-      case SERVER_EVENTS.CALL_QUALITY_ALERT:
-      case SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT:
-      case SERVER_EVENTS.CALL_PEER_RECONNECTING:
-      case SERVER_EVENTS.CALL_PEER_RECONNECTED:
-        extras.onPeerAlert(event, payload);
-        return;
-      case SERVER_EVENTS.CALL_RECORDING_STARTED:
-      case SERVER_EVENTS.CALL_RECORDING_STOPPED:
-        extras.onRecordingNote(event, payload);
-        return;
-      case SERVER_EVENTS.CALL_CONVERSATION_CHANGED:
-      case SERVER_EVENTS.CALL_PARTICIPANT_INVITED:
-      case SERVER_EVENTS.CALL_INVITE_DECLINED:
-      case SERVER_EVENTS.CALL_INVITE_EXPIRED:
-      case SERVER_EVENTS.CALL_MUTED_BY_MODERATOR:
-      case SERVER_EVENTS.CALL_REACTION_RECEIVED:
-        extras.receive(event, payload);
-        return;
       case SERVER_EVENTS.CALL_PREVIEW_REQUESTED:
       case SERVER_EVENTS.CALL_PREVIEW_SIGNAL:
         preview.receive(event, payload);
         return;
+      /* Le reste (médias et alertes des pairs, enregistrement, contrôles) est aux extras, qui ignorent ce qu'ils ne connaissent pas. */
       default:
-        return;
+        extras.receive(event, payload);
     }
   };
+
+  /** Dit aux pairs qu'un média de l'appel en cours s'ouvre ou se coupe. */
+  const announce = (event: string) => (enabled: boolean): void => {
+    const callId = read()?.callId ?? null;
+    if (callId !== null) emit(event, { callId, enabled });
+  };
+  const announceScreen = announce(CLIENT_EVENTS.CALL_TOGGLE_SCREEN);
 
   const toggleMic = (): void => {
     const call = read();
@@ -905,7 +899,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     update((current) => ({ ...current, micMuted: muted }));
     if (call.phase.kind === 'outgoing') session.mutedWhileRinging = muted;
     session.captions?.micChanged();
-    if (call.callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_AUDIO, { callId: call.callId, enabled: !muted });
+    announce(CLIENT_EVENTS.CALL_TOGGLE_AUDIO)(!muted);
   };
 
   const controlState = deps.controlState ?? { reactions: callReactionStore, notices: callNoticeStore };
@@ -930,19 +924,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     acquireDisplay: deps.acquireDisplay,
     placeVideo,
     setCamera,
-    announce: (enabled) => {
-      const callId = read()?.callId ?? null;
-      if (callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId, enabled });
-    },
+    announce: announce(CLIENT_EVENTS.CALL_TOGGLE_VIDEO),
     failed: (failure) => showNotice(controlState.notices, { kind: 'camera-failed', failure }),
     remember: deps.rememberCamera,
     createStream: deps.createStream,
   });
-
-  const announceScreen = (enabled: boolean): void => {
-    const callId = read()?.callId ?? null;
-    if (callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_SCREEN, { callId, enabled });
-  };
 
   const ring = createEngineRing({
     deps,
@@ -966,6 +952,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     mediaSettings,
     remember,
     ringing: preview.ringing,
+    joined: onJoined,
   });
   const { incoming, accept, decline, answerWaiting, declineWaiting } = ring;
 

@@ -52,6 +52,7 @@ const en = {
   'callControls.error.alreadyIn': '{name} is already in the call',
   'callControls.error.full': 'The call is full',
   'callControls.error.rateLimited': 'Too many attempts: try again in a moment',
+  'callControls.error.call': 'Something went wrong during the call',
   'callControls.error.unavailable': 'We couldn’t check right now: try again in a moment',
   'callControls.error.denied': 'You don’t have this right in this call',
   'callControls.error.notActive': 'The call is no longer active',
