@@ -78,8 +78,10 @@ const OVERRIDES = {
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
   /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
   'eye-fill': join(CORE, 'fill/eye-fill.svg'),
-  /** `paper-plane-tilt-fill` (#21307) — « Envoyer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
-  'paper-plane-tilt-fill': join(CORE, 'fill/paper-plane-tilt-fill.svg'),
+  /** `arrow-bend-up-right-fill` (#25759) — « Transférer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
+  'arrow-bend-up-right-fill': join(CORE, 'fill/arrow-bend-up-right-fill.svg'),
+  /** `smiley-plus` (#25759) — « Ajouter une réaction » : un emoji et son « + » en haut. Phosphor n'en a pas, le tracé est le nôtre. */
+  'smiley-plus': join(HERE, 'glyphs/smiley-plus.svg'),
   /**
    * `coin-fill` (#6427) — la PIÈCE des Meeshes, PLEINE : à 18-20 px, à côté
    * d'un solde en gras, le contour de `coin` se perd, et c'est la silhouette
@@ -551,13 +553,13 @@ emit({
  * seul `mask-happy` y vit) — l'avis d'arrivee (`person.badge.plus` cote iOS)
  * en a besoin et n'a pas d'autre domicile dans le chunk du fil.
  */
-const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus'];
+const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus', 'smiley-plus'];
 
 emit({
   ids: THREAD_STATES,
   output: join(HERE, '../src/components/glyphs-thread-states.ts'),
   constant: 'THREAD_STATES_GLYPHS',
-  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee — charge avec le chunk du fil, jamais dans le socle.",
+  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee, ajout d'une reaction — charge avec le chunk du fil, jamais dans le socle.",
 });
 
 /**
@@ -1338,10 +1340,10 @@ emit({
  * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
  */
 emit({
-  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'paper-plane-tilt-fill'],
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'arrow-bend-up-right-fill'],
   output: join(HERE, '../src/components/glyphs-content-card.ts'),
   constant: 'CONTENT_CARD_GLYPHS',
-  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Envoyer compris (#21307), charge avec la bulle et la carte du fil, jamais dans le socle.",
+  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Transférer compris (#25759), charge avec la bulle et la carte du fil, jamais dans le socle.",
 });
 
 /**

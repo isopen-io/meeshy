@@ -286,6 +286,7 @@ import androidx.compose.material.icons.outlined.Visibility as OuVisibility
 import androidx.compose.material.icons.outlined.VisibilityOff as OuVisibilityOff
 import androidx.compose.material.icons.outlined.Warning as OuWarning
 import androidx.compose.material.icons.outlined.AddPhotoAlternate as OuAddPhotoAlternate
+import androidx.compose.material.icons.outlined.AddReaction as OuAddReaction
 import androidx.compose.material.icons.filled.Archive as FiArchive
 import androidx.compose.material.icons.outlined.AttachFile as OuAttachFile
 import androidx.compose.material.icons.filled.Badge as FiBadge
@@ -446,6 +447,7 @@ public object MeeshyIcons {
     public val Edit: ImageVector get() = Icons.Outlined.OuEdit
     public val EditFilled: ImageVector get() = Icons.Filled.FiEdit
     public val Emoji: ImageVector get() = Icons.Outlined.OuEmojiEmotions
+    public val AddReaction: ImageVector get() = Icons.Outlined.OuAddReaction
     public val EmojiFilled: ImageVector get() = Icons.Filled.FiEmojiEmotions
     public val Sticker: ImageVector get() = Icons.Filled.FiStyle
     public val Error: ImageVector get() = Icons.Outlined.OuErrorOutline

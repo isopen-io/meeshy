@@ -175,7 +175,7 @@ class ContentLinkCardBottomZoneTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Send").performClick()
+        compose.onNodeWithContentDescription("Forward").performClick()
 
         assertThat(cards.sent).containsExactly(postId)
         compose.onNodeWithTag(TextZoneTag).assertTextEquals("At the market")
