@@ -9,33 +9,45 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
+import dagger.hilt.android.qualifiers.ApplicationContext
 import me.meeshy.app.R
 import me.meeshy.sdk.model.call.IncomingCallFullScreenLaw
 import me.meeshy.sdk.model.call.IncomingCallFullScreenOutcome
+import javax.inject.Inject
 
 /**
  * L'invitation, faite UNE fois, à rétablir le plein écran des appels (Android 14+, #25753).
  *
  * Quand le droit `USE_FULL_SCREEN_INTENT` est retiré, l'appel sonne quand même en notification : l'app ne peut pas
  * ouvrir de boîte depuis l'arrière-plan, l'invitation est donc une notification discrète dont le toucher ouvre
- * l'écran système du droit. Le registre est posé AVANT l'envoi : deux appels qui se croisent n'invitent pas deux fois.
+ * l'écran système du droit. Elle est SILENCIEUSE : postée pendant que l'appel sonne, elle ne doit ni couvrir la
+ * sonnerie ni chasser la bulle d'appel ; on la trouve dans le volet une fois l'appel passé. Le registre est posé AVANT
+ * l'envoi : deux appels qui se croisent n'invitent pas deux fois.
  */
-class FullScreenCallInvitation(private val context: Context) {
+class FullScreenCallInvitation internal constructor(
+    private val context: Context,
+    private val sdkInt: Int,
+    private val readRight: (NotificationManager) -> Boolean,
+) {
+
+    @Inject
+    constructor(@ApplicationContext context: Context) :
+        this(context, Build.VERSION.SDK_INT, { manager -> canUseFullScreenIntent(manager) })
 
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun alreadyMade(): Boolean = prefs.getBoolean(KEY_INVITED, false)
+    private fun alreadyMade(): Boolean = prefs.getBoolean(KEY_INVITED, false)
 
     /** Pose l'invitation si la loi la juge due ; rend ce que la loi a décidé. */
-    fun offerIfDue(manager: NotificationManager, sdkInt: Int, canUseFullScreenIntent: Boolean): IncomingCallFullScreenOutcome {
-        val outcome = IncomingCallFullScreenLaw.decide(sdkInt, canUseFullScreenIntent, alreadyMade())
+    fun offerIfDue(manager: NotificationManager): IncomingCallFullScreenOutcome {
+        val outcome = IncomingCallFullScreenLaw.decide(sdkInt, readRight(manager), alreadyMade())
         if (outcome != IncomingCallFullScreenOutcome.NotificationAndInvite) return outcome
         if (!prefs.edit().putBoolean(KEY_INVITED, true).commit()) return IncomingCallFullScreenOutcome.NotificationOnly
         manager.notify(NOTIFICATION_ID, notification())
         return outcome
     }
 
-    internal fun notification(): Notification {
+    private fun notification(): Notification {
         val settings = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val tap = PendingIntent.getActivity(
@@ -53,6 +65,7 @@ class FullScreenCallInvitation(private val context: Context) {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setSilent(true)
             .setAutoCancel(true)
             .setContentIntent(tap)
             .build()

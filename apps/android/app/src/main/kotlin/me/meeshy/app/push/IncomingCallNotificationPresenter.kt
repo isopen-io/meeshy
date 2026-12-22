@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,9 +40,8 @@ import javax.inject.Singleton
 class IncomingCallNotificationPresenter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val launchProof: LaunchIntentProof,
+    private val fullScreenInvitation: FullScreenCallInvitation = FullScreenCallInvitation(context),
 ) : CallRingSilencing {
-
-    private val fullScreenInvitation by lazy { FullScreenCallInvitation(context) }
 
     fun cancel(push: CallStopPush) {
         Timber.d("Stop-ring push (${push.type}) for call ${push.callId}")
@@ -177,10 +175,6 @@ class IncomingCallNotificationPresenter @Inject constructor(
         manager.notify(push.callId.hashCode(), notification)
         // Android 14+ : le droit de plein écran peut être retiré. L'appel sonne quand même (ci-dessus) ; l'app
         // invite UNE fois à le rétablir, jamais à chaque appel (#25753).
-        fullScreenInvitation.offerIfDue(
-            manager,
-            sdkInt = Build.VERSION.SDK_INT,
-            canUseFullScreenIntent = FullScreenCallInvitation.canUseFullScreenIntent(manager),
-        )
+        fullScreenInvitation.offerIfDue(manager)
     }
 }
