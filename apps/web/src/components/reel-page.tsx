@@ -27,6 +27,7 @@ import { publicationImageable } from '@/lib/feed/publication-imageable';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { reelStageOf } from '@/lib/reels/scene';
+import type { ReelImagerOptions } from '@/lib/reels/reel-imager';
 import { reelPreloadOf, type ReelPageMode } from '@/lib/reels/thread';
 import { useFrameProgress } from '@/lib/view/frame-progress';
 import type { ViewAttribution } from '@/lib/view/content-open';
@@ -94,8 +95,9 @@ export type ReelPageProps = {
   /** « Imager » le réel (#16333, #16393) — la baguette du rail, le même geste
    * que l'entrée du menu « … » : l'atelier de carte. Absent, ou réel qui ne
    * s'image pas (`publicationImageable`) ⇒ pas de baguette (loi 4). Stable
-   * chez l'hôte : la page reste mémoïsée. */
-  readonly onImager?: (model: FeedCardModel) => unknown;
+   * chez l'hôte : la page reste mémoïsée. L'appui long demande l'export
+   * rapide (`{ quick: true }`, #25596), comme `ReelFeedCard.swift`. */
+  readonly onImager?: (model: FeedCardModel, options?: ReelImagerOptions) => unknown;
   /** Un `play()` SONORE de la SCÈNE refusé par la politique de lecture
    * automatique (#6903) — même politique que le réel vidéo (`soundOn =
    * false`), câblée par l'écran (`routes/reels.tsx`). */
@@ -420,6 +422,7 @@ function reelActions({
       label: translate(language, 'media.viewer.imager'),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
       onPress: onImager === undefined || !publicationImageable(model) ? undefined : () => void onImager(model),
+      onPressQuick: onImager === undefined ? undefined : () => void onImager(model, { quick: true }),
       probe: { 'data-reel-gesture': 'imager' },
     },
     {

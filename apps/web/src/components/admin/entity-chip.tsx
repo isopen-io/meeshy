@@ -38,7 +38,6 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 const FOCUS_STYLE = { outlineColor: BRAND } as const;
 
 type LinkStyling = {
-  readonly className?: string;
   readonly style?: CSSProperties;
   readonly anchor?: string;
   readonly ariaLabel?: string;
@@ -46,7 +45,6 @@ type LinkStyling = {
 
 function attributes(styling: LinkStyling, search: Readonly<Record<string, string>> | undefined) {
   return {
-    ...(styling.className === undefined ? {} : { className: styling.className }),
     ...(styling.style === undefined ? {} : { style: styling.style }),
     ...(styling.ariaLabel === undefined ? {} : { 'aria-label': styling.ariaLabel }),
     ...(styling.anchor === undefined ? {} : { 'data-admin-link': styling.anchor }),
@@ -54,75 +52,79 @@ function attributes(styling: LinkStyling, search: Readonly<Record<string, string
   };
 }
 
-function sectionLink(section: AdminSectionId, space: AdminSpace, children: ReactNode, attrs: ReturnType<typeof attributes>) {
+/**
+ * Chaque lien d'administration répond à l'appui (`btn-press-fade`, #25595) : la classe de
+ * l'appelant suit la marque, littérale sur chaque `<Link>` pour que le cliquet la lise.
+ */
+function sectionLink(section: AdminSectionId, space: AdminSpace, children: ReactNode, attrs: ReturnType<typeof attributes>, className: string) {
   return (
-    <Link to={adminListRoute(section, space)} {...attrs}>
+    <Link to={adminListRoute(section, space)} {...attrs} className={`btn-press-fade ${className}`}>
       {children}
     </Link>
   );
 }
 
 /** UN `switch` exhaustif par genre : chaque fiche a son paramètre (`user`, `link`, `participant`…), et `never` refuse un genre oublié. */
-function entityLink(kind: AdminEntityKind, id: string, space: AdminSpace, children: ReactNode, attrs: ReturnType<typeof attributes>) {
+function entityLink(kind: AdminEntityKind, id: string, space: AdminSpace, children: ReactNode, attrs: ReturnType<typeof attributes>, className: string) {
   const adm = space === 'adm';
   switch (kind) {
     case 'user':
       return (
-        <Link to={adm ? 'admUser' : 'adminUser'} params={{ user: id }} {...attrs}>
+        <Link to={adm ? 'admUser' : 'adminUser'} params={{ user: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'anonymous':
       return (
-        <Link to={adm ? 'admAnonymousOne' : 'adminAnonymousOne'} params={{ participant: id }} {...attrs}>
+        <Link to={adm ? 'admAnonymousOne' : 'adminAnonymousOne'} params={{ participant: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'invitation':
       return (
-        <Link to={adm ? 'admInvitation' : 'adminInvitation'} params={{ invitation: id }} {...attrs}>
+        <Link to={adm ? 'admInvitation' : 'adminInvitation'} params={{ invitation: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'conversation':
       return (
-        <Link to={adm ? 'admConversation' : 'adminConversation'} params={{ conversation: id }} {...attrs}>
+        <Link to={adm ? 'admConversation' : 'adminConversation'} params={{ conversation: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'community':
       return (
-        <Link to={adm ? 'admCommunity' : 'adminCommunity'} params={{ community: id }} {...attrs}>
+        <Link to={adm ? 'admCommunity' : 'adminCommunity'} params={{ community: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'shareLink':
       return (
-        <Link to={adm ? 'admShareLink' : 'adminShareLink'} params={{ link: id }} {...attrs}>
+        <Link to={adm ? 'admShareLink' : 'adminShareLink'} params={{ link: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'post':
       return (
-        <Link to={adm ? 'admPost' : 'adminPost'} params={{ post: id }} {...attrs}>
+        <Link to={adm ? 'admPost' : 'adminPost'} params={{ post: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'report':
       return (
-        <Link to={adm ? 'admReport' : 'adminReport'} params={{ report: id }} {...attrs}>
+        <Link to={adm ? 'admReport' : 'adminReport'} params={{ report: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'trackingLink':
       return (
-        <Link to={adm ? 'admTrackingLink' : 'adminTrackingLink'} params={{ link: id }} {...attrs}>
+        <Link to={adm ? 'admTrackingLink' : 'adminTrackingLink'} params={{ link: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
     case 'broadcast':
       return (
-        <Link to={adm ? 'admBroadcast' : 'adminBroadcast'} params={{ broadcast: id }} {...attrs}>
+        <Link to={adm ? 'admBroadcast' : 'adminBroadcast'} params={{ broadcast: id }} {...attrs} className={`btn-press-fade ${className}`}>
           {children}
         </Link>
       );
@@ -152,16 +154,18 @@ type LinkProps = {
  * premier à l'exécuter. Un appelant du produit passe par `AdminLink`.
  */
 export function AdminRouteLink({ target, space, children, className, style, anchor, ariaLabel }: LinkProps & { readonly space: AdminSpace }) {
+  const linkClass = `${className ?? ''} ${FOCUS}`.trim();
   const attrs = attributes(
     {
-      className: `${className ?? ''} ${FOCUS}`.trim(),
       style: { ...FOCUS_STYLE, ...style },
       ...(anchor === undefined ? {} : { anchor }),
       ...(ariaLabel === undefined ? {} : { ariaLabel }),
     },
     target.search,
   );
-  return target.kind === 'section' ? sectionLink(target.section, space, children, attrs) : entityLink(target.entity, target.id, space, children, attrs);
+  return target.kind === 'section'
+    ? sectionLink(target.section, space, children, attrs, linkClass)
+    : entityLink(target.entity, target.id, space, children, attrs, linkClass);
 }
 
 /** Ce lecteur peut-il OUVRIR la cible ? — la même réponse qu'`AdminLink`, pour qui doit dessiner autour (carte entièrement cliquable). */

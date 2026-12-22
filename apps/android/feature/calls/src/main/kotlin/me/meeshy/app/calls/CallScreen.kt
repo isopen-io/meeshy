@@ -464,11 +464,8 @@ fun CallScreen(
                     onDismiss = chrome::backToMenu,
                 )
             }
-
-            CallToastHost(
-                toasts = extensions.toasts.toasts,
-                modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding(),
-            )
+            // #24220 : ce que l'appel annonce ou demande ne vit plus en haut de l'écran : c'est LA PLAQUE, dans la pilule
+            // (CallControlsPill). Avant l'établissement, sans pilule, la file attend ; elle se vide à la fin de l'appel.
         }
         }
     }

@@ -22,6 +22,7 @@ class CallButtonGlassGuardTest {
         "IncomingCallScreen.kt" to 1,
         "CallRecordingControls.kt" to 1,
         "IncomingGlassDisc.kt" to 1,
+        "CallPlaqueRow.kt" to 1,
     )
 
     private fun calls(): File = generateSequence(File("").absoluteFile) { it.parentFile }

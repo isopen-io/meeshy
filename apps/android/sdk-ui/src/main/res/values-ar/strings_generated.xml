@@ -278,6 +278,8 @@
     <string name="focal_call_outgoing_suffix">صادرة</string>
     <string name="focal_call_rejected_received">مكالمة مرفوضة</string>
     <string name="focal_call_rejected_sent">مكالمة مرفوضة</string>
+    <string name="focal_call_ringing_here">يرن…</string>
+    <string name="focal_call_self_in">أنت في المكالمة</string>
     <string name="focal_call_video">مكالمة فيديو</string>
     <string name="focal_call_video_failed">انقطعت مكالمة الفيديو</string>
     <string name="focal_call_video_missed">مكالمة فيديو فائتة</string>

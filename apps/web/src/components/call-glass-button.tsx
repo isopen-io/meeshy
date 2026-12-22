@@ -1,10 +1,11 @@
 import '@/styles/kit-motion.css';
 import '@/styles/call-button-press.css';
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
-import { callButtonGlassTreatment, type CallButtonTone } from '@/lib/calls/call-button-glass';
-import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
+import type { CallButtonTone } from '@/lib/calls/call-button-glass';
+import { MeeshyGlassButtonFace, type MeeshyGlassButtonKind, type MeeshyGlassButtonSize } from '@/components/kit/meeshy-glass-button';
 import { playMeeshyRebound } from '@/components/kit/meeshy-motion';
+import type { MeeshyGlassTone } from '@/components/kit/meeshy-glass-tone';
 import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
@@ -12,17 +13,18 @@ export type { CallButtonTone };
 
 /**
  * **UN BOUTON DE L'ÉCRAN D'APPEL** (#8391) — le bouton rond de la vue « C
- * adapté », en quatre tenues, dont le verre est choisi par la loi pure
- * `callButtonGlassTreatment` (#17345, miroir de `CallButtonGlassRule` d'iOS) :
+ * adapté », en quatre tenues, rendues par le bouton de verre du kit
+ * (`MeeshyGlassButtonFace`, #21990) selon la loi `callButtonGlassTreatment`
+ * (#17345, miroir de `CallButtonGlassRule` d'iOS) :
  *
- * - `disc` : DANS une pilule ou un rail. Un disque de verre dessiné — un voile
- *   et un liseré (`.glass-call-disc`, `styles/glass.css`) — SANS flou à lui :
- *   le seul `backdrop-filter` du groupe est celui de la pilule, pour tenir 60
- *   images par seconde. Jamais transparent ;
- * - `glass` : un bouton ISOLÉ qui flotte (Réduire, Grille, plein écran) — il
- *   porte son propre verre d'appel (`styles/glass.css`) ;
- * - `active` : l'état enclenché, rempli de blanc, glyphe sombre ;
- * - `danger` : Fin, le rouge.
+ * - `disc` : DANS une pilule ou un rail. Le disque `soft` du kit — un voile
+ *   blanc qui s'éclaircit sous le doigt — SANS flou à lui : le seul
+ *   `backdrop-filter` du groupe est celui de la pilule, pour tenir 60 images
+ *   par seconde. Jamais transparent ;
+ * - `glass` : un bouton ISOLÉ qui flotte (Réduire, Grille, plein écran) — le
+ *   verre `normal` du kit, au ton `onLight` sur un écran clair (`prominent`) ;
+ * - `active` : l'état enclenché, le disque blanc plein du kit, glyphe sombre ;
+ * - `danger` : Fin, le rouge `destructive` du kit.
  *
  * La cible fait 44 au moins. Sans légende visible, le libellé accessible est
  * doublé d'une infobulle (`title`) ; avec légende (rangées d'un groupe), la
@@ -45,41 +47,30 @@ type CallButtonProps = {
   readonly popup?: boolean;
   readonly disabled?: boolean;
   readonly caption?: string;
-  readonly size?: number;
+  readonly size?: MeeshyGlassButtonSize;
   readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 
-const TONE_STYLE: Readonly<Record<Exclude<CallButtonTone, 'glass'>, { readonly background?: string; readonly color: string }>> = {
-  disc: { color: 'var(--color-on-media)' },
-  active: { background: 'var(--color-on-media)', color: 'var(--ios-indigo-950)' },
-  danger: { background: 'var(--ios-error-strong)', color: 'var(--color-ios-on-brand)' },
+const KIND: Readonly<Record<CallButtonTone, MeeshyGlassButtonKind>> = { disc: 'soft', glass: 'normal', active: 'active', danger: 'destructive' };
+
+const glassToneOf = (tone: CallButtonTone, prominent: boolean): MeeshyGlassTone | undefined => {
+  if (tone !== 'glass') return undefined;
+  return prominent ? 'onLight' : 'deep';
 };
 
 export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = false, pressed, expanded, controls, popup = false, disabled = false, caption, size = 48, data = {} }: CallButtonProps) {
-  const treatment = callButtonGlassTreatment(tone);
-  const toneRef = useGlassToneRef(treatment.blursBackdrop && prominent);
-  const disc = useRef<HTMLElement | null>(null);
-  const glassRef = useCallback(
-    (node: HTMLElement | null) => {
-      disc.current = node;
-      toneRef(node);
-    },
-    [toneRef],
-  );
+  const host = useRef<HTMLButtonElement | null>(null);
   const shown = useRef(pressed);
   useEffect(() => {
     if (shown.current === pressed) return;
     shown.current = pressed;
-    playMeeshyRebound(disc.current, prefersReducedMotion());
+    playMeeshyRebound(host.current?.querySelector<HTMLElement>(':scope > .kit-btn') ?? null, prefersReducedMotion());
   }, [pressed]);
   const press = () => {
     impact('light');
     onPress();
   };
-  const surface = treatment.blursBackdrop ? (prominent ? 'glass-call-prominent ' : 'glass-call ') : treatment.surface === 'drawn-disc' ? 'glass-call-disc ' : '';
-  const round = `${surface}grid shrink-0 place-items-center rounded-full`;
-  const roundStyle = tone === 'glass' ? { width: size, height: size } : { width: size, height: size, ...TONE_STYLE[tone] };
-  const pressFeedback = 'call-button-press disabled:opacity-40';
+  const face = <MeeshyGlassButtonFace glyph={glyph} kind={KIND[tone]} size={size} tone={glassToneOf(tone, prominent)} disabled={disabled} />;
   const aria = {
     'aria-label': label,
     ...(pressed === undefined ? {} : { 'aria-pressed': pressed }),
@@ -90,16 +81,14 @@ export function CallButton({ label, glyph, onPress, tone = 'disc', prominent = f
   if (caption === undefined)
     return (
       <div className="flex flex-col items-center gap-1">
-        <button ref={glassRef} type="button" {...aria} title={label} onClick={press} disabled={disabled} {...data} className={`${round} ${pressFeedback}`} style={roundStyle}>
-          {glyph}
+        <button ref={host} type="button" {...aria} title={label} onClick={press} disabled={disabled} {...data} className="call-button-press grid shrink-0 place-items-center rounded-full">
+          {face}
         </button>
       </div>
     );
   return (
-    <button type="button" {...aria} onClick={press} disabled={disabled} {...data} className={`flex shrink-0 flex-col items-center gap-1 rounded-2xl ${pressFeedback}`}>
-      <span ref={glassRef} className={round} style={roundStyle}>
-        {glyph}
-      </span>
+    <button ref={host} type="button" {...aria} onClick={press} disabled={disabled} {...data} className="call-button-press flex shrink-0 flex-col items-center gap-1 rounded-2xl">
+      {face}
       <span aria-hidden className="max-w-[4.5rem] truncate text-mini text-on-media">
         {caption}
       </span>
