@@ -19,7 +19,7 @@ struct TogetherOverlay: ViewModifier {
                         onJoin: { Task { await center.join() } },
                         onDecline: { center.decline() }
                     )
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .meeshyTransition(.move(edge: .top).combined(with: .opacity))
                     .id(invitation.sessionId)
                 }
             }
@@ -33,15 +33,13 @@ struct TogetherOverlay: ViewModifier {
                         onLeave: { center.leave() }
                     )
                     .id(session.sessionId)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
                 } else if let outgoing = center.state.outgoing {
                     TogetherWaitingPill(name: center.name(of: outgoing.toUserId)) { center.leave() }
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: center.state.invitation?.sessionId)
-            .animation(.easeOut(duration: 0.2), value: center.state.session?.sessionId)
-            .animation(.easeOut(duration: 0.2), value: center.state.outgoing?.sessionId)
+            .meeshyMotion(.rise, value: TogetherOverlayPhase(state: center.state))
             .adaptiveOnChange(of: center.notice) { _, new in
                 guard let new else { return }
                 center.notice = nil
@@ -66,41 +64,43 @@ struct TogetherInvitationBanner: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             HStack(spacing: MeeshySpacing.sm) {
                 Image(systemName: media == .video ? "play.rectangle.fill" : "headphones")
+                    .foregroundStyle(MeeshyColors.brandPrimary)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(MeeshyColors.textPrimary(isDark: colorScheme == .dark))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundStyle(Color.white)
-            HStack(spacing: MeeshySpacing.sm) {
-                Spacer(minLength: 0)
-                Button(action: onDecline) {
-                    Text(TogetherWording.decline)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .frame(minHeight: MeeshyControlSize.tapTarget)
-                        .overlay(Capsule().stroke(Color.white, lineWidth: 1.5))
-                }
-                .accessibilityIdentifier("together.decline")
-                Button(action: onJoin) {
-                    Text(TogetherWording.join)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(MeeshyColors.brandPrimary)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .frame(minHeight: MeeshyControlSize.tapTarget)
-                        .background(Capsule().fill(Color.white))
-                }
-                .accessibilityLabel(TogetherWording.joinA11y(name: name))
-                .accessibilityIdentifier("together.join")
+            MeeshyButtonPair {
+                MeeshyButton(TogetherWording.join, kind: .accent, size: .s44, tint: MeeshyColors.brandPrimary,
+                             action: onJoin)
+                    .accessibilityLabel(TogetherWording.joinA11y(name: name))
+                    .accessibilityIdentifier("together.join")
+            } secondary: {
+                MeeshyButton(TogetherWording.decline, kind: .outline, size: .s44, action: onDecline)
+                    .accessibilityIdentifier("together.decline")
             }
         }
         .padding(MeeshySpacing.md)
-        .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(MeeshyColors.brandPrimary))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus), tone: .theme, tint: MeeshyColors.brandPrimary)
         .frame(maxWidth: 440)
         .padding(.horizontal, MeeshySpacing.lg)
         .accessibilityElement(children: .contain)
         .onAppear { UIAccessibility.post(notification: .announcement, argument: title) }
+    }
+}
+
+/// Ce que l'overlay anime : l'invitation, la séance et l'attente, chacune par sa séance. Un seul état composé, donc une
+/// seule animation `rise` pour les trois places.
+struct TogetherOverlayPhase: Equatable {
+    let invitation: String?
+    let session: String?
+    let outgoing: String?
+
+    init(state: TogetherState) {
+        invitation = state.invitation?.sessionId
+        session = state.session?.sessionId
+        outgoing = state.outgoing?.sessionId
     }
 }
 
@@ -126,7 +126,7 @@ struct TogetherWaitingPill: View {
         }
         .padding(.leading, MeeshySpacing.lg)
         .padding(.trailing, MeeshySpacing.xs)
-        .background(Capsule().fill(.ultraThinMaterial))
+        .meeshyGlass(in: Capsule(), tone: .theme)
         .padding(.bottom, MeeshySpacing.md)
         .accessibilityElement(children: .contain)
     }

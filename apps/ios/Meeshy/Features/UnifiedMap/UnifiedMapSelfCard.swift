@@ -280,8 +280,9 @@ struct UnifiedMapSelfHandlers {
     let onFold: () -> Void
     /// Demander l'accès à ma position, ou ouvrir les réglages du système s'il a été refusé.
     let onEnableLocation: () -> Void
-    /// Le fantôme : masquer ma position à tous, Sang compris, ou la rendre (#24113).
-    let onGhost: () -> Void
+    /// Le fantôme : masquer ma position à tous, Sang compris, ou la rendre (#24113). Rend `false` quand la passerelle
+    /// refuse : la fiche le dit au-dessus du disque (#25808).
+    let onGhost: () async -> Bool
     /// Quitter la carte pour écrire à quelqu'un de neuf, ou publier une story (#24113).
     let onNewConversation: (() -> Void)?
     let onNewStory: (() -> Void)?
@@ -303,6 +304,7 @@ struct UnifiedMapSelfCard: View {
     let handlers: UnifiedMapSelfHandlers
 
     @Environment(\.locale) private var locale
+    @State private var ghostNote: AnchoredOutcomeNote?
 
     static let avatarSize: CGFloat = UnifiedMapSizing.cardAvatar
     private var theme: ThemeManager { ThemeManager.shared }
@@ -314,6 +316,15 @@ struct UnifiedMapSelfCard: View {
             actions
         }
         .accessibilityIdentifier("unifiedMap.self.card")
+    }
+
+    /// Le fantôme se voit tout de suite ; si la passerelle refuse, le retour paraît au-dessus de son disque.
+    private func toggleGhost() {
+        Task {
+            let accepted = await handlers.onGhost()
+            guard !accepted else { return }
+            ghostNote = .failed(ProfileActionsCopy.ghostFailed)
+        }
     }
 
     // MARK: - Moi, ma batterie, ce que ma position est
@@ -444,8 +455,9 @@ struct UnifiedMapSelfCard: View {
                 title: UnifiedMapSelfCopy.ghost, systemImage: model.isGhost ? "theatermasks.fill" : "theatermasks",
                 tint: model.isGhost ? MeeshyColors.warning : tint, label: BloodLocationCopy.ghostTitle,
                 value: ToggleStateLabel.text(isActive: model.isGhost), hint: ProfileActionsCopy.ghostSubtitle,
-                action: handlers.onGhost)
+                action: { toggleGhost() })
                 .disabled(isGhostBusy)
+                .anchoredOutcomeNote($ghostNote)
                 .accessibilityIdentifier("unifiedMap.self.ghost")
             if let onNewConversation = handlers.onNewConversation {
                 UnifiedMapCompactAction(title: UnifiedMapSelfCopy.conversation, systemImage: "square.and.pencil",

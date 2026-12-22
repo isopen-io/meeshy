@@ -29,6 +29,7 @@ struct PersonLocationCard: View {
     @StateObject private var talkie = TalkieSender()
     @StateObject private var bring: ProfileBringViewModel
     @State private var talkieHeldAt: Date?
+    @State private var talkieNote: AnchoredOutcomeNote?
 
     @Environment(\.locale) private var locale
     private var theme: ThemeManager { ThemeManager.shared }
@@ -118,6 +119,7 @@ struct PersonLocationCard: View {
                                     action: { talkieTapped() })
                     .modifier(TalkieLongHoldModifier(sender: talkie, userId: pin.id, displayName: pin.name,
                                                      onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
+                    .anchoredOutcomeNote($talkieNote)
                     .accessibilityIdentifier("locationMap.person.talkie")
             }
             ProfileBringAction(viewModel: bring, displayName: pin.name, tint: tint)
@@ -132,10 +134,10 @@ struct PersonLocationCard: View {
         }
     }
 
-    /// Un toucher simple dit le geste ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
+    /// Un toucher simple dit le geste en note au-dessus du disque ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
     private func talkieTapped() {
-        guard !TalkieLongHold.justEnded(at: talkieHeldAt, now: Date()) else { return }
-        FeedbackToastManager.shared.showNotice(ProfileTalkieWording.hold)
+        guard let note = TalkieTapHint.note(heldAt: talkieHeldAt, now: Date()) else { return }
+        talkieNote = note
     }
 
     /// Sous les actions, une rangée K06 : le geste se voit aussitôt « Demandé », puis ne se rejoue plus.

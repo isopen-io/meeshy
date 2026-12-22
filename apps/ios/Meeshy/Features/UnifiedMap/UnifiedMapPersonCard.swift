@@ -32,6 +32,7 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     @StateObject private var bring: ProfileBringViewModel
     @State private var talkieHeldAt: Date?
+    @State private var talkieNote: AnchoredOutcomeNote?
     @State private var directionsApps: [DirectionsApp] = []
     @Environment(\.locale) private var locale
 
@@ -260,6 +261,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                                     tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
                 .modifier(TalkieLongHoldModifier(sender: talkie, userId: model.id, displayName: model.name,
                                                  onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
+                .anchoredOutcomeNote($talkieNote)
                 .accessibilityIdentifier("unifiedMap.card.talkie")
         case .bring:
             ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true,
@@ -267,10 +269,10 @@ struct UnifiedMapPersonCard: View, Equatable {
         }
     }
 
-    /// Un toucher simple dit le geste ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
+    /// Un toucher simple dit le geste en note au-dessus du disque ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
     private func talkieTapped() {
-        guard !TalkieLongHold.justEnded(at: talkieHeldAt, now: Date()) else { return }
-        FeedbackToastManager.shared.showNotice(ProfileTalkieWording.hold)
+        guard let note = TalkieTapHint.note(heldAt: talkieHeldAt, now: Date()) else { return }
+        talkieNote = note
     }
 
     // MARK: - Derrière ⋯

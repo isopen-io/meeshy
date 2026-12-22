@@ -10,7 +10,8 @@ struct UnifiedMapKnownCard: View {
     let face: UnifiedMapPersonFace
     /// Ma position exacte est chez cette personne : « Retirer ma position » s'offre.
     let canWithdraw: Bool
-    let onAsk: () -> Void
+    /// La demande, son issue rendue à la fiche qui la dit au-dessus du bouton (#25808), comme la fiche d'un ami.
+    let onAsk: () async -> LocationAskNote
     let onWrite: (() -> Void)?
     let onCall: (() -> Void)?
     let onWithdraw: () -> Void
@@ -19,9 +20,11 @@ struct UnifiedMapKnownCard: View {
     /// Une page de la rangée de fiches (#25070) : la rangée lui donne ses marges et sa hauteur, sans détentes.
     var isPage = false
 
+    @State private var askNote: AnchoredOutcomeNote?
+    @State private var asking = false
+
     /// La hauteur de la feuille : la carte reste visible au-dessus, et le cadrage s'y pose.
     static let height: CGFloat = 228
-    static let avatarSize: CGFloat = 52
 
     private var accentColor: String { DynamicColorGenerator.profileAccentHex(userId: pin.id, name: pin.name) }
 
@@ -40,9 +43,9 @@ struct UnifiedMapKnownCard: View {
 
     private var content: some View {
         let tint = Color(hex: accentColor)
-        return VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
+        return VStack(alignment: .leading, spacing: UnifiedMapSizing.cardSpacing) {
             HStack(spacing: MeeshySpacing.md) {
-                UnifiedMapPersonAvatar(userId: pin.id, face: face, size: Self.avatarSize)
+                UnifiedMapPersonAvatar(userId: pin.id, face: face, size: UnifiedMapSizing.cardAvatar)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(verbatim: pin.name)
                         .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
@@ -59,30 +62,55 @@ struct UnifiedMapKnownCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
+                if canWithdraw { overflowMenu }
             }
             HStack(alignment: .top, spacing: MeeshySpacing.sm) {
                 UnifiedMapCompactAction(title: LocationAskWording.action, systemImage: "location.magnifyingglass",
-                                        tint: tint, action: onAsk)
+                                        tint: tint, action: { ask() })
+                    .disabled(asking)
+                    .anchoredOutcomeNote($askNote, alignment: .leading)
                     .accessibilityIdentifier("unifiedMap.known.ask")
                 if let onWrite {
-                    UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left.fill", tint: tint,
+                    UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,
                                             action: onWrite)
                         .accessibilityIdentifier("unifiedMap.known.write")
                 }
                 if let onCall {
-                    UnifiedMapCompactAction(title: LocationMapCopy.call, systemImage: "phone.fill", tint: tint,
+                    UnifiedMapCompactAction(title: LocationMapCopy.call, systemImage: "phone", tint: tint,
                                             action: onCall)
                         .accessibilityIdentifier("unifiedMap.known.call")
-                }
-                if canWithdraw {
-                    UnifiedMapCompactAction(title: UnifiedMapKnownCopy.withdrawShort, systemImage: "location.slash",
-                                            tint: MeeshyColors.error, label: LocationKnownWording.withdraw,
-                                            action: onWithdraw)
-                        .accessibilityIdentifier("unifiedMap.known.withdraw")
                 }
             }
         }
         .accessibilityIdentifier("unifiedMap.known.card")
+    }
+
+    private func ask() {
+        guard !asking else { return }
+        asking = true
+        Task {
+            askNote = AnchoredOutcomeNote(await onAsk())
+            asking = false
+        }
+    }
+
+    /// « Retirer ma position » est destructif : il vit derrière ⋯, au même dessin que la fiche d'une personne localisée
+    /// (`UnifiedMapPersonCard.overflowMenu`), jamais en disque au repos (#25808, règle 2).
+    private var overflowMenu: some View {
+        Menu {
+            Button(role: .destructive, action: onWithdraw) {
+                Label(LocationKnownWording.withdraw, meeshySymbol: UnifiedMapPersonCard.symbol(of: .withdrawMine))
+            }
+            .accessibilityIdentifier("unifiedMap.known.withdraw")
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ThemeManager.shared.textSecondary)
+                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(UnifiedMapPeopleCopy.more)
+        .accessibilityIdentifier("unifiedMap.known.more")
     }
 }
 
@@ -97,9 +125,5 @@ enum UnifiedMapKnownCopy {
     static func lastSeen(_ age: String) -> String {
         String(format: String(localized: "unifiedMap.known.lastSeen", defaultValue: "Dernière position connue · %@",
                               bundle: .main), age)
-    }
-
-    static var withdrawShort: String {
-        String(localized: "unifiedMap.known.withdrawShort", defaultValue: "Retirer", bundle: .main)
     }
 }
