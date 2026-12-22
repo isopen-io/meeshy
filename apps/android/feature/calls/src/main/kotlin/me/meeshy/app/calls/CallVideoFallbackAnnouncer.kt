@@ -49,6 +49,7 @@ class AndroidCallVideoFallbackAnnouncer @Inject constructor(
 
     private fun messageOf(fallback: CallVideoFallback): Int = when (fallback) {
         CallVideoFallback.DeviceTooHot -> R.string.call_video_thermal_audio_only
+        CallVideoFallback.CameraLost -> R.string.call_video_camera_lost_audio_only
         else -> R.string.call_video_permission_denied
     }
 

@@ -143,13 +143,13 @@ internal fun CallEndedGlassCapsule(
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = CallPalette.Ink, modifier = Modifier.size(CAPSULE_ICON))
+            Icon(icon, contentDescription = null, tint = CallPalette.inkOn(tint), modifier = Modifier.size(CAPSULE_ICON))
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontSize = MeeshyFontSize.label,
                 fontWeight = FontWeight.SemiBold,
-                color = CallPalette.Ink,
+                color = CallPalette.inkOn(tint),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

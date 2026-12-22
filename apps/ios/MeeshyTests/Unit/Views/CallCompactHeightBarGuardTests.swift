@@ -65,7 +65,7 @@ final class CallCompactHeightBarGuardTests: XCTestCase {
         let bar = try code("Meeshy/Features/Call/Views/CallEffectsBar.swift")
         XCTAssertTrue(bar.contains("private static var diameter: CGFloat { 44 }"))
         XCTAssertTrue(bar.contains("diameter: MeeshyControlSize.tapTarget"), "(+) garde sa cible de 44 pt")
-        XCTAssertTrue(bar.contains(".onLongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration"), "L'appui long sur (+) ouvre la liste des effets appliqués")
+        XCTAssertTrue(bar.contains("LongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration"), "L'appui long sur (+) ouvre la liste des effets appliqués")
     }
 
     func test_afterChoice_stillReturnsTheBarToItsBaseMenu() throws {

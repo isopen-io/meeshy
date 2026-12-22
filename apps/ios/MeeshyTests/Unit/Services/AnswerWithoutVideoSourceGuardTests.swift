@@ -157,7 +157,9 @@ final class AnswerWithoutVideoSourceGuardTests: XCTestCase {
         XCTAssertFalse(video.contains("callTypeBadge"), "Pas de badge « Vidéo » redondant sur P17.")
 
         guard let audio = slice(Self.view, from: "private var audioHeader: some View {", to: "private var videoHeader: some View {") else { return }
-        XCTAssertTrue(audio.contains("callTypeBadge\n            .padding(.bottom, 60)"), "L'écran audio livré garde ses espacements.")
+        XCTAssertTrue(audio.contains("Text(callTypeLabel)"), "La ligne dit le type, une seule fois (#25705).")
+        XCTAssertTrue(audio.contains(".padding(.bottom, 60)"), "L'écran audio livré garde sa respiration sous la ligne.")
+        XCTAssertFalse(audio.contains("callTypeBadge"), "Pas de badge « Audio » sous « Appel audio entrant ».")
         XCTAssertFalse(audio.contains("selfPreview"))
     }
 

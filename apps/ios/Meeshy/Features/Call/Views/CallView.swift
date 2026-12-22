@@ -478,7 +478,7 @@ struct CallView: View {
                 .accessibilityHidden(true)
         }
         // Fondu du backdrop profil quand le flux vidéo distant (dés)active.
-        .animation(.easeInOut(duration: 0.35), value: hasActiveRemoteVideo)
+        .animation(.easeInOut(duration: CallRemoteVideoFade.duration(reduceMotion: reduceMotion)), value: hasActiveRemoteVideo)
     }
 
     /// Flux vidéo distant réellement visible (track présent ET caméra active).
@@ -544,9 +544,8 @@ struct CallView: View {
         // is enabled. A one-shot scale is still informative; the infinite
         // loop is what's problematic for motion-sensitive users.
         guard !reduceMotion else { return }
-        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-            pulseScale = 1.15
-        }
+        // L'onde est animée par chaque anneau (`CallRingWave`, jeton `pulse`).
+        pulseScale = CallRingWave.peakScale
     }
 
     private func stopPulseAnimation() {

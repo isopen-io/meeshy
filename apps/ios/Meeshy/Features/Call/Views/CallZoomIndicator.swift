@@ -15,9 +15,7 @@ struct CallZoomIndicator: View, Equatable {
             .foregroundStyle(.white)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
-            .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
-            .environment(\.colorScheme, .dark)
+            .meeshyGlass(in: Capsule(), tone: .deep)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
