@@ -83,13 +83,12 @@ extension UniversalComposerBar {
                         // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
                         if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
                     }.padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing) // (+) s'écarte du champ (#25491)
-
+                    besideDoor(.leading) // le micro, à gauche du champ (#25553)
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
                     // Sa hauteur dit combien de portes tiennent au-dessus de (+) au focus.
                     textInputField
-                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }.modifier(ComposerRestField(atRest: restsCompact))
-                    besideDoors // la caméra et le micro, à côté du champ (#25386)
-
+                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }.frame(maxWidth: .infinity)
+                    besideDoor(.trailing) // la caméra, à sa droite (#25386)
                     // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
                     VStack(spacing: MeeshySpacing.xxs) {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
@@ -180,7 +179,7 @@ extension UniversalComposerBar {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .modifier(ComposerRestPlate(atRest: restsCompact, shape: Self.panelShape, tint: panelGlassTint)) // petite au repos, une plaque au focus (#25386)
+        .modifier(ComposerRestPlate(atRest: restsCompact, shape: Self.panelShape, tint: panelGlassTint)) // des boutons qui flottent au repos, une plaque au focus (#25386)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)

@@ -706,7 +706,7 @@ export const Composer = memo(function Composer({
   /* La caméra (photo du champ, appui long du (+)) n'existe que si une image peut partir (loi 4). */
   const canPhoto = mayAttachHere('image/*');
   const lineFocused = focused || band.lineHeld || languageSheetOpen;
-  /* PETITE AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau ni bande, la ligne se fait compacte. */
+  /* AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau ni bande, le sticker paraît à droite. */
   const atRest = composerAtRest({ engaged: lineFocused, hasContent: sendTarget, recording: isRecording, panelOpen, accompanied: hasReply, bandOpen: band.occupant !== 'empty' });
   const placement = linePlacement({
     stage,
@@ -850,7 +850,6 @@ export const Composer = memo(function Composer({
       <ComposerLine
         language={uiLanguage}
         placement={placement}
-        atRest={atRest}
         focused={lineFocused}
         recording={isRecording}
         plus={{
@@ -925,7 +924,7 @@ export const Composer = memo(function Composer({
             placeholder={translate(uiLanguage, isRecording ? 'composer.line.recording.placeholder' : 'composer.field.placeholder')}
             aria-label={translate(uiLanguage, 'composer.field.label')}
             {...(shield.announcement === undefined ? {} : { 'aria-description': shield.announcement })}
-            className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
+            className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3 placeholder:whitespace-nowrap"
             style={{
               ...scale.fieldStyle,
               paddingInlineStart: placement.wand === 'field' ? 2 : 16,

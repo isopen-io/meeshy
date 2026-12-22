@@ -21,6 +21,9 @@ object CallStatusLabelLaw {
     const val SLOW_THRESHOLD_SECONDS: Long = 6
     const val ENDED_AUTO_DISMISS_MILLIS: Long = 1_500
 
+    /** Un échec passager garde le panneau le temps d'un « Réessayer » : iOS `callEndRetryableSettleSeconds`, web `ENDED_RETRY_SCREEN_MS`. */
+    const val ENDED_RETRYABLE_DISMISS_MILLIS: Long = 12_000
+
     /** L'appareil de l'appelé qui sonne l'emporte sur l'horloge : iOS `CallOutgoingStatus.of` (`.offering` ⇒ `.ringing`). */
     fun outgoing(secondsRinging: Long, peerRinging: Boolean = false): OutgoingRingingLabel = when {
         peerRinging -> OutgoingRingingLabel.PeerRinging
@@ -43,7 +46,11 @@ object CallStatusLabelLaw {
         is CallEndReason.Failed -> CallEndMotive.Failed
     }
 
-    /** `null` : le panneau reste, un « Réessayer » est offert ; sinon il se ferme après cette durée. */
-    fun autoDismissMillis(reason: CallEndReason?): Long? =
-        if (CallRetryPolicy.isRetryable(reason)) null else ENDED_AUTO_DISMISS_MILLIS
+    /**
+     * Le panneau de fin se ferme seul après cette durée : 12 s quand l'écran OFFRE « Réessayer », 1,5 s sinon (iOS
+     * `scheduleEndedSettle`, `canRetryCall ? callEndRetryableSettleSeconds : callEndSettleSeconds`). Le prédicat est
+     * celui qui montre le bouton, jamais une seconde lecture du motif : la tenue suit ce que l'écran propose.
+     */
+    fun autoDismissMillis(retryOffered: Boolean): Long =
+        if (retryOffered) ENDED_RETRYABLE_DISMISS_MILLIS else ENDED_AUTO_DISMISS_MILLIS
 }

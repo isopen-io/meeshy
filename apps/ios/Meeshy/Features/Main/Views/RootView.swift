@@ -61,7 +61,12 @@ struct RootView: View {
     // 0x8BADF00D. RootView ne se ré-évalue donc plus à chaque tick d'appel.
     @ObservedObject var notifications: RootNotificationSource  // #7010 — le compteur SEUL est observé ; cf. RootNotificationSource.
     @EnvironmentObject private var deepLinkRouter: DeepLinkRouter
-    @Environment(\.accessibilityReduceMotion) var reduceMotionEnabled
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// « Réduire les animations » du système OU de l'app (#25461) : l'ouverture
+    /// des réels lisait le seul réglage système, et le disque sautait quand le
+    /// réglage de l'app seul était posé.
+    var reduceMotionEnabled: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var showFeed = false
     @State private var feedWasVisibleBeforeNav = false
     @State private var showMenu = false
