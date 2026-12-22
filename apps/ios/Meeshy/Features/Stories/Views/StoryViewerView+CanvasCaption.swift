@@ -320,13 +320,15 @@ extension StoryCardView {
 
 /// **Une attribution s'annonce UNE fois** (#25565). L'en-tête du lecteur
 /// crédite une piste de bibliothèque (`BackgroundAudioAnnouncement.credit`) ; la
-/// carte du canvas ne la redit pas. Elle ne parle que lorsque l'en-tête se tait
-/// sur l'auteur — une story ancienne qui n'a que `backgroundAudio`.
+/// carte du canvas ne la redit pas. Elle parle quand l'en-tête se tait sur
+/// l'œuvre : une story ancienne qui n'a que `backgroundAudio`, ou un crédit
+/// dont rien n'est encore connu (cache froid, l'en-tête n'écrit que « ♫ — ») —
+/// la carte porte alors le seul titre lisible de l'écran.
 nonisolated enum StoryBackgroundAudioCredit {
 
     static func canvasCredits(headerAnnouncement: BackgroundAudioAnnouncement) -> Bool {
-        if case .credit = headerAnnouncement { return false }
-        return true
+        guard case .credit(let title, let username, _, let releasedAt) = headerAnnouncement else { return true }
+        return AudioChipDisplay.creditLine(title: title, username: username, releasedAt: releasedAt) == nil
     }
 
     static func text(title: String, uploader: String?) -> String {

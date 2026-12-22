@@ -253,7 +253,9 @@ final class StoryCommentSession: ObservableObject {
         withAnimation(MeeshyMotion.animation(.morph, reduce: reduce)) { wasLiked = hearts.begin(id, emoji: emoji) }
         guard let wasLiked else { return }
         let delivered = await deliverHeart(wasLiked, id, viewing() ?? "", emoji)
-        withAnimation { hearts.settle(id, emoji: emoji, wasLiked: wasLiked, delivered: delivered) }
+        withAnimation(MeeshyMotion.animation(.morph, reduce: reduce)) {
+            hearts.settle(id, emoji: emoji, wasLiked: wasLiked, delivered: delivered)
+        }
     }
 
     // MARK: - Sending

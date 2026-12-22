@@ -717,6 +717,7 @@ struct StoryActionSidebarView: View {
             .overlay(alignment: .topLeading) {
                 if let code = displayedLanguageCode, !code.isEmpty {
                     MeeshyBadge(.code(code.uppercased()), surface: .solid, kind: .accent, size: .s18)
+                        .offset(x: -18, y: -2)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }

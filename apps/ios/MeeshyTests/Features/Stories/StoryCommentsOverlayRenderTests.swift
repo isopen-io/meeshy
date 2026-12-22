@@ -292,6 +292,16 @@ final class StoryBackgroundAudioCreditTests: XCTestCase {
         XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: .none))
     }
 
+    /// Cache froid : l'en-tête n'écrit que « ♫ — ». Taire la carte effacerait le
+    /// seul titre lisible de l'écran — l'attribution disparaîtrait au lieu de
+    /// ne plus se dédoubler.
+    func test_canvasCredits_headerKnowsNothingYet_credits() {
+        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(
+            headerAnnouncement: .credit(title: nil, username: nil, duration: nil)))
+        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(
+            headerAnnouncement: .credit(title: "  ", username: "@", duration: 12)))
+    }
+
     func test_text_joinsTitleAndUploader_orTitleAlone() {
         XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: "ana"), "Nuit · ana")
         XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: nil), "Nuit")

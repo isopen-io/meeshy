@@ -252,7 +252,8 @@ struct StoryFullscreenExitAction: ViewModifier {
 /// **Le lecteur se pilote au clavier** (#25565) : sur iPad, un clavier physique
 /// avance, recule et sort sans toucher l'écran. Échap quitte le plein écran
 /// pendant la session, ferme le lecteur hors d'elle ; les flèches suivent le
-/// sens de lecture (reflétées en droite à gauche).
+/// sens de lecture (reflétées en droite à gauche). Pendant la frappe d'un
+/// commentaire, les touches appartiennent au champ : aucun raccourci ne répond.
 nonisolated enum StoryReaderKeyboard {
 
     enum Key: CaseIterable, Equatable {
@@ -276,7 +277,9 @@ nonisolated enum StoryReaderKeyboard {
         case close
     }
 
-    static func command(for key: Key, isFullscreenSession: Bool, isRightToLeft: Bool) -> Command {
+    static func command(for key: Key, isFullscreenSession: Bool, isRightToLeft: Bool,
+                        isTyping: Bool = false) -> Command? {
+        guard !isTyping else { return nil }
         switch key {
         case .escape: return isFullscreenSession ? .exitFullscreen : .close
         case .rightArrow: return isRightToLeft ? .previous : .next
@@ -289,13 +292,15 @@ nonisolated enum StoryReaderKeyboard {
 /// déjà ses propres actions (suivante, précédente, quitter le plein écran).
 struct StoryReaderKeyboardShortcuts: ViewModifier {
     let isFullscreenSession: Bool
+    let isTyping: Bool
     let next: () -> Void
     let previous: () -> Void
     let close: () -> Void
     let exitFullscreen: () -> Void
     @Environment(\.layoutDirection) private var layoutDirection
 
-    private func perform(_ command: StoryReaderKeyboard.Command) {
+    private func perform(_ command: StoryReaderKeyboard.Command?) {
+        guard let command else { return }
         switch command {
         case .next: next()
         case .previous: previous()
@@ -307,11 +312,15 @@ struct StoryReaderKeyboardShortcuts: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             ForEach(StoryReaderKeyboard.Key.allCases, id: \.self) { key in
-                Button("") {
+                Button {
                     perform(StoryReaderKeyboard.command(for: key, isFullscreenSession: isFullscreenSession,
-                                                        isRightToLeft: layoutDirection == .rightToLeft))
+                                                        isRightToLeft: layoutDirection == .rightToLeft,
+                                                        isTyping: isTyping))
+                } label: {
+                    Text(verbatim: "")
                 }
                 .keyboardShortcut(key.equivalent, modifiers: [])
+                .disabled(isTyping)
                 .frame(width: 0, height: 0)
                 .opacity(0)
                 .accessibilityHidden(true)

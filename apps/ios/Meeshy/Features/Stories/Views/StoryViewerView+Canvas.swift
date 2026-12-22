@@ -615,8 +615,8 @@ struct StoryCardView: View {
                         isFullscreenStorySession = false
                     })
                     .modifier(StoryReaderKeyboardShortcuts(
-                        isFullscreenSession: isFullscreenStorySession, next: goToNext, previous: goToPrevious,
-                        close: dismissViewer) { isFullscreenStorySession = false })
+                        isFullscreenSession: isFullscreenStorySession, isTyping: isComposerEngaged,
+                        next: goToNext, previous: goToPrevious, close: dismissViewer) { isFullscreenStorySession = false })
                     // Strict 9:16-fit (parité avec UnifiedPostComposer:324).
                     // Sans contrainte, `geometry.size.height` étirait le canvas
                     // hors ratio design et décalait visuellement le contenu.
