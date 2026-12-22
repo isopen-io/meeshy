@@ -71,6 +71,7 @@ const enCall = {
   'call.bubble.join': 'Join',
   'call.live.self.in': 'You’re in the call',
   'call.list.inside': 'Inside',
+  'call.list.enter': 'Join',
   'call.card.participants.you': 'you',
   'call.callBack.named': 'Call {name} back',
   'call.you': 'You',

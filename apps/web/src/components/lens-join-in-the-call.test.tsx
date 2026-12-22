@@ -11,7 +11,7 @@ import { LensJoinCallButton } from './lens-preview-line';
 import { LensRow } from './lens-row';
 
 /**
- * #24243 — sur la ligne de liste, un appel dans lequel l'onglet EST déjà ne propose plus « Rejoindre » : la
+ * #24243 — sur la ligne de liste, un appel dans lequel l'onglet EST déjà ne propose plus « Joindre » : la
  * pastille dit « Dedans » (iOS `LiveCallSelfCopy.inTheCallShort`, #24305), le lecteur d'écran entend
  * « Vous êtes dans l'appel » puis « Revenir à l'appel », et son toucher ramène l'écran d'appel (jamais un second `join`).
  */
@@ -41,14 +41,14 @@ const REQUEST = { conversationId: 'c-1', callId: 'call-1', media: 'audio' as con
 const INSIDE = { text: 'Dedans', label: 'Vous êtes dans l’appel', hint: 'Revenir à l’appel' };
 
 const mountButton = async (onJoin: () => void, onReturn: () => void = () => {}) =>
-  mounter.mount(<LensJoinCallButton request={REQUEST} label="Rejoindre l’appel avec Awa" text="Rejoindre" inside={INSIDE} onJoin={onJoin} onReturn={onReturn} />);
+  mounter.mount(<LensJoinCallButton request={REQUEST} label="Rejoindre l’appel avec Awa" text="Joindre" inside={INSIDE} onJoin={onJoin} onReturn={onReturn} />);
 
 describe('LensJoinCallButton selon la présence de l’onglet (#24243)', () => {
-  test('hors de l’appel : « Rejoindre », et le geste joint', async () => {
+  test('hors de l’appel : « Joindre », et le geste joint', async () => {
     let joined = 0;
     const host = await mountButton(() => (joined += 1));
     const button = host.querySelector<HTMLButtonElement>('button[data-lens-join]')!;
-    expect(button.textContent).toContain('Rejoindre');
+    expect(button.textContent).toBe('Joindre');
     expect(button.getAttribute('aria-label')).toBe('Rejoindre l’appel avec Awa');
     expect(button.hasAttribute('aria-description')).toBe(false);
     act(() => button.click());
@@ -80,10 +80,10 @@ describe('LensJoinCallButton selon la présence de l’onglet (#24243)', () => {
     expect(ended.querySelector('button[data-lens-join]')).toBeNull();
   });
 
-  test('dans l’appel d’une AUTRE conversation : « Rejoindre » reste proposé', async () => {
+  test('dans l’appel d’une AUTRE conversation : « Joindre » reste proposé', async () => {
     callStore.setState({ call: callIn({ kind: 'connected' }, { conversationId: 'c-2', callId: 'call-2' }) });
     const host = await mountButton(() => {});
-    expect(host.querySelector('button[data-lens-join]')?.textContent).toContain('Rejoindre');
+    expect(host.querySelector('button[data-lens-join]')?.textContent).toBe('Joindre');
   });
 });
 
@@ -115,9 +115,9 @@ describe('LensRow pose les mots du catalogue sur la pastille (#24243, iOS `LiveC
     expect(join?.getAttribute('aria-description')).toBe('Revenir à l’appel');
   });
 
-  test('hors de l’appel : « Rejoindre », nommé avec la conversation', async () => {
+  test('hors de l’appel : « Joindre », le mot d’iOS (`call.list.enter`, #25693), nommé avec la conversation', async () => {
     const join = (await mountRow()).querySelector<HTMLButtonElement>('button[data-lens-join]');
-    expect(join?.textContent).toContain('Rejoindre');
+    expect(join?.textContent).toBe('Joindre');
     expect(join?.getAttribute('aria-label')).toBe('Rejoindre l’appel avec Équipe');
   });
 });
