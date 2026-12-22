@@ -10,7 +10,7 @@
  * reçu n'est jamais interprété. Les nombres sont arrondis à 2 décimales pour
  * une sortie stable, testable par égalité.
  */
-import type { AppearanceDesign, DesignStroke, PaintRole } from '../types/appearance-design.js';
+import { depthLayersByDistance, type AppearanceDesign, type DesignStroke, type PaintRole } from '../types/appearance-design.js';
 import type { AvatarRingDesign } from '../types/avatar-ring-design.js';
 import { conversationAccentPaletteFromPrimary } from './conversation-colors.js';
 import { frameMotionLayers, linearGradientMarkup, motionLayerMarkup, pathBounds, scopeId, sweepLayerMarkup } from './frame-motion-svg.js';
@@ -84,10 +84,15 @@ export function designTileSvg(args: DesignRenderArgs): string {
 const idScope = (args: DesignRenderArgs, width: number, height: number): string =>
   `${args.design.key}-${args.scheme}-${safeAccent(args.accent).slice(1)}-${num(width)}x${num(height)}`.replace(/\./g, '_');
 
-const patternMarkup = (args: DesignRenderArgs, width: number, height: number): string => {
-  const tile = args.design.tile;
-  if (tile === undefined) return '';
-  const id = `t-${idScope(args, width, height)}`;
+type TileShape = {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+  readonly rotation: number;
+  readonly paths: readonly DesignStroke[];
+};
+
+const tileMarkup = (args: DesignRenderArgs, tile: TileShape, id: string, width: number, height: number): string => {
   const paths = tile.paths.map((stroke) => strokeMarkup(args, stroke)).join('');
   const scaled = tile.scale === 1 ? paths : `<g transform="scale(${num(tile.scale)})">${paths}</g>`;
   const turn = tile.rotation === 0 ? '' : ` patternTransform="rotate(${num(tile.rotation)})"`;
@@ -96,6 +101,17 @@ const patternMarkup = (args: DesignRenderArgs, width: number, height: number): s
     `<rect width="${num(width)}" height="${num(height)}" fill="url(#${id})"/>`
   );
 };
+
+const patternMarkup = (args: DesignRenderArgs, width: number, height: number): string => {
+  const tile = args.design.tile;
+  return tile === undefined ? '' : tileMarkup(args, tile, `t-${idScope(args, width, height)}`, width, height);
+};
+
+/** Les couches de profondeur (#25915), de la plus lointaine à la plus proche : rendu FIXE, la dérive est l'affaire du client. */
+const depthLayersMarkup = (args: DesignRenderArgs, width: number, height: number): string =>
+  depthLayersByDistance(args.design)
+    .map((layer, index) => tileMarkup(args, layer, `d${index}-${idScope(args, width, height)}`, width, height))
+    .join('');
 
 const ANCHOR_ASPECT = { bottom: 'xMidYMax meet', center: 'xMidYMid meet', 'bottom-end': 'xMaxYMax meet' } as const;
 
@@ -107,10 +123,9 @@ const sceneMarkup = (args: DesignRenderArgs, width: number, height: number): str
   return `<svg width="${num(width)}" height="${num(height)}" viewBox="0 0 ${num(sceneWidth)} ${num(sceneHeight)}" preserveAspectRatio="${ANCHOR_ASPECT[scene.anchor]}">${body}</svg>`;
 };
 
-const gradientMarkup = (args: DesignRenderArgs, width: number, height: number): string => {
-  const gradient = args.design.gradient;
-  if (gradient === undefined) return '';
-  const scope = idScope(args, width, height);
+type GradientShape = NonNullable<AppearanceDesign['gradient']>;
+
+const gradientShapeMarkup = (args: DesignRenderArgs, gradient: GradientShape, scope: string, width: number, height: number): string => {
   const radians = (gradient.angle * Math.PI) / 180;
   const [dx, dy] = [Math.sin(radians) / 2, -Math.cos(radians) / 2];
   const stops = gradient.stops.map((stop) => `<stop offset="${num(stop.at)}" stop-color="${roleColor(args, stop.role)}"/>`).join('');
@@ -130,6 +145,22 @@ const gradientMarkup = (args: DesignRenderArgs, width: number, height: number): 
   );
 };
 
+const gradientMarkup = (args: DesignRenderArgs, width: number, height: number): string => {
+  const gradient = args.design.gradient;
+  return gradient === undefined ? '' : gradientShapeMarkup(args, gradient, idScope(args, width, height), width, height);
+};
+
+/** Le fond sous la forme : le dégradé de profondeur s'il y en a un (#25915), sinon l'aplat de la palette. Rien sous un dégradé. */
+const groundMarkup = (args: DesignRenderArgs, width: number, height: number): string => {
+  if (args.design.style === 'gradient') return '';
+  const backdrop = args.design.depth?.backdrop;
+  return backdrop === undefined ? baseRect(args, width, height) : gradientShapeMarkup(args, backdrop, `bd-${idScope(args, width, height)}`, width, height);
+};
+
+/** Un dégradé EST le fond : ses couches se posent dessus. Un motif ou une scène se pose sur ses couches. */
+const depthOrdered = (design: AppearanceDesign, shape: string, depth: string): string =>
+  design.style === 'gradient' ? `${shape}${depth}` : `${depth}${shape}`;
+
 /** Le fond ENTIER (9:19 pour un fil, 3:1 pour une bannière) aux dimensions demandées. */
 export function designToSvg(args: DesignRenderArgs & { readonly width: number; readonly height: number }): string {
   const { width, height, design } = args;
@@ -139,8 +170,8 @@ export function designToSvg(args: DesignRenderArgs & { readonly width: number; r
       : design.style === 'illustration'
         ? sceneMarkup(args, width, height)
         : gradientMarkup(args, width, height);
-  const base = design.style === 'gradient' ? '' : baseRect(args, width, height);
-  return `${svgOpen(width, height, `0 0 ${num(width)} ${num(height)}`)}${base}${layer}</svg>`;
+  const ground = groundMarkup(args, width, height);
+  return `${svgOpen(width, height, `0 0 ${num(width)} ${num(height)}`)}${ground}${depthOrdered(design, layer, depthLayersMarkup(args, width, height))}</svg>`;
 }
 
 // ── Les contours d'avatar ───────────────────────────────────────────────

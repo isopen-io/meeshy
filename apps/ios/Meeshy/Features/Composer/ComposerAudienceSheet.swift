@@ -203,27 +203,18 @@ struct ComposerAudienceSheet: View {
     private var hashtagsSection: some View {
         if !hashtags.isEmpty {
             sectionTitle(ComposerAudienceCopy.hashtagsSection)
-            FlowingChips(items: hashtags) { tag in
-                Button {
-                    onRemoveHashtag(tag)
-                } label: {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        Text("#\(tag)")
-                            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                            .foregroundStyle(MeeshyColors.hashtagColor(isDark: true))
-                        Image(systemName: "xmark")
-                            .font(MeeshyFont.relative(9, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.5))
-                    }
-                    .padding(.horizontal, MeeshySpacing.smPlus)
-                    .frame(minHeight: 32)
-                    .background(Capsule().fill(Color.white.opacity(0.07)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("#\(tag)")
-                .accessibilityHint(Text("composer.audience.hashtag.remove", bundle: .main))
-            }
+            MeeshyChipRow(
+                hashtags.map {
+                    MeeshyChip(id: $0, title: "#\($0)", trailing: .remove, kind: .action,
+                               hint: ComposerAudienceCopy.removeHashtagHint)
+                },
+                selection: [],
+                label: ComposerAudienceCopy.hashtagsSection,
+                mode: .actions,
+                layout: .wrap,
+                onChange: { _, _ in },
+                onAction: { tag in onRemoveHashtag(tag) }
+            )
         }
     }
 
@@ -251,27 +242,5 @@ nonisolated enum ComposerAudienceTap {
 
     static func outcome(for mode: PostVisibility) -> Outcome {
         mode.requiresUserSelection ? .openList : .applyAndClose
-    }
-}
-
-/// Une rangée de puces qui passe à la ligne.
-///
-/// **`FlowLayout` existe déjà dans l'app** (`Features/Main/Components/FlowLayout.swift`)
-/// — en écrire un second l'a fait rougir en « invalid redeclaration », et c'était
-/// la bonne rougeur : deux mises en page identiques auraient divergé au premier
-/// réglage d'espacement. Ce type n'ajoute donc que le `ForEach`, qui est ce que
-/// les deux sites ne partagent pas.
-///
-/// Le fichier cité a CHANGÉ au retrait du wizard d'inscription (#5218) : il
-/// vivait dans `OnboardingStepViews.swift`, et cette ligne aurait survécu à la
-/// suppression en désignant un fichier disparu.
-struct FlowingChips<Item: Hashable, Content: View>: View {
-    let items: [Item]
-    @ViewBuilder let content: (Item) -> Content
-
-    var body: some View {
-        FlowLayout(spacing: 7) {
-            ForEach(items, id: \.self) { content($0) }
-        }
     }
 }

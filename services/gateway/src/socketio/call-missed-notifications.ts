@@ -73,9 +73,38 @@ type CancellationLine = {
 };
 
 /**
+ * Raisons de fin qui PEUVENT clore un appel jamais décroché : le manque, le
+ * refus, et le décroché qui échoue (#25890). `failed` vit aussi après la
+ * réponse : `sendNeverJoinedCancellationPushes` le départage sur
+ * `CallSession.answeredAt`.
+ */
+const PRE_PICKUP_END_REASONS: ReadonlySet<string> = new Set(['missed', 'rejected', 'failed']);
+
+export const mayEndBeforePickup = (reason: string | undefined): boolean =>
+  reason !== undefined && PRE_PICKUP_END_REASONS.has(reason);
+
+/** L'appelé qui s'efface lui-même de l'appel : il refuse, ou son décroché échoue. */
+const isCalleeEndReason = (reason: string | undefined): boolean => reason === 'rejected' || reason === 'failed';
+
+/**
+ * Un `failed` ne vaut annulation que si personne n'a décroché : après la
+ * réponse, l'appel a existé et l'échec n'a rien d'une sonnerie à éteindre
+ * (#25890). Inconnu ⇒ doute ⇒ silence.
+ */
+const failedAfterAnswer = async (
+  prisma: Pick<PrismaClient, 'callSession'>,
+  callId: string
+): Promise<boolean> => {
+  const session = await prisma.callSession.findUnique({ where: { id: callId }, select: { answeredAt: true } });
+  return !session || !!session.answeredAt;
+};
+
+/**
  * L'appelé qui REFUSE sur l'appareil A est `endedBy` : l'exclure laissait son
  * appareil B, réveillé par la seule push et sans socket, sonner jusqu'à son
- * délai (#25502). Seul l'INITIATEUR qui raccroche reste exclu. L'initiateur se
+ * délai (#25502). Il en va de même de l'appelé dont le DÉCROCHÉ ÉCHOUE sur A
+ * (`failed`, #25890) — mais lui n'a rien refusé : son annulation ne porte pas
+ * « refusé ailleurs ». Seul l'INITIATEUR qui raccroche reste exclu. L'initiateur se
  * lit sur le rôle de sa ligne, la source que `reporterIsCallInitiator` consulte
  * déjà pour graver `rejected` ; inconnu ⇒ doute ⇒ `endedBy` reste exclu.
  */
@@ -83,7 +112,7 @@ const calleeWhoRefused = (
   lines: ReadonlyArray<CancellationLine>,
   call: { readonly endedBy?: string; readonly reason?: string }
 ): string | undefined => {
-  if (call.reason !== 'rejected' || !call.endedBy) return undefined;
+  if (!isCalleeEndReason(call.reason) || !call.endedBy) return undefined;
   const initiator = lines.find((line) => line.role === 'initiator')?.participant?.userId;
   return initiator && initiator !== call.endedBy ? call.endedBy : undefined;
 };
@@ -102,7 +131,8 @@ const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined)
  * pas un appelé dont le socket n'est JAMAIS monté (réseau pauvre : la push
  * VoIP passe par APNs mais le WebSocket ne s'établit pas ; le freshness
  * check REST a déjà validé l'appel au moment du push). Quand l'appel se
- * termine SANS avoir été décroché (missed/rejected), on envoie aux membres
+ * termine SANS avoir été décroché (missed/rejected, ou failed avant toute
+ * réponse — #25890), on envoie aux membres
  * n'ayant jamais rejoint la call room une push **background** `call_cancel`
  * qui coupe CallKit. Rejoindre pour SONNER n'est pas rejoindre (#24486) : un
  * compte dont les lignes ne sont que des sonneries (`isRingJoinOnly`) reçoit
@@ -119,13 +149,14 @@ const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined)
  */
 export async function sendNeverJoinedCancellationPushes(
   deps: {
-    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant'>;
+    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant' | 'callSession'>;
     readonly pushService: Pick<PushNotificationService, 'sendToUser'>;
   },
   call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string; readonly reason?: string }
 ): Promise<void> {
   const { callId, conversationId } = call;
   try {
+    if (call.reason === 'failed' && (await failedAfterAnswer(deps.prisma, callId))) return;
     const [members, joined] = await Promise.all([
       deps.prisma.participant.findMany({
         where: { conversationId, ...PARTICIPATION_VIVANTE, userId: { not: null } },
@@ -155,7 +186,7 @@ export async function sendNeverJoinedCancellationPushes(
     // laissait un Android backgrounded (socket mort) sonner dans le vide.
     await Promise.all(
       targets.map((uid) =>
-        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId, ...(uid === refuser ? { reason: 'declined_elsewhere' as const } : {}) })).catch((error) => {
+        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId, ...(uid === refuser && call.reason === 'rejected' ? { reason: 'declined_elsewhere' as const } : {}) })).catch((error) => {
           logger.error('call_cancel push failed', { callId, userId: uid, error });
         })
       )

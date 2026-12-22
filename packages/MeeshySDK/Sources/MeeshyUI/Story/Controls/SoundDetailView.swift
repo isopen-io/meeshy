@@ -74,15 +74,9 @@ public struct SoundDetailView: View {
                 Text(author).font(MeeshyFont.relative(MeeshyFont.subheadSize)).foregroundStyle(.secondary)
             }
             counters
-            Button {
-                onUse(sound)
-            } label: {
-                Text(String(localized: "story.sound.library.use",
-                            defaultValue: "Utiliser", bundle: .module))
-                    .frame(maxWidth: 220)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
+            MeeshyButton(String(localized: "story.sound.library.use",
+                                defaultValue: "Utiliser", bundle: .module),
+                         kind: .primary, size: .s44) { onUse(sound) }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, MeeshySpacing.md)

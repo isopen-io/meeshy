@@ -672,6 +672,17 @@ describe('useMediaPlayback — saut, muet, vitesse (#6359)', () => {
     expect(attr(el, 'data-muted')).toBe('false');
   });
 
+  test('une sonnerie d’appel baisse le volume de l’élément lié, et la fin le rend (#25901)', async () => {
+    const coordinator = createMediaCoordinator();
+    const el = mount({ onReady: () => undefined, attachmentId: 'v', coordinator, tag: 'video', tracksTime: true });
+    const media = mediaOf(el);
+    media.volume = 1;
+    const release = coordinator.duck();
+    expect(media.volume).toBeCloseTo(0.3);
+    release();
+    expect(media.volume).toBe(1);
+  });
+
   test('setRate(1.5) règle la vitesse de l’élément', async () => {
     const coordinator = createMediaCoordinator();
     let playback!: MediaPlayback;

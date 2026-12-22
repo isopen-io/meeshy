@@ -6,7 +6,7 @@ import type { Attachment } from '@/lib/api/types';
 import { callNoticeTarget } from './call-notice';
 import { formatCallJournalClock } from './call-journal-clock';
 import { formatCallClock, meshPhase, type CallMember } from './call-store';
-import { bindCallTransport, listenCallEvents, resetCallTransportForTests, setCallEngineWake } from './call-transport';
+import { bindCallTransport, forgetPendingRings, listenCallEvents, pendingCallMayRing, resetCallTransportForTests, setCallEngineWake } from './call-transport';
 import { callStateIcons, type CallStateContext } from './call-state-icon';
 import arCall from '@/lib/interface-catalogs/catalog-ar-call';
 import deCall from '@/lib/interface-catalogs/catalog-de-call';
@@ -221,6 +221,34 @@ describe('la file des événements', () => {
     const seen: unknown[] = [];
     listenCallEvents((event, payload) => seen.push([event, payload]), () => undefined);
     expect(seen).toEqual([['call:initiated', 1], ['call:signal', 2]]);
+  });
+
+  test('la file dit si un appel peut encore sonner : un appel fini entre-temps ne sonne plus', () => {
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(true);
+    binding.dispatch('call:ended', { callId: 'b' });
+    expect(pendingCallMayRing()).toBe(true);
+    binding.dispatch('call:ended', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(false);
+  });
+
+  test('un appel décroché sur un autre appareil ou manqué ne sonne plus, et une sonnerie expirée sort de la file', () => {
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    binding.dispatch('call:initiated', { callId: 'a' });
+    binding.dispatch('call:already-answered', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'b' });
+    binding.dispatch('call:missed', { callId: 'b' });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'c' });
+    binding.dispatch('call:signal', { callId: 'c' });
+    forgetPendingRings();
+    expect(pendingCallMayRing()).toBe(false);
+    const seen: string[] = [];
+    listenCallEvents((event) => seen.push(event), () => undefined);
+    expect(seen).toEqual(['call:already-answered', 'call:missed', 'call:signal']);
   });
 
   test('une connexion remplacée ne livre plus rien', () => {

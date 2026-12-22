@@ -43,9 +43,12 @@ struct ComposerCaptureMount<Content: View>: View {
     /// La courbe de l'agrandissement. Elle est NOMMÉE parce que les deux
     /// couches doivent l'employer à l'identique : deux ressorts différents
     /// feraient glisser les commandes par rapport à l'image qu'elles commandent.
-    static var growth: Animation {
-        .interpolatingSpring(stiffness: 260, damping: 28)
+    /// Sous « Réduire les animations », le cadre change sans glisser.
+    static func growth(reduce: Bool) -> Animation? {
+        MeeshyMotion.displacement(.rise, reduce: reduce)
     }
+
+    @MeeshyReduceMotion private var reduceMotion
 
     private var screenFlash: Bool { session.screenIsTheFlash }
 
@@ -94,10 +97,10 @@ struct ComposerCaptureMount<Content: View>: View {
                         }
                     }
                     .ignoresSafeArea()
-                    .animation(Self.growth, value: taille)
-                    .animation(Self.growth, value: session.editAspect)
-                    .animation(Self.growth, value: session.editPanels)
-                    .animation(Self.growth, value: session.editFramesScene)
+                    .animation(Self.growth(reduce: reduceMotion), value: taille)
+                    .animation(Self.growth(reduce: reduceMotion), value: session.editAspect)
+                    .animation(Self.growth(reduce: reduceMotion), value: session.editPanels)
+                    .animation(Self.growth(reduce: reduceMotion), value: session.editFramesScene)
                 }
             }
             .overlayPreferenceValue(ComposerSceneCameraFrameKey.self) { ancre in
@@ -106,7 +109,7 @@ struct ComposerCaptureMount<Content: View>: View {
                         controls(rect: rect(card: proxy[ancre], in: proxy.size, taille), card: proxy[ancre], taille)
                     }
                 }
-                .animation(Self.growth, value: taille)
+                .animation(Self.growth(reduce: reduceMotion), value: taille)
             }
     }
 
