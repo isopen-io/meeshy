@@ -1,6 +1,7 @@
 import { callStore } from './call-store';
-import { bindCallRecordingAway, type CallRecordingAwayNotice, type PendingAsk } from './call-recording-away';
+import { bindCallRecordingAway, type CallRecordingAwayNotice } from './call-recording-away';
 import { callRecording } from './call-recording-live';
+import { callRecordingQuestion } from './call-recording-question';
 import { callRecordingStore } from './call-recording-store';
 import { translateCallRecording as translate } from '@/lib/i18n-call-recording-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -13,19 +14,21 @@ const registration = async (): Promise<ServiceWorkerRegistration | null> => {
 
 const granted = (): boolean => typeof Notification !== 'undefined' && Notification.permission === 'granted';
 
+/** `actions` manque au `NotificationOptions` de `lib.dom` ; `showNotification` d'un worker inscrit les accepte. */
+type NotificationOptionsWithActions = NotificationOptions & { readonly actions: CallRecordingAwayNotice['actions'] };
+
 const show = async (notice: CallRecordingAwayNotice): Promise<void> => {
   if (!granted()) return;
   const worker = await registration();
   if (worker === null) return;
-  await worker.showNotification(notice.title, { tag: notice.tag, requireInteraction: true, data: notice.data, actions: [...notice.actions] } as NotificationOptions);
+  const options: NotificationOptionsWithActions = { tag: notice.tag, requireInteraction: true, data: notice.data, actions: notice.actions };
+  await worker.showNotification(notice.title, options);
 };
 
 const remove = async (tag: string): Promise<void> => {
   const worker = await registration();
   (await worker?.getNotifications({ tag }))?.forEach((notification) => notification.close());
 };
-
-const requesterName = (ask: PendingAsk): string => callStore.getState().call?.members[ask.requesterId]?.name ?? translate(currentInterfaceLanguage(), 'callRecording.someone');
 
 /** Monté par la couche d'enregistrement tant qu'elle existe : la demande qui attend ce viewer sort aussi d'un onglet masqué. */
 export function bindCallRecordingAwayInBrowser(): () => void {
@@ -42,10 +45,8 @@ export function bindCallRecordingAwayInBrowser(): () => void {
       container?.addEventListener('message', handle);
       return () => container?.removeEventListener('message', handle);
     },
-    question: (ask) => {
-      const language = currentInterfaceLanguage();
-      return translate(language, ask.recordingKind === 'video' ? 'callRecording.askVideo' : 'callRecording.ask', { name: requesterName(ask) });
-    },
+    question: (ask) =>
+      callRecordingQuestion({ language: currentInterfaceLanguage(), recordingKind: ask.recordingKind, requesterName: callStore.getState().call?.members[ask.requesterId]?.name ?? null }),
     labels: () => ({ accept: translate(currentInterfaceLanguage(), 'callRecording.accept'), refuse: translate(currentInterfaceLanguage(), 'callRecording.refuse') }),
     show,
     remove,

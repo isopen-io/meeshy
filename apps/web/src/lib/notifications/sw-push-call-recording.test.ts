@@ -27,6 +27,17 @@ describe('toucher la notification d’accord d’enregistrement', () => {
     expect(client.messages).toEqual([{ type: CALL_RECORDING_ANSWER_MESSAGE, recordingId: 'rec-1', accepted: false }]);
   });
 
+  test('plusieurs onglets ouverts : la réponse va à TOUS, seul celui qui porte la demande la retient', async () => {
+    const other = windowClient('visible', 'https://meeshy.me/c/autre');
+    const call = windowClient('hidden', 'https://meeshy.me/c/appel');
+    const worker = mount({ clients: [other, call] });
+    await worker.dispatch('notificationclick', click(CALL_RECORDING_ACCEPT_ACTION));
+    const answer = { type: CALL_RECORDING_ANSWER_MESSAGE, recordingId: 'rec-1', accepted: true };
+    expect(call.messages).toEqual([answer]);
+    expect(other.messages).toEqual([answer]);
+    expect([other.focused, call.focused]).toEqual([false, false]);
+  });
+
   test('le corps met l’onglet au premier plan et ne répond rien', async () => {
     const client = windowClient('hidden');
     const worker = mount({ clients: [client] });

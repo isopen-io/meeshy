@@ -6,8 +6,9 @@
  *
  * Ce n'est PAS un push : la notification est posée par la PAGE (`src/lib/calls/call-recording-away.ts`), seule à savoir
  * qu'une demande attend sa réponse et que l'onglet est masqué. Le worker ne fait que porter le toucher :
- * - « Accepter » / « Refuser » remettent la réponse à un onglet ouvert, SANS le mettre au premier plan — un worker n'a
- *   pas de connexion, la page seule répond à la passerelle ;
+ * - « Accepter » / « Refuser » remettent la réponse à CHAQUE onglet ouvert, SANS en mettre un au premier plan — un
+ *   worker n'a pas de connexion, la page seule répond à la passerelle, et le worker ne sait pas quel onglet porte
+ *   l'appel : seul celui dont la demande COURANTE porte cette `recordingId` la retient, les autres l'ignorent ;
  * - le corps de la notification met l'onglet au premier plan, où la carte d'accord reprend la question ;
  * - fermer la notification ne passe par ici que pour l'ÉCOUTEUR `notificationclose`, qui n'écrit rien : fail-closed.
  *
@@ -23,12 +24,13 @@ const estDemandeEnregistrement = (data) => texte(data.type) === CALL_RECORDING_A
 
 async function repondreEnregistrement(data, action) {
   const ouvertes = await fenetres();
-  const client = ouvertes[0];
-  if (client === undefined) return;
   if (action === CALL_RECORDING_ACCEPT_ACTION || action === CALL_RECORDING_REFUSE_ACTION) {
-    client.postMessage({ type: CALL_RECORDING_ANSWER_MESSAGE, recordingId: texte(data.recordingId), accepted: action === CALL_RECORDING_ACCEPT_ACTION });
+    const reponse = { type: CALL_RECORDING_ANSWER_MESSAGE, recordingId: texte(data.recordingId), accepted: action === CALL_RECORDING_ACCEPT_ACTION };
+    ouvertes.forEach((client) => client.postMessage(reponse));
     return;
   }
+  const client = ouvertes[0];
+  if (client === undefined) return;
   await Promise.resolve()
     .then(() => client.focus())
     .catch(() => undefined);

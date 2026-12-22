@@ -8,6 +8,7 @@ import { HeldSwap, useFollowInline, useFollowPlace, useStowFade } from '@/lib/ca
 import type { CallRecordingNotice, CallRecordingState } from '@/lib/calls/call-recording';
 import { bindCallRecordingAwayInBrowser } from '@/lib/calls/call-recording-away-live';
 import { callRecording } from '@/lib/calls/call-recording-live';
+import { callRecordingQuestion } from '@/lib/calls/call-recording-question';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callStore } from '@/lib/calls/call-store';
 import { topBannersAbove } from '@/lib/calls/call-top-banners';
@@ -174,7 +175,7 @@ export function CallRecordingPanel({
   const top = topOf(offset);
   const { view, notice } = state;
   const asking = view.kind === 'pending' && view.mustAnswer;
-  const ask: Ask | null = asking ? { question: translate(language, view.recordingKind === 'video' ? 'callRecording.askVideo' : 'callRecording.ask', { name: requesterName }) } : null;
+  const ask: Ask | null = asking ? { question: callRecordingQuestion({ language, recordingKind: view.recordingKind, requesterName }) } : null;
   const status: Status | null = !asking && view.kind !== 'idle' ? { recording: view.kind === 'recording', asking: view.kind === 'asking' } : null;
   const word = view.kind === 'idle' ? notice : null;
   return (

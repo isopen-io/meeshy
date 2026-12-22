@@ -85,6 +85,14 @@ describe('la demande d’accord d’enregistrement, onglet masqué (#24264)', ()
     expect(page.removed).toEqual([callRecordingTag('rec-1'), callRecordingTag('rec-2')]);
   });
 
+  test('une nouvelle demande qui remplace la précédente retire sa notification : aucune question périmée ne reste', () => {
+    const page = setup();
+    page.store.setState(asking('rec-1'));
+    page.store.setState(asking('rec-2'));
+    expect(page.removed).toEqual([callRecordingTag('rec-1')]);
+    expect(page.shown.map((notice) => notice.tag)).toEqual([callRecordingTag('rec-1'), callRecordingTag('rec-2')]);
+  });
+
   test('l’onglet qui redevient visible retire la notification, la carte reprend la question', () => {
     const page = setup();
     page.store.setState(asking('rec-1'));
@@ -103,9 +111,11 @@ describe('la demande d’accord d’enregistrement, onglet masqué (#24264)', ()
     expect(page.shown.map((notice) => notice.tag)).toEqual([callRecordingTag('rec-1'), callRecordingTag('rec-2')]);
   });
 
-  test('fermer la notification sans répondre n’envoie aucun accord', () => {
+  test('sans réponse du worker, la demande affichée ne répond rien : fermer la notification n’accorde rien', () => {
     const page = setup();
     page.store.setState(asking('rec-1'));
+    page.setVisible(true);
+    page.store.setState(IDLE);
     expect(page.answers).toEqual([]);
   });
 

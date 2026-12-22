@@ -10,8 +10,8 @@ import type { CallRecordingState, CallRecordingStoreApi, CallRecordingView } fro
  *
  * **Fail-closed, comme la plaque d'iOS.** Fermer la notification ne répond RIEN, et sans réponse rien ne
  * s'enregistre. Une même demande (`recordingId`) n'est annoncée qu'UNE fois ; une nouvelle demande revient. La
- * notification est retirée dès que la demande n'attend plus la réponse de ce viewer (réponse, expiration, arrêt) ou que
- * l'onglet redevient visible (la carte reprend la question). Le clic d'une action n'est honoré que s'il vise la
+ * notification est retirée dès que la demande n'attend plus la réponse de ce viewer (réponse, expiration, arrêt, ou une
+ * nouvelle demande qui la remplace) ou que l'onglet redevient visible (la carte reprend la question). Le clic d'une action n'est honoré que s'il vise la
  * demande COURANTE : une notification périmée ne répond à rien.
  *
  * Le worker (`public/sw-push-call-recording.js`) ne répond jamais lui-même : il remet l'intention à la page, qui
@@ -76,6 +76,7 @@ export function bindCallRecordingAway(deps: CallRecordingAwayDeps): () => void {
       withdraw();
       return;
     }
+    if (shown !== ask.recordingId) withdraw();
     if (announced.has(ask.recordingId)) return;
     announced.add(ask.recordingId);
     shown = ask.recordingId;
