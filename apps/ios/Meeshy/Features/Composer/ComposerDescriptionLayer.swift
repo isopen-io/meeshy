@@ -323,15 +323,12 @@ struct ComposerDescriptionLayer: View {
                     backdrop: .scene(colorScheme),
                     onSelect: { updated in text = updated }
                 )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
             }
             field
             if fillsAvailableHeight { Spacer(minLength: 0) }
         }
-        .animation(
-            .spring(response: 0.3, dampingFraction: 0.8),
-            value: mentionBox.controller.showsSuggestions
-        )
+        .meeshyMotion(.rise, value: mentionBox.controller.showsSuggestions)
         // Les amis acceptés sont le seul jeu de candidats : mentionner qui ne
         // vous a pas accepté n'a pas de destinataire.
         .task { await mentionBox.loadCandidates() }

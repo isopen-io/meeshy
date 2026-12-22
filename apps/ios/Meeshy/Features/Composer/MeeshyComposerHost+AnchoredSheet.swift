@@ -132,29 +132,13 @@ extension MeeshyComposerHost {
     /// de suite, OK referme.
     var composerDurationSheet: some View {
         let menu = ComposerMoreMenuPolicy.durationMenu(current: TimeInterval(viewModel.currentSlideDuration))
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(menu.choices, id: \.self) { secondes in
-                    durationChip(secondes, selected: secondes == menu.selected)
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-        }
-    }
-
-    private func durationChip(_ secondes: TimeInterval, selected: Bool) -> some View {
-        Button {
-            viewModel.currentSlideDuration = Float(secondes)
-        } label: {
-            Text(ComposerMoreMenuCopy.seconds(secondes))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundStyle(selected ? Color.black.opacity(0.85) : .white)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .frame(minWidth: 56, minHeight: 44)
-                .background(Capsule().fill(selected ? MeeshyColors.brandPrimary : Color.white.opacity(0.1)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        return MeeshyChipRow(
+            menu.choices.map { MeeshyChip(id: $0, title: ComposerMoreMenuCopy.seconds($0)) },
+            selection: Set([menu.selected].compactMap { $0 }),
+            label: ComposerMoreMenuCopy.label(.slideDuration),
+            inset: MeeshySpacing.lg,
+            onChange: { _, secondes in viewModel.currentSlideDuration = Float(secondes) }
+        )
     }
 }
 
@@ -173,6 +157,7 @@ struct ComposerHostAnchoredSheetLayer: View {
     let host: MeeshyComposerHost
     var observation: ComposerHostObservation
     var aboveViewfinder = false
+    @MeeshyReduceMotion private var reduceMotion
 
     /// Le viseur se montre (armé, sans avoir cédé la scène) : la feuille se pose sur lui.
     private var ridesViewfinder: Bool {
@@ -183,7 +168,7 @@ struct ComposerHostAnchoredSheetLayer: View {
         if ridesViewfinder == aboveViewfinder {
             host.anchoredSheetLayer
                 .frame(maxWidth: ComposerSceneArrangementRelay(host: host).sheetWidth)
-                .animation(UIAccessibility.isReduceMotionEnabled ? nil : .spring(response: 0.32, dampingFraction: 0.88),
+                .animation(ComposerSelectionChrome.propertiesAnimation(reduceMotion: reduceMotion),
                            value: host.anchoredPortal)
         }
     }

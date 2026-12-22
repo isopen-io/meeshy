@@ -57,7 +57,7 @@ struct ComposerCaptureChrome: View {
     @State private var rezoomStep: CGFloat?
     /// La fin de la dernière tenue — sa levée ne compte pas pour un toucher.
     @State private var holdEndedAt: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
     @Environment(\.composerViewfinderClosesLibrary) private var closesLibrary
     /// Le glisser d'un objet posé : ses cibles, la copie en haut, la poubelle en bas (#18712).
@@ -155,16 +155,16 @@ struct ComposerCaptureChrome: View {
                 Spacer(minLength: 0)
                 if showsChrome { bottomRow }
             }
-            .modifier(ComposerCaptureChromeBandWatch(key: chromeBandKey, bands: $chromeBands, veils: [chromeVeilTop], animation: reduceMotion ? nil : .easeOut(duration: 0.2)))
+            .modifier(ComposerCaptureChromeBandWatch(key: chromeBandKey, bands: $chromeBands, veils: [chromeVeilTop], animation: MeeshyMotion.animation(.rise, reduce: reduceMotion)))
             sceneDragTargets
             if session.isRenderingLook { renderingSpinner }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: session.showsCropBrackets)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsTopRow)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: typing)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsChrome)
+        .meeshyMotion(.rise, value: session.showsCropBrackets)
+        .meeshyMotion(.rise, value: showsTopRow)
+        .meeshyMotion(.rise, value: typing)
+        .meeshyMotion(.rise, value: showsChrome)
         .modifier(ComposerCaptureChromeRestWatch(session: session, timer: session.selfTimer, opacity: $chromeRest))
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.editChromeShown)
+        .meeshyMotion(.rise, value: session.editChromeShown)
         .modifier(ComposerCaptureDismissAndBudget(session: session))
         .alert(ComposerSceneCameraCopy.discardTitle(photo: session.discardPrompt.request?.photo ?? false),
                isPresented: Binding(get: { session.discardPrompt.isPresented },
@@ -189,7 +189,7 @@ struct ComposerCaptureChrome: View {
            !session.phase.isEditing || session.editChromeShown {
             ComposerCaptureBottomRow(session: session, context: context, railOpacity: chromeRest)
                 .allowsHitTesting(!finishing)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -265,8 +265,8 @@ struct ComposerCaptureChrome: View {
                     session.setEditAspect(cadre.width / cadre.height)
                 }
             }
-            .animation(reduceMotion ? nil : ComposerCaptureMount<EmptyView>.growth, value: session.editAspect)
-            .animation(reduceMotion ? nil : ComposerCaptureMount<EmptyView>.growth, value: session.editPanels)
+            .animation(ComposerCaptureMount<EmptyView>.growth(reduce: reduceMotion), value: session.editAspect)
+            .animation(ComposerCaptureMount<EmptyView>.growth(reduce: reduceMotion), value: session.editPanels)
             .transition(.opacity)
         }
     }
@@ -288,7 +288,7 @@ struct ComposerCaptureChrome: View {
                 .frame(width: rangee.width, height: rangee.height)
                 .position(x: rangee.midX, y: rangee.midY)
             }
-            .animation(reduceMotion ? nil : ComposerCaptureMount<EmptyView>.growth, value: session.editAspect)
+            .animation(ComposerCaptureMount<EmptyView>.growth(reduce: reduceMotion), value: session.editAspect)
             .transition(.opacity)
         }
     }
@@ -685,7 +685,7 @@ private struct ComposerCaptureFocusRing: View {
             .opacity(settled || reduceMotion ? 1 : 0)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { settled = true }
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { settled = true }
             }
             .accessibilityHidden(true)
     }

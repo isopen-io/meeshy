@@ -12,6 +12,7 @@ import { createKeepChoice } from '@/lib/api/keep-choice';
 import { sessionStore } from '@/lib/api/session';
 import { useOnline } from '@/lib/net/online';
 import { holdPendingVerification } from '@/lib/pending-verification';
+import { canContinueLogin, resolveLoginDoor } from '@/lib/login-door';
 import { isEmailValid } from '@/lib/signup-form';
 import { useSearch } from '@/lib/router';
 import { landingAfterSession, safeNextPath } from '@/lib/session-guard';
@@ -42,7 +43,11 @@ import { AuthSiteFooter } from '@/components/auth-site-footer';
  *  - mot de passe vide, identifiant qui est une adresse e-mail ⇒ un code et un
  *    lien partent, et le code se saisit SUR PLACE (`MagicLinkPanel`, l'état
  *    d'attente que `/auth/magic-link` partage) ;
- *  - mot de passe vide, pseudo ou numéro ⇒ une erreur de champ, courte.
+ *  - mot de passe commencé, ou pseudo / numéro sans mot de passe ⇒ « Me
+ *    connecter » attend, inactif ; le toucher dit ce qui manque.
+ *
+ * LE BOUTON DIT LA PORTE QU'IL OUVRE (#25911, `lib/login-door.ts`) : un e-mail
+ * seul annonce « Envoyer un lien de connexion par e-mail ».
  *
  * Il n'y a plus de porte à choisir : D-69 ouvrait `/login` sur le lien par
  * e-mail et rangeait le mot de passe derrière `?methode=password`. Ce
@@ -292,18 +297,23 @@ export function LoginForm({
     });
   }
 
+  function sayWhatIsMissing() {
+    setPasswordError(translate(language, 'login.password.requiredOrEmail'));
+  }
+
   async function handleLoginSubmit(event: FormEvent) {
     event.preventDefault();
     const identifier = username.trim();
     if (identifier === '' || isSubmitting) return;
     setErrorMessage(null);
     setPasswordError(null);
-    if (password === '' && !isEmailValid(identifier)) {
-      setPasswordError(translate(language, 'login.password.requiredOrEmail'));
+    const door = resolveLoginDoor(identifier, password);
+    if (door === 'needsPasswordOrEmail') {
+      sayWhatIsMissing();
       return;
     }
     setSubmitting(true);
-    if (password === '') {
+    if (door === 'emailCode') {
       await requestCode(identifier);
       setSubmitting(false);
       return;
@@ -563,9 +573,10 @@ export function LoginForm({
             {errorMessage !== null ? <AuthRefusal>{errorMessage}</AuthRefusal> : null}
 
             <AuthSubmitButton
-              disabled={username.trim() === '' || !online}
+              disabled={!canContinueLogin(username, password) || !online}
               isSubmitting={isSubmitting}
-              label={translate(language, 'login.continue')}
+              label={translate(language, resolveLoginDoor(username, password) === 'emailCode' ? 'login.sendEmailLink' : 'login.continue')}
+              {...(online && username.trim() !== '' ? { onInactivePress: sayWhatIsMissing } : {})}
               busyLabel={translate(language, 'login.submit.busy')}
             />
 

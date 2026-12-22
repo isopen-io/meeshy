@@ -47,24 +47,15 @@ struct ComposerMediaLookPanel: View {
     }
 
     private var familyPicker: some View {
-        HStack(spacing: MeeshySpacing.smPlus) {
-            ForEach(families, id: \.self) { famille in
-                let actif = famille == family
-                Button {
-                    picked = famille
-                } label: {
-                    Label(ComposerCaptureCopy.familyName(famille), systemImage: ComposerCaptureCopy.familySymbol(famille))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        .foregroundStyle(actif ? Color.white : Color.white.opacity(0.85))
-                        .padding(.horizontal, MeeshySpacing.mdPlus)
-                        .frame(minHeight: 44)
-                        .background { pill(actif) }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(actif ? [.isButton, .isSelected] : .isButton)
-            }
-        }
+        MeeshyChipRow(
+            families.map {
+                MeeshyChip(id: $0, title: ComposerCaptureCopy.familyName($0),
+                           systemImage: ComposerCaptureCopy.familySymbol($0))
+            },
+            selection: [family],
+            label: ComposerObjectEditorCopy.media(.look),
+            onChange: { _, famille in picked = famille }
+        )
     }
 
     private func cell(_ item: ComposerLookStripItem, chosen: Bool, current: StoryMediaLook) -> some View {

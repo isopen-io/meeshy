@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 /// **Un objet en édition prend le chrome** (#13957, #13974, spec R6,
 /// décisions du porteur).
@@ -51,7 +52,7 @@ nonisolated enum ComposerSelectionChrome {
     /// Les propriétés montent avec le ressort qui réduit la scène : les deux
     /// bougent ensemble, aucune image ne montre l'une sans l'autre.
     static func propertiesAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.88)
+        MeeshyMotion.displacement(.rise, reduce: reduceMotion)
     }
 
     /// Les propriétés montent du bas ; sous Réduire les animations, elles

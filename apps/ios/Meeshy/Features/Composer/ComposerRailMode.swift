@@ -231,7 +231,7 @@ nonisolated enum ComposerToolFocus {
     /// Le fondu de la bascule — coupé sous Reduce Motion, où le chrome
     /// s'échange sans mouvement.
     static func transition(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .easeInOut(duration: 0.22)
+        MeeshyMotion.displacement(.rise, reduce: reduceMotion)
     }
 }
 
@@ -304,7 +304,7 @@ nonisolated enum ComposerWritingExit {
 /// des rails de la surface — Reduce Motion lu ici, une seule fois.
 struct ComposerWritingAnimation: ViewModifier {
     let writesText: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     func body(content: Content) -> some View {
         content.animation(ComposerWritingExit.chromeAnimation(reduceMotion: reduceMotion,

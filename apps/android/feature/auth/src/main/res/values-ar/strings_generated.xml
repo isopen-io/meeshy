@@ -146,6 +146,7 @@
     <string name="login_password_label">كلمة المرور</string>
     <string name="login_remove_account">إزالة هذا الحساب</string>
     <string name="login_saved_accounts">الحسابات المحفوظة</string>
+    <string name="login_send_email_link">إرسال رابط تسجيل الدخول بالبريد الإلكتروني</string>
     <string name="login_server_origin">متصل بـ: %1$s</string>
     <string name="login_signup_link">أريد إنشاء حساب!</string>
     <string name="logout_in_progress">جارٍ تسجيل الخروج...</string>
@@ -316,7 +317,7 @@
     <string name="signup_email_taken">يوجد حساب بهذا العنوان بالفعل.</string>
     <string name="signup_error_network">لا يوجد اتصال. تحقق من شبكتك وحاول مرة أخرى.</string>
     <string name="signup_error_rejected">تم رفض التسجيل — أعد المحاولة بعد قليل.</string>
-    <string name="signup_have_account">لديّ حساب بالفعل</string>
+    <string name="signup_have_account">تسجيل الدخول إلى حسابي</string>
     <string name="signup_identity_display_name">الاسم المعروض</string>
     <string name="signup_identity_username">اسم المستخدم</string>
     <string name="signup_language_picker_title">لغة القراءة</string>
