@@ -400,3 +400,5 @@ export function CallBubbleLayer() {
   if (call === null || !bubbleShows(call)) return null;
   return <CallBubble call={call} away={pipOpen} />;
 }
+
+export default CallBubbleLayer;

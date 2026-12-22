@@ -1,12 +1,15 @@
 import { act, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { useStore } from 'zustand/react';
 
+import { callActions } from '@/lib/calls/call-actions';
 import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { CallOverlaySlot, retryableView } from './call-layer';
+import { CallOverlayRescue, RetriedChunk, retryableView, type RetryableView } from './call-layer';
+import CallPeerAudio from './call-peer-audio';
 
 /**
  * L'ÉCRAN D'APPEL DONT LE CHUNK NE VIENT PAS (#25499) — le moteur vit (sonnerie, micro d'un appel sortant) : la coquille
@@ -65,6 +68,25 @@ const callIn = (phase: ActiveCall['phase']['kind']): ActiveCall =>
 const waitingCall = { callId: 'call-waiting', conversationId: 'c-2', media: 'audio', title: 'Amina', callerName: 'Amina', callerAvatar: null, isGroup: false } as unknown as WaitingCall;
 
 const Screen = () => <p data-overlay-screen="">écran</p>;
+
+type Pressed = 'decline' | 'hangup' | 'declineWaiting';
+
+/** Remplace les actions touchées par des compteurs ; `restore` les rend. */
+const recordingActions = () => {
+  const names: Pressed[] = ['decline', 'hangup', 'declineWaiting'];
+  const originals = names.map((name) => callActions[name]);
+  const counts: Record<Pressed, number> = { decline: 0, hangup: 0, declineWaiting: 0 };
+  for (const name of names) callActions[name] = () => void (counts[name] += 1);
+  return {
+    counts: () => [counts.decline, counts.hangup, counts.declineWaiting],
+    restore: () => names.forEach((name, index) => (callActions[name] = originals[index] as () => void)),
+  };
+};
+
+/** L'écran d'appel tel que la couche le monte (`StagedLayers`), sa vue et ses délais injectés. */
+const CallOverlaySlot = ({ overlay, lateAfterMs = 1000, retryMs }: { readonly overlay: RetryableView; readonly lateAfterMs?: number; readonly retryMs?: number }) => (
+  <RetriedChunk view={overlay} lateAfterMs={lateAfterMs} {...(retryMs === undefined ? {} : { retryMs })} rescue={<CallOverlayRescue />} />
+);
 
 const failing = () => retryableView(() => Promise.reject(new Error('chunk indisponible')));
 
@@ -148,5 +170,148 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       expect(next.rescue()).toBeNull();
       expect(next.screen()).not.toBeNull();
       await next.unmount();
+    }));
+
+  test("un chunk ni résolu ni rejeté : au bout de lateAfterMs le secours est dans le DOM, et il se retire quand l'écran paraît", () =>
+    silencingChunkErrors(async () => {
+      let arrive: (module: { default: typeof Screen }) => void = () => {};
+      const overlay = retryableView(() => new Promise((resolve) => (arrive = resolve)));
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={overlay} lateAfterMs={5} />);
+      expect(slot.rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
+      expect(slot.screen()).toBeNull();
+      await act(async () => {
+        arrive({ default: Screen });
+      });
+      await settle();
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await slot.unmount();
+    }));
+
+  test("un chunk qui arrive avant lateAfterMs ne montre jamais le secours", () =>
+    silencingChunkErrors(async () => {
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={retryableView(() => Promise.resolve({ default: Screen }))} lateAfterMs={500} />);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await slot.unmount();
+    }));
+
+  test("rejet puis succès dans le MÊME appel : le secours tient, puis l'écran paraît sans raccrocher", () =>
+    silencingChunkErrors(async () => {
+      const attempts: string[] = [];
+      const overlay = retryableView(() => {
+        attempts.push('import');
+        return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Screen });
+      });
+      const actions = recordingActions();
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={overlay} retryMs={80} />);
+      expect(slot.rescue()).not.toBeNull();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+      expect(attempts).toEqual(['import', 'import']);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      expect(actions.counts()).toEqual([0, 0, 0]);
+      actions.restore();
+      await slot.unmount();
+    }));
+
+  test('toucher le secours : raccroche une sonnerie (que le moteur refuse) et un appel vivant, refuse un appel en attente', () =>
+    silencingChunkErrors(async () => {
+      const actions = recordingActions();
+      const press = async (slot: Awaited<ReturnType<typeof mounted>>) => {
+        await act(async () => {
+          (slot.rescue() as HTMLButtonElement).click();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        });
+      };
+      callStore.setState({ call: callIn('incoming'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={failing()} retryMs={100000} />);
+      await press(slot);
+      expect(actions.counts()).toEqual([0, 1, 0]);
+      await act(async () => {
+        callStore.setState({ call: callIn('connected') });
+      });
+      await press(slot);
+      expect(actions.counts()).toEqual([0, 2, 0]);
+      await act(async () => {
+        callStore.setState({ call: null, waiting: waitingCall });
+      });
+      await press(slot);
+      expect(actions.counts()).toEqual([0, 2, 1]);
+      actions.restore();
+      await slot.unmount();
+    }));
+
+  test("un écran déjà peint qui tombe en cours d'appel rend le secours : un micro ouvert garde son bouton", () =>
+    silencingChunkErrors(async () => {
+      const Fragile = () => {
+        const phase = useStore(callStore, (state) => state.call?.phase.kind);
+        if (phase === 'connected') throw new Error('écran cassé');
+        return <Screen />;
+      };
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={retryableView(() => Promise.resolve({ default: Fragile }))} retryMs={100000} />);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await act(async () => {
+        callStore.setState({ call: callIn('connected') });
+      });
+      await settle();
+      expect(slot.rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
+      await slot.unmount();
+    }));
+});
+
+describe("le son des pairs ne dépend pas de l'écran d'appel (#25559)", () => {
+  test('la couche rend un <audio> par flux distant, et les retire quand l’appel finit', () =>
+    silencingChunkErrors(async () => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      callStore.setState({ call: { ...callIn('connected'), remoteStreams: { a: new MediaStream(), b: new MediaStream() } }, waiting: null });
+      await act(async () => {
+        root.render(<CallPeerAudio />);
+      });
+      expect(host.querySelectorAll('audio[data-call-audio]').length).toBe(2);
+      await act(async () => {
+        callStore.setState({ call: null });
+      });
+      expect(host.querySelectorAll('audio').length).toBe(0);
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
+    }));
+
+  test("son chunk rejeté se retente pendant l'appel : l'autre redevient audible sans raccrocher", () =>
+    silencingChunkErrors(async () => {
+      const attempts: string[] = [];
+      const Peers = () => <audio data-call-audio="" />;
+      const audio = retryableView(() => {
+        attempts.push('import');
+        return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Peers });
+      });
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      await act(async () => {
+        root.render(<RetriedChunk view={audio} retryMs={60} />);
+      });
+      await settle();
+      expect(host.querySelector('audio')).toBeNull();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+      expect(attempts).toEqual(['import', 'import']);
+      expect(host.querySelector('audio[data-call-audio]')).not.toBeNull();
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
     }));
 });

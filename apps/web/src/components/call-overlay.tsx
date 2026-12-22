@@ -2,7 +2,6 @@ import { lazy } from 'react';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
-import { StreamAudio } from '@/components/call-media-elements';
 import { CallScreen, isLivePhase, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
 import { bubbleOwnsEnd } from '@/lib/calls/call-reduced-ending';
@@ -91,12 +90,8 @@ export function CallOverlay() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   const notice = useStore(callStore, (state) => state.notice);
-  const streams = call === null ? [] : Object.entries(call.remoteStreams);
   return (
     <>
-      {streams.map(([userId, stream]) => (
-        <StreamAudio key={userId} stream={stream} />
-      ))}
       {call === null ? null : <ActiveCallView call={call} />}
       {waiting === null && notice === null ? null : (
         <OptionalChunk>
