@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { preloadTableByCoOccurrence, sortedPreloadIndexLists } from './build-preload-index-order';
+import { gzipSync } from 'node:zlib';
+
+import { lighterPreloadIndexLists, preloadTableByCoOccurrence, rangedPreloadIndexLists, sortedPreloadIndexLists } from './build-preload-index-order';
 
 describe('sortedPreloadIndexLists — une liste de préchargement est un ensemble, rangé dans l’ordre de la table (#25546)', () => {
   test('range chaque liste d’indices en ordre croissant', () => {
@@ -77,5 +79,68 @@ describe('preloadTableByCoOccurrence — la table range ensemble les noms que le
   test('refuse un appel qu’il ne sait pas relire, plutôt que de désaccorder la table et les indices', () => {
     const code = `${chunkOf(table, lists)}q(__vite__mapDeps(dyn));`;
     expect(() => preloadTableByCoOccurrence(code)).toThrow();
+  });
+});
+
+/** Exécute le chunk : chaque `r<n>(…, deps)` rend les fichiers que l'appel `n` préchargerait. */
+const executedLists = (code: string, calls: number): readonly (readonly string[])[] => {
+  const seen: (readonly string[])[] = [];
+  const hosts = Object.fromEntries(Array.from({ length: calls }, (_, at) => [`r${at}`, (_load: unknown, deps: readonly string[]) => seen.push([...deps])]));
+  new Function(...Object.keys(hosts), code)(...Object.values(hosts));
+  return seen;
+};
+
+describe('rangedPreloadIndexLists — une suite d’indices voisins s’écrit par ses deux bouts (#25658)', () => {
+  const table = Array.from({ length: 12 }, (_, at) => `assets/f${at}.js`);
+  const lists = [[0, 1, 2, 3, 4, 5, 9], [2, 3], [7], [], [0, 2, 4, 5, 6, 7, 8, 10, 11]];
+
+  test('chaque appel précharge exactement les mêmes fichiers, dans le même ordre', () => {
+    const code = chunkOf(table, lists);
+    expect(executedLists(rangedPreloadIndexLists(code), lists.length)).toEqual(executedLists(code, lists.length));
+  });
+
+  test('une suite de trois indices voisins ou plus s’écrit « début-fin » ; une paire et un isolé restent tels quels', () => {
+    const code = rangedPreloadIndexLists(chunkOf(table, lists));
+    expect(code).toContain('__vite__mapDeps("0-5,9")');
+    expect(code).toContain('__vite__mapDeps("2,3")');
+    expect(code).toContain('__vite__mapDeps("7")');
+    expect(code).toContain('__vite__mapDeps("")');
+    expect(code).toContain('__vite__mapDeps("0,2,4-8,10,11")');
+  });
+
+  test('le chunk raccourcit, et un découpage voisin ne fait qu’allonger une suite', () => {
+    const routes = Array.from({ length: 20 }, () => Array.from({ length: 100 }, (_, at) => at));
+    const wide = Array.from({ length: 101 }, (_, at) => `assets/f${at}.js`);
+    const before = chunkOf(wide, routes);
+    const split = chunkOf(wide, routes.map(() => Array.from({ length: 101 }, (_, at) => at)));
+    expect(rangedPreloadIndexLists(before).length).toBeLessThan(before.length);
+    expect(rangedPreloadIndexLists(before)).toContain('__vite__mapDeps("0-99")');
+    expect(split.length - before.length).toBe(routes.length * ',100'.length);
+    expect(rangedPreloadIndexLists(split).length - rangedPreloadIndexLists(before).length).toBe(routes.length);
+  });
+
+  test('laisse intact un code sans liste', () => {
+    expect(rangedPreloadIndexLists('export const x=1;')).toBe('export const x=1;');
+  });
+
+  test('refuse un chunk dont la table ne se lit pas comme Vite l’écrit : il préchargerait des indices', () => {
+    expect(() => rangedPreloadIndexLists('const __vite__mapDeps=(i)=>i;f(__vite__mapDeps([1,2,3]))')).toThrow();
+  });
+});
+
+describe('lighterPreloadIndexLists — un chunk aux listes courtes garde la forme de Vite (#25658)', () => {
+  const gzipped = (code: string): number => gzipSync(code, { level: 9 }).length;
+
+  test('un chunk à une liste courte n’embarque pas le décodeur', () => {
+    const short = chunkOf(['assets/a.js', 'assets/b.js'], [[0, 1]]);
+    expect(lighterPreloadIndexLists(short, gzipped)).toBe(short);
+  });
+
+  test('l’entrée, aux listes longues, prend les suites', () => {
+    const wide = Array.from({ length: 300 }, (_, at) => `assets/f${at}.js`);
+    const entry = chunkOf(wide, Array.from({ length: 40 }, (_, route) => Array.from({ length: 120 }, (_, at) => (route * 3 + at) % 300).sort((left, right) => left - right)));
+    const lighter = lighterPreloadIndexLists(entry, gzipped);
+    expect(lighter).toBe(rangedPreloadIndexLists(entry));
+    expect(gzipped(lighter)).toBeLessThan(gzipped(entry));
   });
 });
