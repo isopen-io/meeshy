@@ -126,7 +126,6 @@ export default function PublicationImageSheet({
     <ExportCatalogGate>
       <MessageExportSheet
         subject={subject}
-        subjectKey={`${request.key}|${scene.state}`}
         preparing={scene.state === 'preparing'}
         handle={handle}
         conversationTitle={null}

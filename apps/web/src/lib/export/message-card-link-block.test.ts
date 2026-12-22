@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { CARD_ASPECTS } from './message-card-frame';
-import { layoutMessageCard, type CardLayout, type CardMediaOp, type CardOp, type CardPanelOp, type CardTextOp, type Measure, type MessageCardInput } from './message-card-layout';
+import { layoutMessageCard, type CardLayout, type CardMediaOp, type CardOp, type CardTextOp, type Measure, type MessageCardInput } from './message-card-layout';
 import type { CardLinkInput } from './message-card-link-block';
 
 const measure: Measure = (text, font) => Array.from(text).length * Number(/(\d+)px/.exec(font)?.[1] ?? '10') * 0.5;
@@ -28,7 +28,6 @@ const layoutOf = (overrides: Partial<MessageCardInput>): CardLayout => layoutMes
 const texts = (ops: readonly CardOp[]) => ops.filter((op): op is CardTextOp => op.kind === 'text');
 const textOf = (layout: CardLayout, text: string) => texts(layout.ops).find((op) => op.text === text);
 const mediaOps = (layout: CardLayout) => layout.ops.filter((op): op is CardMediaOp => op.kind === 'media');
-const panels = (layout: CardLayout) => layout.ops.filter((op): op is CardPanelOp => op.kind === 'panel');
 const zone = (layout: CardLayout) => layout.regions.find((region) => region.part === 'webLink');
 
 const extent = (op: CardOp): { readonly top: number; readonly bottom: number } => {
@@ -65,7 +64,8 @@ describe('un lien peint à part', () => {
   test('la carte montre l’image au départ, le titre, le résumé et l’hôte', () => {
     const layout = layoutOf({ webLink: link() });
     const region = zone(layout)!;
-    expect(mediaOps(layout)).toEqual([expect.objectContaining({ index: 0, x: region.x, y: region.y, width: 184, height: 184, corners: [32, 0, 0, 32] })]);
+    expect(mediaOps(layout).length).toBe(1);
+    expect(mediaOps(layout)[0]).toMatchObject({ index: 0, x: region.x, y: region.y, width: 184, height: 184, corners: [32, 0, 0, 32] });
     expect(textOf(layout, 'Le titre de l’article')?.x).toBe(region.x + 184 + 28);
     expect(textOf(layout, 'Un résumé court.')).toBeDefined();
     expect(textOf(layout, 'lemonde.fr')).toBeDefined();

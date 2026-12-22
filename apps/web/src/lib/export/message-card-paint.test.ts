@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { layoutMessageCard, type MessageCardInput } from './message-card-layout';
-import { cardVisualsOf, loadCardFonts, paintMessageCard, strokeFloorAt } from './message-card-paint';
+import { cardVisualsOf, drawMessageCard, loadCardFonts, paintMessageCard, strokeFloorAt } from './message-card-paint';
 import { CARD_PALETTES, templateOf } from './message-card-templates';
 
 type Painted = { readonly text: string; readonly font: string; readonly alpha: number };
@@ -258,5 +258,29 @@ describe('le cadrage et le lien, au pixel', () => {
     expect(cardVisualsOf(layoutOf({ media: [{ kind: 'image', width: 400, height: 400, mimeType: 'image/webp' }] }), [photo])).toEqual([]);
     const backdrop = layoutOf({ media, mediaLayout: 'backdrop' });
     expect(cardVisualsOf(backdrop, [photo])[0]?.box).toEqual({ x: 0, y: 0, width: backdrop.width, height: backdrop.height });
+  });
+});
+
+describe('drawMessageCard — la carte en direct, sous le doigt', () => {
+  const liveCanvas = (ctx: object | null) => {
+    const encoded: string[] = [];
+    const canvas = { width: 0, height: 0, getContext: () => ctx, toBlob: () => encoded.push('png') };
+    return { canvas: canvas as unknown as HTMLCanvasElement, encoded };
+  };
+  const doc = {} as unknown as Document;
+
+  test('peint la carte à la largeur demandée, sans fabriquer de fichier', async () => {
+    const { ctx, painted } = recordingContext();
+    const scaled: number[] = [];
+    const { canvas, encoded } = liveCanvas({ ...ctx, scale: (x: number) => scaled.push(x), setTransform: () => undefined });
+    expect(await drawMessageCard(canvas, { ...input, aspect: 'square' }, 540, [], doc)).toBe(true);
+    expect([canvas.width, canvas.height]).toEqual([540, 540]);
+    expect(scaled).toEqual([0.5]);
+    expect(painted.map((op) => op.text)).toContain('Chez Lina !');
+    expect(encoded).toEqual([]);
+  });
+
+  test('un navigateur qui refuse le contexte le dit', async () => {
+    expect(await drawMessageCard(liveCanvas(null).canvas, input, 540, [], doc)).toBe(false);
   });
 });

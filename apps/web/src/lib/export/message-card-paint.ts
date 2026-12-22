@@ -408,15 +408,14 @@ export type RenderedMessageCard = {
 type Painted = { readonly layout: CardLayout; readonly blob: Blob };
 
 /**
- * Mesure et peint la carte — `null` si le navigateur refuse le canvas
- * (mémoire, contexte perdu). `width` : la largeur voulue de l'image, `null`
- * pour la pleine taille. L'échelle se lit sur la MISE EN PAGE : un paysage fait
- * 1920 de large, une story 1080.
+ * Mesure et peint la carte DANS `canvas` — `null` si le navigateur refuse le
+ * contexte (mémoire, contexte perdu). `width` : la largeur voulue, `null` pour
+ * la pleine taille. L'échelle se lit sur la MISE EN PAGE : un paysage fait 1920
+ * de large, une story 1080.
  */
-async function paintCard(input: MessageCardInput, doc: Document, width: number | null, sources: readonly (CardSource | null)[]): Promise<Painted | null> {
+async function paintInto(canvas: HTMLCanvasElement, input: MessageCardInput, doc: Document, width: number | null, sources: readonly (CardSource | null)[]): Promise<CardLayout | null> {
   const template = templateOf(input.template);
   await loadCardFonts(template, doc.fonts);
-  const canvas = doc.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (ctx === null) return null;
   const layout = layoutMessageCard(measuredInput(input, sources), (text, font) => {
@@ -428,8 +427,24 @@ async function paintCard(input: MessageCardInput, doc: Document, width: number |
   canvas.height = Math.max(1, Math.round(layout.height * scale));
   if (scale !== 1) ctx.scale(scale, scale);
   paintMessageCard(ctx, layout, template, { sources, strokeFloor: strokeFloorAt(scale) });
+  return layout;
+}
+
+async function paintCard(input: MessageCardInput, doc: Document, width: number | null, sources: readonly (CardSource | null)[]): Promise<Painted | null> {
+  const canvas = doc.createElement('canvas');
+  const layout = await paintInto(canvas, input, doc, width, sources);
+  if (layout === null) return null;
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   return blob === null ? null : { layout, blob };
+}
+
+/**
+ * La carte peinte EN DIRECT, sous le doigt qui cadre un visuel : la même
+ * peinture que l'export, dans un canvas affiché, sans jamais fabriquer de
+ * fichier — l'encodage PNG coûterait plus que l'image à montrer.
+ */
+export async function drawMessageCard(canvas: HTMLCanvasElement, input: MessageCardInput, width: number, sources: readonly (CardSource | null)[] = [], doc: Document = document): Promise<boolean> {
+  return (await paintInto(canvas, input, doc, width, sources)) !== null;
 }
 
 /** Rend la carte en PNG — `null` si le navigateur refuse le canvas (mémoire, contexte perdu). */
