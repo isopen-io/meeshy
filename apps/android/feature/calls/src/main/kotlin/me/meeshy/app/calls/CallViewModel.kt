@@ -100,6 +100,7 @@ class CallViewModel @Inject constructor(
     private val conversationBinding: CallConversationBinding = CallConversationBinding(),
     private val ringIceServers: RingIceServers = RingIceServers(),
     private val ringWarmup: CallRingWarming = CallRingWarming.Inert,
+    private val resumeLedger: CallResumeLedger = CallResumeLedger(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -221,7 +222,10 @@ class CallViewModel @Inject constructor(
         rejoinJob = null
     }
 
-    private val errors = CallErrorController(signalManager, turnCredentials) { rejoinJob?.isActive == true }
+    /** iOS `isResumingCall` : l'appel REPRIS au lancement ([CallResumeLedger]) tant que son média n'est pas rétabli. */
+    private val isResumingCall: Boolean get() = resumeLedger.isResuming(callId) && !mediaEstablished
+
+    private val errors = CallErrorController(signalManager, turnCredentials) { rejoinJob?.isActive == true || isResumingCall }
 
     /** What the collaborators may read of this session, and the one door back into it. */
     private val host = object : CallSessionHost {
@@ -233,7 +237,11 @@ class CallViewModel @Inject constructor(
         override val elapsedSeconds: Long get() = this@CallViewModel.elapsedSeconds
         override fun dispatch(event: CallEvent) = this@CallViewModel.dispatch(event)
         override fun endMedia() = releaseMedia()
-        override fun endOnWire(reason: String?) = this@CallViewModel.endOnWire(reason)
+        // Une fin décidée par un collaborateur est un échec : celui d'une reprise se tait, la grâce du serveur décide (iOS `abandonOnServer`).
+        override fun endOnWire(reason: String?) {
+            if (CallResumePolicy.failureTellsWire(isResumingCall)) this@CallViewModel.endOnWire(reason)
+        }
+        override val isResumingCall: Boolean get() = this@CallViewModel.isResumingCall
         override fun cancelSessionJobs() = this@CallViewModel.cancelSessionJobs()
         override fun restartMediaIce() = coordinator.retryIceRestart()
         override fun publish() = this@CallViewModel.publish()

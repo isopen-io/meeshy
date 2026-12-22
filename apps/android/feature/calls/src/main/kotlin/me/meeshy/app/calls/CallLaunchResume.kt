@@ -41,6 +41,23 @@ class CallLaunchResumeLatch @Inject constructor() {
 }
 
 /**
+ * **L'appel que cet appareil REPREND** (iOS `CallResumeLedger`) : tant que sa liaison ne s'est pas rétablie, une panne
+ * n'est pas une fin — l'appareil s'accorde la grâce du serveur et renonce en silence ([CallResumePolicy]). Tenu par le
+ * processus : la reprise est inscrite avant que l'écran d'appel ne la construise.
+ */
+@Singleton
+class CallResumeLedger @Inject constructor() {
+    @Volatile
+    private var resumingCallId: String? = null
+
+    fun begin(callId: String) {
+        resumingCallId = callId
+    }
+
+    fun isResuming(callId: String): Boolean = callId.isNotEmpty() && callId == resumingCallId
+}
+
+/**
  * **Reprendre au lancement l'appel que le serveur garde encore** (#9111, iOS `CallLaunchResume`).
  *
  * L'app tuée ou plantée pendant un appel : la passerelle tient la ligne du partant pendant la grâce de reprise. À la
@@ -55,6 +72,7 @@ class CallLaunchResume(
     private val isIdle: () -> Boolean,
     private val fallbackPeerName: String = "",
     private val latch: CallLaunchResumeLatch = CallLaunchResumeLatch(),
+    private val ledger: CallResumeLedger = CallResumeLedger(),
 ) {
     /**
      * Au plus une reprise par session d'app, à la première connexion ; rien si l'appareil est déjà en appel ou l'appel
@@ -65,7 +83,9 @@ class CallLaunchResume(
         if (latch.isSpent) return@flow
         connections.firstOrNull() ?: return@flow
         val due = check()
-        if (latch.spend()) due?.let { emit(it) }
+        if (!latch.spend() || due == null) return@flow
+        ledger.begin(due.callId)
+        emit(due)
     }
 
     suspend fun check(): CallLaunchResumeRequest? {
@@ -95,6 +115,7 @@ class CallLaunchResumeViewModel @Inject constructor(
     private val calls: ActiveCallRepository,
     private val session: SessionRepository,
     private val latch: CallLaunchResumeLatch,
+    private val ledger: CallResumeLedger,
 ) : ViewModel() {
 
     /** La reprise due à la première connexion, au plus une ; [isIdle] est relu au moment de la décision. */
@@ -108,5 +129,6 @@ class CallLaunchResumeViewModel @Inject constructor(
             currentUserId = { session.currentUser.value?.id },
             isIdle = isIdle,
             latch = latch,
+            ledger = ledger,
         ).resumes()
 }

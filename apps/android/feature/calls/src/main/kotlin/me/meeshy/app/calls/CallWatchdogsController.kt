@@ -87,7 +87,8 @@ class CallWatchdogsController @Inject constructor(
      */
     fun armOfferWatchdog() {
         val host = host ?: return
-        if (offerJob != null || host.callState !is CallState.Connecting) return
+        // Une reprise n'attend pas d'offre bornée (iOS `rejoinActiveCall`) : sa seule borne est la fenêtre de reprise.
+        if (offerJob != null || host.callState !is CallState.Connecting || host.isResumingCall) return
         offerJob = host.scope.launch {
             offerWatchdog.countdown().collect {
                 offerJob = null
@@ -218,6 +219,7 @@ class CallWatchdogsController @Inject constructor(
      * Offering → Connecting transition never re-arms): an answered call whose ICE
      * never established sat on « Connexion… » forever, since the server's ring
      * timeout stops applying once answered and heartbeats only start in Connected.
+     * A resumed call gets the resume window (#24466, iOS `connectingFailBudget`).
      */
     private fun syncConnectingWatchdog(state: CallState) {
         val host = host ?: return
@@ -228,7 +230,7 @@ class CallWatchdogsController @Inject constructor(
         }
         if (connectingWatchdogJob != null) return
         connectingWatchdogJob = host.scope.launch {
-            connectingWatchdog.countdown().collect {
+            connectingWatchdog.countdown(host.isResumingCall).collect {
                 host.dispatch(CallEvent.ConnectionFailed(CONNECT_TIMED_OUT))
                 host.endOnWire()
                 host.endMedia()
