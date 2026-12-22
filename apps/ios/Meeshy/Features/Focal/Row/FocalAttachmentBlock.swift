@@ -335,6 +335,7 @@ struct FocalGridCell: View {
         .modifier(MessagePieceLongPress(attachmentId: attachment.id,
                                         enabled: !isSolo && !ComposableAttachment.isProtected(attachment)))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: accentHex))
+        .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: FocalMetrics.Media.radius))
         .overlay {
             AttachmentReactionPickerOverlay(isPresented: $showReactionPicker) { emoji in
                 onReactToAttachment?(attachment.id, emoji)

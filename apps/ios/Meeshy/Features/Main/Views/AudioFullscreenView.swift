@@ -193,6 +193,7 @@ struct AudioFullscreenView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mediaZoomFocus) private var zoomFocus
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -247,9 +248,9 @@ struct AudioFullscreenView: View {
                     if let idx = AudioFullscreenPaging.index(of: currentPageID, in: newIds), idx != currentIndex { currentIndex = idx }
                 }
                 .adaptiveOnChange(of: currentPageID) { _, newID in
-                    guard let newID,
-                          let newIdx = allAudioItems.firstIndex(where: { $0.id == newID })
+                    guard let newID, let newIdx = allAudioItems.firstIndex(where: { $0.id == newID })
                     else { return }
+                    zoomFocus?.show(allAudioItems[newIdx].attachment.id)
                     if currentIndex != newIdx {
                         currentIndex = newIdx
                         // La rangée d'émojis et la barre visaient la pièce
@@ -611,13 +612,13 @@ extension View {
     /// le callback `onFullscreen` de `AudioPlayerView`.
     func audioFullscreenCover(_ source: Binding<AudioFullscreenSource?>,
                               accentColor: String) -> some View {
-        fullScreenCover(item: source) { src in
+        modifier(ZoomCover(item: source, route: MediaZoomRoute(source: { MediaZoomLaw.id(.audio, $0.attachment.id) })) { src in
             AudioFullscreenView(
                 allAudioItems: [src],
                 startAttachmentId: src.attachment.id,
                 contactColor: accentColor
             )
             .contentExitGate(.open) // un son de publication sort ; le défaut est fermé (#9573)
-        }
+        })
     }
 }

@@ -37,6 +37,42 @@ final class ReelsPresenter: ObservableObject {
         static func == (lhs: Launch, rhs: Launch) -> Bool { lhs.id == rhs.id }
     }
 
+    /// D'où le lecteur grandit, et où il se referme (#25934).
+    enum Origin: Equatable {
+        /// Le bouton Flux, une notification, un lien : le disque.
+        case button
+        /// La carte touchée, dans la fenêtre.
+        case card(CGRect)
+        /// La carte du réel qu'on regarde n'est plus à l'écran.
+        case away
+    }
+
+    private(set) var origin: Origin = .button
+    /// Le réel que le lecteur montre.
+    private(set) var displayedReelId: String?
+
+    func noteDisplayed(_ reelId: String) {
+        displayedReelId = reelId
+    }
+
+    /// Vise la carte du réel MONTRÉ, au moment de fermer. Un lecteur né du
+    /// bouton y retourne.
+    func aimClosing() {
+        guard origin != .button else { return }
+        let frame = displayedReelId.flatMap {
+            MediaZoomAnchors.shared.windowFrame(for: MediaZoomLaw.id(.publication, $0), behindReader: true)
+        }
+        origin = frame.map { .card($0) } ?? .away
+    }
+
+    private func aimOpening(_ startId: String?) {
+        displayedReelId = startId
+        // Un réel qu'on réessaie reste dans le lecteur déjà ouvert.
+        guard readerAwaitingRetry == nil else { return }
+        let frame = startId.flatMap { MediaZoomAnchors.shared.windowFrame(for: MediaZoomLaw.id(.publication, $0)) }
+        origin = frame.map { .card($0) } ?? .button
+    }
+
     @Published var launch: Launch? {
         didSet { syncSurfaceDeclaration() }
     }
@@ -60,6 +96,7 @@ final class ReelsPresenter: ObservableObject {
     /// `commentId` (optional) opens the comments sheet on the seed reel and scrolls
     /// to that comment — used by tapped reel comment notifications.
     func present(posts: [FeedPost], startId: String?, commentId: String? = nil, parentCommentId: String? = nil) {
+        aimOpening(startId)
         launch = Launch(
             id: readerAwaitingRetry ?? UUID(),
             seedPosts: posts,
@@ -72,6 +109,7 @@ final class ReelsPresenter: ObservableObject {
     /// Opens the reader on the failure of the reel `postId` (#6508), keeping the
     /// comment target so a successful retry lands exactly where the tap aimed.
     func presentFailure(_ failure: ContentFetchFailure, postId: String, commentId: String?, parentCommentId: String?) {
+        aimOpening(nil)
         launch = Launch(
             id: readerAwaitingRetry ?? UUID(),
             seedPosts: [],
@@ -84,6 +122,7 @@ final class ReelsPresenter: ObservableObject {
 
     /// Opens the reels with no seed (long-press launch); the view fetches a page.
     func presentFresh() {
+        aimOpening(nil)
         launch = Launch(seedPosts: [], startId: nil)
     }
 
