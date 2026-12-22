@@ -29,6 +29,7 @@ import me.meeshy.sdk.model.ParticipantJoinedEvent
 import me.meeshy.sdk.model.ParticipantLeftEvent
 import me.meeshy.sdk.model.ParticipantRoleUpdatedEvent
 import me.meeshy.sdk.model.ParticipantUnbannedEvent
+import me.meeshy.sdk.model.preview.ConversationActiveCall
 import me.meeshy.sdk.model.preview.PreviewFieldUpdate
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.ConversationApi
@@ -359,5 +360,17 @@ class ConversationLivePatcherTest {
         assertThat(stored("c1")!!.currentUserRole).isEqualTo("ADMIN")
         assertThat(stored("c1")!!.participants.map { it.role }).containsExactly("ADMIN", "MODERATOR").inOrder()
     }
-}
 
+    @Test
+    fun `#25892 a call found over leaves its row, a newer call stays`() = runTest {
+        val call = ConversationActiveCall(id = "call-1", kind = "audio", startedAt = "2026-12-22T10:00:00.000Z")
+        seed(group().copy(activeCall = call))
+        seed(group(id = "c2").copy(activeCall = call.copy(id = "call-2")))
+
+        patcher().applyCallEnded("c1", "call-1")
+        patcher().applyCallEnded("c2", "call-1")
+
+        assertThat(stored("c1")!!.activeCall).isNull()
+        assertThat(stored("c2")!!.activeCall?.id).isEqualTo("call-2")
+    }
+}
