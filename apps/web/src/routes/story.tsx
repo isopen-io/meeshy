@@ -69,7 +69,7 @@ import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
-import { useStoryActionRail } from '@/lib/view/use-story-action-rail';
+import { useStoryActionRail, useStoryFocusKeeper } from '@/lib/view/use-story-action-rail';
 import { useStoryBookmark } from '@/lib/view/use-story-bookmark';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
 import { useInterruptionsFreezeStory } from '@/lib/view/use-interruptions-freeze-story';
@@ -785,9 +785,13 @@ export default function StoryScreen() {
 
   /* L'IDENTITÉ DE L'AUTEUR (photo, nom, heure, profil, crédit) — extraite dans `story-identity.ts`. */
   const identity = storyViewerIdentity({ group, story: currentStory, language: interfaceLanguage });
+  /* La story passe, le focus reste dans le lecteur (#25828). */
+  const focusKeeper = useStoryFocusKeeper();
 
   return (
     <div
+      ref={focusKeeper}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={translate(interfaceLanguage, 'stories.title')}
