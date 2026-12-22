@@ -517,5 +517,22 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertFalse(view.contains(".easeInOut"))
         XCTAssertFalse(view.contains(".opacity(viewModel.hasChosenBirthDate ? 1 : 0.5)"))
     }
-}
 
+    // MARK: - Boutique
+
+    func test_packsPage_segment_neverRepeatsTheScreenTitle() {
+        let shop = String(localized: "settings.packs.shop", defaultValue: "Boutique", bundle: .main)
+        let options = PacksSettingsView.pageOptions
+        XCTAssertEqual(options.map(\.id), [.shop, .mine])
+        XCTAssertFalse(options.map(\.title).contains(shop), "« Boutique » est le titre de l'écran, pas un segment")
+    }
+
+    func test_packsPage_isTheKitSegmentedAndChipRow_neverAHandDrawnGradientChip() throws {
+        let view = try code(Self.views + "PacksSettingsView.swift")
+        XCTAssertTrue(view.contains("role: .tabs, tone: .theme"))
+        XCTAssertTrue(view.contains(".accessibilityIdentifier(\"settings.packs.page\")"))
+        XCTAssertTrue(view.contains("MeeshyChipRow("))
+        XCTAssertFalse(view.contains(".pickerStyle(.segmented)"))
+        XCTAssertFalse(view.contains("Capsule().fill(MeeshyColors.brandGradient)"))
+    }
+}
