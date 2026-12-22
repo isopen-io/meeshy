@@ -4,7 +4,7 @@ import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 import { followDucking } from '@/lib/view/interruption-duck';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { bindCallRingPlayback, callPlaybackStateOf, callRingPlaybackEffect } from './call-ring-playback';
+import { bindCallRingPlayback, callPlaybackStateOf, callRingPlaybackEffect, type CallPlaybackState, type CallRingPlaybackEffect } from './call-ring-playback';
 import { baseCall } from './engine-session';
 import { createCallStore, type ActiveCall, type CallPhase } from './call-store';
 
@@ -22,7 +22,7 @@ const ended = (): ActiveCall => ({ ...callIn('connected'), phase: { kind: 'ended
 const settle = (): Promise<void> => Promise.resolve();
 
 describe('la loi : état d’avant → état d’après → effet', () => {
-  test.each([
+  const cases: readonly (readonly [CallPlaybackState, CallPlaybackState, CallRingPlaybackEffect])[] = [
     ['idle', 'ringing-in', 'duck'],
     ['idle', 'active', 'interrupt'],
     ['idle', 'idle', 'none'],
@@ -31,9 +31,13 @@ describe('la loi : état d’avant → état d’après → effet', () => {
     ['ringing-in', 'idle', 'restore'],
     ['active', 'active', 'none'],
     ['active', 'idle', 'none'],
-  ] as const)('%s → %s : %s', (from, to, effect) => {
-    expect(callRingPlaybackEffect(from, to)).toBe(effect);
-  });
+    ['active', 'ringing-in', 'none'],
+  ];
+  for (const [from, to, effect] of cases) {
+    test(`${from} → ${to} : ${effect}`, () => {
+      expect(callRingPlaybackEffect(from, to)).toBe(effect);
+    });
+  }
 
   test('les phases se rangent comme `CallState.isActive` iOS', () => {
     expect(callPlaybackStateOf(null)).toBe('idle');
