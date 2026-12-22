@@ -234,23 +234,13 @@ struct RootView: View {
                     feedButtonPositionRaw: feedButtonPosition,
                     floatingGeometry: floatingGeometry,
                     reduceMotion: reduceMotionEnabled,
-                    content: { safeArea in
-                        if let failure = launch.failure, let postId = launch.startId {
-                            ReelOpenFailureView(
-                                failure: failure,
-                                onRetry: {
-                                    await notificationNavigator.revealReelFromNotification(postId: postId, commentId: launch.commentId,
-                                                                     parentCommentId: launch.parentCommentId)
-                                },
-                                onClose: { closeReels() }
-                            )
-                        } else {
-                            reelsPlayer(launch, safeArea: safeArea)
-                        }
-                    }
+                    origin: reelsPresenter.origin,
+                    content: { reelsContent(launch, safeArea: $0) }
                 )
                 .id(launch.id)
                 .zIndex(60)
+                // Le lecteur anime lui-même son entrée ; un fondu en plus la voilerait.
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 .onAppear { openReels() }
             }
 

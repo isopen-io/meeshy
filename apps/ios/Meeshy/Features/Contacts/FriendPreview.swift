@@ -360,12 +360,7 @@ struct FriendPreviewMenu: ViewModifier {
 /// « Tu as la charge ? » depuis l'aperçu : la demande part, son issue se dit en toast.
 enum FriendPreviewBattery {
     static func ask(_ userId: String, asker: BatteryAsking = BatteryAskCenter.live) async {
-        let outcome = await asker.ask(userId: userId)
-        if let notice = BatteryAskWording.notice(for: outcome) {
-            FeedbackToastManager.shared.showError(notice)
-        } else {
-            FeedbackToastManager.shared.showSuccess(BatteryAskWording.requested)
-        }
+        GestureOutcomePill.show(await asker.ask(userId: userId))
     }
 }
 

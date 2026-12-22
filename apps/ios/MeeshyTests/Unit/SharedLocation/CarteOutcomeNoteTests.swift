@@ -12,16 +12,16 @@ final class CarteOutcomeNoteTests: XCTestCase {
 
     // MARK: - La note d'issue
 
-    func test_note_sentAskOutcome_readsAsOkAndFadesQuickly() {
-        let note = AnchoredOutcomeNote(LocationAskNote(text: "Demande envoyée", isSent: true))
+    func test_note_sentOutcome_readsAsOk() {
+        let note = AnchoredOutcomeNote.sent("Demande envoyée")
 
         XCTAssertEqual(note.tone, .ok)
         XCTAssertEqual(note.kind, .ok)
         XCTAssertEqual(note.text, "Demande envoyée")
     }
 
-    func test_note_refusedAskOutcome_readsAsWarningAndStaysLongerThanASuccess() {
-        let refused = AnchoredOutcomeNote(LocationAskNote(text: "Déjà demandé", isSent: false))
+    func test_note_refusedOutcome_readsAsWarningAndStaysLongerThanASuccess() {
+        let refused = AnchoredOutcomeNote.failed("Déjà demandé")
         let sent = AnchoredOutcomeNote.sent("Demande envoyée")
 
         XCTAssertEqual(refused.tone, .failed)

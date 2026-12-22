@@ -83,6 +83,10 @@ struct FeedPostCardCarousel: View {
             .aspectRatio(FeedCarouselLayout.aspectRatio(for: media), contentMode: .fit)
             .frame(maxWidth: .infinity)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
+            // La source est le cadre entier, sous le nom de la page montrée :
+            // une page de `TabView` hors champ ne doit pas en être une.
+            .modifier(MediaZoomSource(id: media.indices.contains(index) ? MediaZoomLaw.id(.post, media[index].id) : nil,
+                                      cornerRadius: MeeshyRadius.lg))
 
             pageDots
         }

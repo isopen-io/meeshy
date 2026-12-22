@@ -31,18 +31,7 @@ extension PostDetailView {
             .postEditCover(post: displayPost, isPresented: $isEditing) { _, draft in
                 await viewModel.updatePost(content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
             }
-            .fullScreenCover(item: $detailFullscreenPlace) { item in
-                // Même surface plein écran que la bulle et la card feed :
-                // carte + « Ouvrir dans Plans » / « Itinéraire ».
-                LocationPlaceMapScreen(
-                    latitude: item.place.latitude,
-                    longitude: item.place.longitude,
-                    placeName: item.place.name,
-                    address: item.place.address,
-                    accentColor: accentColor,
-                    senderName: displayPost?.author
-                ).closesForConversationOpening(.place)
-            }
+            .modifier(PlaceZoomCover(item: $detailFullscreenPlace, accentColor: accentColor, senderName: displayPost?.author))
             // **Le plein écran du détail passe par son SITE UNIQUE** (#4927).
             //
             // Cette vingtaine de lignes était le dernier des trois exemplaires que
@@ -60,7 +49,9 @@ extension PostDetailView {
                 startMediaId: fullscreenMediaId,
                 startSceneIndex: detailSceneIndex,
                 accentColor: accentColor,
-                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                zoomSourceID: MediaZoomLaw.id(.detail, fullscreenMediaId ?? Self.zoomedScene),
+                zoomSurface: .detail
             )
             .commentMediaGallery(topLevel: viewModel.topLevelComments, replies: viewModel.repliesMap, post: displayPost)
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)

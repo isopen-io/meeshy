@@ -83,6 +83,7 @@ extension BubbleStandardLayout {
                 if let place = content.location {
                     BubbleLocationCard(place: place, sender: .of(message, name: content.senderName, fallbackColor: contactColor),
                                        sentAt: message.createdAt, isMe: content.isMe, accentColor: contactColor, onOpen: { presentFullscreen($0) })
+                        .modifier(MediaZoomSource.place(place, cornerRadius: LocationCardMetrics.cornerRadius))
                 }
 
                 ForEach(nonMediaAttachments) { attachment in
