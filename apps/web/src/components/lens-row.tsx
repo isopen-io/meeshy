@@ -873,7 +873,9 @@ function LensRowImpl({
             request={{ conversationId: conversation.id, callId: liveCall.id, media: liveCall.kind === 'video' ? 'video' : 'audio', title, avatar: photo ?? null, isGroup: group, peerKey: callPeerKey }}
             label={translate(currentInterfaceLanguage(), 'callJoin.named', { name: title })}
             text={translate(currentInterfaceLanguage(), 'callJoin.action')}
+            insideText={translate(currentInterfaceLanguage(), 'call.live.self.in')}
             onJoin={callActions.join}
+            onReturn={callActions.expand}
             outOfTabOrder
           />
         )}

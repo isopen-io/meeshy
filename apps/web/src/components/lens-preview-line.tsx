@@ -10,6 +10,7 @@ import {
   type PreviewTone,
 } from '@meeshy/shared/utils/conversation-preview';
 
+import { useCallPresence } from '@/lib/calls/call-presence';
 import { RAINBOW_SPECTRUM } from '@/lib/effects-playback';
 import { BLUR_RADIUS_PX } from '@/lib/reading-mode/protection';
 import { entranceAnimation, shouldPlayEntrance } from '@/lib/view/preview-entrance';
@@ -276,7 +277,9 @@ export function LensJoinCallButton({
   request,
   label,
   text,
+  insideText,
   onJoin,
+  onReturn,
   outOfTabOrder,
 }: {
   readonly request: JoinCallRequest;
@@ -284,17 +287,25 @@ export function LensJoinCallButton({
   readonly label: string;
   /** Le mot visible — « Rejoindre ». */
   readonly text: string;
+  /** Le mot quand l'onglet EST dans l'appel (#24243) — « Vous êtes dans l'appel » : le geste ramène l'écran d'appel. */
+  readonly insideText: string;
   readonly onJoin: (request: JoinCallRequest) => void;
+  /** Le retour à l'écran d'appel (#24243), jamais un second `join`. */
+  readonly onReturn: () => void;
   /** Hors du parcours `Tab` : la rangée y mène aux flèches (#11227). */
   readonly outOfTabOrder?: boolean;
 }) {
+  const presence = useCallPresence({ conversationId: request.conversationId });
+  if (presence === 'ringing-here' || presence === 'ended-here') return null;
+  const inside = presence === 'in-the-call';
   return (
     <button
       type="button"
       data-lens-join={request.callId}
+      data-lens-join-state={presence}
       {...(outOfTabOrder === true ? { tabIndex: -1 } : {})}
-      aria-label={label}
-      onClick={() => onJoin(request)}
+      aria-label={inside ? insideText : label}
+      onClick={() => (inside ? onReturn() : onJoin(request))}
       className="relative z-10 grid min-h-11 min-w-11 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ outlineColor: 'var(--color-success)' }}
     >
@@ -305,7 +316,7 @@ export function LensJoinCallButton({
         style={{ height: 28, color: 'var(--color-success)', backgroundColor: 'color-mix(in srgb, var(--color-success) 8%, transparent)' }}
       >
         <PreviewGlyph icon={request.media === 'video' ? 'call-video' : 'call-audio'} />
-        {text}
+        {inside ? insideText : text}
       </span>
     </button>
   );

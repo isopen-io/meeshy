@@ -69,6 +69,7 @@ const esCall = {
   'call.a11y.screen': 'Llamada con {name}',
   'call.bubble.callBack': 'Devolver llamada',
   'call.bubble.join': 'Unirse',
+  'call.live.self.in': 'Estás en la llamada',
   'call.card.participants.you': 'tú',
   'call.callBack.named': 'Devolver la llamada a {name}',
   'call.you': 'Tú',

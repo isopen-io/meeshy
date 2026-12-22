@@ -69,6 +69,7 @@ const frCall = {
   'call.a11y.screen': 'Appel avec {name}',
   'call.bubble.callBack': 'Rappeler',
   'call.bubble.join': 'Rejoindre',
+  'call.live.self.in': 'Vous êtes dans l’appel',
   'call.card.participants.you': 'vous',
   'call.callBack.named': 'Rappeler {name}',
   'call.you': 'Vous',

@@ -69,6 +69,7 @@ const deCall = {
   'call.a11y.screen': 'Anruf mit {name}',
   'call.bubble.callBack': 'Zurückrufen',
   'call.bubble.join': 'Beitreten',
+  'call.live.self.in': 'Du bist im Anruf',
   'call.card.participants.you': 'du',
   'call.callBack.named': '{name} zurückrufen',
   'call.you': 'Du',

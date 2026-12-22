@@ -69,6 +69,7 @@ const enCall = {
   'call.a11y.screen': 'Call with {name}',
   'call.bubble.callBack': 'Call back',
   'call.bubble.join': 'Join',
+  'call.live.self.in': 'You’re in the call',
   'call.card.participants.you': 'you',
   'call.callBack.named': 'Call {name} back',
   'call.you': 'You',

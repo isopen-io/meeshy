@@ -69,6 +69,7 @@ const arCall = {
   'call.a11y.screen': 'مكالمة مع {name}',
   'call.bubble.callBack': 'معاودة الاتصال',
   'call.bubble.join': 'انضمام',
+  'call.live.self.in': 'أنت في المكالمة',
   'call.card.participants.you': 'أنت',
   'call.callBack.named': 'معاودة الاتصال بـ {name}',
   'call.you': 'أنت',
