@@ -9,7 +9,6 @@ import { THREAD_STATES_GLYPHS } from '@/components/glyphs-thread-states';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import {
-  resolveStoryExportRailButtons,
   storyActionRailButtons,
   type StoryActionRailButton,
   type StoryActionRailPlan,
@@ -85,32 +84,20 @@ type RailGlyphs = { readonly idle: GlyphShape; readonly active?: GlyphShape };
  *
  * Mesuré parce que la revue de #7112 les désignait comme LE poids à rendre.
  * Ils ne le sont pas. Ne pas rejouer ce nettoyage en espérant un gain.
+
  *
- * **`save` PORTE `GLYPHS.downloadSimple` DEPUIS LA REVUE DE #7116, MESURÉ LE
- * 2026-09-24** — miroir de `square.and.arrow.down.fill`
- * (`StoryViewerView+Sidebar.swift:788-795`), là où `archive` n'était qu'un
- * FAUX AMI sémantique (dimension 6 : « archiver » et « enregistrer sur
- * l'appareil » ne sont pas le même geste pour l'utilisateur). La même raison
- * STRUCTURELLE ci-dessus joue en sens inverse pour un AJOUT : `downloadSimple`
- * rejoint le socle (`glyphs.ts`, déjà importé ici pour `archive`/`eye`/
- * `translate`), une table PARTAGÉE dont `story_reader` ne reçoit qu'une
- * RÉFÉRENCE — `node scripts/measure-weight.mjs` rend 10,93 Ko avant et après,
- * plafond 11 Ko inchangé. Aucune arbitrage porteur n'était donc dû : la
- * revue avait mesuré un AUTRE ajout (une clé absente du socle, coûtant sa
- * table entière) et généralisé à tort à celui-ci.
+ * `save` n'a plus de tracé au rail (#25787) : il n'y montre que l'anneau d'un export en cours ;
+ * « Enregistrer », avec `GLYPHS.downloadSimple`, vit au menu « … » (`routes/story-chrome.tsx`).
  */
-const GLYPH_OF: Partial<Readonly<Record<StoryActionRailButton, RailGlyphs>>> = {
+const GLYPH_OF: Partial<Readonly<Record<StoryActionRailControl, RailGlyphs>>> = {
   sound: { idle: MEDIA_TRANSPORT_GLYPHS.speakerSlash, active: MEDIA_TRANSPORT_GLYPHS.speakerHigh },
   react: { idle: FEED_GLYPHS.heart, active: FEED_GLYPHS.heartFill },
   reply: { idle: THREAD_STATES_GLYPHS.arrowBendUpLeft },
   bookmark: { idle: FEED_GLYPHS.bookmark, active: FEED_GLYPHS.bookmarkFill },
   forward: { idle: FEED_GLYPHS.paperPlaneTilt },
   repost: { idle: FEED_GLYPHS.arrowsClockwise },
-  compose: { idle: THREAD_MENU_GLYPHS.notePencil },
   views: { idle: GLYPHS.eye },
   imager: { idle: THREAD_MENU_GLYPHS.magicWand },
-  share: { idle: FEED_GLYPHS.shareNetwork },
-  save: { idle: GLYPHS.downloadSimple },
   comments: { idle: FEED_GLYPHS.chatCircle },
   translations: { idle: GLYPHS.translate },
 };
@@ -130,16 +117,15 @@ type StoryActionLabelKey = Extract<
   | 'story.action.bookmark'
   | 'story.action.forward'
   | 'story.action.repost'
-  | 'media.viewer.compose'
   | 'story.action.views'
   | 'media.viewer.imager'
-  | 'story.action.share'
-  | 'story.action.save'
   | 'story.action.comments'
   | 'story.action.translations'
 >;
 
-const LABEL_OF: Readonly<Record<StoryActionRailButton, StoryActionLabelKey>> = {
+type StoryActionRailControl = Exclude<StoryActionRailButton, 'save'>;
+
+const LABEL_OF: Readonly<Record<StoryActionRailControl, StoryActionLabelKey>> = {
   /* Le son garde SA clé, celle qu'il portait dans la ligne auteur : un
      libellé CONSTANT (« Muet ») avec `aria-pressed` pour l'état — un libellé
      qui change avec l'état s'annonce « Son, non enfoncé », l'inverse de ce
@@ -147,21 +133,19 @@ const LABEL_OF: Readonly<Record<StoryActionRailButton, StoryActionLabelKey>> = {
   sound: 'story.sound.off',
   react: 'story.action.react',
   reply: 'story.action.reply',
-  /* « Favori », jamais « Enregistrer » : sur MA story, l'export sur l'appareil
-     porte déjà ce nom, et deux boutons au même nom n'en font qu'un à l'oreille. */
+  /* « Favori », jamais « Enregistrer » : l'anneau d'un export en cours et l'entrée
+     du menu « … » portent déjà ce nom, et deux contrôles au même nom n'en font qu'un à l'oreille. */
   bookmark: 'story.action.bookmark',
   forward: 'story.action.forward',
   repost: 'story.action.repost',
-  compose: 'media.viewer.compose',
   views: 'story.action.views',
   imager: 'media.viewer.imager',
-  share: 'story.action.share',
-  save: 'story.action.save',
   comments: 'story.action.comments',
   translations: 'story.action.translations',
 };
 
-export type StoryActionRailHandlers = Partial<Record<StoryActionRailButton, () => void>>;
+/** `save` n'a pas de gestionnaire : le rail n'en montre que l'anneau, que `onCancelSave` arrête (#25787). */
+export type StoryActionRailHandlers = Partial<Record<StoryActionRailControl, () => void>>;
 
 export type StoryActionRailCounts = Partial<Record<StoryActionRailButton, number | null | undefined>>;
 
@@ -265,12 +249,31 @@ export function StoryActionRail({
 }: StoryActionRailProps) {
   /* La loi d'abord, le gestionnaire ensuite — dans CET ordre, pour qu'un
      bouton sans gestionnaire ne soit pas seulement invisible mais ABSENT du
-     DOM : un `disabled` annoncerait une action que le produit ne rend pas. */
-  const boutons = storyActionRailButtons(plan).filter((action) => handlers[action] !== undefined && GLYPH_OF[action] !== undefined);
-  if (boutons.length === 0) return null;
+     DOM : un `disabled` annoncerait une action que le produit ne rend pas.
+     La fente `save` n'est jamais un bouton : elle porte l'anneau d'un export
+     EN COURS, sur toute story (#25787, iOS `StoryExportRailButtons`). */
+  const job = saving ?? null;
+  const fentes = storyActionRailButtons(plan, { exporting: job !== null });
+  const controles = fentes.filter(
+    (action): action is StoryActionRailControl => action !== 'save' && handlers[action] !== undefined && GLYPH_OF[action] !== undefined,
+  );
+  if (controles.length === 0 && job === null) return null;
 
-  const actions: readonly ViewerAction[] = boutons.map((action) => {
-    /* Non-null : `boutons` ne garde que les actions dont le tracé existe. */
+  const actions: readonly ViewerAction[] = fentes.flatMap((action): readonly ViewerAction[] => {
+    if (action === 'save') {
+      if (job === null) return [];
+      return [
+        {
+          action,
+          label: translate(language, 'story.action.save'),
+          glyph: null,
+          onPress: onCancelSave ?? (() => undefined),
+          override: <SaveProgressRing job={job} onCancel={onCancelSave} language={language} />,
+        },
+      ];
+    }
+    if (!controles.includes(action)) return [];
+    /* Non-null : `controles` ne garde que les actions dont le tracé existe. */
     const glyphs = GLYPH_OF[action] as RailGlyphs;
     const isPressed = pressed?.[action];
     /* `sound` est le seul bouton dont l'état ALLUMÉ est « pas enfoncé » :
@@ -278,31 +281,25 @@ export function StoryActionRail({
        ouvert) correspond à `false`. Les autres suivent la règle usuelle. */
     const showsActive = action === 'sound' ? isPressed !== true : isPressed === true;
     const glyph = showsActive && glyphs.active !== undefined ? glyphs.active : glyphs.idle;
-    /* **`save` A UNE SECONDE FORME** — l'anneau, quand un export est EN COURS
-       pour cette story. `share` reste ici un bouton ORDINAIRE, `save` seul bascule. */
-    const ring =
-      action === 'save' && saving !== null && saving !== undefined
-        ? resolveStoryExportRailButtons({ showsExport: plan.showsExport, saveProgress: saving.progress ?? 0 }).showsSaveProgressRing
-        : false;
-    return {
-      action,
-      label: translate(language, LABEL_OF[action]),
-      glyph: <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />,
-      onPress: () => {
-        impact('light');
-        handlers[action]?.();
+    return [
+      {
+        action,
+        label: translate(language, LABEL_OF[action]),
+        glyph: <GlyphSvg glyph={glyph} size={GLYPH_SIZE.lg} />,
+        onPress: () => {
+          impact('light');
+          handlers[action]?.();
+        },
+        pressed: isPressed,
+        count: counts?.[action],
+        badge: badges?.[action],
+        /* Le cœur POSÉ prend le rouge du SDK HORS SCHÉMA (`--ios-error`), comme celui des Réels : même geste, même teinte — `--color-error` tombe à #c81e1e en clair, sous 3:1 sur le verre sombre. */
+        ink: action === 'react' && isPressed === true ? 'var(--ios-error)' : undefined,
+        glow: glowOf(action, showsActive),
+        contour: participated?.[action] === true || ((action === 'react' || action === 'bookmark') && isPressed === true) ? accent : undefined,
+        probe: probeOf(action),
       },
-      pressed: isPressed,
-      count: counts?.[action],
-      badge: badges?.[action],
-      /* Le cœur POSÉ prend le rouge du SDK HORS SCHÉMA (`--ios-error`), comme celui des Réels : même geste, même teinte — `--color-error` tombe à #c81e1e en clair, sous 3:1 sur le verre sombre. */
-      ink: action === 'react' && isPressed === true ? 'var(--ios-error)' : undefined,
-      glow: glowOf(action, showsActive),
-      contour: participated?.[action] === true || ((action === 'react' || action === 'bookmark') && isPressed === true) ? accent : undefined,
-      probe: probeOf(action),
-      override:
-        ring && saving !== null && saving !== undefined ? <SaveProgressRing job={saving} onCancel={onCancelSave} language={language} /> : undefined,
-    };
+    ];
   });
 
   return (

@@ -280,6 +280,8 @@ async function runScheme(colorScheme) {
           paused: audio?.paused ?? null,
           muted: audio?.muted ?? null,
           t: audio?.currentTime ?? null,
+          d: audio !== null && Number.isFinite(audio.duration) ? audio.duration : null,
+          loop: audio?.loop ?? null,
           bouton: document.querySelector('[data-story-sound-toggle]')?.getAttribute('aria-pressed') ?? null,
         };
       });
@@ -299,8 +301,12 @@ async function runScheme(colorScheme) {
     const t0 = (await lirePiste()).t;
     await page.waitForTimeout(800);
     const apresToucher = await lirePiste();
+    /* La piste de la fixture BOUCLE (~2,1 s) : partie après 1,3 s, elle repasse par 0 pendant les 800 ms et `t > t0`
+       accusait une piste qui jouait (#25789). Le temps écoulé se lit donc MODULO sa durée quand elle boucle. */
+    const avance =
+      t0 !== null && apresToucher.t !== null && (apresToucher.loop === true && apresToucher.d !== null ? (apresToucher.t - t0 + apresToucher.d) % apresToucher.d > 0.05 : apresToucher.t > t0);
     check(
-      apresToucher.bouton === 'false' && apresToucher.muted === false && apresToucher.paused === false && t0 !== null && apresToucher.t !== null && apresToucher.t > t0,
+      apresToucher.bouton === 'false' && apresToucher.muted === false && apresToucher.paused === false && avance,
       `${tag} st-scene : après le toucher, la piste doit jouer, SONORE — t0=${t0}, ${JSON.stringify(apresToucher)}`,
     );
 
@@ -557,8 +563,12 @@ async function runScheme(colorScheme) {
        clavier, sur un vrai navigateur, avec un vrai focus. */
     await page.focus('[data-story-action="comments"]');
     await page.keyboard.press(' ');
-    await page.waitForTimeout(350);
-    const openedBySpace = (await page.$('[data-story-comments-sheet]')) !== null;
+    /* Un FAIT attendu, jamais un délai (#25789) : la feuille paresseuse arrivait après les 350 ms d'avant, le rail
+       passait `inert` sous elle, et le clic de repli attendait trente secondes un bouton que la feuille couvrait. */
+    const openedBySpace = await page
+      .waitForSelector('[data-story-comments-sheet]', { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
     check(
       openedBySpace,
       `${tag} st-amie-2 : ESPACE sur un bouton du rail qui a le focus doit l'ACTIVER — le raccourci de pause ne prend pas la touche d'un contrôle`,
@@ -570,7 +580,7 @@ async function runScheme(colorScheme) {
        témoin vert, et c'est le compte d'invariants qui l'aurait dit tout bas. */
     if (!openedBySpace) {
       await page.click('[data-story-action="comments"]');
-      await page.waitForTimeout(350);
+      await page.waitForSelector('[data-story-comments-sheet]', { timeout: 3000 }).catch(() => {});
     }
     await page.click('[data-comment-field]');
     await page.keyboard.type('a b c');
@@ -848,16 +858,22 @@ async function runScheme(colorScheme) {
       `${tag} st-amie-2 : feuille ouverte, l'en-tête et le rail doivent s'effacer, inertes, la feuille restant — ${JSON.stringify(chromeOuvert)}`,
     );
     await page.click('[data-story-comments-close]');
+    /* LA FEUILLE REND LE FOCUS PAR OÙ IL EST ENTRÉ — elle le PREND au montage
+       (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
+       rendre le laisse tomber sur `<body>`, et au clavier on repart du haut
+       du document pour retrouver le bouton qu'on venait d'actionner.
+       Lu dès que le rail redevient atteignable, avant le fondu de l'en-tête : la
+       lecture reprend à la fermeture, et une story qui s'achève pendant ce fondu
+       démonte le rail et son focus (#25789, mesuré : st-amie-2 → st-vue-recente). */
+    await page
+      .waitForFunction(() => document.querySelector('[data-story-action-rail]')?.inert === false, null, { timeout: 1500 })
+      .catch(() => undefined);
+    const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     await page
       .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '1', null, { timeout: 1500 })
       .catch(() => undefined);
     const chromeRendu = await page.evaluate(() => document.querySelector('[data-story-header]')?.inert === false);
     check(chromeRendu, `${tag} st-amie-2 : feuille fermée, l'en-tête doit revenir atteignable`);
-    /* LA FEUILLE REND LE FOCUS PAR OÙ IL EST ENTRÉ — elle le PREND au montage
-       (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
-       rendre le laisse tomber sur `<body>`, et au clavier on repart du haut
-       du document pour retrouver le bouton qu'on venait d'actionner. */
-    const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     check(
       focusRendu === 'comments',
       `${tag} st-amie-2 : en se fermant, la feuille doit RENDRE le focus au bouton qui l'a ouverte — reçu ${JSON.stringify(focusRendu)}`,
@@ -956,10 +972,11 @@ async function runAuthorRail(colorScheme) {
      (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
      ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
      jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
-     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer. */
+     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer.
+     #25787 : « Enregistrer » vit au menu « … » seul, comme iOS. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'save', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'comments', 'translations']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307), « Enregistrer » au menu (#25787) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
@@ -1086,27 +1103,29 @@ async function runAuthorRail(colorScheme) {
   await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelector('[data-scene-export-tray] [data-scene-export-ready], [data-scene-export-tray] [role="progressbar"]') === null, undefined, { timeout: 4000 }).catch(() => {});
 
-  /* ── « Enregistrer » : l'anneau à SA place, puis le fichier livré et dit ── */
+  /* ── « Enregistrer » : du menu « … » (#25787), l'anneau au rail, puis le fichier livré et dit ── */
   await figer();
   const telechargement = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
-  /* Un `click()` par la page, jamais `page.click` : un bouton ABSENT doit
+  /* Un `click()` par la page, jamais `page.click` : une entrée ABSENTE doit
      rendre son verdict ci-dessous (« l'anneau… », « livrer… »), pas trente
      secondes d'attente puis une exception qui tait ce qui manquait. */
+  await page.evaluate(() => document.querySelector('[data-story-options]')?.click());
+  await page.waitForSelector('[data-viewer-menu-item="save"]', { timeout: 3000 }).catch(() => {});
   const offert = await page.evaluate(() => {
-    const bouton = document.querySelector('[data-story-action="save"]');
-    bouton?.click();
-    return bouton !== null;
+    const entree = document.querySelector('[data-viewer-menu-item="save"]');
+    entree?.click();
+    return entree !== null;
   });
-  check(offert, `${tag} : « Enregistrer » doit être offert sur MA story, qui porte un média exportable`);
+  check(offert, `${tag} : « Enregistrer » doit être offert au menu « … » de MA story, qui porte un média exportable`);
   await page.waitForSelector('[data-story-save-ring]', { timeout: 2000 }).catch(() => {});
   const pendantExport = await page.evaluate(() => ({
-    anneau: document.querySelector('[data-story-save-ring]') !== null,
+    anneau: document.querySelector('[data-story-action-rail] [data-story-save-ring]') !== null,
     enregistrer: document.querySelector('[data-story-action="save"]') !== null,
   }));
   const annuler = await readBox(page, '[data-story-save-cancel]');
   check(
     pendantExport.anneau && !pendantExport.enregistrer,
-    `${tag} : pendant l'export, l'anneau REMPLACE « Enregistrer » — ${JSON.stringify(pendantExport)}`,
+    `${tag} : pendant l'export, l'anneau se pose au RAIL, sans bouton « Enregistrer » — ${JSON.stringify(pendantExport)}`,
   );
   check(
     annuler !== null && annuler.width >= 44 && annuler.height >= 44,
@@ -1127,8 +1146,8 @@ async function runAuthorRail(colorScheme) {
       )?.textContent ?? '',
   }));
   check(
-    apresExport.enregistrer && apresExport.annonce === 'Story enregistrée',
-    `${tag} : l'export fini, « Enregistrer » revient et l'issue est DITE — ${JSON.stringify(apresExport)}`,
+    !apresExport.enregistrer && apresExport.annonce === 'Story enregistrée',
+    `${tag} : l'export fini, l'anneau quitte le rail sans y laisser de bouton, et l'issue est DITE — ${JSON.stringify(apresExport)}`,
   );
 
   const fin = await lecture();
