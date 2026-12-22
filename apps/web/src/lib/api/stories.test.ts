@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
   STATUS_MOODS_QUERY_KEY,
@@ -12,7 +12,9 @@ import {
 } from './stories';
 import { CANVAS_CAPS_HEADERS } from './feed-pages';
 import { createHttpTransport } from './http';
-import { recordFixtureStory } from './stories-publish';
+import { recordFixtureStory, resetFixtureStories } from './stories-publish';
+
+afterEach(resetFixtureStories);
 
 /** Motif `conversations.test.ts` — un `fetchImpl` qui recopie la forme d'une
  * route réelle et enregistre les appels reçus. */

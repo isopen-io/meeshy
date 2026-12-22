@@ -162,12 +162,17 @@ export function storySaveOffer(params: {
  * même : le lecteur ne garde que ce qui DÉCIDE d'offrir le geste et ce qui
  * doit naître DANS le geste (le job, le contexte audio).
  */
+export type StoryOwnerOffers = Pick<StoryActionRailHandlers, 'views' | 'imager'> & {
+  readonly share?: () => void;
+  readonly save?: () => void;
+};
+
 export type StoryOwnerRail = {
   /** La feuille « Vues » — `postId !== null` ⇒ ouverte. */
   readonly viewers: CommentsSheetHost;
-  /** Ce que le lecteur SAIT faire pour le plan auteur ; la loi figée
-   * (`showsViews`/`showsExport`) décide, elle, de l'appartenance. */
-  readonly handlers: Pick<StoryActionRailHandlers, 'views' | 'imager' | 'share' | 'save'>;
+  /** Ce que le lecteur SAIT faire autour de l'export : « Vues » et « Imager » vont au rail (la loi figée
+   * décide de l'appartenance) ; `share` passe à la feuille d'envoi (#21307) et `save` au menu « … » (#25787). */
+  readonly handlers: StoryOwnerOffers;
   /** « Imager » (#13881) — le menu « … » du lecteur l'offre ; absent ⇒ rien à composer, ou aucune porte de fichier. */
   readonly imager?: () => void;
   /** L'export en cours de LA story affichée — l'instantané du store. */

@@ -13,14 +13,13 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.CommentReactionEntry
 import me.meeshy.sdk.model.CommentReactionGlyph
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.icons.MeeshyIcons
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Les quatre réactions d'un commentaire, en glyphes du kit (#24721, #24746). */
+/** Les quatre réactions d'un commentaire, en emojis (#24721, #25759). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CommentReactionBarTest {
@@ -51,16 +50,13 @@ class CommentReactionBarTest {
     }
 
     @Test
-    fun `chaque reaction se dessine par une icone du kit, jamais par l'emoji`() {
-        assertThat(CommentReactionGlyph.HEART.icon()).isEqualTo(MeeshyIcons.HeartFilled)
-        assertThat(CommentReactionGlyph.LAUGH.icon()).isEqualTo(MeeshyIcons.LaughFilled)
-        assertThat(CommentReactionGlyph.THUMB_UP.icon()).isEqualTo(MeeshyIcons.ThumbUpFilled)
-        assertThat(CommentReactionGlyph.THUMB_DOWN.icon()).isEqualTo(MeeshyIcons.ThumbDownFilled)
-        assertThat(CommentReactionGlyph.entries.map { it.icon() }.toSet()).hasSize(4)
+    fun `les quatre reactions sont coeur, rire, pouce haut et pouce bas`() {
+        assertThat(entries().map { it.emoji })
+            .containsExactly("❤️", "\uD83E\uDD23", "\uD83D\uDC4D", "\uD83D\uDC4E").inOrder()
     }
 
     @Test
-    fun `toucher un glyphe envoie son emoji`() {
+    fun `toucher une reaction envoie son emoji`() {
         show(entries())
 
         compose.onNodeWithTag(reactionTag(CommentReactionGlyph.THUMB_DOWN)).performClick()

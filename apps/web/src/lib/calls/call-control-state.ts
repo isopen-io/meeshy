@@ -40,7 +40,8 @@ export type CallControlNotice =
   | { readonly kind: 'remove-failed'; readonly name: string }
   | { readonly kind: 'invite-declined'; readonly name: string }
   | { readonly kind: 'invite-unanswered'; readonly name: string }
-  | { readonly kind: 'camera-failed'; readonly failure: MediaFailure };
+  | { readonly kind: 'camera-failed'; readonly failure: MediaFailure }
+  | { readonly kind: 'call-error'; readonly code: string };
 
 export type CallNoticeState = { readonly notice: CallControlNotice | null; readonly seq: number };
 
