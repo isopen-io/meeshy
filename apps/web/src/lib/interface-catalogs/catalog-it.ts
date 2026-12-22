@@ -106,8 +106,6 @@ const it = {
   'stories.self.addStory': 'Aggiungi una storia',
   'stories.self.mood.add': 'Imposta un umore',
   'stories.self.mood.change': 'Cambia il mio umore, {emoji}',
-
-  'status.compose.title': 'Il mio umore',
   'status.compose.pick': 'Scegli un umore',
   'status.compose.note': 'Una parola, se vuoi',
   'status.compose.publish': 'Pubblica',

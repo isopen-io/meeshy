@@ -106,8 +106,6 @@ const es = {
   'stories.self.addStory': 'Añadir una historia',
   'stories.self.mood.add': 'Poner un estado de ánimo',
   'stories.self.mood.change': 'Cambiar mi estado de ánimo, {emoji}',
-
-  'status.compose.title': 'Mi estado de ánimo',
   'status.compose.pick': 'Elegir un estado de ánimo',
   'status.compose.note': 'Una palabra, si quieres',
   'status.compose.publish': 'Publicar',

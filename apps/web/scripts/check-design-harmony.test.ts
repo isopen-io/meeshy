@@ -109,17 +109,20 @@ describe('le marqueur inline — une couleur de TIERS, déclarée avec sa raison
 });
 
 describe('le périmètre', () => {
-  test('les tests, les déclarations et le chantier du composer sont hors périmètre', () => {
+  test('les tests, les déclarations et le studio de story et le composeur sont hors périmètre', () => {
     expect(isInScope('components/bubble.tsx')).toBe(true);
     expect(isInScope('components/bubble.test.tsx')).toBe(false);
     expect(isInScope('bun-test.d.ts')).toBe(false);
     expect(isInScope('test-support/act-mount.ts')).toBe(false);
     expect(isInScope('components/story-compose-canvas.tsx')).toBe(false);
     expect(isInScope('routes/story-compose.tsx')).toBe(false);
-    expect(isInScope('lib/view/use-studio-sheet.ts')).toBe(false);
-    expect(isInScope('routes/publication-compose.tsx')).toBe(false);
     expect(isInScope('components/composer-tray.tsx')).toBe(false);
-    expect(isInScope('routes/status-compose.tsx')).toBe(false);
+  });
+
+  test("la composition d'une humeur, d'une publication et les crochets du studio sont lus (#8936)", () => {
+    expect(isInScope('routes/status-compose.tsx')).toBe(true);
+    expect(isInScope('routes/publication-compose.tsx')).toBe(true);
+    expect(isInScope('lib/view/use-studio-sheet.ts')).toBe(true);
   });
 
   test('chaque chemin exempté porte sa RAISON', () => {
