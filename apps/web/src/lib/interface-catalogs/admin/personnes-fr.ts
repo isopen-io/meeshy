@@ -427,7 +427,6 @@ const f = {
   'admin.people.dossier.contactDate': 'Depuis',
   'admin.people.dossier.memberLeft': 'Parti',
   'admin.people.dossier.eventStatus': 'Résultat',
-  'admin.people.anonymous.count': '{count} anonymes',
   'admin.people.anonymous.kind': 'Invité sans compte',
   'admin.people.anonymous.notFound': 'Ce participant n’existe pas ou n’existe plus.',
   'admin.people.anonymous.presence': 'Présence',
