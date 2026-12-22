@@ -6,6 +6,7 @@ const enCommentRow = {
   'comments.action.unlike': 'Unlike',
   'comments.reaction.laugh': 'Makes me laugh',
   'comments.reaction.thumbs_up': 'Thumbs up',
+  'comments.reaction.meh': 'Meh',
   'comments.reaction.thumbs_down': 'Thumbs down',
   'comments.action.edit': 'Edit',
   'comments.action.delete': 'Delete',

@@ -18,6 +18,8 @@
     <string name="call_channel_name">Chamadas</string>
     <string name="call_incoming_audio">Chamada recebida</string>
     <string name="call_incoming_video">Chamada de vídeo recebida</string>
+    <string name="call_join_ended">A chamada terminou</string>
+    <string name="call_join_failed">Não foi possível entrar na chamada</string>
     <string name="call_link_confirm_audio">Fazer chamada de voz para %1$s?</string>
     <string name="call_link_confirm_call">Ligar</string>
     <string name="call_link_confirm_cancel">Cancelar</string>

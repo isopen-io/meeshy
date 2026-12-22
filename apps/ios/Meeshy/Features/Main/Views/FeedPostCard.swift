@@ -476,6 +476,8 @@ struct FeedPostCard: View {
                         .stroke(theme.border(tint: accentColor, intensity: 0.25), lineWidth: 1)
                 )
         )
+        // Le détail du post grandit depuis la carte touchée (#25934).
+        .modifier(MediaZoomSource.publication(post.id, cornerRadius: MeeshyRadius.xl))
         .padding(.horizontal, MeeshySpacing.lg)
         .sheet(isPresented: $showCommentsSheet, onDismiss: { commentsReplyTarget = nil }) {
             CommentsSheetView(post: post, accentColor: accentColor, initialReplyTarget: commentsReplyTarget)
@@ -522,18 +524,7 @@ struct FeedPostCard: View {
             )
             .closesForConversationOpening(.sheet)
         }
-        .fullScreenCover(item: $fullscreenPlace) { item in
-            // Même surface plein écran que la bulle de message : carte +
-            // « Ouvrir dans Plans » / « Itinéraire » (`LocationPlaceMapScreen`).
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: accentColor,
-                senderName: post.author
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $fullscreenPlace, accentColor: accentColor, senderName: post.author))
         .socialMediaGallery(
             post: post,
             isPresented: $showFullscreenGallery,
@@ -545,6 +536,7 @@ struct FeedPostCard: View {
                                                             startMediaId: fullscreenMediaId)
         )
         .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
+        .modifier(MediaZoomScope())
         .mediaSaveFlow(mediaSaveCoordinator)
         #if DEBUG
         .onAppear { VitrineRendu.shared.signaler(.fil) }

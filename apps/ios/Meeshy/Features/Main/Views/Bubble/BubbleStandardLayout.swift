@@ -33,6 +33,14 @@ struct BubbleFullscreenPlace: Identifiable {
     var id: String { "\(place.latitude),\(place.longitude)" }
 }
 
+extension BubbleFullscreenPlace {
+    init?(attachment: MessageAttachment) {
+        guard let latitude = attachment.latitude, let longitude = attachment.longitude else { return nil }
+        place = SharedPlace(latitude: latitude, longitude: longitude,
+                            name: attachment.originalName.isEmpty ? nil : attachment.originalName)
+    }
+}
+
 struct BubbleStandardLayout: View {
     // MARK: - Inputs (data + visual context)
 
@@ -590,30 +598,15 @@ struct BubbleStandardLayout: View {
                 Color.black.onAppear { fullscreenAttachment = nil }
             }
         }
-        .fullScreenCover(item: $fullscreenLocationAttachment) { attachment in
-            if let lat = attachment.latitude, let lon = attachment.longitude {
-                LocationPlaceMapScreen(
-                    latitude: lat,
-                    longitude: lon,
-                    placeName: attachment.originalName.isEmpty ? nil : attachment.originalName,
-                    accentColor: contactColor,
-                    senderName: content.senderName
-                ).closesForConversationOpening(.place)
-            }
-        }
-        .fullScreenCover(item: $fullscreenPlace) { item in
-            // Plein écran du lieu `message.location` — mêmes primitives que la
-            // branche par pièce jointe ci-dessus, mais avec le nom et
-            // l'adresse portés par `SharedPlace`.
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: contactColor,
-                senderName: content.senderName
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: locationAttachmentPlace, accentColor: contactColor, senderName: content.senderName))
+        .modifier(PlaceZoomCover(item: $fullscreenPlace, accentColor: contactColor, senderName: content.senderName))
+        .modifier(MediaZoomScope())
+    }
+
+    /// L'ancienne pièce jointe `.location` du cache, comme lieu.
+    private var locationAttachmentPlace: Binding<BubbleFullscreenPlace?> {
+        Binding(get: { fullscreenLocationAttachment.flatMap(BubbleFullscreenPlace.init(attachment:)) },
+                set: { if $0 == nil { fullscreenLocationAttachment = nil } })
     }
 
     // MARK: - Content stack (text + media + reply, with blur mask)

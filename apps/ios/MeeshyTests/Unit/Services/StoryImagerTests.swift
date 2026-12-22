@@ -275,14 +275,23 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertTrue(rail.contains("MessageCardExportPresenter.present(ImagerCardRequest.story(story"))
     }
 
-    func test_reelMenu_offersImager_throughTheSharedAction() throws {
+    /// « Imager » n'est offert qu'une fois au lecteur de réels (#21864) : la
+    /// baguette du rail, jamais une seconde fois dans le ⋯ de la barre haute.
+    func test_theReelPlayer_offersImager_onlyFromItsRail() throws {
         let player = MyStoriesSourceCorpus.strippingComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView.swift"))
-        XCTAssertTrue(player.contains("onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator)"))
-        let menu = MyStoriesSourceCorpus.strippingComments(
+        let wiring = "onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator)"
+        XCTAssertEqual(player.components(separatedBy: wiring).count - 1, 1, "une seule baguette câblée : celle du rail")
+        let file = MyStoriesSourceCorpus.strippingComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift"))
-        XCTAssertTrue(menu.contains("if let onImager"))
-        XCTAssertTrue(menu.contains("MessageCardExportMenu.imageLabel"))
+        let menuStart = try XCTUnwrap(file.range(of: "struct ReelMoreOptionsMenu"))
+        let rail = String(file[..<menuStart.lowerBound])
+        let menu = String(file[menuStart.lowerBound...])
+        XCTAssertTrue(rail.contains("if let onImager"), "le rail porte la baguette")
+        XCTAssertTrue(rail.contains("systemImage: FullscreenChromeSymbol.imager"))
+        XCTAssertFalse(menu.contains("onImager"), "le ⋯ du lecteur ne redit pas la baguette du rail")
+        XCTAssertFalse(menu.contains("MessageCardExportMenu.imageLabel"), "le ⋯ du lecteur ne redit pas la baguette du rail")
+        XCTAssertTrue(menu.contains("\"feed.reel.save_media\""), "« Sauvegarder » le média reste au ⋯")
     }
 
     func test_storyMenu_offersImager_rightAfterTheVideoExport() {
@@ -345,10 +354,17 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertTrue(card.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }
 
-    func test_theReelFeedCard_offersImager_rightAfterSave() throws {
-        try assertImagerFollows("\"feed.reel.save_media\"", before: "PublicationViewersMenuButton",
-                                in: "Meeshy/Features/Main/Views/ReelFeedCard.swift",
-                                calling: "ImagerMenuButton(action: PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator))")
+    /// « Imager » n'est offert qu'une fois sur la carte d'un réel du fil
+    /// (#21864) : la baguette de la rangée, jamais une seconde fois dans le ⋯.
+    func test_theReelFeedCard_offersImager_onlyFromItsRow_andTheMenuKeepsSaveMedia() throws {
+        let card = MyStoriesSourceCorpus.strippingComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelFeedCard.swift"))
+        let menuStart = try XCTUnwrap(card.range(of: "private var moreOptionsMenuContent"))
+        let menu = String(card[menuStart.lowerBound...])
+        XCTAssertTrue(menu.contains("\"feed.reel.save_media\""), "« Sauvegarder » le média reste au ⋯")
+        XCTAssertFalse(menu.contains("ImagerMenuButton("), "le ⋯ ne redit pas la baguette de la rangée")
+        XCTAssertTrue(card.contains("ImagerWandButton("), "la baguette de la rangée est le chemin d'« Imager »")
+        XCTAssertTrue(card.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
     }
 
     /// « Imager » a UN chemin au détail, la baguette de la barre (#16541) : le ⋯

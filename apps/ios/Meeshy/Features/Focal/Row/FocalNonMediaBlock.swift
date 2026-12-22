@@ -93,11 +93,18 @@ struct FocalNonMediaBlock: View, Equatable {
         MessageAccessibilityLabelComposer.nonMediaAccessibilityParts(hasSharedPlace: true, nonMedia: []).first ?? ""
     }
 
+    /// Le plein écran d'un lieu grandit depuis sa carte (#25934).
+    private func zoomAnchor(latitude: Double?, longitude: Double?) -> MediaZoomAnchor {
+        let id = latitude.flatMap { lat in longitude.map { MediaZoomLaw.placeID(latitude: lat, longitude: $0) } }
+        return MediaZoomAnchor(id: id, cornerRadius: LocationCardMetrics.cornerRadius)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let place = location, let locationSender, let sentAt {
                 BubbleLocationCard(place: place, sender: locationSender, sentAt: sentAt, isMe: isMe,
                                    accentColor: accentHex, onOpen: { onTapLocation?($0) })
+                .modifier(zoomAnchor(latitude: place.latitude, longitude: place.longitude))
             } else if let place = location {
                 LocationMessageView(
                     place: place,
@@ -106,6 +113,7 @@ struct FocalNonMediaBlock: View, Equatable {
                 )
                 .modifier(OpensLocationCard { onTapLocation?(place) })
                 .accessibilityLabel(locationLabel)
+                .modifier(zoomAnchor(latitude: place.latitude, longitude: place.longitude))
             } else if hasSharedPlace {
                 Text(locationLabel)
                     .font(MeeshyFont.relative(FocalMetrics.Text.size))
@@ -130,6 +138,7 @@ struct FocalNonMediaBlock: View, Equatable {
                     contactCardScope: contactCardScope,
                     messageDeliveryStatus: messageDeliveryStatus
                 )
+                .modifier(zoomAnchor(latitude: attachment.latitude, longitude: attachment.longitude))
             }
         }
         .padding(.leading, FocalMetrics.Row.contentIndent)

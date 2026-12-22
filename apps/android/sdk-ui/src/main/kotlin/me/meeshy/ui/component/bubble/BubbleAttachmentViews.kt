@@ -39,9 +39,10 @@ internal fun BubbleAttachmentSections(
         BubbleSealedPieceRow(onColor = onColor, modifier = Modifier.padding(bottom = MeeshySpacing.xs))
     }
     val videoIds = content.videos.mapTo(HashSet()) { it.attachmentId }
-    content.videos.forEach { video ->
-        val file = content.files.firstOrNull { it.attachmentId == video.attachmentId } ?: return@forEach
-        key(video.attachmentId) {
+    content.videos.forEachIndexed { index, video ->
+        val file = content.files.firstOrNull { it.attachmentId == video.attachmentId } ?: return@forEachIndexed
+        // La PLACE, pas l'identifiant : l'accusé remplace le `cmid`, et une rangée recréée perdrait l'affiche peinte (#25952).
+        key(index) {
             val transfers = LocalBubbleFileTransfers.current
             val badge = rememberVideoAutoDownloadBadge(file, remember(file, transfers) { transfers.badgeOf(file) })
             BubbleVideoRow(

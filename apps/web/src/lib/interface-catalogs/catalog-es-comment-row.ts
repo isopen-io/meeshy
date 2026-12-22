@@ -6,6 +6,7 @@ const esCommentRow = {
   'comments.action.unlike': 'Ya no me gusta',
   'comments.reaction.laugh': 'Me hace reír',
   'comments.reaction.thumbs_up': 'Pulgar arriba',
+  'comments.reaction.meh': 'Ni fu ni fa',
   'comments.reaction.thumbs_down': 'Pulgar abajo',
   'comments.action.edit': 'Editar',
   'comments.action.delete': 'Eliminar',

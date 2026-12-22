@@ -13,6 +13,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { usePost } from '@/lib/api/query';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
+import { publicationImageable } from '@/lib/feed/publication-imageable';
 import { useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
 import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { useOnline } from '@/lib/net/online';
@@ -219,7 +220,7 @@ export default function PostDetailScreen() {
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <PostDetailHeader
         {...(model !== undefined && !visitor && !model.isReel
-          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} /> }
+          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} imagerInRail={publicationImageable(model)} /> }
           : {})}
       />
       <div ref={setNoticeSlot} className="relative flex min-h-0 flex-1 flex-col">

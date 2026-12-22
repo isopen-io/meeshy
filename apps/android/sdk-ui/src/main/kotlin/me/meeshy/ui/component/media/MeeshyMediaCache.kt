@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSink
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
@@ -19,7 +20,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import me.meeshy.sdk.media.CachedSpanProbe
+import me.meeshy.sdk.media.LocalMediaFileResolver
 import me.meeshy.sdk.media.MediaCacheDirs
+import me.meeshy.sdk.media.TypedMediaCache
 import me.meeshy.sdk.media.UploadedMediaCache
 import me.meeshy.sdk.model.media.MediaNetworkStack
 import me.meeshy.sdk.model.mediacache.MediaCacheBudget
@@ -54,6 +57,7 @@ import okhttp3.Call
 public class MeeshyMediaCache private constructor(context: Context) : CachedSpanProbe, UploadedMediaCache {
     private val appContext = context.applicationContext
     private val dirs = MediaCacheDirs(appContext.cacheDir, appContext.cacheDir)
+    private val wholeFiles = LocalMediaFileResolver(dirs)
     private val databaseProvider by lazy { StandaloneDatabaseProvider(appContext) }
     private val leases = ConcurrentHashMap<String, Int>()
     private val caches = ConcurrentHashMap<MediaCacheCategory, SimpleCache>()
@@ -113,24 +117,34 @@ public class MeeshyMediaCache private constructor(context: Context) : CachedSpan
     }
 
     /**
-     * Fabrique de sources du lecteur pour [uri] : le cache pour le réseau (http, https), la
-     * lecture directe pour un fichier ou un contenu local, que le cache ne doit pas dupliquer.
+     * Fabrique de sources du lecteur pour [uri] : le fichier entier rangé à l'accusé d'un envoi (`MediaAdoption`) quand il
+     * est là, sinon le cache pour le réseau (http, https), la lecture directe pour un fichier ou un contenu local, que le
+     * cache ne doit pas dupliquer.
      */
-    public fun mediaSourceFactory(category: MediaCacheCategory, uri: String): MediaSource.Factory {
+    public fun mediaSourceFactory(category: MediaCacheCategory, uri: String): MediaSource.Factory =
+        DefaultMediaSourceFactory(playbackDataSourceFactory(category, uri))
+
+    internal fun playbackDataSourceFactory(category: MediaCacheCategory, uri: String): DataSource.Factory {
         val scheme = Uri.parse(uri).scheme?.lowercase()
-        return if (scheme == "http" || scheme == "https") {
-            DefaultMediaSourceFactory(dataSourceFactory(category))
-        } else {
-            DefaultMediaSourceFactory(appContext)
+        if (scheme != "http" && scheme != "https") return DefaultDataSource.Factory(appContext)
+        val whole = wholeFiles.fileFor(category, uri) ?: return dataSourceFactory(category)
+        return ResolvingDataSource.Factory(networkSourceFactory()) { spec ->
+            if (whole.isFile) spec.withUri(Uri.fromFile(whole)) else spec
         }
     }
+
+    /** La ressource de [url] est-elle ENTIÈRE sur l'appareil, en fichier ou en tronçons ? Ne touche jamais le réseau. */
+    public suspend fun isOnDevice(category: MediaCacheCategory, url: String): Boolean =
+        runInterruptible(Dispatchers.IO) { holdsWhole(category, url) }
+
+    private fun holdsWhole(category: MediaCacheCategory, url: String): Boolean = resolver().isCached(category, url)
 
     /**
      * Met entière dans le cache de [category] la ressource de [url] (#14652) — par la MÊME source que le lecteur, si
      * bien que la vidéo se rouvre ensuite sans réseau. Déjà là, rien ne part ; un échec ou une annulation n'annonce rien.
      */
     public suspend fun prefetch(category: MediaCacheCategory, url: String): Boolean = runInterruptible(Dispatchers.IO) {
-        if (isFullyCached(category, MeeshyMediaCacheKey.of(url))) return@runInterruptible true
+        if (holdsWhole(category, url)) return@runInterruptible true
         try {
             CacheWriter(dataSourceFactory(category).createDataSource(), DataSpec(Uri.parse(url)), null, null).cache()
             true
@@ -143,12 +157,13 @@ public class MeeshyMediaCache private constructor(context: Context) : CachedSpan
         MediaFileExporter(dataSourceFactory(category))
 
     /**
-     * Vide [category] : chaque ressource du cache disque part (changement de compte, déconnexion), et l'époque de compte
+     * Vide [category] : chaque ressource du cache disque part, fichiers entiers compris (changement de compte, déconnexion), et l'époque de compte
      * se ferme d'abord — un lecteur encore actif ne valide plus rien de ce qu'il avait commencé (#13573).
      */
     public fun clear(category: MediaCacheCategory) {
         val cache = cacheFor(category)
         gateFor(category).close { cache.keys.toList().forEach { key -> runCatching { cache.removeResource(key) } } }
+        TypedMediaCache(dirs).clear(category)
     }
 
     /** Le dossier des tronçons de [category], tel que `SimpleCache` l'écrit et le relit au démarrage. */
@@ -256,8 +271,7 @@ public class MeeshyMediaCache private constructor(context: Context) : CachedSpan
     }
 
     /** Résolveur d'état de cache (`isCached`) branché sur les dossiers et les caches de cette instance. */
-    public fun resolver(): me.meeshy.sdk.media.LocalMediaFileResolver =
-        me.meeshy.sdk.media.LocalMediaFileResolver(dirs, this)
+    public fun resolver(): LocalMediaFileResolver = LocalMediaFileResolver(dirs, this)
 
     private fun pinsReader(category: MediaCacheCategory): () -> MediaPinTable {
         val sidecar = File(dirs.dirFor(category), MediaPinTable.SIDECAR_FILE_NAME)
