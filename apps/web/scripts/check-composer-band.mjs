@@ -43,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos as reposDe } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP, 'dist');
@@ -208,12 +209,9 @@ const tient = (page, predicat) =>
     () => false,
   );
 
-/** L'opacité RENDUE de la plaque, son fondu fini : aucune transition n'y court plus (#25719). */
+/** L'opacité RENDUE de la plaque, son fondu fini : la loi du repos, restreinte à la plaque (#25719). */
 const plaque = async (page) => {
-  await tient(page, () => {
-    const el = document.querySelector('.thread-composer-plate');
-    return el === null || el.getAnimations().every((animation) => animation.playState === 'finished');
-  });
+  await reposDe(page, { selecteur: '.thread-composer-plate', timeout: 5000 });
   return page.evaluate(() => {
     const el = document.querySelector('.thread-composer-plate');
     if (el === null) return null;
@@ -477,7 +475,8 @@ for (const scheme of ['light', 'dark']) {
   expect((await plaque(page)) === 0, `${scheme} · au repos, aucune plaque de verre derrière la barre (#25712)`);
   expect((await texteSousLaBande(page)) === 0, `${scheme} · au repos, la réserve basse laisse la bande vide (contre-épreuve)`);
 
-  /* LE REPOS, pas l'escamotage : on lit la bande telle qu'elle se pose. */
+  /* LE REPOS, pas l'escamotage : on lit la bande telle qu'elle se pose. Le geste part d'un fil au repos (#25719). */
+  await reposDe(page, { selecteur: 'main, .thread-composer-chrome', timeout: 5000 });
   await remonterJusquAuTexte(page);
 
   const sousLaBande = await texteSousLaBande(page);
