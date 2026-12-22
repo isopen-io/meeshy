@@ -225,4 +225,23 @@ class CallOngoingControllerTest {
         controller.detach()
         assertThat(holder.identity.value).isEqualTo(ActiveCallIdentity.NONE)
     }
+
+    @Test
+    fun `the call id the server names later reaches the identity without waiting for the screen to change`() = runTest {
+        var callId = ""
+        controller.attach(this, MutableStateFlow(ui(CallStatus.OUTGOING_RINGING)), onHangUp = {}, onToggleMute = {}, callIds = { callId to "conv-1" })
+        runCurrent()
+
+        callId = "call-1"
+        controller.callIdsChanged()
+
+        assertThat(holder.identity.value.presenceInCall("call-1")).isEqualTo(Presence.InTheCall)
+        controller.detach()
+    }
+
+    @Test
+    fun `a call id named before any state stays unpublished until the call shows`() = runTest {
+        controller.callIdsChanged()
+        assertThat(holder.identity.value).isEqualTo(ActiveCallIdentity.NONE)
+    }
 }

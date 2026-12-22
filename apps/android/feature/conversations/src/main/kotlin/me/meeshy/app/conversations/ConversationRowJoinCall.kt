@@ -1,5 +1,6 @@
 package me.meeshy.app.conversations
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -45,12 +46,23 @@ internal object ConversationRowJoinCall {
 
     /** L'appareil est déjà dans l'appel : la ligne le dit (VoiceOver/TalkBack) et le geste ramène l'écran d'appel (#24244). */
     fun isInTheCall(presence: ActiveCallIdentity.Presence): Boolean = presence == ActiveCallIdentity.Presence.InTheCall
+
+    /** Le mot de la pastille : « Dedans » quand l'appareil y est, « Rejoindre » sinon (iOS `ConversationPreviewLine`). */
+    @StringRes
+    fun chipLabel(inTheCall: Boolean): Int = if (inTheCall) R.string.row_in_call_chip else R.string.row_join_call
+
+    /** Ce que TalkBack lit de la pastille et de l'action de la ligne : la phrase entière, jamais le mot court. */
+    @StringRes
+    fun chipDescription(inTheCall: Boolean): Int = if (inTheCall) R.string.row_in_call_a11y else R.string.row_join_call_a11y
+
+    /** Le vert de succès dit un état (informatif) ; l'accent de la conversation dit une action. */
+    fun chipColor(inTheCall: Boolean, accent: Color): Color = if (inTheCall) MeeshyPalette.Success else accent
 }
 
-/** Le bouton « Rejoindre » à droite de la ligne du titre, à la place des non-lus (iOS `joinLiveCallButton`). */
+/** La pastille « Rejoindre » / « Dedans » à droite de la ligne du titre, à la place des non-lus (iOS `joinLiveCallButton`). */
 @Composable
 internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit, inTheCall: Boolean = false) {
-    val description = stringResource(if (inTheCall) R.string.row_in_call_a11y else R.string.row_join_call_a11y)
+    val description = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
     val backHint = stringResource(R.string.row_in_call_back_hint)
     Box(
         contentAlignment = Alignment.Center,
@@ -67,13 +79,13 @@ internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit, inThe
             },
     ) {
         Text(
-            text = stringResource(R.string.row_join_call),
+            text = stringResource(ConversationRowJoinCall.chipLabel(inTheCall)),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = MeeshyPalette.White,
             modifier = Modifier
                 .clip(CircleShape)
-                .background(accent)
+                .background(ConversationRowJoinCall.chipColor(inTheCall, accent))
                 .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
         )
     }

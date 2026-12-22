@@ -56,6 +56,7 @@ class CallOngoingController @Inject constructor(
     private var running: CallActivitySnapshot? = null
     private var connectedSince: Long? = null
     private var callIds: () -> Pair<String, String> = { "" to "" }
+    private var lastStatus: CallStatus? = null
 
     /** L'appel de l'appareil pour les surfaces qui l'annoncent (ligne de liste, bulle du fil). */
     val identity: StateFlow<ActiveCallIdentity> get() = holder.identity
@@ -90,6 +91,7 @@ class CallOngoingController @Inject constructor(
         val last = running
         running = null
         connectedSince = null
+        lastStatus = null
         holder.setMicrophoneMuted(false)
         holder.publishIdentity(ActiveCallIdentity.NONE)
         if (last != null) {
@@ -101,20 +103,33 @@ class CallOngoingController @Inject constructor(
     /** Le micro coupé atteint la capture de ma parole à l'instant du geste, avant l'anti-rebond de la notification. */
     fun microphoneMuted(muted: Boolean) = holder.setMicrophoneMuted(muted)
 
+    /**
+     * L'ACK de `call:initiate` nomme l'appel sans changer l'écran (la sonnerie sortante reste la sonnerie) : l'identité
+     * relit l'id aussitôt, sans quoi la bulle de l'appelant proposerait de rejoindre son propre appel (#24244).
+     */
+    fun callIdsChanged() {
+        lastStatus?.let(::publishIdentity)
+    }
+
     private suspend fun onState(ui: CallUiState) {
         holder.setMicrophoneMuted(ui.isMuted)
+        lastStatus = ui.status
+        publishIdentity(ui.status)
+        val input = inputOf(ui)
+        val step = CallActivityLaw.step(running, input, wording.current())
+        if (step.action is CallActivityLaw.Action.Update) delay(DEBOUNCE_MS)
+        commit(CallActivityLaw.step(running, input, wording.current()))
+    }
+
+    private fun publishIdentity(status: CallStatus) {
         val (callId, conversationId) = callIds()
         holder.publishIdentity(
             ActiveCallIdentity(
                 callId = callId.takeIf { it.isNotBlank() },
                 conversationId = conversationId.takeIf { it.isNotBlank() },
-                phase = phaseOf(ui.status),
+                phase = phaseOf(status),
             ),
         )
-        val input = inputOf(ui)
-        val step = CallActivityLaw.step(running, input, wording.current())
-        if (step.action is CallActivityLaw.Action.Update) delay(DEBOUNCE_MS)
-        commit(CallActivityLaw.step(running, input, wording.current()))
     }
 
     private fun commit(step: CallActivityLaw.Step) {

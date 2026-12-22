@@ -118,7 +118,7 @@ internal fun ConversationRowContainer(
     val joinPresence = remember(callIdentity, conversation.id) { callIdentity.presenceInConversation(conversation.id) }
     val inTheCall = ConversationRowJoinCall.isInTheCall(joinPresence)
     val returnToCall = LocalReturnToActiveCall.current
-    val joinCallDescription = stringResource(if (inTheCall) R.string.row_in_call_a11y else R.string.row_join_call_a11y)
+    val joinCallDescription = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
     val showsJoin = ConversationRowJoinCall.isVisible(
         callInProgress = model.callInProgress,
         isLocked = model.isLocked,

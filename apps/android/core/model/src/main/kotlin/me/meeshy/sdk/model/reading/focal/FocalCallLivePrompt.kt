@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model.reading.focal
 
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.call.ActiveCallIdentity.Presence
 
 /**
@@ -24,7 +25,14 @@ enum class FocalCallLivePrompt {
     /** Le geste de la bulle ramène l'écran d'appel au lieu de rejoindre. */
     val returnsToCall: Boolean get() = this == InTheCall
 
+    /** Le geste de la bulle ne fait rien : l'appareil sonne pour cet appel, le bandeau entrant porte la réponse (iOS `LiveCallJoiner`, branche 2). */
+    val ignoresGesture: Boolean get() = this == RingingHere
+
     companion object {
+        /** Seule une bulle EN COURS qui nomme son appel se compare à l'appel de l'appareil ; toute autre propose de rejoindre. */
+        fun of(callId: String?, isLive: Boolean, identity: ActiveCallIdentity): FocalCallLivePrompt =
+            of(callId?.takeIf { isLive && it.isNotBlank() }?.let(identity::presenceInCall) ?: Presence.NotIn)
+
         fun of(presence: Presence): FocalCallLivePrompt = when (presence) {
             Presence.NotIn -> JoinHint
             Presence.InTheCall -> InTheCall

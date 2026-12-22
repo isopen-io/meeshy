@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.CallSummaryMetadata
-import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
 import me.meeshy.sdk.model.reading.focal.FocalCallJournalOffer
 import me.meeshy.sdk.model.reading.focal.FocalCallNotice
@@ -215,7 +214,7 @@ private fun FocalCallNoticeCard(
                 .semantics(mergeDescendants = true) {
                     contentDescription = label
                     customActions = listOfNotNull(
-                        onCallBack?.let { CustomAccessibilityAction(callAction) { it(); true } },
+                        onCallBack?.takeUnless { livePrompt.ignoresGesture }?.let { CustomAccessibilityAction(callAction) { it(); true } },
                         onLongPress?.let { CustomAccessibilityAction(detailsAction) { it(); true } },
                     )
                 },
@@ -251,10 +250,7 @@ private fun FocalCallNoticeCard(
 @Composable
 private fun rememberFocalCallLivePrompt(notice: FocalCallNotice): FocalCallLivePrompt {
     val identity = LocalActiveCallIdentity.current
-    return remember(identity, notice.callId, notice.isLive) {
-        val presence = notice.callId?.takeIf { notice.isLive }?.let(identity::presenceInCall) ?: ActiveCallIdentity.Presence.NotIn
-        FocalCallLivePrompt.of(presence)
-    }
+    return remember(identity, notice.callId, notice.isLive) { FocalCallLivePrompt.of(notice.callId, notice.isLive, identity) }
 }
 
 @Composable

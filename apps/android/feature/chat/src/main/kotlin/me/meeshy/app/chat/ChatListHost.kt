@@ -31,7 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import me.meeshy.sdk.model.call.ActiveCallIdentity
+import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
 import me.meeshy.ui.component.bubble.ViewOnceConsumer
@@ -346,14 +346,17 @@ internal fun ChatListHost(
             onOpenJoinProfile = { bubble -> bubble.joinNotice?.toProfileSheetUser()?.let(profileTap) },
             onGreetArrivals = actions.greetArrivals,
             onCallBack = { bubble ->
-                // #24244 : un appel dans lequel l'appareil est déjà ramène l'écran d'appel, jamais un nouvel appel.
-                val inTheCall = bubble.callSummary?.takeIf { it.isLive }
-                    ?.let { callIdentity.presenceInCall(it.callId) == ActiveCallIdentity.Presence.InTheCall } == true
-                if (inTheCall) {
-                    host.navigation.localCall.onReturn()
-                } else {
-                    val isVideo = bubble.callSummary?.callType == me.meeshy.sdk.model.CallSummaryMetadata.MediaType.VIDEO
-                    host.navigation.onStartCall(state.conversationTitle.orEmpty(), isVideo)
+                // #24244 : un appel dans lequel l'appareil est déjà ramène l'écran d'appel, jamais un nouvel appel ;
+                // un appel qui sonne ici laisse le bandeau entrant répondre (iOS `LiveCallJoiner`, branches 1 et 2).
+                val summary = bubble.callSummary
+                val prompt = FocalCallLivePrompt.of(summary?.callId, summary?.isLive == true, callIdentity)
+                when {
+                    prompt.returnsToCall -> host.navigation.localCall.onReturn()
+                    prompt.ignoresGesture -> Unit
+                    else -> {
+                        val isVideo = summary?.callType == me.meeshy.sdk.model.CallSummaryMetadata.MediaType.VIDEO
+                        host.navigation.onStartCall(state.conversationTitle.orEmpty(), isVideo)
+                    }
                 }
             },
             onAddReaction = { messageId ->

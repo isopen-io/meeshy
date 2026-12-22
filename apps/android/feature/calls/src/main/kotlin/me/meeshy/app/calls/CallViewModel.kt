@@ -554,6 +554,7 @@ class CallViewModel @Inject constructor(
             when (result) {
                 is CallInitiateResult.Success -> {
                     callId = result.ack.callId
+                    ongoing.callIdsChanged()
                     coordinator.startOutgoing(
                         viewModelScope, callId, result.ack.iceServers, config.peerId, selfId,
                         config.isVideo, ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,

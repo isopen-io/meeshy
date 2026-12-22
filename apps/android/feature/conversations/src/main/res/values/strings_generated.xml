@@ -265,6 +265,7 @@
     </plurals>
     <string name="row_in_call_a11y">You\'re in the call</string>
     <string name="row_in_call_back_hint">Double-tap to go back to the call</string>
+    <string name="row_in_call_chip">Inside</string>
     <string name="row_join_call">Rejoin</string>
     <string name="row_join_call_a11y">Call in progress, tap to rejoin</string>
     <string name="row_menu_info">Conversation info</string>

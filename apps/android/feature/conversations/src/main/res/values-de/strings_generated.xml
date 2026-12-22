@@ -265,6 +265,7 @@
     </plurals>
     <string name="row_in_call_a11y">Du bist im Anruf</string>
     <string name="row_in_call_back_hint">Doppeltippen, um zum Anruf zurückzukehren</string>
+    <string name="row_in_call_chip">Drin</string>
     <string name="row_join_call">Beitreten</string>
     <string name="row_join_call_a11y">Anruf läuft, zum Beitreten tippen</string>
     <string name="row_menu_info">Unterhaltungsinfo</string>

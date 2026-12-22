@@ -269,6 +269,7 @@
     </plurals>
     <string name="row_in_call_a11y">Sei nella chiamata</string>
     <string name="row_in_call_back_hint">Tocca due volte per tornare alla chiamata</string>
+    <string name="row_in_call_chip">Dentro</string>
     <string name="row_join_call">Rientra</string>
     <string name="row_join_call_a11y">Chiamata in corso, tocca per rientrare</string>
     <string name="row_menu_info">Info conversazione</string>
