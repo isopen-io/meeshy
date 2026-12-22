@@ -38,12 +38,11 @@ class AudioPlayerStatesTest {
     }
 
     @Test
-    fun `a telecharger montre la taille et un tap telecharge sans lire`() {
+    fun `a telecharger montre la taille et un seul appui lance la lecture`() {
         show(AudioPlayerState(availability = AudioAvailability.NeedsDownload, fileSizeBytes = 410 * 1024L, durationSeconds = 10.0))
         compose.onNodeWithText("410 KB").assertIsDisplayed()
         compose.onNodeWithContentDescription(str(R.string.media_audio_play)).performClick()
-        assertThat(recorded.downloads).isEqualTo(1)
-        assertThat(recorded.plays).isEqualTo(0)
+        assertThat(recorded.plays).isEqualTo(1)
     }
 
     @Test
@@ -51,7 +50,7 @@ class AudioPlayerStatesTest {
         show(AudioPlayerState(availability = AudioAvailability.Downloading(0.5, 410 * 1024L, 850 * 1024L), durationSeconds = 10.0))
         compose.onNodeWithText("410 KB / 850 KB").assertIsDisplayed()
         compose.onNodeWithContentDescription(str(R.string.media_audio_play)).performClick()
-        assertThat(recorded.downloads + recorded.plays).isEqualTo(0)
+        assertThat(recorded.plays).isEqualTo(0)
     }
 
     @Test

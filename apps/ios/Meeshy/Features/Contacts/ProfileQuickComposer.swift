@@ -6,10 +6,11 @@ import MeeshyUI
 
 // MARK: - Écrire et joindre sur la fiche d'un membre (#21921)
 //
-// **Ce fichier n'écrit AUCUN composer** : il héberge `UniversalComposerBar`, la barre de toute l'app, sans repli et
-// plus haute (3 à 8 lignes). Ni vocal ni lieu (la fiche n'a ni la prise ni la feuille de consentement de la
-// conversation), ni flamme ni effet (le chemin de partage ne les porte pas) : un contrôle qui ne ferait rien ne se pose
-// pas (loi 4). Les pièces jointes ne s'offrent que vers notre directe ; une demande tient en 300 signes.
+// **Ce fichier n'écrit AUCUN composer** : il héberge `UniversalComposerBar`, la barre de toute l'app, à la même forme
+// qu'ailleurs, sans repli. L'issue d'un envoi se dit dans la pilule du haut (#25932), jamais sous le champ. Ni vocal ni
+// lieu (la fiche n'a ni la prise ni la feuille de consentement de la conversation), ni flamme ni effet (le chemin de
+// partage ne les porte pas) : un contrôle qui ne ferait rien ne se pose pas (loi 4). Les pièces jointes ne s'offrent
+// que vers notre directe ; une demande tient en 300 signes.
 //
 // La MÊME zone sert les deux faces de la fiche d'un autre : sous les icônes d'appel de la face Actions, et dans « Faire
 // connaissance » sur la Vitrine d'un inconnu (#21940). Elle ne porte aucun espace autour d'elle : son hôte le donne.
@@ -26,7 +27,12 @@ struct ProfileQuickComposer: View {
 
     init(request: ProfileLiveRequest) {
         self.request = request
-        _model = StateObject(wrappedValue: ProfileQuickComposerModel(userId: request.userId))
+        let name = request.displayName
+        _model = StateObject(wrappedValue: ProfileQuickComposerModel(userId: request.userId, onOutcome: { notice in
+            let text = ProfileQuickComposerCopy.notice(notice, name: name)
+            guard notice != .queued else { return FeedbackToastManager.shared.show(text, type: .info) }
+            GestureOutcomePill.show(text, succeeded: !notice.isFailure)
+        }))
     }
 
     private var accentHex: String { profileAccent ?? MeeshyColors.indigo400Hex }
@@ -34,16 +40,10 @@ struct ProfileQuickComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             bar
-            if let notice = model.notice {
-                MeeshyNote(ProfileQuickComposerCopy.notice(notice, name: request.displayName), form: .band,
-                           kind: notice.isFailure ? .warn : .ok, announces: true)
-                    .accessibilityIdentifier("profile.compose.notice")
-            } else {
-                Text(ProfileQuickComposerCopy.route(model.route, name: request.displayName))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, MeeshySpacing.xs)
-            }
+            Text(ProfileQuickComposerCopy.route(model.route, name: request.displayName))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, MeeshySpacing.xs)
         }
         .task { await model.resolveRoute() }
         .fileImporter(isPresented: $importsFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
@@ -69,7 +69,6 @@ struct ProfileQuickComposer: View {
             accentColor: accentHex,
             secondaryColor: DynamicColorGenerator.hueShiftedHex(accentHex, degrees: 30),
             maxLength: model.maxLength,
-            textLineRange: 3...8,
             showVoice: false,
             showLocation: false,
             showAttachment: model.offersAttachments,

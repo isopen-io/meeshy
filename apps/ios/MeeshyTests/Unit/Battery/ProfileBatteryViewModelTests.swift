@@ -71,23 +71,23 @@ final class ProfileBatteryViewModelTests: XCTestCase {
         let asker = MockBatteryAsker()
         let (sut, service, _) = makeSUT(asker: asker)
 
-        await sut.askCharge()
+        let outcome = await sut.askCharge()
 
+        XCTAssertEqual(outcome, asker.result)
         XCTAssertEqual(sut.askState, .requested)
-        XCTAssertNil(sut.notice)
         XCTAssertEqual(asker.askedUserIds, ["peer"])
         XCTAssertEqual(service.pullCallCount, 0, "« Tu as la charge ? » remplace le relevé silencieux")
     }
 
-    func test_askCharge_refusals_sayWhy() async {
+    func test_askCharge_refusals_areHandedToTheScreen() async {
         for outcome: BatteryAskOutcome in [.forbidden, .failed, .tooSoon] {
             let asker = MockBatteryAsker()
             asker.result = outcome
             let (sut, _, _) = makeSUT(asker: asker)
 
-            await sut.askCharge()
+            let answered = await sut.askCharge()
 
-            XCTAssertEqual(sut.notice, BatteryAskWording.notice(for: outcome))
+            XCTAssertEqual(answered, outcome)
             XCTAssertEqual(sut.askState, outcome == .tooSoon ? .requested : .idle)
         }
     }

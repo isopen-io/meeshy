@@ -22,6 +22,8 @@ struct ReelsRevealContainer<Content: View>: View {
     /// The geometry the floating buttons were laid out with (#9679).
     let floatingGeometry: FloatingButtonGeometry?
     let reduceMotion: Bool
+    /// Né d'une carte du fil, le lecteur en grandit au lieu du disque (#25934).
+    var origin: ReelsPresenter.Origin = .button
     /// Receives the REAL safe-area insets (read before `.ignoresSafeArea()`) so
     /// the reels chrome (back button, scrub bar) can clear the Dynamic Island /
     /// home indicator while the media stays full-bleed.
@@ -43,12 +45,21 @@ struct ReelsRevealContainer<Content: View>: View {
             content(geo.safeAreaInsets)
                 .ignoresSafeArea()
                 .modifier(
-                    ReelsRevealMaskModifier(
-                        revealProgress: revealProgress,
-                        applyMask: applyMask,
-                        center: center,
-                        wavePhase: wavePhase,
-                        reduceMotion: reduceMotion
+                    ReelsRevealEntrance(
+                        disc: ReelsRevealMaskModifier(
+                            revealProgress: revealProgress,
+                            applyMask: applyMask,
+                            center: center,
+                            wavePhase: wavePhase,
+                            reduceMotion: reduceMotion
+                        ),
+                        growth: ReelGrowthModifier(
+                            progress: revealProgress,
+                            card: Self.card(of: origin, in: frame),
+                            screen: frame.size,
+                            reduceMotion: reduceMotion
+                        ),
+                        grows: origin != .button
                     )
                 )
         }
@@ -62,8 +73,13 @@ struct ReelsRevealContainer<Content: View>: View {
         .onDisappear { setWaveFlowing(false) }
     }
 
+    private static func card(of origin: ReelsPresenter.Origin, in frame: CGRect) -> CGRect? {
+        guard case .card(let rect) = origin else { return nil }
+        return rect.offsetBy(dx: -frame.minX, dy: -frame.minY)
+    }
+
     private func setWaveFlowing(_ flowing: Bool) {
-        guard flowing, !reduceMotion else {
+        guard flowing, !reduceMotion, origin == .button else {
             // Une écriture SANS animation remplace la transaction répétée :
             // c'est ce qui l'arrête.
             withTransaction(Transaction(animation: nil)) { wavePhase = 0 }
@@ -72,6 +88,48 @@ struct ReelsRevealContainer<Content: View>: View {
         withAnimation(.linear(duration: 2.4).repeatForever(autoreverses: false)) {
             wavePhase = 2 * .pi
         }
+    }
+}
+
+/// Le disque du bouton, ou la carte qui grandit. Fixé à l'ouverture : l'origine
+/// ne passe jamais de l'un à l'autre pendant qu'on regarde.
+struct ReelsRevealEntrance: ViewModifier {
+    let disc: ReelsRevealMaskModifier
+    let growth: ReelGrowthModifier
+    let grows: Bool
+
+    func body(content: Content) -> some View {
+        if grows { content.modifier(growth) } else { content.modifier(disc) }
+    }
+}
+
+/// **Le lecteur grandit depuis la carte du réel, et s'y referme** (#25934).
+///
+/// Un seul chemin, plein écran compris : le contenu garde son identité, donc
+/// son réel courant et sa lecture. Il garde aussi sa taille : la fenêtre qui
+/// s'ouvre est un rayon de couche, pas un masque, et la surface vidéo reste
+/// vive dessous comme dans une carte du fil.
+struct ReelGrowthModifier: ViewModifier, Animatable {
+    var progress: Double
+    let card: CGRect?
+    let screen: CGSize
+    let reduceMotion: Bool
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let pose = ReelGrowth.pose(progress: progress, card: card, cardRadius: MeeshyRadius.lgPlus,
+                                   screen: screen, reduceMotion: reduceMotion)
+        content
+            .frame(width: screen.width, height: screen.height)
+            .frame(width: pose.window.width, height: pose.window.height)
+            .clipShape(RoundedRectangle(cornerRadius: pose.cornerRadius))
+            .scaleEffect(pose.scale)
+            .opacity(pose.opacity)
+            .position(pose.center)
     }
 }
 
@@ -194,8 +252,10 @@ enum ReelsRevealMotion {
         return opening ? 0.35 : 0.3
     }
 
-    static func animate(opening: Bool, reduceMotion: Bool, _ body: () -> Void) {
-        meeshyWithAnimation(curve(opening: opening, reduceMotion: false),
+    /// `fromCard` : la carte part vite et se pose en douceur, dans les deux sens.
+    static func animate(opening: Bool, reduceMotion: Bool, fromCard: Bool = false, _ body: () -> Void) {
+        let settling = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: duration(opening: opening, reduceMotion: false))
+        meeshyWithAnimation(fromCard ? settling : curve(opening: opening, reduceMotion: false),
                             reduced: curve(opening: opening, reduceMotion: true),
                             reduceMotion: reduceMotion, body)
     }

@@ -7,10 +7,11 @@ import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
 import { callEngineFailureStore } from '@/lib/calls/call-engine-failure-store';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
+import { callRescueName } from '@/lib/calls/call-rescue-name';
 import { callResumeGate } from '@/lib/calls/call-resume-gate';
 import { setCallStageWarm } from '@/lib/calls/call-stage-warm';
 import { callStore } from '@/lib/calls/call-store';
-import { isInterfaceCatalogLoaded, loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
 
@@ -63,9 +64,9 @@ export function retryableView(load: () => Promise<{ readonly default: ComponentT
 /**
  * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499, #25559) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient
  * pas (onglet ouvert avant un déploiement, coupure brève), la sonnerie joue et le micro d'un appel sortant reste ouvert
- * sans qu'un bouton se peigne. La coquille tient donc UN contrôle, sans icône ni catalogue d'appel : Refuser tant que
- * ça sonne, Raccrocher sinon — un seul geste, `hangup`, que le moteur rend en refus sur une sonnerie
- * (`engine-raccrocher-une-sonnerie.test.ts`). Les actions sont lues au toucher — c'est leur module qui a chargé le
+ * sans qu'un bouton se peigne. La coquille tient donc UN contrôle, sans icône ni catalogue — son nom vient de
+ * `callRescueName` (#25902) : Refuser tant que ça sonne, Raccrocher sinon. Un seul geste, `hangup`, que le moteur rend
+ * en refus sur une sonnerie (`engine-raccrocher-une-sonnerie.test.ts`). Les actions sont lues au toucher — c'est leur module qui a chargé le
  * moteur, il est là.
  */
 export function CallOverlayRescue() {
@@ -73,7 +74,7 @@ export function CallOverlayRescue() {
   const waiting = useStore(callStore, (state) => state.waiting);
   if (call === null && waiting === null) return null;
   const language = currentInterfaceLanguage();
-  const label = isInterfaceCatalogLoaded(language) ? translate(language, call === null || call.phase.kind === 'incoming' ? 'call.decline' : 'call.hangup') : undefined;
+  const label = callRescueName(language, call === null || call.phase.kind === 'incoming' ? 'decline' : 'hangup');
   const press = () => void import('@/lib/calls/call-actions').then(({ callActions }) => (call === null ? callActions.declineWaiting() : callActions.hangup()));
   return (
     <button
@@ -84,7 +85,7 @@ export function CallOverlayRescue() {
       className="btn-press fixed left-1/2 min-h-11 -translate-x-1/2 rounded-full px-6 text-body font-semibold"
       style={{ background: 'var(--ios-error-strong)', color: 'var(--color-ios-on-brand)', bottom: 'calc(1.5rem + var(--safe-bottom))' }}
     >
-      {label ?? '\u2715'}
+      {label}
     </button>
   );
 }

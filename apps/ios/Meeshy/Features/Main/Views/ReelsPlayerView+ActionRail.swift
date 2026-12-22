@@ -173,7 +173,8 @@ nonisolated struct ReelStripRoomKey: PreferenceKey {
 
 /// Menu « … » — mêmes actions/libellés/icônes que `FeedPostCard`/`ReelFeedCard`
 /// (copier/partager/enregistrer/épingler/modifier/supprimer/signaler), parité
-/// du lecteur plein écran avec les cartes du feed. Monté par la barre haute du
+/// du lecteur plein écran avec les cartes du feed. « Imager » est la baguette
+/// du rail, son seul chemin : le ⋯ ne la redit pas (#21864). Monté par la barre haute du
 /// lecteur (`FullscreenMoreMenu`, #8878), au bord de FIN comme dans la story.
 struct ReelMoreOptionsMenu: View {
     let viewModel: ReelsViewModel
@@ -187,8 +188,6 @@ struct ReelMoreOptionsMenu: View {
     /// Flux « Enregistrer en local » sur le média du réel (coordinateur possédé
     /// par `ReelsPlayerView`, seul habilité à présenter la sheet de destination).
     var onSaveMedia: () -> Void
-    /// « Imager » (#13871), `nil` hors d'une œuvre composée.
-    var onImager: (() -> Void)? = nil
 
     private var isOwnReel: Bool {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
@@ -227,13 +226,6 @@ struct ReelMoreOptionsMenu: View {
                 onSaveMedia()
             } label: {
                 Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: FullscreenChromeSymbol.save)
-            }
-        }
-        if let onImager {
-            Button {
-                onImager()
-            } label: {
-                Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
             }
         }
         if CommentSettingsToggle.isOffered(authorId: reel.authorId) {

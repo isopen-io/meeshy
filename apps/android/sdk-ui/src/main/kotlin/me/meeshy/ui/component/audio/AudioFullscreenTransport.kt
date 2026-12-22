@@ -194,7 +194,8 @@ internal fun AudioFullscreenPlayButton(
 ) {
     val reduceMotion = LocalReduceMotion.current
     val label = if (isPlaying) stringResource(R.string.media_pauseAudio) else stringResource(R.string.media_playAudio)
-    val glyph = if (isLoading) PlayGlyph.Loading else if (isPlaying) PlayGlyph.Pause else PlayGlyph.Play
+    val waits = rememberLoadingIsDue(isLoading)
+    val glyph = if (waits) PlayGlyph.Loading else if (isPlaying) PlayGlyph.Pause else PlayGlyph.Play
     AudioProgressRingFrame(
         fraction = { progress },
         discDiameter = MeeshyGlassButtonSize.S48.diameterDp.dp,
@@ -209,7 +210,7 @@ internal fun AudioFullscreenPlayButton(
             onClick = onClick,
             size = MeeshyGlassButtonSize.S48,
             tone = MeeshyGlassTone.Theme,
-            value = if (isLoading) stringResource(R.string.kit_progress_ring_busy) else null,
+            value = if (waits) stringResource(R.string.kit_progress_ring_busy) else null,
             tint = accent,
             haptic = MeeshyGlassButtonHaptic.None,
         ) { glyphSize ->

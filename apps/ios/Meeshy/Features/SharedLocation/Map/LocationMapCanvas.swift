@@ -68,6 +68,8 @@ struct LocationMapCanvas: UIViewRepresentable {
     var onRegionSettled: ((LocationMapViewport) -> Void)? = nil
     /// La carte bouge (`true`) puis se pose (`false`) : l'épingle centrale de la forme « choix » se soulève (#24906).
     var onMovingChange: ((Bool) -> Void)? = nil
+    /// La carte s'est ouverte en grandissant depuis un lieu touché : elle garde le doigt (`MapTouchHold`).
+    var holdsTouches = false
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
@@ -79,6 +81,7 @@ struct LocationMapCanvas: UIViewRepresentable {
         map.isPitchEnabled = false
         map.showsUserLocation = false
         map.accessibilityElementsHidden = true
+        if holdsTouches { map.addGestureRecognizer(MapTouchHold()) }
         return map
     }
 
