@@ -2,6 +2,7 @@ import '@/styles/kit-motion.css';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { meeshyGlassRecipe, type MeeshyGlassTone } from '@/components/kit/meeshy-glass-recipe';
 import { translate } from '@/lib/i18n-catalog';
@@ -332,23 +333,22 @@ export function StudioToolClose({
    * l'édition d'un texte, dont la saisie garde le clavier. */
   readonly focusOnOpen?: boolean;
 }) {
-  const ref = useRef<HTMLButtonElement | null>(null);
+  const ref = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
-    if (focusOnOpen) ref.current?.focus();
+    if (focusOnOpen) ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <button
-      ref={ref}
-      type="button"
-      {...{ [`data-story-${probe}-done`]: '' }}
-      data-story-tool-close
-      onClick={onClose}
-      className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full px-2 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-brand)' }}
-    >
-      {translate(lang, 'story.studio.tool.done')}
-    </button>
+    <span ref={ref} className="contents">
+      <MeeshyButton
+        title={translate(lang, 'story.studio.tool.done')}
+        kind="text"
+        size={44}
+        tint="var(--color-ios-brand)"
+        onPress={onClose}
+        data={{ [`data-story-${probe}-done`]: '', 'data-story-tool-close': '' }}
+      />
+    </span>
   );
 }
 
