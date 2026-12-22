@@ -250,41 +250,21 @@ nonisolated enum PeopleOrder {
 // MARK: - Briques partagées de l'annuaire
 
 /// Champ de recherche de l'annuaire. Trois écrans le posaient à l'identique
-/// (contacts, répertoire, affiliés) : une seule définition, un seul style.
+/// (contacts, répertoire, affiliés) : une seule définition, le champ du kit
+/// (K08), dont la croix d'effacement porte sa cible de 44 pt et son nom.
 struct ContactsSearchField: View {
     let placeholder: String
     @Binding var query: String
 
-    private var theme: ThemeManager { ThemeManager.shared }
-
     var body: some View {
-        HStack(spacing: MeeshySpacing.smPlus) {
-            Image(systemName: "magnifyingglass")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(theme.textMuted)
-                .accessibilityHidden(true)
-
-            TextField(placeholder, text: $query)
-                .font(.subheadline)
-                .foregroundStyle(theme.textPrimary)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(theme.textMuted)
-                }
-                .accessibilityLabel(String(localized: "common.clear-search", defaultValue: "Effacer la recherche", bundle: .main))
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
-        .background(theme.inputBackground)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+        MeeshyField(
+            placeholder,
+            text: query,
+            input: .search,
+            prompt: placeholder,
+            leading: .icon(systemImage: "magnifyingglass"),
+            onChange: { query = $0 }
+        )
     }
 }
 
@@ -418,7 +398,7 @@ struct HubTabButton<Selection: Equatable>: View {
                 Rectangle()
                     .fill(isSelected ? MeeshyColors.indigo500 : Color.clear)
                     .frame(height: 2)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: selection)
+                    .meeshyMotion(.morph, value: selection)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, MeeshySpacing.smPlus)
@@ -514,23 +494,13 @@ struct DirectoryPersonRow: View, Equatable {
 
             Spacer(minLength: 8)
 
-            Button(action: onAction) {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: action.icon).font(.caption2.weight(.bold))
-                    Text(action.title).font(.caption.weight(.semibold))
-                }
-                .foregroundColor(action.isFilled ? .white : MeeshyColors.indigo500)
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .background(
-                    Capsule().fill(action.isFilled ? MeeshyColors.indigo500 : Color.clear)
-                )
-                .overlay(
-                    Capsule().stroke(action.isFilled ? Color.clear : MeeshyColors.indigo500.opacity(MeeshyOpacity.strong), lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(action.title)
+            MeeshyButton(
+                action.title,
+                systemImage: action.icon,
+                kind: action.isFilled ? .primary : .outline,
+                size: .s36,
+                action: onAction
+            )
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)

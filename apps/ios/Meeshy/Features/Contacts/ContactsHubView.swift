@@ -30,6 +30,8 @@ struct ContactsHubView: View {
     @Environment(\.routerCommands) private var router
     @State private var scrollRelay = ScrollOffsetRelay()
     @State private var selectedTab: PeopleTab
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     @StateObject private var keypadVM = KeypadViewModel()
     @StateObject private var callsVM = CallsViewModel()
@@ -45,7 +47,7 @@ struct ContactsHubView: View {
             // `scrollRelay.offset` sans s'y abonner (P1-1).
             ScrollOffsetReader(relay: scrollRelay) { offset in
                 CollapsibleHeader(
-                    title: selectedTab.title,
+                    title: String(localized: "contacts.hub.title", defaultValue: "Téléphone", bundle: .main),
                     scrollOffset: offset,
                     onBack: { router.pop() },
                     titleColor: theme.textPrimary,
@@ -83,7 +85,8 @@ struct ContactsHubView: View {
     private func tabButton(_ tab: PeopleTab) -> some View {
         let isSelected = selectedTab == tab
         return HubTabButton(icon: tab.icon, title: tab.title, badge: 0, isSelected: isSelected, selection: selectedTab) {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { selectedTab = tab }
+            let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+            meeshyWithMotion(.travel, reduceMotion: reduce) { selectedTab = tab }
         }
         .accessibilityLabel("\(String(localized: "contacts.tab.prefix", defaultValue: "Onglet", bundle: .main)) \(tab.title)")
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -108,6 +111,6 @@ struct ContactsHubView: View {
             .tag(PeopleTab.keypad)
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: selectedTab)
+        .meeshyMotion(.travel, value: selectedTab)
     }
 }
