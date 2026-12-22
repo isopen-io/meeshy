@@ -186,4 +186,24 @@ describe('la pastille « N nouveaux » et l’ancrage sur arrivée, montés ense
     expect(thread.geometry.top).toBe(BOTTOM);
     expect(thread.signals().scrollButtonUnreadCount).toBe(0);
   });
+
+  test('loin du bas, un VOCAL reçu s’écoute depuis la pastille, un appel manqué y montre son glyphe (#21803)', () => {
+    const thread = mountThread(base);
+    thread.scrollTo(FAR);
+    const voice = {
+      ...messageOf('m-3', 'u-pair'),
+      content: '',
+      attachments: [{ id: 'att-v', mimeType: 'audio/mp4', fileUrl: 'https://cdn.meeshy.me/v.m4a', duration: 9_000 }],
+    } as unknown as Message;
+    thread.render([...base, voice]);
+    thread.frames(30);
+    expect(thread.signals().scrollButtonUnreadVoice).toEqual({ id: 'att-v', src: 'https://cdn.meeshy.me/v.m4a', durationSeconds: 9 });
+    expect(thread.signals().scrollButtonUnreadCall).toBeNull();
+
+    const missed = { ...messageOf('m-4', 'u-pair'), metadata: { kind: 'call', callType: 'video', outcome: 'missed' } } as unknown as Message;
+    thread.render([...base, voice, missed]);
+    thread.frames(30);
+    expect(thread.signals().scrollButtonUnreadCall).toEqual({ media: 'video', tone: 'error' });
+    expect(thread.signals().scrollButtonUnreadVoice).toBeNull();
+  });
 });
