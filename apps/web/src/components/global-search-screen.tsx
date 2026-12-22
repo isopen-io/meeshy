@@ -46,7 +46,9 @@ export const searchTabOf = (raw: string | null): SearchTab => (SEARCH_TABS as re
 
 function MessagesTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
   const search = useEverywhereMessages(query);
-  const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
+  const minute = useMinute();
+  const now = useMemo(() => new Date(), [minute]);
+  const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language, now })), [search.hits, language, now]);
   return (
     <div className="relative">
       <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
