@@ -20,8 +20,37 @@ const kids = (node: AstNode): readonly AstNode[] =>
 
 const WRAPPERS = new Set(['ParenthesizedExpression', 'TSNonNullExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSTypeAssertion', 'ChainExpression']);
 
-/** Un nœud de TYPE ne lit aucune valeur ; les enveloppes d'expression (`as`, `!`, `satisfies`) en lisent une. */
-const isTypeNode = (node: AstNode): boolean => node.type.startsWith('TS') && !WRAPPERS.has(node.type) && node.type !== 'TSInstantiationExpression';
+const PURE_TYPES = new Set([
+  'TSTypeAnnotation',
+  'TSTypeAliasDeclaration',
+  'TSInterfaceDeclaration',
+  'TSInterfaceBody',
+  'TSInterfaceHeritage',
+  'TSTypeParameter',
+  'TSTypeParameterDeclaration',
+  'TSTypeParameterInstantiation',
+  'TSTypePredicate',
+  'TSTypeReference',
+  'TSTypeLiteral',
+  'TSTypeQuery',
+  'TSIndexSignature',
+  'TSPropertySignature',
+  'TSMethodSignature',
+  'TSCallSignatureDeclaration',
+  'TSConstructSignatureDeclaration',
+  'TSDeclareFunction',
+  'TSClassImplements',
+  'TSNamespaceExportDeclaration',
+  'TSNamedTupleMember',
+]);
+
+/**
+ * Un nœud de TYPE pur ne lit aucune valeur : annotation, alias, interface, paramètre de type, tout `…Type` et
+ * `…Keyword`, et ce qui est déclaré `declare`. Le reste est parcouru, y compris les nœuds TypeScript qui portent du
+ * code exécuté : `namespace`, initialiseur d'`enum`, propriété de paramètre, `export =` (audit de #25745).
+ */
+const isTypeNode = (node: AstNode): boolean =>
+  node['declare'] === true || PURE_TYPES.has(node.type) || (node.type.startsWith('TS') && /(?:Type|Keyword)$/.test(node.type));
 
 /** Chaque nœud de valeur du sous-arbre, avec ses ancêtres (le plus proche en dernier), types et importations exclus. */
 export function locate(root: AstNode): readonly Located[] {
@@ -46,8 +75,15 @@ const keyName = (node: unknown): string | null => {
 export const staticKey = (member: AstNode): string | null =>
   member['computed'] === true && !(isNode(member['property']) && member['property'].type === 'Literal') ? null : keyName(member['property']);
 
+/** Un nom JSX qui désigne une liaison : l'objet de `<u.screen />`, ou un composant `<Screen />`. */
+const isJsxReference = (node: AstNode, parent: AstNode | undefined): boolean =>
+  parent !== undefined &&
+  ((parent.type === 'JSXMemberExpression' && parent['object'] === node) ||
+    (['JSXOpeningElement', 'JSXClosingElement'].includes(parent.type) && parent['name'] === node && /^[A-Z_$]/.test(String(node['name']))));
+
 /** Une Identifier qui désigne une liaison (et non une clé de propriété, un libellé, un spécificateur). */
 export const isReference = (node: AstNode, parent: AstNode | undefined): boolean => {
+  if (node.type === 'JSXIdentifier') return isJsxReference(node, parent);
   if (node.type !== 'Identifier' || parent === undefined) return node.type === 'Identifier';
   if (parent.type === 'MemberExpression') return parent['property'] !== node || parent['computed'] === true;
   if (parent.type === 'Property') return parent['key'] !== node || parent['computed'] === true || parent['value'] === node;
@@ -84,17 +120,26 @@ export const takesOnlyPattern = (pattern: unknown): boolean => {
   return properties.length > 0 && properties.every((p) => p.type === 'Property' && p['computed'] !== true && keyName(p['key']) === 'pattern');
 };
 
-export type References = (name: string) => readonly Located[];
+/**
+ * Les références d'un nom dans le module, sa déclaration comprise ; `null` quand le nom est VISIBLE HORS du module
+ * (exporté) ou que le module peut le lire sans le nommer (`eval` direct) : ses usages ne se dénombrent pas, et aucune
+ * liste vide ne doit valoir « adresse seule » (audit de #25745).
+ */
+export type References = (name: string) => readonly Located[] | null;
+
+const isNameNode = (node: AstNode): boolean => node.type === 'Identifier' || node.type === 'JSXIdentifier';
 
 /** Les références d'un nom dans un sous-arbre, sa déclaration exclue. */
 export const referencesIn = (located: readonly Located[], name: string, declaration: AstNode | null): readonly Located[] =>
-  located.filter(({ node, ancestors }) => node !== declaration && node.type === 'Identifier' && node['name'] === name && isReference(node, ancestors[ancestors.length - 1]) && !isDeclaration(node, ancestors));
+  located.filter(({ node, ancestors }) => node !== declaration && isNameNode(node) && node['name'] === name && isReference(node, ancestors[ancestors.length - 1]) && !isDeclaration(node, ancestors));
 
 const DEPTH = 4;
 
-/** Un nom lié à une route (`const u = ROUTES.x`, `(r) => …`) dont chaque usage ne lit que l'adresse. */
-const nameReadsOnlyPattern = (references: readonly Located[], depth: number, all: References): boolean =>
-  references.every(({ node, ancestors }) => routeReadsOnlyPattern(node, ancestors, all, depth + 1));
+/** Un nom lié à une route (`const u = ROUTES.x`, `(r) => …`) dont chaque usage ne lit que l'adresse ; jamais un nom exporté. */
+export const nameReadsOnlyPattern = (name: string, declaration: AstNode | null, all: References, depth = 0): boolean => {
+  const references = all(name);
+  return references !== null && references.filter((r) => r.node !== declaration).every(({ node, ancestors }) => routeReadsOnlyPattern(node, ancestors, all, depth + 1));
+};
 
 /**
  * Une ROUTE (`ROUTES.x`, le paramètre d'un parcours) dont l'usage ne lit que l'adresse : `.pattern` derrière toute
@@ -108,7 +153,7 @@ export function routeReadsOnlyPattern(node: AstNode, ancestors: readonly AstNode
   if (parent.type === 'VariableDeclarator' && parent['init'] === seen) {
     const id = parent['id'];
     if (takesOnlyPattern(id)) return true;
-    return isNode(id) && id.type === 'Identifier' && nameReadsOnlyPattern(all(String(id['name'])).filter((r) => r.node !== id), depth, all);
+    return isNode(id) && id.type === 'Identifier' && nameReadsOnlyPattern(String(id['name']), id, all, depth);
   }
   if (parent.type === 'AssignmentExpression' && parent['right'] === seen) return takesOnlyPattern(parent['left']);
   return false;
@@ -116,17 +161,26 @@ export function routeReadsOnlyPattern(node: AstNode, ancestors: readonly AstNode
 
 const VISITS = new Set(['map', 'flatMap', 'forEach', 'some', 'every']);
 
-/** Un rappel `(r) => …` dont le premier paramètre ne lit que l'adresse de chaque route. */
+/** `{ pattern }` ou `{ pattern: p }`, sans valeur par défaut : le seul paramètre déstructuré qu'un rappel exempté admet. */
+const takesOnlyBarePattern = (pattern: AstNode): boolean =>
+  takesOnlyPattern(pattern) &&
+  (pattern['properties'] as readonly unknown[]).every((p) => isNode(p) && isNode(p['value']) && p['value'].type === 'Identifier');
+
+/**
+ * Un rappel qui ne lit que l'adresse de chaque route : une fonction FLÉCHÉE (ni `arguments` ni `this` propres) à
+ * UN SEUL paramètre — un identifiant simple sans défaut, ou `{ pattern }` —, jugée sur tout son corps. Un deuxième
+ * paramètre (l'index, puis le tableau des routes), un défaut, une `function` : lecture entière (audit de #25745).
+ */
 const callbackReadsOnlyPattern = (callback: unknown, all: References, depth: number): boolean => {
-  if (!isNode(callback) || !['ArrowFunctionExpression', 'FunctionExpression'].includes(callback.type)) return false;
-  const params = Array.isArray(callback['params']) ? (callback['params'] as readonly unknown[]).filter(isNode) : [];
-  const first = params[0];
-  if (first === undefined) return true;
-  if (takesOnlyPattern(first)) return true;
-  if (first.type !== 'Identifier') return false;
+  if (!isNode(callback) || callback.type !== 'ArrowFunctionExpression') return false;
+  const params = Array.isArray(callback['params']) ? (callback['params'] as readonly unknown[]) : [];
+  const only = params[0];
+  if (params.length !== 1 || !isNode(only)) return false;
+  if (only.type === 'ObjectPattern') return takesOnlyBarePattern(only);
+  if (only.type !== 'Identifier' || all(String(only['name'])) === null) return false;
   const body = callback['body'];
   const inside = isNode(body) ? locate(body) : [];
-  return nameReadsOnlyPattern(referencesIn(inside, String(first['name']), null), depth, all);
+  return referencesIn(inside, String(only['name']), null).every(({ node, ancestors }) => routeReadsOnlyPattern(node, ancestors, all, depth + 1));
 };
 
 const isObjectCall = (call: AstNode, method: string): boolean => {
@@ -150,14 +204,63 @@ export function holderReadsOnlyPatterns(node: AstNode, ancestors: readonly AstNo
   return call !== undefined && call.type === 'CallExpression' && call['callee'] === member && callbackReadsOnlyPattern((call['arguments'] as readonly unknown[] | undefined)?.[0], all, 0);
 }
 
-/** L'index des références d'un module, nom par nom, pour suivre une route nommée. */
+/** Les noms qu'une déclaration ou un motif lie. */
+const boundNames = (node: unknown): readonly string[] => {
+  if (!isNode(node)) return [];
+  switch (node.type) {
+    case 'Identifier':
+      return [String(node['name'])];
+    case 'ObjectPattern':
+      return (node['properties'] as readonly unknown[]).filter(isNode).flatMap((p) => boundNames(p.type === 'RestElement' ? p['argument'] : p['value']));
+    case 'ArrayPattern':
+      return (node['elements'] as readonly unknown[]).flatMap(boundNames);
+    case 'AssignmentPattern':
+      return boundNames(node['left']);
+    case 'RestElement':
+      return boundNames(node['argument']);
+    case 'VariableDeclaration':
+      return (node['declarations'] as readonly unknown[]).filter(isNode).flatMap((d) => boundNames(d['id']));
+    case 'FunctionDeclaration':
+    case 'ClassDeclaration':
+    case 'TSEnumDeclaration':
+    case 'TSModuleDeclaration':
+      return boundNames(node['id']);
+    default:
+      return [];
+  }
+};
+
+/** Ce qu'un module rend visible au dehors : `export const|function|class`, `export { u as v }`, `export default u`, `export = u`. */
+const exportedNames = (located: readonly Located[]): ReadonlySet<string> =>
+  new Set(
+    located.flatMap(({ node }): readonly string[] => {
+      if (node.type === 'ExportNamedDeclaration') {
+        if (node['source'] !== null && node['source'] !== undefined) return [];
+        const specifiers = Array.isArray(node['specifiers']) ? (node['specifiers'] as readonly unknown[]).filter(isNode) : [];
+        return [...boundNames(node['declaration']), ...specifiers.flatMap((s) => (isNode(s['local']) ? [String(s['local']['name'] ?? s['local']['value'])] : []))];
+      }
+      if (node.type === 'ExportDefaultDeclaration' || node.type === 'TSExportAssignment') {
+        const value = node.type === 'ExportDefaultDeclaration' ? node['declaration'] : node['expression'];
+        return isNode(value) && value.type === 'Identifier' ? [String(value['name'])] : boundNames(value);
+      }
+      return [];
+    }),
+  );
+
+/** Un module qui peut lire un nom sans l'écrire : `eval(…)` direct, `with`. */
+const readsUnnamed = (located: readonly Located[]): boolean =>
+  located.some(({ node }) => node.type === 'WithStatement' || (node.type === 'CallExpression' && isNode(node['callee']) && node['callee'].type === 'Identifier' && node['callee']['name'] === 'eval'));
+
+/** L'index des références d'un module, nom par nom, pour suivre une route nommée ; `null` pour un nom qui en sort. */
 export function referenceIndex(located: readonly Located[]): References {
   const index = new Map<string, Located[]>();
   located.forEach((entry) => {
     const { node, ancestors } = entry;
-    if (node.type !== 'Identifier' || !isReference(node, ancestors[ancestors.length - 1]) || isDeclaration(node, ancestors)) return;
+    if (!isNameNode(node) || !isReference(node, ancestors[ancestors.length - 1]) || isDeclaration(node, ancestors)) return;
     const name = String(node['name']);
     index.set(name, [...(index.get(name) ?? []), entry]);
   });
-  return (name) => index.get(name) ?? [];
+  const exported = exportedNames(located);
+  const opaque = readsUnnamed(located);
+  return (name) => (opaque || exported.has(name) ? null : (index.get(name) ?? []));
 }
