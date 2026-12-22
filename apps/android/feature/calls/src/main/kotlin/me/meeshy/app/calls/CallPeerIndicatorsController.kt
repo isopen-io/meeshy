@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.call.CallDuration
 import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.CallMediaJournalLedger
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
+import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
@@ -121,6 +122,7 @@ class CallPeerIndicatorsController @Inject constructor(
         host.scope.launch { signals.participantLeft.collect(::onParticipantLeft) }
         host.scope.launch { peerReconnection.reconnecting.collect(::onPeerReconnecting) }
         host.scope.launch { peerReconnection.reconnected.collect(::onPeerReconnected) }
+        host.scope.launch { peerReconnection.returned.collect(::onPeerReturned) }
         host.scope.launch { signals.mediaToggles.collect(::onMediaToggle) }
         host.scope.launch { recordingMoments.events.collect(::onRecordingMoment) }
         host.scope.launch { myScreenShare.sharing.collect { noteMyMedia(CallMediaChannel.SCREEN, it) } }
@@ -198,8 +200,9 @@ class CallPeerIndicatorsController @Inject constructor(
     /**
      * #25359 — a participant lost their network and comes back: marked by USER id (the relayed `participantId` is
      * `CallParticipant.participantId`, not the row id of `call:participant-left`). Gated on the active call's id; a frame
-     * naming me marks nobody. The mark lifts at `call:peer-reconnected`, at their departure, when the call ends, or by
-     * itself at the end of the server's grace if nothing comes ([CallPeerReconnectionGrace]) — each attempt re-arms it.
+     * naming me marks nobody. The mark lifts at `call:peer-reconnected`, at their return through a fresh join
+     * (`call:participant-joined`), at their departure, when the call ends, or by itself at the end of the server's grace
+     * if nothing comes ([CallPeerReconnectionGrace]) — each attempt re-arms it.
      */
     private fun onPeerReconnecting(peer: CallPeerReconnectingPayload) {
         val host = host ?: return
@@ -209,11 +212,16 @@ class CallPeerIndicatorsController @Inject constructor(
         armReconnectionGrace(host, who)
     }
 
-    private fun onPeerReconnected(peer: CallPeerReconnectedPayload) {
+    private fun onPeerReconnected(peer: CallPeerReconnectedPayload) = liftReconnection(peer.callId, peer.userId)
+
+    /** #25359 — a peer whose socket died comes back by a fresh `call:join`: the gateway never says `peer-reconnected` then. */
+    private fun onPeerReturned(arrival: CallParticipantArrival) = liftReconnection(arrival.callId, arrival.arrival.userId)
+
+    private fun liftReconnection(callId: String, userId: String?) {
         val host = host ?: return
-        if (host.callId.isBlank() || peer.callId != host.callId) return
-        peer.userId?.let(::disarmReconnectionGrace)
-        updateReconnection(host) { it.reconnected(peer.userId) }
+        if (host.callId.isBlank() || callId != host.callId) return
+        userId?.let(::disarmReconnectionGrace)
+        updateReconnection(host) { it.reconnected(userId) }
     }
 
     private fun updateReconnection(host: CallSessionHost, step: (CallPeerReconnectionLedger) -> CallPeerReconnectionLedger) {
