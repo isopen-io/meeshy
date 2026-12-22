@@ -7,6 +7,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.ActiveCallIdentity
+import me.meeshy.sdk.model.call.ActiveCallIdentity.Presence
 import me.meeshy.sdk.model.ongoing.CallActivityLaw
 import me.meeshy.sdk.model.ongoing.CallActivityPhase
 import org.junit.Test
@@ -176,5 +178,70 @@ class CallOngoingControllerTest {
         assertThat(launcher.stops).isEqualTo(1)
         holder.hangUp()
         assertThat(hangUps).isEqualTo(1)
+    }
+
+    private fun TestScope.attachWithIds(state: MutableStateFlow<CallUiState>, callId: String = "call-1", conversationId: String = "conv-1") {
+        controller.attach(this, state, onHangUp = {}, onToggleMute = {}, callIds = { callId to conversationId })
+        runCurrent()
+    }
+
+    @Test
+    fun `the device identity names the call and its conversation while connected`() = runTest {
+        attachWithIds(MutableStateFlow(ui(CallStatus.CONNECTED)))
+        assertThat(holder.identity.value.presenceInCall("call-1")).isEqualTo(Presence.InTheCall)
+        assertThat(holder.identity.value.presenceInConversation("conv-1")).isEqualTo(Presence.InTheCall)
+        controller.detach()
+    }
+
+    @Test
+    fun `an incoming ring is published as ringing here even though the notification opens nothing`() = runTest {
+        attachWithIds(MutableStateFlow(ui(CallStatus.INCOMING)))
+        assertThat(holder.snapshot.value).isNull()
+        assertThat(holder.identity.value.presenceInCall("call-1")).isEqualTo(Presence.RingingHere)
+        controller.detach()
+    }
+
+    @Test
+    fun `the end of the call is published as ended here`() = runTest {
+        val state = MutableStateFlow(ui(CallStatus.CONNECTED))
+        attachWithIds(state)
+        state.value = ui(CallStatus.ENDED)
+        runCurrent()
+        assertThat(holder.identity.value.presenceInCall("call-1")).isEqualTo(Presence.EndedHere)
+        controller.detach()
+    }
+
+    @Test
+    fun `a call id not yet known by the server matches no bubble but its conversation is already ours`() = runTest {
+        attachWithIds(MutableStateFlow(ui(CallStatus.OUTGOING_RINGING)), callId = "")
+        assertThat(holder.identity.value.presenceInCall("call-1")).isEqualTo(Presence.NotIn)
+        assertThat(holder.identity.value.presenceInConversation("conv-1")).isEqualTo(Presence.InTheCall)
+        controller.detach()
+    }
+
+    @Test
+    fun `detach clears the device identity`() = runTest {
+        attachWithIds(MutableStateFlow(ui(CallStatus.CONNECTED)))
+        controller.detach()
+        assertThat(holder.identity.value).isEqualTo(ActiveCallIdentity.NONE)
+    }
+
+    @Test
+    fun `the call id the server names later reaches the identity without waiting for the screen to change`() = runTest {
+        var callId = ""
+        controller.attach(this, MutableStateFlow(ui(CallStatus.OUTGOING_RINGING)), onHangUp = {}, onToggleMute = {}, callIds = { callId to "conv-1" })
+        runCurrent()
+
+        callId = "call-1"
+        controller.callIdsChanged()
+
+        assertThat(holder.identity.value.presenceInCall("call-1")).isEqualTo(Presence.InTheCall)
+        controller.detach()
+    }
+
+    @Test
+    fun `a call id named before any state stays unpublished until the call shows`() = runTest {
+        controller.callIdsChanged()
+        assertThat(holder.identity.value).isEqualTo(ActiveCallIdentity.NONE)
     }
 }

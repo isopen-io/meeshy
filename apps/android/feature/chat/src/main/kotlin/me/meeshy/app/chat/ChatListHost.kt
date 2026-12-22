@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
+import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
 import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import androidx.compose.ui.Modifier
@@ -91,6 +93,7 @@ internal fun ChatListHost(
     val state = host.state
     val actions = host.actions
     val accentColor = host.accentColor
+    val callIdentity = LocalActiveCallIdentity.current
     val bubbleFrames = host.bubbleFrames
     val listState = rememberLazyListState()
     // Le fond suit le fil au quart (#24363) : la distance se lit au dessin de la couche, jamais en composition.
@@ -343,8 +346,18 @@ internal fun ChatListHost(
             onOpenJoinProfile = { bubble -> bubble.joinNotice?.toProfileSheetUser()?.let(profileTap) },
             onGreetArrivals = actions.greetArrivals,
             onCallBack = { bubble ->
-                val isVideo = bubble.callSummary?.callType == me.meeshy.sdk.model.CallSummaryMetadata.MediaType.VIDEO
-                host.navigation.onStartCall(state.conversationTitle.orEmpty(), isVideo)
+                // #24244 : un appel dans lequel l'appareil est déjà ramène l'écran d'appel, jamais un nouvel appel ;
+                // un appel qui sonne ici laisse le bandeau entrant répondre (iOS `LiveCallJoiner`, branches 1 et 2).
+                val summary = bubble.callSummary
+                val prompt = FocalCallLivePrompt.of(summary?.callId, summary?.isLive == true, callIdentity)
+                when {
+                    prompt.returnsToCall -> host.navigation.localCall.onReturn()
+                    prompt.ignoresGesture -> Unit
+                    else -> {
+                        val isVideo = summary?.callType == me.meeshy.sdk.model.CallSummaryMetadata.MediaType.VIDEO
+                        host.navigation.onStartCall(state.conversationTitle.orEmpty(), isVideo)
+                    }
+                }
             },
             onAddReaction = { messageId ->
                 val quick = state.quickReactions.firstOrNull()

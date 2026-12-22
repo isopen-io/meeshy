@@ -269,6 +269,8 @@
     <string name="focal_call_outgoing_suffix">saliente</string>
     <string name="focal_call_rejected_received">Llamada rechazada</string>
     <string name="focal_call_rejected_sent">Llamada rechazada</string>
+    <string name="focal_call_ringing_here">Sonando…</string>
+    <string name="focal_call_self_in">Estás en la llamada</string>
     <string name="focal_call_video">Videollamada</string>
     <string name="focal_call_video_failed">Videollamada interrumpida</string>
     <string name="focal_call_video_missed">Videollamada perdida</string>
