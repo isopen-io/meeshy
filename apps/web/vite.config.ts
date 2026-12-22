@@ -584,7 +584,7 @@ export default defineConfig({
      * elle-meme son cycle de vie, et un service worker par-dessus ferait deux
      * caches concurrents sur le meme bundle.
      */
-    ...(forCapacitor ? [] : [meeshyPwa()]),
+    ...(forCapacitor ? [] : [meeshyPwa(outcome)]),
   ],
   /**
    * LE WORKER DES EFFETS D'APPEL EST UN MODULE (#9099, #8471) — le format

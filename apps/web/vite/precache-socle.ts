@@ -114,11 +114,6 @@ type RollupChunkLike = {
   readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> };
 };
 
-/**
- * Le greffon qui lit le graphe construit et la fonction que Workbox appelle sur
- * son manifeste. Les deux partagent la sélection : `generateBundle` précède
- * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
- */
 /** Les manquements du socle, un par ligne ; vides quand le précache peut s'écrire. */
 export const socleViolations = (selection: SocleSelection): readonly string[] => [
   ...(selection.missing.length > 0 ? [`le socle hors ligne est introuvable dans le bundle : ${selection.missing.join(', ')}`] : []),
@@ -130,13 +125,19 @@ export const socleViolations = (selection: SocleSelection): readonly string[] =>
  * son manifeste. Les deux partagent la sélection : `generateBundle` précède
  * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
  *
- * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`) : il passe avant
- * les préchauffages et rien ne masque son message (#25664, ligne 4). Le
- * verdict de `vite/admin-reach.ts` lève dès `generateBundle` : les
- * préchauffages lisent le marqueur de `vite/build-outcome.ts` et s'effacent
- * devant une construction en échec.
+ * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`), ET SEULEMENT SUR
+ * UN BUNDLE ÉCRIT (#25664, ligne 4 ; troisième audit de #25662). Rolldown
+ * appelle `closeBundle` même quand un greffon a levé avant lui : quand
+ * `vite/admin-reach.ts` refuse une fuite en `generateBundle`, le précache, qui
+ * lit le même graphe, la voit aussi sur les écrans du socle — et son message
+ * remplaçait celui qui nomme le chemin. Il lit donc le marqueur de
+ * `vite/build-outcome.ts`, comme les préchauffages : sur une construction déjà
+ * en échec, sa fermeture se tait et son filtre rend un manifeste vide (le
+ * worker de `vite-plugin-pwa` l'appelle à la fermeture, et une erreur levée là
+ * reprenait la main de la même façon). Sur un bundle écrit, rien ne masque
+ * son verdict.
  */
-export function precacheSocle(root: string): { readonly plugin: Plugin; readonly filter: <Entry extends { readonly url: string }>(entries: readonly Entry[]) => Entry[] } {
+export function precacheSocle(root: string, written: () => boolean): { readonly plugin: Plugin; readonly filter: <Entry extends { readonly url: string }>(entries: readonly Entry[]) => Entry[] } {
   let socle: ReadonlySet<string> | null = null;
   let violations: readonly string[] = [];
   const plugin: Plugin = {
@@ -160,13 +161,14 @@ export function precacheSocle(root: string): { readonly plugin: Plugin; readonly
     closeBundle: {
       order: 'pre',
       handler() {
-        if (violations.length > 0) {
+        if (written() && violations.length > 0) {
           throw new Error(`Le précache du service worker est refusé (vite/precache-socle.ts, #25664) :\n${violations.map((line) => `  - ${line}`).join('\n')}`);
         }
       },
     },
   };
   const filter = <Entry extends { readonly url: string }>(entries: readonly Entry[]): Entry[] => {
+    if (!written()) return [];
     if (socle === null) throw new Error(`Le précache du service worker est refusé (vite/precache-socle.ts, #25664) : ${violations.join(' ; ') || 'le bundle n\'a pas été lu'}`);
     return keepSocle(entries, socle);
   };
