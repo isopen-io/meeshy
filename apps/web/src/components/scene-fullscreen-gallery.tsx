@@ -23,7 +23,14 @@ import type { MediaCarrier } from '@/lib/view/media';
  * la légende PAR PAGE venant de `scenes.get(id).caption` (`CarrierFooter`,
  * `media-viewer.tsx`), jamais de `carrier.caption` ici (`caption: null`).
  */
-const sceneViewer = preloadable<MediaViewerProps>(() => import('./media-viewer'));
+/* La page scène vit dans son propre chunk (#21663) : elle se télécharge EN
+   MÊME TEMPS que la visionneuse, qui la retient avant son premier rendu. */
+const sceneViewer = preloadable<MediaViewerProps>(() =>
+  Promise.all([import('./media-viewer'), import('./viewer-scene-page')]).then(async ([viewer]) => {
+    await viewer.preloadViewerScenePage();
+    return viewer;
+  }),
+);
 const MediaViewer = sceneViewer.Component;
 
 /** Le doigt posé sur une scène du fil précharge la visionneuse (#8598) : au
