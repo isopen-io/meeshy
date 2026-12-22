@@ -181,14 +181,14 @@ class CallViewModelOfferWatchdogTest {
     }
 
     @Test
-    fun `an offer that never comes ends the call with a retry, and the wire learns it once`() {
+    fun `an offer that never comes ends the incoming call without a retry, and the wire learns it once`() {
         val vm = answered()
         acks.removeFirst().complete(joined)
 
         check(offerWindow.tryEmit(Unit))
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
-        assertThat(vm.state.value.canRetry).isTrue()
+        assertThat(vm.state.value.canRetry).isFalse()
         assertThat(vm.state.value.isAwaitingPeerOffer).isFalse()
         verify(exactly = 1) { signalManager.emitEndAcked("in-1", null, any()) }
         verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
