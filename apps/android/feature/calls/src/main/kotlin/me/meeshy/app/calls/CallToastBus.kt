@@ -52,17 +52,22 @@ class CallToastBus @Inject constructor(
     /** Who gets the answer of a request or a wait (`true` accepts, `false` declines or cancels), by plaque id. */
     private val answers = HashMap<String, (Boolean) -> Unit>()
 
-    /** When each text was last let through, pruned to the dedupe window on every post. */
-    private val recent = LinkedHashMap<String, Long>()
+    /** The last text let through under each plaque id, and when; pruned to the dedupe window on every post. */
+    private val recent = LinkedHashMap<String, Pair<String, Long>>()
 
     /** The queue of the plaque; its [CallPlaqueQueue.current] is what the host shows. */
     val plaques: StateFlow<CallPlaqueQueue> = queue.asStateFlow()
 
-    /** Queues [toast] as an announcement. `false` when it is blank, repeats a text shown under [DEDUPE_WINDOW_MS] ago, or the queue is full. */
+    /**
+     * Queues [toast] as an announcement. `false` when it is blank, repeats under [DEDUPE_WINDOW_MS] the text last let
+     * through under the same id, or the queue is full. A shared id ([CONTROL_NOTICE_ID]) keeps the LAST word: « on,
+     * off, on » within the window ends on « on », as iOS `FeedbackToastManager.present` does.
+     */
     fun post(toast: CallToast): Boolean {
         if (toast.message.isBlank()) return false
-        if (!admit(toast.message)) return false
-        val plaque = CallPlaque(id = toast.id ?: "toast:${toast.message}", text = toast.message, urgent = toast.kind == FeedbackKind.Error)
+        val id = toast.id ?: "toast:${toast.message}"
+        if (!admit(id, toast.message)) return false
+        val plaque = CallPlaque(id = id, text = toast.message, urgent = toast.kind == FeedbackKind.Error)
         return enqueue(plaque, bounded = true, actions = taps, action = toast.onTap)
     }
 
@@ -111,7 +116,10 @@ class CallToastBus @Inject constructor(
         return true
     }
 
-    /** #25690 — le mot d'un contrôle (iOS `controls.notice`, web `CONTROL_NOTICE_PLAQUE_ID`) : un seul identifiant, le suivant remplace le précédent. */
+    /**
+     * #25690 — le mot d'un contrôle (iOS `controls.notice` et le toast unique de `FeedbackToastManager`, web
+     * `CONTROL_NOTICE_PLAQUE_ID`) : un seul identifiant, le suivant remplace le précédent au lieu de faire la file.
+     */
     fun error(message: String): Boolean = post(CallToast(message, FeedbackKind.Error, id = CONTROL_NOTICE_ID))
 
     fun success(message: String): Boolean = post(CallToast(message, FeedbackKind.Success, id = CONTROL_NOTICE_ID))
@@ -142,16 +150,16 @@ class CallToastBus @Inject constructor(
         queue.value = CallPlaqueQueue()
     }
 
-    private fun admit(message: String): Boolean = synchronized(recent) {
+    private fun admit(id: String, message: String): Boolean = synchronized(recent) {
         val now = clock.elapsedMs()
-        recent.values.removeAll { now - it >= DEDUPE_WINDOW_MS }
-        if (message in recent) return@synchronized false
-        recent[message] = now
+        recent.values.removeAll { (_, at) -> now - at >= DEDUPE_WINDOW_MS }
+        if (recent[id]?.first == message) return@synchronized false
+        recent[id] = message to now
         true
     }
 
     companion object {
-        /** The same text is not shown twice under this delay. */
+        /** The same text is not shown twice under this delay, under the same id. */
         const val DEDUPE_WINDOW_MS = 2_000L
 
         const val MAX_PENDING = 8

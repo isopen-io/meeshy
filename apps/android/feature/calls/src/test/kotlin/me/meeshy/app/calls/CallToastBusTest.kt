@@ -128,6 +128,22 @@ class CallToastBusTest {
         assertThat(bus.plaques.value.current?.urgent).isFalse()
     }
 
+    /** iOS `FeedbackToastManager.present` : le dernier mot gagne. « Activés, désactivés, activés » en moins de deux secondes laisse « activés ». */
+    @Test
+    fun `a control word that comes back after another one within the window is shown, never swallowed`() {
+        val bus = bus()
+
+        bus.info("Captions on")
+        elapse(300)
+        bus.info("Captions off")
+        elapse(300)
+        val back = bus.info("Captions on")
+
+        assertThat(back).isTrue()
+        assertThat(bus.plaques.value.ids()).containsExactly(CallToastBus.CONTROL_NOTICE_ID)
+        assertThat(bus.plaques.value.current?.text).isEqualTo("Captions on")
+    }
+
     @Test
     fun `a control word does not displace an announcement under its own id`() {
         val bus = bus()
