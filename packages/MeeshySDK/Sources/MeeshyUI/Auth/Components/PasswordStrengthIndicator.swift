@@ -57,7 +57,7 @@ public struct PasswordStrengthIndicator: View {
             if !password.isEmpty {
                 Text(label)
                     .font(.caption2)
-                    .foregroundStyle(Color(hex: PasswordStrengthRecipe.labelInkHex(score: strength, isDark: isDark)))
+                    .foregroundStyle(PasswordStrengthRecipe.labelInk(score: strength, isDark: isDark))
             }
         }
     }
@@ -96,6 +96,12 @@ nonisolated enum PasswordStrengthRecipe {
         case 2...3: return .warning
         default: return .success
         }
+    }
+
+    /// Le libellé et la barre partagent la même encre : sur fond clair, la
+    /// variante « encre » qui tient l'AA ; sur fond sombre, le jeton vif.
+    static func labelInk(score: Int, isDark: Bool) -> Color {
+        barColor(score: score, isDark: isDark)
     }
 
     static func barColor(score: Int, isDark: Bool) -> Color {

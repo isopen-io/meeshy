@@ -79,10 +79,10 @@ public nonisolated struct MeeshyColors {
     public static let successDeep = Color(hex: "10B981")
     /// L'ambre comme ENCRE sur un fond CLAIR (#25800) : `warning` (`FBBF24`)
     /// y tient 1,7:1 ; amber-700 y tient 5,0:1.
-    public static let warningInk = Color(hex: warningInkHex)
+    public static let warningInk = Color(hex: "B45309")
     /// Le vert comme ENCRE sur un fond CLAIR (#25800) : `success` (`34D399`)
     /// y tient 1,9:1 ; emerald-700 y tient 5,5:1.
-    public static let successInk = Color(hex: successInkHex)
+    public static let successInk = Color(hex: "047857")
 
     // MARK: - Semantic Hex Strings (for tint parameters, e.g. ThemeManager.surfaceGradient)
 

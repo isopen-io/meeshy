@@ -9,6 +9,6 @@ nonisolated enum AuthInk {
     }
 
     static func error(isDark: Bool) -> Color {
-        Color(hex: errorHex(isDark: isDark))
+        isDark ? MeeshyColors.error : MeeshyColors.errorInk
     }
 }

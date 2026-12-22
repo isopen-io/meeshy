@@ -37,6 +37,11 @@ struct MagicLinkView: View {
     @State private var linkExpired = false
     @State private var countdownTask: Task<Void, Never>?
     @FocusState private var isEmailFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     /// L'e-mail envoyé porte un code ET un lien (#8035) : la saisie du code
     /// suit l'envoi, pour l'adresse à laquelle il est parti.
     @State private var codeEntry: EmailVerificationViewModel?
@@ -97,12 +102,12 @@ struct MagicLinkView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
+                // Le ✕ « Fermer » des portes d'accès (#25800) : l'emplacement
+                // sémantique d'annulation, que le système habille de son verre.
+                ToolbarItem(placement: .cancellationAction) {
                     Button {
                         dismiss()
                     } label: {
-                        // Chrome de fermeture : glyphe dans un cadre de tap fixe (toolbar) —
-                        // gardé figé, doctrine 82i/87i. Libellé VoiceOver ajouté.
                         Image(systemName: "xmark")
                             .font(MeeshyFont.fixedGlyph(MeeshyFont.headlineSize, weight: .medium))
                             .foregroundStyle(theme.textSecondary)
@@ -188,33 +193,10 @@ struct MagicLinkView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
-            // Send button
-            Button(action: sendMagicLink) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(
-                            LinearGradient(
-                                colors: [MeeshyColors.indigo600, MeeshyColors.indigo400],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(height: 52)
-                        .shadow(color: MeeshyColors.indigo600.opacity(0.3), radius: 12, y: 6)
-
-                    if isLoading {
-                        ProgressView()
-                            .tint(.white)
-                    } else {
-                        Text(String(localized: "auth.magiclink.send", defaultValue: "Recevoir le lien", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                            .foregroundStyle(Color.white)
-                    }
-                }
-            }
-            .disabled(isLoading || !isValidEmail)
-            .opacity(!isValidEmail ? 0.6 : 1)
-            .accessibilityIdentifier("auth.magiclink.submit")
+            MeeshyButton(String(localized: "auth.magiclink.send", defaultValue: "Recevoir le lien", bundle: .main),
+                         kind: .primary, size: .s50, width: .fill, isPending: isLoading, action: sendMagicLink)
+                .disabled(!isValidEmail)
+                .accessibilityIdentifier("auth.magiclink.submit")
 
             Spacer()
             Spacer()
@@ -292,30 +274,22 @@ struct MagicLinkView: View {
                 }
             }
 
-            Button(action: sendMagicLink) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    Text(String(localized: "auth.magiclink.resend", defaultValue: "Renvoyer", bundle: .main))
-                }
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundColor(countdownRemaining > 0 ? theme.textMuted : MeeshyColors.indigo400)
-            }
-            .accessibilityLabel(String(localized: "auth.magiclink.resendLabel",
-                                        defaultValue: "Renvoyer le lien", bundle: .main))
-            .disabled(countdownRemaining > 0 || isLoading)
-            .padding(.top, MeeshySpacing.md)
+            // Les deux secondaires sont des boutons-texte du kit de 36 pt :
+            // dessinés petits, ils gardent une cible de 44 pt (#25800).
+            MeeshyButton(String(localized: "auth.magiclink.resend", defaultValue: "Renvoyer", bundle: .main),
+                         systemImage: "arrow.clockwise", kind: .text, size: .s36,
+                         isPending: isLoading, action: sendMagicLink)
+                .disabled(countdownRemaining > 0 || isLoading)
+                .accessibilityLabel(String(localized: "auth.magiclink.resendLabel",
+                                            defaultValue: "Renvoyer le lien", bundle: .main))
+                .padding(.top, MeeshySpacing.md)
 
-            // Cancel button
-            Button {
-                withAnimation(MeeshyAnimation.springDefault) {
+            MeeshyButton(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main),
+                         kind: .text, size: .s36) {
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
                     step = .emailInput
                     errorMessage = nil
                 }
-            } label: {
-                Text(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundStyle(theme.textMuted)
             }
             .padding(.top, MeeshySpacing.sm)
 
@@ -355,7 +329,7 @@ struct MagicLinkView: View {
         Task {
             do {
                 let dispatch = try await AuthService.shared.requestEmailCode(email: email)
-                withAnimation(MeeshyAnimation.springDefault) {
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
                     isLoading = false
                     enterWaiting(dispatch)
                 }

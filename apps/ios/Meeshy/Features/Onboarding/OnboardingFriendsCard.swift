@@ -141,7 +141,7 @@ struct OnboardingFriendsCard: View {
         }
         if OnboardingCardFit.hiddenSuggestionCount(all, expanded: showsAllRows) > 0 {
             Button {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { showsAllRows = true }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showsAllRows = true }
             } label: {
                 Label(String(localized: "onboarding.friends.more", bundle: .main), systemImage: "chevron.down")
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold, design: .rounded))
