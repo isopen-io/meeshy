@@ -6,10 +6,11 @@ import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { logger } from '../utils/logger';
 
 /**
- * Refuser un appel de GROUPE avant de l'avoir rejoint laisse l'appel vivre
- * pour les autres : ni `call:ended` ni `call_cancel` ne partent (#25563), et un
- * autre appareil du MÊME compte sonnerait jusqu'à son délai. Le refus ne parle
- * qu'à ce compte : `call:ended` vers sa room `user:<id>` (socket montée) et
+ * UN REFUS QUI LAISSE L'APPEL VIVRE (#25563). Refuser un appel de GROUPE — en
+ * membre ou en invitée — ne termine pas l'appel : ni `call:ended` ni
+ * `call_cancel` ne partent par le chemin terminal, et un autre appareil du
+ * MÊME compte sonnerait jusqu'à son délai. Le refus ne parle donc qu'à ce
+ * compte : `call:ended` vers sa room `user:<id>` (socket montée) et
  * `call_cancel` vers son seul compte (socket jamais montée), la push disant
  * « refusé ailleurs » dans un champ additif que l'ancien client ignore (#9223).
  * Best-effort : rien ne casse l'acquittement du refus.
@@ -25,6 +26,19 @@ export async function silenceDecliningAccountDevices(
       buildCallSilentPush({ userId, type: 'call_cancel', callId, reason: 'declined_elsewhere' })
     );
   } catch (error) {
-    logger.error('call_cancel push failed for a group decline — acknowledgement unaffected', { callId, userId, error });
+    logger.error('call_cancel push failed for a decline — acknowledgement unaffected', { callId, userId, error });
   }
 }
+
+/**
+ * Un départ de groupe est un REFUS quand le client le dit (`rejected`) depuis
+ * une ligne qui n'a jamais décroché : iOS et le web rejoignent la room dès la
+ * SONNERIE (#24453, #24484), donc leur refus passe par le départ et non par le
+ * refus avant jointure. Même lecture que l'appelé qui refuse un appel à deux
+ * (`calleeWhoRefused`, #25502) : une ligne qui porte `answeredAt` a décroché,
+ * et l'initiateur ne refuse pas son propre appel.
+ */
+export const leaveIsRefusal = (
+  reason: string | undefined,
+  leaverLine: { readonly role?: string | null; readonly answeredAt?: Date | null } | null | undefined
+): boolean => reason === 'rejected' && !!leaverLine && leaverLine.role !== 'initiator' && !leaverLine.answeredAt;

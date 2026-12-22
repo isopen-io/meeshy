@@ -1,15 +1,11 @@
 /**
- * CallEventsHandler — call:end handler
+ * CallEventsHandler — call:end, refus d'un appel de GROUPE (#25563).
  *
- * Covers the call-termination flow: happy path (broadcast to both rooms, ack),
- * fallback branches (duration=null→0, endReason=null→'completed'), error paths
- * (endCall throws with and without .message), non-participant guard, and
- * unauthenticated guard.
- *
- * Branch targets (Istanbul):
- *  - Line 1593: `callSession.endReason || 'completed'` → null branch
- *  - Line 1597: `callSession.duration || 0`             → null branch
- *  - Lines 1624-1632: catch block + `error.message || 'Failed to end call'`
+ * Le refus d'un membre laisse l'appel vivre pour les autres ; ses AUTRES
+ * appareils doivent pourtant se taire, qu'il refuse avant d'avoir rejoint
+ * (chemin `preJoinDecline`) ou depuis une ligne rejointe pour SONNER (iOS et
+ * le web rejoignent la room à la sonnerie, #24453 / #24484 : chemin du départ
+ * de groupe). Seul son compte reçoit `call:ended` et `call_cancel`.
  */
 
 import { jest, describe, it, expect, beforeEach } from '@jest/globals';
@@ -100,8 +96,7 @@ jest.mock('../../../utils/logger', () => ({
 // ---------------------------------------------------------------------------
 
 import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
-import { CallAlreadyEndedError } from '../../../services/CallService';
-import { CALL_EVENTS, CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
+import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
@@ -114,7 +109,6 @@ const CALL_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439012';
 const PARTICIPANT_ID = 'participant-abc';
 
-const END_DATA = { callId: CALL_ID, reason: 'hangup' };
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -195,32 +189,91 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     (validateSocketEvent as jest.MockedFunction<any>).mockReturnValue({ success: true });
   });
 
-    it('group call (#25563): the decliner\'s other devices stop ringing — user room + call_cancel to that account alone', async () => {
-      mockGetCallSession.mockResolvedValue({
-        answeredAt: null,
-        participants: [{ participantId: 'other-participant', leftAt: null, participant: { userId: 'other-user' } }],
-      });
-      mockEndCall.mockResolvedValue(makeCallSession({ status: 'ringing' }));
-
-      const prisma = makePrisma();
-      const { socket, handlers } = makeSocket();
-      const { io, roomEmit } = makeIo();
-      const pushService = { sendToUser: jest.fn<any>().mockResolvedValue(undefined) };
-
-      const handler = new CallEventsHandler(prisma);
-      handler.setPushNotificationService(pushService as any);
-      handler.setupCallEvents(socket as any, io, () => CALLER_ID);
-      await handlers[CALL_EVENTS.END](REJECT_DATA, jest.fn<any>());
-
-      expect(io.to).toHaveBeenCalledTimes(1);
-      expect(io.to).toHaveBeenCalledWith(`user:${CALLER_ID}`);
-      expect(roomEmit).toHaveBeenCalledWith(CALL_EVENTS.ENDED, { callId: CALL_ID, duration: 0, reason: 'rejected' });
-      expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
-      expect(pushService.sendToUser).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: CALLER_ID,
-          payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL_ID, reason: 'declined_elsewhere' } }),
-        })
-      );
+  it('group call (#25563): the decliner\'s other devices stop ringing — user room + call_cancel to that account alone', async () => {
+    mockGetCallSession.mockResolvedValue({
+      answeredAt: null,
+      participants: [{ participantId: 'other-participant', leftAt: null, participant: { userId: 'other-user' } }],
     });
+    mockEndCall.mockResolvedValue(makeCallSession({ status: 'ringing' }));
+
+    const prisma = makePrisma();
+    const { socket, handlers } = makeSocket();
+    const { io, roomEmit } = makeIo();
+    const pushService = { sendToUser: jest.fn<any>().mockResolvedValue(undefined) };
+
+    const handler = new CallEventsHandler(prisma);
+    handler.setPushNotificationService(pushService as any);
+    handler.setupCallEvents(socket as any, io, () => CALLER_ID);
+    await handlers[CALL_EVENTS.END](REJECT_DATA, jest.fn<any>());
+
+    expect(io.to).toHaveBeenCalledTimes(1);
+    expect(io.to).toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(roomEmit).toHaveBeenCalledWith(CALL_EVENTS.ENDED, { callId: CALL_ID, duration: 0, reason: 'rejected' });
+    expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
+    expect(pushService.sendToUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: CALLER_ID,
+        payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL_ID, reason: 'declined_elsewhere' } }),
+      })
+    );
+  });
+
+  const ringLine = (overrides: { answeredAt?: Date | null; role?: string } = {}) => ({
+    id: 'line-caller', participantId: PARTICIPANT_ID, leftAt: null, role: 'participant', answeredAt: null,
+    ringJoinedAt: new Date('2026-12-18T10:00:00Z'), participant: { userId: CALLER_ID }, ...overrides,
+  });
+
+  const endFromLine = async (line: ReturnType<typeof ringLine>, reason: string) => {
+    mockGetCallSession.mockResolvedValue({
+      answeredAt: new Date('2026-12-18T09:59:00Z'), conversation: { type: 'group' }, invitedUserIds: [],
+      participants: [line, { id: 'line-other', participantId: 'other-participant', leftAt: null, role: 'initiator', answeredAt: null, participant: { userId: 'other-user' } }],
+    });
+    mockEndCall.mockResolvedValue(makeCallSession({ status: 'active' }));
+    const { socket, handlers } = makeSocket();
+    const { io, roomEmit } = makeIo();
+    const pushService = { sendToUser: jest.fn<any>().mockResolvedValue(undefined) };
+    const handler = new CallEventsHandler(makePrisma());
+    handler.setPushNotificationService(pushService as any);
+    handler.setupCallEvents(socket as any, io, () => CALLER_ID);
+    const ack = jest.fn<any>();
+    await handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason }, ack);
+    return { io, roomEmit, pushService, ack };
+  };
+
+  it('a member who REFUSES from a ring-joined line (iOS rings in the room) silences his other devices too — the leave path, not only the pre-join one', async () => {
+    const { io, roomEmit, pushService, ack } = await endFromLine(ringLine(), 'rejected');
+
+    expect(ack).toHaveBeenCalledWith({ success: true });
+    expect(io.to).toHaveBeenCalledTimes(1);
+    expect(io.to).toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(roomEmit).toHaveBeenCalledWith(CALL_EVENTS.ENDED, { callId: CALL_ID, duration: 0, reason: 'rejected' });
+    expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
+    expect(pushService.sendToUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: CALLER_ID,
+        payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL_ID, reason: 'declined_elsewhere' } }),
+      })
+    );
+  });
+
+  it('a member who ANSWERED then leaves never ends his own devices, whatever reason he sends', async () => {
+    const { io, pushService } = await endFromLine(ringLine({ answeredAt: new Date('2026-12-18T10:00:05Z') }), 'rejected');
+
+    expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(pushService.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('a plain hang-up from a ring-joined line is a leave, not a refusal: his devices are left alone', async () => {
+    const { io, pushService } = await endFromLine(ringLine(), 'completed');
+
+    expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(pushService.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('the initiator is never a refuser of his own call', async () => {
+    const { io, pushService } = await endFromLine(ringLine({ role: 'initiator' }), 'rejected');
+
+    expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(pushService.sendToUser).not.toHaveBeenCalled();
+  });
 });
