@@ -33,12 +33,11 @@ struct EmailCodeEntry: View {
             codeField
             if showsSpamFolderHint {
                 EmailSpamFolderHint()
-                    .padding(.horizontal, MeeshySpacing.xxl)
             }
             errorView
             verifyButton
         }
-        .animation(.easeInOut(duration: 0.25), value: viewModel.addressProvenElsewhere)
+        .meeshyMotion(.rise, value: viewModel.addressProvenElsewhere)
         // #8083 — au premier plan seulement : SwiftUI annule cette tâche au
         // démontage et à l'arrière-plan, la relance (lecture immédiate) au
         // retour. Aucune lecture ne survit à l'écran.
@@ -55,10 +54,9 @@ struct EmailCodeEntry: View {
     @ViewBuilder
     private var proofBanner: some View {
         if viewModel.addressProvenElsewhere {
+            // La coche est dans le libellé (« Adresse confirmée ✓ ») : la
+            // bannière ne la redit pas par une icône (#25800).
             HStack(alignment: .top, spacing: MeeshySpacing.smPlus) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.title3)
-                    .foregroundStyle(MeeshyColors.success)
                 VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                     Text(String(localized: "emailVerification.success", defaultValue: "Adresse confirmée ✓"))
                         .font(.subheadline.weight(.semibold))
@@ -102,7 +100,6 @@ struct EmailCodeEntry: View {
             RoundedRectangle(cornerRadius: MeeshyRadius.md)
                 .stroke(isCodeComplete ? MeeshyColors.indigo500 : theme.inputBorder, lineWidth: MeeshyBorder.emphasis)
         )
-        .padding(.horizontal, MeeshySpacing.xxxl)
         .adaptiveOnChange(of: code) { _, newValue in
             let filtered = newValue.filter(\.isNumber)
             let limited = String(filtered.prefix(6))
@@ -152,42 +149,15 @@ struct EmailCodeEntry: View {
 
     // MARK: - Verify Button
 
+    /// L'atome ne pose aucune marge horizontale : son hôte fixe la colonne, et
+    /// le champ et le bouton y ont la même largeur (#25800). Pendant la
+    /// vérification, le bouton du kit garde son titre et dit « en cours ».
     private var verifyButton: some View {
-        Button {
+        MeeshyButton(String(localized: "emailVerification.verifyButton", defaultValue: "Vérifier"),
+                     kind: .primary, size: .s50, width: .fill, isPending: viewModel.isVerifying) {
             Task { await viewModel.verifyCode(code) }
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                if viewModel.isVerifying {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(.white)
-                } else {
-                    Text(String(localized: "emailVerification.verifyButton", defaultValue: "Vérifier"))
-                }
-            }
-            .font(.headline)
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.lg)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(isCodeComplete && !viewModel.isVerifying
-                          ? AnyShapeStyle(MeeshyColors.brandGradient)
-                          : AnyShapeStyle(MeeshyColors.indigo500.opacity(MeeshyOpacity.medium)))
-            )
         }
-        .disabled(!isCodeComplete || viewModel.isVerifying || viewModel.verificationSuccess)
+        .disabled(!isCodeComplete || viewModel.verificationSuccess)
         .accessibilityIdentifier("emailVerification.submit")
-        .padding(.horizontal, MeeshySpacing.sm)
-        // Pendant la vérification le label se réduit à un spinner (aucun texte) →
-        // VoiceOver lirait un bouton anonyme. Label stable et explicite dans les
-        // deux états.
-        .accessibilityLabel(verifyButtonAccessibilityLabel)
-    }
-
-    private var verifyButtonAccessibilityLabel: String {
-        viewModel.isVerifying
-            ? String(localized: "emailVerification.verifying.a11y", defaultValue: "Vérification en cours")
-            : String(localized: "emailVerification.verifyButton", defaultValue: "Vérifier")
     }
 }

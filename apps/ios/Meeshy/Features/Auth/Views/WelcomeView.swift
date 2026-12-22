@@ -22,6 +22,12 @@ struct WelcomeView: View {
 
     @State private var isShowingSignup = false
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
+
     private var isDark: Bool { theme.mode.isDark }
 
     var body: some View {
@@ -39,12 +45,14 @@ struct WelcomeView: View {
                 )
                 .frame(width: 100, height: 100)
                 .accessibilityHidden(true)
+                .meeshyCascade(rank: 0)
 
                 Text(verbatim: "Meeshy")
                     .font(MeeshyFont.relative(MeeshyFont.largeTitleSize + 6, weight: .bold, design: .rounded))
                     .foregroundStyle(MeeshyColors.brandGradient)
                     .padding(.top, MeeshySpacing.xxl)
                     .accessibilityAddTraits(.isHeader)
+                    .meeshyCascade(rank: 0)
 
                 Text(String(localized: "welcome.tagline", defaultValue: "Écrivez dans votre langue. Tout le monde vous lit dans la sienne.", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize))
@@ -53,6 +61,7 @@ struct WelcomeView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, MeeshySpacing.xxxl)
                     .padding(.top, MeeshySpacing.md)
+                    .meeshyCascade(rank: 1)
 
                 Spacer()
 
@@ -61,11 +70,14 @@ struct WelcomeView: View {
                     signInButton
                 }
                 .padding(.horizontal, MeeshySpacing.xxxl)
+                .meeshyCascade(rank: 2)
 
                 BrandSignature()
                     .padding(.top, MeeshySpacing.xl)
                     .padding(.bottom, MeeshySpacing.xl)
+                    .meeshyCascade(rank: 3)
             }
+            .meeshyCascadeFace()
             .iPadFormWidth()
         }
         .fullScreenCover(isPresented: $isShowingSignup) {
@@ -97,51 +109,24 @@ struct WelcomeView: View {
 
     // MARK: - Boutons
 
+    /// Les deux boutons du kit (#25800), dans la même colonne : « Créer un
+    /// compte » plein (l'action nominale), « Se connecter » à contour. Le kit
+    /// donne leur hauteur d'action ; ils ne s'étirent plus sur iPad (#6644).
     private var createAccountButton: some View {
-        Button {
+        MeeshyButton(String(localized: "welcome.createAccount", defaultValue: "Créer un compte", bundle: .main),
+                     kind: .primary, size: .s50, width: .fill) {
             isShowingSignup = true
-        } label: {
-            // La forme est un FOND, pas un membre de la pile (#6644) : posée
-            // dans un `ZStack` avec un `minHeight` sans plafond, elle prenait
-            // toute la hauteur que l'écran lui proposait — sur iPad, deux
-            // boutons de près de 500 pt. Un fond épouse le libellé ; c'est le
-            // libellé qui donne la hauteur, 52 pt au moins, davantage si le
-            // texte grossit.
-            Text(String(localized: "welcome.createAccount", defaultValue: "Créer un compte", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(MeeshyColors.brandGradient)
-                )
         }
-        .bounceOnTap()
         .accessibilityIdentifier("welcome.createAccount")
-        .accessibilityLabel(String(localized: "welcome.createAccount", defaultValue: "Créer un compte", bundle: .main))
         .accessibilityHint(String(localized: "welcome.createAccount.hint", defaultValue: "Ouvre le formulaire d'inscription", bundle: .main))
     }
 
     private var signInButton: some View {
-        Button {
+        MeeshyButton(String(localized: "welcome.signIn", defaultValue: "Se connecter", bundle: .main),
+                     kind: .outline, size: .s50, width: .fill) {
             completeWelcome()
-        } label: {
-            // Même correction que « Créer un compte ». Et la forme de TOUCHE
-            // est posée à part : un contour ne couvre que son trait, et le
-            // bouton ne se touchait qu'au libellé et au liseré.
-            Text(String(localized: "welcome.signIn", defaultValue: "Se connecter", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .stroke(theme.inputBorder.opacity(0.6), lineWidth: 1)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
         }
-        .bounceOnTap()
         .accessibilityIdentifier("welcome.signIn")
-        .accessibilityLabel(String(localized: "welcome.signIn", defaultValue: "Se connecter", bundle: .main))
         .accessibilityHint(String(localized: "welcome.signIn.hint", defaultValue: "Ouvre l'écran de connexion", bundle: .main))
     }
 
@@ -153,7 +138,7 @@ struct WelcomeView: View {
     /// premier message ENVOYÉ (`PushPermissionDeferral`), pas devant quelqu'un
     /// qui n'a encore parlé à personne.
     private func completeWelcome() {
-        withAnimation(MeeshyAnimation.springDefault) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             hasCompletedOnboarding = true
         }
     }

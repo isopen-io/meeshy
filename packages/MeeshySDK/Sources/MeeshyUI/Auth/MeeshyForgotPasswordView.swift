@@ -103,6 +103,7 @@ public struct MeeshyForgotPasswordView: View {
                             phoneFlow
                         }
                     }
+                    .meeshyMotion(.rise, value: mode)
                     .padding(.top, MeeshySpacing.xl)
                     .iPadFormWidth()
                 }
@@ -147,13 +148,15 @@ public struct MeeshyForgotPasswordView: View {
 
     // MARK: - Email Flow
 
-    @ViewBuilder
     private var emailFlow: some View {
-        if emailSent {
-            emailSentContent
-        } else {
-            emailInputContent
+        Group {
+            if emailSent {
+                emailSentContent
+            } else {
+                emailInputContent
+            }
         }
+        .meeshyMotion(.morph, value: emailSent)
     }
 
     private var emailInputContent: some View {
@@ -208,6 +211,7 @@ public struct MeeshyForgotPasswordView: View {
                 }
             }
             .disabled(!ForgotPasswordInput.canRequestLink(email: email))
+            .padding(.horizontal, MeeshySpacing.xxl)
             .accessibilityIdentifier("auth.forgotPassword.submit")
         }
     }
@@ -264,51 +268,11 @@ public struct MeeshyForgotPasswordView: View {
                     await phoneLookup()
                 }
                 .disabled(!ForgotPasswordInput.canLookUp(phoneNumber: phoneNumber))
+                .padding(.horizontal, MeeshySpacing.xxl)
             }
 
         case .verifyIdentity:
-            VStack(spacing: MeeshySpacing.lg) {
-                if let info = maskedInfo {
-                    VStack(spacing: MeeshySpacing.sm) {
-                        Text(String(localized: "auth.forgotPassword.accountFound", defaultValue: "Compte trouvé", bundle: .module))
-                            .font(.headline)
-                            .foregroundStyle(theme.textPrimary)
-                        Text(info.displayName)
-                            .foregroundStyle(.secondary)
-                        Text(info.username)
-                            .foregroundStyle(.secondary)
-                        Text(info.email)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity)
-                    .background(theme.inputBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
-                    .padding(.horizontal, MeeshySpacing.xxl)
-                }
-
-                Text(String(localized: "auth.forgotPassword.verifyIdentityPrompt", defaultValue: "Entrez votre pseudo et votre e-mail complets.", bundle: .module))
-                    .multilineTextAlignment(.center)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-
-                AuthTextField(title: String(localized: "auth.forgotPassword.fullUsername", defaultValue: "Pseudo complet", bundle: .module), icon: "person.fill", text: $fullUsername, textContentType: .username)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-
-                AuthTextField(title: String(localized: "auth.forgotPassword.fullEmail", defaultValue: "E-mail complet", bundle: .module), icon: "envelope.fill", text: $fullEmail, keyboardType: .emailAddress, textContentType: .emailAddress)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-
-                errorView
-
-                AuthActionButton(
-                    title: String(localized: "auth.forgotPassword.verify", defaultValue: "Vérifier", bundle: .module),
-                    isLoading: isLoading
-                ) {
-                    await phoneVerifyIdentity()
-                }
-                .disabled(!ForgotPasswordInput.canVerifyIdentity(fullUsername: fullUsername, fullEmail: fullEmail))
-            }
+            phoneVerifyIdentityStep
 
         case .verifyCode:
             VStack(spacing: MeeshySpacing.lg) {
@@ -329,7 +293,56 @@ public struct MeeshyForgotPasswordView: View {
                     await phoneVerifyCode()
                 }
                 .disabled(!ForgotPasswordInput.canConfirm(code: verificationCode))
+                .padding(.horizontal, MeeshySpacing.xxl)
             }
+        }
+    }
+
+    /// L'étape « compte trouvé » du parcours par téléphone : le compte masqué,
+    /// puis le pseudo et l'e-mail complets qui le prouvent.
+    private var phoneVerifyIdentityStep: some View {
+        VStack(spacing: MeeshySpacing.lg) {
+            if let info = maskedInfo {
+                VStack(spacing: MeeshySpacing.sm) {
+                    Text(String(localized: "auth.forgotPassword.accountFound", defaultValue: "Compte trouvé", bundle: .module))
+                        .font(.headline)
+                        .foregroundStyle(theme.textPrimary)
+                    Text(info.displayName)
+                        .foregroundStyle(.secondary)
+                    Text(info.username)
+                        .foregroundStyle(.secondary)
+                    Text(info.email)
+                        .foregroundStyle(.secondary)
+                }
+                .padding()
+                .frame(maxWidth: .infinity)
+                .background(theme.inputBackground)
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
+                .padding(.horizontal, MeeshySpacing.xxl)
+            }
+
+            Text(String(localized: "auth.forgotPassword.verifyIdentityPrompt", defaultValue: "Entrez votre pseudo et votre e-mail complets.", bundle: .module))
+                .multilineTextAlignment(.center)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, MeeshySpacing.xxl)
+
+            AuthTextField(title: String(localized: "auth.forgotPassword.fullUsername", defaultValue: "Pseudo complet", bundle: .module), icon: "person.fill", text: $fullUsername, textContentType: .username)
+                .padding(.horizontal, MeeshySpacing.xxl)
+
+            AuthTextField(title: String(localized: "auth.forgotPassword.fullEmail", defaultValue: "E-mail complet", bundle: .module), icon: "envelope.fill", text: $fullEmail, keyboardType: .emailAddress, textContentType: .emailAddress)
+                .padding(.horizontal, MeeshySpacing.xxl)
+
+            errorView
+
+            AuthActionButton(
+                title: String(localized: "auth.forgotPassword.verify", defaultValue: "Vérifier", bundle: .module),
+                isLoading: isLoading
+            ) {
+                await phoneVerifyIdentity()
+            }
+            .disabled(!ForgotPasswordInput.canVerifyIdentity(fullUsername: fullUsername, fullEmail: fullEmail))
+            .padding(.horizontal, MeeshySpacing.xxl)
         }
     }
 
@@ -340,7 +353,7 @@ public struct MeeshyForgotPasswordView: View {
         if let error = errorMessage {
             Text(error)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(AuthInk.error(isDark: colorScheme == .dark))
                 .padding(.horizontal, MeeshySpacing.xxl)
         }
     }

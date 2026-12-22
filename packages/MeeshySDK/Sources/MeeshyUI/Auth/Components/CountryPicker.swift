@@ -17,6 +17,9 @@ public struct CountryPicker: View {
     @State private var showPicker = false
     @State private var searchText = ""
 
+    @Environment(\.colorScheme) private var colorScheme
+    private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
+
     public init(selectedCountry: Binding<CountryCode>, phoneNumber: Binding<String>) {
         self._selectedCountry = selectedCountry
         self._phoneNumber = phoneNumber
@@ -182,7 +185,7 @@ public struct CountryPicker: View {
                     Text(selectedCountry.flag)
                     Text(selectedCountry.dialCode)
                         .font(.subheadline)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(theme.textPrimary)
                     Image(systemName: "chevron.down")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -192,11 +195,11 @@ public struct CountryPicker: View {
                 .padding(.vertical, MeeshySpacing.mdPlus)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(Color(hex: "2D2D40").opacity(0.6))
+                        .fill(theme.inputBackground)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .strokeBorder(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 1)
+                        .strokeBorder(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
                 )
             }
             .buttonStyle(.plain)
@@ -212,11 +215,11 @@ public struct CountryPicker: View {
                 .padding(.vertical, MeeshySpacing.mdPlus)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(Color(hex: "2D2D40").opacity(0.6))
+                        .fill(theme.inputBackground)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .strokeBorder(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 1)
+                        .strokeBorder(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
                 )
         }
         .sheet(isPresented: $showPicker) {
