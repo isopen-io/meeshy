@@ -110,8 +110,6 @@ const pt = {
   'stories.self.addStory': 'Adicionar um story',
   'stories.self.mood.add': 'Definir um humor',
   'stories.self.mood.change': 'Mudar meu humor, {emoji}',
-
-  'status.compose.title': 'Meu humor',
   'status.compose.pick': 'Escolher um humor',
   'status.compose.note': 'Uma palavra, se quiser',
   'status.compose.publish': 'Publicar',
@@ -307,6 +305,8 @@ const pt = {
   'notifications.empty.all': 'Nenhuma notificação',
   'notifications.empty.unread': 'Nenhuma notificação não lida',
   'notifications.empty.category': 'Nenhuma notificação em “{category}”',
+  'notifications.empty.showAll': 'Ver tudo',
+  'notifications.empty.refresh': 'Atualizar',
   'notifications.loading': 'Carregando notificações',
   'notifications.error.title': 'Não foi possível carregar as notificações',
   'notifications.error.body': 'Tente novamente em instantes.',

@@ -34,7 +34,7 @@ export function StudioFloorLayer({ floor, decode }: { readonly floor: StudioFloo
           style={{ filter: layer.kind === 'hash' ? 'blur(18px)' : 'blur(36px) saturate(1.2)', transform: 'scale(1.2)' }}
         />
       ))}
-      <span className="absolute inset-0 block" style={{ backgroundColor: 'rgba(0,0,0,0.28)' }} />
+      <span className="absolute inset-0 block" style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 28%, transparent)' }} />
     </span>
   );
 }

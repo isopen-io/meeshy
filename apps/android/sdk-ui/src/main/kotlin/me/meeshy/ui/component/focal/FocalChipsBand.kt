@@ -168,6 +168,14 @@ internal fun FocalChipsBand(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(start = ElectedMetrics.chipInset),
         ) {
+            val addLabel = stringResource(R.string.focal_focus_add_reaction)
+            FocusChip(
+                accent = accent,
+                onClick = actions.onAddReaction?.let { go -> { haptics.light(); go() } },
+                modifier = Modifier.semantics { contentDescription = addLabel },
+            ) {
+                Icon(MeeshyIcons.AddReaction, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+            }
             if (state.translatable) {
                 val label = stringResource(R.string.focal_focus_translation_detail)
                 FocusChip(
@@ -185,14 +193,6 @@ internal fun FocalChipsBand(
                         modifier = Modifier.semantics { contentDescription = flag.description },
                     ) { Text(text = flag.glyph, fontSize = 12.sp) }
                 }
-            }
-            val addLabel = stringResource(R.string.focal_focus_add_reaction)
-            FocusChip(
-                accent = accent,
-                onClick = actions.onAddReaction?.let { go -> { haptics.light(); go() } },
-                modifier = Modifier.semantics { contentDescription = addLabel },
-            ) {
-                Icon(MeeshyIcons.Emoji, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
             }
             state.reactions.forEach { reaction ->
                 FocusChip(

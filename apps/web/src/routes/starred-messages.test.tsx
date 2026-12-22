@@ -14,7 +14,7 @@ import {
   type StarredListData,
   type StarredMembership,
 } from '@/lib/api/starred-messages-cache';
-import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import StarredMessagesScreen, { StarredMessagesError, StarredSkeleton } from './starred-messages';
@@ -101,7 +101,7 @@ describe('les quatre états', () => {
     appQueryClient.setQueryData(STARRED_LIST_QUERY_KEY, listOf([]));
     const el = mountNow();
     expect(el.querySelector('[data-starred-empty]')?.textContent).toContain('Ajouter aux favoris');
-    expect(el.querySelector('[data-starred-empty] a[href="/chats"]')).not.toBeNull();
+    expect(el.querySelector('[data-starred-empty] [data-kit-state-block] button[data-kit-button]')?.textContent).toContain(translate('fr', 'starred.messages.empty.cta'));
     expect(el.querySelector('[role="alert"]')).toBeNull();
   });
 

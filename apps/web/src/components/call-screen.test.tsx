@@ -1325,12 +1325,12 @@ describe('CallScreen — le verre : un seul flou par pilule, un disque de verre 
     view.done();
   });
 
-  test('la sonnerie et l’écran de fin : les boutons neutres sont de verre, Refuser et Fin rouges, Accepter vert', () => {
+  test('la sonnerie et l’écran de fin : les boutons neutres sont de verre, Refuser, Fin et Fermer rouges (iOS, #24221), Accepter vert', () => {
     const incoming = screen({ phase: { kind: 'incoming' }, media: 'video', direction: 'incoming' });
     expect(callRoundToneInHtml(incoming, 'Répondre sans vidéo')).toBe('glass');
     expect(callRoundToneInHtml(incoming, 'Refuser avec un message')).toBe('glass');
     expect(incoming).not.toMatch(/aria-label="Refuser"[^>]*class="glass-call/);
-    expect(callRoundToneInHtml(screen({ phase: { kind: 'ended', reason: 'missed', detail: null } }), 'Fermer')).toBe('glass');
+    expect(callRoundToneInHtml(screen({ phase: { kind: 'ended', reason: 'missed', detail: null } }), 'Fermer')).toBe('danger');
   });
 });
 

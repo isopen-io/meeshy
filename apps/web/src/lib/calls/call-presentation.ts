@@ -1,4 +1,4 @@
-import type { ActiveCall } from './call-store';
+import type { ActiveCall, IncomingForm } from './call-store';
 
 /**
  * **L'APPEL PAR-DESSUS TOUT PLEIN ÉCRAN** (#8727, jumelle de #8725 —
@@ -25,10 +25,14 @@ import type { ActiveCall } from './call-store';
 /** Au-dessus de la visionneuse de médias (`media-viewer.css`, 1000) et de la bannière in-app (1050). */
 export const CALL_LAYER_Z = 1100;
 
-/** L'écran d'appel couvre l'écran : à la sonnerie, à la fin, et quand il n'est pas réduit. */
-export function callCoversScreen(call: Pick<ActiveCall, 'phase' | 'display'> | null): boolean {
+/**
+ * L'écran d'appel couvre l'écran : à la sonnerie, à la fin, et quand il n'est pas réduit. Au premier plan, la sonnerie
+ * paraît en grande bannière (`form` = `'banner'`, #23184) : elle ne couvre rien, l'écran d'en dessous reste utilisable.
+ */
+export function callCoversScreen(call: Pick<ActiveCall, 'phase' | 'display'> | null, form: IncomingForm = 'full'): boolean {
   if (call === null) return false;
-  return call.phase.kind === 'incoming' || call.phase.kind === 'ended' || call.display === 'full';
+  if (call.phase.kind === 'incoming') return form === 'full';
+  return call.phase.kind === 'ended' || call.display === 'full';
 }
 
 export type CallPresentationMode = 'modal' | 'inline';

@@ -104,7 +104,7 @@ export function StudioTextInput({
         }}
         placeholder={translate(lang, 'story.studio.text.placeholder')}
         rows={1}
-        className="absolute resize-none overflow-hidden border-0 bg-transparent p-0 font-semibold text-transparent caret-white outline-none placeholder:text-white placeholder:opacity-60"
+        className="absolute resize-none overflow-hidden border-0 bg-transparent p-0 font-semibold text-transparent caret-on-media outline-none placeholder:text-on-media placeholder:opacity-60"
         style={{
           ...(geometry ?? { top: '50%', left: '50%', width: '85%', transform: 'translate(-50%, -50%)', textAlign: 'center' }),
           lineHeight: 1.2,

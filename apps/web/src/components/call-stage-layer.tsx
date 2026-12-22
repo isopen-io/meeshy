@@ -5,7 +5,7 @@ import { useStore } from 'zustand/react';
 import { OptionalChunk } from '@/components/optional-chunk';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
-import { callStore } from '@/lib/calls/call-store';
+import { bannerShown, callStore, incomingFormOf } from '@/lib/calls/call-store';
 import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -39,6 +39,8 @@ const callOverlay = retryableView(() =>
    glyphes) forment un chunk partagé. */
 const CallBubbleLayer = lazy(() => import('./call-bubble'));
 const CallPipLayer = lazy(() => import('./call-pip-window'));
+/* La grande bannière d'un appel entrant au premier plan (#23184, `CallInAppBannerView.swift`) : elle aussi une SŒUR de l'écran — un `import()` écrit dans `call-overlay.tsx` allongerait la liste de préchargement de `call_overlay` (`budgets.json`). Son chunk ne se charge que pour une sonnerie reçue onglet visible. */
+const CallIncomingBannerLayer = lazy(() => import('./call-incoming-banner'));
 /* La note d'après-appel (#8072) : son chunk, chargé quand une note est
    demandée, avec le catalogue comme la bannière « Reprendre ». */
 const CallFeedbackLayer = lazy(() =>
@@ -100,6 +102,7 @@ export default function CallStageLayer() {
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
   const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
+  const banner = useStore(callStore, (state) => (bannerShown(state.call, incomingFormOf(state.call)) ? state.call : null));
   const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
@@ -115,6 +118,11 @@ export default function CallStageLayer() {
           <CallFeedbackLayer />
         </OptionalChunk>
       ) : null}
+      {banner === null ? null : (
+        <OptionalChunk>
+          <CallIncomingBannerLayer call={banner} />
+        </OptionalChunk>
+      )}
       {hasCall ? (
         <OptionalChunk>
           <CallPipLayer />

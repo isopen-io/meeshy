@@ -20,5 +20,11 @@ export type EngineExtras = EngineControls & EngineAlerts & EngineCamera & Engine
 
 export function createEngineExtras(deps: EngineExtrasDeps): EngineExtras {
   const { toggleScreen, releaseShareCamera } = createEngineScreen(deps);
-  return { ...createEngineControls(deps), ...createEngineAlerts(deps), ...createEngineCamera(deps), ...createEngineInput(deps), toggleScreen, releaseShareCamera };
+  const alerts = createEngineAlerts(deps);
+  const controls = createEngineControls(deps);
+  const receive = (event: string, payload: unknown): void => {
+    alerts.receive(event, payload);
+    controls.receive(event, payload);
+  };
+  return { ...controls, receive, ...createEngineCamera(deps), ...createEngineInput(deps), toggleScreen, releaseShareCamera };
 }

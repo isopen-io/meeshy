@@ -58,6 +58,8 @@ export type EngineRingDeps = {
   readonly mediaSettings: (stream: MediaStream) => JoinSettings;
   readonly remember: (person: DecodedPerson, participantId: string | null, flags?: { readonly micMuted?: boolean; readonly cameraOn?: boolean }) => void;
   readonly ringing: () => void;
+  /** Rejoue un `participant-joined` retenu pendant la sonnerie (#25357). */
+  readonly joined: (payload: unknown) => void;
 };
 
 export type EngineRing = {
@@ -187,6 +189,9 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     if (warmed !== null) for (const microphone of stream.getAudioTracks()) microphone.enabled = !muted;
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     warm.pickUp(stream);
+    const arrived = [...session().heldJoined.values()];
+    session().heldJoined.clear();
+    for (const payload of arrived) ctx.joined(payload);
     /* Le lien retenu peut dire son échec AU décroché (masqué sans relais, #25358) : l'appel fini ne rejoint plus la salle qu'il a quittée. */
     if (!isCallLive(read())) return;
     const ack = await ctx.requestJoin(callId, ctx.mediaSettings(stream), 'ferme-l-appel');

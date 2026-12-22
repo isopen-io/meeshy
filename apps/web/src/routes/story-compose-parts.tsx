@@ -174,7 +174,7 @@ export function StudioChip({
         minWidth: TARGET,
         minHeight: TARGET,
         outlineColor: 'var(--color-ios-brand)',
-        color: pressed ? '#fff' : 'var(--color-ios-ink)',
+        color: pressed ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',
         backgroundColor: pressed ? 'var(--color-ios-brand)' : 'var(--color-ios-card)',
         opacity: disabled ? 0.4 : 1,
         ...style,
@@ -348,7 +348,7 @@ export function StudioRefusal({ lang }: { readonly lang: InterfaceLanguage }) {
       </p>
       <Link
         to="login"
-        className="grid place-items-center rounded-chip px-5 font-semibold text-white"
+        className="grid place-items-center rounded-chip px-5 font-semibold text-ios-on-brand"
         style={{ minHeight: TARGET, backgroundColor: 'var(--color-ios-brand)' }}
       >
         {translate(lang, 'story.studio.refusal.login')}
