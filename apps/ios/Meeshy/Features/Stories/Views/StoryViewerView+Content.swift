@@ -203,9 +203,7 @@ extension StoryViewerView {
         delays.run(after: .milliseconds(250)) {
             switch action {
             case .showCommentsOverlay:
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                    showCommentsOverlay = true
-                }
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showCommentsOverlay = true }
                 if commentSession.thread.roots.isEmpty {
                     commentSession.loadRoots()
                 }
@@ -222,9 +220,7 @@ extension StoryViewerView {
             #selector(UIResponder.resignFirstResponder),
             to: nil, from: nil, for: nil
         )
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            showFullEmojiPicker = false
-        }
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showFullEmojiPicker = false }
         isComposerEngaged = false
     }
 
