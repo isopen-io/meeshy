@@ -58,6 +58,54 @@ export function watchModals(onChange: () => void): () => void {
   return () => observer.disconnect();
 }
 
+const FIELD = 'input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), select:not(:disabled), [contenteditable="true"]';
+
+const focusLost = (): boolean => document.activeElement === null || document.activeElement === document.body;
+
+const outsideField = (element: Element | null, layer: HTMLElement): HTMLElement | null =>
+  element instanceof HTMLElement && !layer.contains(element) && element.matches(FIELD) ? element : null;
+
+/**
+ * **CE QUI DISPARAÎT AVEC LE FOCUS LE REND À LA MODALE DU DESSUS** (#25959) — un bouton focalisé qu'on
+ * retire du document ne rend le focus à rien : raccroché au clavier depuis le bandeau d'un appel réduit
+ * au-dessus de la recherche, la frappe suivante se perdait. Une modale FERMÉE rend le focus à ce qui
+ * l'avait avant elle ; un élément RETIRÉ, non. Ce que `layer` perd en tenant le focus revient au dernier
+ * CHAMP focalisé hors d'elle, s'il vit encore dans la modale du dessus — pas au bouton traversé à la
+ * tabulation pour atteindre l'appel —, ou à défaut au premier champ de celle-ci. Sans modale étrangère
+ * au-dessus, rien ne change.
+ */
+export function rememberFocus(layer: HTMLElement): { readonly release: () => void; readonly stop: () => void } {
+  let field = outsideField(document.activeElement, layer);
+  let held: HTMLElement | null = null;
+  const note = (event: FocusEvent) => {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    held = target !== null && layer.contains(target) ? target : null;
+    field = outsideField(target, layer) ?? field;
+  };
+  const lost = () => held !== null && !held.isConnected && focusLost();
+  const giveBack = () => {
+    const host = topModalHost();
+    if (host === document.body) return;
+    const back = field !== null && field.isConnected && host.contains(field) ? field : [...host.querySelectorAll<HTMLElement>(FIELD)].find((element) => !layer.contains(element));
+    held = null;
+    back?.focus();
+  };
+  const watch = () => {
+    if (lost()) giveBack();
+  };
+  document.addEventListener('focusin', note, true);
+  const stopWatching = watchModals(watch);
+  return {
+    release: () => {
+      if (layer.contains(document.activeElement) || lost()) giveBack();
+    },
+    stop: () => {
+      stopWatching();
+      document.removeEventListener('focusin', note, true);
+    },
+  };
+}
+
 /** Le porteur d'un portail qui SUIT la modale du dessus, sans démonter son contenu. */
 export function useTopModalHost(): HTMLElement {
   const [carrier] = useState(createCarrier);
