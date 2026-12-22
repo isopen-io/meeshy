@@ -1,0 +1,177 @@
+import { relative } from 'node:path';
+
+import type { Plugin } from 'vite';
+
+/**
+ * **LE PRÉCACHE NE PORTE QUE LE SOCLE HORS LIGNE** (#25664, ligne 1 ; D-269).
+ *
+ * `globPatterns` nomme `js` et `css` : sans ce filtre, Workbox inscrivait au
+ * manifeste TOUT `dist/assets` — 2 019 des 2 027 scripts, dont les 61 chunks
+ * d'administration, soit 16,3 Mo bruts (5,0 Mo gzip) téléchargés en arrière-plan
+ * par tout visiteur dont le document inscrit le worker, anonyme compris.
+ *
+ * Le socle, c'est ce qu'il faut pour rouvrir l'application SANS RÉSEAU sur son
+ * chemin nominal : le document (`index.html`, hors de ce filtre), son module
+ * d'entrée et ce qu'il importe statiquement, les écrans de la liste, du fil et
+ * des réglages. Chaque écran
+ * emmène la FERMETURE STATIQUE de son chunk — ce que le navigateur doit avoir
+ * pour l'exécuter — et ses feuilles. Le reste n'entre pas au précache : il se
+ * range à l'usage, dans le seau `meeshy-code` (`vite/pwa.ts`), et s'y relit hors
+ * ligne une fois vu — catalogue d'interface compris : un lecteur n'en lit
+ * qu'un des sept, et le précacher pour toutes les langues coûtait ~240 Ko gzip
+ * à chaque installation ; celui qu'il a chargé rejoint son seau
+ * (`src/lib/net/code-cache-warmup.ts`).
+ *
+ * La sélection se lit sur le GRAPHE CONSTRUIT (les chunks que le bundler a
+ * produits, leurs importations statiques, leurs feuilles), jamais sur des noms
+ * de fichiers : un module déplacé d'un chunk à l'autre suit sa place réelle.
+ * Un module du socle qu'aucun chunk ne contient fait ÉCHOUER la construction —
+ * un précache qui perdrait la liste en silence rendrait l'application
+ * inutilisable hors ligne sans qu'aucun témoin ne rougisse.
+ */
+export const SOCLE_MODULES: readonly string[] = [
+  'src/routes/home.tsx',
+  'src/routes/conversations.tsx',
+  'src/lib/i18n-row-menu-catalog.ts',
+  'src/routes/thread.tsx',
+  'src/routes/settings.tsx',
+];
+
+/** Le nom de l'entrée du document dans `build.rollupOptions.input`. */
+export const DOCUMENT_ENTRY = 'index';
+
+export type BuiltChunk = {
+  readonly fileName: string;
+  readonly name: string;
+  readonly isEntry: boolean;
+  readonly imports: readonly string[];
+  readonly css: readonly string[];
+  readonly modules: readonly string[];
+};
+
+export type SocleSelection = {
+  readonly files: ReadonlySet<string>;
+  readonly missing: readonly string[];
+  readonly admin: readonly string[];
+};
+
+/**
+ * LE CODE D'ADMINISTRATION, par module source : les écrans, leurs composants,
+ * leurs états, les clients de l'API d'administration et leurs catalogues. Plus
+ * large que `ADMIN_MODULE` de `vite/admin-reach.ts` (#25664, ligne 2) : le
+ * précache se télécharge sans qu'aucune route ne soit visitée, il ne doit
+ * emporter aucun de ces modules. `lib/api/admin.ts` n'en est pas : il lit le
+ * rôle du LECTEUR (`GET /me` et ses permissions), et la ligne de liste
+ * l'importe pour tout membre. `lib/admin/*` non plus, en bloc : l'entrée du
+ * document y lit `admin-route-key.ts` et les réglages `sections.ts` (la porte
+ * « Administration » d'un compte qui y a droit) — trier ce dossier module par
+ * module est la ligne 2 de #25664.
+ */
+const ADMIN_CODE = [
+  /^src\/routes\/admin[^/]*$/,
+  /^src\/components\/admin\//,
+  /^src\/lib\/api\/admin-[^/]+$/,
+  /^src\/lib\/i18n-admin[^/]*$/,
+  /^src\/lib\/interface-catalogs\/(?:catalog-admin-[^/]+|admin\/.+)$/,
+];
+
+export const isAdminCode = (module: string): boolean => ADMIN_CODE.some((pattern) => pattern.test(module));
+
+/** Les fichiers du socle : l'entrée du document et les écrans nommés, avec leur fermeture statique et leurs feuilles. */
+export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonly string[] = SOCLE_MODULES): SocleSelection {
+  const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const entry = chunks.filter((chunk) => chunk.isEntry && chunk.name === DOCUMENT_ENTRY);
+  const holders = socleModules.map((module) => ({ module, chunk: chunks.find((chunk) => chunk.modules.includes(module)) }));
+  const missing = [
+    ...(entry.length === 0 ? [`l'entrée « ${DOCUMENT_ENTRY} » du document`] : []),
+    ...holders.filter(({ chunk }) => chunk === undefined).map(({ module }) => module),
+  ];
+  const starts = [...entry, ...holders.flatMap(({ chunk }) => (chunk === undefined ? [] : [chunk]))];
+  const reached = new Set<string>();
+  const queue = starts.map((chunk) => chunk.fileName);
+  for (const file of queue) {
+    if (reached.has(file)) continue;
+    reached.add(file);
+    queue.push(...(byFile.get(file)?.imports ?? []));
+  }
+  const css = [...reached].flatMap((file) => byFile.get(file)?.css ?? []);
+  const admin = [...reached].flatMap((file) =>
+    (byFile.get(file)?.modules ?? []).filter(isAdminCode).map((module) => `${module} (${file})`),
+  );
+  return { files: new Set([...reached, ...css]), missing, admin };
+}
+
+/** Un script ou une feuille du bundle : la seule famille d'entrées que ce filtre tranche. */
+export const isBundleCode = (url: string): boolean => /^assets\/[^/]+\.(?:js|css)$/.test(url);
+
+/** Le manifeste de précache réduit au socle ; documents, images et manifeste passent tels quels. */
+export const keepSocle = <Entry extends { readonly url: string }>(entries: readonly Entry[], socle: ReadonlySet<string>): Entry[] =>
+  entries.filter((entry) => !isBundleCode(entry.url) || socle.has(entry.url));
+
+type RollupChunkLike = {
+  readonly type: 'chunk';
+  readonly fileName: string;
+  readonly name: string;
+  readonly isEntry: boolean;
+  readonly imports: readonly string[];
+  readonly moduleIds: readonly string[];
+  readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> };
+};
+
+/**
+ * Le greffon qui lit le graphe construit et la fonction que Workbox appelle sur
+ * son manifeste. Les deux partagent la sélection : `generateBundle` précède
+ * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
+ */
+/** Les manquements du socle, un par ligne ; vides quand le précache peut s'écrire. */
+export const socleViolations = (selection: SocleSelection): readonly string[] => [
+  ...(selection.missing.length > 0 ? [`le socle hors ligne est introuvable dans le bundle : ${selection.missing.join(', ')}`] : []),
+  ...(selection.admin.length > 0 ? [`le précache emporterait du code d'administration : ${selection.admin.join(', ')}`] : []),
+];
+
+/**
+ * Le greffon qui lit le graphe construit et la fonction que Workbox appelle sur
+ * son manifeste. Les deux partagent la sélection : `generateBundle` précède
+ * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
+ *
+ * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`), comme celui de
+ * `vite/admin-reach.ts` : une erreur levée dès `generateBundle` est masquée
+ * par l'échec des préchauffages qui suivent (#25664, ligne 4), et la
+ * construction rougirait sans dire pourquoi.
+ */
+export function precacheSocle(root: string): { readonly plugin: Plugin; readonly filter: <Entry extends { readonly url: string }>(entries: readonly Entry[]) => Entry[] } {
+  let socle: ReadonlySet<string> | null = null;
+  let violations: readonly string[] = [];
+  const plugin: Plugin = {
+    name: 'meeshy-precache-socle',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle)
+        .filter((output): output is typeof output & RollupChunkLike => output.type === 'chunk')
+        .map((chunk) => ({
+          fileName: chunk.fileName,
+          name: chunk.name,
+          isEntry: chunk.isEntry,
+          imports: chunk.imports,
+          css: [...(chunk.viteMetadata?.importedCss ?? [])],
+          modules: chunk.moduleIds.map((id) => relative(root, id.split('?')[0] ?? id)),
+        }));
+      const selection = selectSocle(chunks);
+      violations = socleViolations(selection);
+      socle = violations.length === 0 ? selection.files : null;
+    },
+    closeBundle: {
+      order: 'pre',
+      handler() {
+        if (violations.length > 0) {
+          throw new Error(`Le précache du service worker est refusé (vite/precache-socle.ts, #25664) :\n${violations.map((line) => `  - ${line}`).join('\n')}`);
+        }
+      },
+    },
+  };
+  const filter = <Entry extends { readonly url: string }>(entries: readonly Entry[]): Entry[] => {
+    if (socle === null) throw new Error(`Le précache du service worker est refusé (vite/precache-socle.ts, #25664) : ${violations.join(' ; ') || 'le bundle n\'a pas été lu'}`);
+    return keepSocle(entries, socle);
+  };
+  return { plugin, filter };
+}
