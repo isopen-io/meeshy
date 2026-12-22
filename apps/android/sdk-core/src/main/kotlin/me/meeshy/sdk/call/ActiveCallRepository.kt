@@ -27,6 +27,18 @@ class ActiveCallRepository @Inject constructor(
             ?.data
 
     /**
+     * La sonde qui DISTINGUE (iOS `ActiveCallService.activeCall`, qui lève là où [activeCallFor] se tait) : « Rejoindre »
+     * ne peut pas traiter « plus d'appel » et « sonde en échec » de la même façon (#25892). Un `data` nul est la parole
+     * de la passerelle (appel fini) ; une exception ou un `success=false` est une sonde qui n'a pas répondu.
+     */
+    suspend fun probeFor(conversationId: String): ActiveCallProbe {
+        val response = runCatching { activeCallApi.activeCallForConversation(conversationId) }.getOrNull()
+            ?: return ActiveCallProbe.Unreachable
+        if (!response.success) return ActiveCallProbe.Unreachable
+        return response.data?.let(ActiveCallProbe::Live) ?: ActiveCallProbe.Ended
+    }
+
+    /**
      * The caller's OWN live call whatever the conversation (`GET /calls/active`, iOS `ownActiveCall`) — read at the
      * first connected socket to resume a call the server still holds (#9111). 404 `NO_ACTIVE_CALL` and every failure
      * degrade to `null`.
@@ -36,4 +48,11 @@ class ActiveCallRepository @Inject constructor(
             .getOrNull()
             ?.takeIf { it.success }
             ?.data
+}
+
+/** Ce que la passerelle a répondu à la sonde de la conversation (#25892). */
+sealed interface ActiveCallProbe {
+    data class Live(val session: ActiveCallSession) : ActiveCallProbe
+    data object Ended : ActiveCallProbe
+    data object Unreachable : ActiveCallProbe
 }

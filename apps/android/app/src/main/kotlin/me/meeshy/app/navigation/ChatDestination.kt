@@ -77,6 +77,7 @@ internal fun NavGraphBuilder.chatDestination(
                         SettingsInviteOpener { invite -> navController.pushFrom(entry, Routes.settingsFocus(invite)) }
                     }
                     val callJournal = rememberCallJournalSlot(conversationId)
+                    val rejoinCall: RejoinCallViewModel = hiltViewModel()
                     CompositionLocalProvider(
                         LocalCallJournal provides callJournal,
                         LocalPackShopOpener provides packShopOpener,
@@ -85,7 +86,11 @@ internal fun NavGraphBuilder.chatDestination(
                     ChatScreen(
                         onBack = { navController.popFrom(entry) },
                         onStartCall = { request -> navController.pushFrom(entry, CallRoute.forChat(conversationId, request)) },
-                        onRejoinCall = { request -> navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request)) },
+                        onRejoinCall = { request ->
+                            rejoinCall.rejoin(request.callId, conversationId) {
+                                navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request))
+                            }
+                        },
                         onCreateShareLink = {
                             navController.pushFrom(entry, Routes.createShareLink(conversationId))
                         },

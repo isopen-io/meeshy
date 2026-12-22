@@ -78,4 +78,19 @@ class ActiveCallRepositoryTest {
         coEvery { api.activeCall() } returns ApiResponse(success = false, data = session())
         assertThat(repository.ownActiveCall()).isNull()
     }
+
+    @Test
+    fun `#25892 probeFor tells a finished call from a probe that did not answer`() = runTest {
+        coEvery { api.activeCallForConversation("conv-1") } returns ApiResponse(success = true, data = session())
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Live(session()))
+
+        coEvery { api.activeCallForConversation("conv-1") } returns ApiResponse(success = true, data = null)
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Ended)
+
+        coEvery { api.activeCallForConversation("conv-1") } returns ApiResponse(success = false, data = null)
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Unreachable)
+
+        coEvery { api.activeCallForConversation("conv-1") } throws java.io.IOException("offline")
+        assertThat(repository.probeFor("conv-1")).isEqualTo(ActiveCallProbe.Unreachable)
+    }
 }

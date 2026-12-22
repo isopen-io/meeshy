@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":app": {
+      "resDir": "app/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "bubble.call.join.ended", "androidName": "call_join_ended", "status": "adopted" },
+        { "catalog": "app", "iosKey": "bubble.call.join.failed", "androidName": "call_join_failed", "status": "adopted" }
+      ]
+    }
+  }
+}
