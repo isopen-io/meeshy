@@ -40,11 +40,12 @@ import { fileURLToPath } from 'node:url';
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
 /**
- * LE CHANTIER D'UN AUTRE MILESTONE — le studio de story, la composition
- * d'une publication et le composeur. Ils bougent sous un autre pilotage ; le
- * gate ne les lit pas plutôt que de les exempter ligne à ligne.
+ * LE CHANTIER D'UN AUTRE MILESTONE — le studio de story et le composeur. Ils
+ * bougent sous un autre pilotage ; le gate ne les lit pas plutôt que de les
+ * exempter ligne à ligne (#8936). La composition d'une humeur, celle d'une
+ * publication et les crochets du studio sont lus : aucune couleur en dur.
  */
-const OUT_OF_SCOPE_BASENAME = /^(story-compose[-.]|use-studio-|publication-compose|composer|status-compose)/;
+const OUT_OF_SCOPE_BASENAME = /^(story-compose[-.]|composer)/;
 
 /**
  * LES CHEMINS DONT TOUTES LES COULEURS SONT CELLES D'UN TIERS. Un préfixe
