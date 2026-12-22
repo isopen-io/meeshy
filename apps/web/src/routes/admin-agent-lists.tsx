@@ -154,8 +154,6 @@ export function AgentTrackedList({
     },
   ];
 
-  const total = list.query.data?.total;
-
   return (
     <div className={NARROW_LIST_FRAME}>
       <AdminEntityList
@@ -171,7 +169,6 @@ export function AgentTrackedList({
             language={language}
             search={{ label: translateAdmin(language, 'admin.agentPanel.tracked.search'), value: list.draft, onChange: list.setDraft }}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.agentPanel.tracked.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.agentPanel.tracked.empty') }}
@@ -324,8 +321,6 @@ export function AgentLogList({
     },
   ];
 
-  const total = list.query.data?.total;
-
   return (
     <div className={NARROW_LIST_FRAME}>
       <AdminEntityList
@@ -357,7 +352,6 @@ export function AgentLogList({
               language={language}
               filters={filters}
               onReset={list.reset}
-              {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.agentPanel.logs.count', { count: formatCount(total, language) }) })}
             />
             <div className="flex flex-wrap gap-3">
               {(['from', 'to'] as const).map((bound) => (
