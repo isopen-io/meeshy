@@ -61,6 +61,7 @@ const deCall = {
   'call.waiting.answer': 'Annehmen',
   'call.waiting.decline': 'Ablehnen',
   'call.notice.alreadyInCall': 'Es läuft bereits ein Anruf',
+  'call.engine.failed': 'Der Anruf konnte nicht starten',
   'callBackPrompt.audio': '{name} zurückrufen?',
   'callBackPrompt.video': '{name} per Video zurückrufen?',
   'callBackPrompt.call': 'Anrufen',

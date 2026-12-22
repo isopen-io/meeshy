@@ -36,7 +36,10 @@ class CallCaptionsViewModelTest {
     private val info = CallSessionInfo(callId = "call-1", config = CallConfig.EMPTY.copy(peerId = "peer", peerName = "Ada", conversationId = "conv-1"))
     private val labels = CallCaptionLabels(me = "Moi", unknown = "Inconnu")
 
-    private fun runViewModel(block: suspend TestScope.(CallCaptionsViewModel) -> Unit) = runTest {
+    private fun runViewModel(
+        door: CallMicrophoneDoor = CallMicrophoneDoor(),
+        block: suspend TestScope.(CallCaptionsViewModel) -> Unit,
+    ) = runTest {
         val controller = CallCaptionsController(
             wires = CallCaptionsWires(relayed, dataChannel, MutableSharedFlow<CallTranscriptionActive>(), MutableSharedFlow<CallParticipantLeftPayload>()) { _, _ -> },
             session = session,
@@ -47,7 +50,7 @@ class CallCaptionsViewModelTest {
             scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
         )
         controller.onTransition(CallState.Idle, CallState.Connected, info)
-        block(CallCaptionsViewModel(controller))
+        block(CallCaptionsViewModel(controller, door))
         controller.onCleared()
     }
 
@@ -164,5 +167,18 @@ class CallCaptionsViewModelTest {
         val unseen = detached.lineArrived()
         assertThat(unseen.showsReturnToLive).isTrue()
         assertThat(unseen.hasUnseen).isTrue()
+    }
+
+    @Test
+    fun `the screen lends its microphone door to the capture of my voice, and takes it back`() {
+        val door = CallMicrophoneDoor()
+        runViewModel(door) { viewModel ->
+            val takeBack = viewModel.lendMicrophoneDoor { true }
+            assertThat(door.open()).isTrue()
+
+            takeBack()
+
+            assertThat(door.open()).isFalse()
+        }
     }
 }
