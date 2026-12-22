@@ -19,7 +19,17 @@ const ar = {
   'soundsMine.remove.body.other': 'لا تزال {count} منشورات تستخدمه وستواصل تشغيله. سيختفي من مكتبتك ولن يمكن إضافته إلى منشور جديد.',
   'soundsMine.remove.success': 'تمت إزالة الصوت من مكتبتك',
   'soundsMine.remove.failure': 'تعذّرت إزالة الصوت. حاول مرة أخرى.',
-  'soundsMine.offline': 'غير متصل — يمكنك إزالته عند عودة الشبكة.',
+  'soundsMine.offline': 'غير متصل — يمكنك الإزالة أو إعادة التسمية عند عودة الشبكة.',
+  'soundsMine.preview.play': 'استماع',
+  'soundsMine.preview.stop': 'إيقاف',
+  'soundsMine.preview.preparing': 'جارٍ التحضير…',
+  'soundsMine.preview.failure': 'لا يمكن تشغيل هذا الصوت.',
+  'soundsMine.action.rename': 'إعادة التسمية',
+  'soundsMine.rename.field': 'عنوان الصوت',
+  'soundsMine.rename.public': 'مرئي للجميع',
+  'soundsMine.rename.failure': 'تعذّرت إعادة تسمية الصوت. حاول مرة أخرى.',
+  'soundsMine.plays.one': '{count} تشغيل',
+  'soundsMine.plays.other': '{count} تشغيلات',
 } satisfies SoundsMineCatalog;
 
 export default ar;

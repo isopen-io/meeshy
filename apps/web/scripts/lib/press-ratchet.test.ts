@@ -132,7 +132,7 @@ const sourcesOfTree = () =>
  * journal et fiche d'appel, pavé, adresse inconnue) sortent par le bloc d'état du kit (#25761) : 510 et 10 sur
  * l'arbre fusionné avec dev (b9184219922).
  */
-const PLAFOND = { mute: 510, durations: 10 } as const;
+const PLAFOND = { mute: 508, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
