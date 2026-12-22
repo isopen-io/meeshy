@@ -362,4 +362,41 @@ final class ProfileOnceTests: XCTestCase {
         XCTAssertTrue(ticket.contains("accessibilityAction(named: Text(ProfileLinksCopy.codeQR))"), "VoiceOver garde l'action")
         XCTAssertTrue(ticket.contains("\"profile.links.codeQR.\\(ticket.id)\""))
     }
+
+    // MARK: - L'échec d'enregistrement et d'envoi (profil-25)
+
+    func test_uploadTransferState_followsTheUpload_andTheFailure() {
+        XCTAssertNil(ProfileImageUploadLaw.transferState(isUploading: false, hasFailed: false), "au repos, rien sur l'image")
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isUploading: true, hasFailed: false), .downloading(progress: nil))
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isUploading: true, hasFailed: true), .downloading(progress: nil),
+                       "une reprise en cours montre l'anneau, pas l'échec d'avant")
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isUploading: false, hasFailed: true), .failed,
+                       "l'échec offre « Réessayer », sur l'image")
+    }
+
+    func test_uploadFailure_isSaidOnce_onTheImage_andOffersToRetry() throws {
+        let persistence = try code("Meeshy/Features/Profile/Views/ProfileView+Persistence.swift")
+        XCTAssertFalse(persistence.contains("FeedbackToastManager.shared.showError(failure)"), "plus de toast en double")
+        XCTAssertTrue(persistence.contains("failedUpload = ProfileFailedUpload(slot: slot, image: image)"))
+        XCTAssertTrue(persistence.contains("upload(failedUpload.image, as: failedUpload.slot)"), "« Réessayer » renvoie la même image")
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertTrue(profile.contains("MeeshyMediaTransferControl(state: state, isPlayable: false"), "le contrôle de transfert du kit")
+        XCTAssertFalse(profile.contains("Color.black.opacity(0.4)"), "plus de voile posé à la main")
+        XCTAssertFalse(profile.contains("ProgressView("), "plus d'indicateur redessiné")
+        XCTAssertTrue(profile.contains("ProfileUploadFailureNote(slot: .banner)"))
+        XCTAssertTrue(profile.contains("ProfileUploadFailureNote(slot: .avatar)"))
+    }
+
+    func test_saveFailure_sitsUnderTheModeHeader_andNeverFadesOnItsOwn() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertFalse(profile.contains("errorBanner"), "plus de capsule rouge en bas de l'écran")
+        XCTAssertFalse(profile.contains("cancellableSleep(for: .seconds(3))"), "la note ne disparaît pas seule")
+        XCTAssertTrue(profile.contains("ProfileSaveFailureNote(message: errorMessage, onClose: { showError(nil) })"),
+                      "« Fermer » est sa sortie, « Enregistrer » juste au-dessus la relance")
+        let header = try XCTUnwrap(profile.range(of: "MeeshyModeHeader("))
+        let note = try XCTUnwrap(profile.range(of: "ProfileSaveFailureNote("))
+        XCTAssertLessThan(header.lowerBound, note.lowerBound, "la note se pose sous le cadre d'édition")
+        let controls = try code("Meeshy/Features/Profile/Views/ProfileEditImageControls.swift")
+        XCTAssertTrue(controls.contains("MeeshyNote(message, form: .band, kind: .warn"))
+    }
 }

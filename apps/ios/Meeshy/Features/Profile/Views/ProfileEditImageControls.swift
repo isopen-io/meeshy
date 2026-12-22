@@ -58,6 +58,63 @@ enum ProfileEditImageCopy {
     }
 }
 
+// MARK: - L'envoi d'une image, et l'enregistrement refusé (#25583)
+
+/// L'image dont l'envoi a échoué : ce qu'il faut pour recommencer sans la rechoisir.
+struct ProfileFailedUpload {
+    let slot: ProfileImageSlot
+    let image: UIImage
+}
+
+/// Où en est l'envoi de ma photo ou de ma bannière, tel que le contrôle de transfert du kit le montre SUR l'image
+/// (règle 9) : l'anneau pendant l'envoi, « Réessayer » après un échec, rien au repos.
+nonisolated enum ProfileImageUploadLaw {
+    static func transferState(isUploading: Bool, hasFailed: Bool) -> MeeshyMediaTransferState? {
+        if isUploading { return .downloading(progress: nil) }
+        return hasFailed ? .failed : nil
+    }
+}
+
+enum ProfileUploadFailureCopy {
+    static func message(_ slot: ProfileImageSlot) -> String {
+        switch slot {
+        case .avatar: return String(localized: "profile.avatar.error", bundle: .main)
+        case .banner: return String(localized: "profile.banner.error", bundle: .main)
+        }
+    }
+
+    static var close: String {
+        String(localized: "common.close", defaultValue: "Fermer", bundle: .main)
+    }
+}
+
+/// Ce qu'un envoi raté dit, posé contre l'image concernée ; « Réessayer » est sur l'image même.
+struct ProfileUploadFailureNote: View {
+    let slot: ProfileImageSlot
+
+    var body: some View {
+        MeeshyNote(ProfileUploadFailureCopy.message(slot), form: .band, kind: .warn,
+                   lead: .systemImage("exclamationmark.triangle"), announces: true)
+            .meeshyTransition(.opacity)
+            .accessibilityIdentifier("profile.upload.failed")
+    }
+}
+
+/// Un enregistrement refusé, sous le cadre d'édition : la note reste jusqu'au prochain essai, à l'annulation ou à
+/// « Fermer ». « Enregistrer », juste au-dessus, relance.
+struct ProfileSaveFailureNote: View {
+    let message: String
+    let onClose: () -> Void
+
+    var body: some View {
+        MeeshyNote(message, form: .band, kind: .warn, lead: .systemImage("exclamationmark.triangle"), announces: true) {
+            MeeshyGlassButton(systemImage: "xmark", label: ProfileUploadFailureCopy.close, size: .s32, tone: .theme,
+                              action: onClose)
+        }
+        .accessibilityIdentifier("profile.save.failed")
+    }
+}
+
 // MARK: - Retoucher
 
 /// « Retoucher » rouvre la retouche sur ma photo ACTUELLE : il se refuse, en disant pourquoi, tant que je n'en ai pas.

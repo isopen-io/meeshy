@@ -37,7 +37,8 @@ extension ProfileView {
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isEditing = editing }
     }
 
-    /// Le bandeau d'erreur paraît et part dans une transaction animée, immédiate sous « réduire les animations ».
+    /// La note d'un enregistrement refusé paraît et part dans une transaction animée, immédiate sous « réduire les
+    /// animations ».
     func showError(_ message: String?) {
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { errorMessage = message }
     }
@@ -76,6 +77,7 @@ extension ProfileView {
 
     func saveProfile() {
         guard let original = authManager.currentUser else { return }
+        showError(nil)
 
         let identityEdits = (
             firstName: Self.identityValueToSend(firstName, original: original.firstName),
@@ -168,9 +170,10 @@ extension ProfileView {
         upload(image, as: .banner)
     }
 
-    /// La photo ou la bannière part, puis le compte servi se fond sur l'utilisateur courant ; un échec le dit deux
-    /// fois (toast et bandeau), comme avant.
+    /// La photo ou la bannière part, puis le compte servi se fond sur l'utilisateur courant. Un échec se dit UNE fois,
+    /// sur l'image concernée, qui garde de quoi recommencer (#25583) : ni toast en double, ni bandeau qui s'efface seul.
     private func upload(_ image: UIImage, as slot: ProfileImageSlot) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { failedUpload = nil }
         setUploading(true, slot)
         Task {
             do {
@@ -180,14 +183,19 @@ extension ProfileView {
                     ? String(localized: "profile.avatar.updated", bundle: .main)
                     : String(localized: "profile.banner.updated", bundle: .main))
             } catch {
-                let failure = slot == .avatar
-                    ? String(localized: "profile.avatar.error", bundle: .main)
-                    : String(localized: "profile.banner.error", bundle: .main)
-                FeedbackToastManager.shared.showError(failure)
-                showError(failure)
+                HapticFeedback.error()
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                    failedUpload = ProfileFailedUpload(slot: slot, image: image)
+                }
             }
             setUploading(false, slot)
         }
+    }
+
+    /// « Réessayer », posé sur l'image en échec : la même image repart.
+    func retryFailedUpload() {
+        guard let failedUpload else { return }
+        upload(failedUpload.image, as: failedUpload.slot)
     }
 
     private func setUploading(_ uploading: Bool, _ slot: ProfileImageSlot) {
