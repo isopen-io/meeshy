@@ -317,16 +317,15 @@ export default function ComposerAudioTrim({
         ) : null}
         <div className="flex justify-end gap-2">
           <MeeshyButton title={translate(lang, 'common.close')} kind="text" size={44} onPress={onCancel} data={{ 'data-audio-trim-cancel': '' }} />
-          <button
-            type="button"
-            data-audio-trim-done
-            onClick={finish}
+          <MeeshyButton
+            title={translate(lang, 'story.studio.retouch.done')}
+            kind="accent"
+            size={44}
+            tintInk="var(--accent-ink, var(--color-ios-on-brand))"
             disabled={decoded === null}
-            className="min-h-11 rounded-full px-5 text-body font-semibold disabled:opacity-40"
-            style={{ backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--accent-ink, var(--color-ios-on-brand))' }}
-          >
-            {translate(lang, 'story.studio.retouch.done')}
-          </button>
+            onPress={finish}
+            data={{ 'data-audio-trim-done': '' }}
+          />
         </div>
       </div>
     </div>
