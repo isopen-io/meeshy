@@ -408,7 +408,7 @@ struct ProfileUserPostsList: View {
     }
 
     private func selectFilter(_ tapped: ProfilePostsFilter) {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             viewModel.filter = viewModel.filter.toggled(with: tapped)
         }
     }

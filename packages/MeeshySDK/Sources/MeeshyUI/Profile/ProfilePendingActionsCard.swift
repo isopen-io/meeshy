@@ -6,6 +6,15 @@ import MeeshySDK
 // Fait du kit : la carte de groupe (K43), son en-tête (K44), les rangées (K06) séparées par leurs filets, « Annuler »
 // (K40), la note d'ordre (K46), puis « Réessayer » (K40). Rien ne se pose quand la file ne garde rien pour lui.
 
+/// La carte « N actions en attente » est montée : la bande hors ligne de la fiche lui laisse alors son « Réessayer »
+/// (planche `Etat-HorsLigne`, un seul Réessayer visible, #25583). Une face sans la carte rend `false`.
+struct ProfilePendingCardMountedKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 /// Le bloc et sa lecture de la file : il s'abonne à la personne, jamais à chaque rendu de la fiche.
 struct ProfilePendingSection: View {
     let userId: String
@@ -42,11 +51,13 @@ struct ProfilePendingSection: View {
                 )
             }
         }
+        .preference(key: ProfilePendingCardMountedKey.self, value: !model.actions.isEmpty)
         .task(id: userId) { await model.observe(userId: userId, queue: queue) }
     }
 }
 
-/// La carte : l'en-tête et son sablier, une rangée par action, la note d'ordre, puis « Réessayer » sous la carte.
+/// La carte : l'en-tête et son sablier, une rangée par action, la note d'ordre, puis « Réessayer » sous la carte — le
+/// seul de la fiche quand elle est montée : il relance la fiche ET la file.
 struct ProfilePendingActionsCard: View {
     let actions: [ProfilePendingAction]
     let name: String
