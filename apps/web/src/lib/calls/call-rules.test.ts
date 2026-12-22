@@ -6,7 +6,7 @@ import type { Attachment } from '@/lib/api/types';
 import { callNoticeTarget } from './call-notice';
 import { formatCallJournalClock } from './call-journal-clock';
 import { formatCallClock, meshPhase, type CallMember } from './call-store';
-import { bindCallTransport, listenCallEvents, resetCallTransportForTests, setCallEngineWake } from './call-transport';
+import { bindCallTransport, listenCallEvents, pendingCallMayRing, resetCallTransportForTests, setCallEngineWake } from './call-transport';
 import { callStateIcons, type CallStateContext } from './call-state-icon';
 import arCall from '@/lib/interface-catalogs/catalog-ar-call';
 import deCall from '@/lib/interface-catalogs/catalog-de-call';
@@ -221,6 +221,17 @@ describe('la file des événements', () => {
     const seen: unknown[] = [];
     listenCallEvents((event, payload) => seen.push([event, payload]), () => undefined);
     expect(seen).toEqual([['call:initiated', 1], ['call:signal', 2]]);
+  });
+
+  test('la file dit si un appel peut encore sonner : un appel fini entre-temps ne sonne plus', () => {
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(true);
+    binding.dispatch('call:ended', { callId: 'b' });
+    expect(pendingCallMayRing()).toBe(true);
+    binding.dispatch('call:ended', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(false);
   });
 
   test('une connexion remplacée ne livre plus rien', () => {

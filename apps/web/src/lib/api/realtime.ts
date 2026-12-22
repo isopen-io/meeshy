@@ -1,7 +1,9 @@
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { bridgeCallEvents } from '@/lib/calls/call-socket-bridge';
-import { setCallEngineWake } from '@/lib/calls/call-transport';
+import { callEngineFailureStore, forgetCallEngineFailure } from '@/lib/calls/call-engine-failure-store';
+import { createIncomingWake } from '@/lib/calls/call-incoming-wake';
+import { pendingCallMayRing, setCallEngineWake } from '@/lib/calls/call-transport';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { conversationStore } from '@/lib/conversation-store';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
@@ -319,4 +321,13 @@ setAttachmentReactionEmitter((request) => sendAttachmentReaction(connection?.soc
  * `call:*` arrivé avant lui et appelle ceci ; le moteur (WebRTC, écrans) n'est
  * donc jamais payé par qui ne reçoit ni ne passe d'appel.
  */
-setCallEngineWake(() => void import('@/lib/calls/call-actions').then((module) => module.loadCallEngine()).catch(() => undefined));
+setCallEngineWake(
+  createIncomingWake({
+    load: () => import('@/lib/calls/call-actions').then((module) => module.loadCallEngine()),
+    mayRing: pendingCallMayRing,
+    fail: (retry) => callEngineFailureStore.setState({ retry }),
+    recovered: forgetCallEngineFailure,
+    now: Date.now,
+    later: (run, ms) => void setTimeout(run, ms),
+  }),
+);

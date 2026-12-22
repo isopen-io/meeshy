@@ -62,6 +62,21 @@ export function setCallEngineWake(next: (() => void) | null): void {
   wake = next;
 }
 
+const callIdOf = (payload: unknown): string | null =>
+  typeof payload === 'object' && payload !== null && typeof (payload as { callId?: unknown }).callId === 'string' ? (payload as { callId: string }).callId : null;
+
+/**
+ * La file garde-t-elle un appel qui peut encore sonner ? Un `call:initiated` sans `call:ended` / `call:missed` plus
+ * tard pour le même appel : c'est ce qui borne la retente du moteur (`call-incoming-wake.ts`).
+ */
+export function pendingCallMayRing(): boolean {
+  return pending.some(
+    ([event, payload], index) =>
+      event === 'call:initiated' &&
+      !pending.slice(index + 1).some(([later, laterPayload]) => (later === 'call:ended' || later === 'call:missed') && callIdOf(laterPayload) === callIdOf(payload)),
+  );
+}
+
 /**
  * Le moteur s'abonne ; la file d'attente lui est rendue aussitôt, dans
  * l'ordre d'arrivée. Rend la fonction de désabonnement.
