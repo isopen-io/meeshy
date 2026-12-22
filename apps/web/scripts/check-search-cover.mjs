@@ -41,7 +41,10 @@
  *     « Raccrocher » s'atteint au clavier depuis le champ ; replié en vignette, elle
  *     reçoit le doigt et rouvre l'écran ; raccroché depuis le bandeau, la recherche
  *     revient vivante, requête et onglet gardés ; la recherche fermée, le bandeau
- *     reçoit encore le doigt, rendu à la page.
+ *     reçoit encore le doigt, rendu à la page ;
+ * 11. raccroché AU CLAVIER depuis le bandeau (Tab jusqu'à « Raccrocher », Entrée),
+ *     le bouton focalisé disparaît : le focus revient au champ de la recherche, et
+ *     la frappe y arrive (#25959).
  *
  * `CAPTURE_DIR=<dossier>` écrit la capture de chaque schéma, recherche ouverte
  * puis appel accepté par-dessus.
@@ -354,4 +357,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`check-search-cover : vert — 2 schémas : la recherche ouverte reçoit le doigt au centre de la bannière et de l'écran, ${TABULATIONS} tabulations sans focus dans le bandeau, la bannière revient à la fermeture ; un appel entrant passe au-dessus d'elle, se refuse au clavier, s'accepte au doigt et au clavier, et la rend intacte, raccroché comme réduit ; réduit, son bandeau et sa vignette restent touchables au-dessus d'elle.`);
+console.log(`check-search-cover : vert — 2 schémas : la recherche ouverte reçoit le doigt au centre de la bannière et de l'écran, ${TABULATIONS} tabulations sans focus dans le bandeau, la bannière revient à la fermeture ; un appel entrant passe au-dessus d'elle, se refuse au clavier, s'accepte au doigt et au clavier, et la rend intacte, raccroché comme réduit ; réduit, son bandeau et sa vignette restent touchables au-dessus d'elle, et raccroché au clavier depuis le bandeau, le focus revient à son champ.`);
