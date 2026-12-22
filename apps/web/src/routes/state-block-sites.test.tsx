@@ -12,7 +12,7 @@ import { CallDetailState } from './call-detail-parts';
 import { CallsError } from './calls-parts';
 import { KeypadStatusView } from './calls-keypad-parts';
 import { NewConversationUnavailable } from './conversation-new';
-import { NotFound } from './route-table';
+import NotFound from './not-found';
 import { StarredMessagesEmpty, StarredMessagesError } from './starred-messages';
 
 /**
@@ -153,6 +153,7 @@ const SITES = [
   'src/routes/call-detail-parts.tsx',
   'src/routes/calls-keypad-parts.tsx',
   'src/routes/route-table.tsx',
+  'src/routes/not-found.tsx',
 ] as const;
 
 const HAND_MADE_EXIT = /rounded-chip px-5 text-body font-semibold text-ios-on-brand/;
