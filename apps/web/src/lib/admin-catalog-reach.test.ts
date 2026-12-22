@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
  * `/adm`. `admin-catalog-loading.test.ts` garde un sens (toute route `/adm…`
  * le charge) ; ce témoin garde l'autre : RIEN d'autre ne le charge.
  *
- * Trois portes, lues dans la SOURCE (même raison que son voisin : à l'exécution,
+ * Deux portes, lues dans la SOURCE (même raison que son voisin : à l'exécution,
  * le catalogue est déjà en mémoire, partagé par tous les témoins du processus) :
  * - les fichiers `interface-catalogs/catalog-admin-<langue>` ne sont atteints
  *   que par un `import()` de `lib/i18n-admin-catalog.ts` — aucune importation
@@ -19,9 +19,10 @@ import { describe, expect, test } from 'bun:test';
  *   catalogues communs (un `import type` n'émet rien et reste permis) ;
  * - `loadAdminInterfaceCatalog` / `suspendForAdminInterfaceCatalog` ne sont
  *   appelés que par le relais des écrans d'administration
- *   (`routes/admin-screens.ts`, #25590) et les écrans `routes/admin*.tsx` ;
- * - dans la table, un chargeur qui passe par ce relais ne sert qu'une adresse
- *   `/adm…` (ou le pont `/admin…`).
+ *   (`routes/admin-screens.ts`, #25590) et les écrans `routes/admin*.tsx`.
+ * La troisième — un écran d'administration n'est servi que sous une adresse
+ * `/adm…` — se lit sur la table RÉSOLUE, pas sur son texte :
+ * `routes/admin-screens-served-under-adm.test.ts` (#25642).
  * Le graphe CONSTRUIT est gardé en plus par `measure-weight.mjs`
  * (`dynamic_only: true`) : un import statique du chunk y est rouge.
  */
@@ -66,23 +67,5 @@ describe('le catalogue d’administration n’est chargé que par l’administra
     const callers = SOURCES.filter(({ path, text }) => path !== LOADER_FILE && LOADER_CALL.test(text)).map(({ path }) => path);
     expect(callers).toContain(ADMIN_RELAY);
     expect(callers.filter((path) => path !== ADMIN_RELAY && !/^routes\/admin[\w-]*\.tsx$/.test(path))).toEqual([]);
-  });
-
-  test('dans la table, un chargeur qui passe par le relais ne sert qu’une adresse d’administration', () => {
-    const table = SOURCES.find(({ path }) => path === ROUTE_TABLE)?.text ?? '';
-    const loaders = new Set(
-      [...table.matchAll(/const\s+(\w+)\s*=\s*\(\)\s*=>\s*([\s\S]*?);\n/g)]
-        .filter(([, , body]) => body?.trim().startsWith('adminRelay(') === true)
-        .map(([, name]) => String(name)),
-    );
-    const served = [...table.matchAll(/(\w+):\s*\{\s*pattern:\s*'([^']*)',\s*screen:\s*([^},]+)\s*\}/g)].map(([, key, pattern, screen]) => ({
-      key: String(key),
-      pattern: String(pattern),
-      screen: String(screen).trim(),
-    }));
-
-    expect(loaders.size).toBeGreaterThanOrEqual(4);
-    expect(served.filter(({ screen }) => loaders.has(screen)).length).toBeGreaterThanOrEqual(8);
-    expect(served.filter(({ screen, pattern }) => loaders.has(screen) && !pattern.startsWith('/adm')).map(({ key, pattern }) => `${key} (${pattern})`)).toEqual([]);
   });
 });
