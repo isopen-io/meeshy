@@ -131,8 +131,10 @@ const sourcesOfTree = () =>
  * Les neuf états d'erreur, de refus et de vide restants (fil, commentaires, Messages favoris, Nouvelle conversation,
  * journal et fiche d'appel, pavé, adresse inconnue) sortent par le bloc d'état du kit (#25761) : 510 et 10 sur
  * l'arbre fusionné avec dev (b9184219922).
+ * Les rangées de la recherche générale nomment leur réponse d'appui (`ROW_PRESS_LINK`) et l'onglet Communautés
+ * arrive (#25788) : 505 et 10 sur l'arbre fusionné avec dev (3f4ea57ff0f), qui portait 508 (#25762).
  */
-const PLAFOND = { mute: 510, durations: 10 } as const;
+const PLAFOND = { mute: 505, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

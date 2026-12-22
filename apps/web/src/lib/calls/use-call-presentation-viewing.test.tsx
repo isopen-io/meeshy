@@ -8,6 +8,7 @@ import { acquireConversationViewing, bindConversationViewing, createViewingStore
 import type { SocketClient } from '@/lib/net/socket';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { forgetIncomingForm, incomingFormOf } from './call-store';
 import { callStore, type ActiveCall } from './call-store';
 import { baseCall } from './engine-session';
 import { useCallPresentation } from './use-call-presentation';
@@ -36,6 +37,7 @@ let cleanups: readonly (() => void)[] = [];
 let root: Root | undefined;
 
 afterEach(() => {
+  forgetIncomingForm();
   act(() => root?.unmount());
   root = undefined;
   callStore.setState({ call: null });
@@ -82,11 +84,22 @@ const call = (phase: ActiveCall['phase'], display: ActiveCall['display']): Activ
 });
 
 describe('l’écran d’appel et « ici »', () => {
-  test('la sonnerie fait quitter la conversation ouverte', () => {
+  test('la sonnerie en PLEIN ÉCRAN (onglet masqué à son arrivée) fait quitter la conversation ouverte', () => {
     const sent = setup();
-    act(() => callStore.setState({ call: call({ kind: 'incoming' }, 'full') }));
+    const ringing = call({ kind: 'incoming' }, 'full');
+    incomingFormOf(ringing, false);
+    act(() => callStore.setState({ call: ringing }));
 
     expect(sent()).toEqual([CLIENT_EVENTS.VIEWING_START, CLIENT_EVENTS.VIEWING_STOP]);
+  });
+
+  test('la grande bannière (#23184) ne couvre rien : la conversation reste lue', () => {
+    const sent = setup();
+    const ringing = call({ kind: 'incoming' }, 'full');
+    incomingFormOf(ringing, true);
+    act(() => callStore.setState({ call: ringing }));
+
+    expect(sent()).toEqual([CLIENT_EVENTS.VIEWING_START]);
   });
 
   test('réduire l’appel rend la conversation ; le rouvrir en grand la retire', () => {

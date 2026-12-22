@@ -505,3 +505,25 @@ describe('auditSources — le rapport', () => {
     expect(report.files.map((f: { path: string }) => f.path)).toEqual(['components/a.tsx']);
   });
 });
+
+describe("la bannière d'appel entrant — l'encre d'une puce de filtre choisie se LIT dans la charte", () => {
+  // La puce de filtre CHOISIE de la bannière (`components/call-incoming-banner
+  // .tsx`, #23184) peignait son libellé en `var(--color-ios-on-brand-ink,
+  // #000)` : un jeton que la charte ne définit nulle part, donc le repli `#000`
+  // était la couleur peinte, écrite en dur. iOS peint ce libellé `Color.black`
+  // sur une puce blanche (`CallModeCarousel.swift:587`), CONSTANT clair/sombre
+  // parce que la bannière se pose sur un média. La charte nomme ce noir :
+  // `--color-media-backdrop` (= `--ios-media-backdrop` = `#000000`,
+  // byte-identique au repli peint, aucun changement visuel). Pas une exemption.
+  const banner = readFileSync(fileURLToPath(new URL('../src/components/call-incoming-banner.tsx', import.meta.url)), 'utf8');
+
+  test('la bannière ne porte plus de littéral de couleur', () => {
+    expect(scanSource(banner)).toEqual([]);
+    expect(exemptionOf('components/call-incoming-banner.tsx')).toBe(null);
+  });
+
+  test("l'encre de la puce choisie est var(--color-media-backdrop), jamais un jeton indéfini à repli", () => {
+    expect(banner).toContain("preset === entry ? 'var(--color-media-backdrop)' : INK");
+    expect(banner).not.toContain('--color-ios-on-brand-ink');
+  });
+});
