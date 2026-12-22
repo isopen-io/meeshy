@@ -280,6 +280,8 @@ async function runScheme(colorScheme) {
           paused: audio?.paused ?? null,
           muted: audio?.muted ?? null,
           t: audio?.currentTime ?? null,
+          d: audio !== null && Number.isFinite(audio.duration) ? audio.duration : null,
+          loop: audio?.loop ?? null,
           bouton: document.querySelector('[data-story-sound-toggle]')?.getAttribute('aria-pressed') ?? null,
         };
       });
@@ -299,8 +301,12 @@ async function runScheme(colorScheme) {
     const t0 = (await lirePiste()).t;
     await page.waitForTimeout(800);
     const apresToucher = await lirePiste();
+    /* La piste de la fixture BOUCLE (~2,1 s) : partie après 1,3 s, elle repasse par 0 pendant les 800 ms et `t > t0`
+       accusait une piste qui jouait (#25789). Le temps écoulé se lit donc MODULO sa durée quand elle boucle. */
+    const avance =
+      t0 !== null && apresToucher.t !== null && (apresToucher.loop === true && apresToucher.d !== null ? (apresToucher.t - t0 + apresToucher.d) % apresToucher.d > 0.05 : apresToucher.t > t0);
     check(
-      apresToucher.bouton === 'false' && apresToucher.muted === false && apresToucher.paused === false && t0 !== null && apresToucher.t !== null && apresToucher.t > t0,
+      apresToucher.bouton === 'false' && apresToucher.muted === false && apresToucher.paused === false && avance,
       `${tag} st-scene : après le toucher, la piste doit jouer, SONORE — t0=${t0}, ${JSON.stringify(apresToucher)}`,
     );
 
@@ -852,16 +858,22 @@ async function runScheme(colorScheme) {
       `${tag} st-amie-2 : feuille ouverte, l'en-tête et le rail doivent s'effacer, inertes, la feuille restant — ${JSON.stringify(chromeOuvert)}`,
     );
     await page.click('[data-story-comments-close]');
+    /* LA FEUILLE REND LE FOCUS PAR OÙ IL EST ENTRÉ — elle le PREND au montage
+       (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
+       rendre le laisse tomber sur `<body>`, et au clavier on repart du haut
+       du document pour retrouver le bouton qu'on venait d'actionner.
+       Lu dès que le rail redevient atteignable, avant le fondu de l'en-tête : la
+       lecture reprend à la fermeture, et une story qui s'achève pendant ce fondu
+       démonte le rail et son focus (#25789, mesuré : st-amie-2 → st-vue-recente). */
+    await page
+      .waitForFunction(() => document.querySelector('[data-story-action-rail]')?.inert === false, null, { timeout: 1500 })
+      .catch(() => undefined);
+    const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     await page
       .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '1', null, { timeout: 1500 })
       .catch(() => undefined);
     const chromeRendu = await page.evaluate(() => document.querySelector('[data-story-header]')?.inert === false);
     check(chromeRendu, `${tag} st-amie-2 : feuille fermée, l'en-tête doit revenir atteignable`);
-    /* LA FEUILLE REND LE FOCUS PAR OÙ IL EST ENTRÉ — elle le PREND au montage
-       (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
-       rendre le laisse tomber sur `<body>`, et au clavier on repart du haut
-       du document pour retrouver le bouton qu'on venait d'actionner. */
-    const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     check(
       focusRendu === 'comments',
       `${tag} st-amie-2 : en se fermant, la feuille doit RENDRE le focus au bouton qui l'a ouverte — reçu ${JSON.stringify(focusRendu)}`,
