@@ -100,9 +100,28 @@ describe('la bulle', () => {
     expect(html).not.toContain('aria-modal');
   });
 
-  test('la sonnerie et la fin reprennent l’écran plein, même réduites', () => {
+  test('la sonnerie reprend l’écran plein, même réduite ; la fin, non (#24394)', () => {
     expect(overlay(call({ display: 'bubble', phase: { kind: 'incoming' }, direction: 'incoming' }))).toContain('data-call-screen="incoming"');
-    expect(overlay(call({ display: 'bubble', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toContain('data-call-screen="ended"');
+    expect(overlay(call({ display: 'bubble', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe('');
+    expect(overlay(call({ display: 'full', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toContain('data-call-screen="ended"');
+    expect(overlay(call({ display: 'pill', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toContain('data-call-screen="ended"');
+  });
+
+  test('#24394 — l’autre raccroche : la vignette garde sa place et dit « Appel terminé · durée », nommée pour le lecteur d’écran', () => {
+    const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', endedDurationSec: 88, phase: { kind: 'ended', reason: 'remote', detail: null } })} />);
+    expect(html).toContain('data-call-bubble="right"');
+    expect(html).toMatch(/role="status"[^>]*data-call-bubble-farewell=""/);
+    expect(html).toContain('Appel terminé');
+    expect(html).toContain('1:28');
+    expect(html).toContain('aria-label="Amina Diallo · Appel terminé, 1:28"');
+    expect(html).not.toContain('data-call-bubble-state');
+    expect(html).not.toContain('data-call-bubble-share');
+  });
+
+  test('#24394 — sans durée (jamais décroché), seul le motif se lit', () => {
+    const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', endedDurationSec: null, phase: { kind: 'ended', reason: 'missed', detail: null } })} />);
+    expect(html).toContain('data-call-bubble-farewell=""');
+    expect(html).not.toContain('data-call-bubble-farewell-duration');
   });
 
   test('#19696 — même avec une vidéo et une sortie au choix, la bulle ne porte ni micro, ni sortie, ni image dans l’image, ni raccrocher', () => {

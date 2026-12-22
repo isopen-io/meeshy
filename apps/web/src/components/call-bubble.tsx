@@ -37,6 +37,7 @@ import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
 import { reducedFrameOf, type ReducedState } from '@/lib/calls/call-reduced-frame';
 import { CALL_STATE_ICON_KEY } from '@/lib/calls/call-state-icon';
 import { peerColor } from '@/lib/calls/call-speaker-color';
+import { ENDING_HOLD_MS, endingExit, endingFarewell, type EndingFarewell } from '@/lib/calls/call-reduced-ending';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -175,6 +176,38 @@ function useTopLayer(ref: RefObject<HTMLDivElement | null>): void {
   }, [ref]);
 }
 
+const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** #24394 — la fin dite SUR la vignette, à sa place : le motif de la carte de fin et la durée, au verre du kit. Rien ne se touche : la fin ne propose rien ici. */
+function BubbleFarewell({ farewell, language }: { readonly farewell: EndingFarewell; readonly language: InterfaceLanguage }) {
+  return (
+    <MeeshyGlass as="div" tone="deep" density="dense" role="status" className="pointer-events-none absolute inset-0 z-30 grid place-content-center gap-0.5 px-2 text-center" data-call-bubble-farewell="">
+      <span className="text-mini font-bold leading-tight">{translate(language, farewell.titleKey)}</span>
+      {farewell.duration === null ? null : (
+        <span className="text-mini tabular-nums opacity-80" data-call-bubble-farewell-duration="">
+          {farewell.duration}
+        </span>
+      )}
+    </MeeshyGlass>
+  );
+}
+
+/** Lit « Appel terminé » `ENDING_HOLD_MS`, puis passe en résorption ; rend `true` une fois la vignette résorbée (et à retirer). */
+function useFarewellExit(ending: boolean, exitMs: number): { readonly leaving: boolean; readonly gone: boolean } {
+  const [leaving, setLeaving] = useState(false);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!ending) return undefined;
+    const leave = setTimeout(() => setLeaving(true), ENDING_HOLD_MS);
+    const vanish = setTimeout(() => setGone(true), ENDING_HOLD_MS + exitMs);
+    return () => {
+      clearTimeout(leave);
+      clearTimeout(vanish);
+    };
+  }, [ending, exitMs]);
+  return { leaving, gone };
+}
+
 export function CallBubble({ call, away = false }: { readonly call: ActiveCall; readonly away?: boolean }) {
   const language = currentInterfaceLanguage();
   const hintId = useId();
@@ -186,6 +219,9 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
   const trail = useRef<readonly PointerSample[]>([]);
   const frame = useRef<HTMLDivElement | null>(null);
   useTopLayer(frame);
+  const farewell = endingFarewell(call);
+  const exit = endingExit({ edge: placement.edge, reduce: prefersReducedMotion() });
+  const { leaving, gone } = useFarewellExit(farewell !== null, exit.ms);
   const dragged = useRef(false);
   const pointers = useRef<ReadonlyMap<number, Point>>(new Map());
   const pinchFrom = useRef(0);
@@ -273,11 +309,14 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
     if (next.tier !== tier) place({ ...placement, tier: next.tier });
   };
 
+  if (gone) return null;
+  const label = farewell === null ? translate(language, 'call.bubble.ongoing') : [translate(language, farewell.titleKey), farewell.duration].filter((part) => part !== null).join(', ');
+
   return (
     <>
       <div
         role="group"
-        aria-label={`${title} · ${translate(language, 'call.bubble.ongoing')}`}
+        aria-label={`${title} · ${label}`}
         ref={frame}
         popover="manual"
         className={`fixed z-[190] flex flex-col overflow-hidden rounded-card ${BUBBLE_GLASS.className}`}
@@ -294,14 +333,14 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           border: 0,
           translate: bubbleTranslate({ origin, drag }),
           color: 'var(--color-on-media)',
-          transform: pinch === null ? undefined : `scale(${Math.min(1.6, Math.max(0.6, pinch))})`,
-          transformOrigin: placement.edge === 'left' ? 'left center' : 'right center',
-          transition: drag === null && pinch === null ? `${BUBBLE_SETTLE_TRANSITION}, ${AWAY_FADE}` : 'none',
+          transform: leaving ? `scale(${exit.scale})` : pinch === null ? undefined : `scale(${Math.min(1.6, Math.max(0.6, pinch))})`,
+          transformOrigin: leaving ? exit.origin : placement.edge === 'left' ? 'left center' : 'right center',
+          transition: leaving ? `transform ${exit.ms}ms var(--motion-morph), opacity ${exit.ms}ms ease-out` : drag === null && pinch === null ? `${BUBBLE_SETTLE_TRANSITION}, ${AWAY_FADE}` : 'none',
           touchAction: 'none',
-          opacity: away ? 0 : 1,
+          opacity: away || leaving ? exit.opacity : 1,
         }}
         aria-hidden={away ? true : undefined}
-        inert={away}
+        inert={away || farewell !== null}
         onWheel={onWheel}
         data-call-bubble={placement.edge}
         data-call-bubble-size={tier}
@@ -334,8 +373,9 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
             <StreamVideo stream={shown.self.stream} mirrored={shown.self.mirrored} className="size-full" self />
           </span>
         )}
-        {shown.abnormal === null ? null : <BubbleState state={shown.abnormal} language={language} />}
-        {shown.sharing ? <BubbleShare language={language} /> : null}
+        {farewell !== null ? <BubbleFarewell farewell={farewell} language={language} /> : null}
+        {farewell !== null || shown.abnormal === null ? null : <BubbleState state={shown.abnormal} language={language} />}
+        {farewell === null && shown.sharing ? <BubbleShare language={language} /> : null}
       </div>
     </>
   );
@@ -343,12 +383,13 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
 
 /**
  * Monté par `call-layer.tsx` en chunk à part, frère de l'écran d'appel : la
- * bulle ne pèse rien tant qu'on ne replie pas l'appel. La sonnerie et la fin
- * reprennent toujours l'écran plein (`call-overlay.tsx`).
+ * bulle ne pèse rien tant qu'on ne replie pas l'appel. La sonnerie reprend
+ * toujours l'écran plein (`call-overlay.tsx`) ; la FIN d'un appel réduit en bulle
+ * se dit sur la vignette puis la résorbe (#24394, `call-reduced-ending.ts`).
  */
 export function CallBubbleLayer() {
   const call = useStore(callStore, (state) => state.call);
   const pipOpen = useStore(pipOpenStore, (state) => state.open);
-  if (call === null || call.display !== 'bubble' || call.phase.kind === 'incoming' || call.phase.kind === 'ended') return null;
+  if (call === null || call.display !== 'bubble' || call.phase.kind === 'incoming') return null;
   return <CallBubble call={call} away={pipOpen} />;
 }
