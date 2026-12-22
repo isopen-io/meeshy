@@ -18,6 +18,15 @@ public struct LanguageSelector: View {
 
     @State private var isExpanded = false
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
+
     public init(title: String, selectedId: Binding<String>, languages: [LanguageOption]? = nil) {
         self.title = title
         self._selectedId = selectedId
@@ -42,13 +51,14 @@ public struct LanguageSelector: View {
                 .foregroundStyle(.secondary)
 
             Button {
-                withAnimation(.spring(response: 0.3)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isExpanded.toggle()
                 }
             } label: {
                 HStack {
                     if let sel = selected {
                         Text("\(sel.flag) \(sel.name)")
+                            .foregroundStyle(theme.textPrimary)
                     } else {
                         Text(String(localized: "auth.languageSelector.placeholder", defaultValue: "Choisir...", bundle: .module))
                             .foregroundStyle(.secondary)
@@ -62,11 +72,11 @@ public struct LanguageSelector: View {
                 .padding(.vertical, MeeshySpacing.mdPlus)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(Color(hex: "2D2D40").opacity(0.6))
+                        .fill(theme.inputBackground)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .strokeBorder(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 1)
+                        .strokeBorder(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
                 )
             }
             .buttonStyle(.plain)
@@ -77,13 +87,13 @@ public struct LanguageSelector: View {
                         ForEach(languages) { lang in
                             Button {
                                 selectedId = lang.id
-                                withAnimation(.spring(response: 0.3)) {
+                                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                     isExpanded = false
                                 }
                             } label: {
                                 HStack {
                                     Text("\(lang.flag) \(lang.name)")
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(theme.textPrimary)
                                     Spacer()
                                     if lang.id == selectedId {
                                         Image(systemName: "checkmark")
@@ -105,7 +115,7 @@ public struct LanguageSelector: View {
                 .frame(maxHeight: 250)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(Color(hex: "2D2D40").opacity(MeeshyOpacity.intense))
+                        .fill(theme.inputBackground)
                 )
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
                 .transition(.opacity.combined(with: .move(edge: .top)))

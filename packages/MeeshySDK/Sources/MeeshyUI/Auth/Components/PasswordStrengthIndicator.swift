@@ -3,20 +3,13 @@ import SwiftUI
 public struct PasswordStrengthIndicator: View {
     let password: String
 
+    @Environment(\.colorScheme) private var colorScheme
+
     public init(password: String) {
         self.password = password
     }
 
-    private var strength: Int {
-        var score = 0
-        if password.count >= 8 { score += 1 }
-        if password.count >= 12 { score += 1 }
-        if password.rangeOfCharacter(from: .uppercaseLetters) != nil { score += 1 }
-        if password.rangeOfCharacter(from: .lowercaseLetters) != nil { score += 1 }
-        if password.rangeOfCharacter(from: .decimalDigits) != nil { score += 1 }
-        if password.rangeOfCharacter(from: CharacterSet(charactersIn: "!@#$%^&*()_+-=[]{}|;:,.<>?")) != nil { score += 1 }
-        return min(score, 5)
-    }
+    private var strength: Int { PasswordStrengthRecipe.score(password) }
 
     /// **La JUMELLE trouvée en fermant #4431**, et sa portée est plus large que
     /// l'originale : ces six mots sont lus par quiconque CRÉE un compte, sur
@@ -46,33 +39,78 @@ public struct PasswordStrengthIndicator: View {
         }
     }
 
-    private var color: Color {
-        switch strength {
-        case 0: return .red
-        case 1: return .red
-        case 2: return .orange
-        case 3: return .yellow
-        case 4: return .green
-        case 5: return .green
-        default: return .gray
-        }
-    }
+    private var isDark: Bool { colorScheme == .dark }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
             HStack(spacing: MeeshySpacing.xs) {
                 ForEach(0..<5, id: \.self) { index in
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(index < strength ? color : Color.white.opacity(MeeshyOpacity.subtle))
+                        .fill(index < strength
+                              ? PasswordStrengthRecipe.barColor(score: strength, isDark: isDark)
+                              : MeeshyColors.controlFill(isDark: isDark))
                         .frame(height: 4)
                 }
             }
+            .meeshyMotion(.rise, value: strength)
 
             if !password.isEmpty {
                 Text(label)
                     .font(.caption2)
-                    .foregroundStyle(color)
+                    .foregroundStyle(Color(hex: PasswordStrengthRecipe.labelInkHex(score: strength, isDark: isDark)))
             }
+        }
+    }
+}
+
+/// Le ton de la jauge : alerte, réserve ou réussite.
+nonisolated enum PasswordStrengthTone: Equatable, Sendable {
+    case error
+    case warning
+    case success
+}
+
+/// La loi pure de la jauge (#25800) : le score (0 à 5), son ton, et ses deux
+/// couleurs — la barre en jeton de la charte, le libellé en ENCRE lisible (AA)
+/// sur le fond clair comme sur le sombre.
+nonisolated enum PasswordStrengthRecipe {
+    static let maximumScore = 5
+
+    private static let symbols = CharacterSet(charactersIn: "!@#$%^&*()_+-=[]{}|;:,.<>?")
+
+    static func score(_ password: String) -> Int {
+        let criteria = [
+            password.count >= 8,
+            password.count >= 12,
+            password.rangeOfCharacter(from: .uppercaseLetters) != nil,
+            password.rangeOfCharacter(from: .lowercaseLetters) != nil,
+            password.rangeOfCharacter(from: .decimalDigits) != nil,
+            password.rangeOfCharacter(from: symbols) != nil,
+        ]
+        return min(criteria.filter { $0 }.count, maximumScore)
+    }
+
+    static func tone(score: Int) -> PasswordStrengthTone {
+        switch score {
+        case ...1: return .error
+        case 2...3: return .warning
+        default: return .success
+        }
+    }
+
+    static func barColor(score: Int, isDark: Bool) -> Color {
+        switch tone(score: score) {
+        case .error: return AuthInk.error(isDark: isDark)
+        case .warning: return isDark ? MeeshyColors.warning : MeeshyColors.warningInk
+        case .success: return isDark ? MeeshyColors.success : MeeshyColors.successInk
+        }
+    }
+
+    static func labelInkHex(score: Int, isDark: Bool) -> String {
+        switch tone(score: score) {
+        case .error: return AuthInk.errorHex(isDark: isDark)
+        case .warning: return isDark ? MeeshyColors.warningHex : MeeshyColors.warningInkHex
+        case .success: return isDark ? MeeshyColors.successHex : MeeshyColors.successInkHex
         }
     }
 }

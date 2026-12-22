@@ -77,6 +77,12 @@ public nonisolated struct MeeshyColors {
     public static let errorInk = Color(hex: "C81E1E")
     /// emerald-500 — stop appuyé des gradients de succès.
     public static let successDeep = Color(hex: "10B981")
+    /// L'ambre comme ENCRE sur un fond CLAIR (#25800) : `warning` (`FBBF24`)
+    /// y tient 1,7:1 ; amber-700 y tient 5,0:1.
+    public static let warningInk = Color(hex: warningInkHex)
+    /// Le vert comme ENCRE sur un fond CLAIR (#25800) : `success` (`34D399`)
+    /// y tient 1,9:1 ; emerald-700 y tient 5,5:1.
+    public static let successInk = Color(hex: successInkHex)
 
     // MARK: - Semantic Hex Strings (for tint parameters, e.g. ThemeManager.surfaceGradient)
 
@@ -84,6 +90,8 @@ public nonisolated struct MeeshyColors {
     public static let errorHex = "F87171"
     public static let errorInkHex = "C81E1E"
     public static let warningHex = "FBBF24"
+    public static let warningInkHex = "B45309"
+    public static let successInkHex = "047857"
     public static let infoHex = "60A5FA"
     public static let neutral500Hex = "6B7280"
     public static let indigo50Hex = "EEF2FF"

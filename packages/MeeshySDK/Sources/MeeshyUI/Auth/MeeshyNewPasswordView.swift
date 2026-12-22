@@ -66,6 +66,7 @@ public struct MeeshyNewPasswordView: View {
                         case .attemptsExhausted: deadLinkContent(exhausted: true)
                         }
                     }
+                    .meeshyMotion(.morph, value: flow.phase)
                     .padding(.top, MeeshySpacing.xl)
                     .iPadFormWidth()
                 }
@@ -93,7 +94,7 @@ public struct MeeshyNewPasswordView: View {
         if newPassword != confirmPassword && !confirmPassword.isEmpty {
             Text(String(localized: "auth.forgotPassword.passwordMismatch", defaultValue: "Les mots de passe ne correspondent pas", bundle: .module))
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(AuthInk.error(isDark: colorScheme == .dark))
         }
 
         if flow.requiresSecondFactor {
@@ -103,7 +104,7 @@ public struct MeeshyNewPasswordView: View {
         if let notice = flow.notice {
             Text(Self.text(for: notice))
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(AuthInk.error(isDark: colorScheme == .dark))
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxl)
                 .accessibilityIdentifier("auth.newPassword.notice")
@@ -116,6 +117,7 @@ public struct MeeshyNewPasswordView: View {
             await savePassword()
         }
         .disabled(!flow.canSubmit(newPassword: newPassword, confirmPassword: confirmPassword, code: secondFactorCode))
+        .padding(.horizontal, MeeshySpacing.xxl)
         .accessibilityIdentifier("auth.newPassword.submit")
     }
 
@@ -147,7 +149,7 @@ public struct MeeshyNewPasswordView: View {
     private var savedContent: some View {
         Image(systemName: "checkmark.circle.fill")
             .meeshyScaledFont(MeeshyIconSize.hero)
-            .foregroundStyle(.green)
+            .foregroundStyle(MeeshyColors.success)
             .accessibilityHidden(true)
 
         Text(String(localized: "auth.forgotPassword.resetSuccess", defaultValue: "Mot de passe enregistré", bundle: .module))
@@ -155,7 +157,7 @@ public struct MeeshyNewPasswordView: View {
             .foregroundStyle(theme.textPrimary)
             .accessibilityAddTraits(.isHeader)
 
-        primaryButton(String(localized: "auth.forgotPassword.login", defaultValue: "Se connecter", bundle: .module), action: onSignIn)
+        primaryAction(String(localized: "auth.forgotPassword.login", defaultValue: "Se connecter", bundle: .module), action: onSignIn)
     }
 
     // MARK: - Lien mort
@@ -183,17 +185,15 @@ public struct MeeshyNewPasswordView: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, MeeshySpacing.xxl)
 
-        primaryButton(String(localized: "auth.forgotPassword.invalidLink.action", defaultValue: "Demander un nouveau lien", bundle: .module), action: onRequestNewLink)
+        primaryAction(String(localized: "auth.forgotPassword.invalidLink.action", defaultValue: "Demander un nouveau lien", bundle: .module), action: onRequestNewLink)
             .accessibilityIdentifier("auth.newPassword.requestNewLink")
     }
 
-    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .frame(maxWidth: .infinity)
-            .background(MeeshyColors.brandPrimary)
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
-            .foregroundStyle(.white)
+    /// Une seule hauteur de bouton principal dans tout le parcours (#25800) :
+    /// les pages « enregistré » et « lien mort » posent le même atome que le
+    /// formulaire.
+    private func primaryAction(_ title: String, action: @escaping () -> Void) -> some View {
+        AuthActionButton(title: title, isLoading: false) { action() }
             .padding(.horizontal, MeeshySpacing.xxl)
     }
 

@@ -103,6 +103,7 @@ public struct MeeshyForgotPasswordView: View {
                             phoneFlow
                         }
                     }
+                    .meeshyMotion(.rise, value: mode)
                     .padding(.top, MeeshySpacing.xl)
                     .iPadFormWidth()
                 }
@@ -147,13 +148,15 @@ public struct MeeshyForgotPasswordView: View {
 
     // MARK: - Email Flow
 
-    @ViewBuilder
     private var emailFlow: some View {
-        if emailSent {
-            emailSentContent
-        } else {
-            emailInputContent
+        Group {
+            if emailSent {
+                emailSentContent
+            } else {
+                emailInputContent
+            }
         }
+        .meeshyMotion(.morph, value: emailSent)
     }
 
     private var emailInputContent: some View {
@@ -208,6 +211,7 @@ public struct MeeshyForgotPasswordView: View {
                 }
             }
             .disabled(!ForgotPasswordInput.canRequestLink(email: email))
+            .padding(.horizontal, MeeshySpacing.xxl)
             .accessibilityIdentifier("auth.forgotPassword.submit")
         }
     }
@@ -264,6 +268,7 @@ public struct MeeshyForgotPasswordView: View {
                     await phoneLookup()
                 }
                 .disabled(!ForgotPasswordInput.canLookUp(phoneNumber: phoneNumber))
+                .padding(.horizontal, MeeshySpacing.xxl)
             }
 
         case .verifyIdentity:
@@ -308,6 +313,7 @@ public struct MeeshyForgotPasswordView: View {
                     await phoneVerifyIdentity()
                 }
                 .disabled(!ForgotPasswordInput.canVerifyIdentity(fullUsername: fullUsername, fullEmail: fullEmail))
+                .padding(.horizontal, MeeshySpacing.xxl)
             }
 
         case .verifyCode:
@@ -329,6 +335,7 @@ public struct MeeshyForgotPasswordView: View {
                     await phoneVerifyCode()
                 }
                 .disabled(!ForgotPasswordInput.canConfirm(code: verificationCode))
+                .padding(.horizontal, MeeshySpacing.xxl)
             }
         }
     }
@@ -340,7 +347,7 @@ public struct MeeshyForgotPasswordView: View {
         if let error = errorMessage {
             Text(error)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(AuthInk.error(isDark: colorScheme == .dark))
                 .padding(.horizontal, MeeshySpacing.xxl)
         }
     }
