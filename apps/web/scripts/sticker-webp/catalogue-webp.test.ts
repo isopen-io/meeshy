@@ -44,6 +44,17 @@ const READER_BUDGET = 71 * 1024 * 1024;
  * `restReference`, et un lecteur qui ne lit pas l'animation n'y voyait rien.
  */
 const INK_FLOOR = 0.04;
+/**
+ * Le délai du témoin d'encre, mesuré (#25706). Il décode la première image de
+ * chaque fichier distinct (383 pour 407 entrées le 2026-12-22) par sharp, le
+ * décodeur que la passerelle sert : 9 à 10 ms de processeur chacun, soit 3,5 à
+ * 4,1 s de calcul qu'aucun parallélisme ne raccourcit sur un poste saturé.
+ * Mesuré sur 4 vCPU : 4,1 s à une charge de 16, 7,0 s à 18, et le délai par
+ * défaut de `bun test` (5 s) rougissait 5 fois sur 5 sous charge. Le plafond
+ * tient un ralentissement de 7 fois le calcul seul, et garde un blocage du
+ * décodeur visible.
+ */
+const INK_TIMEOUT_MS = 30_000;
 
 const index = readCatalogueWebpIndex();
 const stickers: readonly CatalogueWebpEntry[] = index?.stickers ?? [];
@@ -51,12 +62,13 @@ const { sources, refused } = catalogueWebpSources(readFilmIndex(CATALOGUE).sans)
 const keyOf = (item: Pick<CatalogueWebpEntry, 'id' | 'lang'>): string => `${item.id} ${item.lang}`;
 const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
 
-type Stored = { readonly key: string; readonly bytes: Uint8Array | null };
+type Stored = { readonly key: string; readonly file: { readonly bytes: Uint8Array; readonly digest: string } | null };
 
-/** Chaque fichier est lu UNE fois, et chaque témoin relit ce qui en a été retenu. */
+/** Chaque fichier est lu et haché UNE fois, et chaque témoin relit ce qui en a été retenu. */
 const stored: readonly Stored[] = stickers.map((entry) => {
   const path = join(STORE, catalogueWebpAsset(entry));
-  return { key: keyOf(entry), bytes: existsSync(path) ? new Uint8Array(readFileSync(path)) : null };
+  const bytes = existsSync(path) ? new Uint8Array(readFileSync(path)) : null;
+  return { key: keyOf(entry), file: bytes === null ? null : { bytes, digest: sha256(bytes) } };
 });
 
 describe('les WebP du catalogue — l’index, les dessins et le magasin racontent la même chose', () => {
@@ -88,9 +100,10 @@ describe('les WebP du catalogue — l’index, les dessins et le magasin raconte
 
   test('chaque fichier est au magasin sous son adresse, intact, au poids et au nombre d’images de l’index', () => {
     const problems = stickers.flatMap((entry, at) => {
-      const bytes = stored[at]?.bytes ?? null;
-      if (bytes === null) return [`${keyOf(entry)} : ${catalogueWebpAsset(entry)} absent du magasin`];
-      if (sha256(bytes) !== entry.sha256) return [`${keyOf(entry)} : ${catalogueWebpAsset(entry)} n’a pas l’empreinte de l’index`];
+      const file = stored[at]?.file ?? null;
+      if (file === null) return [`${keyOf(entry)} : ${catalogueWebpAsset(entry)} absent du magasin`];
+      const { bytes, digest } = file;
+      if (digest !== entry.sha256) return [`${keyOf(entry)} : ${catalogueWebpAsset(entry)} n’a pas l’empreinte de l’index`];
       if (bytes.byteLength !== entry.bytes) return [`${keyOf(entry)} : ${bytes.byteLength} octets au lieu de ${entry.bytes}`];
       const verdict = judgeStickerWebp(bytes);
       if (!verdict.ok) return [`${keyOf(entry)} : refusé (${verdict.refusals.map((refusal) => refusal.reason).join(', ')})`];
@@ -100,10 +113,16 @@ describe('les WebP du catalogue — l’index, les dessins et le magasin raconte
     expect(problems).toEqual([]);
   });
 
-  test('chaque WebP montre un dessin : sa première image n’est pas vide', async () => {
-    const inks = await Promise.all(stored.map(async (file) => ({ key: file.key, ink: file.bytes === null ? 0 : await firstFrameInk(file.bytes) })));
-    expect(inks.filter((item) => item.ink < INK_FLOOR).map((item) => `${item.key} : ${(item.ink * 100).toFixed(2)} %`)).toEqual([]);
-  });
+  test(
+    'chaque WebP montre un dessin : sa première image n’est pas vide',
+    async () => {
+      const distinct = new Map(stored.flatMap(({ file }) => (file === null ? [] : [[file.digest, file.bytes] as const])));
+      const inkOf = new Map(await Promise.all([...distinct].map(async ([digest, bytes]) => [digest, await firstFrameInk(bytes)] as const)));
+      const inks = stored.map(({ key, file }) => ({ key, ink: file === null ? 0 : inkOf.get(file.digest) ?? 0 }));
+      expect(inks.filter((item) => item.ink < INK_FLOOR).map((item) => `${item.key} : ${(item.ink * 100).toFixed(2)} %`)).toEqual([]);
+    },
+    INK_TIMEOUT_MS,
+  );
 
   test('ce qu’un lecteur qui aurait tout vu télécharge, dans sa langue, reste sous le plafond', () => {
     const heaviest = Math.max(...PACK_LANGUAGES.map((language) => catalogueWebpReaderBytes(stickers, language)));
