@@ -306,6 +306,9 @@
     <string name="call_transcript_show_translated">عرض الترجمة</string>
     <string name="call_transcript_toggle_show_original">عرض الأصل</string>
     <string name="call_transcript_toggle_show_translation">عرض الترجمة</string>
+    <string name="call_transcription_permission_accept">تحويل إلى نص</string>
+    <string name="call_transcription_permission_decline">ليس الآن</string>
+    <string name="call_transcription_permission_peer">الشخص الآخر يقرأ الترجمة النصية. هل تريد تحويل صوتك إلى نص؟</string>
     <string name="call_unknown_peer">غير معروف</string>
     <string name="call_video_hold_blocked">الفيديو غير متاح أثناء انتظار المكالمة</string>
     <string name="call_video_permission_denied">الكاميرا: تم رفض الإذن — اضغط لفتح الإعدادات</string>

@@ -82,4 +82,5 @@
     <string name="support_title">Hilfe &amp; Support</string>
 
     <!-- Active sessions -->
+    <string name="security_lock_locks">Sperre(n)</string>
 </resources>

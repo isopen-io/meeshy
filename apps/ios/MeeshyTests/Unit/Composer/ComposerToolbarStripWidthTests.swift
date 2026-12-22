@@ -119,7 +119,8 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertTrue(attachments.contains("ComposerDrawerEmojiPage("), "L'onglet Emoji monte la page du tiroir (#22112).")
         let line = try source("UniversalComposerBar+OneLine.swift")
         XCTAssertFalse(toolbar.contains("resolvedOnCamera"), "Plus de porte Caméra dans une rangée d'outils (A1).")
-        XCTAssertTrue(line.contains("if let openCamera = resolvedOnCamera"), "La porte Caméra est la fin du champ (A2).")
+        XCTAssertTrue(line.contains("onCamera: resolvedOnCamera"), "La ligne remet la caméra au bouton posé à côté du champ (#25386).")
+        XCTAssertTrue(try source("ComposerFieldSideDoors.swift").contains("} else if let onCamera {"), "La porte Caméra est un bouton rond à côté du champ (#25386).")
         XCTAssertTrue(line.contains("resolvedOnStickerPicker"), "La feuille de stickers reste pour un hôte sans onglet.")
     }
 }
