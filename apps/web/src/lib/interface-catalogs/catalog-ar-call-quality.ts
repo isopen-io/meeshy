@@ -58,7 +58,6 @@ const arCallQuality = {
   'callJournal.event.profile': 'الشبكة: {profile} · الصوت {bitrate}',
   'callJournal.event.relay': 'مُرحَّل عبر الخادم',
   'callJournal.event.direct': 'اتصال مباشر',
-  'call.video.frozen': 'شبكة ضعيفة: الفيديو الخاص بك أبطأ',
   'call.video.suspended': 'شبكة ضعيفة: الفيديو الخاص بك متوقف مؤقتًا، والصوت مستمر',
   'call.alert.weakNetwork': 'اتصال {name} غير مستقر',
   'call.alert.peerReconnecting': '{name} يعيد الاتصال…',

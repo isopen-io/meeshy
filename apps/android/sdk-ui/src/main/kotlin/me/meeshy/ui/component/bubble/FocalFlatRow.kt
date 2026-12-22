@@ -272,7 +272,9 @@ private fun FlatStandardBody(
         val bottomLine = FlatBottomLineContent.of(content)
         val rowSettle = LocalThreadRowSettle.current
         val groupFlags = rememberHeldPresence(bottomLine.flags.takeIf { it.isNotEmpty() }, animateFirstAppearance = rowSettle.arrives)
-        val flagsLeaveInPlace = groupFlags.isLeaving && !bottomLine.mountsReactions
+        val addPresence = rememberAddButtonPresence(bottomLine.showsAdd)
+        val keepsBottomLine = bottomLine.mountsReactions || bottomLine.flags.isNotEmpty()
+        val leavesInPlace = !keepsBottomLine && (groupFlags.isLeaving || addPresence.isLeaving)
         Column(
             verticalArrangement = Arrangement.spacedBy(FlatRowMetrics.paddingVertical),
         ) {
@@ -312,20 +314,20 @@ private fun FlatStandardBody(
             // La ligne basse ne se monte que si elle porte quelque chose (iOS `mountsBottomLine`) : une ligne
             // réservée à une information invisible serait l'essentiel du blanc entre deux rangées (#21928).
             // En focus, la bande du cadre la remplace, et elle garde sa place.
-            if (bottomLine.mountsReactions || (!groupFlags.isGone && !flagsLeaveInPlace)) {
+            if (keepsBottomLine) {
                 Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
-                    FlatBottomLine(bottomLine, groupFlags, accentColor, callbacks)
+                    FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
                 }
             }
         }
-        if (flagsLeaveInPlace) {
+        if (leavesInPlace) {
             Box(
                 Modifier
                     .align(Alignment.BottomStart)
                     .leavingInPlace(gap = FlatRowMetrics.paddingVertical, traveled = rowSettle.traveled)
                     .graphicsLayer { alpha = election.chromeAlpha() },
             ) {
-                FlatBottomLine(bottomLine, groupFlags, accentColor, callbacks)
+                FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
             }
         }
         } }
@@ -550,6 +552,7 @@ private class FlatBottomLineContent(
 private fun FlatBottomLine(
     line: FlatBottomLineContent,
     groupFlags: HeldPresence<List<LanguageChip>>,
+    addPresence: HeldPresence<Unit>,
     accentColor: Color,
     callbacks: BubbleCallbacks,
 ) {
@@ -564,7 +567,7 @@ private fun FlatBottomLine(
         if (!groupFlags.isGone) {
             GroupFlagChips(groupFlags, callbacks.onGroupFlagTap ?: callbacks.onFlagTap)
         }
-        if (mountsReactions) {
+        if (mountsReactions || !addPresence.isGone) {
             ReactionStrip(
                 reactions = content.reactions,
                 accent = accentColor,
@@ -574,6 +577,7 @@ private fun FlatBottomLine(
                 onAddReaction = callbacks.onAddReaction,
                 messageId = content.messageId,
                 onOpenReactPicker = callbacks.onOpenReactPicker,
+                addPresence = addPresence,
             )
         }
     }

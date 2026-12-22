@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import type { Message } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
 import { statusLabel } from '@/lib/view/message-status-label';
+import type { ReactionImpact } from '@/lib/view/fresh-reactions';
 import { impact } from '@/lib/view/haptics';
 import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
@@ -191,12 +192,13 @@ export function ReactionChip({
   mine = false,
   onToggle,
   reactorsFor,
-  fresh = false,
+  impact: reactionImpact,
 }: {
   glyph: string;
   count: number;
   mine?: boolean;
-  fresh?: boolean;
+  /** Ce que la pastille joue : chute et tremblement, ou gonflement et tremblement (`fresh-reactions.ts`). */
+  impact?: ReactionImpact | undefined;
   /** Bascule MA réaction en tapant la capsule : retirer la mienne (#5865),
    * poser la mienne sur celle d'autrui (#8536 pour l'élu, #10583 partout). */
   onToggle?: () => void;
@@ -204,7 +206,7 @@ export function ReactionChip({
    * (#10583). Absent : la capsule laisse ce geste à la rangée qui la porte. */
   reactorsFor?: string;
 }) {
-  const landing = fresh ? { 'data-reaction-new': '' } : {};
+  const landing = reactionImpact === undefined ? {} : { 'data-reaction-impact': reactionImpact };
   const toggle = onToggle === undefined ? undefined : () => {
     impact('light');
     onToggle();
@@ -238,7 +240,7 @@ export function ReactionChip({
   const label = translate(currentInterfaceLanguage(), mine ? 'message.reaction.remove' : 'message.reaction.add', { emoji: glyph });
   if (reactorsFor !== undefined) {
     return (
-      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={toggle} landing={fresh}>
+      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={toggle} landing={landing}>
         {content}
       </ReactorsChipButton>
     );
@@ -284,7 +286,7 @@ function ReactorsChipButton({
   readonly style: CSSProperties;
   readonly reactorsFor: string;
   readonly onToggle: () => void;
-  readonly landing: boolean;
+  readonly landing: { readonly 'data-reaction-impact'?: ReactionImpact };
   readonly children: ReactNode;
 }) {
   const holding = useRef(false);
@@ -320,7 +322,7 @@ function ReactorsChipButton({
       aria-haspopup="dialog"
       className={REACTION_CHIP_BUTTON_CLASS}
       style={style}
-      {...(landing ? { 'data-reaction-new': '' } : {})}
+      {...landing}
     >
       {children}
     </button>

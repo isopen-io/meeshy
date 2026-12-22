@@ -46,4 +46,23 @@ class ReactionAnimationGateTest {
         assertThat(gate.shouldAnimate("m1", "😂")).isFalse()
         assertThat(gate.shouldAnimate("m2", "👍")).isFalse()
     }
+
+    @Test
+    fun `deux ajouts de suite sont deux impacts, pour que la pastille deja posee tremble au second`() {
+        val gate = gate(Clock())
+        gate.markAdded("m1", "👍")
+        val first = gate.impact("m1", "👍")
+        gate.markAdded("m1", "👍")
+        assertThat(first).isNotNull()
+        assertThat(gate.impact("m1", "👍")).isNotEqualTo(first)
+    }
+
+    @Test
+    fun `hors de la fenetre, aucun impact`() {
+        val clock = Clock()
+        val gate = gate(clock)
+        gate.markAdded("m1", "👍")
+        clock.now += ReactionAnimationGate.WINDOW_MILLIS
+        assertThat(gate.impact("m1", "👍")).isNull()
+    }
 }

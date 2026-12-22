@@ -134,7 +134,8 @@ struct TwoFactorSetupView: View {
                             .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
                             .foregroundStyle(copiedKey ? MeeshyColors.success : tfaColor)
                             .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-                            .contentShape(Rectangle().inset(by: -MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact)))
+                            .meeshyTapTarget()
+                            .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact))
                     }
                     .accessibilityLabel(copiedKey ? String(localized: "a11y_copied", defaultValue: "Copié") : String(localized: "a11y_copy_key", defaultValue: "Copier la clé secrète"))
                 }

@@ -27,10 +27,10 @@ enum MessageActionVerb: CaseIterable {
         switch self {
         case .reply: return String(localized: "action.reply", defaultValue: "Répondre", bundle: .main)
         case .retry: return String(localized: "bubble.retry.resend", defaultValue: "Renvoyer le message", bundle: .main)
-        // « Envoyer » dans Meeshy, « Partager » hors de Meeshy (#21305, #25346) : le
-        // mot de l'Envoyer des posts, réels et cartes ; « Partager » vit dans la
-        // feuille d'envoi que ce verbe ouvre, jamais au premier niveau d'un menu.
-        case .forward: return String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main)
+        // « Transférer » dans une conversation (#25759), le mot du web et d'Android ;
+        // « Partager » vit dans la feuille d'envoi que ce verbe ouvre (#25346),
+        // jamais au premier niveau d'un menu.
+        case .forward: return String(localized: "forward.title", defaultValue: "Transférer", bundle: .main)
         case .edit: return String(localized: "action.edit", defaultValue: "Modifier", bundle: .main)
         case .select: return String(localized: "action.select", defaultValue: "Sélectionner", bundle: .main)
         case .compose: return String(localized: "message.compose.title", defaultValue: "Composer", bundle: .main)
@@ -81,7 +81,7 @@ enum MessageActionVerb: CaseIterable {
         switch self {
         case .reply: return "arrowshape.turn.up.left"
         case .retry: return "arrow.clockwise"
-        case .forward: return "paperplane"
+        case .forward: return "arrowshape.turn.up.right"
         case .edit: return "pencil"
         case .select: return "checkmark.circle"
         case .compose: return FullscreenChromeSymbol.compose
