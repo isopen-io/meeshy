@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { RELATION_LINKS_QUERY_KEY } from '@/lib/api/friends-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import { BATTERY_STATES_QUERY_KEY } from '@/lib/battery/battery-live';
+import { contentFirst } from '@/lib/view/content-first';
 import { loadBatteryCatalog } from '@/lib/i18n-battery-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
@@ -93,6 +94,21 @@ describe('l’avatar d’auteur d’une story arrive en deux temps (#25659)', ()
     const next = await mounter.mount(<DeferredPeerAvatar presenceKey={ADA} ringRef={null} initials="AD" color="#6366f1" size={32} />);
 
     expect(next.querySelector('[data-avatar-circle]')).not.toBe(null);
+  });
+
+  test('sur une story, ses signaux attendent que la route ait montré son contenu', async () => {
+    serve();
+    const { DeferredPeerAvatar } = await freshDeferred();
+    const gate = contentFirst('/story/st-video', () => undefined);
+    const host = await mounter.mount(<DeferredPeerAvatar presenceKey={ADA} ringRef={null} initials="AD" color="#6366f1" size={44} gate={gate} />);
+    for (let i = 0; i < 10; i += 1) await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    const held = host.querySelector('[data-avatar-circle]');
+
+    gate.release();
+    await until(host, '[data-avatar-circle]');
+
+    expect(held).toBe(null);
+    expect(host.querySelector('[data-avatar-circle]')).not.toBe(null);
   });
 
   test('ce que l’hôte pose lui-même prime sur ce qui arrive', async () => {

@@ -14,14 +14,16 @@ import { chainTo, staticClosure, WEB_SRC } from '@/test-support/static-import-gr
 const STORY = join(WEB_SRC, 'routes/story.tsx');
 
 const GUARDED = [
+  ['lib/api/query.ts', 'les requêtes de toute l’application (#25658)'],
   ['components/message-blocks.tsx', 'la bulle de message'],
   ['../../../packages/shared/utils/message-action-policy.ts', 'la loi d’actions des messages'],
   ['components/peer-avatar.tsx', 'les signaux de l’avatar d’auteur, arrivés après le média (#25659)'],
   ['lib/view/use-person-avatar-signals.ts', 'le cercle, la batterie et l’humeur de l’auteur (#25659)'],
+  ['components/avatar-ring.tsx', 'le contour de l’avatar et ses films Lottie (#25659)'],
 ] as const;
 
-/** Mesuré après #25632 sur les sources : 505 modules (574 avant). Abaisser à chaque baisse ; ne jamais relever pour faire passer. */
-const STORY_STATIC_MODULES_CEILING = 505;
+/** Mesuré après #25659 et #25658 sur les sources : 311 modules (505 après #25632, 574 avant). Abaisser à chaque baisse ; ne jamais relever pour faire passer. */
+const STORY_STATIC_MODULES_CEILING = 311;
 
 describe('le chemin critique de /story (#25632)', () => {
   for (const [target, why] of GUARDED) {

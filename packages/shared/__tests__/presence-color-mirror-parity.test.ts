@@ -19,7 +19,7 @@
  * (#7668, 2026-09-24).** Le legacy recopiait la palette en classes Tailwind
  * (`PRESENCE_DOT_CLASS`, `apps/web/lib/user-status.ts`) et ce témoin la lisait
  * par le système de fichiers. L'application web qui l'a remplacé ne RECOPIE
- * rien : `src/components/avatar.tsx` importe `PRESENCE_HEX` et `presenceTone`
+ * rien : `src/components/avatar-face.tsx` (le corps d’`Avatar`) importe `PRESENCE_HEX` et `presenceTone`
  * de la source de vérité — une divergence y est impossible par construction,
  * ce qui vaut mieux qu'un miroir gardé. Le dernier bloc de ce fichier garde
  * CETTE propriété : le web consomme la SSOT et ne redéclare aucune carte
@@ -79,7 +79,7 @@ const KOTLIN_AVATAR_SOURCE = join(
   __dirname,
   '../../../apps/android/sdk-ui/src/main/kotlin/me/meeshy/ui/component/MeeshyAvatar.kt'
 );
-const WEB_AVATAR_SOURCE = join(__dirname, '../../../apps/web/src/components/avatar.tsx');
+const WEB_AVATAR_SOURCE = join(__dirname, '../../../apps/web/src/components/avatar-face.tsx');
 const WEB_SOURCES_ROOT = join(__dirname, '../../../apps/web/src');
 
 /** Ton logique → hex de référence (SSOT TS). */

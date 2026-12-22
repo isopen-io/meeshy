@@ -65,7 +65,8 @@ const RELAIS = [
   /* `PeerAvatar` DONT LES SIGNAUX ARRIVENT APRÈS LE MÉDIA (#25659) — il ne choisit rien de plus. */
   { fichier: 'components/deferred-peer-avatar.tsx', balise: '<DeferredPeerAvatar' },
 ];
-const BALISES = ['<Avatar', ...RELAIS.map((relais) => relais.balise)];
+/* `AvatarFace` (#25659) : le corps d'`Avatar`, monté sans le module du contour — il sert sa photo comme `Avatar`. */
+const BALISES = ['<Avatar', '<AvatarFace', ...RELAIS.map((relais) => relais.balise)];
 
 const fichiers = [];
 const parcours = (dir) => {
@@ -126,7 +127,7 @@ for (const chemin of fichiers) {
 }
 
 /**
- * **AUCUNE `<img>` D'AVATAR HORS DE `components/avatar.tsx`** (#12571) — la
+ * **AUCUNE `<img>` D'AVATAR HORS DE `components/avatar-face.tsx`** (#12571, le corps d'`Avatar` depuis #25659) — la
  * moitié que la garde ci-dessus ne voyait pas : elle ne regarde que les
  * montages de `<Avatar|AuthorAvatar|PeerAvatar|RingedAvatar>`, donc une
  * `<img src={avatar}>` écrite à la main passait VERTE par absence. C'était le
@@ -160,7 +161,7 @@ const COMPOSANT_AVATAR = /(Avatar|Portrait)/;
 const imgsAvatar = new Map();
 for (const chemin of fichiers) {
   const cle = relative(SRC, chemin);
-  if (cle === 'components/avatar.tsx') continue;
+  if (cle === 'components/avatar-face.tsx') continue;
   const source = readFileSync(chemin, 'utf8');
   for (let i = source.indexOf('<img'); i !== -1; i = source.indexOf('<img', i + 1)) {
     const apres = source[i + 4];
