@@ -10,6 +10,7 @@ import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { callRoundDiameter, callRoundTone } from '@/test-support/call-round';
 
 import { CallModerationMenu } from './call-moderation-menu';
 import { CallButton } from './call-glass-button';
@@ -229,8 +230,8 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
     const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} back={{ label: 'Retour', onPress: () => undefined }} request={() => undefined} videoAvailable />);
     for (const selector of ['[data-panel-back]', '[data-panel-close]']) {
       const button = view.find(selector);
-      expect(button?.className).toContain('glass-call-disc');
-      expect((button as HTMLElement | null)?.style.width).toBe('44px');
+      expect(callRoundTone(button)).toBe('disc');
+      expect(callRoundDiameter(button)).toBe('44px');
     }
     view.done();
   });

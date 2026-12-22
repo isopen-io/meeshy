@@ -356,7 +356,7 @@ describe('les MÉDIAS aussi : un échec n’est pas « rien publié »', () => {
     const host = await monterMedias(transport);
     expect(host.querySelector('[data-admin-media="media-1"]')).not.toBe(null);
 
-    await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-page-next]'));
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-list-next]'));
     await mounter.settle();
     expect(host.querySelector('[data-admin-media="media-1"]')).not.toBe(null);
     expect(host.querySelector('[data-admin-media="media-1"]')?.closest('[aria-busy="true"]')).not.toBe(null);

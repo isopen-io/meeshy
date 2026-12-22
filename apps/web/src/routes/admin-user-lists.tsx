@@ -6,7 +6,8 @@ import { AdminBadge } from '@/components/admin/badges';
 import { AdminListToolbar } from '@/components/admin/list-toolbar';
 import { AdminMomentText } from '@/components/admin/meta';
 import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
-import { AdminButton } from '@/components/admin/button';
+import { AdminPager } from '@/components/admin/pager';
+import { BRAND, EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
 import { interpretConversationState, interpretConversationType, interpretParticipantRole } from '@/lib/admin/interpret/enums';
 import { conversationLabel, personLabel } from '@/lib/admin/interpret/labels';
 import { formatBytes, formatCount } from '@/lib/admin/interpret/numbers';
@@ -87,36 +88,42 @@ import { AdminConversationSettingsSheet } from './admin-conversation-settings-sh
  * ce que chaque tri et chaque filtre rendent.
  */
 
-const INK = 'var(--color-ios-ink)';
-const INK2 = 'var(--color-ios-ink-2)';
+const CARTE = { backgroundColor: SURFACE, border: `1px solid ${EDGE}` } as const;
 
-const CARTE = {
-  backgroundColor: 'var(--color-ios-surface)',
-  border: '1px solid var(--color-edge)',
-} as const;
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
+/**
+ * Le pied d'une liste de la fiche : le PAGER du kit (#25496), à taille de page fixe — l'intervalle
+ * sur le total servi, puis Précédents / Suivants.
+ */
 function Pagination({
   language,
   offset,
+  count,
+  total,
   hasMore,
   taille,
   onOffset,
 }: {
   readonly language: AdminLanguage;
   readonly offset: number;
+  readonly count: number;
+  readonly total: number;
   readonly hasMore: boolean;
   readonly taille: number;
   readonly onOffset: (valeur: number) => void;
 }) {
   return (
-    <div className="flex justify-between gap-2 pt-2">
-      <AdminButton disabled={offset === 0} data={{ 'data-admin-page-previous': '' }} onClick={() => onOffset(Math.max(0, offset - taille))}>
-        {translateAdmin(language, 'admin.users.previous')}
-      </AdminButton>
-      <AdminButton disabled={!hasMore} data={{ 'data-admin-page-next': '' }} onClick={() => onOffset(offset + taille)}>
-        {translateAdmin(language, 'admin.users.next')}
-      </AdminButton>
-    </div>
+    <AdminPager
+      language={language}
+      offset={offset}
+      limit={taille}
+      count={count}
+      total={total}
+      hasMore={hasMore}
+      pageSizes={[taille]}
+      onPage={(next) => (next.offset === undefined ? undefined : onOffset(Math.max(0, next.offset)))}
+    />
   );
 }
 
@@ -187,6 +194,8 @@ export function AdminUserMediaSection({
           <Pagination
             language={language}
             offset={offset}
+            count={page.data.medias.length}
+            total={page.data.total}
             hasMore={page.data.hasMore}
             taille={ADMIN_MEDIA_PAGE_SIZE}
             onOffset={setOffset}
@@ -393,6 +402,8 @@ export function AdminUserConversationsSection({
             <Pagination
               language={language}
               offset={offset}
+              count={page.data.conversations.length}
+              total={page.data.total}
               hasMore={page.data.hasMore}
               taille={ADMIN_CONVERSATIONS_PAGE_SIZE}
               onOffset={setOffset}
@@ -467,8 +478,8 @@ function ConversationRow({
         type="button"
         data-admin-conversation-open={conversation.id}
         onClick={onOpen}
-        className="flex w-full items-center gap-3 rounded-card px-4 py-3 text-start"
-        style={{ ...CARTE, minHeight: 44 }}
+        className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`}
+        style={{ ...CARTE, minHeight: 44, outlineColor: BRAND }}
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-body" style={{ color: INK }}>
