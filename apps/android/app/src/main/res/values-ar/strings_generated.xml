@@ -18,6 +18,8 @@
     <string name="call_channel_name">المكالمات</string>
     <string name="call_incoming_audio">مكالمة واردة</string>
     <string name="call_incoming_video">مكالمة فيديو واردة</string>
+    <string name="call_join_ended">انتهت المكالمة</string>
+    <string name="call_join_failed">تعذّر الانضمام إلى المكالمة</string>
     <string name="call_link_confirm_audio">إجراء مكالمة صوتية مع %1$s؟</string>
     <string name="call_link_confirm_call">اتصال</string>
     <string name="call_link_confirm_cancel">إلغاء</string>

@@ -43,7 +43,8 @@ import me.meeshy.ui.theme.boundedScale
 
 /**
  * Bouton rond du lecteur vocal (40 dp, 36 en compact) : verre du kit teinté par l'accent de la conversation, pause/play
- * échangés par le rebond Meeshy, spinner pendant le chargement, flèche si le fichier est à télécharger. L'avancement
+ * échangés par le rebond Meeshy, roue quand le chargement dure ([rememberLoadingIsDue]). Un vocal distant garde la face
+ * lecture, son poids écrit dessous : UN appui le lance, le moteur le lit en streaming (#25952). L'avancement
  * l'entoure en anneau ([AudioProgressRing]) : il part de midi, et son pourcentage, écrit en petit SOUS l'anneau (iOS
  * `AudioPlayerPlayControl`, #21749), ouvre le plein écran quand [onFullscreen] est fourni. Prêt ou à télécharger, l'anneau
  * dit la lecture ; pendant un téléchargement, seul l'arc de téléchargement occupe le bouton.
@@ -58,7 +59,6 @@ public fun AudioPlayerButton(
     accent: Color,
     fileSizeBytes: Long,
     onPlayPause: () -> Unit,
-    onDownload: () -> Unit,
     modifier: Modifier = Modifier,
     progressFraction: Double = 0.0,
     isLive: Boolean = false,
@@ -67,7 +67,8 @@ public fun AudioPlayerButton(
     val size = if (isCompact) MeeshyGlassButtonSize.S36 else MeeshyGlassButtonSize.S40
     val reduceMotion = LocalReduceMotion.current
     val label = stringResource(if (isPlaying) R.string.media_pauseAudio else R.string.media_audio_play)
-    val glyph = AudioButtonGlyph.of(availability, isPlaying, isLoading)
+    val waits = rememberLoadingIsDue(isLoading)
+    val glyph = AudioButtonGlyph.of(availability, isPlaying, waits)
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -86,7 +87,8 @@ public fun AudioPlayerButton(
         ) {
             MeeshyGlassButton(
                 label = label,
-                onClick = { if (availability is AudioAvailability.NeedsDownload) onDownload() else onPlayPause() },
+                onClick = onPlayPause,
+                value = if (waits) stringResource(R.string.kit_progress_ring_busy) else null,
                 size = size,
                 tint = accent,
                 enabled = availability !is AudioAvailability.Downloading,
@@ -121,14 +123,12 @@ private enum class AudioButtonGlyph {
     Play,
     Pause,
     Loading,
-    Download,
     Downloading,
     ;
 
     companion object {
         fun of(availability: AudioAvailability, isPlaying: Boolean, isLoading: Boolean): AudioButtonGlyph = when (availability) {
-            AudioAvailability.Ready -> if (isLoading) Loading else if (isPlaying) Pause else Play
-            AudioAvailability.NeedsDownload -> Download
+            AudioAvailability.Ready, AudioAvailability.NeedsDownload -> if (isLoading) Loading else if (isPlaying) Pause else Play
             is AudioAvailability.Downloading -> Downloading
         }
     }
@@ -141,7 +141,6 @@ private fun ButtonGlyph(glyph: AudioButtonGlyph, availability: AudioAvailability
         AudioButtonGlyph.Play ->
             Icon(MeeshyIcons.Play, null, modifier = Modifier.size(iconSize).offset(x = 1.dp).decorative())
         AudioButtonGlyph.Pause -> Icon(MeeshyIcons.Pause, null, modifier = Modifier.size(iconSize).decorative())
-        AudioButtonGlyph.Download -> Icon(MeeshyIcons.Download, null, modifier = Modifier.size(iconSize).decorative())
         AudioButtonGlyph.Downloading -> {
             val progress = (availability as? AudioAvailability.Downloading)?.progress ?: 0.0
             if (progress > 0) {
