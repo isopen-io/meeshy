@@ -1,6 +1,6 @@
 # La table des noms de l'entrée et le coût d'un découpage (#25668)
 
-Mesuré le 2026-12-22 sur `dev` à `2d2bf9a54f8` (avant) et sur `claude/web-chunk-noms-courts` (après), puis rejoué sur la branche fusionnée avec `dev` à `5b700905bd5` (arbre `apps/web` et `packages/shared` identique à `2d2bf9a54f8`). Agent performance.
+Mesuré le 2026-12-22 sur `dev` à `2d2bf9a54f8` (avant) et sur `claude/web-chunk-noms-courts` (après), puis rejoué sur la branche fusionnée avec `dev` à `17fdd293130` (mêmes octets : `dev` 96 976, lot 96 655). Agent performance.
 
 ## Matériel et charge
 
