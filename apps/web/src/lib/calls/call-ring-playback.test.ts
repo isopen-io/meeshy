@@ -6,6 +6,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { bindCallRingPlayback, callPlaybackStateOf, callRingPlaybackEffect, type CallPlaybackState, type CallRingPlaybackEffect } from './call-ring-playback';
 import { baseCall } from './engine-session';
+import { CALL_WAITING_HANDOFF_MS } from '@meeshy/shared/types/call-rules';
+
 import { createCallStore, type ActiveCall, type CallPhase } from './call-store';
 
 /**
@@ -53,9 +55,13 @@ describe('la loi : état d’avant → état d’après → effet', () => {
 function setup() {
   const store = createCallStore();
   const coordinator = createMediaCoordinator();
-  const unbind = bindCallRingPlayback({ store, coordinator });
+  const timers: { fn: () => void; ms: number }[] = [];
+  const unbind = bindCallRingPlayback({ store, coordinator, schedule: (fn, ms) => void timers.push({ fn, ms }) });
   const set = (call: ActiveCall | null): void => store.setState({ call });
-  return { store, coordinator, unbind, set };
+  const elapse = (): void => {
+    for (const timer of timers.splice(0)) timer.fn();
+  };
+  return { store, coordinator, unbind, set, timers, elapse };
 }
 
 function playing(coordinator: ReturnType<typeof createMediaCoordinator>, id = 'm1') {
@@ -87,6 +93,7 @@ describe('ses effets', () => {
     expect(media.element.volume).toBe(1);
     set(callIn('connected'));
     expect(media.log).toEqual(['pause']);
+    set(ended());
     set(null);
     await settle();
     expect(coordinator.interrupted()).toBe(false);
@@ -119,10 +126,41 @@ describe('ses effets', () => {
     expect(coordinator.interrupted()).toBe(true);
     expect(coordinator.ducked()).toBe(true);
     set(callIn('connecting'));
+    set(ended());
     set(null);
     await settle();
     expect(media.log).toEqual(['pause', 'resume']);
     expect(coordinator.ducked()).toBe(false);
+  });
+
+  test('prendre l’appel en attente passe par le repos le temps de la passation : rien ne reprend entre les deux appels', async () => {
+    const { coordinator, set, timers, elapse } = setup();
+    const media = playing(coordinator);
+    set(callIn('connected'));
+    set(null);
+    await settle();
+    expect(media.log).toEqual(['pause']);
+    expect(timers.every(({ ms }) => ms > CALL_WAITING_HANDOFF_MS)).toBe(true);
+    set(callIn('connecting'));
+    elapse();
+    expect(media.log).toEqual(['pause']);
+    expect(coordinator.interrupted()).toBe(true);
+    set(ended());
+    set(null);
+    await settle();
+    expect(media.log).toEqual(['pause', 'resume']);
+  });
+
+  test('un appel remis au repos sans panneau de fin reprend la lecture passé la fenêtre de passation', async () => {
+    const { coordinator, set, elapse } = setup();
+    const media = playing(coordinator);
+    set(callIn('connected'));
+    set(null);
+    await settle();
+    expect(media.log).toEqual(['pause']);
+    elapse();
+    expect(media.log).toEqual(['pause', 'resume']);
+    expect(coordinator.interrupted()).toBe(false);
   });
 
   test('une sonnerie non décrochée rend le volume, sans pause ni reprise', () => {
@@ -154,6 +192,7 @@ describe('ses effets', () => {
     muteDuringInterruptions(element, coordinator);
     set(callIn('connected'));
     expect(element.muted).toBe(true);
+    set(ended());
     set(null);
     await settle();
     expect(element.muted).toBe(false);

@@ -1,3 +1,5 @@
+import { CALL_WAITING_HANDOFF_MS } from '@meeshy/shared/types/call-rules';
+
 import { mediaCoordinator, type MediaCoordinator } from '@/lib/view/media-coordinator';
 
 import { isCallLive, type ActiveCall, type CallStoreApi } from './call-store';
@@ -36,10 +38,19 @@ export function callRingPlaybackEffect(from: CallPlaybackState, to: CallPlayback
 export type CallRingPlaybackEnvironment = {
   readonly store: Pick<CallStoreApi, 'getState' | 'subscribe'>;
   readonly coordinator?: MediaCoordinator;
+  /** Injectable : la minuterie de la fenêtre de passation (défaut : `setTimeout`). */
+  readonly schedule?: (fn: () => void, ms: number) => void;
 };
+
+/**
+ * Un appel VIVANT qui passe au repos sans panneau de fin est le plus souvent une PASSATION (« raccrocher et répondre »
+ * tient le repos `CALL_WAITING_HANDOFF_MS` avant de décrocher l'autre) : la reprise attend que la fenêtre soit passée.
+ */
+export const RESUME_AFTER_HANDOFF_MS = CALL_WAITING_HANDOFF_MS * 2;
 
 export function bindCallRingPlayback(env: CallRingPlaybackEnvironment): () => void {
   const coordinator = env.coordinator ?? mediaCoordinator;
+  const schedule = env.schedule ?? ((fn: () => void, ms: number): void => void setTimeout(fn, ms));
   let previous: CallPlaybackState = 'idle';
   let releaseDuck: (() => void) | null = null;
   let releaseInterruption: (() => void) | null = null;
@@ -54,8 +65,9 @@ export function bindCallRingPlayback(env: CallRingPlaybackEnvironment): () => vo
   const atRest = (): boolean => env.store.getState().call === null;
   /**
    * La lecture interrompue reprend au RETOUR AU REPOS, jamais sous le panneau de fin (`resumeAfterSystemCall` iOS,
-   * attaché à `.idle`), et un tour plus tard, revérifié : un nouvel appel qui chasse le panneau passe par le repos
-   * dans la même tâche, et ne doit pas relancer un vocal une fraction de seconde avant de le baisser.
+   * attaché à `.idle`), et plus tard, revérifié : un nouvel appel qui chasse le panneau passe par le repos dans la
+   * même tâche (un tour suffit), une passation d'appel en attente le tient une demi-seconde (sa fenêtre) — aucun des
+   * deux ne doit relancer un vocal une fraction de seconde avant de l'arrêter de nouveau.
    */
   const resumeAtRest = (): void => {
     if (releaseInterruption === null || !atRest()) return;
@@ -66,11 +78,14 @@ export function bindCallRingPlayback(env: CallRingPlaybackEnvironment): () => vo
   const sync = (): void => {
     const next = callPlaybackStateOf(env.store.getState().call);
     const effect = callRingPlaybackEffect(previous, next);
+    const leftLive = previous !== 'idle';
     previous = next;
     if (effect === 'duck') releaseDuck ??= coordinator.duck();
     if (effect === 'interrupt' || effect === 'interruptAndRestore') interrupt();
     if (effect === 'restore' || effect === 'interruptAndRestore') restore();
-    if (releaseInterruption !== null && atRest()) queueMicrotask(resumeAtRest);
+    if (releaseInterruption === null || !atRest()) return;
+    if (leftLive) schedule(resumeAtRest, RESUME_AFTER_HANDOFF_MS);
+    else queueMicrotask(resumeAtRest);
   };
   const stop = env.store.subscribe(sync);
   sync();

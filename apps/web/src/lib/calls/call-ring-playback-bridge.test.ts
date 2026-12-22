@@ -33,6 +33,8 @@ test('une sonnerie reçue par le pont baisse le son ; décrocher interrompt ; la
   expect(mediaCoordinator.interrupted()).toBe(true);
   detach();
   expect(mediaCoordinator.interrupted()).toBe(true);
+  callStore.setState({ call: { ...call('connected'), phase: { kind: 'ended', reason: 'local', detail: null } } });
+  expect(mediaCoordinator.interrupted()).toBe(true);
   callStore.setState({ call: null });
   await Promise.resolve();
   expect(mediaCoordinator.interrupted()).toBe(false);
