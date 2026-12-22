@@ -122,12 +122,39 @@ describe('« Laisser un message » (#21180)', () => {
 
 describe('« Réessayer » est le bouton de confirmation du kit (#25577)', () => {
   test('un appel perdu se relance par le disque vert plein du kit, à 60 px, sans flou à lui', async () => {
-    await mounter.mount(<CallEndedControls call={ended('failed')} language="fr" />);
+    await mounter.mount(<CallEndedControls call={ended('connectionLost')} language="fr" />);
     const retry = document.querySelector<HTMLButtonElement>('button[aria-label="Réessayer"]');
     expect(callRoundTone(retry)).toBe('confirm');
     expect(callRoundDiameter(retry)).toBe('60px');
     expect(callRoundBlurs(retry)).toBe(false);
     expect(callRoundOf(retry)?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-success)');
     expect(retry?.hasAttribute('style')).toBe(false);
+  });
+});
+
+describe('une seule rangée, l’action à gauche et « Fermer » à droite (#24221)', () => {
+  const row = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-call-ended-controls] button')).map((button) => button.getAttribute('aria-label'));
+
+  test('la messagerie offerte : « Laisser un message · Fermer », sans « Réessayer »', async () => {
+    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    expect(row()).toEqual(['Laisser un message', 'Fermer']);
+  });
+
+  test('un échec passager sans messagerie : « Réessayer · Fermer »', async () => {
+    await mounter.mount(<CallEndedControls call={ended('failed', { direction: 'incoming' })} language="fr" />);
+    expect(row()).toEqual(['Fermer']);
+    mounter.unmountAll();
+    await mounter.mount(<CallEndedControls call={ended('connectionLost')} language="fr" />);
+    expect(row()).toEqual(['Réessayer', 'Fermer']);
+    expect(voicemailButton()).toBeNull();
+  });
+
+  test('jamais trois actions ensemble, quel que soit le motif', async () => {
+    for (const reason of ['missed', 'rejected', 'failed', 'connectionLost', 'local', 'remote', 'busy'] as const) {
+      await mounter.mount(<CallEndedControls call={ended(reason)} language="fr" />);
+      expect(row().length).toBeLessThanOrEqual(2);
+      expect(row().at(-1)).toBe('Fermer');
+      mounter.unmountAll();
+    }
   });
 });

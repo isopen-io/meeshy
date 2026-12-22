@@ -18,7 +18,7 @@ export const VOICEMAIL_OFFER_MS = 10_000;
 /** Le fil s'ouvre dans la seconde ; une demande que personne n'a prise en une minute est périmée. */
 export const VOICEMAIL_INTENT_TTL_MS = 60_000;
 
-const UNANSWERED: ReadonlySet<CallEndReason> = new Set<CallEndReason>(['missed', 'rejected', 'failed', 'connectionLost']);
+const UNANSWERED: ReadonlySet<CallEndReason> = new Set<CallEndReason>(['missed', 'rejected', 'failed']);
 
 export type VoicemailOffer = { readonly callId: string; readonly conversationId: string };
 

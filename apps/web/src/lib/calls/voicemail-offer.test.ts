@@ -30,8 +30,8 @@ const endedCall = (overrides: Partial<OfferInput> = {}, reason: CallEndReason = 
 });
 
 describe('l’offre « Laisser un message » (#21180)', () => {
-  test('un appel sortant 1:1 manqué, refusé, en échec ou perdu avant réponse l’offre pour son appel', () => {
-    for (const reason of ['missed', 'rejected', 'failed', 'connectionLost'] as const) {
+  test('un appel sortant 1:1 manqué, refusé ou en échec l’offre pour son appel', () => {
+    for (const reason of ['missed', 'rejected', 'failed'] as const) {
       expect(voicemailOfferOf(endedCall({}, reason))).toEqual({ callId: '65a0c0ffee0000000000abcd', conversationId: 'c-direct' });
     }
   });
@@ -40,6 +40,10 @@ describe('l’offre « Laisser un message » (#21180)', () => {
     for (const reason of ['local', 'remote', 'busy', 'permission', 'removed'] as const) {
       expect(voicemailOfferOf(endedCall({}, reason))).toBeNull();
     }
+  });
+
+  test('un appel coupé par le réseau avant réponse ne l’offre plus : il se relance (#24221, iOS isUnanswered)', () => {
+    expect(voicemailOfferOf(endedCall({}, 'connectionLost'))).toBeNull();
   });
 
   test('un appel décroché puis perdu ne l’offre pas', () => {

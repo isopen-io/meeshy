@@ -6635,3 +6635,13 @@ Les témoins de la table (`routes/admin-screens-served-under-adm.test.ts`, `lib/
 - **Révocation** : l'accord se retire en effaçant les données du site ; le réglage dédié est le suivi #25709. Rien n'est retiré de l'ancien chemin : aucun événement socket ni champ ne change (rétrocompatible, #9223).
 - **Les trois cas de #25691** : (1) micro accordé, accord absent, l'autre lit ⇒ la plaque est posée, prouvé par témoins contre le contrôleur (`call-captions-permission.test.ts`) ET contre ce que le navigateur lui remet (`call-captions-consent-runtime.test.ts`, rouge sur le code d'avant le lot) ; (2) la seconde capture micro et (3) le `denied` d'une WebView lu à tort sont **écartés par construction** : la demande ne touche plus `getUserMedia` et la permission du micro n'est plus lue. Reste à voir sur Safari iOS et une WebView Android, à la recette staging, que la plaque s'y pose (cas 1) — aucun appareil ici.
 - **Hors de ce lot** : la reconnaissance du navigateur (`SpeechRecognition.start()`) ouvre elle-même sa capture audio, comme avant le lot ; ce n'est pas la demande d'accord.
+
+## D-271 — L'écran de fin d'un appel offre UNE rangée, l'action à gauche et « Fermer » à droite, comme iOS (2026-12-22, #24221)
+
+**Décision.** `callEndedChoices` (`lib/calls/call-ended-choices.ts`) est la loi unique de la rangée, miroir de `CallEndedChoices.resolve` d'iOS (`VoicemailOffer.swift`) : messagerie offerte ⇒ « Laisser un message · Fermer » (elle prime, sans « Réessayer ») ; échec passager sans messagerie ⇒ « Réessayer · Fermer » ; refus définitif du micro ⇒ « Réglages · Fermer » ; jamais trois actions ensemble. L'ordre du DOM est l'ordre de lecture : en RTL la rangée se reflète d'elle-même.
+
+**Règle.** `connectionLost` n'offre plus la messagerie (`voicemailOfferOf`) : iOS (`isUnanswered`) et Android (`CallVoicemailOffer.kt`) ne l'offrent pas, et un appel coupé par le réseau se relance. Aucun événement socket ni champ ne change (#9223).
+
+**Fin ordinaire : « Fermer » reste seul (écart gardé, assumé).** iOS ne propose rien et retire l'écran seul ; le web garde « Fermer » parce que l'écran de fin y occupe la page entière (ou la bulle) pendant sa tenue et qu'un navigateur n'a ni geste système de retour équivalent ni sortie au clavier sans contrôle focalisable. Le bouton est le seul chemin clavier / lecteur d'écran vers la sortie immédiate (dimension 5). La tenue de l'écran (`endedScreenMs`) est inchangée.
+
+**Boutons.** Les disques de verre de 60 px du kit (#25577) restent : seule la disposition, l'ordre et la règle s'alignent sur iOS ; la pilule est l'habillage de la plateforme native.
