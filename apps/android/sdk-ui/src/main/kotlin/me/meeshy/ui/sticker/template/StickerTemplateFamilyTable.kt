@@ -15,7 +15,6 @@ internal object StickerTemplateFamilyTable {
         StickerTemplateFamily.LOVE -> LoveStickerTemplates
         StickerTemplateFamily.WEATHER -> WeatherStickerTemplates
         StickerTemplateFamily.TEXT -> TextStickerTemplates
-        StickerTemplateFamily.LINK -> LinkStickerTemplates
         StickerTemplateFamily.JOY -> JoyStickerTemplates
         StickerTemplateFamily.SURPRISE -> SurpriseStickerTemplates
         StickerTemplateFamily.MOOD -> MoodStickerTemplates
