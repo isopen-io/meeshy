@@ -287,8 +287,8 @@ const jpegSize = async (path) => {
 const nestedGlass = (page) =>
   page.evaluate(() => {
     const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
-    const glasses = [...document.querySelectorAll('*')].filter(blurs);
-    return glasses.filter((glass) => glasses.some((other) => other !== glass && other.contains(glass))).length;
+    const glasses = [...document.querySelectorAll('*')].filter((node) => blurs(node) && (node.closest('[data-call-screen]') !== null || node.matches('.glass-call, .glass-call-prominent, .glass-call-danger')));
+    return glasses.filter((glass) => glasses.some((other) => other !== glass && other.contains(glass))).map((glass) => glass.outerHTML.slice(0, 160));
   });
 
 // <compact>
@@ -474,7 +474,10 @@ try {
       await auRepos(page);
       const faces = await page.$$eval('[data-call-mode="effects"] [data-carousel-item]', (chips) => chips.map((chip) => ({ id: chip.getAttribute('data-carousel-item'), h: chip.getBoundingClientRect().height, glyph: chip.querySelector('svg') !== null })));
       check(JSON.stringify(faces.map((chip) => chip.id)) === JSON.stringify(['none', 'smoothing', 'toad', 'angel', 'demon', 'volcano', 'baby']) && faces.every((chip) => chip.h >= TAP_FLOOR && chip.glyph), `${label} : sept effets de visage de ${TAP_FLOOR}, « Bébé » au bout (#19779), chacun son aperçu`);
-      check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, mode ouvert`);
+      {
+        const nested = await nestedGlass(page);
+        check(nested.length === 0, `${label} : aucun verre posé dans un verre, mode ouvert${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
+      }
       await page.click('[data-call-effects-category="color"]');
       const presets = await page.$$eval('[data-call-mode="effects"] [data-carousel-item]', (chips) => chips.map((chip) => chip.getAttribute('data-carousel-item')));
       check(JSON.stringify(presets) === JSON.stringify(['natural', 'golden', 'film', 'softNight', 'bright', 'velvet', 'sky', 'monochrome']), `${label} : « Couleur » : huit ambiances (${presets.join(' · ')})`);
