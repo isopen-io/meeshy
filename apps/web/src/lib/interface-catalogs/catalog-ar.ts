@@ -301,6 +301,8 @@ const ar = {
   'notifications.empty.all': 'لا توجد إشعارات',
   'notifications.empty.unread': 'لا توجد إشعارات غير مقروءة',
   'notifications.empty.category': 'لا توجد إشعارات في «{category}»',
+  'notifications.empty.showAll': 'عرض الكل',
+  'notifications.empty.refresh': 'تحديث',
   'notifications.loading': 'جارٍ تحميل الإشعارات',
   'notifications.error.title': 'تعذّر تحميل الإشعارات',
   'notifications.error.body': 'أعد المحاولة بعد لحظة.',
