@@ -11,6 +11,8 @@ object CallVideoBadgeAccessibility {
         val peerMuted: String,
         val peerNetworkWeak: String,
         val reconnecting: String,
+        /** #24140 — la phrase de l'icône « réseau perdu » (iOS `CallStateIcon.networkLost`). */
+        val networkLost: String,
     )
 
     /**
@@ -26,6 +28,7 @@ object CallVideoBadgeAccessibility {
         title: String? = null,
         participants: String? = null,
         includesDuration: Boolean = true,
+        networkLost: Boolean = false,
         peerReconnecting: String? = null,
     ): String = listOfNotNull(
         title,
@@ -33,7 +36,8 @@ object CallVideoBadgeAccessibility {
         phrases.duration.takeIf { includesDuration },
         signalDegraded,
         phrases.peerMuted.takeIf { peerMuted },
-        phrases.peerNetworkWeak.takeIf { peerNetworkWeak },
+        phrases.peerNetworkWeak.takeIf { peerNetworkWeak && !networkLost },
+        phrases.networkLost.takeIf { networkLost },
         phrases.reconnecting.takeIf { reconnecting },
         peerReconnecting,
     ).joinToString(", ")

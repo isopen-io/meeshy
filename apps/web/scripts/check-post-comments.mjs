@@ -603,7 +603,7 @@ async function runScheme({ browser, base, scheme, check }) {
   );
 
   // ------------------------------------------------ 3. l'optimiste SE PEINT
-  const compteDe = (id) => page.$eval(`[data-comment-row="${id}"] [data-comment-gesture="like"]`, (b) => (b.textContent ?? '').trim());
+  const compteDe = (id) => page.$eval(`[data-comment-row="${id}"] [data-comment-gesture="like"] [data-comment-reaction-count]`, (c) => (c.textContent ?? '').trim());
   const presseDe = (id) =>
     page.$eval(`[data-comment-row="${id}"] [data-comment-gesture="like"]`, (b) => b.getAttribute('aria-pressed'));
 
