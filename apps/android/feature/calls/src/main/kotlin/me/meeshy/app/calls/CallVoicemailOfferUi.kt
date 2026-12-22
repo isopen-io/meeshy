@@ -32,6 +32,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.PendingVoicemailStore
+import me.meeshy.sdk.model.call.CallEndedChoice
 import me.meeshy.sdk.model.call.CallReducedEnding
 import me.meeshy.sdk.model.call.CallVoicemailOffer
 import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
@@ -93,27 +94,47 @@ internal fun rememberShownVoicemailOffer(offer: CallVoicemailOffer?): CallVoicem
     return offer?.takeIf { shown }
 }
 
-/** « Laisser un message » et « Raccrocher », côte à côte (iOS `CallVoicemailPanel.offerRow`). */
+/**
+ * La rangée de fin d'appel (iOS `CallEndedActions` / `CallVoicemailPanel.offerRow`) : deux capsules du même gabarit,
+ * l'action utile à gauche, « Fermer » à droite. Rien quand la loi [me.meeshy.sdk.model.call.CallEndedChoices] ne propose rien.
+ */
 @Composable
-internal fun CallVoicemailOfferRow(onLeave: () -> Unit, onHangUp: () -> Unit) {
+internal fun CallEndedChoicesRow(
+    choices: List<CallEndedChoice>,
+    onRetry: () -> Unit,
+    onLeave: () -> Unit,
+    onClose: () -> Unit,
+) {
+    if (choices.isEmpty()) return
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CallEndedGlassCapsule(
-            label = stringResource(R.string.call_action_leave_voicemail),
-            icon = MeeshyIcons.Mic,
-            tint = CallPalette.Accept,
-            onClick = onLeave,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        CallEndedGlassCapsule(
-            label = stringResource(R.string.call_action_hang_up),
-            icon = MeeshyIcons.CallEnd,
-            tint = CallPalette.Decline,
-            onClick = onHangUp,
-        )
+        choices.forEach { choice ->
+            when (choice) {
+                CallEndedChoice.Retry -> CallEndedGlassCapsule(
+                    label = stringResource(R.string.call_action_retry),
+                    icon = MeeshyIcons.Refresh,
+                    tint = CallPalette.Accept,
+                    onClick = onRetry,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                CallEndedChoice.LeaveMessage -> CallEndedGlassCapsule(
+                    label = stringResource(R.string.call_action_leave_voicemail),
+                    icon = MeeshyIcons.Mic,
+                    tint = CallPalette.Accept,
+                    onClick = onLeave,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                CallEndedChoice.Close -> CallEndedGlassCapsule(
+                    label = stringResource(R.string.call_action_close),
+                    icon = MeeshyIcons.Close,
+                    tint = CallPalette.Decline,
+                    onClick = onClose,
+                )
+            }
+        }
     }
 }
 

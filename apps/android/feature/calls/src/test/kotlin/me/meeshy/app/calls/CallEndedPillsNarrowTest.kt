@@ -17,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import me.meeshy.sdk.model.call.CallEndedChoice
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -34,11 +35,11 @@ class CallEndedPillsNarrowTest {
     fun `a 360 dp les deux capsules et leurs libelles tiennent dans l'ecran`() {
         rule.setContent {
             MeeshyTheme {
-                Box(Modifier.requiredWidth(360.dp)) { CallVoicemailOfferRow(onLeave = {}, onHangUp = {}) }
+                Box(Modifier.requiredWidth(360.dp)) { CallEndedChoicesRow(listOf(CallEndedChoice.LeaveMessage, CallEndedChoice.Close), onRetry = {}, onLeave = {}, onClose = {}) }
             }
         }
 
-        for (label in listOf("Laisser un message", "Raccrocher")) {
+        for (label in listOf("Laisser un message", "Fermer")) {
             val node = rule.onNodeWithText(label, useUnmergedTree = true)
             val shown = node.getBoundsInRoot()
             val full = node.getUnclippedBoundsInRoot()
