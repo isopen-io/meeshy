@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Combine
 import os
 import MeeshySDK
@@ -247,7 +248,9 @@ final class StoryCommentSession: ObservableObject {
     func toggleLike(_ comment: FeedComment, emoji: String = StoryViewerView.heartEmoji) async {
         let id = comment.id
         var wasLiked: Bool?
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { wasLiked = hearts.begin(id, emoji: emoji) }
+        let reduce = MeeshyMotion.shouldReduce(system: UIAccessibility.isReduceMotionEnabled,
+                                               userForced: MeeshyAccessibilityPreferences.shared.reduceMotion)
+        withAnimation(MeeshyMotion.animation(.morph, reduce: reduce)) { wasLiked = hearts.begin(id, emoji: emoji) }
         guard let wasLiked else { return }
         let delivered = await deliverHeart(wasLiked, id, viewing() ?? "", emoji)
         withAnimation { hearts.settle(id, emoji: emoji, wasLiked: wasLiked, delivered: delivered) }

@@ -207,6 +207,9 @@ struct StoryPauseAndChromeEffects: ViewModifier {
     let isFullscreenSession: Bool
     @Binding var isHoldPaused: Bool
     @Binding var chromeVisible: Bool
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     private var chromeLawVisible: Bool {
         StoryReaderChromeLaw.isVisible(isFullscreenSession: isFullscreenSession, isHoldPaused: isHoldPaused)
@@ -219,7 +222,7 @@ struct StoryPauseAndChromeEffects: ViewModifier {
                 if !paused, isHoldPaused { isHoldPaused = false }
             }
             .adaptiveOnChange(of: chromeLawVisible) { _, visible in
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) { chromeVisible = visible }
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { chromeVisible = visible }
                 guard !visible else { return }
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }

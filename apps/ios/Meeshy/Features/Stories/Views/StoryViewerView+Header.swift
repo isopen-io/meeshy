@@ -198,6 +198,9 @@ struct StoryHeaderView: View {
     /// L'humeur de la personne dont on ouvre le profil, et son toucher (#10529) —
     /// les résolveurs de la racine, hérités par la visionneuse et sa feuille.
     @Environment(\.meeshyMoodEmojiResolver) private var moodEmojiResolver
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
     /// Le menu « … » ouvert fait BOUCLER la story (#9821) : l'en-tête le dit au
     /// lecteur, qui seul survit aux ticks de la barre.
@@ -290,12 +293,12 @@ struct StoryHeaderView: View {
                             }
                             .onLongPressGesture(minimumDuration: 0.4) {
                                 HapticFeedback.medium()
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                                withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
                                     avatarLongPressGlow = false
                                 }
                                 selectedProfileUser = .from(storyGroup: group)
                             } onPressingChanged: { pressing in
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
                                     avatarLongPressGlow = pressing
                                 }
                             }
@@ -629,7 +632,7 @@ struct StoryHeaderView: View {
     private var transcriptMenuContent: some View {
         if showAudioTranscript {
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = false }
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = false }
             } label: {
                 Label(String(localized: "story.viewer.transcript.hide", defaultValue: "Masquer la transcription", bundle: .main),
                       systemImage: "captions.bubble.fill")
@@ -638,7 +641,7 @@ struct StoryHeaderView: View {
         if transcriptMenu.languages.isEmpty {
             if !showAudioTranscript {
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = true }
+                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = true }
                 } label: {
                     Label(String(localized: "story.viewer.transcript.show", defaultValue: "Afficher la transcription", bundle: .main),
                           systemImage: "captions.bubble")
@@ -652,7 +655,7 @@ struct StoryHeaderView: View {
                     if !StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
                         transcriptMenu.select(language.id)
                     }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = true }
+                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = true }
                 } label: {
                     if showAudioTranscript && StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
                         Label("\(language.flag) \(language.name)", systemImage: "checkmark")

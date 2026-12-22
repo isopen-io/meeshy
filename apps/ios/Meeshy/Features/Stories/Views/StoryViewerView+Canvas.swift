@@ -213,6 +213,9 @@ struct StoryCardView: View {
     /// que l'utilisateur voie spinner+% flasher sur un cache hit qui se
     /// rend instantanément.
     @State private var showProgressOverlay: Bool = false
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// R3 — indicateur discret de buffering MID-SLIDE : visible quand la
     /// timeline est gelée par le stall gate (vidéo qui bufferise, audio/image
@@ -535,7 +538,7 @@ struct StoryCardView: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-                .animation(.spring(response: 0.42, dampingFraction: 0.84), value: canvasIsExpanded)
+                .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: canvasIsExpanded)
 
             // === Outgoing canvas (cross-dissolve pixel-perfect) ===
             if let outgoing = outgoingStory, outgoingOpacity > 0 {
@@ -632,7 +635,7 @@ struct StoryCardView: View {
                     // cette scène voit-on ? » et se cumulent.
                     .opacity(contentOpacity
                              * CaptionExpansionSpace.storySceneOpacity(captionExpanded: isCaptionExpanded))
-                    .animation(.easeInOut(duration: 0.22), value: isCaptionExpanded)
+                    .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: isCaptionExpanded)
                     .offset(x: openingSlideFraction * canvasFitSize.width,
                             y: textSlideOffset)
                     .scaleEffect(openingScale)
@@ -668,7 +671,7 @@ struct StoryCardView: View {
                     // sur la carte telle qu'elle est rendue, coins compris, et
                     // ne déborde donc pas de son clip.
                     .storyCommentsReadingBlur(showCommentsOverlay)
-                    .animation(.spring(response: 0.42, dampingFraction: 0.84), value: canvasIsExpanded)
+                    .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: canvasIsExpanded)
 
                 // Overlay loader granulaire — ThumbHash bg flouté + (spinner+%).
                 // Le backdrop ThumbHash est monté DÈS qu'une slide est active
@@ -712,7 +715,7 @@ struct StoryCardView: View {
                                 framing: readerCanvasFraming, resting: readerRestingFraming,
                                 thumbHash: readerBackdropHash(of: story))
                     .storyCommentsReadingBlur(showCommentsOverlay)
-                    .animation(.spring(response: 0.42, dampingFraction: 0.84), value: canvasIsExpanded)
+                    .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: canvasIsExpanded)
                     .allowsHitTesting(false)
                     .transition(.opacity)
                 }
@@ -841,9 +844,7 @@ struct StoryCardView: View {
             showStallIndicator = false
             guard await cancellableSleep(for: .milliseconds(200)) else { return }
             if slideContentProgress < 0.20 {
-                withAnimation(.easeIn(duration: 0.2)) {
-                    showProgressOverlay = true
-                }
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showProgressOverlay = true }
             }
         }
     }
@@ -857,7 +858,7 @@ struct StoryCardView: View {
         stallIndicatorGraceTask?.cancel()
         stallIndicatorGraceTask = nil
         if progressing {
-            withAnimation(.easeOut(duration: 0.15)) { showStallIndicator = false }
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showStallIndicator = false }
             return
         }
         stallIndicatorGraceTask = Task { @MainActor in
@@ -865,7 +866,7 @@ struct StoryCardView: View {
             // Signal VISUEL uniquement : les haptics de stall/reprise
             // s'empileraient sur celle de navigation et hacheraient la lecture —
             // le spinner suffit.
-            withAnimation(.easeIn(duration: 0.2)) { showStallIndicator = true }
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showStallIndicator = true }
         }
     }
 

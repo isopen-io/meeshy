@@ -137,7 +137,7 @@ extension StoryCardView {
             // son bord bas touche le haut de la plaque de verre MESURÉE, plus
             // la hauteur arbitraire qui la faisait flotter trop haut.
             .padding(.bottom, captionBottomInset(geometry: geometry))
-            .animation(.spring(response: 0.32, dampingFraction: 0.85), value: composerBlockHeight)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: composerBlockHeight)
             // #8601 — écrire un commentaire tait la légende (`StoryComposingFocus`).
             .storyFocusFade(readerDecorationsShown)
             .transition(.opacity)
