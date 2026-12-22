@@ -144,8 +144,34 @@ export const preAnswerEndOutcome = (input: {
   if (preAnswerEndProvesPickup(input.pickup)) {
     return { isMissed: false, endReason: input.effectiveReason };
   }
+  if (ringJoinFailureIsNotAMiss(input.effectiveReason, input.pickup)) {
+    return { isMissed: false, endReason: input.effectiveReason };
+  }
   return { isMissed: true, endReason: CallEndReason.missed };
 };
+
+/**
+ * UN DÉCROCHÉ QUI ÉCHOUE N'EST PAS UN APPEL MANQUÉ (#25503).
+ *
+ * Un appelé en SONNERIE SEULE (`reporterIsRingJoinOnly`) n'a, pour le serveur,
+ * pas prouvé son décroché : sa fin pré-réponse se range « manqué ». Mais quand
+ * ce même client ANNONCE un échec (`failed`) — le web qui
+ * décroche un appel masqué sans relais TURN, par exemple —, il dit pourquoi
+ * l'appel n'a pas pu s'établir : le ranger « manqué » ouvre une notification
+ * « appel manqué » chez celui qui vient de décrocher et fait lire une absence
+ * à l'appelant. La raison annoncée traverse donc, sous le statut `ended`, que
+ * `FAILURE_END_REASONS` (`packages/shared/utils/call-summary.ts`) lit comme un
+ * échec de connexion. Mêmes bornes que la preuve de décroché : tête-à-tête,
+ * non-initiateur, ligne vivante. Un ancien client (sans marqueur, ou sans
+ * raison) garde le sens d'avant (#9223), et `connectionLost` aussi : c'est la
+ * raison d'une socket perdue pendant la sonnerie, un vrai manque (#24453).
+ */
+const ringJoinFailureIsNotAMiss = (reason: CallEndReason, pickup: PreAnswerPickupInput): boolean =>
+  pickup.reporterIsRingJoinOnly === true
+  && pickup.isDirectCall
+  && !pickup.reporterIsInitiator
+  && pickup.reporterHoldsLiveRow
+  && reason === CallEndReason.failed;
 
 /**
  * LE VERBE QUITTER NE SAIT PAS DIRE « REFUSÉ » (#23559).
