@@ -30,11 +30,11 @@
  *   node scripts/check-theme-engine.mjs               tout src/
  *   node scripts/check-theme-engine.mjs --src <dir>   un autre arbre (le témoin)
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_SRC = fileURLToPath(new URL('../src', import.meta.url));
+export const DEFAULT_SRC = fileURLToPath(new URL('../src', import.meta.url));
 
 export const ENGINE_FILES = Object.freeze(['lib/scheme.ts', 'lib/inline-scheme-bootstrap.js']);
 
@@ -51,33 +51,42 @@ export const isInScope = (path) => {
  */
 const withoutComments = (text) => {
   const blank = (part) => part.replace(/[^\n]/g, ' ');
-  let out = '';
+  const special = /[/'"`]/g;
+  const parts = [];
   let i = 0;
   while (i < text.length) {
+    special.lastIndex = i;
+    const hit = special.exec(text);
+    if (hit === null) {
+      parts.push(text.slice(i));
+      break;
+    }
+    parts.push(text.slice(i, hit.index));
+    i = hit.index;
     const c = text[i];
     const next = text[i + 1];
     if (c === '/' && next === '/') {
       const end = text.indexOf('\n', i);
       const stop = end === -1 ? text.length : end;
-      out += blank(text.slice(i, stop));
+      parts.push(blank(text.slice(i, stop)));
       i = stop;
     } else if (c === '/' && next === '*') {
       const end = text.indexOf('*/', i + 2);
       const stop = end === -1 ? text.length : end + 2;
-      out += blank(text.slice(i, stop));
+      parts.push(blank(text.slice(i, stop)));
       i = stop;
-    } else if (c === "'" || c === '"' || c === '`') {
+    } else if (c === '/') {
+      parts.push(c);
+      i += 1;
+    } else {
       let j = i + 1;
       while (j < text.length && text[j] !== c && (c === '`' || text[j] !== '\n')) j += text[j] === '\\' ? 2 : 1;
       const stop = text[j] === c ? j + 1 : i + 1;
-      out += text.slice(i, stop);
+      parts.push(text.slice(i, stop));
       i = stop;
-    } else {
-      out += c;
-      i += 1;
     }
   }
-  return out;
+  return parts.join('');
 };
 
 const QUOTE = '[\'"`]';
@@ -94,8 +103,16 @@ const PATTERNS = [
   { kind: 'theme-attribute', pattern: /\bdataset\s*\.\s*theme\s*=(?!=)/g },
 ];
 
+/**
+ * Chaque motif exige l'un de ces littéraux dans le CODE ; blanchir un
+ * commentaire n'en crée aucun. Une source qui n'en porte aucun est saine sans
+ * être blanchie — c'est l'immense majorité de src/.
+ */
+const ANCHORS = ['prefers-color-scheme', 'classList', 'data-theme', 'dataset'];
+
 /** Les violations d'UNE source, triées par ligne. */
 export const scanSource = (text) => {
+  if (!ANCHORS.some((anchor) => text.includes(anchor))) return [];
   const code = withoutComments(text);
   const lineOf = (index) => (code.slice(0, index).match(/\n/g) ?? []).length + 1;
   return PATTERNS.flatMap(({ kind, pattern }) =>
@@ -119,12 +136,21 @@ export const auditSources = (sources) => {
 };
 
 const walk = (dir) =>
-  readdirSync(dir).flatMap((entry) => {
-    const full = join(dir, entry);
-    return statSync(full).isDirectory() ? walk(full) : [full];
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    return entry.isDirectory() ? walk(full) : [full];
   });
 
-const format = (report) =>
+/** Le rapport sur un arbre : seules les sources du périmètre sont lues, une fois. */
+export const auditTree = (src) =>
+  auditSources(
+    walk(src)
+      .map((full) => ({ full, path: relative(src, full).split(sep).join('/') }))
+      .filter(({ path }) => isInScope(path))
+      .map(({ full, path }) => ({ path, text: readFileSync(full, 'utf8') })),
+  );
+
+export const formatReport = (report) =>
   [
     ...report.missingEngineFiles.map((path) => `moteur déclaré introuvable : src/${path} (mettre ENGINE_FILES à jour)`),
     ...report.files.flatMap((file) => [
@@ -140,11 +166,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const srcAt = args.indexOf('--src');
   const src = srcAt === -1 ? DEFAULT_SRC : args[srcAt + 1];
-  const sources = walk(src).map((full) => ({
-    path: relative(src, full).split(sep).join('/'),
-    text: readFileSync(full, 'utf8'),
-  }));
-  const report = auditSources(sources);
-  process.stdout.write(`${format(report)}\n`);
+  const report = auditTree(src);
+  process.stdout.write(`${formatReport(report)}\n`);
   process.exitCode = report.total === 0 && report.missingEngineFiles.length === 0 ? 0 : 1;
 }

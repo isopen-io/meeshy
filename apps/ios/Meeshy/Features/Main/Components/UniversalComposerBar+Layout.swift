@@ -79,7 +79,7 @@ extension UniversalComposerBar {
                     // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1),
                     // et (+) seul, jamais le sticker ni Envoyer (#24546).
                     VStack(spacing: MeeshySpacing.xs) {
-                        aboveAddColumn
+                        aboveAddColumn.modifier(ComposerFloatingGlass())
                         // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
                         if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
                     }.padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing) // (+) s'écarte du champ (#25491)
@@ -179,7 +179,7 @@ extension UniversalComposerBar {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .modifier(ComposerRestPlate(atRest: restsCompact, shape: Self.panelShape, tint: panelGlassTint)) // des boutons qui flottent au repos, une plaque au focus (#25386)
+        .modifier(ComposerPlate(context: plateContext, shape: Self.panelShape, tint: panelGlassTint)) // transparente, sauf sous une bande ou un panneau (#25712)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)
@@ -309,7 +309,7 @@ extension UniversalComposerBar {
     // MARK: - Panneau de verre
     // ========================================================================
 
-    /// **Toute la barre repose sur UN panneau de verre** (#7884) — réel sur iOS 26, fait maison avant. Il remplace le
+    /// **Ce qui s'ouvre avec la barre repose sur UN panneau de verre** (#7884, #25712) — réel sur iOS 26, fait maison avant. Il remplace le
     /// fond transparent de #3920 ; les éléments posés dessus (champ, (+),
     /// enregistrement, pastille de langue) sont du verre aussi.
     static let panelShape = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)

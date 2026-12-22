@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 
-import { ENGINE_FILES, auditSources, isInScope, scanSource } from './check-theme-engine.mjs';
+import { DEFAULT_SRC, ENGINE_FILES, auditSources, auditTree, formatReport, isInScope, scanSource } from './check-theme-engine.mjs';
 
 /**
  * LE TÉMOIN DU GATE « UN SEUL MOTEUR DE THÈME » (#6020).
@@ -136,9 +136,18 @@ describe('le pilote — une mutation le fait tomber', () => {
     expect(result.stdout).toContain('components/bad.tsx');
   });
 
-  test('vert sur le vrai src/ de l’application', () => {
-    const result = spawnSync('node', [SCRIPT], { encoding: 'utf8' });
-    expect(result.stdout).toContain('un seul moteur');
-    expect(result.status).toBe(0);
+  test('le pilote rapporte ce que auditTree mesure sur le même arbre', () => {
+    const root = tree({ 'components/bad.tsx': "el.classList.add('dark');" });
+    const result = run(root);
+    expect(result.stdout).toBe(`${formatReport(auditTree(root))}\n`);
+  });
+});
+
+describe('le vrai src/ de l’application', () => {
+  test('n’a qu’un seul moteur', () => {
+    const report = auditTree(DEFAULT_SRC);
+    expect(report.files).toEqual([]);
+    expect(report.missingEngineFiles).toEqual([]);
+    expect(formatReport(report)).toContain('un seul moteur');
   });
 });
