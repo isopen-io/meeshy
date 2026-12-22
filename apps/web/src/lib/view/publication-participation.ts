@@ -56,20 +56,18 @@ export function usePublicationParticipation(postId: string | undefined): Readonl
 }
 
 /**
- * **L'ANNEAU DE CHAQUE BOUTON DU RAIL D'UNE STORY** — « Envoyer » (la story
- * d'autrui) et « Partager » (la sienne) ouvrent la MÊME feuille
- * (`storySendRequest`) : un envoi allume donc les deux faces.
+ * **L'ANNEAU DE CHAQUE BOUTON DU RAIL D'UNE STORY** — un envoi allume « Envoyer », le seul geste
+ * de sortie du rail : « Partager » vit dans la feuille d'envoi (#21307, #25787).
  */
 export function storyRailParticipated(params: {
   readonly marks: ReadonlySet<PublicationParticipation>;
   readonly reacted: boolean;
-}): Readonly<Pick<Record<StoryActionRailButton, boolean>, 'react' | 'comments' | 'forward' | 'share' | 'repost'>> {
+}): Readonly<Pick<Record<StoryActionRailButton, boolean>, 'react' | 'comments' | 'forward' | 'repost'>> {
   const sent = params.marks.has('sent');
   return {
     react: params.reacted,
     comments: params.marks.has('commented'),
     forward: sent,
-    share: sent,
     repost: params.marks.has('reposted'),
   };
 }

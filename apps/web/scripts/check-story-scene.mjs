@@ -960,10 +960,11 @@ async function runAuthorRail(colorScheme) {
      (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
      ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
      jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
-     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer. */
+     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer.
+     #25787 : « Enregistrer » vit au menu « … » seul, comme iOS. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'save', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'comments', 'translations']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307), « Enregistrer » au menu (#25787) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
@@ -1090,27 +1091,29 @@ async function runAuthorRail(colorScheme) {
   await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelector('[data-scene-export-tray] [data-scene-export-ready], [data-scene-export-tray] [role="progressbar"]') === null, undefined, { timeout: 4000 }).catch(() => {});
 
-  /* ── « Enregistrer » : l'anneau à SA place, puis le fichier livré et dit ── */
+  /* ── « Enregistrer » : du menu « … » (#25787), l'anneau au rail, puis le fichier livré et dit ── */
   await figer();
   const telechargement = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
-  /* Un `click()` par la page, jamais `page.click` : un bouton ABSENT doit
+  /* Un `click()` par la page, jamais `page.click` : une entrée ABSENTE doit
      rendre son verdict ci-dessous (« l'anneau… », « livrer… »), pas trente
      secondes d'attente puis une exception qui tait ce qui manquait. */
+  await page.evaluate(() => document.querySelector('[data-story-options]')?.click());
+  await page.waitForSelector('[data-viewer-menu-item="save"]', { timeout: 3000 }).catch(() => {});
   const offert = await page.evaluate(() => {
-    const bouton = document.querySelector('[data-story-action="save"]');
-    bouton?.click();
-    return bouton !== null;
+    const entree = document.querySelector('[data-viewer-menu-item="save"]');
+    entree?.click();
+    return entree !== null;
   });
-  check(offert, `${tag} : « Enregistrer » doit être offert sur MA story, qui porte un média exportable`);
+  check(offert, `${tag} : « Enregistrer » doit être offert au menu « … » de MA story, qui porte un média exportable`);
   await page.waitForSelector('[data-story-save-ring]', { timeout: 2000 }).catch(() => {});
   const pendantExport = await page.evaluate(() => ({
-    anneau: document.querySelector('[data-story-save-ring]') !== null,
+    anneau: document.querySelector('[data-story-action-rail] [data-story-save-ring]') !== null,
     enregistrer: document.querySelector('[data-story-action="save"]') !== null,
   }));
   const annuler = await readBox(page, '[data-story-save-cancel]');
   check(
     pendantExport.anneau && !pendantExport.enregistrer,
-    `${tag} : pendant l'export, l'anneau REMPLACE « Enregistrer » — ${JSON.stringify(pendantExport)}`,
+    `${tag} : pendant l'export, l'anneau se pose au RAIL, sans bouton « Enregistrer » — ${JSON.stringify(pendantExport)}`,
   );
   check(
     annuler !== null && annuler.width >= 44 && annuler.height >= 44,
@@ -1131,8 +1134,8 @@ async function runAuthorRail(colorScheme) {
       )?.textContent ?? '',
   }));
   check(
-    apresExport.enregistrer && apresExport.annonce === 'Story enregistrée',
-    `${tag} : l'export fini, « Enregistrer » revient et l'issue est DITE — ${JSON.stringify(apresExport)}`,
+    !apresExport.enregistrer && apresExport.annonce === 'Story enregistrée',
+    `${tag} : l'export fini, l'anneau quitte le rail sans y laisser de bouton, et l'issue est DITE — ${JSON.stringify(apresExport)}`,
   );
 
   const fin = await lecture();
