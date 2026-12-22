@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -34,6 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 private const val CONTINUE = "Sign me in"
+private const val SEND_EMAIL_LINK = "Send a sign-in link by email"
+private const val PASSWORD_FIELD_INDEX = 1
 
 /** Le repère du spinner de AuthActionButton (sdk-ui, interne à son module). */
 private const val AUTH_ACTION_SPINNER_TAG = "auth.action.spinner"
@@ -70,13 +73,21 @@ class LoginScreenTest {
     }
 
     @Test
-    fun `the one button is disabled on an empty identifier and enabled as soon as it exists, without any password`() {
+    fun `the one button stays disabled for a username until the password is long enough`() {
         val viewModel = viewModel()
         show(viewModel)
 
         compose.onNodeWithContentDescription(CONTINUE).assertIsNotEnabled()
 
         viewModel.onUsernameChange("ada")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(CONTINUE).assertIsNotEnabled()
+
+        viewModel.onPasswordChange("abc")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(CONTINUE).assertIsNotEnabled()
+
+        viewModel.onPasswordChange("abcd")
         compose.waitForIdle()
         compose.onNodeWithContentDescription(CONTINUE).assertIsEnabled()
     }
@@ -109,7 +120,7 @@ class LoginScreenTest {
     }
 
     @Test
-    fun `continuing with a username and no password says what is missing and sends nothing`() {
+    fun `the keyboard go key with a username and no password says what is missing and sends nothing`() {
         val repository = mockk<AuthRepository>(relaxed = true)
         coEvery { repository.restoreBackedUpSession() } returns null
         val viewModel = viewModel(repository)
@@ -117,7 +128,7 @@ class LoginScreenTest {
         viewModel.onUsernameChange("ada")
         compose.waitForIdle()
 
-        compose.onNodeWithContentDescription(CONTINUE).performClick()
+        compose.onAllNodes(hasSetTextAction())[PASSWORD_FIELD_INDEX].performImeAction()
         compose.waitForIdle()
 
         compose.onNodeWithText("Enter your password, or your email to get a code.").assertExists()
@@ -126,7 +137,7 @@ class LoginScreenTest {
     }
 
     @Test
-    fun `continuing with an email and no password sends the code and opens its waiting`() {
+    fun `an email alone names the link on the button, which sends the code and opens its waiting`() {
         val repository = mockk<AuthRepository>(relaxed = true)
         coEvery { repository.restoreBackedUpSession() } returns null
         coEvery { repository.requestEmailCode("ada@meeshy.me") } returns
@@ -139,7 +150,7 @@ class LoginScreenTest {
         viewModel.onUsernameChange("ada@meeshy.me")
         compose.waitForIdle()
 
-        compose.onNodeWithContentDescription(CONTINUE).performClick()
+        compose.onNodeWithContentDescription(SEND_EMAIL_LINK).performClick()
         compose.waitForIdle()
 
         assertThat(opened).isEqualTo(1)
