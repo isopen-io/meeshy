@@ -30,8 +30,10 @@ import { tableReach, type AstNode, type Reach, type TableReach } from './route-t
  *   principal ne contient pas : rien de ce qu'un worker atteint ne relève de
  *   l'administration ;
  * - ce qu'un module PUBLIC publie sans l'importer : `new URL('…', import.meta.url)`
- *   vers un module d'administration (copié en actif ou inliné en `data:`), et
- *   tout actif émis qui copie la source d'un module d'administration.
+ *   vers un module d'administration (copié en actif ou inliné en `data:`),
+ *   tout actif émis qui copie la source d'un module d'administration, et tout
+ *   actif tiré de l'administration qu'un chunk public référence (`url(…)` d'une
+ *   feuille publique vers une image ou des données de `components/admin`).
  *
  * Pour le socle (les entrées du document, ce que la table exécute à son
  * évaluation, ce qu'elle EXPORTE hors porteurs de routes, et tout `import()`
@@ -131,7 +133,9 @@ const sourceExtension = (path: string): string | null => SOURCE_EXTENSION.exec(p
  * connu ici, d'où l'extension : `originalFileNames` ne dit pas ce qui est copié — rolldown attribue la feuille
  * extraite d'un chunk à son module façade (`admin-users.tsx` pour `admin-users-….css`), et une image de
  * `components/admin` est un original légitime d'écran d'administration. Ce qu'un module public importe de
- * l'administration, feuille ou image comprise, est un module du graphe, et la fermeture le juge.
+ * l'administration, feuille ou image comprise, est un module du graphe, et la fermeture le juge ; ce qu'une
+ * feuille publique désigne par `url(…)` hors des sources (image, `.json`) n'en est pas un, et
+ * `publicChunkAssetViolations` le juge par le chunk qui le référence.
  */
 export function adminAssetViolations(assets: ReadonlyArray<{ readonly fileName: string; readonly originals: readonly string[] }>): readonly string[] {
   return assets.flatMap(({ fileName, originals }) =>
@@ -139,6 +143,28 @@ export function adminAssetViolations(assets: ReadonlyArray<{ readonly fileName: 
       .filter((original) => isAdminModule(original) && sourceExtension(original) !== null && sourceExtension(original) === sourceExtension(fileName))
       .map((original) => `l'actif ${fileName} copie la source d'un module d'administration : ${original}`),
   );
+}
+
+/**
+ * Un chunk PUBLIC — aucun module d'administration — qui référence un actif tiré de l'administration le publie :
+ * `url(…)` d'une feuille publique vers une image ou un `.json` de `components/admin` n'est pas un import, la
+ * fermeture ne le voit pas, et l'extension de l'actif ne dit rien. Le bundler dit, lui, quel chunk le référence
+ * (`viteMetadata.importedAssets`). Un chunk qui contient un module d'administration n'est pas jugé ici : s'il est
+ * téléchargé par une route publique, la fermeture le refuse déjà ; sinon il sert l'administration, qui use de
+ * ses propres actifs.
+ */
+export function publicChunkAssetViolations(
+  chunks: ReadonlyArray<{ readonly fileName: string; readonly modules: readonly string[]; readonly assets: readonly string[] }>,
+  assets: ReadonlyArray<{ readonly fileName: string; readonly originals: readonly string[] }>,
+): readonly string[] {
+  const originals = new Map(assets.map(({ fileName, originals: names }) => [fileName, names.filter(isAdminModule)]));
+  return chunks
+    .filter(({ modules }) => !modules.some(isAdminModule))
+    .flatMap(({ fileName, assets: referenced }) =>
+      referenced.flatMap((asset) =>
+        (originals.get(asset) ?? []).map((original) => `le chunk public ${fileName} référence l'actif ${asset}, tiré de l'administration : ${original}`),
+      ),
+    );
 }
 
 /** Les manquements, un par ligne ; vide quand aucune route publique n'atteint l'administration. */
@@ -183,6 +209,7 @@ type BundleItem = {
   readonly fileName: string;
   readonly moduleIds?: readonly string[];
   readonly originalFileNames?: readonly string[];
+  readonly viteMetadata?: { readonly importedAssets?: ReadonlySet<string> };
 };
 
 type GraphContext = {
@@ -213,7 +240,12 @@ function builtOutput(context: GraphContext, bundle: unknown, toPath: (id: string
   const assets = items
     .filter((item) => item.type === 'asset')
     .map((item) => ({ fileName: item.fileName, originals: (item.originalFileNames ?? []).map(toPath) }));
-  return { graph: { modules, chunkOf, chunkModules, entries } satisfies BuiltGraph, assets };
+  const references = chunks.map((chunk) => ({
+    fileName: chunk.fileName,
+    modules: chunkModules.get(chunk.fileName) ?? [],
+    assets: [...(chunk.viteMetadata?.importedAssets ?? [])],
+  }));
+  return { graph: { modules, chunkOf, chunkModules, entries } satisfies BuiltGraph, assets, references };
 }
 
 const pathsFrom = (root: () => string) => (id: string): string => {
@@ -259,8 +291,13 @@ function adminReachInWorker(): Plugin[] {
       state.root = config.root;
     },
     generateBundle(_options, bundle) {
-      const { graph, assets } = builtOutput(this, bundle, toPath);
-      const failure = failureOf([...workerAdminViolations(graph), ...adminAssetViolations(assets), ...adminUrlViolations(targets)]);
+      const { graph, assets, references } = builtOutput(this, bundle, toPath);
+      const failure = failureOf([
+        ...workerAdminViolations(graph),
+        ...adminAssetViolations(assets),
+        ...publicChunkAssetViolations(references, assets),
+        ...adminUrlViolations(targets),
+      ]);
       if (failure !== null) throw new Error(failure);
     },
   }];
@@ -299,8 +336,13 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
       return null;
     },
     generateBundle(_options, bundle) {
-      const { graph, assets } = builtOutput(this, bundle, toPath);
-      const failure = failureOf([...adminReachViolations(graph, state.table), ...adminAssetViolations(assets), ...adminUrlViolations(targets)]);
+      const { graph, assets, references } = builtOutput(this, bundle, toPath);
+      const failure = failureOf([
+        ...adminReachViolations(graph, state.table),
+        ...adminAssetViolations(assets),
+        ...publicChunkAssetViolations(references, assets),
+        ...adminUrlViolations(targets),
+      ]);
       if (failure !== null) throw new Error(failure);
     },
   }];

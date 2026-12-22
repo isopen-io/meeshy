@@ -87,6 +87,8 @@ async function buildApp(overrides: Files, output: Output = {}): Promise<string |
 
 const LEAKS = "Une route publique atteint l'administration";
 const BIG_SVG = '<svg xmlns="http://www.w3.org/2000/svg"><!--' + 'x'.repeat(6000) + '--></svg>';
+const BIG_BINARY = 'p'.repeat(6000);
+const BIG_JSON = JSON.stringify({ secret: 's'.repeat(6000) });
 const BIG_ADMIN_SCREEN =
   "import { AdminTable } from '@/components/admin/table';\n" +
   `export const NOTE = '${'secret '.repeat(1000)}';\n` +
@@ -261,6 +263,22 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       },
     ],
     [
+      'image de plus de 4 Ko de components/admin émise par url() d’une feuille publique',
+      {
+        'src/components/admin/shot.png': BIG_BINARY,
+        'src/styles/public.css': '.leak { background: url(../components/admin/shot.png) }\n',
+        'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    [
+      'données de plus de 4 Ko de components/admin émises par url() d’une feuille publique',
+      {
+        'src/components/admin/secret.json': BIG_JSON,
+        'src/styles/public.css': '.leak { background: url(../components/admin/secret.json) }\n',
+        'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    [
       'route /adm… seule mais adresse publique non littérale',
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
@@ -308,6 +326,23 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       {
         'src/components/admin/icon.svg': BIG_SVG,
         'src/routes/admin-users.tsx': "import icon from '@/components/admin/icon.svg';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(icon); }\n",
+      },
+    ],
+    [
+      'une feuille d’administration qui désigne par url() une image et des données de plus de 4 Ko de components/admin',
+      {
+        'src/components/admin/shot.png': BIG_BINARY,
+        'src/components/admin/secret.json': BIG_JSON,
+        'src/components/admin/admin.css': '.adm { background: url(./shot.png) } .adm-data { background: url(./secret.json) }\n',
+        'src/routes/admin-users.tsx': "import '@/components/admin/admin.css';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable('x'); }\n",
+      },
+    ],
+    [
+      'une feuille publique importée par un écran d’administration qui désigne par url() une image de components/admin',
+      {
+        'src/components/admin/shot.png': BIG_BINARY,
+        'src/styles/adm-probe.css': '.adm-probe { background: url(../components/admin/shot.png) }\n',
+        'src/routes/admin-users.tsx': "import '@/styles/adm-probe.css';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable('x'); }\n",
       },
     ],
     [
