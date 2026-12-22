@@ -20,6 +20,6 @@ describe('le fil de la publication vidéo du corpus', () => {
   });
 
   test('le compteur de la publication dit le nombre de commentaires que son fil porte', () => {
-    expect(fil).toHaveLength(POST_VIDEO.commentCount);
+    expect(fil.length).toBe(POST_VIDEO.commentCount ?? -1);
   });
 });
