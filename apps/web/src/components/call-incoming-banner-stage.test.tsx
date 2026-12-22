@@ -197,3 +197,40 @@ describe('préchargée avec l’étage', () => {
     expect(banner()).not.toBeNull();
   });
 });
+
+describe('un seul secours pendant une sonnerie en bannière (#25902)', () => {
+  const rescues = (): number => document.querySelectorAll('[data-call-rescue]').length;
+  const slowScreen = () => incomingBannerView({ loadBanner: () => new Promise<BannerModule>(() => {}), loadCatalog: () => Promise.resolve() });
+  const failedScreen = () => incomingBannerView({ loadBanner: () => Promise.reject(new Error('chunk indisponible')), loadCatalog: () => Promise.resolve() });
+  const paintedBanner = () => incomingBannerView({ loadBanner: realBanner, loadCatalog: () => loadCallControlsCatalog('fr') });
+
+  test('bannière peinte et écran en retard : aucun secours', async () => {
+    await stage({ screen: slowScreen(), incomingBanner: paintedBanner(), bannerLateAfterMs: 5 });
+    await settle(1100);
+    expect(banner()).not.toBeNull();
+    expect(rescues()).toBe(0);
+  });
+
+  test('bannière et écran en échec : un seul secours, qui refuse', async () => {
+    await stage({ screen: failedScreen(), incomingBanner: failedScreen(), bannerLateAfterMs: 5 });
+    await settle(1100);
+    expect(rescues()).toBe(1);
+    const button = rescue();
+    expect(button?.getAttribute('aria-label')).toBe('Refuser');
+    await act(async () => button?.click());
+    await settle();
+    expect(pressed).toEqual(['hangup']);
+  });
+
+  test('décroché avec l’écran en retard : le secours de l’écran dit « Raccrocher »', async () => {
+    await stage({ screen: failedScreen(), incomingBanner: paintedBanner() });
+    expect(rescues()).toBe(0);
+    await act(async () => {
+      const call = callStore.getState().call as ActiveCall;
+      callStore.setState({ call: { ...call, phase: { kind: 'connecting' } } as unknown as ActiveCall });
+    });
+    await settle();
+    expect(rescues()).toBe(1);
+    expect(rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
+  });
+});

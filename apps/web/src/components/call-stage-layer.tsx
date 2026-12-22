@@ -123,10 +123,10 @@ function CallStage({ children }: { readonly children: ReactNode }) {
   return typeof document === 'undefined' ? stage : createPortal(stage, document.body);
 }
 
-type StageProps = { readonly incomingBanner?: RetryableView; readonly bannerLateAfterMs?: number; readonly bannerRetryMs?: number };
+type StageProps = { readonly screen?: RetryableView; readonly incomingBanner?: RetryableView; readonly bannerLateAfterMs?: number; readonly bannerRetryMs?: number };
 
 /** L'étage lit les magasins lui-même : la coquille ne décide que de le monter. */
-export default function CallStageLayer({ incomingBanner = callIncomingBanner, bannerLateAfterMs = 1000, bannerRetryMs }: StageProps = {}) {
+export default function CallStageLayer({ screen = callOverlay, incomingBanner = callIncomingBanner, bannerLateAfterMs = 1000, bannerRetryMs }: StageProps = {}) {
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
   const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
@@ -135,7 +135,7 @@ export default function CallStageLayer({ incomingBanner = callIncomingBanner, ba
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
     <CallStage>
-      {active ? <RetriedChunk view={callOverlay} lateAfterMs={1000} rescue={<CallOverlayRescue />} /> : null}
+      {active ? <RetriedChunk view={screen} lateAfterMs={1000} rescue={banner ? null : <CallOverlayRescue />} /> : null}
       {recording ? (
         <OptionalChunk>
           <CallRecordingLayer />

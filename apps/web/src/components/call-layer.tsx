@@ -68,12 +68,20 @@ export function retryableView(load: () => Promise<{ readonly default: ComponentT
  * (`engine-raccrocher-une-sonnerie.test.ts`). Les actions sont lues au toucher — c'est leur module qui a chargé le
  * moteur, il est là.
  */
+/** Sans catalogue, le bouton garde un nom (#25902) : le glyphe seul serait annoncé « multiplication » ; le français et l'anglais suffisent à un secours. */
+const bareRescueName = (language: string, declining: boolean): string => {
+  const french = language.startsWith('fr');
+  if (declining) return french ? 'Refuser' : 'Decline';
+  return french ? 'Raccrocher' : 'Hang up';
+};
+
 export function CallOverlayRescue() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   if (call === null && waiting === null) return null;
   const language = currentInterfaceLanguage();
-  const label = isInterfaceCatalogLoaded(language) ? translate(language, call === null || call.phase.kind === 'incoming' ? 'call.decline' : 'call.hangup') : undefined;
+  const declining = call === null || call.phase.kind === 'incoming';
+  const label = isInterfaceCatalogLoaded(language) ? translate(language, declining ? 'call.decline' : 'call.hangup') : bareRescueName(language, declining);
   const press = () => void import('@/lib/calls/call-actions').then(({ callActions }) => (call === null ? callActions.declineWaiting() : callActions.hangup()));
   return (
     <button
