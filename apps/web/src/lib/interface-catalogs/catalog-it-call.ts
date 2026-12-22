@@ -71,6 +71,7 @@ const itCall = {
   'call.bubble.join': 'Partecipa',
   'call.live.self.in': 'Sei nella chiamata',
   'call.list.inside': 'Dentro',
+  'call.list.enter': 'Unisciti',
   'call.card.participants.you': 'tu',
   'call.callBack.named': 'Richiama {name}',
   'call.you': 'Tu',
