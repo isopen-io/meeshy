@@ -2,6 +2,7 @@ import { relative, resolve } from 'node:path';
 
 import { parseSync, type Plugin } from 'vite';
 
+import { isAdminModule } from './admin-modules.js';
 import { urlSpecifiers, urlTarget } from './asset-url-reach.js';
 import { tableReach, type AstNode, type Reach, type TableReach } from './route-table-reach.js';
 
@@ -58,14 +59,6 @@ export type ResolvedTable = {
   readonly routes: ReadonlyArray<{ readonly key: string; readonly pattern: string | null; readonly reach: ResolvedReach }>;
 };
 
-const ADMIN_MODULE = [
-  /^src\/routes\/admin[^/]*\.[cm]?[jt]sx?$/,
-  /^src\/components\/admin\//,
-  /^src\/lib\/interface-catalogs\/catalog-admin-[^/]+$/,
-  /^src\/lib\/interface-catalogs\/admin\//,
-];
-
-export const isAdminModule = (path: string): boolean => ADMIN_MODULE.some((pattern) => pattern.test(path));
 
 export const isAdminAddress = (pattern: string | null): boolean => pattern !== null && pattern.startsWith('/adm');
 

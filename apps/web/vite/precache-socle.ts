@@ -2,6 +2,8 @@ import { relative } from 'node:path';
 
 import type { Plugin } from 'vite';
 
+import { isAdminModule } from './admin-modules.js';
+
 /**
  * **LE PRÉCACHE NE PORTE QUE LE SOCLE HORS LIGNE** (#25664, ligne 1 ; D-269).
  *
@@ -56,26 +58,20 @@ export type SocleSelection = {
 };
 
 /**
- * LE CODE D'ADMINISTRATION, par module source : les écrans, leurs composants,
- * leurs états, les clients de l'API d'administration et leurs catalogues. Plus
- * large que `ADMIN_MODULE` de `vite/admin-reach.ts` (#25664, ligne 2) : le
- * précache se télécharge sans qu'aucune route ne soit visitée, il ne doit
- * emporter aucun de ces modules. `lib/api/admin.ts` n'en est pas : il lit le
- * rôle du LECTEUR (`GET /me` et ses permissions), et la ligne de liste
- * l'importe pour tout membre. `lib/admin/*` non plus, en bloc : l'entrée du
- * document y lit `admin-route-key.ts` et les réglages `sections.ts` (la porte
- * « Administration » d'un compte qui y a droit) — trier ce dossier module par
- * module est la ligne 2 de #25664.
+ * LE CODE D'ADMINISTRATION, par module source : le critère du graphe construit
+ * (`isAdminModule`, `vite/admin-modules.ts`), ÉLARGI aux feuilles des écrans
+ * d'administration, aux clients de l'API d'administration et au chargeur de
+ * leur catalogue — le précache se télécharge sans qu'aucune route ne soit
+ * visitée, il ne doit emporter aucun de ces modules. `lib/api/admin.ts` n'en
+ * est pas : il lit le rôle du LECTEUR (`GET /me` et ses permissions), et la
+ * ligne de liste l'importe pour tout membre. `lib/admin/*` non plus, en bloc :
+ * l'entrée du document y lit `admin-route-key.ts` et les réglages
+ * `sections.ts` (la porte « Administration » d'un compte qui y a droit) —
+ * trier ce dossier module par module est la ligne 2 de #25664.
  */
-const ADMIN_CODE = [
-  /^src\/routes\/admin[^/]*$/,
-  /^src\/components\/admin\//,
-  /^src\/lib\/api\/admin-[^/]+$/,
-  /^src\/lib\/i18n-admin[^/]*$/,
-  /^src\/lib\/interface-catalogs\/(?:catalog-admin-[^/]+|admin\/.+)$/,
-];
+const PRECACHE_ADMIN_CODE = [/^src\/routes\/admin[^/]*$/, /^src\/lib\/api\/admin-[^/]+$/, /^src\/lib\/i18n-admin[^/]*$/];
 
-export const isAdminCode = (module: string): boolean => ADMIN_CODE.some((pattern) => pattern.test(module));
+export const isAdminCode = (module: string): boolean => isAdminModule(module) || PRECACHE_ADMIN_CODE.some((pattern) => pattern.test(module));
 
 /** Les fichiers du socle : l'entrée du document et les écrans nommés, avec leur fermeture statique et leurs feuilles. */
 export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonly string[] = SOCLE_MODULES): SocleSelection {
