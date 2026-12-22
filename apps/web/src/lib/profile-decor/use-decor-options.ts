@@ -14,7 +14,7 @@ import { appQueryClient } from '../api/query-client';
 import type { DecorSide } from './equip';
 import type { DesignPackSummary } from './pack-summary';
 import { bannerFrameOptions, bannerOptions, ringOptions, type ContractStore, type OptionGroup } from './resolve';
-import { sharedContractLoader } from './use-decor-designs';
+import { sharedContractLoader } from './shared-contract-loader';
 
 /**
  * **CE QUE LE SÉLECTEUR PROPOSE** (#10632, § 9) — les packs INSTALLÉS et
