@@ -6,6 +6,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
+import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallVideoFallback
 import org.junit.Test
 
@@ -51,6 +52,18 @@ class CallVideoFallbackAnnouncerTest {
 
         val plaque = rig.toasts.plaques.value.current
         assertThat(rig.toasts.activate(plaque!!.id)).isFalse()
+        verify { rig.haptics.play(CallHapticKind.Warning) }
+    }
+
+    @Test
+    fun `a camera the system took away says so in its own words, without offering the settings`() = runTest {
+        val rig = Rig()
+
+        rig.announcer.announce(CallVideoFallback.CameraLost)
+
+        val plaque = rig.toasts.plaques.value.current
+        assertThat(rig.toasts.activate(plaque!!.id)).isFalse()
+        verify { rig.context.getString(R.string.call_video_camera_lost_audio_only) }
         verify { rig.haptics.play(CallHapticKind.Warning) }
     }
 }

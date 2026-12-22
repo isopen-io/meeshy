@@ -70,7 +70,7 @@ struct CallEndedPill: View {
                 }
             }
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(CallBannerContrast.glyphInk(onSolid: tint))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, MeeshySpacing.lg)

@@ -432,7 +432,7 @@ struct IncomingCallView: View {
                             // doctrine 82i — glyphe borné par le cercle de bouton fixe 70×70 ;
                             // le `Button` porte déjà son `.accessibilityLabel`/`.accessibilityHint`
                             .font(MeeshyFont.fixedGlyph(28, weight: .medium))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(CallBannerContrast.glyphInk(onSolid: tint))
                             .frame(width: 70, height: 70)
                             .adaptiveGlassProminent(in: Circle(), tint: tint)
                     } else {

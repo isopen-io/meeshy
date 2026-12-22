@@ -1,5 +1,7 @@
 package me.meeshy.app.calls
 
+import me.meeshy.sdk.model.call.CallCameraInterruptionLaw
+import me.meeshy.sdk.model.call.CallCameraReaction
 import me.meeshy.sdk.model.call.CallCameraSuspension
 import me.meeshy.sdk.model.call.CallCameraSuspensionLaw
 
@@ -13,12 +15,17 @@ internal class CallLifecycleController(
     private val inPictureInPicture: () -> Boolean,
     private val setCapture: (enabled: Boolean) -> Unit,
     private val announceVideo: (enabled: Boolean) -> Unit,
+    private val fallBackToAudio: () -> Unit = {},
 ) {
     private var suspended = false
+    private var interrupted = false
     private var foreground = true
 
     /** La capture est coupée parce que l'application est en arrière-plan. */
-    val isSuspended: Boolean get() = suspended
+    val isSuspended: Boolean get() = suspended || interrupted
+
+    /** Le système a retiré la caméra et la reprise n'a pas encore eu lieu. */
+    val isInterrupted: Boolean get() = interrupted
 
     /** L'application n'est visible ni à l'écran ni en fenêtre flottante. */
     val isHidden: Boolean get() = !foreground && !inPictureInPicture()
@@ -36,6 +43,7 @@ internal class CallLifecycleController(
 
     fun onAppState(foreground: Boolean, isVideoCall: Boolean, userCameraOn: Boolean, onHold: Boolean = false) {
         this.foreground = foreground
+        if (interrupted) return
         val decision = CallCameraSuspensionLaw.decide(
             foreground = foreground,
             inPictureInPicture = inPictureInPicture(),
@@ -54,6 +62,46 @@ internal class CallLifecycleController(
     /** Un choix de l'utilisateur (couper, rallumer la caméra) reprend la main : plus rien n'est « suspendu par l'app ». */
     fun reset() {
         suspended = false
+        interrupted = false
+    }
+
+    /**
+     * Le système a retiré la caméra (déconnexion, erreur, gel) : la capture s'arrête et le pair apprend `call:toggle-video(false)`
+     * (iOS `applyCameraSuspension`). Le choix de l'utilisateur n'est jamais touché ; [CallCameraInterruptionLaw] décide.
+     * L'interruption devient seule maîtresse de la capture coupée : une suspension d'arrière-plan déjà posée lui cède,
+     * et le pair, qui le sait déjà, n'entend rien de plus.
+     */
+    fun onCameraLost(isVideoCall: Boolean, userCameraOn: Boolean, onHold: Boolean): Boolean {
+        val reaction = CallCameraInterruptionLaw.onLost(isVideoCall, userCameraOn, onHold, suspended, interrupted)
+        if (reaction == CallCameraReaction.Ignore) return false
+        interrupted = true
+        suspended = false
+        setCapture(false)
+        if (reaction == CallCameraReaction.Suspend) announceVideo(false)
+        return true
+    }
+
+    /**
+     * Le résultat d'une reprise : l'image revient et le pair le sait, ou l'appel continue en audio. Rend `false` quand
+     * l'appel est passé en attente entre-temps : la capture se recoupe et la reprise attendra la fin de l'attente.
+     */
+    fun onCameraRecovery(restarted: Boolean, onHold: Boolean): Boolean {
+        when (CallCameraInterruptionLaw.onRecovery(onHold, interrupted, restarted)) {
+            CallCameraReaction.Defer -> {
+                setCapture(false)
+                return false
+            }
+            CallCameraReaction.FallBackToAudio -> {
+                interrupted = false
+                fallBackToAudio()
+            }
+            CallCameraReaction.Resume -> {
+                interrupted = false
+                announceVideo(true)
+            }
+            else -> Unit
+        }
+        return true
     }
 
     private fun change(suspend: Boolean) {

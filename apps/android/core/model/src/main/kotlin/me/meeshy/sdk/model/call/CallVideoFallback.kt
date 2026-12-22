@@ -11,10 +11,13 @@ enum class CallVideoFallback {
     NoCamera,
 
     /** L'appareil est au palier thermique critique : la vidéo est coupée, l'appel continue en audio. */
-    DeviceTooHot;
+    DeviceTooHot,
+
+    /** Le système a retiré la caméra en plein appel et elle n'est pas revenue (autre application, erreur, gel). */
+    CameraLost;
 
     /** Se dit à l'utilisateur : un refus d'accès (toast qui ouvre les Paramètres) ou la chaleur ; une absence de caméra n'a rien à réparer. */
-    val warnsUser: Boolean get() = this == CameraPermissionDenied || this == DeviceTooHot
+    val warnsUser: Boolean get() = this == CameraPermissionDenied || this == DeviceTooHot || this == CameraLost
 
     companion object {
         /**
