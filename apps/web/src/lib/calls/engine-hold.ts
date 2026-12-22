@@ -1,5 +1,6 @@
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
+import { showNotice, type CallNoticeStoreApi } from './call-control-state';
 import { isCallLive, type ActiveCall } from './call-store';
 
 /**
@@ -14,7 +15,9 @@ import { isCallLive, type ActiveCall } from './call-store';
  * pastille), la vidéo sortante se suspend pour que le pair voie une caméra coupée plutôt qu'une
  * image figée (`call:toggle-video`, l'événement existant : aucun nouveau, #9223), l'intention
  * vidéo reste intacte, et tout repart au `unmute`. Seule la piste du micro compte : la caméra que
- * le système suspend (page en arrière-plan) n'est pas une attente.
+ * le système suspend (page en arrière-plan) n'est pas une attente. Pendant l'attente, rallumer la
+ * caméra est refusé et dit (iOS `call.video.hold.blocked`, Android `refusesCameraActivation`), et
+ * une caméra changée (retournée, choisie, reprise) reste suspendue jusqu'à la reprise.
  *
  * Sorti du moteur dans `call_engine_extras` : le moteur n'a pas de marge sous son plafond de poids.
  */
@@ -44,20 +47,31 @@ export type EngineHoldDeps = {
   readonly update: (fn: (call: ActiveCall) => ActiveCall) => void;
   readonly emit: (event: string, payload: unknown) => void;
   readonly stream: () => MediaStream | null;
+  readonly notices: CallNoticeStoreApi;
 };
 
 export type EngineHold = {
   /** Écoute les pistes du micro du flux courant (une fois chacune) et relit l'état : une piste déjà muette met l'appel en attente. */
   readonly watch: () => void;
+  /** Allumer la caméra pendant l'attente est refusé, et le mot le dit ; l'éteindre reste permis. */
+  readonly refusesCameraActivation: () => boolean;
 };
 
 export function createEngineHold(deps: EngineHoldDeps): EngineHold {
   const listened = new WeakSet<MediaStreamTrack>();
   let videoHeldFor: string | null = null;
 
-  const announceVideo = (call: ActiveCall, enabled: boolean): void => {
+  const enableCameras = (enabled: boolean): void => {
     for (const camera of deps.stream()?.getVideoTracks() ?? []) camera.enabled = enabled;
+  };
+
+  const announceVideo = (call: ActiveCall, enabled: boolean): void => {
+    enableCameras(enabled);
     deps.emit(CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId: call.callId, enabled });
+  };
+
+  const keepSuspended = (call: ActiveCall): void => {
+    if (call.onHold === true && videoHeldFor === call.callId && !call.screenSharing) enableCameras(false);
   };
 
   const applyVideo = (call: ActiveCall, onHold: boolean): void => {
@@ -70,7 +84,9 @@ export function createEngineHold(deps: EngineHoldDeps): EngineHold {
 
   const setHold = (onHold: boolean): void => {
     const call = deps.read();
-    if (call === null || !isCallLive(call) || onHold === (call.onHold === true) || (onHold && call.connectedAt === null)) return;
+    if (call === null || !isCallLive(call)) return;
+    if (onHold === (call.onHold === true)) return keepSuspended(call);
+    if (onHold && call.connectedAt === null) return;
     deps.update((current) => ({ ...current, onHold }));
     applyVideo(call, onHold);
   };
@@ -88,5 +104,12 @@ export function createEngineHold(deps: EngineHoldDeps): EngineHold {
     sync();
   };
 
-  return { watch };
+  const refusesCameraActivation = (): boolean => {
+    const call = deps.read();
+    if (call === null || call.onHold !== true || call.cameraOn) return false;
+    showNotice(deps.notices, { kind: 'video-held' });
+    return true;
+  };
+
+  return { watch, refusesCameraActivation };
 }

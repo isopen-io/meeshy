@@ -74,6 +74,7 @@ const de = {
   'callControls.camera.denied': 'Der Kamerazugriff wurde verweigert',
   'callControls.camera.failed': 'Die Kamera konnte nicht geöffnet werden',
   'callControls.camera.lost': 'Kamera verloren: sie ist aus',
+  'callControls.camera.held': 'Video während des Anrufhaltens nicht verfügbar',
   'callControls.microphone.lost': 'Mikrofon verloren: Sie sind stumm',
   'callControls.camera.settings': 'Einstellungen',
   'callControls.transcription.permission.peer': 'Die andere Person liest Untertitel. Deine Stimme transkribieren?',

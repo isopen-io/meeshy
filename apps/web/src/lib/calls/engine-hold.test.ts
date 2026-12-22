@@ -74,6 +74,44 @@ describe('le micro repris par le système met l’appel en attente (#18397)', ()
     expect(videoToggles(h).at(-1)).toBe(false);
   });
 
+  test('rallumer la caméra pendant l’attente est refusé et dit (« Vidéo indisponible », iOS `call.video.hold.blocked`, Android `refusesCameraActivation`)', async () => {
+    const { h, mic } = await withSystemMic('video');
+    mic.silence();
+    await h.engine.toggleCamera();
+    expect(h.call()?.cameraOn).toBe(false);
+    const announced = videoToggles(h).length;
+    await h.engine.toggleCamera();
+    await flush();
+    expect(h.call()?.cameraOn).toBe(false);
+    expect(videoToggles(h).length).toBe(announced);
+    expect(h.call()?.localStream?.getVideoTracks()).toEqual([]);
+    expect(h.notices.getState().notice).toEqual({ kind: 'video-held' });
+  });
+
+  test('l’éteindre pendant l’attente reste permis, et la rallumer après la reprise aussi', async () => {
+    const { h, mic } = await withSystemMic('video');
+    mic.silence();
+    await h.engine.toggleCamera();
+    expect(h.call()?.cameraOn).toBe(false);
+    expect(h.notices.getState().notice).toBeNull();
+    mic.resume();
+    await h.engine.toggleCamera();
+    await flush();
+    expect(h.call()?.cameraOn).toBe(true);
+    expect(videoToggles(h).at(-1)).toBe(true);
+  });
+
+  test('une caméra changée pendant l’attente reste suspendue : le pair ne la voit pas avant la reprise', async () => {
+    const { h, mic } = await withSystemMic('video');
+    mic.silence();
+    await h.engine.switchCamera();
+    await flush();
+    const camera = h.call()?.localStream?.getVideoTracks()[0] as unknown as FakeTrack;
+    expect(camera.enabled).toBe(false);
+    mic.resume();
+    expect((h.call()?.localStream?.getVideoTracks()[0] as unknown as FakeTrack).enabled).toBe(true);
+  });
+
   test('un second mute ne rejoue rien : une seule suspension, une seule annonce', async () => {
     const { h, mic } = await withSystemMic('video');
     mic.silence();

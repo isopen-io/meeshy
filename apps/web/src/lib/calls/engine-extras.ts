@@ -46,5 +46,7 @@ export function createEngineExtras(deps: EngineExtrasDeps): EngineExtras {
     await input.replaceInput(kind, track);
     watchTracks();
   };
-  return { ...controls, receive, ...createEngineCamera(watched), replaceInput, watch: watchTracks, toggleScreen, releaseShareCamera };
+  const camera = createEngineCamera(watched);
+  const toggleCamera: EngineCamera['toggleCamera'] = () => (hold.refusesCameraActivation() ? Promise.resolve() : camera.toggleCamera());
+  return { ...controls, receive, ...camera, toggleCamera, replaceInput, watch: watchTracks, toggleScreen, releaseShareCamera };
 }
