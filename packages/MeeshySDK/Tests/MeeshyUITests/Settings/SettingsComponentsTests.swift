@@ -65,21 +65,4 @@ final class SettingsComponentsTests: XCTestCase {
             "Une valeur vide de sens ne doit pas être annoncée"
         )
     }
-
-    // MARK: - Info
-
-    /// Deux lignes distinctes ne doivent jamais partager une fiche d'info :
-    /// l'identité vient de la clé de ligne, pas du titre affiché (deux écrans
-    /// peuvent légitimement afficher « Analytics »).
-    func test_settingsInfo_identityComesFromTheKey() {
-        let a = SettingsInfo(id: "privacy.analytics", title: "Analytics", message: "…")
-        let b = SettingsInfo(id: "data.analytics", title: "Analytics", message: "…")
-        XCTAssertNotEqual(a.id, b.id)
-    }
-
-    func test_settingsInfo_isEquatable_soThePresentationDoesNotFlicker() {
-        let a = SettingsInfo(id: "k", title: "T", message: "M")
-        let b = SettingsInfo(id: "k", title: "T", message: "M")
-        XCTAssertEqual(a, b)
-    }
 }

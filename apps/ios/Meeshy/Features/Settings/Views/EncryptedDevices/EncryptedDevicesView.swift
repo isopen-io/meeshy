@@ -193,15 +193,9 @@ struct EncryptedDevicesView: View {
     }
 
     private var scanButton: some View {
-        Button {
-            activeSheet = .scanner(expecting: nil)
-        } label: {
-            Label(String(localized: "e2ee.devices.scan", defaultValue: "Lire le code d’un appareil", bundle: .main), systemImage: "qrcode.viewfinder")
-                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.buttonHeight)
-                .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(MeeshyColors.indigo500))
-        }
+        MeeshyButton(String(localized: "e2ee.devices.scan", defaultValue: "Lire le code d’un appareil", bundle: .main),
+                     systemImage: "qrcode.viewfinder", kind: .primary, width: .fill,
+                     action: { activeSheet = .scanner(expecting: nil) })
         .disabled(model.loadState == .offline)
         .accessibilityHint(String(localized: "e2ee.devices.scan.hint", defaultValue: "Ouvre la caméra pour lire le code affiché par votre autre appareil", bundle: .main))
     }

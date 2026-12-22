@@ -104,7 +104,7 @@ struct EncryptedDeviceSheet: View {
             }
         }
         // Le code se fond à la place du bouton au lieu de surgir d'un coup.
-        .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: shown != nil)
+        .meeshyMotion(.morph, value: shown != nil)
     }
 
     private func step<Actions: View>(number: Int, title: String, text: String, @ViewBuilder actions: () -> Actions) -> some View {
@@ -124,18 +124,7 @@ struct EncryptedDeviceSheet: View {
     }
 
     private func actionButton(_ title: String, systemImage: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Label(title, systemImage: systemImage)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                .foregroundStyle(prominent ? .white : MeeshyColors.indigo500)
-                .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                        .fill(prominent ? MeeshyColors.indigo500 : MeeshyColors.indigo500.opacity(MeeshyOpacity.light))
-                )
-        }
+        MeeshyButton(title, systemImage: systemImage, kind: prominent ? .primary : .tinted, width: .fill, action: action)
     }
 
     // MARK: - Retraits
