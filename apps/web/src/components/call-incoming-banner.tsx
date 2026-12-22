@@ -16,6 +16,7 @@ import { bannerAnswerLanding, bannerDragOutcome, bannerPredicted, bannerShownCon
 import { personTint } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
+import { stageCoveredByForeignModal } from '@/lib/calls/use-call-presentation';
 import { hasLiveVideo, incomingAcceptOptions, type IncomingChoice } from '@/lib/calls/incoming-self-preview';
 import { setVideoEffects, VIDEO_PRESET_CATALOG, videoEffectsStore, type VideoPreset } from '@/lib/calls/video-effects';
 import { loadCallStudioCatalog, translateCallStudio } from '@/lib/i18n-call-studio-catalog';
@@ -204,7 +205,7 @@ function useArrival(card: { readonly current: HTMLElement | null }): void {
   }, []);
 }
 
-export default function CallIncomingBanner({ call }: { readonly call: ActiveCall }) {
+export default function CallIncomingBanner({ call, screenCovered }: { readonly call: ActiveCall; readonly screenCovered?: () => boolean }) {
   const language = currentInterfaceLanguage();
   const video = call.media === 'video';
   const [choice, setChoice] = useState<IncomingChoice>({
@@ -231,7 +232,8 @@ export default function CallIncomingBanner({ call }: { readonly call: ActiveCall
     impact('medium');
     callActions.accept(incomingAcceptOptions(choice));
     if (full) return;
-    const landing = bannerAnswerLanding(video);
+    const landing = bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageCoveredByForeignModal(card.current) });
+    if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();
     else callActions.minimize();
   };
