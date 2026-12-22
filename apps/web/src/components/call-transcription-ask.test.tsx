@@ -47,6 +47,7 @@ describe('la demande de transcrire ma voix passe par la plaque (#24380)', () => 
       const plaque = view.posted[0]?.plaque;
       expect(plaque?.id).toBe(TRANSCRIPTION_PERMISSION_PLAQUE_ID);
       expect(plaque?.text).toBe(translateCallControls(language, 'callControls.transcription.permission.peer'));
+      expect(plaque?.symbol).toBe('captions.bubble');
       expect(plaque?.what).toEqual({ kind: 'request', accept: translateCallControls(language, 'callControls.transcription.permission.accept'), decline: translateCallControls(language, 'callControls.transcription.permission.decline') });
       view.done();
     }
