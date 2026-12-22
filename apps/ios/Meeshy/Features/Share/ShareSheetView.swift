@@ -308,25 +308,11 @@ struct ShareSheetView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MeeshySpacing.md) {
                 if let compose = actions.onCompose {
-                    Button { close(); compose() } label: {
-                        Text(ShareSheetCopy.studioShort)
-                            .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                            .foregroundColor(accent)
-                            .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.buttonHeight)
-                            .background(Capsule().stroke(accent.opacity(0.4), lineWidth: 1))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+                    MeeshyButton(ShareSheetCopy.studioShort, kind: .outline, size: .s50, width: .fill, tint: accent,
+                                 action: { close(); compose() })
                 }
-                Button(action: prompt.onOpenApp) {
-                    Text(ShareSheetCopy.openMeeshy)
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.buttonHeight)
-                        .background(Capsule().fill(accent))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
+                MeeshyButton(ShareSheetCopy.openMeeshy, kind: .accent, size: .s50, width: .fill, tint: accent,
+                             action: prompt.onOpenApp)
                 .accessibilityIdentifier("share.sheet.open-app")
             }
         }

@@ -137,7 +137,7 @@ struct ShareContentZone: View {
                     accentColor: accentColor,
                     isDark: isDark,
                     onRemove: { id in meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.removeIncoming(id) } },
-                    onMove: { id, offset in meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.moveIncoming(id, by: offset) } }
+                    onMove: { id, offset in meeshyWithMotion(.travel, reduceMotion: reduceMotion) { model.moveIncoming(id, by: offset) } }
                 )
             }
             if let text = incoming.text, !text.isEmpty {
