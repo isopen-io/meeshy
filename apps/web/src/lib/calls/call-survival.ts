@@ -6,9 +6,10 @@ import type { ConnectionQualityLevel } from '@meeshy/shared/types/video-call';
  *
  * - `sending` : la vidéo suit le palier de son lien (`call-quality.ts`) ;
  * - `frozen` : un lien mauvais TENU `FREEZE_AFTER_MS` gèle l'image à 2 i/s,
- *   au plancher de débit — l'image tient, l'audio prend la bande ;
- * - `suspended` : si le gel lui-même ne tient pas `SUSPEND_AFTER_MS` de plus,
- *   la vidéo cesse d'être émise (`active: false`, sans renégociation).
+ *   au plancher de débit, résolution maintenue — l'image tient, l'audio prend
+ *   la bande. La piste reste ACTIVE et rien n'est signalé au pair : le flux ne
+ *   s'arrête jamais (comme iOS, `VideoSurvivalController` L6-1), donc aucune
+ *   image clé à forcer au dégel.
  *
  * La reprise exige un lien bon tenu `RESUME_AFTER_MS`, plus long que la chute
  * (hystérésis : rallumer coûte, osciller coûte plus). Un échantillon mauvais la
@@ -17,10 +18,9 @@ import type { ConnectionQualityLevel } from '@meeshy/shared/types/video-call';
  */
 
 export const FREEZE_AFTER_MS = 6_000;
-export const SUSPEND_AFTER_MS = 6_000;
 export const RESUME_AFTER_MS = 10_000;
 
-export type SurvivalStage = 'sending' | 'frozen' | 'suspended';
+export type SurvivalStage = 'sending' | 'frozen';
 
 export type SurvivalState = {
   readonly stage: SurvivalStage;
@@ -41,10 +41,9 @@ export function initialSurvival(): SurvivalState {
 const isGood = (level: ConnectionQualityLevel): boolean => level === 'good' || level === 'excellent';
 
 function whileDegraded(state: SurvivalState, at: number): SurvivalState {
-  if (state.stage === 'suspended') return { ...state, recoveringSince: null };
+  if (state.stage === 'frozen') return { ...state, recoveringSince: null };
   const since = state.degradedSince ?? at;
-  if (state.stage === 'sending') return at - since >= FREEZE_AFTER_MS ? { stage: 'frozen', degradedSince: at, recoveringSince: null } : { ...state, degradedSince: since };
-  return at - since >= SUSPEND_AFTER_MS ? { stage: 'suspended', degradedSince: null, recoveringSince: null } : { ...state, degradedSince: since, recoveringSince: null };
+  return at - since >= FREEZE_AFTER_MS ? { stage: 'frozen', degradedSince: null, recoveringSince: null } : { ...state, degradedSince: since };
 }
 
 function whileRecovering(state: SurvivalState, at: number): SurvivalState {

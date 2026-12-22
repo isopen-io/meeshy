@@ -3,10 +3,10 @@
  * LA QUALITÉ D'UN APPEL S'ADAPTE AU RÉSEAU ET SE VOIT (#8047).
  *
  * Les témoins `bun test` prouvent les LOIS (paliers, survie, rapports) avec des
- * doublures de WebRTC. Aucun ne prouve qu'une vidéo suspendue CESSE d'arriver
- * chez le pair pendant que sa voix continue, ni qu'elle revient : un
- * `setParameters` refusé, posé sur le mauvais émetteur ou sur l'audio les
- * laissent tous verts. Ce gate le mesure dans un navigateur réel, sur le `dist`
+ * doublures de WebRTC. Aucun ne prouve qu'une vidéo gelée arrive ENCORE chez
+ * le pair, à quelques images par seconde, pendant que sa voix continue, ni
+ * qu'elle revient : un `setParameters` refusé, posé sur le mauvais émetteur ou
+ * sur l'audio, ou une piste coupée (`active: false`) les laissent tous verts. Ce gate le mesure dans un navigateur réel, sur le `dist`
  * construit (source fixtures), avec le PAIR qui décroche (`fixtures-call-peer.ts`,
  * une vraie `RTCPeerConnection` dans la page) :
  *
@@ -16,10 +16,11 @@
  *     tient dans l'écran (320 × 568 compris) et se referme ;
  *  3. un `call:quality-report` part vers la passerelle, horodaté en ISO ;
  *  4. RÉSEAU DÉGRADÉ SIMULÉ : `getStats` rend 20 % de perte et 600 ms de
- *     latence. La pastille « réseau faible » paraît, puis « vidéo ralentie »
- *     (gel à 2 i/s : le pair reçoit PEU d'images), puis « vidéo en pause » : le
- *     pair ne décode PLUS aucune image — pendant que ses paquets AUDIO
- *     continuent d'augmenter à chaque seconde ;
+ *     latence. La pastille « réseau faible » paraît, puis « vidéo en pause,
+ *     l'audio continue » (gel à 2 i/s : le pair reçoit PEU d'images). Le gel
+ *     TIENT (#11513, comme iOS L6-1) : au-delà de l'ancien délai de
+ *     suspension, le pair décode TOUJOURS des images — la piste n'est jamais
+ *     coupée — pendant que ses paquets AUDIO augmentent à chaque seconde ;
  *  5. le réseau revient : les pastilles s'effacent, les images reviennent chez
  *     le pair, l'audio n'a jamais cessé ;
  *  6. les alertes du pair : `call:quality-alert` pose une pastille dont le nom
@@ -184,34 +185,33 @@ try {
         await network(page, 'bad');
         check(await appears(page, '[data-call-pill="weak-network"]', 8000), `${label} : réseau dégradé — la pastille « Connexion instable » paraît`);
         check((await indicator.getAttribute('data-call-quality')) === 'poor', `${label} : l'indicateur passe au niveau faible`);
-        const frozen = await whileAudioFlows(page, () => page.$('[data-call-banner-stack] [data-call-video-notice="reduced"]').then((el) => el !== null), 15_000);
-        check(frozen.reached, `${label} : un lien mauvais tenu GÈLE la vidéo (« Vidéo réduite » dans la pile du haut, #18227)`);
+        const frozen = await whileAudioFlows(page, () => page.$('[data-call-banner-stack] [data-call-video-notice="paused"]').then((el) => el !== null), 15_000);
+        check(frozen.reached, `${label} : un lien mauvais tenu GÈLE la vidéo (« vidéo en pause, l'audio continue » dans la pile du haut, #18227, #11513)`);
         await page.waitForTimeout(600);
-        const noticeBox = await page.locator('[data-call-video-notice="reduced"]').boundingBox();
+        const noticeBox = await page.locator('[data-call-video-notice="paused"]').boundingBox();
         const selfBox = await page.locator('[data-call-self-tile-corner]').first().boundingBox({ timeout: 1000 }).catch(() => null);
         check(noticeBox !== null && (selfBox === null || selfBox.y >= noticeBox.y + noticeBox.height - 1), `${label} : ma vignette descend sous « Vidéo réduite », jamais couverte (E4)`);
         const frozenFrames = await framesDuring(page, 3000);
         check(frozenFrames <= 12, `${label} : gelée, la vidéo arrive à quelques images par seconde (${frozenFrames} en 3 s)`);
         await capture(page, 'video-gelee');
-        const suspended = await whileAudioFlows(page, () => page.$('[data-call-video-notice="paused"]').then((el) => el !== null), 15_000);
-        check(suspended.reached, `${label} : le gel ne suffisant pas, la vidéo est SUSPENDUE (« vidéo en pause, l'audio continue »)`);
-        await page.waitForTimeout(1500);
-        const suspendedFrames = await framesDuring(page, 3000);
-        check(suspendedFrames <= 1, `${label} : suspendue, le pair ne décode plus aucune image (${suspendedFrames} en 3 s)`);
+        const held = await whileAudioFlows(page, async () => false, 7_000);
+        check((await page.$('[data-call-video-notice="paused"]')) !== null, `${label} : au-delà de l'ancien délai de suspension, l'avis « en pause » tient`);
+        const heldFrames = await framesDuring(page, 4000);
+        check(heldFrames >= 1 && heldFrames <= 16, `${label} : le gel TIENT — la piste n'est jamais coupée, le pair décode toujours quelques images (${heldFrames} en 4 s, comme iOS L6-1)`);
         const audioBefore = await peerAudio(page);
         await page.waitForTimeout(2000);
-        const audioSuspended = (await peerAudio(page)) - audioBefore;
-        check(audioSuspended > 40, `${label} : vidéo suspendue, la voix arrive toujours au pair (${audioSuspended} paquets en 2 s)`);
-        await capture(page, 'video-suspendue');
+        const audioHeld = (await peerAudio(page)) - audioBefore;
+        check(audioHeld > 40, `${label} : vidéo gelée, la voix arrive toujours au pair (${audioHeld} paquets en 2 s)`);
+        await capture(page, 'video-gel-tenu');
 
         // ------------------------------------------------ 5. le réseau revient
         await network(page, 'good');
         const resumed = await whileAudioFlows(page, () => page.$('[data-call-video-notice]').then((el) => el === null), 20_000);
-        check(resumed.reached, `${label} : le réseau revenu, la vidéo REPREND (« Vidéo réduite » repart)`);
+        check(resumed.reached, `${label} : le réseau revenu, la vidéo REPREND (l'avis « en pause » repart)`);
         await page.waitForTimeout(1500);
         const resumedFrames = await framesDuring(page, 3000);
         check(resumedFrames > 20, `${label} : les images reviennent chez le pair (${resumedFrames} en 3 s)`);
-        const gaps = [...frozen.audioGaps, ...suspended.audioGaps, ...resumed.audioGaps];
+        const gaps = [...frozen.audioGaps, ...held.audioGaps, ...resumed.audioGaps];
         check(gaps.length === 0, `${label} : l'audio n'a JAMAIS coupé — chaque seconde a apporté des paquets au pair (${gaps.length} seconde(s) muette(s))`);
         const degradedReports = (await peerReports(page, 'call:quality-report')).filter((report) => report?.stats?.level === 'poor');
         check(degradedReports.length > 0, `${label} : les rapports de la passerelle ont dit le lien dégradé (${degradedReports.length})`);
@@ -262,7 +262,7 @@ try {
         const kinds = (kind, test) => events.filter((event) => event.kind === kind && test(event)).length;
         check(journal.length === 1, `${label} : l'appel a UN journal réseau, rangé sous le compte (${journal.map((entry) => entry.key).join(', ')})`);
         check(kinds('phase', (event) => event.phase === 'connected') === 1 && kinds('phase', (event) => event.phase === 'ended' && event.reason === 'local') === 1, `${label} : rechargé, le journal garde la connexion et la fin raccrochée`);
-        check(kinds('quality', (event) => event.level === 'poor') > 0 && kinds('survival', (event) => event.stage === 'frozen') > 0 && kinds('survival', (event) => event.stage === 'suspended') > 0, `${label} : rechargé, il garde le lien dégradé, le gel puis la suspension de la vidéo`);
+        check(kinds('quality', (event) => event.level === 'poor') > 0 && kinds('survival', (event) => event.stage === 'frozen') > 0 && kinds('survival', (event) => event.stage === 'suspended') === 0, `${label} : rechargé, il garde le lien dégradé et le gel de la vidéo, jamais une suspension (#11513)`);
         check(kinds('profile', (event) => typeof event.audioBitrate === 'number') > 0 && events.length <= 150, `${label} : il dit le profil de données et reste borné (${events.length} événements)`);
         await page.evaluate(([key, value]) => {
           const viewerKey = key.slice(0, key.lastIndexOf('.'));
@@ -292,4 +292,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`    · ${f}`);
   process.exit(1);
 }
-console.log('\n  La qualité d’un appel s’adapte au réseau et se voit : la vidéo se suspend puis reprend, la voix ne coupe jamais.\n');
+console.log('\n  La qualité d’un appel s’adapte au réseau et se voit : la vidéo se gèle sans jamais se couper puis reprend, la voix ne coupe jamais.\n');
