@@ -350,4 +350,16 @@ final class ProfileOnceTests: XCTestCase {
         XCTAssertFalse(ProfileVoiceHeader.showsVisibilityBadge(isEditing: true),
                        "« Rendre mon échantillon public » dit déjà la visibilité")
     }
+
+    // MARK: - « QR du code » (profil-24)
+
+    func test_codeQR_appearsFromItsButton_asALegibleCard_withShareAsItsAction() throws {
+        let ticket = try code("Meeshy/Features/Profile/Faces/ProfileCreatedLinkTicket.swift")
+        XCTAssertTrue(ticket.contains("LinkQRSheet(presentation: presentation"), "le QR paraît en grand, « Partager » y vit")
+        XCTAssertFalse(ticket.contains("ShareSheet(activityItems: [qr.image])"), "plus de feuille système sans QR montré")
+        XCTAssertTrue(ticket.contains(".zoomTransitionSource(id: codeQRSourceID, in: codeQRZoomSpace)"))
+        XCTAssertTrue(ticket.contains(".zoomTransitionDestination(sourceID: codeQRSourceID, in: codeQRZoomSpace)"))
+        XCTAssertTrue(ticket.contains("accessibilityAction(named: Text(ProfileLinksCopy.codeQR))"), "VoiceOver garde l'action")
+        XCTAssertTrue(ticket.contains("\"profile.links.codeQR.\\(ticket.id)\""))
+    }
 }
