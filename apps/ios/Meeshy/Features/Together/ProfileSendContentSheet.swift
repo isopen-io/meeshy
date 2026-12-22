@@ -15,6 +15,8 @@ struct ProfileSendContentSheet: View {
     @StateObject private var autoplay = ReelFeedAutoplayCoordinator()
     @Environment(\.dismiss) private var dismiss
     @State private var hasSettled = false
+    /// Un envoi refusé, feuille ouverte : dit au-dessus du bouton d'envoi (#25808, règle 4).
+    @State private var sendNote: AnchoredOutcomeNote?
     @State private var gridWidth: CGFloat = 0
 
     init(userId: String, displayName: String, tint: Color,
@@ -64,12 +66,15 @@ struct ProfileSendContentSheet: View {
     }
 
     private var sendBar: some View {
-        MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
-                     width: .fill, tint: tint, isPending: model.isSending,
-                     disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
-                     action: { send() })
-            .disabled(selected == nil)
-            .accessibilityIdentifier("profile.sendContent.send")
+        VStack(spacing: MeeshySpacing.sm) {
+            InlineOutcomeNote(note: $sendNote)
+            MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
+                         width: .fill, tint: tint, isPending: model.isSending,
+                         disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
+                         action: { send() })
+                .disabled(selected == nil)
+                .accessibilityIdentifier("profile.sendContent.send")
+        }
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.sm)
             .background(.bar)
@@ -183,7 +188,7 @@ struct ProfileSendContentSheet: View {
                 FeedbackToastManager.shared.showSuccess(ShareSheetCopy.sentTo(model.displayName))
                 dismiss()
             case .failed(let reason):
-                FeedbackToastManager.shared.showError(reason)
+                sendNote = .failed(reason)
             }
         }
     }
