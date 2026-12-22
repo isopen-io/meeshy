@@ -140,7 +140,13 @@ final class ReelRailSendWiringGuardTests: XCTestCase {
 
         let sheets = try source("Meeshy/Features/Main/Views/ReelsPlayerView+Send.swift")
         XCTAssertTrue(sheets.contains("ShareSheetView("), "« Envoyer » ouvre la feuille Meeshy.")
-        XCTAssertTrue(sheets.contains("ShareSheet(activityItems:"), "« Partager » ouvre la feuille système.")
+        XCTAssertFalse(sheets.contains("ShareSheet(activityItems:"),
+                       "Le lecteur n'a plus de feuille système à lui : « Partager » vit dans la vue d'envoi (#21306).")
+        XCTAssertFalse(player.contains("shareableLink"), "Aucun état mort de feuille système dans le lecteur.")
+
+        let sendView = try source("Meeshy/Features/Share/ShareSheetView+Actions.swift")
+        XCTAssertTrue(sendView.contains("[ShareAction.shareOut,"),
+                      "« Partager » hors de Meeshy est le premier outil de la vue d'envoi (#21306).")
     }
 }
 
