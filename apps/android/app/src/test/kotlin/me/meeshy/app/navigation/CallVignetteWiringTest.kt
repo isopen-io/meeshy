@@ -93,4 +93,13 @@ class CallVignetteWiringTest {
         assertThat(vignette).contains("CallReducedEnding.motive(it.reason)")
         assertThat(vignette).contains("callVignetteResorbs(")
     }
+
+    @Test
+    fun `a minimised end that proposes reopens the end screen once, otherwise settles (25692)`() {
+        val farewell = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt")
+        assertThat(farewell).contains("callViewModel.endProposes() && reopenedFor != callId")
+        assertThat(farewell).contains("navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true }")
+        assertThat(farewell).contains("val endProposes = callStatus == CallStatus.ENDED && callViewModel.endProposes()")
+        assertThat(app).contains("SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel, navController)")
+    }
 }
