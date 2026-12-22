@@ -126,7 +126,7 @@ const isCode = (request) => CODE_RESOURCE_TYPES.has(request.resourceType()) && s
  * `arrived(ceilingMs)` se résout quand plus aucun code n'est en vol, ou au
  * plafond mural.
  */
-const codeInFlight = (context) => {
+const codeInFlight = (context, held) => {
   const pending = new Set();
   let waiters = [];
   const settle = (request) => {
@@ -136,7 +136,7 @@ const codeInFlight = (context) => {
     for (const release of released) release();
   };
   context.on('request', (request) => {
-    if (isCode(request)) pending.add(request);
+    if (isCode(request) && !held(request)) pending.add(request);
   });
   context.on('requestfinished', settle);
   context.on('requestfailed', settle);
@@ -175,10 +175,13 @@ const codeInFlight = (context) => {
  *   ne lève JAMAIS (même discipline que `await-fact.mjs`).
  *
  * Toute avancée attend d'abord le code en vol (§ 7), au plus `codeCeilingMs`
- * de temps mural.
+ * de temps mural — sauf le code que le gate RETIENT lui-même (`held`, une
+ * `page.route` qu'il libère plus tard, #25672) : l'attendre figerait la
+ * chronologie jusqu'au plafond, alors que c'est elle qui doit avancer pendant
+ * que ce code manque.
  */
-export async function pausedChronology(page, { time, stepMs = CHRONOLOGY_STEP_MS, codeCeilingMs = FACT_CEILING_MS }) {
-  const code = codeInFlight(page.context());
+export async function pausedChronology(page, { time, stepMs = CHRONOLOGY_STEP_MS, codeCeilingMs = FACT_CEILING_MS, held = () => false }) {
+  const code = codeInFlight(page.context(), held);
   await page.clock.install({ time });
   await page.clock.pauseAt(time);
 
