@@ -82,12 +82,12 @@ object CallHeaderLaw {
      * #17341 — vidéo : le nom donné (sinon le nom d'affichage) et la durée ; audio : le nom et la durée sont déjà sous
      * l'avatar, la capsule n'existe que pour le réseau dégradé ; groupe : le nom du groupe, le nombre et la durée.
      * P15.4 — en duo vidéo, un écran reçu prend la place du nom et de la durée : « Écran de X ».
-     * #24140 — en vidéo et en groupe, un réseau perdu dégrade le réseau et la capsule en porte l'icône ; en duo audio,
-     * la rangée sous l'avatar le dit déjà : il n'y fait ni paraître la capsule ni répéter son icône.
+     * #24140 — en vidéo et en groupe, un réseau perdu fait porter son icône à la capsule, sans les barres d'un signal que
+     * plus rien ne mesure ([CallHeaderCapsule.showsNetwork] reste le signal dégradé) ; en duo audio, la rangée sous
+     * l'avatar le dit déjà : il n'y fait ni paraître la capsule ni répéter son icône.
      */
     fun capsule(input: CallHeaderCapsuleInput): CallHeaderCapsule? {
         if (!input.isEstablished) return null
-        val degraded = input.isNetworkDegraded || input.isNetworkLost
         return when (input.layout) {
             CallHeaderCapsuleLayout.Audio ->
                 if (input.isNetworkDegraded) CallHeaderCapsule(null, null, showsDuration = false, showsNetwork = true) else null
@@ -95,7 +95,7 @@ object CallHeaderLaw {
                 title = CallFrameTextsRule.meaningful(input.givenName) ?: CallFrameTextsRule.meaningful(input.displayName),
                 participantCount = null,
                 showsDuration = !input.receivesScreen,
-                showsNetwork = degraded,
+                showsNetwork = input.isNetworkDegraded,
                 isReceivedScreen = input.receivesScreen,
                 showsNetworkLost = input.isNetworkLost,
             )
@@ -103,7 +103,7 @@ object CallHeaderLaw {
                 title = CallFrameTextsRule.meaningful(input.groupName),
                 participantCount = input.participantCount.takeIf { it > 0 },
                 showsDuration = true,
-                showsNetwork = degraded,
+                showsNetwork = input.isNetworkDegraded,
                 showsNetworkLost = input.isNetworkLost,
             )
         }

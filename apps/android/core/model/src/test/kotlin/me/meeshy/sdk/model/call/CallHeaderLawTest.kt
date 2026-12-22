@@ -114,12 +114,22 @@ class CallHeaderLawTest {
     @Test
     fun `en video et en groupe, sans rangee d'etats, la capsule porte l'icone du reseau perdu`() {
         val video = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Video, givenName = "Awa", isNetworkLost = true))
-        assertThat(video?.showsNetwork).isTrue()
         assertThat(video?.showsNetworkLost).isTrue()
         val group = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Group, groupName = "G", participantCount = 3, isNetworkLost = true))
-        assertThat(group?.showsNetwork).isTrue()
         assertThat(group?.showsNetworkLost).isTrue()
         assertThat(CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Video, givenName = "Awa", isNetworkDegraded = true))?.showsNetworkLost).isFalse()
+    }
+
+    @Test
+    fun `un reseau perdu ne fait pas paraitre les barres d'un signal que plus rien ne mesure`() {
+        val screen = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Video, givenName = "Awa", receivesScreen = true, isNetworkLost = true))
+        assertThat(screen?.showsNetwork).isFalse()
+        assertThat(screen?.showsNetworkLost).isTrue()
+        val group = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Group, groupName = "G", participantCount = 3, isNetworkLost = true))
+        assertThat(group?.showsNetwork).isFalse()
+        val both = CallHeaderLaw.capsule(input(CallHeaderCapsuleLayout.Video, givenName = "Awa", isNetworkDegraded = true, isNetworkLost = true))
+        assertThat(both?.showsNetwork).isTrue()
+        assertThat(both?.showsNetworkLost).isTrue()
     }
 
     @Test
