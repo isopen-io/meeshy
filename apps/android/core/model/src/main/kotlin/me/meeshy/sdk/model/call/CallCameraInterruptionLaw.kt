@@ -8,14 +8,14 @@ enum class CallCameraReaction {
     /** La capture s'arrête et le pair apprend `call:toggle-video(false)`. */
     Suspend,
 
-    /** L'appel est tenu : le pair sait déjà qu'il n'y a pas d'image, on retient seulement l'interruption. */
+    /** La capture est déjà coupée (attente, arrière-plan) et le pair le sait : on retient seulement l'interruption. */
     SuspendSilently,
 
     /** La capture a repris : le pair apprend `call:toggle-video(true)`. */
     Resume,
 
-    /** La capture a repris pendant l'attente : aucune annonce « caméra active » ne part. */
-    ResumeSilently,
+    /** L'appel est passé en attente pendant la reprise : la capture se recoupe, rien n'est dit, on reprendra après l'attente. */
+    Defer,
 
     /** La reprise a échoué : l'appel continue en audio et le dit. */
     FallBackToAudio,
@@ -27,16 +27,28 @@ enum class CallCameraReaction {
  * touche jamais au CHOIX de l'utilisateur : une caméra qu'il a coupée, ou un appel sans vidéo, ne disent rien.
  */
 object CallCameraInterruptionLaw {
-    fun onLost(isVideoCall: Boolean, userCameraOn: Boolean, onHold: Boolean, interrupted: Boolean): CallCameraReaction = when {
+    fun onLost(
+        isVideoCall: Boolean,
+        userCameraOn: Boolean,
+        onHold: Boolean,
+        suspended: Boolean,
+        interrupted: Boolean,
+    ): CallCameraReaction = when {
         !isVideoCall || !userCameraOn || interrupted -> CallCameraReaction.Ignore
-        onHold -> CallCameraReaction.SuspendSilently
+        onHold || suspended -> CallCameraReaction.SuspendSilently
         else -> CallCameraReaction.Suspend
     }
 
+    /**
+     * La caméra se rouvre quand le système l'a rendue (aucune autre application ne la tient), que l'appel se voit (écran
+     * ou fenêtre flottante : une application cachée n'a pas le droit de l'ouvrir) et qu'il n'est pas en attente.
+     */
+    fun mayRetry(cameraAvailable: Boolean, visible: Boolean, onHold: Boolean): Boolean = cameraAvailable && visible && !onHold
+
     fun onRecovery(onHold: Boolean, interrupted: Boolean, restarted: Boolean): CallCameraReaction = when {
         !interrupted -> CallCameraReaction.Ignore
+        onHold -> CallCameraReaction.Defer
         !restarted -> CallCameraReaction.FallBackToAudio
-        onHold -> CallCameraReaction.ResumeSilently
         else -> CallCameraReaction.Resume
     }
 }

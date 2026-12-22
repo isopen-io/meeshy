@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
@@ -470,6 +471,9 @@ class WebRtcCallCoordinator @Inject constructor(
     fun watchCamera(scope: CoroutineScope, onEvent: (CallCameraEvent) -> Unit) {
         scope.launch { engine.cameraEvents.collect(onEvent) }
     }
+
+    /** La caméra de l'appel est-elle libre de nouveau ? La reprise après une perte l'attend (iOS : fin d'interruption). */
+    fun cameraAvailability(): Flow<Boolean> = engine.cameraAvailability()
 
     /** Relance le capteur après une perte et rend sa vidéo aux pairs ; `false` quand il refuse (l'appel reste en audio). */
     fun resumeCamera(): Boolean {

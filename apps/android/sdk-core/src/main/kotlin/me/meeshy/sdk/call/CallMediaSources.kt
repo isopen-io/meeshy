@@ -18,6 +18,7 @@ import me.meeshy.sdk.model.call.camera.CameraLensClassifier
 import me.meeshy.sdk.model.call.camera.CameraFacing
 import me.meeshy.sdk.model.call.camera.CameraLensProbe
 import me.meeshy.sdk.model.call.camera.CameraPickerLaw
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
@@ -56,6 +57,9 @@ internal class CallMediaSources(
 
     /** La vie du capteur : retiré, en erreur, gelé, ou première image après une reprise. */
     val cameraEvents: SharedFlow<CallCameraEvent> get() = cameraEventsHandler.events
+
+    /** La caméra ouverte par l'appel est-elle libre de nouveau ? (lue au moment de la perte : la caméra ne change pas d'ici la reprise) */
+    fun cameraAvailability(): Flow<Boolean> = callCameraAvailability(appContext, openCameraName)
 
     /** Le zoom de MA caméra : pincement, pastilles d'objectifs, retour à 1×. Il écrit ici, jamais ailleurs. */
     val zoom: CallCameraZoom = CallCameraZoom(object : CameraZoomActuator {

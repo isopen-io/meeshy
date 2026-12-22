@@ -68,23 +68,40 @@ internal class CallLifecycleController(
     /**
      * Le système a retiré la caméra (déconnexion, erreur, gel) : la capture s'arrête et le pair apprend `call:toggle-video(false)`
      * (iOS `applyCameraSuspension`). Le choix de l'utilisateur n'est jamais touché ; [CallCameraInterruptionLaw] décide.
+     * L'interruption devient seule maîtresse de la capture coupée : une suspension d'arrière-plan déjà posée lui cède,
+     * et le pair, qui le sait déjà, n'entend rien de plus.
      */
     fun onCameraLost(isVideoCall: Boolean, userCameraOn: Boolean, onHold: Boolean): Boolean {
-        val reaction = CallCameraInterruptionLaw.onLost(isVideoCall, userCameraOn, onHold, interrupted)
+        val reaction = CallCameraInterruptionLaw.onLost(isVideoCall, userCameraOn, onHold, suspended, interrupted)
         if (reaction == CallCameraReaction.Ignore) return false
         interrupted = true
+        suspended = false
         setCapture(false)
         if (reaction == CallCameraReaction.Suspend) announceVideo(false)
         return true
     }
 
-    /** Le résultat de la reprise : l'image revient et le pair le sait, ou l'appel continue en audio. */
-    fun onCameraRecovery(restarted: Boolean, onHold: Boolean) {
-        val reaction = CallCameraInterruptionLaw.onRecovery(onHold, interrupted, restarted)
-        if (reaction == CallCameraReaction.Ignore) return
-        interrupted = false
-        if (reaction == CallCameraReaction.FallBackToAudio) return fallBackToAudio()
-        if (reaction == CallCameraReaction.Resume) announceVideo(true)
+    /**
+     * Le résultat d'une reprise : l'image revient et le pair le sait, ou l'appel continue en audio. Rend `false` quand
+     * l'appel est passé en attente entre-temps : la capture se recoupe et la reprise attendra la fin de l'attente.
+     */
+    fun onCameraRecovery(restarted: Boolean, onHold: Boolean): Boolean {
+        when (CallCameraInterruptionLaw.onRecovery(onHold, interrupted, restarted)) {
+            CallCameraReaction.Defer -> {
+                setCapture(false)
+                return false
+            }
+            CallCameraReaction.FallBackToAudio -> {
+                interrupted = false
+                fallBackToAudio()
+            }
+            CallCameraReaction.Resume -> {
+                interrupted = false
+                announceVideo(true)
+            }
+            else -> Unit
+        }
+        return true
     }
 
     private fun change(suspend: Boolean) {

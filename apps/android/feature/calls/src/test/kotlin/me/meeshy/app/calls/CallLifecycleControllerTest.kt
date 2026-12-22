@@ -137,6 +137,46 @@ class CallLifecycleControllerTest {
     }
 
     @Test
+    fun `a camera back during a hold stops again and waits for the end of the hold`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+
+        val settled = rig.controller.onCameraRecovery(restarted = true, onHold = true)
+
+        assertThat(settled).isFalse()
+        assertThat(rig.captures).containsExactly(false, false).inOrder()
+        assertThat(rig.announced).containsExactly(false)
+        assertThat(rig.controller.isInterrupted).isTrue()
+        assertThat(rig.fellBack).isEqualTo(0)
+    }
+
+    @Test
+    fun `a recovery after the hold says the camera is active again`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+        rig.controller.onCameraRecovery(restarted = true, onHold = true)
+
+        val settled = rig.controller.onCameraRecovery(restarted = true, onHold = false)
+
+        assertThat(settled).isTrue()
+        assertThat(rig.announced).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun `a camera removed while the app was backgrounded is suspended again by the next background once recovered`() {
+        val rig = Rig()
+        rig.controller.onAppState(foreground = false, isVideoCall = true, userCameraOn = true)
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+        rig.controller.onAppState(foreground = true, isVideoCall = true, userCameraOn = true)
+        rig.controller.onCameraRecovery(restarted = true, onHold = false)
+
+        rig.controller.onAppState(foreground = false, isVideoCall = true, userCameraOn = true)
+
+        assertThat(rig.announced).containsExactly(false, true, false).inOrder()
+        assertThat(rig.controller.isSuspended).isTrue()
+    }
+
+    @Test
     fun `a failed recovery falls back to audio and announces no active camera`() {
         val rig = Rig()
         rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)

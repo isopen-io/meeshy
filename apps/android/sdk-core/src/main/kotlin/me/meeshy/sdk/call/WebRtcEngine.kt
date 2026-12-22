@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -283,6 +284,9 @@ class WebRtcEngine internal constructor(
 
     /** La vie du capteur d'appel : retiré par le système, en erreur, gelé, ou première image après une reprise. */
     val cameraEvents: SharedFlow<CallCameraEvent> get() = media.cameraEvents
+
+    /** La caméra de l'appel est-elle libre de nouveau (aucune autre application ne la tient) ? */
+    fun cameraAvailability(): Flow<Boolean> = media.cameraAvailability()
 
     /** Relance la capture après une perte du capteur ; `true` quand il l'accepte (l'image se confirme par `FirstFrame`). */
     fun resumeCamera(): Boolean = media.resumeCapture()

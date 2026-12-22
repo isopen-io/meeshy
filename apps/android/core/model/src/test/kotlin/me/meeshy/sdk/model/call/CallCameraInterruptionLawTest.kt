@@ -8,8 +8,9 @@ class CallCameraInterruptionLawTest {
         video: Boolean = true,
         cameraOn: Boolean = true,
         hold: Boolean = false,
+        suspended: Boolean = false,
         interrupted: Boolean = false,
-    ) = CallCameraInterruptionLaw.onLost(video, cameraOn, hold, interrupted)
+    ) = CallCameraInterruptionLaw.onLost(video, cameraOn, hold, suspended, interrupted)
 
     private fun recovery(hold: Boolean = false, interrupted: Boolean = true, restarted: Boolean = true) =
         CallCameraInterruptionLaw.onRecovery(hold, interrupted, restarted)
@@ -40,14 +41,44 @@ class CallCameraInterruptionLawTest {
     }
 
     @Test
+    fun `a loss while the app already stopped the camera is kept but not announced twice`() {
+        assertThat(lost(suspended = true)).isEqualTo(CallCameraReaction.SuspendSilently)
+    }
+
+    @Test
     fun `an interruption then a recovery gives two announcements in order`() {
         assertThat(listOf(lost(), recovery()))
             .containsExactly(CallCameraReaction.Suspend, CallCameraReaction.Resume).inOrder()
     }
 
     @Test
-    fun `a recovery on hold never announces an active camera`() {
-        assertThat(recovery(hold = true)).isEqualTo(CallCameraReaction.ResumeSilently)
+    fun `a recovery on hold never announces an active camera and waits for the end of the hold`() {
+        assertThat(recovery(hold = true)).isEqualTo(CallCameraReaction.Defer)
+    }
+
+    @Test
+    fun `a failed recovery on hold does not fall back to audio during the other call`() {
+        assertThat(recovery(hold = true, restarted = false)).isEqualTo(CallCameraReaction.Defer)
+    }
+
+    @Test
+    fun `the camera is reopened once it is free again, the call visible and not on hold`() {
+        assertThat(CallCameraInterruptionLaw.mayRetry(cameraAvailable = true, visible = true, onHold = false)).isTrue()
+    }
+
+    @Test
+    fun `a camera still held by another application is not reopened`() {
+        assertThat(CallCameraInterruptionLaw.mayRetry(cameraAvailable = false, visible = true, onHold = false)).isFalse()
+    }
+
+    @Test
+    fun `a hidden call waits for its return to the foreground before reopening the camera`() {
+        assertThat(CallCameraInterruptionLaw.mayRetry(cameraAvailable = true, visible = false, onHold = false)).isFalse()
+    }
+
+    @Test
+    fun `a call on hold never reopens the camera`() {
+        assertThat(CallCameraInterruptionLaw.mayRetry(cameraAvailable = true, visible = true, onHold = true)).isFalse()
     }
 
     @Test
