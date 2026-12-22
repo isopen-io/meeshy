@@ -165,6 +165,11 @@ class ConversationLivePatcher @Inject constructor(
         return known != Known.ABSENT
     }
 
+    /** « Rejoindre » a trouvé [callId] fini (#25892) : la ligne perd sa pastille d'appel, un appel plus récent reste. */
+    suspend fun applyCallEnded(conversationId: String, callId: String) {
+        mutate(conversationId) { row -> ConversationLivePatch.applyCallEnded(row, callId) ?: row }
+    }
+
     /** `conversation:unread-updated` : le compteur absolu du serveur. */
     suspend fun applyUnread(conversationId: String, unreadCount: Int, bridge: BridgeAnnouncement = BridgeAnnouncement.NotComputed) {
         mutate(conversationId) { row -> ConversationLivePatch.applyUnread(row, unreadCount, bridge) ?: row }

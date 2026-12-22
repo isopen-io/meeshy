@@ -11,6 +11,8 @@ const itPublicEntry = {
   'login.offline': 'Offline: al momento non è possibile accedere.',
   'login.title': 'Accedi',
   'login.error.offline': 'Nessuna connessione. Controlla la rete e riprova.',
+  'login.error.locked': 'Questo account è temporaneamente bloccato. Contatta l’assistenza.',
+  'login.error.passwordNotSet': 'Questo account non ha ancora una password. Inserisci la tua e-mail per ricevere un link di accesso.',
   'login.error.rateLimited': 'Troppi tentativi di accesso. Riprova tra qualche minuto.',
   'login.error.invalidCredentials': 'Credenziali non valide.',
   'login.error.generic': 'Accesso non riuscito: riprova tra un momento. ({code})',

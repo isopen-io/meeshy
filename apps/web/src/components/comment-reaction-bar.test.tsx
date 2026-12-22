@@ -10,7 +10,7 @@ import { withTextScaleStep } from '@meeshy/shared/types/message-text-scale';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { PostComment } from '@/lib/api/publication-comments';
-import { COMMENT_QUICK_REACTIONS } from '@/lib/view/comment-reactions';
+import { COMMENT_QUICK_REACTIONS, COMMENT_RETIRED_REACTIONS } from '@/lib/view/comment-reactions';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { COMMENT_REACTION_LOOK } from './comment-reaction-bar';
@@ -85,20 +85,20 @@ const chips = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement
 const chip = (host: HTMLElement, emoji: string) => host.querySelector<HTMLButtonElement>(`[data-comment-reaction="${emoji}"]`);
 
 describe('la table des réactions', () => {
-  test('chaque réaction a un nom, et rien d’autre n’en a', () => {
-    expect(Object.keys(COMMENT_REACTION_LOOK)).toEqual([...COMMENT_QUICK_REACTIONS]);
+  test('chaque réaction offerte ou retirée a un nom, et rien d’autre n’en a', () => {
+    expect(Object.keys(COMMENT_REACTION_LOOK)).toEqual([...COMMENT_QUICK_REACTIONS, ...COMMENT_RETIRED_REACTIONS]);
   });
 });
 
 describe('la barre des réactions', () => {
-  test('quatre emojis dans l’ordre ❤️ 🤣 👍 👎 — aucun glyphe n’est peint', async () => {
+  test('quatre emojis dans l’ordre ❤️ 🤣 👍 😐 — aucun glyphe n’est peint', async () => {
     const host = await render(comment());
-    expect(chips(host).map((button) => button.querySelector('[role="img"]')?.textContent)).toEqual(['❤️', '🤣', '👍', '👎']);
+    expect(chips(host).map((button) => button.querySelector('[role="img"]')?.textContent)).toEqual(['❤️', '🤣', '👍', '😐']);
     chips(host).forEach((button) => expect(button.querySelector('svg')).toBeNull());
   });
 
   test('le compte de chaque emoji vient de `reactionSummary`, un compte nul ne s’écrit pas', async () => {
-    const host = await render(comment({ likeCount: 5, reactionSummary: { '❤️': 2, '👎': 3 } }));
+    const host = await render(comment({ likeCount: 5, reactionSummary: { '❤️': 2, '😐': 3 } }));
     expect(chips(host).map((button) => button.querySelector('[data-comment-reaction-count]')?.textContent ?? '')).toEqual(['2', '', '', '3']);
   });
 
@@ -114,8 +114,14 @@ describe('la barre des réactions', () => {
     expect(chip(host, '❤️')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('J’aime');
     expect(chip(host, '🤣')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Ça me fait rire');
     expect(chip(host, '👍')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Pouce levé');
-    expect(chip(host, '👎')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Pouce baissé');
+    expect(chip(host, '😐')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Bof');
     expect(chip(host, '🤣')?.textContent).toContain('4');
+  });
+
+  test('un 👎 déjà posé reste peint et nommé (#25961)', async () => {
+    const host = await render(comment({ likeCount: 2, reactionSummary: { '👎': 2 } }));
+    expect(chip(host, '👎')?.textContent).toContain('2');
+    expect(chip(host, '👎')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Pouce baissé');
   });
 
   test('toucher une réaction envoie SON emoji et la direction voulue', async () => {

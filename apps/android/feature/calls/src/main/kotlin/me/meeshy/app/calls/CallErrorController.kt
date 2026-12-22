@@ -53,6 +53,18 @@ class CallErrorController(
         }
     }
 
+    /**
+     * Le pair n'a pas pu s'ouvrir (relais TURN exigé et absent, #25855) : la passerelle l'apprend par UN `call:end`
+     * « failed », comme le web (`onRelayMissing`) et iOS (`failCall` → `abandonOnServer`), sonnerie de l'appelant
+     * comprise. Sans lui, elle ne l'apprenait qu'au ramassage : l'appelé qui venait de décrocher recevait un « appel
+     * manqué », celui d'un appelant en échec sonnait pour rien. Un appel déjà fini garde sa fin (iOS `guard isActive`).
+     */
+    internal fun setupFailed(host: CallSessionHost, message: String) {
+        if (!host.callState.isActive) return
+        host.dispatch(CallEvent.ConnectionFailed(message))
+        host.endOnWire(END_REASON_FAILED)
+    }
+
     private companion object {
         const val GENERIC = "Call error"
     }

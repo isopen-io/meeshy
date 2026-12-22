@@ -11,6 +11,8 @@ const ptPublicEntry = {
   'login.offline': 'Offline — não é possível entrar no momento.',
   'login.title': 'Entrar',
   'login.error.offline': 'Sem conexão. Verifique sua rede e tente novamente.',
+  'login.error.locked': 'Esta conta está temporariamente bloqueada. Entre em contato com o suporte.',
+  'login.error.passwordNotSet': 'Esta conta ainda não tem senha. Digite seu e-mail para receber um link de acesso.',
   'login.error.rateLimited': 'Muitas tentativas de login. Tente novamente em alguns minutos.',
   'login.error.invalidCredentials': 'Credenciais inválidas.',
   'login.error.generic': 'Falha ao entrar — tente novamente em instantes. ({code})',
