@@ -387,19 +387,7 @@ struct NotificationSettingsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: icon)
-                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    .foregroundStyle(Color(hex: color))
-                    .accessibilityHidden(true)
-                Text(title.uppercased())
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(hex: color))
-                    .tracking(1.2)
-            }
-            .padding(.leading, MeeshySpacing.xs)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            SettingsSectionHeader(title: title, icon: icon, color: color)
 
             VStack(spacing: 0) {
                 content()

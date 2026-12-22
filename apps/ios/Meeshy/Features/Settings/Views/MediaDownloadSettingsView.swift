@@ -86,7 +86,7 @@ struct MediaDownloadSettingsView: View {
 
     private var autoSaveSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "settings.media.autosave.header", defaultValue: "Galerie", bundle: .main),
+            SettingsSectionHeader(title: String(localized: "settings.media.autosave.header", defaultValue: "Galerie", bundle: .main),
                           icon: "photo.on.rectangle", color: accentColor)
             VStack(spacing: 0) {
                 captureToggle(isOn: Binding(get: { autoSaveTypes.photos },
@@ -121,7 +121,7 @@ struct MediaDownloadSettingsView: View {
 
     private var captureSaveSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "settings.media.capture.header", defaultValue: "À la prise de vue", bundle: .main),
+            SettingsSectionHeader(title: String(localized: "settings.media.capture.header", defaultValue: "À la prise de vue", bundle: .main),
                           icon: "camera.fill", color: MeeshyColors.indigo600Hex)
             VStack(spacing: 0) {
                 captureToggle(isOn: $captureSavesOriginal, icon: "photo",
@@ -144,7 +144,7 @@ struct MediaDownloadSettingsView: View {
 
     private var composerOpeningSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "settings.media.opening.header",
+            SettingsSectionHeader(title: String(localized: "settings.media.opening.header",
                                         defaultValue: "À l'ouverture du composer", bundle: .main),
                           icon: "square.and.pencil", color: MeeshyColors.indigo600Hex)
             VStack(spacing: 0) {
@@ -166,7 +166,7 @@ struct MediaDownloadSettingsView: View {
 
     private var outgoingSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "settings.media.outgoing.header", defaultValue: "À l'envoi", bundle: .main),
+            SettingsSectionHeader(title: String(localized: "settings.media.outgoing.header", defaultValue: "À l'envoi", bundle: .main),
                           icon: "paperplane.fill", color: MeeshyColors.indigo600Hex)
             VStack(spacing: 0) {
                 captureToggle(isOn: Binding(get: { preferences.document.compressImagesOnUpload },
@@ -230,7 +230,7 @@ struct MediaDownloadSettingsView: View {
         binding: Binding<AutoDownloadPolicy>
     ) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: title, icon: icon, color: color)
+            SettingsSectionHeader(title: title, icon: icon, color: color)
 
             VStack(spacing: 0) {
                 ForEach(Array(AutoDownloadPolicy.allCases.enumerated()), id: \.element) { index, policy in
@@ -276,23 +276,6 @@ struct MediaDownloadSettingsView: View {
     }
 
     // MARK: - Helpers
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundColor(Color(hex: color))
-                .accessibilityHidden(true)
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isHeader)
-    }
 
     private func fieldIcon(_ name: String, color: String) -> some View {
         Image(systemName: name)

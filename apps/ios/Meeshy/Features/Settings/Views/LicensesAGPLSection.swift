@@ -18,7 +18,7 @@ struct LicensesAGPLSection: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            LicensesSectionHeader(
+            SettingsSectionHeader(
                 title: String(localized: "about.licenses.meeshy.title", defaultValue: "Licence de Meeshy", bundle: .main),
                 icon: "doc.text.fill",
                 color: accentColor

@@ -14,7 +14,7 @@ struct LicensesLibsignalSection: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            LicensesSectionHeader(
+            SettingsSectionHeader(
                 title: String(localized: "about.licenses.libsignal.title", defaultValue: "Avis de libsignal", bundle: .main),
                 icon: "lock.shield.fill",
                 color: accentColor

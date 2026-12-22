@@ -130,7 +130,7 @@ struct AboutView: View {
 
     private var fonctionnalitesSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "about.section.features", defaultValue: "Fonctionnalités", bundle: .main), icon: "star.fill", color: MeeshyColors.tileSaffronHex)
+            SettingsSectionHeader(title: String(localized: "about.section.features", defaultValue: "Fonctionnalités", bundle: .main), icon: "star.fill", color: MeeshyColors.tileSaffronHex)
 
             VStack(spacing: 0) {
                 featureRow(title: String(localized: "about.feature.encryption", defaultValue: "Chiffrement de bout en bout", bundle: .main), summary: SettingsOrientation.encryption, icon: "lock.shield.fill")
@@ -145,7 +145,7 @@ struct AboutView: View {
 
     private var liensSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "about.section.links", defaultValue: "Liens", bundle: .main), icon: "link", color: MeeshyColors.infoHex)
+            SettingsSectionHeader(title: String(localized: "about.section.links", defaultValue: "Liens", bundle: .main), icon: "link", color: MeeshyColors.infoHex)
 
             VStack(spacing: 0) {
                 linkRow(icon: "globe", title: String(localized: "about.link.website", defaultValue: "Site web", bundle: .main), url: "https://meeshy.me", color: MeeshyColors.infoHex)
@@ -179,22 +179,6 @@ struct AboutView: View {
     }
 
     // MARK: - Helpers
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xs + 2) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(Color(hex: color))
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isHeader)
-    }
 
     private func fieldIcon(_ name: String, color: String) -> some View {
         Image(systemName: name)

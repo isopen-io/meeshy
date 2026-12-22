@@ -230,4 +230,44 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(flow.contains("meeshyWithMotion(.rise, reduceMotion: reducesMotion, change)"))
         for source in [email, flow] { XCTAssertFalse(source.contains("MeeshyAnimation.")) }
     }
+
+    // MARK: - Pied de session
+
+    func test_sessionButtons_areKitButtons_andTheVeilIsKitGlass() throws {
+        let buttons = try code(Self.views + "SettingsSessionButtons.swift")
+        XCTAssertEqual(buttons.components(separatedBy: "MeeshyButton(").count - 1, 3)
+        XCTAssertTrue(buttons.contains("kind: .outline, width: .fill, tint: theme.textPrimary"), "changer de compte garde l'habit neutre (#8286)")
+        XCTAssertTrue(buttons.contains("kind: .danger, width: .fill"))
+        XCTAssertTrue(buttons.contains("kind: .outline, width: .fill, tint: MeeshyColors.error"))
+        XCTAssertEqual(buttons.components(separatedBy: "HapticFeedback.heavy()").count - 1, 2)
+        XCTAssertTrue(buttons.contains(".meeshyMotion(.rise, value: isVisible)"))
+        XCTAssertTrue(buttons.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg)"))
+        XCTAssertFalse(buttons.contains(".ultraThinMaterial"))
+        XCTAssertFalse(buttons.contains(".easeInOut"))
+    }
+
+    func test_focusHighlight_lightsInMorph_andFadesInRise() throws {
+        let focus = try code(Self.views + "SettingsFocus.swift")
+        XCTAssertTrue(focus.contains("meeshyWithMotion(.morph, reduceMotion: reduce) { lit = true }"))
+        XCTAssertTrue(focus.contains("meeshyWithMotion(.rise, reduceMotion: reduce) { lit = false }"))
+        XCTAssertFalse(focus.contains("repeatCount"))
+        XCTAssertFalse(focus.contains(".easeInOut"))
+    }
+
+    // MARK: - En-têtes de section : un site, le SDK
+
+    /// Treize copies locales de l'en-tête (glyphe + capitales suivies) aux
+    /// métriques divergentes : il n'en reste qu'une, `SettingsSectionHeader`.
+    func test_settingsSectionHeaders_areNeverRedrawnInTheApp() throws {
+        let root = AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features/Settings")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+            .compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" }
+        XCTAssertGreaterThan(files.count, 40, "le balayage voit les Réglages")
+        let copies = try files.filter { url in
+            let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+            return source.contains(".uppercased()") && source.contains(".tracking(")
+        }.map(\.lastPathComponent)
+        XCTAssertEqual(copies, [], "l'en-tête de section est SettingsSectionHeader (MeeshyUI/Settings)")
+    }
 }

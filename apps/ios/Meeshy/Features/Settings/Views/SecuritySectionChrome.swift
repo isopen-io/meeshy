@@ -2,25 +2,6 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-struct SecuritySectionHeader: View {
-    let title: String
-    let icon: String
-    let color: String
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color(hex: color))
-            Text(title.uppercased())
-                .font(.system(.caption2, design: .rounded).weight(.bold))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-    }
-}
-
 struct SecurityFieldIcon: View {
     let name: String
     let color: String

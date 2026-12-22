@@ -48,27 +48,38 @@ public enum SettingsRowMetrics {
 
 // MARK: - En-tête de section
 
+/// **L'en-tête de section des Réglages, en UN site** (#25634) : le glyphe et le
+/// titre en capitales suivies, dans la teinte de la section. Le glyphe est
+/// décoratif — VoiceOver n'entend que le titre, lu comme un en-tête. Les
+/// écrans de l'app ne redessinent plus leur copie.
 public struct SettingsSectionHeader: View {
     private let title: String
     private let icon: String
-    private let color: String
+    private let tint: Color
 
     public init(title: String, icon: String, color: String) {
+        self.init(title: title, icon: icon, tint: Color(hex: color))
+    }
+
+    public init(title: String, icon: String, tint: Color) {
         self.title = title
         self.icon = icon
-        self.color = color
+        self.tint = tint
     }
 
     public var body: some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             Image(systemName: icon)
                 .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
+                .accessibilityHidden(true)
             Text(title.uppercased())
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .rounded))
                 .tracking(1.1)
         }
-        .foregroundStyle(Color(hex: color))
+        .foregroundStyle(tint)
         .padding(.leading, MeeshySpacing.sm)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
         .accessibilityAddTraits(.isHeader)
     }
 }

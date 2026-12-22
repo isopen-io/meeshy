@@ -48,7 +48,7 @@ struct DataStorageView: View {
 
     private var cacheSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "settings.data.storage.section.cache", defaultValue: "Cache média", bundle: .main), icon: "externaldrive.fill", color: accentColor)
+            SettingsSectionHeader(title: String(localized: "settings.data.storage.section.cache", defaultValue: "Cache média", bundle: .main), icon: "externaldrive.fill", color: accentColor)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
                 HStack(spacing: MeeshySpacing.md) {
@@ -82,22 +82,6 @@ struct DataStorageView: View {
     }
 
     // MARK: - Helpers
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(Color(hex: color))
-                // Décorative — jumelle de `SettingsView.settingsSection` : sans
-                // ce masque, VoiceOver annonce le nom du symbole avant le titre.
-                .accessibilityHidden(true)
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-    }
 
     private func fieldIcon(_ name: String, color: String) -> some View {
         Image(systemName: name)

@@ -14,7 +14,7 @@ struct SecurityTwoFactorSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SecuritySectionHeader(
+            SettingsSectionHeader(
                 title: String(localized: "2fa_section_title", defaultValue: "Authentification à deux facteurs"),
                 icon: "shield.lefthalf.filled",
                 color: tfaColor

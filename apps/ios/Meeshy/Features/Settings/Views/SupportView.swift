@@ -55,7 +55,7 @@ struct SupportView: View {
 
     private var helpSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "support.help.title", defaultValue: "Obtenir de l'aide", bundle: .main), icon: "lifepreserver.fill", color: accentColor)
+            SettingsSectionHeader(title: String(localized: "support.help.title", defaultValue: "Obtenir de l'aide", bundle: .main), icon: "lifepreserver.fill", color: accentColor)
 
             VStack(spacing: 0) {
                 supportLink(icon: "book.fill", title: String(localized: "support.help.center", defaultValue: "Centre d'aide", bundle: .main), url: "https://meeshy.me/help", color: accentColor)
@@ -72,7 +72,7 @@ struct SupportView: View {
 
     private var contactSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "support.contact.title", defaultValue: "Nous contacter", bundle: .main), icon: "envelope.fill", color: MeeshyColors.infoHex)
+            SettingsSectionHeader(title: String(localized: "support.contact.title", defaultValue: "Nous contacter", bundle: .main), icon: "envelope.fill", color: MeeshyColors.infoHex)
 
             VStack(spacing: 0) {
                 supportLink(icon: "envelope.fill", title: String(localized: "support.contact.email", defaultValue: "E-mail du support", bundle: .main), url: "mailto:support@meeshy.me", color: MeeshyColors.infoHex)
@@ -86,7 +86,7 @@ struct SupportView: View {
 
     private var reportSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "support.report.title", defaultValue: "Signaler un problème", bundle: .main), icon: "exclamationmark.bubble.fill", color: MeeshyColors.warningHex)
+            SettingsSectionHeader(title: String(localized: "support.report.title", defaultValue: "Signaler un problème", bundle: .main), icon: "exclamationmark.bubble.fill", color: MeeshyColors.warningHex)
 
             VStack(spacing: 0) {
                 supportLink(icon: "ladybug.fill", title: String(localized: "support.report.bug", defaultValue: "Signaler un bug", bundle: .main), url: "mailto:bugs@meeshy.me?subject=Bug%20Report%20-%20Meeshy%20iOS", color: MeeshyColors.warningHex)
@@ -100,7 +100,7 @@ struct SupportView: View {
 
     private var infoSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "support.info.title", defaultValue: "Informations", bundle: .main), icon: "info.circle", color: MeeshyColors.neutral500Hex)
+            SettingsSectionHeader(title: String(localized: "support.info.title", defaultValue: "Informations", bundle: .main), icon: "info.circle", color: MeeshyColors.neutral500Hex)
 
             VStack(spacing: 0) {
                 infoRow(icon: "sparkles", title: String(localized: "support.info.version", defaultValue: "Version", bundle: .main), value: appVersion, color: MeeshyColors.neutral500Hex)
@@ -112,21 +112,6 @@ struct SupportView: View {
     }
 
     // MARK: - Helpers
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(Color(hex: color))
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
 
     private func fieldIcon(_ name: String, color: String) -> some View {
         // Fixed size: glyph pinned inside a 28×28 tinted badge — scaling it with

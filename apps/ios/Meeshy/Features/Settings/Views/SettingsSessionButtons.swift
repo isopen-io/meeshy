@@ -20,32 +20,14 @@ struct SettingsSwitchAccountButton: View {
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
-        Button {
-            action()
-        } label: {
-            HStack {
-                Image(systemName: "person.2.arrow.trianglehead.counterclockwise")
-                    .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
-                Text(String(localized: "settings.switchAccount.title",
-                            defaultValue: "Changer de compte", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-            }
-            .foregroundColor(theme.textPrimary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.md + 2)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                    .fill(theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                            .stroke(theme.textMuted.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                    )
-            )
-        }
-        .disabled(isDisabled)
-        .accessibilityHint(String(localized: "settings.switchAccount.message",
-                                  defaultValue: "Passez d’un compte à l’autre sans vous déconnecter.",
-                                  bundle: .main))
+        MeeshyButton(String(localized: "settings.switchAccount.title",
+                            defaultValue: "Changer de compte", bundle: .main),
+                     systemImage: "person.2.arrow.trianglehead.counterclockwise",
+                     kind: .outline, width: .fill, tint: theme.textPrimary, action: action)
+            .disabled(isDisabled)
+            .accessibilityHint(String(localized: "settings.switchAccount.message",
+                                      defaultValue: "Passez d’un compte à l’autre sans vous déconnecter.",
+                                      bundle: .main))
     }
 }
 
@@ -55,30 +37,13 @@ struct SettingsLogoutButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button {
+        // Le libellé reste statique : le voile de `SettingsView` montre l'attente,
+        // et le `.disabled` ci-dessous empêche le double toucher.
+        MeeshyButton(String(localized: "settings.logout.title", bundle: .main),
+                     systemImage: "rectangle.portrait.and.arrow.forward",
+                     kind: .danger, width: .fill) {
             HapticFeedback.heavy()
             action()
-        } label: {
-            // Note: le label reste statique — l'overlay sur SettingsView
-            // gère le visual feedback pendant l'await. Le `.disabled`
-            // ci-dessous empêche le double-tap.
-            HStack {
-                Image(systemName: "rectangle.portrait.and.arrow.forward")
-                    .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
-                Text(String(localized: "settings.logout.title", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-            }
-            .foregroundColor(MeeshyColors.error)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.md + 2)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                    .fill(MeeshyColors.error.opacity(MeeshyOpacity.subtle))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                            .stroke(MeeshyColors.error.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                    )
-            )
         }
         .disabled(isDisabled)
         .accessibilityLabel(String(localized: "settings.logout.a11y", bundle: .main))
@@ -93,25 +58,14 @@ struct SettingsDeleteAccountButton: View {
     let isDisabled: Bool
     let action: () -> Void
 
+    /// Un contour rouge : `.outline` peint son encre de la teinte, et
+    /// `isDestructive` ne rougit pas un contour.
     var body: some View {
-        Button {
+        MeeshyButton(String(localized: "settings.delete_account", bundle: .main),
+                     systemImage: "person.crop.circle.badge.minus",
+                     kind: .outline, width: .fill, tint: MeeshyColors.error) {
             HapticFeedback.heavy()
             action()
-        } label: {
-            HStack {
-                Image(systemName: "person.crop.circle.badge.minus")
-                    .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
-                Text(String(localized: "settings.delete_account", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-            }
-            .foregroundStyle(MeeshyColors.error)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.md + 2)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                    .stroke(MeeshyColors.error.opacity(MeeshyOpacity.medium), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
         }
         .disabled(isDisabled)
         .accessibilityLabel(String(localized: "settings.delete_account", bundle: .main))
@@ -134,7 +88,7 @@ struct SettingsLogoutVeil: View {
                 veil.transition(.opacity)
             }
         }
-        .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: isVisible)
+        .meeshyMotion(.rise, value: isVisible)
     }
 
     private var veil: some View {
@@ -151,7 +105,7 @@ struct SettingsLogoutVeil: View {
             }
             .padding(.horizontal, MeeshySpacing.xxxl)
             .padding(.vertical, MeeshySpacing.xxl)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: MeeshyRadius.lg))
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .deep)
         }
         .accessibilityElement(children: .combine)
     }

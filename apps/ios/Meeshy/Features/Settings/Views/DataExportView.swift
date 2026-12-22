@@ -92,7 +92,7 @@ struct DataExportView: View {
 
     private var formatSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            sectionHeader(title: String(localized: "settings.data.export.section.format", defaultValue: "FORMAT", bundle: .main), icon: "doc.fill", color: Color(hex: accentColor))
+            SettingsSectionHeader(title: String(localized: "settings.data.export.section.format", defaultValue: "FORMAT", bundle: .main), icon: "doc.fill", color: accentColor)
 
             HStack(spacing: MeeshySpacing.md) {
                 ForEach(ExportFormat.allCases) { format in
@@ -127,7 +127,7 @@ struct DataExportView: View {
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            sectionHeader(title: String(localized: "settings.data.export.section.content", defaultValue: "Inclure", bundle: .main), icon: "checklist", color: MeeshyColors.communityAccent)
+            SettingsSectionHeader(title: String(localized: "settings.data.export.section.content", defaultValue: "Inclure", bundle: .main), icon: "checklist", tint: MeeshyColors.communityAccent)
 
             VStack(spacing: 0) {
                 toggleRow(title: String(localized: "settings.data.export.content.messages", defaultValue: "Messages", bundle: .main), icon: "bubble.left.fill", color: MeeshyColors.error, isOn: $includeMessages)
@@ -226,22 +226,6 @@ struct DataExportView: View {
         .accessibilityHint(isExporting
             ? String(localized: "settings.data.export.hint.exporting", defaultValue: "Export en cours", bundle: .main)
             : String(localized: "settings.data.export.hint.start", defaultValue: "Lance l'export de vos données", bundle: .main))
-    }
-
-    private func sectionHeader(title: String, icon: String, color: Color) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(color)
-                .tracking(1.2)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.leading, MeeshySpacing.xs)
     }
 
     // MARK: - Export Logic

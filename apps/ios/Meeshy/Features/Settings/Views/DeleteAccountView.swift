@@ -160,7 +160,7 @@ struct DeleteAccountView: View {
 
     private var confirmationSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "account.delete.section.confirmation", defaultValue: "Confirmation", bundle: .main), icon: "checkmark.shield.fill", color: MeeshyColors.amber500Hex)
+            SettingsSectionHeader(title: String(localized: "account.delete.section.confirmation", defaultValue: "Confirmation", bundle: .main), icon: "checkmark.shield.fill", color: MeeshyColors.amber500Hex)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
                 confirmationPrompt
@@ -385,18 +385,4 @@ struct DeleteAccountView: View {
             : String(localized: "account.delete.confirmation.value.pending", defaultValue: "Phrase incomplète", bundle: .main)
     }
 
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(Color(hex: color))
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
 }

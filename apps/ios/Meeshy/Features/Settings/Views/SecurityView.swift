@@ -177,7 +177,7 @@ struct SecurityView: View {
 
     private var passwordSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SecuritySectionHeader(title: String(localized: "settings.security.password", defaultValue: "Mot de passe", bundle: .main), icon: "lock.fill", color: MeeshyColors.brandPrimaryHex)
+            SettingsSectionHeader(title: String(localized: "settings.security.password", defaultValue: "Mot de passe", bundle: .main), icon: "lock.fill", color: MeeshyColors.brandPrimaryHex)
 
             Button {
                 showChangePassword = true
@@ -206,7 +206,7 @@ struct SecurityView: View {
 
     private var activeSessionsSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SecuritySectionHeader(title: String(localized: "security_sessions_header", defaultValue: "Sessions"), icon: "laptopcomputer.and.iphone", color: MeeshyColors.indigo400Hex)
+            SettingsSectionHeader(title: String(localized: "security_sessions_header", defaultValue: "Sessions"), icon: "laptopcomputer.and.iphone", color: MeeshyColors.indigo400Hex)
             SettingsSentence(text: String(localized: "security_sessions_summary", defaultValue: "Les appareils connectés à votre compte."))
 
             Button {
