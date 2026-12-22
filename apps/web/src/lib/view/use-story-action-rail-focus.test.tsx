@@ -8,8 +8,7 @@ import { StoryActionRail } from '@/components/story-action-rail';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 
-import { useStoryActionRail } from './use-story-action-rail';
-import { useStoryFocusKeeper } from './use-story-focus-keeper';
+import { useStoryActionRail, useStoryFocusKeeper } from './use-story-action-rail';
 
 /**
  * **LA STORY PASSE, LE FOCUS RESTE** (#25828) — iOS garde le rail d'une story

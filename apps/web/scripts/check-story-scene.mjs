@@ -182,14 +182,20 @@ async function runScheme(colorScheme) {
     page.on('pageerror', (e) => pageErrors.push(String(e)));
 
     /* ── 2. le placeholder AVANT « prêt » — moteur retenu ─────────────── */
-    let releaseEngine = () => {};
-    const engineHeld = new Promise((resolve) => {
-      releaseEngine = resolve;
-    });
+    /* La retenue se REPOSE : la section 4 en a besoin aussi, pour figer une story de 3 s avant qu'elle démarre. */
+    const engine = { held: Promise.resolve() };
+    const holdEngine = () => {
+      const release = { now: () => {} };
+      engine.held = new Promise((resolve) => {
+        release.now = resolve;
+      });
+      return release.now;
+    };
+    const releaseEngine = holdEngine();
     /* Le moteur se reconnaît à son nom, lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
     const manifest = readChunkManifest(DIST);
     await page.route((url) => /^\/assets\/scene-player-[^/]+\.js(\?|$)/.test(manifest.designateUrl(url.href)), async (route) => {
-      await engineHeld;
+      await engine.held;
       await route.continue();
     });
 
@@ -487,18 +493,24 @@ async function runScheme(colorScheme) {
     );
 
     /* ── 4. l'image seule AVEC un texte dedans : le texte se lit ────────── */
-    await page.goto(`${BASE}/story/st-scene-image-text`, { waitUntil: 'load' });
-    await page.waitForSelector('[data-story-scene-box][data-story-ready] [data-scene-text]', { timeout: 8000 }).catch(() => {});
     /* La story ne dure que TROIS secondes, et sous charge elle s'achevait avant les lectures (#25828, mesuré : « la
-       barre est à 1 % après 2 s (scène st-scene-image) »). Espace la FIGE — le raccourci de pause du lecteur, sans rien
-       changer à la scène — le temps de lire, puis la relance pour mesurer son RYTHME. */
+       barre est à 1 % après 2 s (scène st-scene-image) »). Sa minuterie ne part qu'à « prêt », qui attend le moteur :
+       le moteur RETENU, Espace la FIGE avant même qu'elle démarre — le raccourci de pause du lecteur, sans rien changer
+       à la scène —, puis on la relance après les lectures pour mesurer son RYTHME. */
+    const releaseImageTextEngine = holdEngine();
+    await page.goto(`${BASE}/story/st-scene-image-text`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-story-scene="st-scene-image-text"]', { timeout: 8000 }).catch(() => {});
+    /* Le raccourci s'abonne APRÈS la peinture (effet passif) : deux images, et la touche trouve son gestionnaire. */
+    await twoFrames(page);
     await page.focus('[role="dialog"][aria-modal="true"]');
     await page.keyboard.press(' ');
     const figeeParEspace = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === 'true');
     check(figeeParEspace, `${tag} st-scene-image-text : Espace sur le lecteur doit figer la story`);
-    /* Le raccourci se réabonne APRÈS la peinture (effet passif) avec l'état « en pause » : deux images, et la touche
-       suivante trouve le gestionnaire à jour — sans elles, mesuré sur une configuration de quatre, la relance restait figée. */
+    /* Même raison au retour : le gestionnaire se réabonne avec l'état « en pause » — sans ces deux images, mesuré sur
+       une configuration de quatre, la relance restait figée. */
     await twoFrames(page);
+    releaseImageTextEngine();
+    await page.waitForSelector('[data-story-scene-box][data-story-ready] [data-scene-text]', { timeout: 8000 }).catch(() => {});
     const imageTexte = await page.evaluate(() => {
       const card = document.querySelector('[data-story-scene-box]');
       const text = card?.querySelector('[data-story-image-only-clip] [data-scene-text]');
