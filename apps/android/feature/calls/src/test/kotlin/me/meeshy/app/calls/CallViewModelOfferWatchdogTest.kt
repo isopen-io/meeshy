@@ -34,7 +34,7 @@ import org.junit.Test
 
 /**
  * #24458 — l'appelé qui décroche avant l'offre (iOS `scheduleSdpOfferTimeout`) : l'écran le sait, l'offre appliquée l'efface,
- * une offre déjà retenue par le préchauffage n'arme rien, et sans offre l'appel finit à la borne avec « Réessayer ».
+ * une offre déjà retenue par le préchauffage n'arme rien, et sans offre l'appel finit à la borne, sans « Réessayer » : on ne rappelle pas un appel reçu (#25575).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallViewModelOfferWatchdogTest {

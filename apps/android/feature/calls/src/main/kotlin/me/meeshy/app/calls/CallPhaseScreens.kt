@@ -229,7 +229,7 @@ internal fun CallConnectingScreen(
 
 /**
  * Le panneau de fin : avatar à 60 %, nom, motif parmi les six, durée finale PARLÉE par TalkBack,
- * et « Réessayer » en capsule verte libellée — seulement pour un échec transitoire ([CallUiState.canRetry]).
+ * et « Réessayer » en capsule verte libellée — seulement pour l'échec transitoire d'un appel composé ([CallUiState.canRetry]).
  * L'hôte ferme le panneau de lui-même après 1,5 s, 12 s quand « Réessayer » est offert (#25562) ; avec l'offre « Laisser un
  * message » (#21180), après la plus longue de cette durée et de 10 s.
  */

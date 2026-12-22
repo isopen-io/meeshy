@@ -81,7 +81,8 @@ class CallWatchdogsController @Inject constructor(
     /**
      * L'appelé vient de décrocher sans l'offre du pair en main (iOS `scheduleSdpOfferTimeout`) : à 30 s sans offre
      * l'appel se termine, une seule fois, et la passerelle l'apprend. Le motif est celui d'une connexion qui n'aboutit pas,
-     * comme iOS qui dit `call.error.timeout` pour les deux bornes : l'écran de fin le dit et propose « Réessayer ». Inerte hors `Connecting` ; une offre déjà tamponnée
+     * comme iOS qui dit `call.error.timeout` pour les deux bornes : l'écran de fin le dit, sans « Réessayer », réservé à un
+     * appel composé (#25575). Inerte hors `Connecting` ; une offre déjà tamponnée
      * par le préchauffage n'arme rien (l'appelant ne l'appelle pas).
      */
     fun armOfferWatchdog() {
