@@ -1,8 +1,14 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallPlaque
 import me.meeshy.sdk.model.call.CallPlaqueKind
+import me.meeshy.sdk.model.call.CallState
 import me.meeshy.ui.component.FeedbackKind
 import org.junit.Test
 
@@ -198,7 +204,49 @@ class CallToastBusTest {
         assertThat(bus.isTappable("toast:plain")).isFalse()
     }
 
+    /** iOS `CallControlsController.callEnded` : la file se vide quand l'appel finit — rien d'un appel ne déborde sur le suivant. */
+    @Test
+    fun `the plaque empties when the call ends, and a pending request never answers afterwards`() {
+        val bus = bus()
+        val heard = mutableListOf<Boolean>()
+        bus.post(CallToast("Camera: access denied", FeedbackKind.Error, onTap = {}))
+        bus.post(CallPlaque("ask", "Allow?", CallPlaqueKind.Request("Allow", "Refuse")), onAnswer = { heard += it })
+
+        bus.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local), session)
+
+        assertThat(bus.plaques.value.count).isEqualTo(0)
+        bus.answer("ask", accepted = true)
+        assertThat(heard).isEmpty()
+        assertThat(bus.isTappable("toast:Camera: access denied")).isFalse()
+    }
+
+    @Test
+    fun `a transition inside the call keeps the plaque`() {
+        val bus = bus()
+        bus.info("Captions on")
+
+        bus.onTransition(CallState.Connecting, CallState.Connected, session)
+
+        assertThat(bus.plaques.value.current?.text).isEqualTo("Captions on")
+    }
+
+    /** Le premier rendu de la plaque la voit déjà touchable : l'action est posée AVANT que la file ne l'émette. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an announcement with an action is tappable from the moment it shows`() = runTest {
+        val bus = bus()
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            bus.plaques.collect { queue -> queue.current?.let { seen += bus.isTappable(it.id) } }
+        }
+
+        bus.post(CallToast("Camera: access denied", FeedbackKind.Error, onTap = {}))
+
+        assertThat(seen).containsExactly(true)
+    }
+
     private companion object {
         const val ONE_HOUR_MS = 3_600_000L
+        val session = CallSessionInfo(callId = "call-1", config = CallConfig.EMPTY)
     }
 }

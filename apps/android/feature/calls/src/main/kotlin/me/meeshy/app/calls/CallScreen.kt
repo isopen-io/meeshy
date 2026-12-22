@@ -464,15 +464,8 @@ fun CallScreen(
                     onDismiss = chrome::backToMenu,
                 )
             }
-
-            // #24220 : la plaque vit dans la barre du bas. L'écran connecté la pose lui-même, juste au-dessus de la pilule
-            // (CallConnectedColumn) ; avant l'établissement (sonnerie, connexion, fin) il n'y a pas de pilule, elle prend le bas.
-            if (!(state.showsConnectedLayout || state.status == CallStatus.IDLE)) {
-                CallPlaqueHost(
-                    bus = extensions.toasts,
-                    modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = MeeshySpacing.xxl),
-                )
-            }
+            // #24220 : ce que l'appel annonce ou demande ne vit plus en haut de l'écran : c'est LA PLAQUE, dans la pilule
+            // (CallControlsPill). Avant l'établissement, sans pilule, la file attend ; elle se vide à la fin de l'appel.
         }
         }
     }

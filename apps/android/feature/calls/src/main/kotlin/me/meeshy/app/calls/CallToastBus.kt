@@ -1,11 +1,17 @@
 package me.meeshy.app.calls
 
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import me.meeshy.sdk.model.call.CallPlaque
 import me.meeshy.sdk.model.call.CallPlaqueQueue
+import me.meeshy.sdk.model.call.CallState
 import me.meeshy.ui.component.FeedbackKind
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,18 +28,20 @@ data class CallToast(
  * The way to tell the user something about the call from OUTSIDE the UI — a controller, a handler, a worker.
  * #24220 : everything lands on THE PLAQUE ([CallPlaqueQueue], mirror of iOS `CallPlaque`), the one place of the
  * bottom bar, one at a time, in a queue. A local-action [CallToast] is an announcement ([post]); a question the
- * user must answer is a request, posted as a [CallPlaque] ([post]) and answered through [dismiss].
+ * user must answer is a request, posted as a [CallPlaque] ([post]) and answered through [answer].
  *
  *  - **Kept without a collector.** A plaque posted while the call screen is not composed (rotation, the call
  *    minimised) waits in [plaques] and is shown when the host returns.
  *  - **No stutter.** The same text is not repeated within [DEDUPE_WINDOW_MS], and the same id never queues twice
  *    (the law replaces its words): a handler that fails on every retry tells the user once, not ten times.
  *  - **Bounded.** Past [MAX_PENDING] waiting plaques a new announcement is dropped; a request is never refused.
+ *  - **One call.** The queue and every pending action empty when the call ends (iOS `CallControlsController.callEnded`):
+ *    nothing of a call spills over the next one, and no answer outlives the call that asked.
  */
 @Singleton
 class CallToastBus @Inject constructor(
     private val clock: CallClock,
-) {
+) : CallFeatureController {
     private val queue = MutableStateFlow(CallPlaqueQueue())
 
     /** What a tap on an announcement does (open the Settings…), by plaque id; dropped with the plaque. */
@@ -53,9 +61,7 @@ class CallToastBus @Inject constructor(
         if (toast.message.isBlank()) return false
         if (!admit(toast.message)) return false
         val plaque = CallPlaque(id = "toast:${toast.message}", text = toast.message, urgent = toast.kind == FeedbackKind.Error)
-        val queued = enqueue(plaque, bounded = true)
-        if (queued) synchronized(taps) { toast.onTap?.let { taps[plaque.id] = it } ?: taps.remove(plaque.id) }
-        return queued
+        return enqueue(plaque, bounded = true, actions = taps, action = toast.onTap)
     }
 
     /**
@@ -64,10 +70,17 @@ class CallToastBus @Inject constructor(
      */
     fun post(plaque: CallPlaque, onAnswer: ((Boolean) -> Unit)? = null): Boolean {
         if (plaque.text.isBlank()) return false
-        val queued = enqueue(plaque, bounded = !plaque.isRequest)
-        if (queued) synchronized(taps) { onAnswer?.let { answers[plaque.id] = it } ?: answers.remove(plaque.id) }
-        return queued
+        return enqueue(plaque, bounded = !plaque.isRequest, actions = answers, action = onAnswer)
     }
+
+    /** Ordered last: whatever another controller posts as the call ends is swept with the rest. */
+    override val order: Int get() = Int.MAX_VALUE
+
+    override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
+        if (previous.isActive && !next.isActive) clear()
+    }
+
+    override fun onCleared() = clear()
 
     /** The plaque [id] leaves — answered, closed, or its four seconds elapsed. */
     fun dismiss(id: String) {
@@ -102,14 +115,28 @@ class CallToastBus @Inject constructor(
 
     fun info(message: String): Boolean = post(CallToast(message, FeedbackKind.Info))
 
-    private fun enqueue(plaque: CallPlaque, bounded: Boolean): Boolean {
+    /**
+     * The action of [plaque] is set BEFORE the queue emits it, so the first frame that shows the plaque already knows
+     * what a tap or an answer does; it is withdrawn when the queue refuses the plaque.
+     */
+    private fun <A> enqueue(plaque: CallPlaque, bounded: Boolean, actions: HashMap<String, A>, action: A?): Boolean {
+        val previous = synchronized(taps) { if (action == null) actions.remove(plaque.id) else actions.put(plaque.id, action) }
         var queued = false
         queue.update { current ->
             val replaces = plaque.id in current.ids()
             queued = !bounded || replaces || current.count < MAX_PENDING
             if (queued) current.enqueuing(plaque) else current
         }
+        if (!queued) synchronized(taps) { if (previous == null) actions.remove(plaque.id) else actions[plaque.id] = previous }
         return queued
+    }
+
+    private fun clear() {
+        synchronized(taps) {
+            taps.clear()
+            answers.clear()
+        }
+        queue.value = CallPlaqueQueue()
     }
 
     private fun admit(message: String): Boolean = synchronized(recent) {
@@ -126,4 +153,12 @@ class CallToastBus @Inject constructor(
 
         const val MAX_PENDING = 8
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+interface CallToastBusModule {
+    @Binds
+    @IntoSet
+    fun bindCallToastBusFeature(impl: CallToastBus): CallFeatureController
 }

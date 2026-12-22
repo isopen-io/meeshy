@@ -81,15 +81,17 @@ class CallSceneWithoutJumpGuardTest {
         assertThat(tile).contains("faceHex = accentHex")
     }
 
-    /** Loi 17.10 — la plaque monte du bord bas (#24220) ; sous « Réduire les animations », elle ne fait que fondre, court. */
+    /**
+     * Loi 17.10 — la plaque naît dans le verre de la pilule par un fondu et un agrandissement depuis le bas (#24220, iOS
+     * `.opacity.combined(with: .scale(0.94, anchor: .bottom))`) ; sous « Réduire les animations », elle ne fait que fondre.
+     */
     @Test
-    fun `loi 17_10 - la plaque lit Reduire les animations et ne glisse plus dessous`() {
-        val toast = code("CallPlaqueHost.kt")
-        assertThat(toast).contains("rememberCallReduceMotion()")
-        assertThat(toast).contains("CallChromeStow.fadeMillis(reduceMotion)")
-        assertThat(toast).contains("CallChromeStow.leavesByItsEdge(")
-        assertThat(toast).doesNotContain("enter = fadeIn() + slideInVertically { it }")
-        assertThat(toast).doesNotContain("exit = fadeOut() + slideOutVertically { it }")
+    fun `loi 17_10 - la plaque lit Reduire les animations et ne glisse jamais`() {
+        val band = block(code("CallControlsPill.kt"), "private fun ColumnScope.PlaqueBand(", "\n}\n")
+        assertThat(band).contains("fadeIn(tween(millis))")
+        assertThat(band).contains("if (scales)")
+        assertThat(band).doesNotContain("slideInVertically")
+        assertThat(code("CallControlsPill.kt")).contains("scales = CallPillMotion.scalesOnUnfold(reduceMotion)")
     }
 
     /**
