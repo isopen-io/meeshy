@@ -15,7 +15,7 @@ import { preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
-import { buildOutcome, type BuildOutcome } from './vite/build-outcome.js';
+import { buildOutcome } from './vite/build-outcome.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -224,7 +224,7 @@ void declaredBuildFlag('VITE_IDENTITY_REF', process.env.VITE_IDENTITY_REF, ['on'
  * preact et lit des `.tsx`, ce que ce fichier de configuration — chargé par
  * Node — ne sait pas faire.
  */
-const prerenderInstitutionalPages = (outcome: BuildOutcome): Plugin => {
+const prerenderInstitutionalPages = (): Plugin => {
   const root = fileURLToPath(new URL('.', import.meta.url));
   /**
    * REÇU DE `configResolved`, JAMAIS DEVINÉ (#5812, élargit #5821).
@@ -279,7 +279,7 @@ const prerenderInstitutionalPages = (outcome: BuildOutcome): Plugin => {
  * `.tsx`). Variante web SEULEMENT : la coque n'a pas de landing, `/` y ouvre la
  * liste des conversations (`routes/home-shell.tsx`).
  */
-const prerenderLanding = (outcome: BuildOutcome): Plugin => {
+const prerenderLanding = (): Plugin => {
   const root = fileURLToPath(new URL('.', import.meta.url));
   let outDir = 'dist';
   return {
@@ -572,8 +572,8 @@ export default defineConfig({
     inlineInterfaceLanguageBootstrap(),
     documentWithoutComments(),
     outcome.plugin,
-    prerenderInstitutionalPages(outcome),
-    ...(forCapacitor ? [] : [prerenderLanding(outcome)]),
+    prerenderInstitutionalPages(),
+    ...(forCapacitor ? [] : [prerenderLanding()]),
     ...(forCapacitor ? [] : [runtimeConfigPrefetch()]),
     ...(forCapacitor ? [dropServiceWorkerScripts(), dropWebOnlyAssets(), shellApiPreconnect()] : []),
     /**
