@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 

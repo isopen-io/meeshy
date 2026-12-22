@@ -20,7 +20,7 @@ const callIn = (kind: CallPhase['kind'], direction: 'incoming' | 'outgoing' = 'i
 const ended = (): ActiveCall => callIn('ended' as never);
 
 describe('la loi : état d’avant → état d’après → effet', () => {
-  test.each([
+  const cases = [
     ['idle', 'ringing-in', 'duck'],
     ['idle', 'active', 'interrupt'],
     ['idle', 'idle', 'none'],
@@ -29,9 +29,12 @@ describe('la loi : état d’avant → état d’après → effet', () => {
     ['ringing-in', 'idle', 'restore'],
     ['active', 'active', 'none'],
     ['active', 'idle', 'none'],
-  ] as const)('%s → %s : %s', (from, to, effect) => {
-    expect(callRingPlaybackEffect(from, to)).toBe(effect);
-  });
+  ] as const;
+  for (const [from, to, effect] of cases) {
+    test(`${from} → ${to} : ${effect}`, () => {
+      expect(callRingPlaybackEffect(from, to)).toBe(effect);
+    });
+  }
 
   test('les phases se rangent comme `CallState.isActive` iOS', () => {
     expect(callPlaybackStateOf(null)).toBe('idle');
