@@ -14,7 +14,9 @@ const endedPanel = (call: ReturnType<ReturnType<typeof harness>['call']>) => (ca
  * UN AUTRE APPAREIL DU COMPTE A DÉCROCHÉ (#25701, iOS `CallResumePolicy.yieldsToAnotherDevice`,
  * #11468). Un onglet qui avait décroché aussi et perdu la course (`connecting`, aucune liaison
  * établie) s'efface EN SILENCE : ni `call:end` ni `call:leave`, la passerelle clôt la participation
- * par utilisateur et l'appel de l'appareil gagnant finirait avec lui.
+ * par utilisateur et l'appel de l'appareil gagnant finirait avec lui. Ni `call:analytics` : l'appel
+ * est rapporté par l'appareil qui l'a tenu (iOS `endCallInternal(reason: .remote, reportsAnalytics: false)`).
+ * La PERSONNE, elle, voit le panneau de fin court, comme iOS et Android (#25744).
  */
 
 afterEach(() => resetCallTransportForTests());
@@ -29,7 +31,8 @@ const JOINED = { success: true, data: { callSession: { participants: [] }, iceSe
 const RINGING = { callId: 'call-9', conversationId: 'c-1', mode: 'p2p', type: 'video', initiator: { userId: PEER, username: 'amina', displayName: 'Amina', avatar: null }, participants: [] };
 const ANSWERED = { callId: 'call-9' };
 
-const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END || event === CLIENT_EVENTS.CALL_LEAVE);
+const SILENT: readonly string[] = [CLIENT_EVENTS.CALL_END, CLIENT_EVENTS.CALL_LEAVE, CLIENT_EVENTS.CALL_ANALYTICS];
+const departures = (requested: ReadonlyArray<readonly [string, unknown]>) => requested.filter(([event]) => SILENT.includes(event));
 
 const answeredHere = (ack: unknown = JOINED) => {
   const microphone = track('audio');
@@ -40,7 +43,7 @@ const answeredHere = (ack: unknown = JOINED) => {
 };
 
 describe('already-answered de SON appel pendant « Connexion… »', () => {
-  test('décroché puis réponse ailleurs avant la première liaison : repos, flux rendus, aucun départ', async () => {
+  test('décroché puis réponse ailleurs avant la première liaison : panneau de fin, flux rendus, rien sur le fil', async () => {
     const { h, microphone, camera } = answeredHere();
     await h.engine.accept();
     expect(h.call()?.phase.kind).toBe('connecting');
