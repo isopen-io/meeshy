@@ -508,7 +508,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       onChannel: (channel) => (token === generation ? captions()?.attach(userId, channel) : undefined),
       onRelayMissing: () => {
         if (token !== generation || read()?.phase.kind === 'ended') return;
-        leaveServer();
+        leaveServer(CLIENT_EVENTS.CALL_END, 'failed');
         finish('failed', RELAY_REQUIRED);
       },
     });
@@ -518,11 +518,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const preview = deps.createPreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents });
 
-  const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
+  const leaveServer = (event: string = CLIENT_EVENTS.CALL_END, reason?: string): void => {
     if (joinFlights.abandon(event)) return;
     const callId = read()?.callId ?? null;
     if (callId === null) return;
-    void request(event, { callId });
+    void request(event, reason === undefined ? { callId } : { callId, reason });
   };
 
   const hangupWith = (reason: CallEndReason, event?: string): void => {
