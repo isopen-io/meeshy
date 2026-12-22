@@ -325,7 +325,9 @@ const rewriteFailureOf = (rewrites: ReadonlyArray<{ readonly importer: string; r
     : `Un module réécrit ce que le juge de l'adresse tient pour le langage (#25746) — ${rewrites.length} écriture(s) :\n` +
       builtinRewriteViolations(rewrites).map((line) => `  - ${line}`).join('\n') +
       "\nLe juge de l'adresse lit Object, Array, Object.keys, Object.values, Array.prototype et ses parcours (map, flatMap, forEach, some, every) comme ceux du langage. " +
-      "Un polyfill pose un autre nom et construit ; un Object ou un Array de l'application se renomme. D-268 de apps/web/decisions.md.";
+      "Un polyfill pose un autre nom et construit ; un Object ou un Array de l'application se renomme. " +
+      "Une clé que le relevé ne lit pas est tenue pour Object ou Array (window[cb] = …, Object.assign(window, api)) : nommez-la par un littéral " +
+      "ou par une constante du module (const K = '__meeshyHold'), ou rangez-la sous un espace de noms (window.__meeshy[cb] = …). D-268 de apps/web/decisions.md.";
 
 const failureFrom = (...failures: ReadonlyArray<string | null>): string | null => {
   const present = failures.filter((failure): failure is string => failure !== null);
