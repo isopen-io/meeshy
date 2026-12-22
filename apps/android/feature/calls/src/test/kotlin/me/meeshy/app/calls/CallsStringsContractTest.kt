@@ -122,9 +122,30 @@ class CallsStringsContractTest {
         assertThat(drifted).isEmpty()
     }
 
+    private fun names(folder: String, tag: String, accept: (File) -> Boolean = { true }): Set<String> =
+        xmlFiles(folder).filter(accept).flatMap { elements(it, tag) }
+            .filter { it.getAttribute("translatable") != "false" }
+            .map { it.getAttribute("name") }
+            .toSet()
+
+    @Test
+    fun `every string written by hand in English is translated in German, Italian and Arabic`() {
+        val handWritten = { file: File -> file.name != "strings_generated.xml" }
+        val english = listOf("string", "plurals").associateWith { tag -> names("values", tag, handWritten) }
+        assertThat(english.values.flatten()).isNotEmpty()
+        listOf("values-de", "values-it", "values-ar").forEach { folder ->
+            english.forEach { (tag, required) ->
+                val missing = required - names(folder, tag)
+                assertWithMessage("$folder : <$tag> absents, l'appel retomberait en anglais").that(missing).isEmpty()
+            }
+        }
+    }
+
     @Test
     fun `the plurals carry the CLDR quantities of every language`() {
-        PLURALS.forEach { plural ->
+        val plurals = names("values", "plurals")
+        assertThat(plurals).isNotEmpty()
+        plurals.forEach { plural ->
             locales.forEach { (folder, required) ->
                 assertWithMessage("$folder $plural").that(quantities(folder, plural)).containsAtLeastElementsIn(required)
             }
@@ -135,9 +156,5 @@ class CallsStringsContractTest {
     fun `the incoming call texts follow the iOS catalog`() {
         assertThat(generatedStrings("values")["call_history_incoming"]).isEqualTo("Incoming call")
         assertThat(generatedStrings("values-fr")["call_action_accept"]).isNotEmpty()
-    }
-
-    private companion object {
-        val PLURALS = emptyList<String>()
     }
 }
