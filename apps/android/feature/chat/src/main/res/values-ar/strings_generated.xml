@@ -464,12 +464,16 @@
     <string name="export_card_gallery_title">كل الأنماط</string>
     <string name="export_card_hint">المس جزءًا من البطاقة لضبطه</string>
     <string name="export_card_language_asRead">كما أقرؤها</string>
+    <string name="export_card_link_asterisme">نجيمات</string>
     <string name="export_card_link_bulles">فقاعات</string>
+    <string name="export_card_link_double">خط مزدوج</string>
     <string name="export_card_link_fil">خيط</string>
     <string name="export_card_link_filet">خط فاصل</string>
     <string name="export_card_link_fleche">سهم</string>
     <string name="export_card_link_guillemets">علامات اقتباس</string>
+    <string name="export_card_link_losange">معيّن</string>
     <string name="export_card_link_orbite">مدار</string>
+    <string name="export_card_link_points">نقاط</string>
     <string name="export_card_link_silence">صمت</string>
     <string name="export_card_models_combinations">تركيبات</string>
     <string name="export_card_names_above">الأسماء في الأعلى</string>

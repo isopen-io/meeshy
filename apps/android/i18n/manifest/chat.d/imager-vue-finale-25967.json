@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "export.card.link.points",
+          "androidName": "export_card_link_points",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.link.losange",
+          "androidName": "export_card_link_losange",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.link.asterisme",
+          "androidName": "export_card_link_asterisme",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.link.double",
+          "androidName": "export_card_link_double",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

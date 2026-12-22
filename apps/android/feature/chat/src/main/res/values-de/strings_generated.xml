@@ -436,12 +436,16 @@
     <string name="export_card_gallery_title">Alle Stile</string>
     <string name="export_card_hint">Tippe auf einen Teil der Karte, um ihn anzupassen</string>
     <string name="export_card_language_asRead">Wie ich sie lese</string>
+    <string name="export_card_link_asterisme">Asterismus</string>
     <string name="export_card_link_bulles">Blasen</string>
+    <string name="export_card_link_double">Doppellinie</string>
     <string name="export_card_link_fil">Faden</string>
     <string name="export_card_link_filet">Linie</string>
     <string name="export_card_link_fleche">Pfeil</string>
     <string name="export_card_link_guillemets">Anführungszeichen</string>
+    <string name="export_card_link_losange">Raute</string>
     <string name="export_card_link_orbite">Orbit</string>
+    <string name="export_card_link_points">Punkte</string>
     <string name="export_card_link_silence">Stille</string>
     <string name="export_card_models_combinations">Kombinationen</string>
     <string name="export_card_names_above">Namen oben</string>

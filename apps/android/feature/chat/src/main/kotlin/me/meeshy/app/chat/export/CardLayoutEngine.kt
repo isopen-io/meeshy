@@ -40,21 +40,6 @@ internal object CardMetrics {
     fun padX(aspect: CardAspect): Double = if (aspect == CardAspect.LANDSCAPE) 140.0 else PAD_X
 }
 
-/** La géométrie de chaque liaison : la hauteur du bloc qui sépare la citation de la réponse. */
-private data class LinkGeometry(val block: Double, val quoteBar: Boolean, val bubbles: Boolean) {
-    companion object {
-        fun of(link: CardLinkId) = when (link) {
-            CardLinkId.ORBITE -> LinkGeometry(132.0, quoteBar = true, bubbles = false)
-            CardLinkId.FILET -> LinkGeometry(104.0, quoteBar = true, bubbles = false)
-            CardLinkId.GUILLEMETS -> LinkGeometry(150.0, quoteBar = false, bubbles = false)
-            CardLinkId.FLECHE -> LinkGeometry(112.0, quoteBar = true, bubbles = false)
-            CardLinkId.BULLES -> LinkGeometry(44.0, quoteBar = false, bubbles = true)
-            CardLinkId.FIL -> LinkGeometry(120.0, quoteBar = true, bubbles = false)
-            CardLinkId.SILENCE -> LinkGeometry(88.0, quoteBar = false, bubbles = false)
-        }
-    }
-}
-
 private class Sized(
     val replySize: Double,
     val quoteSize: Double,
@@ -98,7 +83,7 @@ object CardLayoutEngine {
     private class Run(val input: CardInput, val measure: CardMeasure) {
         val palette = input.template.palette.palette
         val typeface = input.template.typeface.typeface
-        val geometry = LinkGeometry.of(input.template.link)
+        val geometry = CardConnector.geometry(input.template.link)
         val title = CardText.nonBlank(input.title)
         val date = CardText.nonBlank(input.date)
         val aspect = input.aspect
@@ -223,7 +208,11 @@ object CardLayoutEngine {
             val replyStyle = BlockStyle(
                 size = sized.replySize, lineHeight = replyLineHeight(sized.replySize), font = sized.replyFont, ink = palette.replyInk,
                 inset = 0.0, bubble = if (geometry.bubbles && hasReplyText) BubbleStyle(CardMetrics.BUBBLE_OFFSET, palette.replyPanel) else null,
-                threadSeparator = if (sized.replyLevels.any { it > 0 }) ::threadSeparatorOps else null,
+                threadSeparator = if (sized.replyLevels.any { it > 0 }) {
+                    { x, y, rtl, level -> CardConnector.threadOps(input.template.link, palette.accent, x, y, rtl, level) }
+                } else {
+                    null
+                },
             )
             if (hasReplyText || chrome.replyAuthor > 0) {
                 val reply = painter.block(input.reply, sized.replyLines, input.replyTime, replyStyle, sized.replyLevels, sized.replySeparators)
@@ -310,63 +299,9 @@ object CardLayoutEngine {
                 )
             }
             region(CardPartId.QUOTE, quote.top, painter.y)
-            painter.ops.addAll(linkOps(painter.y, quote.rtl))
+            painter.ops.addAll(CardConnector.ops(input.template.link, palette.accent, left, right, painter.y, quote.rtl))
             region(CardPartId.LINK, painter.y, painter.y + geometry.block)
             painter.y += geometry.block
-        }
-
-        /** Ce que la liaison peint dans son bloc, entre le bas de la citation (y) et la réponse. */
-        fun linkOps(y: Double, rtl: Boolean): List<CardOp> {
-            val accent = palette.accent
-            val edge = if (rtl) right else left
-            val toward = if (rtl) -1.0 else 1.0
-            val block = geometry.block
-            return when (input.template.link) {
-                CardLinkId.ORBITE -> listOf(CardOp.Separator(left, right, y + block / 2, 11.0, accent, listOf(2.0, 14.0), 3.0))
-                CardLinkId.FILET -> {
-                    val ends = listOf(edge, edge + toward * 160).sorted()
-                    listOf(CardOp.Separator(ends[0], ends[1], y + block / 2, 0.0, accent, emptyList(), 5.0))
-                }
-                CardLinkId.GUILLEMETS -> listOf(
-                    CardOp.Text(
-                        "“", edge - toward * 6, y + block - 8, CardFont(CardTemplates.guillemetFace, 190.0), accent,
-                        if (rtl) CardAlignment.RIGHT else CardAlignment.LEFT, CardTextDirection.LTR,
-                    ),
-                )
-                CardLinkId.FLECHE -> listOf(
-                    CardOp.Text(
-                        if (rtl) "↲" else "↳", edge + toward * CardMetrics.QUOTE_INDENT, y + cardRound(block * 0.7),
-                        CardFont(CardFace.system(700), 60.0), accent,
-                        if (rtl) CardAlignment.RIGHT else CardAlignment.LEFT, CardTextDirection.LTR,
-                    ),
-                )
-                CardLinkId.FIL -> {
-                    val x = if (rtl) right - CardMetrics.BAR_WIDTH / 2 else left + CardMetrics.BAR_WIDTH / 2
-                    listOf(
-                        CardOp.Bar(x - 1.5, y + 10, 3.0, block - 44, 1.5, accent),
-                        CardOp.Dot(x, y + block - 26, 10.0, accent),
-                    )
-                }
-                CardLinkId.BULLES, CardLinkId.SILENCE -> emptyList()
-            }
-        }
-
-        /** La séparation d'une entrée de fil : la liaison du template, compacte, au retrait du niveau ([x] = bord de départ). */
-        fun threadSeparatorOps(x: Double, y: Double, rtl: Boolean, level: Int): List<CardOp> {
-            val length = CardThread.separatorWidth(level)
-            val (x1, x2) = if (rtl) x - length to x else x to x + length
-            val accent = palette.accent
-            return when (input.template.link) {
-                CardLinkId.ORBITE, CardLinkId.GUILLEMETS -> listOf(CardOp.Separator(x1, x2, y, 0.0, accent, listOf(2.0, 14.0), 3.0))
-                CardLinkId.FILET, CardLinkId.FIL -> listOf(CardOp.Separator(x1, x2, y, 0.0, accent, emptyList(), 4.0))
-                CardLinkId.FLECHE -> listOf(
-                    CardOp.Text(
-                        if (rtl) "↲" else "↳", x, y + 18, CardFont(CardFace.system(700), 40.0), accent,
-                        if (rtl) CardAlignment.RIGHT else CardAlignment.LEFT, CardTextDirection.LTR,
-                    ),
-                )
-                CardLinkId.BULLES, CardLinkId.SILENCE -> emptyList()
-            }
         }
     }
 }

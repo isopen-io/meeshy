@@ -57,6 +57,10 @@ internal object CardLabels {
             CardLinkId.BULLES -> R.string.export_card_link_bulles
             CardLinkId.FIL -> R.string.export_card_link_fil
             CardLinkId.SILENCE -> R.string.export_card_link_silence
+            CardLinkId.POINTS -> R.string.export_card_link_points
+            CardLinkId.LOSANGE -> R.string.export_card_link_losange
+            CardLinkId.ASTERISME -> R.string.export_card_link_asterisme
+            CardLinkId.DOUBLE -> R.string.export_card_link_double
         },
     )
 

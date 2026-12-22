@@ -443,12 +443,16 @@
     <string name="export_card_gallery_title">Tutti gli stili</string>
     <string name="export_card_hint">Tocca una parte della scheda per regolarla</string>
     <string name="export_card_language_asRead">Come lo leggo</string>
+    <string name="export_card_link_asterisme">Asterismo</string>
     <string name="export_card_link_bulles">Bolle</string>
+    <string name="export_card_link_double">Doppio filetto</string>
     <string name="export_card_link_fil">Filo</string>
     <string name="export_card_link_filet">Filetto</string>
     <string name="export_card_link_fleche">Freccia</string>
     <string name="export_card_link_guillemets">Virgolette</string>
+    <string name="export_card_link_losange">Rombo</string>
     <string name="export_card_link_orbite">Orbita</string>
+    <string name="export_card_link_points">Punti</string>
     <string name="export_card_link_silence">Silenzio</string>
     <string name="export_card_models_combinations">Combinazioni</string>
     <string name="export_card_names_above">Nomi sopra</string>

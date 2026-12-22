@@ -436,12 +436,16 @@
     <string name="export_card_gallery_title">All styles</string>
     <string name="export_card_hint">Tap a part of the card to style it</string>
     <string name="export_card_language_asRead">As I read it</string>
+    <string name="export_card_link_asterisme">Asterism</string>
     <string name="export_card_link_bulles">Bubbles</string>
+    <string name="export_card_link_double">Double rule</string>
     <string name="export_card_link_fil">Thread</string>
     <string name="export_card_link_filet">Rule</string>
     <string name="export_card_link_fleche">Arrow</string>
     <string name="export_card_link_guillemets">Quotes</string>
+    <string name="export_card_link_losange">Diamond</string>
     <string name="export_card_link_orbite">Orbit</string>
+    <string name="export_card_link_points">Dots</string>
     <string name="export_card_link_silence">Silence</string>
     <string name="export_card_models_combinations">Combinations</string>
     <string name="export_card_names_above">Names above</string>
