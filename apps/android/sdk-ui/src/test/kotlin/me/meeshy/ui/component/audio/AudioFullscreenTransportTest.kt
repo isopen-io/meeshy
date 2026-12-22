@@ -114,8 +114,9 @@ class AudioFullscreenTransportTest {
     }
 
     @Test
-    fun `pendant le chargement la lecture montre sa roue`() {
+    fun `pendant un chargement qui dure la lecture montre sa roue`() {
         show(Recorder(), isLoading = true)
+        compose.mainClock.advanceTimeBy(400)
 
         val node = compose.onNodeWithContentDescription(context.getString(R.string.media_playAudio)).fetchSemanticsNode()
         assertThat(node.config.getOrNull(SemanticsProperties.StateDescription)).isEqualTo(context.getString(R.string.kit_progress_ring_busy))
