@@ -7,15 +7,16 @@ import MeeshyUI
 /// after page as the list scrolls (#8066). The search and the video filter are
 /// answered by the gateway (#8203). Tap a row for details; use the
 /// trailing call button to redial; swipe a row to erase it from your own
-/// journal, or erase everything at once. Missed calls read in red.
+/// journal, or erase everything at once from the hub's ⋯. Missed calls read in red.
 struct CallsTab: View {
     @ObservedObject var viewModel: CallsViewModel
     var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
 
     private var theme: ThemeManager { ThemeManager.shared }
+    /// « Tout effacer » vit au ⋯ de l'en-tête du hub, qui pose ce drapeau ; le journal garde la confirmation.
+    @Binding var confirmsClearAll: Bool
     @State private var selectedCall: APICallRecord?
-    @State private var confirmsClearAll = false
 
     private static let searchDebounceDuration: Duration = .milliseconds(250)
 
@@ -65,9 +66,6 @@ struct CallsTab: View {
             chip(.missed, label: String(localized: "calls.filter.missed", defaultValue: "Manqués", bundle: .main))
             videoChip
             Spacer()
-            if !viewModel.calls.isEmpty {
-                clearAllButton
-            }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
@@ -90,21 +88,6 @@ struct CallsTab: View {
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var clearAllButton: some View {
-        Button {
-            confirmsClearAll = true
-        } label: {
-            Text(String(localized: "calls.clearAll", defaultValue: "Tout effacer", bundle: .main))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MeeshyColors.error)
-                .padding(.horizontal, MeeshySpacing.sm)
-                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(String(localized: "calls.clearAll.confirm.message", defaultValue: "Les autres participants gardent le leur.", bundle: .main))
     }
 
     private var eraseFailedBanner: some View {

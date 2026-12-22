@@ -54,7 +54,14 @@ struct KeypadTab: View {
                     Image(systemName: "delete.left.fill")
                         .font(.title3)
                         .foregroundStyle(theme.textMuted)
+                        .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
+                        .meeshyTouchMargin(
+                            horizontal: MeeshyTapTarget.margin(forVisualSide: MeeshyControlSize.small),
+                            vertical: MeeshyTapTarget.margin(forVisualSide: MeeshyControlSize.small)
+                        )
                 }
+                .buttonStyle(.plain)
+                .meeshyTransition(.opacity.combined(with: .scale))
                 .accessibilityLabel(String(localized: "keypad.delete.a11y", defaultValue: "Effacer", bundle: .main))
                 .accessibilityHint(String(localized: "keypad.delete.a11y.hint", defaultValue: "Efface le dernier caractère", bundle: .main))
                 .accessibilityAction(named: Text(String(localized: "keypad.clear.a11y", defaultValue: "Tout effacer", bundle: .main))) {
@@ -68,6 +75,7 @@ struct KeypadTab: View {
                 )
             }
         }
+        .meeshyMotion(.morph, value: viewModel.input.isEmpty)
         .padding(.horizontal, MeeshySpacing.xxl)
         .frame(height: 64)
         .overlay(alignment: .bottom) { Divider().opacity(MeeshyOpacity.light) }
