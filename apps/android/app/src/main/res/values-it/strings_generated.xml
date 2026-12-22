@@ -18,6 +18,8 @@
     <string name="call_channel_name">Chiamate</string>
     <string name="call_incoming_audio">Chiamata in arrivo</string>
     <string name="call_incoming_video">Videochiamata in arrivo</string>
+    <string name="call_join_ended">La chiamata è terminata</string>
+    <string name="call_join_failed">Impossibile partecipare alla chiamata</string>
     <string name="call_link_confirm_audio">Chiamare %1$s in audio?</string>
     <string name="call_link_confirm_call">Chiama</string>
     <string name="call_link_confirm_cancel">Annulla</string>
