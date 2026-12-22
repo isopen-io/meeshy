@@ -13,6 +13,8 @@ beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  // La feuille est un chunk paresseux : chargé d'avance, le premier toucher ne court plus contre lui.
+  await import('./publication-act-sheets');
 });
 
 afterAll(async () => {

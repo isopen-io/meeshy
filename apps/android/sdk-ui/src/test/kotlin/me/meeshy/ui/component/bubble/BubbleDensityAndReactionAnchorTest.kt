@@ -96,6 +96,20 @@ class BubbleDensityAndReactionAnchorTest {
         assertStraddlesTheCornerBelowTheClock(bubble(isLastReceived = true))
 
     @Test
+    fun `le smiley d'ajout est tout a gauche, avant les reactions`() {
+        compose.setContent {
+            MeeshyTheme { MessageBubble(content = bubble(isLastReceived = true), callbacks = callbacks, modifier = Modifier.testTag(ROW)) }
+        }
+        compose.waitForIdle()
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val label = context.getString(me.meeshy.ui.R.string.bubble_add_reaction)
+        val nodes = subtree(ROW)
+        val add = nodes.first { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.boundsInRoot
+        assertWithMessage("le smiley d'ajout suit la réaction").that(add.right).isAtMost(heart(nodes).boundsInRoot.left)
+        assertWithMessage("le smiley d'ajout est du côté droit").that(add.left).isLessThan(clock(nodes).boundsInRoot.left)
+    }
+
+    @Test
     fun `la reaction d'un message recu ordinaire chevauche le coin sans couvrir l'heure`() =
         assertStraddlesTheCornerBelowTheClock(bubble(isLastReceived = false))
 

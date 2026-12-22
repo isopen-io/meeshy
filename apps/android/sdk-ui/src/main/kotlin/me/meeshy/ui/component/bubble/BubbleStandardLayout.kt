@@ -338,7 +338,7 @@ private fun hasReactionsOverlay(content: BubbleContent): Boolean =
 /**
  * Pose la bande de réactions HORS de la bulle, à cheval sur son bord bas (iOS
  * `BubbleReactionsOverlay`) : coin bas côté centre — à droite d'une bulle reçue, à gauche d'une
- * bulle envoyée — décalée de 4 dp vers l'extérieur et de 18 dp vers le bas.
+ * bulle envoyée — ou à gauche dès qu'elle porte le smiley d'ajout (#25759), décalée de 4 dp vers l'extérieur et de 18 dp vers le bas.
  */
 @Composable
 private fun BubbleReactionsAnchor(
@@ -365,9 +365,13 @@ private fun BubbleReactionsAnchor(
             onOpenReactPicker = callbacks.onOpenReactPicker,
             expandsAddHit = showsAdd,
             modifier = Modifier
-                .align(if (content.isOutgoing) Alignment.BottomStart else Alignment.BottomEnd)
+                .align(if (content.isOutgoing || showsAdd) Alignment.BottomStart else Alignment.BottomEnd)
                 .offset(
-                    x = if (content.isOutgoing) (-4).dp else 4.dp,
+                    x = when {
+                        showsAdd -> (-4).dp - AddHitInset
+                        content.isOutgoing -> (-4).dp
+                        else -> 4.dp
+                    },
                     // La cible de 40 dp du smiley grandit la bande d'autant au-dessus ET au-dessous : la descendre de
                     // ce surplus garde son centre là où iOS le pose (7 dp sous le bord), sous l'heure (#21927).
                     y = if (showsAdd) ReactionsRestingOffset + AddHitOverflow else ReactionsRestingOffset,
