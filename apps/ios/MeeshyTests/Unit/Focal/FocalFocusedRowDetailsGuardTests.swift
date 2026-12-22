@@ -253,7 +253,10 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         // filet d'accent (le filet à `glassRimOpacity` en faisait une carte bordée).
         let glass = try normalized("Meeshy/Features/Focal/Row/FocalGlassBlock.swift")
         let composer = try normalized("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(composer.contains(".adaptiveLiquidGlass(in: Self.panelShape"), "référence : le panneau du composer")
+        // #25712 : ce panneau est une plaque, vêtue du verre du kit.
+        XCTAssertTrue(composer.contains(".modifier(ComposerPlate(context: plateContext, shape: Self.panelShape"), "référence : le panneau du composer")
+        let plate = try normalized("Meeshy/Features/Main/Components/ComposerPlate.swift")
+        XCTAssertTrue(plate.contains(".meeshyGlass(in: shape"), "la plaque du composer reste du verre")
         XCTAssertTrue(glass.contains(".adaptiveLiquidGlass(in: Self.shape)"), "même atome, même verre non teinté")
         XCTAssertFalse(glass.contains("strokeBorder"), "aucun filet superposé au verre")
         XCTAssertFalse(glass.contains("glassRimOpacity"), "le filet d'accent a disparu")
