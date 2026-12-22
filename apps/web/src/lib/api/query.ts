@@ -332,6 +332,8 @@ export function useThreadData(id: string) {
       void conversation.refetch();
       void messages.refetch();
     },
+    /** Un nouvel essai est en vol : « Réessayer » se montre occupé (#25761). */
+    refetching: conversation.isFetching || messages.isFetching,
     /**
      * `typing` A DISPARU D'ICI (#5793) — c'était un BOOLÉEN DE SOURCE
      * (`apiConfig.source === 'fixtures'`), jamais une donnée : il valait
