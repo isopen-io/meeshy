@@ -138,50 +138,39 @@ struct GameVisibilityPickerView: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// Le choix lie la sélection à l'hôte : le setter APPELLE `onChange` (l'hôte applique de façon optimiste), et
+    /// ne rappelle rien pendant un geste en vol ni sur la valeur déjà choisie.
+    private var selection: Binding<ShowcaseVisibility> {
+        Binding(get: { value }, set: { level in
+            guard !busy, level != value else { return }
+            onChange(level)
+        })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
             Text(legend)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                 .foregroundStyle(theme.textPrimary)
-            // Trois pastilles côte à côte ; aux grandes tailles de texte (au-delà de XL), elles passent l'une sous
-            // l'autre plutôt que de tronquer leur nom. Le choix se fait sur la TAILLE DU TEXTE, pas par `ViewThatFits` :
-            // sous iOS 26 il mesure ses candidats sur le rendu asynchrone, où la fermeture d'un `ForEach` trappe à
-            // l'isolation du main actor (#9135, #9456).
+            // Le segmenté du kit (sa pastille glisse) ; aux grandes tailles de texte (au-delà de XL), les puces de
+            // sélection du kit, repliées sur plusieurs lignes, plutôt que de tronquer leur nom. Le choix se fait sur
+            // la TAILLE DU TEXTE, pas par `ViewThatFits` (#9135, #9456).
             if typeSize > .xLarge {
-                VStack(alignment: .leading, spacing: MeeshySpacing.sm) { pills }
+                MeeshyChipRow(
+                    ShowcaseVisibility.allCases.map { MeeshyChip(id: $0, title: GameText.visibilityLabel($0)) },
+                    selection: [value], label: legend, layout: .wrap, surface: .theme,
+                    onChange: { _, tapped in selection.wrappedValue = tapped }
+                )
             } else {
-                HStack(spacing: MeeshySpacing.sm) { pills }
+                MeeshySegmented(legend, selection: selection, options: ShowcaseVisibility.allCases.map {
+                    MeeshySegmentedOption(id: $0, title: GameText.visibilityLabel($0))
+                }, tone: .theme)
             }
         }
-        .accessibilityElement(children: .contain)
-    }
-
-    private var pills: some View {
-        ForEach(ShowcaseVisibility.allCases, id: \.self) { level in
-            pill(level)
-        }
-    }
-
-    private func pill(_ level: ShowcaseVisibility) -> some View {
-        let selected = level == value
-        return Button {
-            guard !busy, !selected else { return }
-            onChange(level)
-        } label: {
-            Text(GameText.visibilityLabel(level))
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(selected ? MeeshyColors.brandPrimary : theme.textPrimary)
-                .padding(.horizontal, MeeshySpacing.md)
-                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                .background(
-                    Capsule().fill(selected ? MeeshyColors.brandPrimary.opacity(MeeshyOpacity.light) : theme.textMuted.opacity(MeeshyOpacity.subtle))
-                )
-                .overlay(Capsule().stroke(selected ? MeeshyColors.brandPrimary : Color.clear, lineWidth: MeeshyBorder.regular))
-        }
-        .buttonStyle(.plain)
+        // Pendant l'enregistrement, le choix est SUSPENDU par le setter (`busy`), jamais désactivé : le focus de
+        // VoiceOver reste sur l'option touchée. Hors ligne, désactivé pour de bon.
         .disabled(disabled)
-        .opacity(disabled ? 0.6 : 1)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityElement(children: .contain)
     }
 }
 

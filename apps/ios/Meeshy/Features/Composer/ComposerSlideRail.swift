@@ -244,16 +244,10 @@ struct ComposerSlideRail: View {
                                            currentIndex: currentIndex,
                                            sceneCount: slides.count,
                                            isReordering: isReordering) {
-            Button { deletion = deletion.asking(index: index) } label: {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(8, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(MeeshySpacing.xxs)
-                    .background(Circle().fill(Color.black.opacity(0.55)))
+            MeeshyDeleteDot(label: ComposerSlideRailCopy.delete(index: index + 1)) {
+                deletion = deletion.asking(index: index)
             }
-            .buttonStyle(.plain)
             .offset(x: 4, y: -4)
-            .accessibilityLabel(Text(ComposerSlideRailCopy.delete(index: index + 1)))
         }
     }
 

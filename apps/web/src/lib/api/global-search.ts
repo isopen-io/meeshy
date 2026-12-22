@@ -120,7 +120,10 @@ const isPost = (raw: unknown): raw is FeedPost => {
 };
 
 export async function searchEverywhereMessages(params: SearchParams): Promise<ApiResult<MessageSearchResults>> {
-  if (__FIXTURES__ && params.source === 'fixtures') return { ok: true, data: { hits: [], nextCursor: null } };
+  if (__FIXTURES__ && params.source === 'fixtures') {
+    const { fixtureSearchMessages } = await import('./fixtures-global-search');
+    return { ok: true, data: fixtureSearchMessages(params.query) };
+  }
   const result = await params.transport.request<readonly unknown[]>({
     method: 'GET',
     path: `${messagesEndpoints.search}?${searchString({ q: params.query.trim(), limit: String(GLOBAL_SEARCH_LIMIT), cursor: params.cursor })}`,
@@ -133,7 +136,10 @@ export async function searchEverywhereMessages(params: SearchParams): Promise<Ap
 }
 
 export async function searchEverywherePosts(params: SearchParams): Promise<ApiResult<PostSearchResults>> {
-  if (__FIXTURES__ && params.source === 'fixtures') return { ok: true, data: { posts: [], nextCursor: null } };
+  if (__FIXTURES__ && params.source === 'fixtures') {
+    const { fixtureSearchPosts } = await import('./fixtures-global-search');
+    return { ok: true, data: fixtureSearchPosts(params.query) };
+  }
   const result = await params.transport.request<readonly unknown[]>({
     method: 'GET',
     path: `${postsEndpoints.search}?${searchString({ q: params.query.trim(), limit: String(GLOBAL_SEARCH_LIMIT), cursor: params.cursor, types: 'POST,REEL,STORY' })}`,

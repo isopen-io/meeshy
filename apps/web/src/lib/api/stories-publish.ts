@@ -155,6 +155,7 @@ export async function publishStory(params: PublishStoryParams): Promise<ApiResul
   if (__FIXTURES__ && params.source === 'fixtures') {
     fixturePublications += 1;
     const id = `fx-story-${fixturePublications}`;
+    (await import('./fixture-story-removals')).forgetFixtureRemoval(id);
     if ((params.type ?? 'STORY') === 'STORY') recordFixtureStory({ id, authorId: FIXTURE_VIEWER_ID, createdAt: new Date().toISOString() });
     return { ok: true, data: { id } };
   }

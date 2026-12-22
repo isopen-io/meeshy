@@ -90,8 +90,9 @@ final class GameSourceGuardTests: XCTestCase {
     func test_theCameraFailureNoteLivesOutsideTheFrame() throws {
         let photo = iosRoot.appendingPathComponent("Meeshy/Features/Game/Photo")
         let view = try String(contentsOf: photo.appendingPathComponent("GamePhotoFlowView.swift"), encoding: .utf8)
+        XCTAssertTrue(view.contains("private func sideButton"), "la borne de la caméra a changé de nom : la garde lirait tout le fichier")
         let camera = try XCTUnwrap(view.components(separatedBy: "private func camera(_ phase: PhotoCameraPhase)").dropFirst().first?
-            .components(separatedBy: "private func sideGlyph").first)
+            .components(separatedBy: "private func sideButton").first)
         let scene = try XCTUnwrap(camera.components(separatedBy: "framed { size in").dropFirst().first?
             .components(separatedBy: ".accessibilityIdentifier(\"game.photo.scene\")").first)
         XCTAssertFalse(scene.contains("failureNote("), "la note ne se pose plus sur le cadre du moment")

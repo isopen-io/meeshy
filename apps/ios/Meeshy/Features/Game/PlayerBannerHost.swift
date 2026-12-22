@@ -364,7 +364,9 @@ struct PlayerBannerSlot: View {
     @StateObject private var store: PlayerBannerStore
     @ObservedObject private var prefs: GameDevicePrefsStore
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var presented: GamePlayerBanner?
     @State private var sheen: Double = 0
 

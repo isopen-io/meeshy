@@ -228595,100 +228595,6 @@
         }
       }
     },
-    "together.pause": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إيقاف مؤقت"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pause"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pause"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pausa"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pause"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pausa"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pausar"
-          }
-        }
-      }
-    },
-    "together.play": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "تشغيل"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abspielen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproducir"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lire"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riproduci"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reproduzir"
-          }
-        }
-      }
-    },
     "together.position": {
       "extractionState": "manual",
       "localizations": {
@@ -291531,53 +291437,6 @@
         }
       }
     },
-    "game.flame_panel.freezes": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "القناديل: ⁦%@ / %@⁩"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hüterinnen: %@ / %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vigils: %@ / %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Velas: %@ / %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Veilleuses : %@ / %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lucerne: %@ / %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lamparinas: %@ / %@"
-          }
-        }
-      }
-    },
     "game.flame_panel.offline": {
       "extractionState": "manual",
       "localizations": {
@@ -291672,53 +291531,6 @@
         }
       }
     },
-    "game.flame_panel.freeze_buy": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "خذ قنديلًا · %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Hüterin rufen · %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Take a Vigil · %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tomar una Vela · %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prendre une Veilleuse · %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Prendi una Lucerna · %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pegar uma Lamparina · %@"
-          }
-        }
-      }
-    },
     "game.flame_panel.relight_intro": {
       "extractionState": "manual",
       "localizations": {
@@ -291762,53 +291574,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sua Chama se apagou: reacenda-a agora, ela recomeça de onde parou."
-          }
-        }
-      }
-    },
-    "game.flame_panel.relight": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أعد إشعال اللهب · %@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flamme neu entzünden · %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Relight the Flame · %@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Volver a encender la Llama · %@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rallumer la Flamme · %@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Riaccendi la Fiamma · %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reacender a Chama · %@"
           }
         }
       }
@@ -340832,53 +340597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem espaço neste aparelho: a foto não foi guardada."
-          }
-        }
-      }
-    },
-    "game.photo.notice.no_space_save": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "احفظها في الصور"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Fotos sichern"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save it to Photos"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardarla en Fotos"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’enregistrer dans Photos"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvala in Foto"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvar em Fotos"
           }
         }
       }
@@ -423909,53 +423627,6 @@
         }
       }
     },
-    "unifiedMap.known.withdrawShort": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "سحب"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zurückziehen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Withdraw"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirar"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirer"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ritira"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retirar"
-          }
-        }
-      }
-    },
     "location.picker.friends.show": {
       "extractionState": "manual",
       "localizations": {
@@ -427481,6 +427152,147 @@
         }
       }
     },
+    "battery.consent.confirm.share": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشاركة مع %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit %@ teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share with %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir con %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager avec %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi con %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartilhar com %@"
+          }
+        }
+      }
+    },
+    "battery.consent.confirm.skip": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عدم المشاركة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No compartir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne pas partager"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non condividere"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não compartilhar"
+          }
+        }
+      }
+    },
+    "bring.incoming.stopRinging": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إيقاف الرنين"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klingeln beenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop ringing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detener el timbre"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter la sonnerie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ferma la suoneria"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parar o toque"
+          }
+        }
+      }
+    },
     "mini_player.a11y.now-playing.file": {
       "extractionState": "manual",
       "localizations": {
@@ -428529,190 +428341,331 @@
         }
       }
     },
-    "battery.consent.confirm.share": {
+    "game2.prestige.offer.title": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مشاركة مع %@"
+            "value": "عصر جديد في انتظارك"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit %@ teilen"
+            "value": "Ein neues Zeitalter erwartet dich"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share with %@"
+            "value": "A new Age awaits you"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartir con %@"
+            "value": "Te espera una nueva Edad"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Partager avec %@"
+            "value": "Un nouvel Âge t’attend"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Condividi con %@"
+            "value": "Ti aspetta una nuova Era"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compartilhar com %@"
+            "value": "Uma nova Era espera por você"
           }
         }
       }
     },
-    "battery.consent.confirm.skip": {
+    "game.flame_panel.freeze_take": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "عدم المشاركة"
+            "value": "خذ قنديلًا"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht teilen"
+            "value": "Eine Hüterin rufen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Don't share"
+            "value": "Take a Vigil"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No compartir"
+            "value": "Tomar una Vela"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ne pas partager"
+            "value": "Prendre une Veilleuse"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non condividere"
+            "value": "Prendi una Lucerna"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não compartilhar"
+            "value": "Pegar uma Lamparina"
           }
         }
       }
     },
-    "bring.incoming.stopRinging": {
+    "game.flame_panel.relight_go": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إيقاف الرنين"
+            "value": "أعد إشعال اللهب"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Klingeln beenden"
+            "value": "Flamme neu entzünden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Stop ringing"
+            "value": "Relight the Flame"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detener el timbre"
+            "value": "Volver a encender la Llama"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrêter la sonnerie"
+            "value": "Rallumer la Flamme"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ferma la suoneria"
+            "value": "Riaccendi la Fiamma"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parar o toque"
+            "value": "Reacender a Chama"
           }
         }
       }
     },
-    "kernel.settings.destroyAll": {
+    "game.flame_panel.pause_open": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تدمير Kernel الخاص بي وكل محتواه"
+            "value": "خذ استراحة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meinen Kernel und seinen gesamten Inhalt vernichten"
+            "value": "Eine Pause machen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Destroy my Kernel and everything in it"
+            "value": "Take a break"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Destruir mi Kernel y todo su contenido"
+            "value": "Tomar un descanso"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Détruire mon Kernel et tout son contenu"
+            "value": "Faire une pause"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Distruggi il mio Kernel e tutto il suo contenuto"
+            "value": "Fare una pausa"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Destruir meu Kernel e todo o seu conteúdo"
+            "value": "Fazer uma pausa"
+          }
+        }
+      }
+    },
+    "game.flame_panel.pause_expanded": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المدد ظاهرة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauern eingeblendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durations shown"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duraciones visibles"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durées affichées"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durate mostrate"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durações exibidas"
+          }
+        }
+      }
+    },
+    "game.flame_panel.pause_collapsed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المدد مخفية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauern ausgeblendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durations hidden"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duraciones ocultas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durées masquées"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durate nascoste"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durações ocultas"
+          }
+        }
+      }
+    },
+    "game.missions.prism_day.question": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما هو يوم المنشور؟"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist der Prisma-Tag?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is Prism Day?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué es el Día del Prisma?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’est quoi, le Jour du Prisme ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Che cos’è il Giorno del Prisma?"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que é o Dia do Prisma?"
           }
         }
       }
@@ -428868,6 +428821,100 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "kernel.settings.destroyAll": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تدمير Kernel الخاص بي وكل محتواه"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meinen Kernel und seinen gesamten Inhalt vernichten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destroy my Kernel and everything in it"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destruir mi Kernel y todo su contenido"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Détruire mon Kernel et tout son contenu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Distruggi il mio Kernel e tutto il suo contenuto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destruir meu Kernel e todo o seu conteúdo"
+          }
+        }
+      }
+    },
+    "locationMap.share.seeing.stopping": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ الإيقاف"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird beendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopping"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deteniendo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêt en cours"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interruzione in corso"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parando"
           }
         }
       }

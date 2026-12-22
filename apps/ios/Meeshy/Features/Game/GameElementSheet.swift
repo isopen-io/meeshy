@@ -75,7 +75,9 @@ struct GameElementSheet: View {
     var onOpenBadgesGuide: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// L'emblème est entré : c'est ce qui joue le ressort, et ce qui fait monter la jauge — une fois.
     @State private var entered = false
     @State private var contentHeight: CGFloat = 0
@@ -114,6 +116,14 @@ struct GameElementSheet: View {
         .accessibilityIdentifier("game.detail")
     }
 
+    /// La fermeture VISIBLE, en haut à droite comme sur toute feuille du kit : la poignée et le glissement ne
+    /// suffisent ni à Switch Control ni au pointeur d'iPad.
+    private var closeButton: some View {
+        MeeshyGlassButton(systemImage: "xmark", label: GameDetailText.close, size: .s32, tone: .theme) { dismiss() }
+            .accessibilityIdentifier("game.detail.close")
+            .padding(.top, MeeshySpacing.md)
+    }
+
     private var content: some View {
         VStack(alignment: .center, spacing: MeeshySpacing.lg) {
             GameElementEmblemView(emblem: detail.emblem)
@@ -136,7 +146,7 @@ struct GameElementSheet: View {
 
             if let progress = detail.progress {
                 ProgressionBar(progress: entered ? progress : 0, tint: tint, label: detail.name)
-                    .animation(reduceMotion ? nil : .easeOut(duration: GameTimeline.levelGainDuration), value: entered)
+                    .meeshyMotion(.rise, value: entered)
             }
 
             if let badge = detail.badge {
@@ -165,9 +175,9 @@ struct GameElementSheet: View {
             }
 
             links
-            GameQuietButton(title: GameDetailText.close, identifier: "game.detail.close") { dismiss() }
         }
         .frame(maxWidth: .infinity)
+        .overlay(alignment: .topTrailing) { closeButton }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.lg)
     }

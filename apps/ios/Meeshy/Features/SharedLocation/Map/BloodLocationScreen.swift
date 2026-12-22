@@ -92,7 +92,8 @@ struct BloodLocationScreen: View {
     private var chrome: some View {
         VStack(spacing: MeeshySpacing.md) {
             MeeshyCollapsingHeroBar(surface: .bare) {
-                MeeshyGlassButton(systemImage: "chevron.backward", label: LocationMapCopy.back, size: .s44, action: { dismiss() })
+                MeeshyGlassButton(systemImage: "chevron.backward", label: LocationMapCopy.back, size: UnifiedMapSizing.chromeButton,
+                                  action: { dismiss() })
             } title: {
                 MeeshyCollapsingHeroCapsule(BloodLocationCopy.title(name: displayName)) {
                     Image(systemName: "drop.fill").foregroundStyle(tint)
@@ -100,7 +101,7 @@ struct BloodLocationScreen: View {
             } trailing: {
                 MeeshyGlassButton(systemImage: "theatermasks", label: BloodLocationCopy.ghostTitle,
                                   value: model.isGhost ? BloodLocationCopy.on : BloodLocationCopy.off,
-                                  kind: model.isGhost ? .active : nil, size: .s44,
+                                  kind: model.isGhost ? .active : nil, size: UnifiedMapSizing.chromeButton,
                                   action: { Task { await model.setGhost(!model.isGhost) } })
             }
             VStack(spacing: MeeshySpacing.md) {
