@@ -197,7 +197,7 @@ describe('LensRow — ce que la ligne n’affiche pas (#7547)', () => {
     const join = host.querySelector('button[data-lens-join]');
     expect(join?.getAttribute('data-lens-join')).toBe(entry.input.activeCall?.id ?? '');
     expect(join?.getAttribute('aria-label')).toBe('Rejoindre l’appel avec Cas');
-    expect(join?.textContent).toContain((await loadInterfaceCatalog('fr'))['callJoin.action']);
+    expect(join?.textContent).toContain((await loadInterfaceCatalog('fr'))['call.list.enter']);
     expect(join?.closest('a')).toBeNull();
   });
 

@@ -872,7 +872,7 @@ function LensRowImpl({
           <LensJoinCallButton
             request={{ conversationId: conversation.id, callId: liveCall.id, media: liveCall.kind === 'video' ? 'video' : 'audio', title, avatar: photo ?? null, isGroup: group, peerKey: callPeerKey }}
             label={translate(currentInterfaceLanguage(), 'callJoin.named', { name: title })}
-            text={translate(currentInterfaceLanguage(), 'callJoin.action')}
+            text={translate(currentInterfaceLanguage(), 'call.list.enter')}
             inside={{ text: translate(currentInterfaceLanguage(), 'call.list.inside'), label: translate(currentInterfaceLanguage(), 'call.live.self.in'), hint: translate(currentInterfaceLanguage(), 'call.action.return') }}
             onJoin={callActions.join}
             onReturn={callActions.expand}

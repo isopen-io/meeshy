@@ -5,7 +5,7 @@
  * (`CallDetailSheet.swift`, `KeypadTab.swift`).
  */
 const arCallJoin = {
-  'callJoin.action': 'انضم',
+  'callJoin.action': 'انضمام',
   'callJoin.named': 'الانضمام إلى المكالمة مع {name}',
   'callJoin.header': 'الانضمام إلى المكالمة الجارية',
   'callJoin.resume.title': 'مكالمة جارية',

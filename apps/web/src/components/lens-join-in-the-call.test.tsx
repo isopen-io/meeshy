@@ -117,7 +117,7 @@ describe('LensRow pose les mots du catalogue sur la pastille (#24243, iOS `LiveC
 
   test('hors de l’appel : le mot du catalogue (« Joindre », iOS), nommé avec la conversation', async () => {
     const join = (await mountRow()).querySelector<HTMLButtonElement>('button[data-lens-join]');
-    expect(join?.textContent).toContain((await loadInterfaceCatalog('fr'))['callJoin.action']);
+    expect(join?.textContent).toContain((await loadInterfaceCatalog('fr'))['call.list.enter']);
     expect(join?.getAttribute('aria-label')).toBe('Rejoindre l’appel avec Équipe');
   });
 });
