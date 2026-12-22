@@ -44,9 +44,9 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-const screen = (initialQuery: string, initialTab: string | null, onClose: () => void = noop) => (
+const screen = (initialQuery: string, initialTab: string | null, onClose: () => void = noop, leaving = false) => (
   <QueryClientProvider client={appQueryClient}>
-    <GlobalSearchScreen initialQuery={initialQuery} initialTab={initialTab} onClose={onClose} />
+    <GlobalSearchScreen initialQuery={initialQuery} initialTab={initialTab} onClose={onClose} leaving={leaving} />
   </QueryClientProvider>
 );
 
@@ -72,6 +72,57 @@ describe('la recherche générale se ferme et s’efface comme sur iOS', () => {
     expect(close?.hasAttribute('data-kit-btn-glass')).toBe(true);
     await mounter.click(close ?? null);
     expect(closed).toBe(1);
+  });
+});
+
+/**
+ * #25904 — `GlobalSearchView` est un `fullScreenCover` sur iOS : il couvre la racine ET ses surimpressions,
+ * le bandeau du haut compris. Le web le dit par la couche supérieure du navigateur (`showModal()`), pas par un
+ * `z-index` disputé à celui du bandeau : tout ce qui est hors du dialogue y devient inerte, au doigt comme au
+ * clavier, et l'appel garde de quoi passer au-dessus (`use-call-presentation.ts`).
+ */
+describe('la recherche couvre le bandeau du haut, comme le fullScreenCover d’iOS', () => {
+  const dialogOf = (host: ParentNode) => host.querySelector<HTMLDialogElement>('[data-global-search]');
+
+  test('elle s’ouvre en modale : un dialogue dans la couche supérieure, dès la première peinture', async () => {
+    const opened: HTMLDialogElement[] = [];
+    const original = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      opened.push(this);
+      original.call(this);
+    };
+    try {
+      const host = await mounter.mount(screen('', null));
+      const dialog = dialogOf(host);
+      expect(dialog?.tagName).toBe('DIALOG');
+      expect(dialog?.open).toBe(true);
+      expect(opened).toEqual([dialog as HTMLDialogElement]);
+    } finally {
+      HTMLDialogElement.prototype.showModal = original;
+    }
+  });
+
+  test('elle couvre le bandeau, donc elle ne lui réserve pas sa hauteur : son haut est l’encoche nue', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(dialogOf(host)?.style.getPropertyValue('--safe-top')).toBe('env(safe-area-inset-top, 0px)');
+  });
+
+  test('Échap passe par la fermeture de l’hôte, qui tient l’adresse ; le navigateur ne la ferme pas seul', async () => {
+    let closed = 0;
+    const host = await mounter.mount(screen('', null, () => (closed += 1)));
+    const cancel = new Event('cancel', { cancelable: true });
+    await act(async () => {
+      dialogOf(host)?.dispatchEvent(cancel);
+    });
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(closed).toBe(1);
+  });
+
+  test('en sortie, elle quitte la couche supérieure : le bandeau revient au premier toucher', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(dialogOf(host)?.open).toBe(true);
+    await mounter.rerender(host, screen('', null, noop, true));
+    expect(dialogOf(host)?.open).toBe(false);
   });
 });
 
@@ -173,17 +224,23 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
     expect(clearAll?.style.outlineColor).toBe('var(--color-ios-brand)');
   });
 
-  test('en sortie, l’écran reste peint mais inerte et caché aux lecteurs d’écran', async () => {
+  test('en sortie, l’écran n’est plus une modale : fermé, il n’est ni atteignable ni lu, et ne tient plus rien inerte (#25904)', async () => {
     const host = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} />
+      </QueryClientProvider>,
+    );
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[data-global-search]');
+    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(dialog?.open).toBe(true);
+    await mounter.rerender(
+      host,
       <QueryClientProvider client={appQueryClient}>
         <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} leaving />
       </QueryClientProvider>,
     );
-    const dialog = host.querySelector<HTMLElement>('[data-global-search][role="dialog"]');
-    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
-    expect(dialog?.hasAttribute('data-leaving')).toBe(true);
-    expect(dialog?.getAttribute('aria-hidden')).toBe('true');
-    expect(dialog?.hasAttribute('inert')).toBe(true);
+    expect(dialog?.open).toBe(false);
+    expect(dialog?.className).not.toMatch(/(?:^|\s)flex(?:\s|$)/);
   });
 });
 

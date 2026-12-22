@@ -22,6 +22,8 @@ struct OnboardingProfileCard: View {
     @State private var bannerItem: PhotosPickerItem?
     @State private var avatarForEditor: UIImage?
     @State private var bannerForEditor: UIImage?
+    /// Mon compte VIVANT : un décor équipé depuis la feuille se peint aussitôt sur l'aperçu (#25899).
+    @State private var account = AuthManager.shared.currentUser
 
     var body: some View {
         OnboardingCardLayout(
@@ -35,9 +37,11 @@ struct OnboardingProfileCard: View {
                 VStack(spacing: MeeshySpacing.lg) {
                     preview
                     if !profile.failedSlots.isEmpty { failureNotice }
+                    ProfileDecorEntry(user: account, onOpenShop: nil, onPickBanner: { bannerItem = $0 })
                 }
             }
         )
+        .onReceive(AuthManager.shared.$currentUser) { account = $0 }
         .modifier(OnboardingProfilePicker(item: $avatarItem, image: $avatarForEditor, format: .avatar) { edited in
             Task { await profile.choose(edited, for: .avatar) }
         })
@@ -47,7 +51,7 @@ struct OnboardingProfileCard: View {
     }
 
     private var primary: OnboardingAction {
-        let chosen = profile.hasChosenImage
+        let chosen = profile.isDressed
         let title = chosen
             ? String(localized: "onboarding.continue", bundle: .main)
             : String(localized: "onboarding.later", bundle: .main)
@@ -60,7 +64,7 @@ struct OnboardingProfileCard: View {
     }
 
     private var secondary: OnboardingAction? {
-        guard profile.hasChosenImage else { return nil }
+        guard profile.isDressed else { return nil }
         return OnboardingAction(title: String(localized: "onboarding.later", bundle: .main),
                                 identifier: "onboarding.profile.skip") {
             Task { await model.later() }
@@ -79,10 +83,11 @@ struct OnboardingProfileCard: View {
         let avatar = profile.avatar.shown
         let avatarUploading = profile.avatar.isUploading
         let dark = isDark
+        let owner = account
         return VStack(spacing: MeeshySpacing.sm) {
             ZStack(alignment: .bottom) {
                 PhotosPicker(selection: $bannerItem, matching: .images) {
-                    OnboardingProfileBannerTile(image: banner, isUploading: bannerUploading)
+                    OnboardingProfileBannerTile(image: banner, account: owner, isUploading: bannerUploading, isDark: dark)
                 }
                 .buttonStyle(.plain)
                 .disabled(profile.banner.isUploading)
@@ -91,7 +96,7 @@ struct OnboardingProfileCard: View {
                 .padding(.bottom, EntityBannerLayout.avatarOverlap(footprint: OnboardingProfileAvatarTile.size))
                 PhotosPicker(selection: $avatarItem, matching: .images) {
                     OnboardingProfileAvatarTile(name: name, avatarURL: avatarURL, image: avatar,
-                                                isUploading: avatarUploading, isDark: dark)
+                                                ring: ProfileOwnAvatar.ring(of: owner), isUploading: avatarUploading, isDark: dark)
                 }
                 .buttonStyle(.plain)
                 .disabled(profile.avatar.isUploading)
@@ -142,26 +147,42 @@ struct OnboardingProfileCard: View {
 
 private struct OnboardingProfileBannerTile: View {
     let image: UIImage?
+    let account: MeeshyUser?
     let isUploading: Bool
+    let isDark: Bool
 
     var body: some View {
         RoundedRectangle(cornerRadius: MeeshyRadius.lg)
             .fill(MeeshyColors.brandGradient)
             .entityBanner(.card)
+            .overlay { content }
             .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    Label(String(localized: "onboarding.profile.banner.add", bundle: .main), systemImage: "photo.fill")
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
+                if let frame = ProfileOwnBanner.frame(of: account) { BannerFrameView(design: frame).equatable() }
             }
             .overlay(alignment: .topTrailing) {
                 if isUploading { OnboardingProfileProgress().padding(MeeshySpacing.sm) }
             }
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
+    }
+
+    /// L'image choisie, sinon ce que mon compte peint déjà (photo ou fond équipé), sinon l'invitation — posée
+    /// au-dessus de ce que l'avatar recouvre, pour se lire en entier.
+    @ViewBuilder
+    private var content: some View {
+        let paint = ProfileOwnBanner.paint(of: account)
+        if let image {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else if paint != .plain {
+            ProfileBannerPaintView(paint: paint, thumbHash: account?.bannerThumbHash,
+                                   accentHex: account?.profileAccentHex ?? MeeshyColors.brandPrimaryHex, isDark: isDark,
+                                   height: EntityBannerLayout.maxHeight(.card))
+        } else {
+            Label(String(localized: "onboarding.profile.banner.add", bundle: .main), systemImage: "photo.fill")
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.bottom, EntityBannerLayout.avatarOverlap(footprint: OnboardingProfileAvatarTile.size))
+        }
     }
 }
 
@@ -171,6 +192,7 @@ private struct OnboardingProfileAvatarTile: View {
     let name: String
     let avatarURL: String?
     let image: UIImage?
+    let ring: AvatarRingDesign?
     let isUploading: Bool
     let isDark: Bool
 
@@ -178,7 +200,10 @@ private struct OnboardingProfileAvatarTile: View {
         face
             .frame(width: Self.size, height: Self.size)
             .clipShape(Circle())
-            .overlay(Circle().stroke(MeeshyColors.backgroundPrimary(isDark: isDark), lineWidth: 4))
+            .overlay {
+                if ring == nil { Circle().stroke(MeeshyColors.backgroundPrimary(isDark: isDark), lineWidth: 4) }
+            }
+            .avatarRing(ring, avatarSize: Self.size)
             .overlay {
                 if isUploading { OnboardingProfileProgress() }
             }

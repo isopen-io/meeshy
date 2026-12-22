@@ -35,7 +35,7 @@ const { Router } = createRouter({ chats: { pattern: '/chats', screen: async () =
 const settle = (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 describe('la recherche générale entre et sort en glissé, comme la présentation iOS', () => {
-  test('fermée, elle reste peinte le temps de sa sortie, inerte, puis s’en va', async () => {
+  test('fermée, elle quitte la modale au premier instant, reste montée le temps de sa sortie, puis s’en va', async () => {
     navigate('/chats?search=li', true);
     const host = await mounter.mount(
       <QueryClientProvider client={appQueryClient}>
@@ -43,13 +43,13 @@ describe('la recherche générale entre et sort en glissé, comme la présentati
       </QueryClientProvider>,
     );
     await settle(30);
-    const opened = host.querySelector<HTMLElement>('[data-global-search][role="dialog"]');
+    const opened = host.querySelector<HTMLDialogElement>('dialog[data-global-search]');
     expect(opened?.hasAttribute('data-layer-motion')).toBe(true);
-    expect(opened?.hasAttribute('data-leaving')).toBe(false);
+    expect(opened?.open).toBe(true);
     await act(async () => navigate('/chats', true));
-    const leaving = host.querySelector<HTMLElement>('[data-global-search][role="dialog"]');
-    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
-    expect(leaving?.hasAttribute('inert')).toBe(true);
+    const leaving = host.querySelector<HTMLDialogElement>('dialog[data-global-search]');
+    expect(leaving).toBe(opened);
+    expect(leaving?.open).toBe(false);
     await settle(260);
     expect(host.querySelector('[data-global-search]')).toBeNull();
   });

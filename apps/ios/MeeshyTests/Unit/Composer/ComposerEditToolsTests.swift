@@ -187,14 +187,6 @@ final class ComposerEditToolsTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: piece.fileURL.path), "le fichier de la pièce reste")
     }
 
-    func test_11133_onlyAnAbandonedRetouch_removesThePiece() {
-        XCTAssertTrue(ConversationPieceRetouchOpening.abandoned(wasEditing: true, isEditing: false, settled: false),
-                      "« Abandonner » : la pièce part")
-        XCTAssertFalse(ConversationPieceRetouchOpening.abandoned(wasEditing: true, isEditing: false, settled: true),
-                       "« Terminé » a déjà remis la pièce : rien ne part")
-        XCTAssertFalse(ConversationPieceRetouchOpening.abandoned(wasEditing: false, isEditing: true, settled: false))
-    }
-
     /// **Une disparition n'est pas une fermeture** (#11347) : SwiftUI détache puis
     /// rattache le contenu d'un plein écran sans le détruire. La retouche
     /// rattachée se réarme et rouvre sa vidéo — sans quoi elle restait noire,
@@ -216,19 +208,14 @@ final class ComposerEditToolsTests: XCTestCase {
         XCTAssertFalse(vie.attach(), "un second rattachement sans disparition ne réarme rien")
     }
 
-    /// Détachée, la retouche ne répond pas à l'hôte : ni « Abandonner » lu
-    /// dans le désarmement, ni fermeture ; rattachée, elle répond une fois.
-    func test_11347_aDetachedRetouch_neitherSettlesNorReadsItsDisarmAsAnAbandon() {
+    /// Détachée, la retouche ne répond pas à l'hôte ; rattachée, elle répond une fois.
+    func test_11347_aDetachedRetouch_doesNotSettle_andAnswersOnceReattached() {
         var vie = ComposerCaptureCoverLife()
         vie.detach()
-        XCTAssertFalse(vie.abandoned(wasEditing: true, isEditing: false),
-                       "le désarmement d'une disparition n'est pas « Abandonner »")
         XCTAssertFalse(vie.settle(), "une retouche détachée ne ferme rien")
         _ = vie.attach()
-        XCTAssertTrue(vie.abandoned(wasEditing: true, isEditing: false), "rattachée, « Abandonner » retire la pièce")
         XCTAssertTrue(vie.settle(), "la première réponse part")
         XCTAssertFalse(vie.settle(), "une seule réponse à l'hôte")
-        XCTAssertFalse(vie.abandoned(wasEditing: true, isEditing: false), "« Terminé » a déjà répondu")
     }
 
     /// **Le viseur servi seul subit le même cycle** (#11352) : ouvert clavier
@@ -347,7 +334,7 @@ final class ComposerEditToolsTests: XCTestCase {
         XCTAssertFalse(retouche.contains("MeeshyComposerHost("), "la retouche ne monte pas le meuble")
     }
 
-    private static func settles(_ condition: () -> Bool) -> Bool {
+    static func settles(_ condition: () -> Bool) -> Bool {
         let fin = Date().addingTimeInterval(3)
         while Date() < fin {
             if condition() { return true }
