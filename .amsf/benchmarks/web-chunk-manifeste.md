@@ -40,7 +40,7 @@ La première peinture perd **6 478 octets** (6,3 Ko) : 6 042 sur la table de l'e
 
 ## Constat hors lot
 
-Sous la cible Capacitor, `measure-weight` rougit déjà sur `dev` (`story_reader.static_chunks` 127 > 126, `call_overlay.preload_entries` 70 > 66, `call_captions` 3,05 > 3 Ko) : les plafonds sont mesurés sur la cible web seule, et la CI ne joue que celle-ci. Le lot ne l'aggrave pas (`call_captions` y repasse sous son plafond).
+Sous la cible Capacitor, `measure-weight` rougit déjà sur `dev` (`story_reader.static_chunks` 127 > 126, `call_overlay.preload_entries` 70 > 66, `call_captions` 3,05 > 3 Ko) : les plafonds sont mesurés sur la cible web seule, et la CI ne joue que celle-ci. Le lot ne l'aggrave pas (`call_captions` y repasse sous son plafond). Suivi : #25751.
 
 ## Seuil de régression
 
