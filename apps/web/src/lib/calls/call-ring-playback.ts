@@ -7,7 +7,8 @@ import { isCallLive, type ActiveCall, type CallStoreApi } from './call-store';
  * `CallRingPlaybackLaw.kt` Android) :
  *
  * - l'appel ENTRANT sonne ⇒ la vidéo, le vocal, le reel, le mini-lecteur BAISSENT (`duck`) ;
- * - on décroche ⇒ la lecture s'ARRÊTE, marquée « interrompue » (elle reprend au retour au repos) et le volume est rendu ;
+ * - on décroche ⇒ la lecture s'ARRÊTE, marquée « interrompue » (elle reprend au retour au repos, après le panneau de
+ *   fin) et le volume est rendu ;
  * - on refuse, l'appel est manqué ou annulé ⇒ le volume remonte (`restore`) ;
  * - un appel SORTANT (c'est l'utilisateur qui l'a lancé) arrête la lecture tout de suite (`interrupt`).
  *
@@ -50,6 +51,18 @@ export function bindCallRingPlayback(env: CallRingPlaybackEnvironment): () => vo
     releaseDuck?.();
     releaseDuck = null;
   };
+  const atRest = (): boolean => env.store.getState().call === null;
+  /**
+   * La lecture interrompue reprend au RETOUR AU REPOS, jamais sous le panneau de fin (`resumeAfterSystemCall` iOS,
+   * attaché à `.idle`), et un tour plus tard, revérifié : un nouvel appel qui chasse le panneau passe par le repos
+   * dans la même tâche, et ne doit pas relancer un vocal une fraction de seconde avant de le baisser.
+   */
+  const resumeAtRest = (): void => {
+    if (releaseInterruption === null || !atRest()) return;
+    const end = releaseInterruption;
+    releaseInterruption = null;
+    end();
+  };
   const sync = (): void => {
     const next = callPlaybackStateOf(env.store.getState().call);
     const effect = callRingPlaybackEffect(previous, next);
@@ -57,11 +70,7 @@ export function bindCallRingPlayback(env: CallRingPlaybackEnvironment): () => vo
     if (effect === 'duck') releaseDuck ??= coordinator.duck();
     if (effect === 'interrupt' || effect === 'interruptAndRestore') interrupt();
     if (effect === 'restore' || effect === 'interruptAndRestore') restore();
-    if (next === 'idle' && releaseInterruption !== null) {
-      const end = releaseInterruption;
-      releaseInterruption = null;
-      end();
-    }
+    if (releaseInterruption !== null && atRest()) queueMicrotask(resumeAtRest);
   };
   const stop = env.store.subscribe(sync);
   sync();

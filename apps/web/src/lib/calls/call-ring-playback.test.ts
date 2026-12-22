@@ -17,7 +17,9 @@ afterAll(async () => releaseHappyDomIfRegistered());
 
 const callIn = (kind: CallPhase['kind'], direction: 'incoming' | 'outgoing' = 'incoming'): ActiveCall =>
   baseCall({ conversationId: 'c1', media: 'audio', title: 'Grace', avatar: null, isGroup: false }, direction, { kind } as CallPhase);
-const ended = (): ActiveCall => callIn('ended' as never);
+const ended = (): ActiveCall => ({ ...callIn('connected'), phase: { kind: 'ended', reason: 'local', detail: null } });
+/** La reprise attend un tour, comme `resumeAfterSystemCall` iOS : un repos transitoire ne relance rien. */
+const settle = (): Promise<void> => Promise.resolve();
 
 describe('la loi : état d’avant → état d’après → effet', () => {
   test.each([
@@ -71,7 +73,7 @@ describe('ses effets', () => {
     expect(coordinator.ducked()).toBe(true);
   });
 
-  test('décrocher arrête (interrompu), rend le volume ; le retour au repos reprend', () => {
+  test('décrocher arrête (interrompu), rend le volume ; le retour au repos reprend', async () => {
     const { coordinator, set } = setup();
     const media = playing(coordinator);
     set(callIn('incoming'));
@@ -82,17 +84,41 @@ describe('ses effets', () => {
     set(callIn('connected'));
     expect(media.log).toEqual(['pause']);
     set(null);
+    await settle();
     expect(coordinator.interrupted()).toBe(false);
     expect(media.log).toEqual(['pause', 'resume']);
   });
 
-  test('un appel composé arrête tout de suite, et la fin de l’appel reprend', () => {
+  test('un appel composé arrête tout de suite ; le panneau de fin ne reprend pas, le retour au repos oui', async () => {
     const { coordinator, set } = setup();
     const media = playing(coordinator);
     set(callIn('outgoing', 'outgoing'));
     expect(media.log).toEqual(['pause']);
     set(ended());
+    await settle();
+    expect(media.log).toEqual(['pause']);
+    expect(coordinator.interrupted()).toBe(true);
+    set(null);
+    await settle();
     expect(media.log).toEqual(['pause', 'resume']);
+  });
+
+  test('un nouvel appel qui chasse le panneau de fin ne relance pas le vocal une fraction de seconde', async () => {
+    const { coordinator, set } = setup();
+    const media = playing(coordinator);
+    set(callIn('connected'));
+    set(ended());
+    set(null);
+    set(callIn('incoming'));
+    await settle();
+    expect(media.log).toEqual(['pause']);
+    expect(coordinator.interrupted()).toBe(true);
+    expect(coordinator.ducked()).toBe(true);
+    set(callIn('connecting'));
+    set(null);
+    await settle();
+    expect(media.log).toEqual(['pause', 'resume']);
+    expect(coordinator.ducked()).toBe(false);
   });
 
   test('une sonnerie non décrochée rend le volume, sans pause ni reprise', () => {
@@ -105,12 +131,13 @@ describe('ses effets', () => {
     expect(coordinator.ducked()).toBe(false);
   });
 
-  test('une pause voulue avant l’appel survit : rien ne reprend', () => {
+  test('une pause voulue avant l’appel survit : rien ne reprend', async () => {
     const { coordinator, set } = setup();
     const media = playing(coordinator);
     coordinator.release('m1');
     set(callIn('outgoing', 'outgoing'));
     set(null);
+    await settle();
     expect(media.log).toEqual([]);
   });
 
@@ -124,6 +151,7 @@ describe('ses effets', () => {
     set(callIn('connected'));
     expect(element.muted).toBe(true);
     set(null);
+    await settle();
     expect(element.muted).toBe(false);
     expect(pauses).toBe(0);
   });
