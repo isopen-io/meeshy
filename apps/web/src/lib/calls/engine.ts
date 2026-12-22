@@ -318,11 +318,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
-  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : repos EN SILENCE pour le serveur, jointures en vol comprises. */
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : fin EN SILENCE pour le serveur, jointures en vol comprises ; la PERSONNE voit le panneau « Appel terminé » (#25744). */
   const yieldToOtherDevice = (callId: string): void => {
     joinFlights.renounce(callId);
     generation += 1;
-    resetToIdle();
+    finish('remote');
   };
 
   /**

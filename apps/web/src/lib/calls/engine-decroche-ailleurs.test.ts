@@ -4,7 +4,11 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { DIRECT, flush, harness, PEER, stream, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
 
 import { CONNECTING_FAIL_MS } from './call-connect-watch';
+import { callStatusKey, canRetry } from './call-view';
+import { voicemailOfferOf } from './voicemail-offer';
 import { resetCallTransportForTests } from './call-transport';
+
+const endedPanel = (call: ReturnType<ReturnType<typeof harness>['call']>) => (call !== null && call.phase.kind === 'ended' ? { reason: call.phase.reason, status: callStatusKey(call), retry: canRetry(call), voicemail: voicemailOfferOf(call) !== null } : null);
 
 /**
  * UN AUTRE APPAREIL DU COMPTE A DÉCROCHÉ (#25701, iOS `CallResumePolicy.yieldsToAnotherDevice`,
@@ -43,14 +47,26 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
 
     h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
 
-    expect(h.call()).toBeNull();
+    expect(endedPanel(h.call())).toEqual({ reason: 'remote', status: 'call.ended.remote', retry: false, voicemail: false });
     expect(microphone.readyState).toBe('ended');
     expect((camera as FakeTrack).readyState).toBe('ended');
     expect(departures(h.requested)).toHaveLength(0);
     expect(departures(h.emitted)).toHaveLength(0);
     h.advance(CONNECTING_FAIL_MS * 3);
+    expect(h.call()).toBeNull();
     expect(departures(h.requested)).toHaveLength(0);
     expect(h.heartbeats()).toBe(0);
+  });
+
+  test('une sonnerie qui tombe (incoming) reste sans écran de fin', () => {
+    const { h } = answeredHere();
+    expect(h.call()?.phase.kind).toBe('incoming');
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
+
+    expect(h.call()).toBeNull();
+    expect(departures(h.requested)).toHaveLength(0);
+    expect(departures(h.emitted)).toHaveLength(0);
   });
 
   test('un lien déjà créé mais pas établi est fermé', async () => {
@@ -61,7 +77,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
 
     h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
 
-    expect(h.call()).toBeNull();
+    expect(h.call()?.phase.kind).toBe('ended');
     expect(h.links.every((link) => (link as FakeLink).closed)).toBe(true);
     h.advance(CONNECTING_FAIL_MS * 3);
     expect(departures(h.requested)).toHaveLength(0);
@@ -84,7 +100,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     await running;
     await flush();
 
-    expect(h.call()).toBeNull();
+    expect(h.call()?.phase.kind).toBe('ended');
     expect(microphone.readyState).toBe('ended');
     expect(departures(h.requested)).toHaveLength(0);
     expect(h.heartbeats()).toBe(0);
@@ -106,7 +122,7 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     await running;
     await flush();
 
-    expect(h.call()).toBeNull();
+    expect(h.call()?.phase.kind).toBe('ended');
     expect(microphone.readyState).toBe('ended');
     expect(h.names(h.requested)).not.toContain(CLIENT_EVENTS.CALL_JOIN);
     expect(departures(h.requested)).toHaveLength(0);
