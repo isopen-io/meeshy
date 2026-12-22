@@ -192,18 +192,8 @@ struct CommentRowView: View, Equatable {
                 postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
             )
         }
-        .fullScreenCover(item: $rowFullscreenPlace) { item in
-            // Même surface plein écran que la bulle et la card feed :
-            // carte + « Ouvrir dans Plans » / « Itinéraire ».
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: accentColor,
-                senderName: comment.author
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $rowFullscreenPlace, accentColor: accentColor, senderName: comment.author))
+        .modifier(MediaZoomScope())
         .sheet(isPresented: $translationSheetOpen) {
             CommentTranslationSheet(
                 comment: comment, readerLanguages: readerLanguages,

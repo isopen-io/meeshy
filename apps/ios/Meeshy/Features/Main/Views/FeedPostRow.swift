@@ -198,6 +198,8 @@ struct FeedPostRow: View {
             } : nil,
             onToggleComments: commentSettingsToggle
         )
+        // Le lecteur et le détail grandissent depuis la carte touchée (#25934).
+        .modifier(MediaZoomSource.publication(post.id, cornerRadius: MeeshyRadius.lgPlus))
         // Marge latérale volontairement plus serrée que les posts standards
         // (`FeedPostCard` = 16) → la carte Réel est un peu plus large, tout en
         // gardant une séparation nette des bords et des boutons flottants.

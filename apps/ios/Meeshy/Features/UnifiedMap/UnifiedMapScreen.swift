@@ -205,7 +205,7 @@ struct UnifiedMapStageView: View {
                              zonePins: model.zonePins,
                              style: model.style, focus: camera.focus, onViewport: { viewport.publish($0) },
                              onFrameSettled: { frameSettled($0) }, onTouch: { touched($0) },
-                             onMotion: { motion.publish($0) })
+                             onMotion: { motion.publish($0) }, holdsTouches: opening.sharedPlace != nil)
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
                                 people: UnifiedMapConfiguredPeople.live, opacity: mounted.peopleOpacity)
             if let place = opening.sharedPlace {

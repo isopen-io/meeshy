@@ -33,7 +33,7 @@ extension UniversalComposerBar {
             // Sa cible de 44 pt déborde du champ sans le grandir, et s'écarte du bord du champ (#24699).
             if placement.wand == .field {
                 wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition()
-                    .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
+                    .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding).padding(.bottom, focusLift)
             }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
@@ -49,12 +49,12 @@ extension UniversalComposerBar {
             // (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1). Plus de porte emoji (#24592) :
             // la rangée d'emojis naît du texte tapé ou du clavier emoji.
             ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
-                                       mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
+                                       mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }.padding(.bottom, focusLift)
         }
         .meeshyMotion(.rise, value: placement)
         .preference(key: ComposerPendingContentKey.self,
                     value: ComposerOneLineLayout.pending(hasContent: hasContent, recording: effectiveIsRecording, replying: replyBanner != nil))
-        .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
+        .frame(minHeight: ComposerBarMetrics.fieldHeight(focused: lineFocused))
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(ComposerFieldCapsule.accessibilityID)
@@ -92,15 +92,13 @@ extension UniversalComposerBar {
                 .foregroundColor(textColor)
                 .padding(.leading, leadingDoor ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
-                .lineLimit(textLineRange)
+                .lineLimit(ComposerBarMetrics.textLines)
                 .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
-                // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
+                // Retour ENVOIE, à l'accent de la conversation (retour porteur 10), sauf devant du texte : là, il va à la ligne (#25938).
                 .submitLabel(.send)
                 .tint(servedAccent)
-                // Pour les versions qui l'honorent ; `submitOnReturn` couvre les autres, `handleSend` est idempotent.
-                .onSubmit { handleSend() }
-                // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne (iOS 17+, `onKeyPress` ;
-                // iOS 16 garde la règle du texte seule).
+                .onSubmit { if returnSends { handleSend() } else { insertAtCaret("\n"); isFocused = true } }
+                // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne.
                 .modifier(HardwareReturnModifiers { literalNewlinePending = true })
                 .modifier(PublishesComposerSend(send: handleSend))
                 .accessibilityLabel(String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main))
@@ -109,17 +107,18 @@ extension UniversalComposerBar {
                 .accessibilityIdentifier(MeeshyA11yID.composerTextField)
                 .adaptiveOnChange(of: text) { oldValue, newValue in submitOnReturn(previous: oldValue, current: newValue) }
         }
-        .modifier(ComposerFieldLineBox())
+        .modifier(ComposerFieldLineBox(focused: lineFocused))
     }
+
+    /// Retour ANNONCÉ par le système, qui n'insère alors rien : devant du texte, le champ va à la ligne lui-même (#25938).
+    private var returnSends: Bool { !literalNewlinePending && ComposerReturnKey.sendsFromCaret(in: text, caret: fieldCaret) }
 
     /// La touche Retour d'un champ à axe vertical INSÈRE selon la version d'iOS : la règle lit le texte lui-même.
     private func submitOnReturn(previous oldValue: String, current newValue: String) {
-        // La règle refuse un collage multi-lignes, dont l'envoi serait irréversible.
         let literal = literalNewlinePending
         literalNewlinePending = false
-        guard ComposerReturnKey.submits(previous: oldValue, current: newValue, literalNewline: literal) else { return }
+        guard let sansRetour = ComposerReturnKey.textToSend(previous: oldValue, current: newValue, literalNewline: literal) else { return }
         // Poussé à l'hôte AVANT l'envoi : `onCustomSend` lit sa source tout de suite, la synchro est différée (#5961).
-        let sansRetour = ComposerReturnKey.stripped(newValue)
         text = sansRetour
         textBinding?.wrappedValue = sansRetour
         handleSend()

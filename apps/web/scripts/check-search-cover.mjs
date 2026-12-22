@@ -41,7 +41,10 @@
  *     « Raccrocher » s'atteint au clavier depuis le champ ; replié en vignette, elle
  *     reçoit le doigt et rouvre l'écran ; raccroché depuis le bandeau, la recherche
  *     revient vivante, requête et onglet gardés ; la recherche fermée, le bandeau
- *     reçoit encore le doigt, rendu à la page.
+ *     reçoit encore le doigt, rendu à la page ;
+ * 11. raccroché AU CLAVIER depuis le bandeau (Tab jusqu'à « Raccrocher », Entrée),
+ *     le bouton focalisé disparaît : le focus revient au champ de la recherche, et
+ *     la frappe y arrive (#25959).
  *
  * `CAPTURE_DIR=<dossier>` écrit la capture de chaque schéma, recherche ouverte
  * puis appel accepté par-dessus.
@@ -303,6 +306,30 @@ for (const scheme of ['light', 'dark']) {
       `${tag} : raccroché depuis le bandeau, la recherche ne revient pas vivante (${JSON.stringify(finie)})`,
     );
 
+    await page.click('[data-global-search] input[type="search"]');
+    await sonne(page, { conversationId: 'c-amina', media: 'audio' });
+    await page.click('[data-call-incoming-accept]');
+    await page.waitForSelector('[data-call-screen]', { timeout: 5_000 }).catch(() => undefined);
+    await auRepos(page, { selecteur: '[data-call-screen]' });
+    await page.click('[data-call-screen] button[aria-label="Réduire"]');
+    await page.waitForFunction(() => document.querySelector('[data-call-screen]') === null, undefined, { timeout: 8_000 });
+    await auRepos(page, { selecteur: '[data-call-pill-bar]' });
+    const versClavier = await tabulerJusqua(page, '[data-call-pill-bar] button[aria-label="Raccrocher"]', TABULATIONS);
+    constate(versClavier.at(-1)?.cible === true, `${tag} : l'appel réduit de nouveau, « Raccrocher » ne s'atteint pas au clavier (${JSON.stringify(versClavier)})`);
+    await page.keyboard.press('Enter');
+    await sansAppel(page);
+    const auClavierFinie = await recherche(page);
+    constate(
+      auClavierFinie.ouverte && auClavierFinie.focus && auClavierFinie.centre === 'recherche',
+      `${tag} : raccroché au clavier depuis le bandeau, le focus ne revient pas au champ de la recherche (${JSON.stringify(auClavierFinie)})`,
+    );
+    await page.keyboard.type('a');
+    const apresClavier = await recherche(page);
+    constate(
+      apresClavier.requete === `${QUERY}ea` && apresClavier.onglet === TAB,
+      `${tag} : raccroché au clavier depuis le bandeau, la frappe n'atteint pas le champ de la recherche (${JSON.stringify(apresClavier)})`,
+    );
+
     await sonne(page, { conversationId: 'c-amina', media: 'audio' });
     await page.click('[data-call-incoming-accept]');
     await page.waitForSelector('[data-call-screen]', { timeout: 5_000 }).catch(() => undefined);
@@ -330,4 +357,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`check-search-cover : vert — 2 schémas : la recherche ouverte reçoit le doigt au centre de la bannière et de l'écran, ${TABULATIONS} tabulations sans focus dans le bandeau, la bannière revient à la fermeture ; un appel entrant passe au-dessus d'elle, se refuse au clavier, s'accepte au doigt et au clavier, et la rend intacte, raccroché comme réduit ; réduit, son bandeau et sa vignette restent touchables au-dessus d'elle.`);
+console.log(`check-search-cover : vert — 2 schémas : la recherche ouverte reçoit le doigt au centre de la bannière et de l'écran, ${TABULATIONS} tabulations sans focus dans le bandeau, la bannière revient à la fermeture ; un appel entrant passe au-dessus d'elle, se refuse au clavier, s'accepte au doigt et au clavier, et la rend intacte, raccroché comme réduit ; réduit, son bandeau et sa vignette restent touchables au-dessus d'elle, et raccroché au clavier depuis le bandeau, le focus revient à son champ.`);

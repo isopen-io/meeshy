@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
-import { carrierHost, moveCarrier, watchModals } from '@/lib/view/top-modal-host';
+import { carrierHost, moveCarrier, rememberFocus, watchModals } from '@/lib/view/top-modal-host';
 import { useConversationViewingSuspension } from '@/lib/view/use-conversation-viewing';
 
 import { callCoversScreen, interruptPlayback, presentationModeFor } from './call-presentation';
@@ -32,7 +32,9 @@ import { bannerShown, callStore, incomingFormOf, isCallLive } from './call-store
  *   caché, micro ouvert. Le même nœud, jamais remonté ; il revient sur `<body>`
  *   AVANT de se rouvrir en modale, et n'entre dans la feuille qu'APRÈS l'avoir
  *   rendue vivante — un `<dialog>` modal qu'on déplace sort de la couche
- *   supérieure sans rendre le focus.
+ *   supérieure sans rendre le focus ;
+ * - ce qu'elle retire en tenant le focus (« Raccrocher » du bandeau réduit) le rend
+ *   à la modale du dessus, comme une modale fermée le rend (#25959, `rememberFocus`).
  */
 
 const isModal = (dialog: HTMLDialogElement): boolean => {
@@ -95,12 +97,16 @@ export function useCallPresentation(layer: RefObject<HTMLDialogElement | null>, 
     if (dialog === null) return;
     const keep = (event: Event) => event.preventDefault();
     dialog.addEventListener('cancel', keep);
+    const focus = rememberFocus(dialog);
     return () => {
       dialog.removeEventListener('cancel', keep);
+      focus.stop();
       /* L'étage se démonte avec l'appel : une modale RETIRÉE du document ne rend pas le focus qu'elle a pris, une
          modale FERMÉE le rend — au champ de la recherche qu'elle couvrait (#25914). Avant le retrait, donc à la
-         mise en page : un effet passif se nettoie une fois l'étage parti. */
+         mise en page : un effet passif se nettoie une fois l'étage parti. Ce que la fermeture ne rend pas — le
+         bouton qui l'avait est déjà retiré, ou l'étage n'était pas modal —, la mémoire du focus le rend (#25959). */
       if (isModal(dialog)) dialog.close();
+      focus.release();
     };
   }, [layer]);
 

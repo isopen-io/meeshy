@@ -192,6 +192,19 @@ final class ProfileQuickComposerModelTests: XCTestCase {
         XCTAssertEqual(sut.text, "")
     }
 
+    /// #25932 — l'issue sort par la pilule, une fois, même si la fiche s'est fermée entre-temps.
+    func test_send_handsItsOutcomeOnce() async {
+        let spy = QuickComposerDispatcherSpy(outcome: .sent(conversationId: "c-1"))
+        var outcomes: [ProfileQuickNotice] = []
+        let sut = ProfileQuickComposerModel(userId: "u-rui", writesARequest: { _ in false }, dispatcher: { spy },
+                                            onOutcome: { outcomes.append($0) })
+        await sut.resolveRoute()
+
+        await sut.send(text: "Salut")
+
+        XCTAssertEqual(outcomes, [.sent])
+    }
+
     func test_send_nothing_sendsNothing() async {
         let (sut, spy) = makeSUT(writesARequest: false)
         await sut.resolveRoute()
