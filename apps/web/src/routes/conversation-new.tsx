@@ -7,6 +7,7 @@ import { useStore } from 'zustand/react';
 import type { CreationEncryptionMode } from '@meeshy/shared/utils/conversation-creation-encryption';
 import { CreationEncryptionPicker } from '@/components/creation-encryption-picker';
 import { Glyph } from '@/components/glyph';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
@@ -382,6 +383,7 @@ export default function ConversationNewScreen() {
           selection={mode === 'group' ? draft.participantIds : null}
           onPick={pick}
           onRetry={() => void accepted.refetch()}
+          retrying={accepted.isFetching}
         />
         {searching ? (
           <OthersSection
@@ -397,6 +399,7 @@ export default function ConversationNewScreen() {
             selection={mode === 'group' ? draft.participantIds : null}
             onPick={pick}
             onRetry={() => void results.refetch()}
+            retrying={results.isFetching}
           />
         ) : null}
       </div>
@@ -462,6 +465,7 @@ function FriendsSection(props: {
   readonly selection: readonly string[] | null;
   readonly onPick: (participantId: string) => void;
   readonly onRetry: () => void;
+  readonly retrying: boolean;
 }) {
   /* LE SQUELETTE N'EXISTE QUE SUR CACHE VIDE — `coldStateOf` rend `ready` dès
      que le cache persisté porte le panier, même périmé : aucune attente n'est
@@ -470,17 +474,7 @@ function FriendsSection(props: {
     return <FriendsSkeleton />;
   }
   if (props.state === 'offline' || props.state === 'error') {
-    return (
-      <div role="alert" className="grid justify-items-center gap-3 px-6 py-6 text-center">
-        <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(currentInterfaceLanguage(), props.state === 'offline' ? 'common.offline' : 'newConversation.friends.unavailable')}
-        </p>
-        <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(currentInterfaceLanguage(), props.state === 'offline' ? 'newConversation.friends.offline.body' : 'newConversation.friends.error.body')}
-        </p>
-        {props.state === 'error' ? <RetryButton onRetry={props.onRetry} /> : null}
-      </div>
-    );
+    return <NewConversationUnavailable list="friends" online={props.state === 'error'} onRetry={props.onRetry} isPending={props.retrying} />;
   }
   if (!props.hasAnyFriend) {
     return props.filtering ? null : (
@@ -531,6 +525,7 @@ function OthersSection(props: {
   readonly selection: readonly string[] | null;
   readonly onPick: (participantId: string) => void;
   readonly onRetry: () => void;
+  readonly retrying: boolean;
 }) {
   return (
     <section aria-labelledby="nouvelle-conversation-autres">
@@ -539,18 +534,7 @@ function OthersSection(props: {
       </h2>
       <ul>
         {props.isError ? (
-          <li role="alert" className="grid justify-items-center gap-3 px-6 py-8 text-center">
-            <span style={{ color: 'var(--color-error)' }}>
-              <Glyph name="warningCircle" size={28} />
-            </span>
-            <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(currentInterfaceLanguage(), props.online ? 'newConversation.search.unavailable' : 'common.offline')}
-            </p>
-            <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {translate(currentInterfaceLanguage(), props.online ? 'newConversation.search.error.body' : 'newConversation.search.offline.body')}
-            </p>
-            <RetryButton onRetry={props.onRetry} />
-          </li>
+          <NewConversationUnavailable list="search" online={props.online} onRetry={props.onRetry} isPending={props.retrying} />
         ) : props.isPending ? (
           /*
             LE TEMPS DE LA RECHERCHE EST UN ÉTAT (revue #5652) — la politique de
@@ -586,15 +570,38 @@ function OthersSection(props: {
   );
 }
 
-function RetryButton(props: { readonly onRetry: () => void }) {
+const UNAVAILABLE_COPY = {
+  friends: {
+    online: ['newConversation.friends.unavailable', 'newConversation.friends.error.body'],
+    offline: ['common.offline', 'newConversation.friends.offline.body'],
+  },
+  search: {
+    online: ['newConversation.search.unavailable', 'newConversation.search.error.body'],
+    offline: ['common.offline', 'newConversation.search.offline.body'],
+  },
+} as const;
+
+/**
+ * UNE LISTE DE LA NOUVELLE CONVERSATION N'A PAS PU ÊTRE LUE (#25761) — le bloc
+ * d'état du kit, sa silhouette réduite au glyphe (il vit DANS une section, sous
+ * son titre). Les amis hors ligne n'offrent pas de reprise (le retour du réseau
+ * relit le panier) ; la recherche l'offre toujours. « Réessayer » est occupé
+ * pendant l'essai.
+ */
+export function NewConversationUnavailable(props: { readonly list: 'friends' | 'search'; readonly online: boolean; readonly onRetry: () => void; readonly isPending: boolean }) {
+  const language = currentInterfaceLanguage();
+  const [title, body] = UNAVAILABLE_COPY[props.list][props.online ? 'online' : 'offline'];
+  const retries = props.list === 'search' || props.online;
+  const Host = props.list === 'search' ? 'li' : 'div';
   return (
-    <button
-      type="button"
-      onClick={props.onRetry}
-      className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-      style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-    >
-      {translate(currentInterfaceLanguage(), 'common.retry')}
-    </button>
+    <Host className="px-6 py-6">
+      <MeeshyStateBlock
+        kind={props.online ? 'error' : 'offline'}
+        title={translate(language, title)}
+        message={translate(language, body)}
+        art="glyph"
+        primary={retries ? { title: translate(language, 'common.retry'), perform: props.onRetry, isPending: props.isPending } : undefined}
+      />
+    </Host>
   );
 }

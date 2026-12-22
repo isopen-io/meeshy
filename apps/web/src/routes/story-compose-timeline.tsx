@@ -33,7 +33,7 @@ import { draggedTiming, type StudioTrack, type StudioTrackGrip } from '@/lib/sto
  */
 
 const LABEL_COLUMN = 72;
-const HEAD_COLOR = '#fbbf24';
+const HEAD_COLOR = 'var(--ios-warning)';
 /** Un geste sous ce seuil (px) est un TOUCHER, pas un glissé. */
 const DRAG_THRESHOLD = 3;
 /** Le pas d'une flèche (« Plus tôt » / « Plus tard »), celui d'iOS. */
@@ -288,7 +288,7 @@ export function StudioTimelinePanel({
                             touchAction: 'none',
                           }}
                         >
-                          <span className="block h-[18px] w-1 rounded-full" style={{ backgroundColor: '#fff' }} />
+                          <span className="block h-[18px] w-1 rounded-full" style={{ backgroundColor: 'var(--color-on-media)' }} />
                         </span>
                       ))
                     : null}

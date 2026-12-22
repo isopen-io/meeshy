@@ -77,7 +77,7 @@ function Tile({ label, color, children }: { readonly label: string; readonly col
   return (
     <>
       <span
-        className="grid place-items-center rounded-full text-white shadow-sm"
+        className="grid place-items-center rounded-full text-ios-on-brand shadow-sm"
         style={{
           width: TILE_SIZE,
           height: TILE_SIZE,

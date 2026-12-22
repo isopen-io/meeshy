@@ -663,7 +663,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    */
   const inPreview = preview !== undefined;
   if (threadData.status === 'refused') return <ThreadRefused preview={inPreview} />;
-  if (threadData.status === 'error') return <ThreadError onRetry={threadData.refetch} preview={inPreview} />;
+  if (threadData.status === 'error') return <ThreadError onRetry={threadData.refetch} isPending={threadData.refetching} preview={inPreview} />;
   if (threadData.status === 'pending' || conversation === undefined) return <ThreadSkeleton preview={inPreview} />;
 
   const title = titleOf(conversation, viewer.id ?? '');

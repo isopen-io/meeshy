@@ -102,7 +102,7 @@ export function GifPanel({
           aria-label={translate(language, 'composer.gif.search')}
           enterKeyHint="search"
           className="min-h-11 w-full rounded-full px-4 text-body"
-          style={{ backgroundColor: 'var(--color-ios-fill, rgba(120,120,128,0.12))', color: 'var(--color-ios-ink)' }}
+          style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}
         />
       </div>
       <p className="sr-only" role="status" aria-live="polite">

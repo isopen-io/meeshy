@@ -59,9 +59,9 @@ function StudioQuickCaptureHint({ lang, capture }: { readonly lang: InterfaceLan
         // vaut 1px sur une carte assez large, 0 sinon — une bascule sans
         // feuille de style, donc sans octet avant le premier pixel.
         className="pointer-events-none absolute inset-x-4 flex flex-col items-center text-center leading-snug"
-        style={{ color: 'rgba(156,163,175,0.95)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)', '--studio-invite-room': 'clamp(0px, calc((100cqw - 16rem) * 1000), 1px)' } as CSSProperties}
+        style={{ color: 'color-mix(in srgb, var(--ios-neutral-400) 95%, transparent)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)', '--studio-invite-room': 'clamp(0px, calc((100cqw - 16rem) * 1000), 1px)' } as CSSProperties}
       >
-        <p data-story-empty-scene-title className="font-bold" style={{ color: 'rgba(243,244,246,0.92)', fontSize: 'clamp(16px, 5.9cqw, 22px)' }}>
+        <p data-story-empty-scene-title className="font-bold" style={{ color: 'color-mix(in srgb, color-mix(in srgb, var(--color-on-media) 88%, var(--ios-neutral-400)) 92%, transparent)', fontSize: 'clamp(16px, 5.9cqw, 22px)' }}>
           {translate(lang, 'story.studio.scene.empty.title')}
         </p>
         <p
@@ -75,7 +75,7 @@ function StudioQuickCaptureHint({ lang, capture }: { readonly lang: InterfaceLan
           aria-hidden="true"
           data-story-quick-capture-hint
           className="flex flex-col items-center gap-1 font-semibold"
-          style={{ marginTop: 14, color: 'rgba(209,213,219,0.95)', fontSize: 'clamp(14px, 4.6cqw, 17px)' }}
+          style={{ marginTop: 14, color: 'color-mix(in srgb, color-mix(in srgb, var(--color-on-media) 54%, var(--ios-neutral-400)) 95%, transparent)', fontSize: 'clamp(14px, 4.6cqw, 17px)' }}
         >
           {capture.hintLines.map((line) => (
             <p key={line.key} data-story-quick-capture-line={line.glyph} className="flex items-center gap-2">
@@ -110,7 +110,7 @@ function EntityImageRoundVeil() {
       data-entity-image-veil="round"
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 block rounded-full"
-      style={{ zIndex: 1, border: '1.5px solid #ffffffd9', boxShadow: '0 0 0 100vmax #0000008c' }}
+      style={{ zIndex: 1, border: '1.5px solid var(--color-on-media-2)', boxShadow: '0 0 0 100vmax color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)' }}
     />
   );
 }
