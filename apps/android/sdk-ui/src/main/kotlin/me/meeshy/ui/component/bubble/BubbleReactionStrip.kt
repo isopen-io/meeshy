@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.HeldPresence
 import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.motionSpec
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -85,6 +86,7 @@ internal fun ReactionStrip(
     onOpenReactPicker: (() -> Unit)? = null,
     expandsAddHit: Boolean = false,
     animationGate: ReactionAnimationGate = ReactionAnimationGate.Shared,
+    addPresence: HeldPresence<Unit> = rememberAddButtonPresence(showsAddButton),
 ) {
     val layout = ReactionStripLayout.of(reactions.size, isOutgoing = false, isLastReceivedMessage = showsAddButton)
     val visible = reactions.take(layout.visibleCount)
@@ -94,13 +96,15 @@ internal fun ReactionStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
     ) {
-        if (showsAddButton && onAddReaction != null) {
-            ReactionAddButton(
-                accent = accent,
-                onQuickReact = onAddReaction,
-                onOpenPicker = onOpenReactPicker,
-                expandsHit = expandsAddHit,
-            )
+        AddButtonHandoff(addPresence, collapses = reactions.isNotEmpty()) {
+            if (onAddReaction != null) {
+                ReactionAddButton(
+                    accent = accent,
+                    onQuickReact = onAddReaction,
+                    onOpenPicker = onOpenReactPicker,
+                    expandsHit = expandsAddHit,
+                )
+            }
         }
         visible.forEach { entry ->
             // Une pastille garde son état (le rebond) attaché à SON emoji : sans clé, une réaction
@@ -109,7 +113,7 @@ internal fun ReactionStrip(
                 ReactionChip(
                     entry = entry,
                     accent = accent,
-                    isNew = animationGate.shouldAnimate(messageId, entry.emoji),
+                    impact = animationGate.impact(messageId, entry.emoji),
                     onClick = onReactionClick?.let { { it(entry.emoji) } },
                     onLongClick = onReactionLongPress,
                 )
@@ -124,7 +128,7 @@ internal fun ReactionStrip(
 private fun ReactionChip(
     entry: ReactionEntry,
     accent: Color,
-    isNew: Boolean,
+    impact: Long?,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
 ) {
@@ -146,7 +150,8 @@ private fun ReactionChip(
             firstFrame[0] = false
             return@LaunchedEffect
         }
-        if (reduceMotion) return@LaunchedEffect
+        // Un ajout gonfle et tremble par la comète : la pulsation ne reste que pour ce qui n'en est pas un.
+        if (reduceMotion || impact != null) return@LaunchedEffect
         pulse.snapTo(REACTION_PULSE_PEAK)
         pulse.animateTo(1f, motionSpec(reduceMotion, REACTION_PULSE_RESPONSE, REACTION_PULSE_DAMPING))
     }
@@ -162,7 +167,7 @@ private fun ReactionChip(
     }
     Row(
         modifier = Modifier
-            .reactionComet(isNew)
+            .reactionComet(impact)
             .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
             .then(if (onClick == null && onLongClick == null) Modifier else Modifier.bounceOnTap())
             .height(22.dp)

@@ -7,6 +7,7 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import me.meeshy.sdk.model.call.CallResumePolicy
 import me.meeshy.sdk.model.call.CallRules
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,13 +27,18 @@ import javax.inject.Singleton
  */
 interface CallConnectingWatchdog {
     fun countdown(): Flow<Unit>
+
+    /** La fenêtre d'un appel REPRIS ([CallResumePolicy.connectingBudgetMs]) ; un double sans horloge garde la sienne. */
+    fun countdown(isResuming: Boolean): Flow<Unit> = countdown()
 }
 
-/** Production watchdog: one emission after the real 45 s connect budget. */
+/** Production watchdog: one emission after the real 45 s connect budget — 70 s for a resumed call (#24466). */
 @Singleton
 class RealCallConnectingWatchdog @Inject constructor() : CallConnectingWatchdog {
-    override fun countdown(): Flow<Unit> = flow {
-        delay(CONNECT_BUDGET_MS)
+    override fun countdown(): Flow<Unit> = countdown(isResuming = false)
+
+    override fun countdown(isResuming: Boolean): Flow<Unit> = flow {
+        delay(CallResumePolicy.connectingBudgetMs(CONNECT_BUDGET_MS, isResuming))
         emit(Unit)
     }
 

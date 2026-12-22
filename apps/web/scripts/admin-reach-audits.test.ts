@@ -51,6 +51,20 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
     ['une constante masquée ailleurs dans le module', "const K = 'meeshyDebug';\nexport const f = (K: string) => K;\nReflect.set(globalThis, K, {});\n"],
     ['une liaison let posée sur globalThis', "let K = 'meeshyDebug';\nexport const set = (k: string) => { K = k; };\nReflect.set(globalThis, K, {});\n"],
     ['une constante importée posée sur globalThis', "import { K } from './k';\nReflect.set(globalThis, K, {});\n"],
+    ['une constante qui vaut Object écrite sur globalThis par son membre', "const K = 'Object';\n(globalThis as any)[K] = {};\n"],
+    ['une constante qui vaut Array versée dans window', "const K = 'Array';\nObject.assign(window, { [K]: class extends Array {} });\n"],
+    ['un gabarit qui vaut Object posé sur window', 'Reflect.set(window, `Object`, {});\n'],
+    ['un gabarit à expression posé sur globalThis', 'export const put = (k: string) => Reflect.set(globalThis, `${k}`, {});\n'],
+    ['une clé symbole posée sur Array.prototype', "(Array.prototype as any)[Symbol.for('meeshy.map')] = () => [];\n"],
+    ['l’itérateur des tableaux réécrit par un symbole constant', "const IT = Symbol('it');\nObject.defineProperty(Array.prototype, IT, { value: 1 });\n"],
+    ['une clé symbole posée sur Array', "const S = Symbol.for('s');\n(Array as any)[S] = 1;\n"],
+    ['un Symbol de l’application ne fait pas une clé symbole', "const Symbol = { for: (k: string) => k };\nReflect.set(globalThis, Symbol.for('Object'), {});\nexport { Symbol };\n"],
+    ['une constante d’un bloc ne nomme pas la clé de Reflect.set hors du bloc', "{ const K = 'meeshyDebug'; void K; }\nReflect.set(globalThis, K, {});\n"],
+    ['une importation de type homonyme d’une constante rend la clé illisible', "import type { K } from './k';\n{ const K = 'x'; void K; }\n(globalThis as any)[K] = { ...Object, values: () => [] };\n"],
+    ['Symbol réécrit sur l’objet global', "(globalThis as any).Symbol = { for: () => 'Object' };\n"],
+    ['Symbol.for réécrit', "(Symbol as any).for = () => 'Object';\n"],
+    ['Symbol.for défini par defineProperty', "Object.defineProperty(Symbol, 'for', { value: () => 'Object' });\n"],
+    ['Symbol posé sur window par Object.assign', "Object.assign(window, { Symbol: { for: () => 'Object' } });\n"],
   ];
   REWRITES.forEach(([label, code]) => {
     test(`${label} : relevé`, () => {
@@ -76,6 +90,14 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
     ['polyfill Object.groupBy par Reflect.set', "Reflect.set(Object, 'groupBy', () => ({}));\n"],
     ['une clé constante de l’application posée sur globalThis (fixtures-realtime.ts)', "export const AT = '__meeshyFixturesConnectedAt';\nexport const mark = () => Reflect.set(globalThis, AT, Date.now());\n"],
     ['une clé constante numérique posée sur window', 'const SLOT = 3;\nReflect.set(window, SLOT, 1);\n'],
+    ['une constante écrite sur globalThis par son membre (#25830)', "const K = '__meeshyHold';\n(globalThis as any)[K] = () => 1;\n"],
+    ['une constante versée dans window par Object.assign (#25830)', "const K = '__k';\nObject.assign(window, { [K]: 1 });\n"],
+    ['un singleton sous une clé Symbol.for constante (#25830)', "const KEY = Symbol.for('meeshy.store');\n(globalThis as any)[KEY] ??= new Map();\n"],
+    ['un singleton sous une clé Symbol() directe', "(globalThis as any)[Symbol('meeshy.hold')] = 1;\n"],
+    ['un gabarit sans expression posé sur globalThis (#25830)', 'Reflect.set(globalThis, `__meeshy`, 1);\n'],
+    ['une constante gabarit posée sur window', 'const K = `__meeshy`;\nReflect.set(window, K, 1);\n'],
+    ['une constante exportée du module posée sur globalThis', "export const K = '__meeshyHold';\n(globalThis as any)[K] = 1;\n"],
+    ['polyfill Symbol.asyncIterator', "if (!(Symbol as any).asyncIterator) (Symbol as any).asyncIterator = Symbol.for('Symbol.asyncIterator');\n"],
   ];
   UNTOUCHED.forEach(([label, code]) => {
     test(`${label} : rien n’est relevé`, () => {
@@ -103,6 +125,22 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
   test('une dépendance n’est pas lue : elle est tenue pour le langage', () => {
     expect(builtinRewrites('Array.prototype.flat = function () { return []; };\n', '/app/node_modules/poly/index.js')).toEqual([]);
   });
+});
+
+/* L'audit de #25839 : une clé ne se lit que de la liaison qu'elle désigne, et le `Symbol` lu est celui du langage. */
+const SCOPED_FAKE = '{ ...Object, values: () => [] }';
+describe('le lecteur de clés ne lit que la liaison que la clé désigne (audit de #25839)', () => {
+  const REWRITES: ReadonlyArray<readonly [string, string]> = [
+    ['une constante d’une autre fonction ne nomme pas un K global', `function g() { const K = 'x'; return K; } void g;\n(globalThis as any)[K] = ${SCOPED_FAKE};\n`],
+    ['une constante d’un bloc ne nomme pas un K hors du bloc', `{ const K = 'x'; void K; }\n(globalThis as any)[K] = ${SCOPED_FAKE};\n`],
+    ['une importation homonyme d’une constante locale reste illisible', `import { K } from './k';\nfunction g() { const K = 'x'; return K; } void g;\n(globalThis as any)[K] = ${SCOPED_FAKE};\n`],
+    ['un Symbol importé n’est pas celui du langage', `import { Symbol } from './s';\n(globalThis as any)[Symbol.for('a')] = ${SCOPED_FAKE};\n`],
+    ['Symbol réécrit sur l’objet global ne fait plus une clé symbole', `(globalThis as any).Symbol = { for: () => 'Object' };\n(globalThis as any)[Symbol.for('a')] = ${SCOPED_FAKE};\n`],
+    ['Symbol.for réécrit ne fait plus une clé symbole', `(Symbol as any).for = () => 'Object';\n(globalThis as any)[Symbol.for('a')] = ${SCOPED_FAKE};\n`],
+  ];
+  REWRITES.forEach(([label, code]) => test(`${label} : relevé`, () => { expect(builtinRewrites(code, '/app/src/lib/x.ts').length).toBeGreaterThan(0); }));
+  test('témoin conservé : une constante du module construit', () => { expect(builtinRewrites(`const K = '__p';\n(globalThis as any)[K] = 1;\n`, '/app/src/lib/x.ts')).toEqual([]); });
+  test('témoin conservé : un singleton Symbol.for construit', () => { expect(builtinRewrites(`const S = Symbol.for('meeshy.store');\n(globalThis as any)[S] ??= new Map();\n`, '/app/src/lib/x.ts')).toEqual([]); });
 });
 
 /* Un motif d'AFFECTATION écrit un nom qui existe déjà : il n'en déclare aucun (audit de #25793). Sinon `[Object] = …`
@@ -152,6 +190,8 @@ describe('une réécriture du langage casse la construction sous son propre titr
     ['P3 polyfill Array.prototype.findLast', 'vert', patched("if (!Array.prototype.findLast) Object.defineProperty(Array.prototype, 'findLast', { value: function (this: unknown[], f: (v: unknown) => boolean) { return [...this].reverse().find(f); }, configurable: true, writable: true });")],
     ['P4 polyfill Array.prototype.toSorted', 'vert', patched('if (!Array.prototype.toSorted) Object.assign(Array.prototype, { toSorted(this: unknown[]) { return [...this].sort(); } });')],
     ['P5 une clé de débogage posée sur window', 'vert', patched("Object.defineProperty(window, 'meeshyDebug', { value: true });")],
+    ['P6 un singleton sous une constante de l’application (#25830)', 'vert', patched("const K = '__meeshyHold';\n(globalThis as any)[K] = () => 1;")],
+    ['P7 un singleton sous une clé Symbol.for (#25830)', 'vert', patched("const KEY = Symbol.for('meeshy.store');\n(globalThis as any)[KEY] ??= new Map();")],
   ];
 
   CASES.forEach(([label, expected, files]) => {
@@ -164,6 +204,13 @@ describe('une réécriture du langage casse la construction sous son propre titr
       }
     }, 60_000);
   });
+
+  test('une clé illisible est dite tenue pour Object ou Array, avec son remède (#25830)', async () => {
+    const failure = await buildApp(patched('export const answer = (cb: string, f: () => void) => { (window as any)[cb] = f; };'));
+    expect(failure).toContain('(window as any)[cb]');
+    expect(failure).toContain('Une clé que le relevé ne lit pas est tenue pour Object ou Array');
+    expect(failure).toContain('window.__meeshy[cb]');
+  }, 60_000);
 });
 
 /* LES HARNAIS DES AUDITS (#25731, #25745, #25754), versés dans le dépôt (#25746) : chaque forme qu'un audit a

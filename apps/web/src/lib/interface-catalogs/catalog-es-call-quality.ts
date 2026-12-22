@@ -58,7 +58,6 @@ const esCallQuality = {
   'callJournal.event.profile': 'Red: {profile} · voz {bitrate}',
   'callJournal.event.relay': 'Retransmitido por el servidor',
   'callJournal.event.direct': 'Conexión directa',
-  'call.video.frozen': 'Red débil: tu vídeo va más lento',
   'call.video.suspended': 'Red débil: tu vídeo está en pausa, el audio continúa',
   'call.alert.weakNetwork': 'La conexión de {name} es inestable',
   'call.alert.peerReconnecting': '{name} se está reconectando…',

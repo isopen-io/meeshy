@@ -24,6 +24,8 @@ data class CallHeaderCapsuleInput(
     val participantCount: Int,
     /** P15.4 — l'écran du correspondant tient la scène du duo. */
     val receivesScreen: Boolean = false,
+    /** #24140 — le réseau de l'appareil est absent : la capsule en porte l'icône là où aucune rangée d'états ne la dit. */
+    val isNetworkLost: Boolean = false,
 )
 
 /** Ce que la capsule de droite écrit : un titre, un nombre, la durée, le réseau (jamais que dégradé). */
@@ -34,6 +36,8 @@ data class CallHeaderCapsule(
     val showsNetwork: Boolean,
     /** P15.4 — [title] est alors le NOM de qui partage : la capsule dit « Écran de X ». */
     val isReceivedScreen: Boolean = false,
+    /** #24140 — l'icône « réseau perdu » ; jamais en duo audio, où la rangée sous l'avatar la porte déjà. */
+    val showsNetworkLost: Boolean = false,
 )
 
 /**
@@ -78,6 +82,9 @@ object CallHeaderLaw {
      * #17341 — vidéo : le nom donné (sinon le nom d'affichage) et la durée ; audio : le nom et la durée sont déjà sous
      * l'avatar, la capsule n'existe que pour le réseau dégradé ; groupe : le nom du groupe, le nombre et la durée.
      * P15.4 — en duo vidéo, un écran reçu prend la place du nom et de la durée : « Écran de X ».
+     * #24140 — en vidéo et en groupe, un réseau perdu fait porter son icône à la capsule, sans les barres d'un signal que
+     * plus rien ne mesure ([CallHeaderCapsule.showsNetwork] reste le signal dégradé) ; en duo audio, la rangée sous
+     * l'avatar le dit déjà : il n'y fait ni paraître la capsule ni répéter son icône.
      */
     fun capsule(input: CallHeaderCapsuleInput): CallHeaderCapsule? {
         if (!input.isEstablished) return null
@@ -90,12 +97,14 @@ object CallHeaderLaw {
                 showsDuration = !input.receivesScreen,
                 showsNetwork = input.isNetworkDegraded,
                 isReceivedScreen = input.receivesScreen,
+                showsNetworkLost = input.isNetworkLost,
             )
             CallHeaderCapsuleLayout.Group -> CallHeaderCapsule(
                 title = CallFrameTextsRule.meaningful(input.groupName),
                 participantCount = input.participantCount.takeIf { it > 0 },
                 showsDuration = true,
                 showsNetwork = input.isNetworkDegraded,
+                showsNetworkLost = input.isNetworkLost,
             )
         }
     }

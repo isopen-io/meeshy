@@ -58,7 +58,6 @@ const itCallQuality = {
   'callJournal.event.profile': 'Rete: {profile} · voce {bitrate}',
   'callJournal.event.relay': 'Inoltrato dal server',
   'callJournal.event.direct': 'Connessione diretta',
-  'call.video.frozen': 'Rete debole: il tuo video è rallentato',
   'call.video.suspended': 'Rete debole: il tuo video è in pausa, l’audio continua',
   'call.alert.weakNetwork': 'La connessione di {name} è instabile',
   'call.alert.peerReconnecting': '{name} si sta riconnettendo…',

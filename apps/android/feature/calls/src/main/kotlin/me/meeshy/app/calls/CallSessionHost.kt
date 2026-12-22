@@ -66,6 +66,12 @@ interface CallSessionHost {
     /** `true` once the call is proven to gather more than two people (a duo never is). */
     val isGroupCall: Boolean get() = false
 
+    /**
+     * `true` tant qu'un appel REPRIS ([CallResumeLedger]) n'a pas rétabli son média (iOS `isResumingCall`) : son budget
+     * de liaison est celui d'une reprise et son échec se tait ([me.meeshy.sdk.model.call.CallResumePolicy]).
+     */
+    val isResumingCall: Boolean get() = false
+
     /** `true` quand l'appelé a rejoint la salle PENDANT la sonnerie (préchauffage) : il y est participant sans avoir décroché. */
     val joinedAtRing: Boolean get() = false
 }

@@ -61,12 +61,22 @@ struct FocalFocusChrome {
     }
 
     /// Sur la ligne BASSE de la carte du message en focus, dans CET ordre
-    /// l'icône de traduction (détails), les
-    /// drapeaux (afficher le contenu dans cette langue), le (+) emoji, puis
+    /// le (+) emoji tout à gauche (#25759), l'icône de traduction (détails),
+    /// les drapeaux (afficher le contenu dans cette langue), puis
     /// les réactions — fond PLEIN quand j'ai réagi. Superposition : aucune
     /// hauteur réservée, donc affichage instantané au tick d'élection.
     private var focusStrip: some View {
         HStack(alignment: .center, spacing: 4) {
+            Button {
+                actions.onOpenReactPicker?(content.messageId)
+            } label: {
+                focusChip {
+                    AddReactionGlyph()
+                        .foregroundStyle(focusAccent)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "focal.focus.add_reaction", defaultValue: "Ajouter une réaction", bundle: .main))
             if let translation = content.translation, !content.requiresVeil {
                 Button {
                     actions.onShowTranslationDetail?(content.messageId)
@@ -108,17 +118,6 @@ struct FocalFocusChrome {
                     )
                 }
             }
-            Button {
-                actions.onOpenReactPicker?(content.messageId)
-            } label: {
-                focusChip {
-                    Image(systemName: "face.smiling")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(focusAccent)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "focal.focus.add_reaction", defaultValue: "Ajouter une réaction", bundle: .main))
             ForEach(content.reactions, id: \.emoji) { reaction in
                 focusReactionChip(reaction)
             }

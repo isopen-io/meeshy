@@ -51,7 +51,8 @@ android {
         // arrête un Bring (#13936) — plancher Android de `bring_stopped` dans `services/gateway/src/services/push-type-routing.ts`.
         // 3.1.1 : la première après la 3.1.0 publiée — plancher Android du rappel du soir (#20615) et de la messagerie
         // d'appel manqué (`voicemail`, #21239) dans le même fichier. 3.1.2 : la release du 19 décembre (#25030).
-        versionName = "3.1.2"
+        // 3.1.3 : la release du 22 décembre (#25842).
+        versionName = "3.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // #14628 — le commit EXACT du build, servi par l'offre de source de l'écran Licences (AGPL-3.0 de libsignal).
         // GitHub Actions pose `GITHUB_SHA` ; un build local n'en a aucun et l'écran renvoie au dépôt.

@@ -27,7 +27,7 @@ afterEach(() => resetCallTransportForTests());
 
 const CALL_CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = { ar: arCall, de: deCall, en: enCall, es: esCall, fr: frCall, it: itCall };
 
-const quality = (level: 'good' | 'poor', survival: 'sending' | 'frozen' | 'suspended' = 'sending') => ({ level, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
+const quality = (level: 'good' | 'poor', survival: 'sending' | 'frozen' = 'sending') => ({ level, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
 
 const member = (overrides: Partial<CallMember> = {}): CallMember => ({ userId: 'u-a', name: 'Amina', avatar: null, micMuted: false, cameraOn: false, screenSharing: false, weakNetwork: false, capturing: false, link: 'connected', ...overrides });
 
@@ -184,7 +184,7 @@ describe('ce que l’écran dit', () => {
 
   test('la survie de ma vidéo (#8047) n’est pas une icône de la rangée : c’est « Vidéo réduite », un maillon de la pile du haut (#18227, `call-service-pills.ts`)', () => {
     expect(icons({ micMuted: false, members: {}, quality: quality('poor', 'frozen'), isGroup: false })).toEqual(['weak-network']);
-    expect(icons({ micMuted: false, members: {}, quality: quality('good', 'suspended'), isGroup: false })).toEqual([]);
+    expect(icons({ micMuted: false, members: {}, quality: quality('good', 'frozen'), isGroup: false })).toEqual([]);
   });
 
   test('la grille suit l’ORDRE D’ARRIVÉE : un pair qui se reconnecte garde sa case, ma vignette reste en dernier (P11.3)', () => {
