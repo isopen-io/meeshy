@@ -139,7 +139,7 @@ export function AdminUserGallery({
                 aria-current={rang === actuel ? 'true' : undefined}
                 data-admin-gallery-thumb={vignette.id}
                 onClick={() => setIndex(rang)}
-                className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="btn-press grid size-14 shrink-0 place-items-center overflow-hidden rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
                 /* La vignette ouverte est marquée par un ANNEAU (ombre), pas par `outline` : le contour
                    de focus du clavier reste celui du `:focus-visible` global, jamais effacé en ligne. */
                 style={{
@@ -171,8 +171,8 @@ function BoutonPas({ libelle, cote, onClick }: { readonly libelle: string; reado
       aria-label={libelle}
       data-admin-gallery-step={cote === 'start' ? 'previous' : 'next'}
       onClick={onClick}
-      className={`absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full ${cote === 'start' ? 'start-2' : 'end-2'}`}
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 45%, transparent)', color: 'var(--color-on-media)' }}
+      className={`btn-press absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 ${cote === 'start' ? 'start-2' : 'end-2'}`}
+      style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 45%, transparent)', color: 'var(--color-on-media)', outlineColor: 'var(--color-ios-brand)' }}
     >
       <span className="grid place-items-center">
         <span className="grid place-items-center" style={cote === 'end' ? { transform: 'scaleX(-1)' } : {}}>

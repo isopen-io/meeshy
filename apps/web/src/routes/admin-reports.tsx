@@ -198,7 +198,7 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
               type="button"
               data-admin-list-reset
               onClick={list.reset}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="btn-press-fade rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
             >
               {translateAdmin(language, 'admin.moderation.list.onEntityReset')}
