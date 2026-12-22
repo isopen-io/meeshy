@@ -55,7 +55,9 @@
  *     paysage, aucun rail ne recouvre ma vignette (P2, #17429) ; en paysage, un
  *     glissé fait défiler CHAQUE rail débordant sans rien ranger (#8736), ce qui
  *     y défile s'estompant à ses deux bords (facture #17406), et les carrousels
- *     des deux modes (`scrollLeft` mesuré) ; un pincement à
+ *     des deux modes (`scrollLeft` mesuré) — celui du Montage même quand
+ *     l'atelier des cadres, retenu, arrive pendant le glissé : le même nœud
+ *     reste sous le doigt et continue de défiler (#25708) ; un pincement à
  *     deux doigts sur ma vignette la passe à ×3, un pincement serré à ×1 ; la
  *     taille est retenue pour l'appel.
  *
@@ -405,15 +407,14 @@ const centerOfSelector = async (page, selector) => {
  * avant son bord de fin). Rend sa boîte et sa marge, et marque le nœud pour
  * que la lecture d'après sache si c'est encore lui.
  *
- * Mesuré sous charge (#25697, 3 rouges sur 15) : le Montage REMONTE son
- * carrousel quand l'atelier des cadres arrive — sa clé passe de
- * `classics:all` à `classics:spotlight` (`call-montage-mode.tsx`, défaut de
- * l'app suivi par #25708). L'ancienne
- * attente tenait le nœud résolu AVANT ce remontage : détaché dès la première
- * image (`isConnected` faux, `scrollWidth` 0), elle tournait ses 3 s puis
- * rendait « rien à faire défiler » (`room: 0`), ou une boîte nulle. On relit
- * donc la piste dans la page à chaque image, et une piste qui ne se pose
- * jamais fait LEVER en disant ce qu'on a vu, au lieu de passer pour vide.
+ * Mesuré sous charge (#25697, 3 rouges sur 15) : le Montage REMONTAIT son
+ * carrousel quand l'atelier des cadres arrivait (clé `classics:all` puis
+ * `classics:spotlight`, corrigé par #25708). L'ancienne attente tenait le nœud
+ * résolu AVANT ce remontage : détaché dès la première image (`isConnected`
+ * faux, `scrollWidth` 0), elle tournait ses 3 s puis rendait « rien à faire
+ * défiler » (`room: 0`), ou une boîte nulle. On relit donc la piste dans la
+ * page à chaque image, et une piste qui ne se pose jamais fait LEVER en disant
+ * ce qu'on a vu, au lieu de passer pour vide.
  */
 const POSE_LIMIT = 8000;
 const poseTrack = async (page, selector, index, edge) => {
@@ -460,13 +461,26 @@ const poseTrack = async (page, selector, index, edge) => {
  * en plein glissé, 7 glissés sur 10 perdus après la rangée de 54 px tirée de
  * 296 px, 0 sur 10 sans elle). Chaque invariant ne dépend ainsi que de sa piste.
  *
- * `dressed` : l'état de la page après lequel la piste ne sera plus remplacée
- * (#25697) — attendu avant de la poser. La lecture se fait sur le nœud glissé :
- * remplacé en route, il est dit (`replaced`) au lieu d'être lu sur son successeur.
+ * La lecture se fait sur le nœud glissé (#25697) : remplacé en route, il est
+ * dit (`replaced`) au lieu d'être lu sur son successeur.
  */
 const EDGE = 12;
-const dragEach = async (page, cdp, selector, dressed = null) => {
-  if (dressed !== null && !(await until(page, dressed))) throw new Error(`\`${selector}\` : la page ne s'est jamais habillée (${dressed})`);
+const readDragged = (page, selector, token) =>
+  page.evaluate(
+    ([target, mark]) =>
+      new Promise((resolve) => {
+        const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
+        if (element === null || !element.isConnected) {
+          resolve({ replaced: true, now: document.querySelectorAll(target).length });
+          return;
+        }
+        const started = performance.now();
+        const read = () => (element.scrollLeft > 4 || performance.now() - started > 1500 ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
+        read();
+      }),
+    [selector, token],
+  );
+const dragEach = async (page, cdp, selector) => {
   const count = await page.locator(selector).count();
   const results = [];
   for (let index = 0; index < count; index += 1) {
@@ -476,24 +490,42 @@ const dragEach = async (page, cdp, selector, dressed = null) => {
     const start = box.x + box.width - EDGE;
     const span = Math.min(box.width - 2 * EDGE, room * 0.8);
     await drag(cdp, { x: start, y }, { x: start - span, y });
-    const read = await page.evaluate(
-      ([target, mark]) =>
-        new Promise((resolve) => {
-          const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
-          if (element === null || !element.isConnected) {
-            resolve({ replaced: true, now: document.querySelectorAll(target).length });
-            return;
-          }
-          const started = performance.now();
-          const read = () => (element.scrollLeft > 4 || performance.now() - started > 1500 ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
-          read();
-        }),
-      [selector, token],
-    );
+    const read = await readDragged(page, selector, token);
     results.push({ index, room: Math.round(room), moved: read.replaced ? null : read.moved, ...(read.replaced ? { replaced: true } : {}) });
   }
   return results;
 };
+
+/**
+ * UN GLISSÉ QUE L'ARRIVÉE D'UN CHUNK TRAVERSE (#25708) : le doigt se pose sur
+ * la première `selector`, parcourt la moitié du chemin, puis `meanwhile`
+ * s'exécute le doigt POSÉ (libérer un chunk retenu et attendre qu'il ait
+ * habillé la page) ; le doigt finit son chemin et se lève. Rend le défilement
+ * lu sur le nœud glissé au milieu (`atArrival`) et à la fin (`moved`), ou
+ * `replaced` si la page a remplacé la piste sous le doigt.
+ */
+const dragThrough = async (page, cdp, selector, meanwhile, steps = 14) => {
+  const { token, room, box } = await poseTrack(page, selector, 0, EDGE);
+  await page.evaluate((target) => void (document.querySelector(target).scrollLeft = 0), selector);
+  const y = box.y + box.height / 2;
+  const start = box.x + box.width - EDGE;
+  const span = Math.min(box.width - 2 * EDGE, room * 0.8);
+  const at = (step) => ({ x: start - (span * step) / steps, y });
+  await touch(cdp, 'touchStart', [at(0)]);
+  for (let step = 1; step <= steps / 2; step += 1) await touch(cdp, 'touchMove', [at(step)]);
+  const arrived = await meanwhile();
+  const middle = await page.evaluate((mark) => {
+    const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
+    return element === null || !element.isConnected ? null : Math.round(element.scrollLeft);
+  }, token);
+  for (let step = steps / 2 + 1; step <= steps; step += 1) await touch(cdp, 'touchMove', [at(step)]);
+  await touch(cdp, 'touchEnd', []);
+  const read = await readDragged(page, selector, token);
+  return { room: Math.round(room), arrived, atArrival: middle, moved: read.replaced ? null : read.moved, ...(read.replaced ? { replaced: true } : {}) };
+};
+
+/* L'atelier des cadres, chunk chargé par `import()` à l'ouverture du Montage (`call-screen-relay.ts`). */
+const FRAME_STUDIO_CHUNK = /\/assets\/frame-studio-[^/]*\.js(\?|$)/;
 
 const browser = await launchChromium({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 try {
@@ -789,6 +821,13 @@ try {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const cdp = await context.newCDPSession(page);
+    /* L'atelier des cadres est RETENU jusqu'au milieu d'un glissé du Montage (#25708). */
+    const studio = { released: false, held: [] };
+    await page.route(FRAME_STUDIO_CHUNK, (route) => (studio.released ? route.continue() : void studio.held.push(route)));
+    const releaseStudio = async () => {
+      studio.released = true;
+      await Promise.all(studio.held.splice(0).map((route) => route.continue()));
+    };
     try {
       check(await startVideo(page), 'doigt : l’appel vidéo se connecte à 320 × 568');
       check(!(await appears(page, '[data-call-chrome="hidden"]', 5200)), 'doigt : sans geste, rien ne s’efface — les commandes restent (#8988)');
@@ -864,9 +903,15 @@ try {
       await openActions(page);
       await page.click('[data-call-control="capture"]');
       check(await appears(page, '[data-call-mode="montage"]'), 'doigt : le mode Montage s’ouvre');
-      /* L'atelier des cadres arrivé, ses ambiances s'affichent et le carrousel a été remonté (#25697, #25708) : c'est lui qu'on glisse. */
-      const montage = await dragEach(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]', () => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length > 1);
-      check(montage.length === 1 && montage[0].moved !== null && montage[0].moved > 4, `doigt : un glissé fait défiler le carrousel des montages (${JSON.stringify(montage)})`);
+      const moods = () => page.evaluate(() => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length);
+      check((await moods()) <= 1, `doigt : l'atelier des cadres retenu, le Montage s'ouvre sur les seuls classiques (${await moods()} puce)`);
+      const montage = await dragEach(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]');
+      check(montage.length === 1 && montage[0].moved !== null && montage[0].moved > 4, `doigt : un glissé fait défiler le carrousel des montages, sans attendre l'atelier des cadres (${JSON.stringify(montage)})`);
+      const through = await dragThrough(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]', async () => {
+        await releaseStudio();
+        return until(page, () => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length > 1);
+      });
+      check(through.arrived && !through.replaced && through.atArrival !== null && through.moved !== null && through.moved > through.atArrival + 4, `doigt : l'atelier des cadres arrive pendant un glissé — le même carrousel reste sous le doigt et continue de défiler (#25708 — ${JSON.stringify(through)})`);
       await page.click('[data-call-mode-quit]');
       await gone(page, '[data-call-mode]');
 
