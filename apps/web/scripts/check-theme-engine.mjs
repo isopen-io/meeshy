@@ -93,7 +93,10 @@ const QUOTE = '[\'"`]';
 const PATTERNS = [
   {
     kind: 'system-query',
-    pattern: new RegExp(`(?<!media\\s*=\\s*\\{?\\s*${QUOTE}\\s*\\(?\\s*)prefers-color-scheme`, 'g'),
+    pattern: new RegExp(
+      `prefers-color-scheme(?<!media\\s*=\\s*(?:\\{\\s*)?${QUOTE}\\s*(?:\\(\\s*)?prefers-color-scheme)`,
+      'g',
+    ),
   },
   {
     kind: 'scheme-class',
