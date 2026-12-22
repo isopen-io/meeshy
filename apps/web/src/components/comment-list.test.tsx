@@ -363,21 +363,21 @@ describe('les gestes d’une rangée — offerts là où ils aboutissent, jamais
    * `aria-label` posé sur le BOUTON remplacerait son contenu, et le compte
    * serait INAUDIBLE — le défaut que la rangée de statistiques du fil a déjà
    * payé. C'est donc ce témoin-là, et pas l'attribut de l'enveloppe. */
-  test('le cœur ANNONCE son état ET son compte : « Je n’aime plus » sur le glyphe, « 4 » en texte lu', async () => {
+  test('le cœur ANNONCE son état ET son compte : « Je n’aime plus » sur l’emoji, « 4 » en texte lu', async () => {
     const host = await monter(liste({ comments: [comment({ isLikedByMe: true, likeCount: 4 })], gestures: gestesDe() }));
     const bouton = host.querySelector<HTMLButtonElement>('[data-comment-gesture="like"]');
     expect(bouton?.getAttribute('aria-pressed')).toBe('true');
     expect(bouton?.hasAttribute('aria-label')).toBe(false);
-    expect(bouton?.querySelector('svg')?.getAttribute('aria-label')).toBe('Je n’aime plus');
-    expect(bouton?.querySelector('svg')?.getAttribute('aria-hidden')).toBeNull();
+    expect(bouton?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Je n’aime plus');
+    expect(bouton?.querySelector('[role="img"]')?.getAttribute('aria-hidden')).toBeNull();
     expect(bouton?.textContent).toContain('4');
   });
 
-  test('cœur VIDE : le glyphe dit « J’aime » — le nom suit l’état, pas l’inverse', async () => {
+  test('cœur VIDE : l’emoji dit « J’aime » — le nom suit l’état, pas l’inverse', async () => {
     const host = await monter(liste({ comments: [comment({ isLikedByMe: false })], gestures: gestesDe() }));
     const bouton = host.querySelector<HTMLButtonElement>('[data-comment-gesture="like"]');
     expect(bouton?.getAttribute('aria-pressed')).toBe('false');
-    expect(bouton?.querySelector('svg')?.getAttribute('aria-label')).toBe('J’aime');
+    expect(bouton?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('J’aime');
   });
 
   test('MODIFIER ouvre le champ SUR PLACE, et « Enregistrer » remonte le texte nettoyé', async () => {

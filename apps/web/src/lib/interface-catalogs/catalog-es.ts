@@ -301,6 +301,8 @@ const es = {
   'notifications.empty.all': 'No hay notificaciones',
   'notifications.empty.unread': 'No hay notificaciones no leídas',
   'notifications.empty.category': 'No hay notificaciones en «{category}»',
+  'notifications.empty.showAll': 'Ver todo',
+  'notifications.empty.refresh': 'Actualizar',
   'notifications.loading': 'Cargando notificaciones',
   'notifications.error.title': 'No se pudieron cargar las notificaciones',
   'notifications.error.body': 'Inténtalo de nuevo en un momento.',
