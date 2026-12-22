@@ -508,5 +508,14 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertFalse(view.contains("voice.profile.totalDuration.value"))
         XCTAssertTrue(view.contains("if profile.isReady {"), "le partage public n'existe qu'avec un profil prêt")
     }
+
+    func test_voiceWizard_stepsTravel_andItsButtonsAreKitInTheHostAccent() throws {
+        let view = try code(Self.views + "VoiceProfileWizardView.swift")
+        XCTAssertTrue(view.contains(".meeshyMotion(.travel, value: viewModel.currentStep)"))
+        XCTAssertEqual(view.components(separatedBy: "kind: .accent, width: .fill, tint: accent").count - 1, 3)
+        XCTAssertTrue(view.contains(".disabled(viewModel.isLoading || !viewModel.hasChosenBirthDate)"))
+        XCTAssertFalse(view.contains(".easeInOut"))
+        XCTAssertFalse(view.contains(".opacity(viewModel.hasChosenBirthDate ? 1 : 0.5)"))
+    }
 }
 
