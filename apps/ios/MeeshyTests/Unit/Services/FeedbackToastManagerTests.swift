@@ -29,6 +29,41 @@ final class FeedbackToastManagerTests: XCTestCase {
         }
     }
 
+    // MARK: - L'issue d'un geste adressé à quelqu'un (#25932)
+
+    func test_outcomePill_sentAndRefused_goToTheToast() {
+        let toasts = MockFeedbackToast()
+        GestureOutcomePill.show("Demande envoyée", succeeded: true, toasts: toasts)
+        GestureOutcomePill.show("Déjà demandé", succeeded: false, toasts: toasts)
+        XCTAssertEqual(toasts.successMessages, ["Demande envoyée"])
+        XCTAssertEqual(toasts.errorMessages, ["Déjà demandé"])
+    }
+
+    func test_outcomePill_battery_saysTheRequestOrTheRefusal() {
+        let toasts = MockFeedbackToast()
+        GestureOutcomePill.show(BatteryAskOutcome.tooSoon, toasts: toasts)
+        XCTAssertEqual(toasts.errorMessages, [BatteryAskWording.notice(for: .tooSoon)].compactMap { $0 })
+        XCTAssertTrue(toasts.successMessages.isEmpty)
+    }
+
+    func test_pillWindow_sitsAboveSheets_belowTheTalkieAndTheCall() {
+        XCTAssertGreaterThan(FeedbackToastWindowPresenter.windowLevel, .normal)
+        XCTAssertLessThan(FeedbackToastWindowPresenter.windowLevel, TalkieBannerPresenter.windowLevel)
+        XCTAssertLessThan(FeedbackToastWindowPresenter.windowLevel, CallReturnPoint.windowLevel)
+    }
+
+    func test_pillWindow_livesOnlyAsLongAsTheToast() async {
+        let sut = FeedbackToastWindowPresenter()
+        sut.bind()
+        XCTAssertFalse(sut.isWindowMounted, "aucune fenêtre au repos")
+        FeedbackToastManager.shared.show("Envoyé")
+        XCTAssertEqual(sut.isWindowMounted, DeviceLayout.activeWindowScene != nil)
+        FeedbackToastManager.shared.dismiss()
+        let deadline = Date().addingTimeInterval(5)
+        while sut.isWindowMounted, Date() < deadline { await Task.yield() }
+        XCTAssertFalse(sut.isWindowMounted)
+    }
+
     // MARK: - Show
 
     func test_show_setsCurrentToast() {

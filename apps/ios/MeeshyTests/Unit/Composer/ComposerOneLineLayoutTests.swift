@@ -9,10 +9,10 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     private typealias Law = ComposerOneLineLayout
 
     private func place(stage: Law.Stage = .short, focused: Bool = false, words: Int = 0,
-                       recording: Bool = false, audioAttached: Bool = false, hasText: Bool = false,
+                       recording: Bool = false, audioAttached: Bool = false, hasText: Bool? = nil,
                        editing: Bool = false, room: Int = 0, offer: Law.Offer = .everything) -> Law.Placement {
         Law.placement(Law.Context(stage: stage, fieldFocused: focused, wordCount: words, recording: recording,
-                                  audioAttached: audioAttached, hasText: hasText, editing: editing, aboveAddRoom: room, offer: offer))
+                                  audioAttached: audioAttached, hasText: hasText ?? focused, editing: editing, aboveAddRoom: room, offer: offer))
     }
 
     // MARK: - A. La ligne au repos
@@ -107,7 +107,21 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         }
     }
 
-    // MARK: - Le focus simplifie la ligne (retour porteur du 2026-12-18)
+    // MARK: - Le focus seul ne change aucun contrôle (#25933)
+
+    func test_placement_focusedEmptyField_keepsTheRestLine() {
+        XCTAssertEqual(place(focused: true, hasText: false), place(), "@, baguette, photo et micro restent au focus")
+    }
+
+    func test_placement_firstCharacter_opensTheWritingLine_andClearingItBringsTheIconsBack() {
+        let typing = place(focused: true, hasText: true)
+        XCTAssertEqual(typing.wand, .absent)
+        XCTAssertEqual(typing.mention, .absent)
+        XCTAssertEqual(typing.fieldEnd, .language)
+        XCTAssertEqual(place(focused: true, hasText: false).mention, .field, "le champ vidé rend ses icônes")
+    }
+
+    // MARK: - La frappe simplifie la ligne (retour porteur du 2026-12-18)
 
     /// Au focus, le champ ne porte plus que FR/EN : ni micro, ni baguette, ni emoji, ni @.
     func test_placement_focused_fieldHoldsOnlyTheLanguage() {

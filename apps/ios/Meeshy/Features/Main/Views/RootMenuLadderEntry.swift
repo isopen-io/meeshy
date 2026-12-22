@@ -96,6 +96,11 @@ enum RootMenuLadderEntry: CaseIterable, Hashable {
         self == .game && attention.isRaised
     }
 
+    /// L'anneau des actes du jour (#25931) : le barreau du jeu le porte, lui seul.
+    func actsRing(_ ring: GameActsRing?) -> GameActsRing? {
+        self == .game ? ring : nil
+    }
+
     /// Le nom que VoiceOver lit : celui du barreau, et pour « Ma Légende » ce que le jeu signale. Une phrase entière par
     /// cas, jamais une concaténation — l'arabe et l'allemand ne joignent pas comme le français.
     func accessibilityLabel(attention: GameAttention) -> String {

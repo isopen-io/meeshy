@@ -15,6 +15,12 @@ struct PostDetailSheetHost: ViewModifier {
     let statusViewModel: StatusViewModel
     let conversationViewModel: ConversationListViewModel
     let storyViewerCoordinator: StoryViewerCoordinator
+    /// L'espace de noms des cartes du fil (#25934) : cet hôte est posé hors de l'environnement qui le porte.
+    var zoomNamespace: Namespace.ID? = nil
+
+    @StateObject private var zoom = MediaZoomFocusBox()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     /// La cible de la feuille pendant son départ : `presentedPost` est déjà nul, et la feuille qui descend
     /// garde son contenu au lieu de se vider.
@@ -29,13 +35,41 @@ struct PostDetailSheetHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .adaptiveOnChange(of: router.presentedPost) { _, post in
-                if let post { leavingPost = post }
-            }
-            .sheet(isPresented: isPresented, onDismiss: { leavingPost = nil }) {
-                if let post = router.presentedPost ?? leavingPost {
-                    sheetContent(post)
+                if let post {
+                    leavingPost = post
+                    zoom.focus.show(post.postId)
                 }
             }
+            .sheet(isPresented: isPresented, onDismiss: settle) {
+                // Le `Group` garde son identité quand un autre post prend la place : la feuille reste.
+                Group {
+                    if let post = router.presentedPost ?? leavingPost {
+                        sheetContent(post)
+                    }
+                }
+                .modifier(ZoomArrival(opening: cardOfOpening, target: nil, namespace: zoomNamespace,
+                                      focus: zoom.focus, fades: false, isLeaving: false))
+            }
+            .onAppear(perform: aimAtCards)
+    }
+
+    private func settle() {
+        leavingPost = nil
+        aimAtCards()
+    }
+
+    /// Le post montré se referme sur SA carte ; un autre post, sur aucune.
+    private func aimAtCards() {
+        zoom.focus.begin(surface: .publication, in: zoomNamespace, sharesLot: { _ in false })
+    }
+
+    /// La carte d'où la feuille grandit, si elle est à l'écran.
+    private var cardOfOpening: String? {
+        MediaZoomLaw.opening(
+            from: router.presentedPost.map { MediaZoomLaw.id(.publication, $0.postId) },
+            isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0, in: zoomNamespace) },
+            reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        )
     }
 
     private func sheetContent(_ post: PostDetailSheetTarget) -> some View {

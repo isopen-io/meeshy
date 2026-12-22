@@ -35,41 +35,19 @@ nonisolated enum SceneZoomTransition {
         "post-scene:\(postId)"
     }
 
-    /// **La galerie ne zoome que si elle s'ouvre SUR la scène.** Un média du
-    /// post ouvert depuis le carrousel n'a pas de source enregistrée — le
-    /// système retomberait sur un zoom depuis nulle part. `nil` ⇒ la
-    /// présentation habituelle.
+    /// **La galerie grandit depuis ce qu'on a touché** (#25934) : la vignette
+    /// d'un média, ou la carte de scène. `nil` ⇒ la présentation habituelle.
     static func destinationID(postId: String, hasScene: Bool, startMediaId: String?) -> String? {
-        guard hasScene, startMediaId == nil else { return nil }
-        return sourceID(postId: postId)
+        if let startMediaId { return MediaZoomLaw.id(.post, startMediaId) }
+        return hasScene ? sourceID(postId: postId) : nil
     }
 }
 
 extension View {
 
-    /// **La carte de scène du fil devient la SOURCE du zoom** — le namespace
-    /// vient de l'environnement (posé par la racine) ; sans lui, rien.
+    /// **La carte de scène du fil devient la SOURCE du zoom** ; la galerie en
+    /// est la destination par `ZoomCover`.
     func sceneZoomSource(postId: String) -> some View {
-        modifier(SceneZoomSourceModifier(id: SceneZoomTransition.sourceID(postId: postId)))
-    }
-
-    /// **La galerie devient la DESTINATION du zoom** quand l'opérateur l'a
-    /// demandé (`SceneZoomTransition.destinationID`).
-    @ViewBuilder
-    func sceneZoomDestination(_ sourceID: String?, in namespace: Namespace.ID?) -> some View {
-        if let sourceID {
-            zoomTransitionDestination(sourceID: sourceID, in: namespace)
-        } else {
-            self
-        }
-    }
-}
-
-private struct SceneZoomSourceModifier: ViewModifier {
-    let id: String
-    @Environment(\.zoomTransitionNamespace) private var namespace
-
-    func body(content: Content) -> some View {
-        content.zoomTransitionSource(id: id, in: namespace)
+        modifier(MediaZoomSource(id: SceneZoomTransition.sourceID(postId: postId), cornerRadius: MeeshyRadius.lg))
     }
 }

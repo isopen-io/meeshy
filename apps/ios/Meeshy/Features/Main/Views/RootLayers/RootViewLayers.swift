@@ -69,7 +69,8 @@ struct RootEnvironmentLayer: ViewModifier {
                 storyViewModel: storyViewModel,
                 statusViewModel: statusViewModel,
                 conversationViewModel: conversationViewModel,
-                storyViewerCoordinator: storyViewerCoordinator
+                storyViewerCoordinator: storyViewerCoordinator,
+                zoomNamespace: storyZoomNamespace
             ))
             // Propagate story viewer presentation state down to chrome (sync
             // pill, etc.) so they can skip rendering while a `fullScreenCover`

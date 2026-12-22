@@ -298,8 +298,6 @@ struct BloodBatteryRow: View {
     @State private var state: BatteryReaderState?
     /// Son téléphone est injoignable depuis plusieurs minutes (#20241) : un relevé ne pourrait pas aboutir.
     @State private var unreachableLasting = false
-    /// Un relevé de batterie refusé : dit sous sa rangée, pas en toast (#25808, règle 4).
-    @State private var pullNote: AnchoredOutcomeNote?
 
     init(userId: String, displayName: String, tint: Color) {
         _viewModel = StateObject(wrappedValue: ProfileBatteryViewModel(
@@ -313,26 +311,16 @@ struct BloodBatteryRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            readingLine
-            InlineOutcomeNote(note: $pullNote)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.bottom, pullNote == nil ? 0 : MeeshySpacing.sm)
-        }
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
-        .task(id: viewModel.userId) {
-            state = nil
-            for await next in BatteryLiveState.stream(of: viewModel.userId).values {
-                state = next
+        readingLine
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
+            .task(id: viewModel.userId) {
+                state = nil
+                for await next in BatteryLiveState.stream(of: viewModel.userId).values {
+                    state = next
+                }
             }
-        }
-        .adaptiveOnChange(of: viewModel.notice) { _, new in
-            guard let new else { return }
-            pullNote = .failed(new)
-            viewModel.notice = nil
-        }
-        .modifier(PhoneUnreachableLastingReader(userId: viewModel.userId, lasting: $unreachableLasting))
-        .accessibilityIdentifier("bloodLocation.battery")
+            .modifier(PhoneUnreachableLastingReader(userId: viewModel.userId, lasting: $unreachableLasting))
+            .accessibilityIdentifier("bloodLocation.battery")
     }
 
     private var readingLine: some View {
@@ -357,7 +345,7 @@ struct BloodBatteryRow: View {
         return MeeshyButton(requested ? BloodLocationCopy.batteryPulled : BatteryAskWording.action,
                             systemImage: requested ? "checkmark" : "battery.100.bolt", kind: .glass, size: .s44,
                             tint: tint, isPending: viewModel.askState == .sending,
-                            action: { Task { await viewModel.askCharge() } })
+                            action: { Task { if let outcome = await viewModel.askCharge() { GestureOutcomePill.show(outcome) } } })
             .disabled(viewModel.askState != .idle)
             .accessibilityHint(BatteryAskWording.hint(name: displayName))
             .accessibilityIdentifier("battery.ask")

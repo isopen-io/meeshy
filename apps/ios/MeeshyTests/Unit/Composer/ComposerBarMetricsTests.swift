@@ -52,6 +52,29 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertEqual(Self.height(of: placeholder), ComposerBarMetrics.controlSide, accuracy: 0.5)
     }
 
+    /// #25933 — au focus, le champ gagne 20 % de hauteur ; les contrôles se recentrent sur lui.
+    @MainActor func test_fieldLineBox_focused_isTwentyPercentTaller() {
+        let field = TextField("", text: .constant(""), axis: .vertical)
+            .font(MeeshyFont.relative(ComposerBarMetrics.textSize))
+            .modifier(ComposerFieldLineBox(focused: true))
+        XCTAssertEqual(ComposerBarMetrics.fieldHeight(focused: true), ComposerBarMetrics.fieldMinHeight * 1.2, accuracy: 0.01)
+        XCTAssertEqual(Self.height(of: field), ComposerBarMetrics.fieldHeight(focused: true), accuracy: 0.5)
+    }
+
+    func test_controlLift_centersTheControls_onlyWhenFocused() {
+        XCTAssertEqual(ComposerBarMetrics.controlLift(focused: false), 0)
+        XCTAssertEqual(ComposerBarMetrics.controlSide + 2 * ComposerBarMetrics.controlLift(focused: true),
+                       ComposerBarMetrics.fieldHeight(focused: true), accuracy: 0.01)
+    }
+
+    /// #25932 — une seule forme : aucun hôte ne règle les lignes du champ.
+    func test_fieldLines_areTheSameForEveryHost() throws {
+        let host = try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift")
+        XCTAssertFalse(host.contains("textLineRange"))
+        let field = try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains(".lineLimit(ComposerBarMetrics.textLines)"))
+    }
+
     @MainActor func test_fieldLineBox_threeLines_grows() {
         let field = TextField("", text: .constant("un\ndeux\ntrois"), axis: .vertical)
             .font(MeeshyFont.relative(ComposerBarMetrics.textSize))

@@ -298,6 +298,9 @@ fileprivate struct BubbleGridCell: View {
     @State private var displayedImageLanded = false
     @Environment(\.displayScale) private var displayScale: CGFloat
 
+    /// Une pièce seule a les coins de la bulle ; une case de grille, les siens.
+    private var zoomRadius: CGFloat { solo ? MeeshyRadius.lg : MeeshyRadius.sm }
+
     private var attachmentIsProtected: Bool {
         attachment.declaresViewOnce || attachment.declaresBlur
     }
@@ -392,6 +395,7 @@ fileprivate struct BubbleGridCell: View {
         // ci-dessus reste le chemin court vers le sélecteur.
         .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: contactColor))
+        .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: zoomRadius))
         .overlay {
             AttachmentReactionPickerOverlay(isPresented: $showReactionPicker) { emoji in
                 onReactToAttachment?(attachment.id, emoji)
@@ -481,6 +485,7 @@ fileprivate struct BubbleGridCell: View {
         })
         .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: contactColor))
+        .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: zoomRadius))
         .overlay {
             AttachmentReactionPickerOverlay(isPresented: $showReactionPicker) { emoji in
                 onReactToAttachment?(attachment.id, emoji)

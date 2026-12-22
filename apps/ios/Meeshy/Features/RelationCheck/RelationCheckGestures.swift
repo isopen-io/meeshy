@@ -36,10 +36,6 @@ enum RelationCheckGestures {
     static func ask(_ userId: String, kind: RelationCheckKind,
                     service: RelationCheckServiceProviding = RelationCheckService.shared) async {
         let note = RelationCheckNote(await service.ask(userId: userId, kind: kind))
-        if note.isSent {
-            FeedbackToastManager.shared.showSuccess(note.text)
-        } else {
-            FeedbackToastManager.shared.showError(note.text)
-        }
+        GestureOutcomePill.show(note.text, succeeded: note.isSent)
     }
 }

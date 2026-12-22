@@ -30,4 +30,14 @@ struct FeedbackToastRevealTests {
         // unambiguous regardless of the sign convention at the call site.
         #expect(FeedbackToastReveal.notchOffset > 0)
     }
+
+    @Test("bursts from inside the Dynamic Island, and from under the notch elsewhere (#25932)")
+    func pull_reaches_the_island_only_when_there_is_one() {
+        #expect(FeedbackToastReveal.pull(safeAreaTop: 20) == FeedbackToastReveal.notchOffset)
+        #expect(FeedbackToastReveal.pull(safeAreaTop: 47) == FeedbackToastReveal.notchOffset)
+        // Resting top (inset + 24) minus the pull lands on the island's top edge.
+        for inset in [CGFloat(59), 62] {
+            #expect(inset + 24 - FeedbackToastReveal.pull(safeAreaTop: inset) == 12)
+        }
+    }
 }
