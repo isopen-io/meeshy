@@ -140,12 +140,15 @@ describe('SoundsMineView — les états', () => {
     expect(empty?.textContent).toContain('extraits de vos vidéos');
   });
 
-  test('le retour mène aux réglages, nommé, à une cible de 44', async () => {
+  test('le retour mène aux réglages, nommé, à une cible de 44, dans le disque du chrome', async () => {
     seed(sound('a'));
     const host = await mountScreen();
     const back = host.querySelector('a[aria-label="Retour aux réglages"]');
     expect(back?.getAttribute('href')).toBe('/settings');
     expect(back?.className).toContain('size-11');
+    expect(back?.classList.contains('chrome-action')).toBe(true);
+    expect(back?.querySelector('[data-chrome-disc] svg')).not.toBeNull();
+    expect(back?.getAttribute('style')).toContain('var(--color-ios-brand)');
   });
 });
 

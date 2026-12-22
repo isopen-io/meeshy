@@ -3,6 +3,7 @@ import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 
+import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
@@ -97,10 +98,12 @@ function SoundsMineHeader({
       <Link
         to="settings"
         aria-label={translateSoundsMine(language, 'soundsMine.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+        <ChromeActionDisc>
+          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
+        </ChromeActionDisc>
       </Link>
       <h1
         ref={titleRef}
