@@ -187,8 +187,8 @@ final class CommentHeartLedgerTests: XCTestCase {
 
     private static let thumbsUp = "\u{1F44D}"
 
-    func test_quickReactions_areHeartLaughThumbsUpThumbsDown_inThatOrder() {
-        XCTAssertEqual(CommentQuickReactions.all, [MeeshyQuickReactions.heart, "\u{1F923}", "\u{1F44D}", "\u{1F44E}"])
+    func test_quickReactions_areHeartLaughThumbsUpMeh_inThatOrder() {
+        XCTAssertEqual(CommentQuickReactions.all, [MeeshyQuickReactions.heart, "\u{1F923}", "\u{1F44D}", "\u{1F610}"])
     }
 
     func test_begin_onAnotherEmoji_leavesTheHeartAlone() {
@@ -243,6 +243,30 @@ final class CommentHeartLedgerTests: XCTestCase {
         XCTAssertEqual(entries.map(\.count), [4, 0, 0, 0])
     }
 
+    // MARK: - Le pouce baissé n'est plus offert (#25961)
+
+    func test_tally_keepsAPostedThumbsDownAtTheEnd_withoutTurningItIntoMeh() {
+        var comment = makeComment(id: "c1", likes: 2)
+        comment.reactionSummary = ["👎": 2]
+
+        let entries = CommentHeartLedger().tally(of: comment).entries
+
+        XCTAssertEqual(entries.map(\.emoji), CommentQuickReactions.all + ["👎"])
+        XCTAssertEqual(entries.map(\.count), [0, 0, 0, 0, 2])
+    }
+
+    func test_tally_dropsTheThumbsDown_onceItsLastReactionIsRemoved() {
+        var comment = makeComment(id: "c1", likes: 1, reactions: ["👎"])
+        comment.reactionSummary = ["👎": 1]
+        var ledger = CommentHeartLedger()
+        ledger.seed(from: [comment])
+        XCTAssertEqual(ledger.tally(of: comment).entries.last?.isMine, true)
+
+        _ = ledger.begin("c1", emoji: "👎")
+
+        XCTAssertEqual(ledger.tally(of: comment).entries.map(\.emoji), CommentQuickReactions.all)
+    }
+
     func test_reconcile_onAnotherEmoji_marksItMineAndClearsOnlyItsDelta() {
         var ledger = CommentHeartLedger()
         _ = ledger.begin("c1")
@@ -274,16 +298,11 @@ final class CommentHeartLedgerTests: XCTestCase {
 
     // MARK: - Les réactions se peignent en emojis (#25759)
 
-    func test_reactions_areHeartLaughThumbsUpAndThumbsDown_paintedAsEmojis() throws {
-        XCTAssertEqual(CommentQuickReactions.all, ["❤️", "🤣", "👍", "👎"])
+    func test_reactions_areHeartLaughThumbsUpAndMeh_paintedAsEmojis() throws {
+        XCTAssertEqual(CommentQuickReactions.all, ["❤️", "🤣", "👍", "😐"])
         let parts = try AppSourceGuard.unit("Meeshy/Features/Main/Views/CommentRowParts.swift")
         XCTAssertTrue(parts.contains("Text(entry.emoji)"))
         XCTAssertFalse(parts.contains("hand.thumbsup"))
-    }
-
-    func test_reactions_onlyTheThumbsDown_isDiscreet() {
-        XCTAssertEqual(CommentQuickReactions.all.filter(CommentReactionTone.isDiscreet), ["👎"],
-                       "seul 👎 reste discret (#24827)")
     }
 
     // MARK: - La taille d'un commentaire (#24744, #24745)
