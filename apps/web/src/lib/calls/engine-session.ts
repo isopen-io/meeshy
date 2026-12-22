@@ -3,6 +3,7 @@ import type { CaptionsPort } from './call-captions-controller';
 import type { QualityLoop } from './call-quality-loop';
 import type { ActiveCall } from './call-store';
 import type { StartCallRequest } from './engine';
+import type { JoinRefusal } from './engine-call-error';
 import type { PeerLink } from './peer-link';
 
 /**
@@ -46,6 +47,8 @@ export type Session = {
   heldJoined: Map<string, unknown>;
   /** Une REPRISE (« Reprendre l'appel ») : la liaison a la grâce du serveur pour se rétablir (#24459, iOS `isResumingCall`). */
   resuming: boolean;
+  /** Le dernier refus de jointure que son accusé a jugé : son écho `call:error` ne se redit pas (#18657). */
+  joinRefusal: JoinRefusal | null;
 };
 
 export const emptySession = (): Session => ({
@@ -73,6 +76,7 @@ export const emptySession = (): Session => ({
   heldRemote: new Map(),
   heldJoined: new Map(),
   resuming: false,
+  joinRefusal: null,
 });
 
 export function baseCall(request: StartCallRequest, direction: ActiveCall['direction'], phase: ActiveCall['phase']): ActiveCall {
