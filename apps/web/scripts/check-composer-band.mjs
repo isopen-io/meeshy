@@ -201,9 +201,19 @@ const ilots = async (page, etat, scheme) => {
   return prises;
 };
 
-/** L'opacité RENDUE de la plaque, son fondu fini. */
+/** Un ÉTAT, jamais un délai (#25719) : vrai dès qu'il tient, faux s'il ne tient pas dans le temps imparti. */
+const tient = (page, predicat) =>
+  page.waitForFunction(predicat, null, { timeout: 5000, polling: 'raf' }).then(
+    () => true,
+    () => false,
+  );
+
+/** L'opacité RENDUE de la plaque, son fondu fini : aucune transition n'y court plus (#25719). */
 const plaque = async (page) => {
-  await page.waitForTimeout(500);
+  await tient(page, () => {
+    const el = document.querySelector('.thread-composer-plate');
+    return el === null || el.getAnimations().every((animation) => animation.playState === 'finished');
+  });
   return page.evaluate(() => {
     const el = document.querySelector('.thread-composer-plate');
     if (el === null) return null;
@@ -538,7 +548,7 @@ for (const scheme of ['light', 'dark']) {
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-composer-wand-menu]', { state: 'detached' });
   expect((await plaque(page)) === 0, `${scheme} · le menu refermé : la plaque s'est effacée`);
-  expect((await page.locator('.composer-band-leaving > *').count()) === 0, `${scheme} · la bande sortie a quitté la page`);
+  expect(await tient(page, () => document.querySelector('.composer-band-leaving > *') === null), `${scheme} · la bande sortie a quitté la page`);
   await champ.focus();
   expect((await plaque(page)) === 0, `${scheme} · au focus, aucune plaque de verre`);
   await champ.fill('Bonjour');
