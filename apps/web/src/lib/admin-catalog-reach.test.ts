@@ -18,8 +18,9 @@ import { describe, expect, test } from 'bun:test';
  *   statique ailleurs, ni depuis la coque, ni depuis le routeur, ni depuis les
  *   catalogues communs (un `import type` n'émet rien et reste permis) ;
  * - `loadAdminInterfaceCatalog` / `suspendForAdminInterfaceCatalog` ne sont
- *   appelés que par la table des routes et les écrans `routes/admin*.tsx` ;
- * - dans la table, un chargeur qui attend ce catalogue ne sert qu'une adresse
+ *   appelés que par le relais des écrans d'administration
+ *   (`routes/admin-screens.ts`, #25590) et les écrans `routes/admin*.tsx` ;
+ * - dans la table, un chargeur qui passe par ce relais ne sert qu'une adresse
  *   `/adm…` (ou le pont `/admin…`).
  * Le graphe CONSTRUIT est gardé en plus par `measure-weight.mjs`
  * (`dynamic_only: true`) : un import statique du chunk y est rouge.
@@ -27,6 +28,8 @@ import { describe, expect, test } from 'bun:test';
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const LOADER_FILE = 'lib/i18n-admin-catalog.ts';
 const ROUTE_TABLE = 'routes/route-table.tsx';
+/* Le relais des écrans d'administration (#25590) : la table y renvoie, c'est lui qui charge le catalogue. */
+const ADMIN_RELAY = 'routes/admin-screens.ts';
 
 const isProductionSource = (path: string): boolean =>
   /\.(ts|tsx)$/.test(path) && !path.includes('.test.') && !path.startsWith('test-support/') && !path.includes('/__tests__/');
@@ -59,17 +62,17 @@ describe('le catalogue d’administration n’est chargé que par l’administra
     expect(dynamic.length).toBe(references.length);
   });
 
-  test('seuls la table des routes et les écrans d’administration déclenchent son chargement', () => {
+  test('seuls le relais et les écrans d’administration déclenchent son chargement', () => {
     const callers = SOURCES.filter(({ path, text }) => path !== LOADER_FILE && LOADER_CALL.test(text)).map(({ path }) => path);
-    expect(callers).toContain(ROUTE_TABLE);
-    expect(callers.filter((path) => path !== ROUTE_TABLE && !/^routes\/admin[\w-]*\.tsx$/.test(path))).toEqual([]);
+    expect(callers).toContain(ADMIN_RELAY);
+    expect(callers.filter((path) => path !== ADMIN_RELAY && !/^routes\/admin[\w-]*\.tsx$/.test(path))).toEqual([]);
   });
 
-  test('dans la table, un chargeur qui attend ce catalogue ne sert qu’une adresse d’administration', () => {
+  test('dans la table, un chargeur qui passe par le relais ne sert qu’une adresse d’administration', () => {
     const table = SOURCES.find(({ path }) => path === ROUTE_TABLE)?.text ?? '';
     const loaders = new Set(
       [...table.matchAll(/const\s+(\w+)\s*=\s*\(\)\s*=>\s*([\s\S]*?);\n/g)]
-        .filter(([, , body]) => body?.includes('loadAdminInterfaceCatalog') === true)
+        .filter(([, , body]) => body?.trim().startsWith('adminRelay(') === true)
         .map(([, name]) => String(name)),
     );
     const served = [...table.matchAll(/(\w+):\s*\{\s*pattern:\s*'([^']*)',\s*screen:\s*([^},]+)\s*\}/g)].map(([, key, pattern, screen]) => ({

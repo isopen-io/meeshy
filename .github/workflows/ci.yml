@@ -1508,6 +1508,14 @@ jobs:
           cd apps/web
           node scripts/check-list-folded-unread.mjs
 
+      # #25569 — la pastille de retour en bas : un vocal arrivé sous la fenêtre s'y écoute
+      # sans faire défiler, puis l'appel manqué y montre son glyphe (fixture c-live).
+      - name: Gate pastille de retour en bas (vocal et appel)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
+        run: |
+          cd apps/web
+          node scripts/check-thread-unread-pill.mjs
+
       # #12885 — la liste virtualisée ne se fige pas sous « animations réduites » :
       # une cale ne s'anime jamais, chaque saut de défilement reste où on l'a posé.
       - name: Gate fenêtre de rangées (animations réduites)
