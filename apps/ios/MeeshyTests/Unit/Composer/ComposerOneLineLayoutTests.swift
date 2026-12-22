@@ -420,31 +420,16 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         }
     }
 
-    /// #25491 : au repos, (+) et le sticker vont aux bords ; le champ se resserre au centre de la place entre eux.
-    func test_fieldWidth_atRest_theFieldNarrowsInsideItsSlot() {
-        for slot in [220, 270, 300, 600] as [CGFloat] {
-            let field = Rest.fieldWidth(slot: slot, atRest: true)
-            XCTAssertLessThan(field, slot, "\(slot)")
-            XCTAssertGreaterThanOrEqual(field, slot / 2, "\(slot)")
-        }
-    }
-
-    func test_fieldWidth_focused_takesTheWholeSlot() {
-        XCTAssertEqual(Rest.fieldWidth(slot: 270, atRest: false), .infinity)
-    }
-
-    func test_fieldWidth_unmeasured_neverCollapses() {
-        XCTAssertEqual(Rest.fieldWidth(slot: 0, atRest: true), .infinity)
-    }
-
-    /// La rangée ne se resserre plus : c'est le champ qui le fait, et (+) s'écarte de lui (#25491).
-    func test_bar_keepsPlusAndStickerAtTheEdges_andSpacesPlusFromTheField() throws {
+    /// #25553 : (+), micro, champ, caméra, sticker ; le champ prend toute la largeur restante, au repos comme au focus.
+    func test_bar_micLeadsTheField_andTheFieldTakesTheRemainingWidth() throws {
         let layout = try source("UniversalComposerBar+Layout.swift")
-        XCTAssertTrue(layout.contains(".modifier(ComposerRestField(atRest: restsCompact))"))
+        let order = ["attachButton.modifier(plusHold)", "besideDoor(.leading)", "textInputField", "besideDoor(.trailing)", "ComposerTrailingActions("]
+        let places = order.compactMap { layout.range(of: $0)?.lowerBound }
+        XCTAssertEqual(places.count, order.count)
+        XCTAssertEqual(places, places.sorted())
+        XCTAssertTrue(layout.contains("oneLine.aboveAddRoom = $0 }.frame(maxWidth: .infinity)"))
         XCTAssertTrue(layout.contains(".padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing)"))
-        XCTAssertGreaterThanOrEqual(ComposerBarMetrics.addFieldGap, 12)
-        let plate = try source("ComposerRestPlate.swift")
-        XCTAssertFalse(plate.contains("plateWidth"), "la plaque ne resserre plus (+) et le sticker vers le centre")
+        XCTAssertFalse(try source("ComposerRestPlate.swift").contains("fieldShare"), "le champ ne se resserre plus au repos")
     }
 
     /// #25491 : le sticker suggéré joue son film quand il est animé (la vue le fige sous Réduire les animations).
@@ -463,8 +448,8 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertFalse(field.contains("ComposerMicHoldDoor("), "#25386 : le micro n'est plus dans le champ")
         XCTAssertFalse(try source("UniversalComposerBar+OneLine.swift").contains("case .photo"), "#25386 : la caméra n'est plus au bout du champ")
         let side = try source("ComposerFieldSideDoors.swift")
-        XCTAssertTrue(side.contains("if placement.camera { cameraDoor") && side.contains("if placement.mic { ComposerMicHoldDoor("))
-        XCTAssertTrue(layout.contains("besideDoors // "), "les boutons à côté se posent dans la rangée, entre le champ et le sticker")
+        XCTAssertTrue(side.contains("case .trailing: if placement.camera { cameraDoor") && side.contains("case .leading: if placement.mic { ComposerMicHoldDoor("))
+        XCTAssertTrue(layout.contains("besideDoor(.trailing)"), "la caméra se pose dans la rangée, entre le champ et le sticker")
         let trailing = try source("ComposerSendButton.swift")
         XCTAssertTrue(trailing.contains("ComposerStickerDisc(symbol:"))
         XCTAssertTrue(trailing.contains(".meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)"))

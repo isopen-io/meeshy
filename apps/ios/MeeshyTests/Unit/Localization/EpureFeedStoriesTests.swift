@@ -202,11 +202,15 @@ final class EpureFeedStoriesTests: XCTestCase {
     }
 
     func test_contentFetchFailureViews_renderTheMessageOnlyWhenThereIsOne() throws {
-        for path in [Self.views + "PostDetailView+AbsenceStates.swift", Self.views + "ReelOpenFailureView.swift",
+        for path in [Self.views + "PostDetailView+AbsenceStates.swift",
                      "apps/ios/Meeshy/Features/Stories/Notifications/StoryNotificationOfflineContent.swift"] {
             let source = try code(path)
             XCTAssertTrue(source.contains("ContentFetchFailureMessage("), "\(path) : pas de texte vide quand la cause n'explique rien")
         }
+        // #25461 — l'échec d'un réel est un bloc d'état du kit, qui ne dessine le
+        // message que s'il y en a un (`showsMessage`).
+        let reel = try code(Self.views + "ReelOpenFailureView.swift")
+        XCTAssertTrue(reel.contains("message: failure.message"), "ReelOpenFailureView : le message optionnel passe au bloc d'état")
     }
 
     // MARK: - Derrière un (i), la question en nom, la note lue (règles 1, 7)

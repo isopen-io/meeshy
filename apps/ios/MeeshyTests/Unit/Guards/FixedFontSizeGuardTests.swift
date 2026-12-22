@@ -207,7 +207,8 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // le menu ⋯ `FullscreenMoreMenu` : il ne garde que le contour de participation,
         // posé sur le glyphe de l'atome à la MÊME taille figée. `ReelsPlayerView.swift`
         // sort de la liste (règle 4) : sa croix monte `FullscreenTopBar`.
-        "Features/Main/Views/ReelsPlayerView+ActionRail.swift",
+        // #25461 — le contour de participation passe par `outlineTint` de l'atome :
+        // `ReelsPlayerView+ActionRail.swift` n'a plus de site figé et sort de la liste.
         "Features/Stories/Views/StoryTrayView.swift",
         "Features/Main/Views/WebRTCVideoView.swift",
     ]
@@ -372,7 +373,11 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // bouton de verre du kit (`FeedComposerPlaceholder.swift` sort).
     // 78 → 77 (#21859) : la croix de la feuille des commentaires passe au
     // bouton de verre du kit (`FeedCommentsSheet.swift` sort).
-    private static let totalCeiling = 77
+    // 77 → 75 (#25461) : le contour de participation du rail des réels part ; l'atome
+    // `FullscreenActionButton(outlineTint:)` le dessine. `ReelsPlayerView+ActionRail.swift`
+    // sort de `bearingFiles`. Et le ▶ de la carte d'un réel repartagé devient la
+    // pastille `MeeshyPlayBadge` du kit.
+    private static let totalCeiling = 75
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 

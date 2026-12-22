@@ -4,7 +4,6 @@ import type fr from './audit-reglages-fr';
 const f = {
   // ── Audit log: the screen ──────────────────────────────────────────────────
   'admin.audit.list.caption': 'Audit log',
-  'admin.audit.list.count': '{count} entries',
   'admin.audit.list.empty': 'No trace yet',
   'admin.audit.list.filteredEmpty': 'No trace matches these filters',
   'admin.audit.list.onAdmin': 'Actions by {name}',

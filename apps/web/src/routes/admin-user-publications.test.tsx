@@ -188,3 +188,20 @@ describe('les publications d’un membre', () => {
   });
 });
 
+describe('la liste des publications se pagine avec le pager du kit (#25496)', () => {
+  test('elle dit « 1–24 sur 50 » et « Suivants » tourne la page', async () => {
+    const rows = Array.from({ length: 24 }, (_, n) => row(`p-${n}`));
+    const gateway = routedTransport((request) => {
+      if (request.method !== 'GET') return undefined;
+      const offset = Number(new URL(request.path, 'http://x').searchParams.get('offset') ?? '0');
+      return { ok: true, data: rows, pagination: { total: 50, offset, limit: 24, hasMore: offset + 24 < 50 } };
+    });
+    const host = await mount(<AdminUserPublicationsSection userId={USER} language="fr" onAnnounce={() => undefined} deps={{ source: 'gateway', transport: gateway.transport }} now={NOW} />, ADMIN);
+    await mounter.settle();
+    await mounter.settle();
+
+    expect((host.querySelector('[data-admin-list-range]')?.textContent ?? '').replace(/[\u202f\u00a0]/g, ' ')).toBe('1–24 sur 50');
+    await click(host.querySelector('[data-admin-list-next]'));
+    expect(gateway.calls().at(-1)?.path).toContain('offset=24');
+  });
+});

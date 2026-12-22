@@ -192,6 +192,14 @@ describe('AdminPager — le total se lit formaté', () => {
   });
 });
 
+describe('AdminPager — une seule taille de page ne se choisit pas', () => {
+  test('sans second choix, aucune liste déroulante : un contrôle qui ne change rien n’est pas dessiné', async () => {
+    const host = await mount(<AdminPager language="fr" offset={0} limit={20} count={20} total={57} hasMore pageSizes={[20]} onPage={() => undefined} />);
+    expect(host.querySelector('[data-admin-page-size]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-next]')).not.toBeNull();
+  });
+});
+
 describe('AdminPager — tient dans 375 px', () => {
   test('le groupe de contrôles passe à la ligne, et chaque contrôle fait 44 px', async () => {
     const host = await mount(
