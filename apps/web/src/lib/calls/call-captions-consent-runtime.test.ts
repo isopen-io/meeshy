@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { browserCaptionsDeps } from './call-captions-runtime';
@@ -12,45 +13,56 @@ import { browserCaptionsDeps } from './call-captions-runtime';
 
 const CONSENT_PREFIX = 'meeshy.call.transcription-consent.';
 
-type Probe = { readonly opened: number };
+type Probe = { readonly opened: () => number; readonly rendre: RendreGlobal };
 
+/** En plein appel : le navigateur dit le micro accordé, et chaque `getUserMedia` se compte. */
 function grantedMicrophone(): Probe {
-  const probe = { opened: 0 };
+  const streams: unknown[] = [];
   const status = { state: 'granted', onchange: null };
-  Object.defineProperty(window.navigator, 'permissions', { configurable: true, value: { query: async () => status } });
-  Object.defineProperty(window.navigator, 'mediaDevices', {
-    configurable: true,
-    value: {
-      getUserMedia: async () => {
-        probe.opened += 1;
-        return { getTracks: () => [] };
-      },
+  const rendrePermissions = stubGlobal(window.navigator, 'permissions', { query: async () => status });
+  const rendreMedia = stubGlobal(window.navigator, 'mediaDevices', {
+    getUserMedia: async () => {
+      streams.push(true);
+      return { getTracks: () => [] };
     },
   });
-  return probe;
+  return {
+    opened: () => streams.length,
+    rendre: () => {
+      rendreMedia();
+      rendrePermissions();
+    },
+  };
 }
 
 const consentKeys = (): readonly string[] => Object.keys(window.localStorage).filter((key) => key.startsWith(CONSENT_PREFIX));
 
 describe('l’accord de transcrire ma voix, tel que le navigateur le remet au contrôleur (#25691)', () => {
+  const poses: RendreGlobal[] = [];
+  const micro = (): Probe => {
+    const probe = grantedMicrophone();
+    poses.push(probe.rendre);
+    return probe;
+  };
   beforeAll(() => ensureHappyDomRegistered());
+  afterEach(() => poses.splice(0).forEach((rendre) => rendre()));
   afterAll(() => {
     consentKeys().forEach((key) => window.localStorage.removeItem(key));
     releaseHappyDomIfRegistered();
   });
 
   test('micro accordé par le navigateur, accord absent : « jamais demandée », la plaque se posera', async () => {
-    grantedMicrophone();
+    micro();
     const deps = browserCaptionsDeps();
     await deps.permissionKnown;
     expect(deps.permission?.()).toBe('notDetermined');
   });
 
   test('« Transcrire » : accordée, retenue pour le prochain appel, et aucun second flux micro n’est ouvert', async () => {
-    const probe = grantedMicrophone();
+    const probe = micro();
     const deps = browserCaptionsDeps();
     expect(await deps.requestPermission?.()).toBe('authorized');
-    expect(probe.opened).toBe(0);
+    expect(probe.opened()).toBe(0);
     expect(consentKeys()).toHaveLength(1);
     expect(browserCaptionsDeps().permission?.()).toBe('authorized');
   });
