@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { INSTANT } from './lib/instant.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { topBandSettled } from './lib/screen-top.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -80,7 +81,7 @@ for (const scheme of ['light', 'dark']) {
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
   await page.waitForSelector('[data-global-search][aria-label]');
-  await page.waitForFunction(() => document.querySelector('[data-global-search]')?.getAnimations().every((a) => a.playState === 'finished') === true, undefined, { timeout: 5_000 });
+  await auRepos(page, { selecteur: '[data-global-search]' });
   const ouverte = await touche(page);
   constate(ouverte.peinte, `${tag} : la bannière a quitté le bandeau à l'ouverture — la mesure ne dit plus rien de la couverture`);
   constate(ouverte.banniere?.dialogue === true, `${tag} : au centre de la bannière, le doigt n'atteint pas la recherche (${JSON.stringify(ouverte.banniere)})`);
