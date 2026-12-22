@@ -87,7 +87,7 @@ function AdminNavItem({
         aria-current={actif ? 'page' : undefined}
         title={folded ? libelle : undefined}
         {...(onNavigate === undefined ? {} : { onClick: onNavigate })}
-        className={`flex items-center gap-3 rounded-chip px-3 text-body focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
+        className={`btn-press-fade flex items-center gap-3 rounded-chip px-3 text-body focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
         style={{
           minHeight: 44,
           outlineColor: BRAND,
@@ -271,7 +271,7 @@ function BackToApp({ language, folded }: { readonly language: AdminLanguage; rea
       to="list"
       data-admin-leave
       title={folded ? libelle : undefined}
-      className={`mx-2 mb-3 flex items-center gap-3 rounded-chip px-3 text-caption focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
+      className={`btn-press-fade mx-2 mb-3 flex items-center gap-3 rounded-chip px-3 text-caption focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
       style={{ minHeight: 44, color: INK2, outlineColor: BRAND }}
     >
       <Glyph name="caretLeft" size={16} />
@@ -506,7 +506,7 @@ function AdminDrawer({
         aria-label={translateAdmin(language, 'admin.shell.close')}
         tabIndex={-1}
         onClick={onClose}
-        className="flex-1"
+        className="flex-1 active:opacity-80"
         style={{ backgroundColor: 'var(--color-scrim-soft)' }}
       />
     </div>

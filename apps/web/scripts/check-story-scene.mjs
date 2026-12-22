@@ -1116,8 +1116,12 @@ async function runAuthorRail(colorScheme) {
   const apresExport = await page.evaluate(() => ({
     enregistrer: document.querySelector('[data-story-action="save"]') !== null,
     /* La région vivante du LECTEUR, pas celle du bandeau global des exports
-       (`[data-scene-export-tray]`), qui dit encore l'issue de « Partager ». */
-    annonce: [...document.querySelectorAll('p[role="status"]')].find((p) => p.closest('[data-scene-export-tray]') === null)?.textContent ?? '',
+       (`[data-scene-export-tray]`), qui dit encore l'issue de « Partager », ni celle de l'atelier d'image
+       (`[data-publication-image-status]`, posée par l'hôte depuis #21836, TOUJOURS montée et vide ici). */
+    annonce:
+      [...document.querySelectorAll('p[role="status"]')].find(
+        (p) => p.closest('[data-scene-export-tray]') === null && !p.hasAttribute('data-publication-image-status'),
+      )?.textContent ?? '',
   }));
   check(
     apresExport.enregistrer && apresExport.annonce === 'Story enregistrée',
