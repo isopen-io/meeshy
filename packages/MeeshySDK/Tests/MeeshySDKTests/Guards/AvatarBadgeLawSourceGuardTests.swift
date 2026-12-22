@@ -142,10 +142,6 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
                 "bord de la carte d'humeur",
             ".shadow(color: .black.opacity(0.25), radius: 12, y: 6)":
                 "ombre de la carte d'humeur",
-            ".font(MeeshyFont.relative(17, weight: .bold))":
-                "glyphe du bouton d'envoi de la réponse",
-            ".frame(width: 44, height: 44)":
-                "cible tactile du bouton d'envoi de la réponse",
         ],
         "apps/ios/Meeshy/Features/Stories/Views/StoryEntryMetrics.swift": [
             "static let labelWidth: CGFloat = 96":

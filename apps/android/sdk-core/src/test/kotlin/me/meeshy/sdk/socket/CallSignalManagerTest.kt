@@ -245,11 +245,20 @@ class CallSignalManagerTest {
     }
 
     @Test
-    fun `call already-answered maps to RemoteHangUp`() = runTest {
+    fun `call already-answered is not folded blindly into the events stream`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.events.test {
             deliver(handlers, "call:already-answered", """{"callId":"c1"}""")
-            assertThat(awaitItem()).isEqualTo(CallEvent.RemoteHangUp)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `call already-answered republishes an identity-carrying cession on endedCalls`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.endedCalls.test {
+            deliver(handlers, "call:already-answered", """{"callId":"c1"}""")
+            assertThat(awaitItem()).isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
             cancelAndIgnoreRemainingEvents()
         }
     }
