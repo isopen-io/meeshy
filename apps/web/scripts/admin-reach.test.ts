@@ -636,7 +636,7 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
 describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort pas du module (#25732)', () => {
   const TABLE_ID = '/app/src/routes/route-table.ts';
   const resolve = async (specifier: string) => (specifier.includes('route-table') ? { id: TABLE_ID } : null);
-  const read = (code: string, id = '/app/src/lib/x.ts') => holderAccesses(`import { ROUTES } from '@/routes/route-table';\n${code}`, id, TABLE_ID, resolve);
+  const read = (code: string, id = '/app/src/lib/x.tsx') => holderAccesses(`import { ROUTES } from '@/routes/route-table';\n${code}`, id, TABLE_ID, resolve);
   const WHOLE_ROUTE = [{ holder: 'ROUTES', key: 'adminUsers' }];
 
   const TAKEN: ReadonlyArray<readonly [string, string, string?]> = [
@@ -651,6 +651,13 @@ describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort 
     ['initialiseur d’enum', 'enum E { A = ROUTES.adminUsers.screen() ? 1 : 2 }\nexport const e = E.A;\n'],
     ['propriété de paramètre', 'export class C { constructor(public r = ROUTES.adminUsers) {} }\n'],
     ['membre JSX', 'const u = ROUTES.adminUsers;\nexport const C = () => <u.screen />;\n', '/app/src/lib/x.tsx'],
+    ['eval direct entre parenthèses', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval)("u.screen()")];\n'],
+    ['eval direct sous un cast', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval as (code: string) => unknown)("u.screen()")];\n'],
+    ['eval direct sous un non-null', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, eval!("u.screen()")];\n'],
+    ['eval direct sous satisfies', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval satisfies (code: string) => unknown)("u.screen()")];\n'],
+    ['balise JSX d’un nom non ASCII', 'const É = ROUTES.adminUsers;\nexport const C = () => <É />;\n', '/app/src/lib/x.tsx'],
+    ['balise JSX ouvrante et fermante d’un nom non ASCII', 'const Ä = ROUTES.adminUsers;\nexport const C = () => [<Ä />, <Ä></Ä>];\n', '/app/src/lib/x.tsx'],
+    ['balise JSX d’un nom en $', 'const $u = ROUTES.adminUsers;\nexport const C = () => <$u />;\n', '/app/src/lib/x.tsx'],
   ];
   TAKEN.forEach(([label, code, id]) => {
     test(`${label} : la route d’administration est prise entière`, async () => {
@@ -663,6 +670,8 @@ describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort 
     ['arguments d’une fonction', 'export const w = () => Object.values(ROUTES).map(function (r) { return [r.pattern, arguments[0].screen()]; });\n'],
     ['fonction sans paramètre', 'export const w = () => Object.values(ROUTES).map(function () { return arguments[0].screen(); });\n'],
     ['défaut d’un paramètre suivant', 'export const w = () => Object.values(ROUTES).map((r, x = r.screen()) => [r.pattern, x]);\n'],
+    ['eval direct sous un cast dans le rappel', 'export const w = () => Object.values(ROUTES).map((r) => [r.pattern, (eval as (code: string) => unknown)("r.screen()")]);\n'],
+    ['balise JSX du paramètre', 'export const w = () => Object.values(ROUTES).map((r) => <r.screen />);\n'],
   ];
   CALLBACKS.forEach(([label, code]) => {
     test(`rappel du parcours, ${label} : le porteur est pris en entier`, async () => {
@@ -674,6 +683,7 @@ describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort 
     ['nom local lu par son adresse, adresse exportée', 'const u = ROUTES.adminUsers;\nexport const p = u.pattern;\n'],
     ['adresse déstructurée puis exportée', 'const { pattern } = ROUTES.adminUsers;\nexport { pattern };\n'],
     ['parcours fléché à un paramètre', 'export const P = Object.values(ROUTES).map((r) => r.pattern);\n'],
+    ['balise intrinsèque homonyme', 'const div = ROUTES.adminUsers;\nexport const p = div.pattern;\nexport const C = () => <div />;\n'],
     ['parcours fléché, adresse déstructurée', 'export const known = (p: string) => Object.values(ROUTES).some(({ pattern }) => pattern === p);\n'],
   ];
   ADDRESSES.forEach(([label, code]) => {
