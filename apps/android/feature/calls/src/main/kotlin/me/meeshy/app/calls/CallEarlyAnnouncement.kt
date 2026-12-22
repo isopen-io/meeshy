@@ -3,10 +3,11 @@ package me.meeshy.app.calls
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import me.meeshy.sdk.model.call.CallPlaque
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -17,15 +18,15 @@ import me.meeshy.ui.theme.MeeshySpacing
  *
  * Sa place est EN HAUT, comme iOS (`FeedbackToastOverlay`, `.overlay(alignment: .top)`) : au pied de l'écran, elle
  * couvrirait Raccrocher. Elle se pose sous l'en-tête ([EARLY_ANNOUNCEMENT_TOP]) pour ne masquer ni Réduire ni l'image
- * dans l'image.
+ * dans l'image. L'hôte lit la file lui-même : composé seulement avant la connexion, il ne recompose pas l'écran d'appel.
  */
 @Composable
 internal fun CallEarlyAnnouncement(
-    plaque: CallPlaque?,
     toasts: CallToastBus,
     modifier: Modifier = Modifier,
 ) {
-    plaque ?: return
+    val plaques by toasts.plaques.collectAsStateWithLifecycle()
+    val plaque = plaques.current ?: return
     CallControlsGlass(
         modifier = modifier
             .padding(top = EARLY_ANNOUNCEMENT_TOP, start = MeeshySpacing.lg, end = MeeshySpacing.lg)

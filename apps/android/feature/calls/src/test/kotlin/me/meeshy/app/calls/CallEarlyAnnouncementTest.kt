@@ -54,11 +54,13 @@ class CallEarlyAnnouncementTest {
         assertThat(toasts.isTappable(shown!!.id)).isTrue()
     }
 
+    /** La file se lit DANS l'hôte, composé seulement avant la connexion : l'écran d'appel entier ne se recompose pas à chaque plaque. */
     @Test
-    fun `the call screen draws the early announcement from the bus queue`() {
+    fun `the call screen draws the early announcement, which alone reads the bus queue`() {
         val screen = code("CallScreen.kt")
         assertThat(screen).contains("CallEarlyAnnouncement(")
-        assertThat(screen).contains("extensions.toasts.plaques")
+        assertThat(screen).doesNotContain("toasts.plaques")
+        assertThat(code("CallEarlyAnnouncement.kt")).contains("toasts.plaques.collectAsStateWithLifecycle()")
     }
 
     /**
