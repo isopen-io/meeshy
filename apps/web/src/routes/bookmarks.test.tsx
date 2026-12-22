@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -21,11 +23,15 @@ import { BookmarksEmpty, BookmarksError, BookmarksFilterPicker, BookmarksHeader 
  * D'où un témoin qui exige le mot du geste et sa porte, pas seulement un titre.
  */
 
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
 beforeAll(() => {
-  ensureHappyDomRegistered();
+  ensureHappyDomRegistered({ url: 'http://localhost/me/bookmarks' });
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
 
 afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
 
@@ -52,10 +58,29 @@ describe('l’état VIDE apprend le geste — c’est celui que la majorité ver
     expect(html()).toContain('signet');
   });
 
-  test('il OUVRE la porte du geste : le Flux, à une cible de 44', () => {
+  test('il est dessiné par le bloc d’état du kit, comme son erreur (#25760)', () => {
     const rendu = html();
-    expect(rendu).toContain('href="/feed"');
-    expect(rendu).toContain('min-height:44px');
+    expect(rendu).toContain('data-kind="empty"');
+    expect(rendu).toContain('kit-state__primary');
+  });
+
+  test('il OUVRE la porte du geste : la sortie du bloc mène au Flux', () => {
+    const host = document.createElement('div');
+    host.innerHTML = html();
+    const exit = host.querySelector('.kit-state__primary');
+    expect(exit?.textContent).toContain('Ouvrir le Flux');
+  });
+
+  test('toucher la sortie ouvre le Flux', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => root.render(<BookmarksEmpty />));
+    const exit = container.querySelector<HTMLButtonElement>('button.kit-state__primary');
+    await act(async () => exit?.click());
+    expect(window.location.pathname).toBe('/feed');
+    await act(async () => root.unmount());
+    container.remove();
   });
 
   test('ce n’est PAS une alerte — un corpus vide n’est pas une panne', () => {
