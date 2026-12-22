@@ -15,8 +15,8 @@ Mesuré le 2026-12-22 sur `dev` à `be080dc29ef` (avant) et sur la branche `clau
 ```bash
 cd packages/shared && bun run build
 cd apps/web
-git stash && bun run build && cp -r dist dist-avant && git stash pop   # l'arbre de dev
-bun run build && cp -r dist dist-apres                                   # l'arbre du lot
+bun run build && cp -r dist dist-avant    # sur origin/dev à be080dc29ef, avant le lot
+bun run build && cp -r dist dist-apres    # sur la branche du lot
 RUNS=11 DISTS=dist-avant,dist-apres node scripts/measure-story-first-media.mjs
 RUNS=7 NET=4g DISTS=dist-avant,dist-apres node scripts/measure-story-first-media.mjs
 ```
