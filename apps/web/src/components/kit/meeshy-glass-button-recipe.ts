@@ -2,10 +2,11 @@ import type { CSSProperties } from 'react';
 
 import type { MeeshyGlassMaterial, MeeshyGlassTone } from './meeshy-glass-recipe';
 
-export type MeeshyGlassButtonKind = 'normal' | 'active' | 'destructive' | 'soft';
-export type MeeshyGlassButtonSize = 36 | 40 | 44 | 48 | 56 | 60 | 64;
+/** `confirm` (le vert plein d'Accepter, de Réessayer) et les diamètres 56 · 60 · 64 · 68 sont des extensions du web : la planche et ses vecteurs n'en portent pas (#25577). */
+export type MeeshyGlassButtonKind = 'normal' | 'active' | 'destructive' | 'soft' | 'confirm';
+export type MeeshyGlassButtonSize = 36 | 40 | 44 | 48 | 56 | 60 | 64 | 68;
 export type MeeshyGlassButtonHaptic = 'light' | 'none';
-export type MeeshyGlassButtonFill = 'clear' | 'light' | 'red' | 'veil' | 'themeInk';
+export type MeeshyGlassButtonFill = 'clear' | 'light' | 'red' | 'green' | 'veil' | 'themeInk';
 export type MeeshyGlassButtonGlassRequest = 'none' | 'neutral';
 export type MeeshyGlassButtonInk = 'onMedia' | 'onSolid' | 'themeInk' | 'themeInverse' | 'custom';
 export type MeeshyGlassButtonPopup = true | 'menu' | 'listbox' | 'dialog';
@@ -36,7 +37,7 @@ const MEASURE = {
 
 export const MEESHY_GLASS_BUTTON_LONG_PRESS = { durationMs: 500, maxMovement: 10 } as const;
 
-const GLYPH_SIZE: Readonly<Record<MeeshyGlassButtonSize, number>> = { 36: 18, 40: 18, 44: 20, 48: 22, 56: 26, 60: 28, 64: 30 };
+const GLYPH_SIZE: Readonly<Record<MeeshyGlassButtonSize, number>> = { 36: 18, 40: 18, 44: 20, 48: 22, 56: 26, 60: 28, 64: 30, 68: 30 };
 
 export type MeeshyGlassButtonShadow = { readonly opacity: number; readonly blur: number; readonly y: number };
 
@@ -88,6 +89,7 @@ export const impliedMeeshyGlassButtonKind = (activation: MeeshyGlassButtonActiva
 const solidFill = (kind: MeeshyGlassButtonKind, tone: MeeshyGlassTone): MeeshyGlassButtonFill => {
   if (kind === 'normal') return 'clear';
   if (kind === 'active') return tone === 'theme' ? 'themeInk' : 'light';
+  if (kind === 'confirm') return 'green';
   return kind === 'destructive' ? 'red' : 'veil';
 };
 
@@ -95,7 +97,7 @@ const glassRequest = (kind: MeeshyGlassButtonKind): MeeshyGlassButtonGlassReques
 
 const fillOpacity = (kind: MeeshyGlassButtonKind, isPressed: boolean, isHovered: boolean): number => {
   if (kind === 'normal') return 0;
-  if (kind === 'destructive') return MEASURE.restFillOpacity;
+  if (kind === 'destructive' || kind === 'confirm') return MEASURE.restFillOpacity;
   if (kind === 'active') {
     if (isPressed) return MEASURE.pressedActiveFillOpacity;
     return isHovered ? MEASURE.hoveredActiveFillOpacity : MEASURE.restFillOpacity;
@@ -112,6 +114,7 @@ const pressVeilOpacity = (kind: MeeshyGlassButtonKind, drawsOwnResponse: boolean
 
 const inkOf = (kind: MeeshyGlassButtonKind, tone: MeeshyGlassTone, glyphTint: string | null): MeeshyGlassButtonInk => {
   if (kind === 'active') return tone === 'theme' ? 'themeInverse' : 'onSolid';
+  if (kind === 'confirm') return 'onSolid';
   if (kind === 'destructive') return 'onMedia';
   if (glyphTint !== null) return 'custom';
   return tone === 'theme' ? 'themeInk' : 'onMedia';
@@ -166,6 +169,7 @@ const FILL_TOKEN: Readonly<Record<Exclude<MeeshyGlassButtonFill, 'clear'>, strin
   light: 'var(--color-on-media)',
   veil: 'var(--color-on-media)',
   red: 'var(--ios-error-strong)',
+  green: 'var(--ios-success)',
   themeInk: 'var(--color-ios-ink)',
 };
 

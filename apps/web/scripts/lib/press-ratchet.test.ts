@@ -122,8 +122,10 @@ const sourcesOfTree = () =>
  * Les derniers gestes muets de la console (#25595) : les puces d'entité, la navigation, les actions et les rangées
  * de l'administration s'enfoncent à l'appui, l'interrupteur seul répondant par son pouce (`press-admin.test.ts`) :
  * 528 et 10 sur l'arbre fusionné avec dev (fa7fdcc780e).
+ * Les contrôles de tête de la tuile vidéo du fil passent sur le verre du kit (#21550) : 526 et 10 sur l'arbre
+ * fusionné avec dev (c930a67f3aa).
  */
-const PLAFOND = { mute: 528, durations: 10 } as const;
+const PLAFOND = { mute: 526, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

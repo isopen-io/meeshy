@@ -6,6 +6,7 @@ import { voicemailIntentStore } from '@/lib/calls/voicemail-offer';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { href } from '@/routes/route-table';
 import { createActMounter } from '@/test-support/act-mount';
+import { callRoundBlurs, callRoundDiameter, callRoundOf, callRoundTone } from '@/test-support/call-round';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallEndedControls } from './call-ended-controls';
@@ -116,5 +117,17 @@ describe('« Laisser un message » (#21180)', () => {
     } finally {
       browser().happyDOM?.setURL(before);
     }
+  });
+});
+
+describe('« Réessayer » est le bouton de confirmation du kit (#25577)', () => {
+  test('un appel perdu se relance par le disque vert plein du kit, à 60 px, sans flou à lui', async () => {
+    await mounter.mount(<CallEndedControls call={ended('failed')} language="fr" />);
+    const retry = document.querySelector<HTMLButtonElement>('button[aria-label="Réessayer"]');
+    expect(callRoundTone(retry)).toBe('confirm');
+    expect(callRoundDiameter(retry)).toBe('60px');
+    expect(callRoundBlurs(retry)).toBe(false);
+    expect(callRoundOf(retry)?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-success)');
+    expect(retry?.hasAttribute('style')).toBe(false);
   });
 });

@@ -36,12 +36,32 @@ const ADA = 'a'.repeat(24);
 const filet = BUILTIN_RING_PACKS[0]!.items[0]!;
 const masque = BUILTIN_RING_PACKS.find((pack) => pack.slug === 'cadres-illustres')!.items.find((item) => item.key === 'masque-felin')!;
 
+/**
+ * La connexion temps réel des fixtures s'ouvre UNE fois par processus, au premier changement de session, après un
+ * `import()` qui résout à son rythme ; sa première authentification relit « Mes cercles » (`catchUpFirstAuthentication`),
+ * et sous fixtures la relecture sert `[]`. Ouverte au milieu d'un témoin, elle effaçait le lien servi une fois sur
+ * trois (#25633) : on l'ouvre donc avant le premier témoin, et sa relecture ne tombe sur aucun cache servi.
+ */
+const openFixturesRealtime = async () => {
+  const { watchLiveSocket } = await import('@/lib/api/realtime');
+  await new Promise<void>((resolve) => {
+    const stop = watchLiveSocket(() => {
+      queueMicrotask(() => stop());
+      resolve();
+      return () => undefined;
+    });
+    sessionStore.setState({ session: { status: 'anonymous' } });
+  });
+};
+
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
   await loadBatteryCatalog('fr');
   await loadNotificationRowCatalog('fr');
+  await openFixturesRealtime();
+  appQueryClient.clear();
 });
 
 afterAll(async () => {

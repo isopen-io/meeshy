@@ -6576,3 +6576,11 @@ Le web offrait « Réessayer » aussi après `missed` et `busy`, et tenait l'éc
 Le ton du bouton isolé change par la transition du verre du kit (`--glass-tone-fade`) et non plus par le voile animé de `playGlassTone` : le bouton ne se remonte pas, seul son ton bascule.
 
 Reste hors du kit : la rangée de l'appel entrant à 68 px (Refuser, « Sans vidéo », Accepter) et Réessayer (vert, 60 px). Le kit n'a ni diamètre 68 ni tenue verte ; #25577 le porte.
+
+## D-267 — Le kit web rend le disque de 68 px de l'appel entrant et une tenue pleine de confirmation au vert de succès, glyphe sombre (2026-12-22, #25577 ; complète D-266)
+
+Refuser, « Sans vidéo » et Accepter (68 px) et Réessayer (60 px) sont désormais faits de `MeeshyGlassButtonFace`, comme le reste de l'écran d'appel : `RoundButton` ne dessine plus rien lui-même (ni disque de signal en style en ligne, ni `glass-call`). Le kit reçoit pour cela deux extensions WEB, au même titre que les diamètres 56 · 60 · 64 : le diamètre **68** (glyphe 30, cible = le disque) et la tenue **`confirm`** — un fond plein `var(--ios-success)` (le jeton sémantique de succès, `MeeshyColors.success`), sans verre ni ombre, qui tient son plein et répond au doigt par le voile exactement comme `destructive`. Les vecteurs de parité K02 ne les portent pas : `MEESHY_GLASS_BUTTON_SIZES` et `MEESHY_GLASS_BUTTON_KINDS` restent les quatre de la planche, et les miroirs iOS et Android, qui lisent ces vecteurs, ne changent pas.
+
+**Pourquoi 68 et non 64** : la rangée de réponse d'iOS (`IncomingCallView.roundButton`) est un disque de 70 pt, plus grand que tout bouton de la pilule ; passer à 64 aurait rapproché les réponses des contrôles d'un appel en cours, que l'écran distingue justement.
+
+**Pourquoi un glyphe SOMBRE (`onSolid`, `--ios-indigo-950`) et non blanc comme iOS** : le vert de succès est un fond CLAIR. Un glyphe blanc y mesure 1,92:1, sous le plancher commun du kit (`contrast.glyphMin` = 3:1, WCAG 1.4.11) que le rouge de `destructive` tient (3,76:1) ; le glyphe sombre y mesure 8,3:1. C'est la règle que le kit applique déjà au disque blanc d'`active` : fond clair ⇒ encre sombre. L'écart d'iOS (glyphe blanc sur `MeeshyColors.success`) est porté par #25625, pas tranché ici.
