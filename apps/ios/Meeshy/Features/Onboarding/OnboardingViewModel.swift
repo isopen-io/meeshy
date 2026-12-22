@@ -358,11 +358,11 @@ final class OnboardingViewModel: ObservableObject {
     }
 
     /// « Continuer » de la carte « Montre-toi » (#17236) : `done` dès qu'une
-    /// image est posée ou en vol, `skipped` sinon. Un refus de la passerelle
+    /// image est posée ou en vol, ou un décor équipé, `skipped` sinon. Un refus de la passerelle
     /// (ancienne, qui ne connaît pas l'étape) n'arrête rien.
     func continueFromProfile() async {
         guard card == .step(.profile) else { return }
-        let outcome: OnboardingStepOutcome = profile.hasChosenImage ? .done : .skipped
+        let outcome: OnboardingStepOutcome = profile.isDressed ? .done : .skipped
         await showNext()
         await record(.profile, outcome)
     }

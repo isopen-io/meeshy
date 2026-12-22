@@ -65,10 +65,7 @@ struct ConversationPieceRetouch: View {
             guard !ouverte, !Task.isCancelled else { return }
             close(removing: false)
         }
-        .adaptiveOnChange(of: session.phase.isEditing) { avant, apres in
-            guard life.abandoned(wasEditing: avant, isEditing: apres) else { return }
-            close(removing: true)
-        }
+        .adaptiveOnChange(of: session.discardPrompt.abandonedEdits) { _, _ in close(removing: true) }
         .onDisappear {
             life.detach()
             session.disarm()
@@ -90,7 +87,8 @@ struct ConversationPieceRetouch: View {
 /// que le seul « réglée » confondait. L'hôte a-t-il sa réponse ? La vue
 /// a-t-elle quitté l'écran ? Une vue détachée a sa session désarmée, mais
 /// SwiftUI peut la rattacher avec son état : elle ne répond donc pas à l'hôte,
-/// et son désarmement ne se lit pas comme « Abandonner ».
+/// et son désarmement ne se lit pas comme « Abandonner » : l'abandon est un
+/// geste de l'auteur, que la session COMPTE (`abandonedEdits`, #25899).
 struct ComposerCaptureCoverLife: Equatable {
     private(set) var settled = false
     private(set) var detached = false
@@ -112,11 +110,6 @@ struct ComposerCaptureCoverLife: Equatable {
         guard !settled, !detached else { return false }
         settled = true
         return true
-    }
-
-    func abandoned(wasEditing: Bool, isEditing: Bool) -> Bool {
-        ConversationPieceRetouchOpening.abandoned(wasEditing: wasEditing, isEditing: isEditing,
-                                                  settled: settled || detached)
     }
 
     /// Le plein écran rattaché après une disparition : sa session, désarmée,
@@ -181,10 +174,5 @@ enum ConversationPieceRetouchOpening {
         let copie = FileManager.default.temporaryDirectory
             .appendingPathComponent("retouche-\(UUID().uuidString).\(url.pathExtension)")
         return (try? FileManager.default.copyItem(at: url, to: copie)) != nil ? copie : nil
-    }
-
-    /// La retouche quittée sans rien remettre — « Abandonner » : la pièce part.
-    static func abandoned(wasEditing: Bool, isEditing: Bool, settled: Bool) -> Bool {
-        wasEditing && !isEditing && !settled
     }
 }

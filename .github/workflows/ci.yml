@@ -1096,6 +1096,16 @@ jobs:
           cd apps/web
           node scripts/check-floating-clearance.mjs
 
+      # #25904 — la recherche générale couvre le bandeau du joueur, comme le
+      # fullScreenCover d'iOS : au centre de la bannière et de l'écran le doigt
+      # atteint la recherche, le clavier n'atteint pas le bandeau, son en-tête
+      # se pose sous l'encoche nue, et la bannière revient à la fermeture.
+      - name: Gate recherche générale par-dessus le bandeau du haut
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-search-cover.mjs
+
       # #6456 — le disque du Flux bascule Flux ↔ conversations sans saut (nom,
       # adresse et marque suivent la destination), son appui long (souris,
       # doigt, Maj+F10) ouvre les Réels sans navigation ni clic au relâché, un

@@ -12,7 +12,7 @@ struct MotionSharingSettingsSection: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             SettingsSectionHeader(
                 title: MotionWording.sectionTitle,
-                icon: MotionWording.settingsIconName, color: MeeshyColors.tileSkyHex
+                icon: "location.north.circle.fill", color: MeeshyColors.tileSkyHex
             )
             SettingsCard(tint: MeeshyColors.tileSkyHex) {
                 SettingsRow(
@@ -29,7 +29,6 @@ struct MotionSharingSettingsSection: View {
                         .labelsHidden()
                         .tint(Color(hex: accentColor))
                         .accessibilityLabel(MotionWording.globalTitle)
-                        .accessibilityHint(MotionWording.settingsWhat)
                         .accessibilityIdentifier("motion.share.global")
                     }
                 }

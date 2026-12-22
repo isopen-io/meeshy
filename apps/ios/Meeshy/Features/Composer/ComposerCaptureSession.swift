@@ -286,7 +286,6 @@ final class ComposerCaptureSession: ObservableObject {
     /// que l'auteur croyait jetés.
     func disarm() {
         renderGeneration += 1
-        isRenderingLook = false
         abandonEditing()
         stage = .off
         mode = nil

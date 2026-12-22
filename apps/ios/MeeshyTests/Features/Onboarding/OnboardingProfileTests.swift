@@ -141,6 +141,23 @@ final class OnboardingProfileTests: XCTestCase {
         XCTAssertEqual(sut.service.recorded.last, .init(step: .profile, outcome: .done))
     }
 
+    /// Un contour ou un fond équipé vaut une image posée (#25899) : la carte propose « Continuer ».
+    func test_25899_continueFromProfile_withOnlyADecor_recordsDone() async {
+        let contour = ServedProfileDecorItem(pack: "meeshy", item: "aurore", origin: .builtin)
+        let sut = makeSUT(currentUser: makeUser().withProfileDecor(ServedProfileDecor(avatarRing: contour)))
+        await sut.model.start(user: makeUser())
+        XCTAssertTrue(sut.model.profile.isDressed)
+
+        await sut.model.continueFromProfile()
+
+        XCTAssertEqual(sut.service.recorded.last, .init(step: .profile, outcome: .done))
+    }
+
+    func test_25899_anEmptyDecor_isNotAChoice() {
+        XCTAssertFalse(makeSUT(currentUser: makeUser().withProfileDecor(.empty)).model.profile.isDressed)
+        XCTAssertFalse(makeSUT(currentUser: makeUser()).model.profile.isDressed)
+    }
+
     func test_continueFromProfile_oldGatewayRefusesTheStep_stillAdvances() async {
         let sut = makeSUT()
         await sut.model.start(user: makeUser())
