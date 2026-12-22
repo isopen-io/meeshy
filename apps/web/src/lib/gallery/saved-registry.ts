@@ -18,6 +18,10 @@
  * est toujours là — l'utilisateur a pu le supprimer de sa galerie. Une entrée
  * écrite avant ce lot (un horodatage seul) n'a pas de chemin : `path` y est
  * `null`, et elle reste « déjà enregistré » (règle écrite dans le saver).
+ *
+ * **`savePiece` y range aussi ce qu'il a LIVRÉ hors de la galerie** (#25951) :
+ * téléchargement ou feuille de partage, sous le préfixe `delivered:`, que
+ * l'empreinte nue de la galerie ne croise jamais.
  */
 export type GallerySavedEntry = { readonly path: string | null };
 
