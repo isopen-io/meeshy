@@ -215,10 +215,13 @@ extension StoryCardView {
         // réservés aux pistes FOREGROUND, qui ont chacune leur fenêtre de
         // lecture et leur mute propre (`AudioForegroundReaderOverlay`).
         //
-        // Seule survit la carte d'une piste de BIBLIOTHÈQUE : elle titre le
-        // morceau et crédite son auteur — une attribution que le header, qui
-        // ne dit que la présence, ne porte pas.
-        if let audio = currentStory?.backgroundAudio {
+        // Seule survit la carte d'une piste de BIBLIOTHÈQUE, et seulement
+        // quand l'en-tête ne la crédite PAS déjà (`BackgroundSoundBadge`
+        // défile « titre · @auteur » dès que la piste vient de la bibliothèque) :
+        // une attribution s'annonce UNE fois (#25565). Une story ancienne qui
+        // ne porte que `backgroundAudio` garde la sienne ici.
+        if let audio = currentStory?.backgroundAudio,
+           StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: backgroundSoundAnnouncement) {
             VStack {
                 Spacer()
                 backgroundAudioBadge(audio: audio)
@@ -232,28 +235,8 @@ extension StoryCardView {
     }
 
     func backgroundAudioBadge(audio: StoryBackgroundAudioEntry) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: "music.note")
-                .font(MeeshyFont.relative(11, weight: .semibold))
-            Text(audio.title)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let uploader = audio.uploaderName {
-                Text("· \(uploader)")
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .opacity(0.7)
-                    .lineLimit(1)
-            }
-        }
-        .foregroundStyle(Color.white)
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(MeeshyColors.mediaChromeFill))
-        )
+        MeeshyBadge(.label(StoryBackgroundAudioCredit.text(title: audio.title, uploader: audio.uploaderName)),
+                    leading: .systemImage("music.note"), surface: .glass)
     }
 
     /// **Le vide au-dessus du corpus ramène le texte en tête.**
@@ -332,5 +315,22 @@ extension StoryCardView {
     static var captionScrollToTopHint: String {
         String(localized: "story.caption.scroll_to_top.hint",
                defaultValue: "Fait défiler la description jusqu'à son premier mot")
+    }
+}
+
+/// **Une attribution s'annonce UNE fois** (#25565). L'en-tête du lecteur
+/// crédite une piste de bibliothèque (`BackgroundAudioAnnouncement.credit`) ; la
+/// carte du canvas ne la redit pas. Elle ne parle que lorsque l'en-tête se tait
+/// sur l'auteur — une story ancienne qui n'a que `backgroundAudio`.
+nonisolated enum StoryBackgroundAudioCredit {
+
+    static func canvasCredits(headerAnnouncement: BackgroundAudioAnnouncement) -> Bool {
+        if case .credit = headerAnnouncement { return false }
+        return true
+    }
+
+    static func text(title: String, uploader: String?) -> String {
+        guard let uploader, !uploader.isEmpty else { return title }
+        return "\(title) · \(uploader)"
     }
 }

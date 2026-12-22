@@ -275,3 +275,42 @@ final class MyStoriesKitGuardTests: XCTestCase {
         XCTAssertTrue(view.contains("kind: .danger"))
     }
 }
+
+// MARK: - #25565 — une attribution s'annonce une fois ; l'humeur sur le verre du kit
+
+final class StoryBackgroundAudioCreditTests: XCTestCase {
+
+    func test_canvasCredits_headerAlreadyCredits_staysSilent() {
+        XCTAssertFalse(StoryBackgroundAudioCredit.canvasCredits(
+            headerAnnouncement: .credit(title: "Nuit", username: "ana", duration: 12)))
+    }
+
+    /// Garde-fou : une story ancienne qui n'a que `backgroundAudio` garde son
+    /// attribution, l'en-tête ne disant alors que la présence.
+    func test_canvasCredits_headerSaysOnlyPresence_credits() {
+        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: .original))
+        XCTAssertTrue(StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: .none))
+    }
+
+    func test_text_joinsTitleAndUploader_orTitleAlone() {
+        XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: "ana"), "Nuit · ana")
+        XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: nil), "Nuit")
+        XCTAssertEqual(StoryBackgroundAudioCredit.text(title: "Nuit", uploader: ""), "Nuit")
+    }
+
+    func test_theCanvasCard_isAKitBadge_gatedByTheLaw() throws {
+        let caption = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Stories/Views/StoryViewerView+CanvasCaption.swift"))
+        XCTAssertTrue(caption.contains("StoryBackgroundAudioCredit.canvasCredits(headerAnnouncement: backgroundSoundAnnouncement)"))
+        XCTAssertTrue(caption.contains("MeeshyBadge(.label(StoryBackgroundAudioCredit.text("))
+        XCTAssertFalse(caption.contains(".fill(.ultraThinMaterial)"))
+    }
+
+    func test_theIdentityMood_sitsOnTheKitGlass() throws {
+        let card = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Stories/Views/StoryAuthorIdentityCard.swift"))
+        XCTAssertFalse(card.contains(".ultraThinMaterial"))
+        XCTAssertTrue(card.contains(".meeshyGlass(in: Capsule(), tone: .deep)"))
+        XCTAssertTrue(card.contains(".lineLimit(2)"), "le message tient deux lignes")
+    }
+}
