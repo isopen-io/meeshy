@@ -18,6 +18,7 @@ Chaque ligne est un comportement vérifiable. Un lot ne ferme son issue que si c
   - *Amendé le 2026-12-22 (#25933)* : le focus seul ne change aucun contrôle (@, effets, photo et micro restent) ; le champ gagne 20 % de hauteur. La pastille de langue arrive et les icônes du champ partent à la **première frappe** ; vider le champ les ramène.
 - A4. La pastille de langue disparaît au-delà de **10 mots** (voir H).
 - A5. **Retour** envoie quand le clavier alphabétique est là ; **Envoyer** paraît à droite du champ sans clavier ou avec le clavier/panneau d'emojis (décision 16 gardée, loi 11 et décision 19).
+  - *Amendé le 2026-12-22 (#25938)* : au clavier, Retour va à la ligne s'il reste du texte non blanc après le curseur ; sinon il envoie.
 
 ### B. La ligne se libère quand le texte grandit (écrans 02 à 04)
 

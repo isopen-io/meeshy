@@ -94,11 +94,11 @@ extension UniversalComposerBar {
                 .padding(.trailing, MeeshySpacing.xs)
                 .lineLimit(ComposerBarMetrics.textLines)
                 .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
-                // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
+                // Retour ENVOIE, à l'accent de la conversation (retour porteur 10), sauf devant du texte : là, il va à la ligne (#25938).
                 .submitLabel(.send)
                 .tint(servedAccent)
                 // Pour les versions qui l'honorent ; `submitOnReturn` couvre les autres, `handleSend` est idempotent.
-                .onSubmit { handleSend() }
+                .onSubmit { if ComposerReturnKey.sendsFromCaret(in: text, caret: ComposerCaretInsertion.caret(in: text, selection: formatSelectionStorage, selectedText: selectionText)) { handleSend() } }
                 // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne (iOS 17+, `onKeyPress` ;
                 // iOS 16 garde la règle du texte seule).
                 .modifier(HardwareReturnModifiers { literalNewlinePending = true })

@@ -93,6 +93,38 @@ final class ComposerReturnKeyTests: XCTestCase {
         XCTAssertEqual(ComposerReturnKey.stripped("a\n\n"), "a\n")
     }
 
+    // MARK: - Au milieu d'un texte (#25938)
+
+    /// Il reste du texte après le curseur : Retour va à la ligne, rien ne part.
+    func test_submits_withWordsAfterTheCaret_breaksTheLine() {
+        XCTAssertFalse(ComposerReturnKey.submits(previous: "Salut toi", current: "Salut\n toi"))
+        XCTAssertFalse(ComposerReturnKey.submits(previous: "Salut", current: "\nSalut"))
+        XCTAssertFalse(ComposerReturnKey.submits(previous: "a\nb", current: "a\n\nb"))
+    }
+
+    /// Des blancs seuls après le curseur ne retiennent pas l'envoi.
+    func test_submits_withOnlyBlanksAfterTheCaret_sends() {
+        XCTAssertTrue(ComposerReturnKey.submits(previous: "Salut  ", current: "Salut\n  "))
+        XCTAssertTrue(ComposerReturnKey.submits(previous: "Salut \n\t", current: "Salut\n \n\t"))
+        XCTAssertEqual(ComposerReturnKey.stripped("Salut\n  "), "Salut  ")
+    }
+
+    /// Une espace tapée après un saut de ligne voulu n'est pas un appui sur Retour.
+    func test_submits_aSpaceTypedAfterANewline_neverSends() {
+        XCTAssertFalse(ComposerReturnKey.submits(previous: "Salut\n", current: "Salut\n "))
+    }
+
+    func test_stripped_keepsANewlineFollowedByWords() {
+        XCTAssertEqual(ComposerReturnKey.stripped("a\nb"), "a\nb")
+    }
+
+    /// Quand le système annonce l'envoi lui-même, la même règle décide depuis le curseur.
+    func test_sendsFromCaret_onlyWhenNoWordsFollow() {
+        XCTAssertFalse(ComposerReturnKey.sendsFromCaret(in: "Salut toi", caret: (start: 5, end: 5)))
+        XCTAssertTrue(ComposerReturnKey.sendsFromCaret(in: "Salut  ", caret: (start: 5, end: 5)))
+        XCTAssertTrue(ComposerReturnKey.sendsFromCaret(in: "Salut", caret: nil))
+    }
+
     // MARK: - Clavier MATÉRIEL (iPad) : Maj+Retour passe à la ligne, Cmd+Retour envoie
 
     /// Un clavier matériel remonte ses touches (iOS 17+, `onKeyPress`) : Maj+Retour ou Option+Retour y insère un saut

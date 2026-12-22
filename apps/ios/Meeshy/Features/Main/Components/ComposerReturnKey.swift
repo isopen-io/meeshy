@@ -22,17 +22,18 @@ import SwiftUI
 /// La règle regarde donc la MUTATION du texte et répond à une seule question :
 /// *ce saut de ligne vient-il d'un doigt sur la touche Retour ?*
 ///
-/// ## Les deux conditions, et ce que la seconde protège
+/// ## Envoyer, ou aller à la ligne (#25938)
 ///
-/// 1. le texte se termine par un saut de ligne ;
-/// 2. **il a grandi d'EXACTEMENT un caractère.**
+/// > « Entrée ne doit retourner à la ligne que lorsqu'il y a d'autres caractères
+/// > que des caractères blancs après lui ! Sinon il envoie le message ! »
 ///
-/// La seconde est celle qui compte. Sans elle, coller un texte à plusieurs
-/// lignes se terminant par un retour — le cas d'un copier-coller depuis un
-/// e-mail ou une note — enverrait le message sans que personne ne l'ait
-/// demandé. Un envoi non demandé est irréversible dans une conversation : il
-/// n'y a pas d'annulation, seulement une suppression que le destinataire a
-/// déjà vue passer.
+/// Un saut de ligne vient d'être tapé quand le texte a grandi d'EXACTEMENT un
+/// caractère et compte un saut de plus. Il ENVOIE si rien, ou seulement des
+/// blancs, ne le suit ; devant du texte, il reste un saut de ligne.
+///
+/// La croissance d'un seul caractère protège le collage : un extrait d'e-mail à
+/// plusieurs lignes enverrait sinon le message sans que personne ne l'ait
+/// demandé, et le destinataire l'aurait déjà vu.
 ///
 /// > La direction de l'erreur est choisie : dans le doute, on NE PART PAS.
 /// > Rater un envoi coûte une touche de plus ; envoyer par erreur coûte un
@@ -41,52 +42,46 @@ import SwiftUI
 /// Un collage d'UN seul caractère « \n » reste indiscernable d'une frappe, et
 /// c'est assumé : les deux ont la même intention lisible.
 ///
-/// ## Le saut de ligne: (#5326)
+/// ## Pas d'appui long, pas de double retour (#5326)
 ///
-/// Il a été demandé qu'un **appui LONG** sur la touche insère un saut de ligne
-/// là où un appui court envoie. **iOS ne le permet pas** : le clavier logiciel
-/// vit hors du processus de l'app, ne remonte aucun événement de touche, et la
-/// seule chose qu'on observe — l'insertion du « \n » — est identique dans les
-/// deux cas. Un `UITextView` custom n'y changerait rien : `pressesBegan` ne
-/// reçoit que les claviers MATÉRIELS.
-///
-/// > Ce n'est pas une limite du code : c'est la frontière du processus. Aucune
-/// > garde ici ne peut la déplacer, et une heuristique de durée n'aurait rien à
-/// > chronométrer.
-///
-/// **Décision : pas de saut de ligne.** La touche envoie, point. Un texte
-/// multi-lignes reste possible par collage — et c'est exactement ce que la
-/// seconde condition de `submits` protège. Ne pas réintroduire de fenêtre
-/// « double retour rapide » : elle retarderait CHAQUE envoi, le geste le plus
-/// fréquent de l'app, pour servir le plus rare.
+/// Le clavier logiciel vit hors du processus de l'app et ne remonte aucun
+/// événement de touche : un appui long y est identique à un appui court. Une
+/// fenêtre « double retour rapide » retarderait CHAQUE envoi.
 nonisolated enum ComposerReturnKey {
 
-    /// **Ce changement de texte est-il un appui sur RETOUR ?**
-    ///
-    /// - Parameters:
-    ///   - previous: le texte AVANT la mutation.
-    ///   - current: le texte APRÈS.
-    ///
-    /// Pure et sans état : elle s'éprouve sans monter de champ, ce qu'un test
-    /// de saisie réelle ne permet pas — le simulateur ne distingue pas une
-    /// frappe d'un collage.
+    /// **Ce changement de texte est-il un appui sur Retour qui ENVOIE ?** Pure :
+    /// elle s'éprouve sans monter de champ.
     static func submits(previous: String, current: String, literalNewline: Bool = false) -> Bool {
         // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour est un saut de ligne voulu, jamais un envoi.
-        guard !literalNewline, current.hasSuffix("\n") else { return false }
-        return current.count == previous.count + 1
+        guard !literalNewline, current.count == previous.count + 1,
+              newlines(in: current) == newlines(in: previous) + 1 else { return false }
+        return closingNewline(in: current) != nil
+    }
+
+    /// Même question quand le système annonce l'envoi (`onSubmit`) : il reste du texte après le curseur, donc rien
+    /// ne part. Sans position connue (avant iOS 18), le curseur est tenu pour être à la fin.
+    static func sendsFromCaret(in text: String, caret: (start: Int, end: Int)?) -> Bool {
+        guard let caret else { return true }
+        return text.dropFirst(caret.end).allSatisfy(\.isWhitespace)
     }
 
     /// Les modificateurs qui, sur un clavier matériel, font de Retour un saut de ligne.
     static func isLiteralNewline(shift: Bool, option: Bool) -> Bool { shift || option }
 
-    /// Le texte DÉBARRASSÉ du saut de ligne que la touche vient d'insérer.
-    ///
-    /// Il se retire ICI et pas au site d'appel : le champ envoie ce que la
-    /// règle lui rend, et un `dropLast()` recopié se serait un jour appliqué à
-    /// un texte qui ne finit pas par un retour.
+    /// Le texte sans le saut de ligne que la touche vient d'insérer ; un saut suivi de texte appartient à l'auteur.
     static func stripped(_ text: String) -> String {
-        text.hasSuffix("\n") ? String(text.dropLast()) : text
+        guard let newline = closingNewline(in: text) else { return text }
+        return String(text[..<newline]) + String(text[text.index(after: newline)...])
     }
+
+    /// Le dernier saut de ligne, si seuls des blancs le suivent.
+    private static func closingNewline(in text: String) -> String.Index? {
+        guard let last = text.lastIndex(of: "\n"),
+              text[text.index(after: last)...].allSatisfy(\.isWhitespace) else { return nil }
+        return last
+    }
+
+    private static func newlines(in text: String) -> Int { text.filter { $0 == "\n" }.count }
 }
 
 /// Note qu'un Retour MATÉRIEL porte Maj ou Option — le saut de ligne qu'il insère est voulu. iOS 17+ (`onKeyPress`) ;
