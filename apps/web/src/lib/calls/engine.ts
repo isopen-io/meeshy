@@ -318,6 +318,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : repos EN SILENCE pour le serveur, jointures en vol comprises. */
+  const yieldToOtherDevice = (callId: string): void => {
+    joinFlights.renounce(callId);
+    generation += 1;
+    resetToIdle();
+  };
+
   /**
    * Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant.
    *
@@ -827,6 +834,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         const call = read();
         if (call?.callId !== callId) return;
         if (call.phase.kind === 'incoming') resetToIdle();
+        else if (event === SERVER_EVENTS.CALL_ALREADY_ANSWERED && call.phase.kind === 'connecting') yieldToOtherDevice(callId);
         else if (event === SERVER_EVENTS.CALL_MISSED && call.phase.kind === 'outgoing') finish('missed');
         return;
       }
