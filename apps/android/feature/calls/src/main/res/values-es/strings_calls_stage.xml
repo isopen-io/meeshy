@@ -7,6 +7,7 @@
     <string name="call_stage_peer_network">Red débil (contacto)</string>
     <string name="call_stage_peer_reconnecting">%1$s se está reconectando…</string>
     <string name="call_stage_signaling">Servidor desconectado</string>
+    <string name="call_stage_network_lost">Red perdida</string>
     <string name="call_stage_tile_swap">Cambiar videos</string>
     <string name="call_stage_tile_swap_hint">Toca para intercambiar el video pequeño y grande; arrastra para mover</string>
     <string name="call_stage_tile_small">Miniatura pequeña</string>
