@@ -59,6 +59,7 @@ const ptCallQuality = {
   'callJournal.event.relay': 'Retransmitido pelo servidor',
   'callJournal.event.direct': 'Conexão direta',
   'call.video.suspended': 'Rede fraca: o seu vídeo está em pausa, o áudio continua',
+  'call.hold': 'Em espera',
   'call.alert.weakNetwork': 'A ligação de {name} está instável',
   'call.alert.peerReconnecting': '{name} está a religar…',
   'call.alert.screenshot': '{name} fez uma captura de ecrã',

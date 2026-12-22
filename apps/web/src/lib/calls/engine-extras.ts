@@ -1,6 +1,7 @@
 import { createEngineAlerts, type EngineAlerts, type EngineAlertsDeps } from './engine-alerts';
 import { createEngineCamera, type EngineCamera, type EngineCameraDeps } from './engine-camera';
 import { createEngineCaptureLoss, type EngineCaptureLossDeps } from './engine-capture-loss';
+import { createEngineHold } from './engine-hold';
 import { createEngineControls, type EngineControls, type EngineControlsDeps } from './engine-controls';
 import { createEngineInput, type EngineInput, type EngineInputDeps } from './engine-input';
 import { createEngineScreen, type EngineScreen, type EngineScreenDeps } from './engine-screen';
@@ -21,11 +22,16 @@ export type EngineExtras = EngineControls & EngineAlerts & EngineCamera & Engine
 
 export function createEngineExtras(deps: EngineExtrasDeps): EngineExtras {
   const capture = createEngineCaptureLoss({ ...deps, replaceInput: (kind, track) => input.replaceInput(kind, track), setCamera: (track) => deps.setCamera(track) });
+  const hold = createEngineHold(deps);
+  const watchTracks = (): void => {
+    capture.watch();
+    hold.watch();
+  };
   const watched: EngineExtrasDeps = {
     ...deps,
     setCamera: async (track: MediaStreamTrack | null, cameraOn?: boolean) => {
       await deps.setCamera(track, cameraOn);
-      capture.watch();
+      watchTracks();
     },
   };
   const input = createEngineInput(watched);
@@ -38,7 +44,7 @@ export function createEngineExtras(deps: EngineExtrasDeps): EngineExtras {
   };
   const replaceInput: EngineInput['replaceInput'] = async (kind, track) => {
     await input.replaceInput(kind, track);
-    capture.watch();
+    watchTracks();
   };
-  return { ...controls, receive, ...createEngineCamera(watched), replaceInput, watch: capture.watch, toggleScreen, releaseShareCamera };
+  return { ...controls, receive, ...createEngineCamera(watched), replaceInput, watch: watchTracks, toggleScreen, releaseShareCamera };
 }
