@@ -203,7 +203,6 @@ private struct GameSeasonPath: View {
                 ForEach(1...GameSeason.steps, id: \.self) { step in
                     GameSeasonStepButton(
                         step: step, reward: season.stepReward(step), state: GameSeasonStepState.of(step: step, in: season),
-                        online: model.isOnline,
                         busy: model.pending.claimingStep == step, detail: GameElementDetails.seasonStep(step, in: season)
                     )
                 }
@@ -221,7 +220,6 @@ private struct GameSeasonStepButton: View {
     /// Sa récompense, aux points de LA saison (`GameSeasonBlock.stepReward`, #10232).
     let reward: SeasonReward?
     let state: GameSeasonStepState
-    let online: Bool
     let busy: Bool
     /// Les précisions de l'étape : TOUTE case les ouvre au toucher, la prête comme les autres. Réclamer passe par le
     /// SEUL bouton « Réclamer » au-dessus de la grille : deux chemins visibles vers la même réclamation se
