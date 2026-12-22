@@ -220,10 +220,11 @@ final class CallWaitingBannerViewTests: XCTestCase {
         let end = source.index(fnRange.lowerBound, offsetBy: 400, limitedBy: source.endIndex) ?? source.endIndex
         let body = String(source[fnRange.lowerBound ..< end])
         XCTAssertTrue(
-            body.contains("isReduceMotionEnabled"),
-            "dismiss() must check UIAccessibility.isReduceMotionEnabled before using " +
-            "withAnimation(.spring(...)) — motion-sensitive users must not see a spring bounce."
+            body.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"),
+            "dismiss() anime par le jeton rise du kit, qui donne le fondu court sous " +
+            "« Réduire les animations » lu dans l'environnement — jamais un ressort local."
         )
+        XCTAssertFalse(source.contains(".spring("), "aucun ressort redéclaré dans la bannière")
     }
 
     // MARK: - Accessibility hints (parity with IncomingCallView/CallView/FloatingCallPillView)
@@ -271,15 +272,13 @@ final class CallWaitingBannerViewTests: XCTestCase {
     /// risk mis-tapping Answer/Reject for a live incoming call.
     func test_rejectAndAnswerButtons_enforce44ptMinimumHeight() throws {
         let source = try bannerSource()
-        let occurrences = source.components(separatedBy: "background(MeeshyColors.error, in: Capsule())").count - 1
-            + source.components(separatedBy: "background(MeeshyColors.success, in: Capsule())").count - 1
-        XCTAssertEqual(occurrences, 2, "Expected exactly the reject + answer buttons in this view.")
-        XCTAssertTrue(
-            source.contains(".frame(minHeight: 44)"),
-            "Reject/Answer buttons must enforce .frame(minHeight: 44) to satisfy the " +
-            "Apple HIG 44x44pt minimum tap target — without it, Dynamic Type default " +
-            "size yields a ~32-36pt hit area on a ringing banner where a mis-tap answers " +
-            "or rejects a live incoming call."
-        )
+        XCTAssertEqual(source.components(separatedBy: "MeeshyButton(").count - 1, 2,
+                       "Refuser et Répondre sont les deux boutons du kit de la bannière.")
+        XCTAssertEqual(source.components(separatedBy: "size: .s44").count - 1, 2,
+                       "Refuser et Répondre gardent une cible de 44 pt (HIG).")
+        XCTAssertTrue(source.contains("kind: .danger"))
+        XCTAssertTrue(source.contains("tint: MeeshyColors.success"))
+        XCTAssertTrue(source.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .deep)"),
+                      "le fond est le verre du kit, jamais un matériau redessiné")
     }
 }

@@ -18,7 +18,7 @@ struct IncomingCallView: View {
     // Audit P2-iOS-9 — see CallView; skip repeating animations for
     // motion-sensitive users.
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var ringScale: CGFloat = 0.8
+    @State private var ringScale: CGFloat = CallRingWave.restScale
     @State private var ringOpacity: Double = 1.0
     @State private var avatarBounce: Bool = false
     @State private var isDeclineSheetPresented: Bool = false
@@ -48,7 +48,7 @@ struct IncomingCallView: View {
     private var callTypeLabel: String {
         callManager.isVideoEnabled
             ? String(localized: "call.incoming.video", defaultValue: "Appel vidéo entrant", bundle: .main)
-            : String(localized: "call.incoming.audio", defaultValue: "Appel entrant", bundle: .main)
+            : String(localized: "call.incoming.audioLine", defaultValue: "Appel audio entrant", bundle: .main)
     }
 
     var body: some View {
@@ -112,14 +112,10 @@ struct IncomingCallView: View {
         callerNameText
             .padding(.bottom, MeeshySpacing.sm)
 
-        // Call type label
+        // « Appel audio entrant » dit le type : aucun badge ne le redit (#25705).
         Text(callTypeLabel)
             .font(.callout.weight(.medium))
             .foregroundStyle(Color.white.opacity(0.7))
-            .padding(.bottom, MeeshySpacing.md)
-
-        // Call type badge
-        callTypeBadge
             .padding(.bottom, 60)
 
         Spacer()
@@ -186,7 +182,7 @@ struct IncomingCallView: View {
 
     private var ringAnimation: some View {
         ZStack {
-            // Expanding rings
+            // L'onde : chaque anneau s'étend et s'efface, décalé du précédent.
             ForEach(0..<4, id: \.self) { index in
                 Circle()
                     .stroke(
@@ -205,36 +201,32 @@ struct IncomingCallView: View {
                         height: 120 + CGFloat(index) * 35
                     )
                     .scaleEffect(ringScale)
-                    .opacity(ringOpacity - Double(index) * 0.15)
+                    .opacity(CallRingWave.opacity(scale: ringScale, base: ringOpacity - Double(index) * 0.15))
                     .animation(
-                        reduceMotion ? nil
-                            : .easeInOut(duration: 1.2)
-                                .repeatForever(autoreverses: true)
-                                .delay(Double(index) * 0.2),
+                        MeeshyMotion.loopAnimation(.pulse, isRunning: ringScale > CallRingWave.restScale, reduce: reduceMotion)?
+                            .delay(Double(index) * 0.2),
                         value: ringScale
                     )
             }
 
-            // Avatar
+            // Avatar : il respire, il ne saute pas.
             avatarView
-                .scaleEffect(avatarBounce ? 1.05 : 1.0)
+                .scaleEffect(avatarBounce ? 1.04 : 1.0)
                 .animation(
-                    reduceMotion
-                        ? nil
-                        : .spring(response: 0.6, dampingFraction: 0.5).repeatForever(autoreverses: true),
+                    MeeshyMotion.loopAnimation(.float, isRunning: avatarBounce, reduce: reduceMotion),
                     value: avatarBounce
                 )
         }
         .onAppear {
             // Audit P2-iOS-9 — only kick off the infinite animations when
             // Reduce Motion is OFF. Otherwise the static layout is shown.
-            ringScale = reduceMotion ? 1.0 : 1.1
+            ringScale = reduceMotion ? CallRingWave.restScale : CallRingWave.peakScale
             ringOpacity = reduceMotion ? 0.85 : 0.6
             avatarBounce = !reduceMotion
         }
         .onDisappear {
             withTransaction(Transaction(animation: nil)) {
-                ringScale = 1.0
+                ringScale = CallRingWave.restScale
                 ringOpacity = 0.0
                 avatarBounce = false
             }
@@ -251,17 +243,6 @@ struct IncomingCallView: View {
         )
         .avatarRing(ProfileDecorResolver.ring(peerProfile?.profileDecor?.avatarRing), avatarSize: 110)
         .shadow(color: MeeshyColors.indigo500.opacity(0.4), radius: 16, y: 6)
-    }
-
-    // MARK: - Call Type Badge
-
-    private var callTypeBadge: some View {
-        CallTypeBadgeView(
-            isVideo: callManager.isVideoEnabled,
-            label: callManager.isVideoEnabled
-                ? String(localized: "call.incoming.badge.video", defaultValue: "Vidéo", bundle: .main)
-                : String(localized: "call.incoming.badge.audio", defaultValue: "Audio", bundle: .main)
-        )
     }
 
     // MARK: - Decline With Message

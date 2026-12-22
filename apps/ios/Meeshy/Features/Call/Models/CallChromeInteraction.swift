@@ -16,6 +16,12 @@ enum CallChromeInteraction: Equatable, Sendable {
     case revive
 
     var revealsChrome: Bool { self == .revive }
+
+    /// L'appui d'un bouton du kit (`onPressChange`), dit au chrome comme le dit
+    /// `CallPressButtonStyle` : doigt posé, doigt levé (#25705).
+    nonisolated static func press(_ isPressed: Bool) -> CallChromeInteraction {
+        isPressed ? .touchBegan : .touchEnded
+    }
 }
 
 extension CallChromeVisibility {
@@ -70,6 +76,15 @@ enum CallChromeStow {
 
     static func animation(reduceMotion: Bool) -> Animation {
         .easeInOut(duration: MeeshyGlassPillPresenceRule.duration(reduceMotion: reduceMotion))
+    }
+
+    /// Le fondu COURT d'un élément du chrome qui paraît ou s'efface sur place (sous-titres du duo,
+    /// micro coupé du correspondant, retour du zoom) : 0,2 s, et le fondu réduit du chrome sous
+    /// « Réduire les animations » (#25705 — une loi, plus un littéral par site).
+    nonisolated static let shortFadeDuration: TimeInterval = 0.2
+
+    static func shortFade(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: reduceMotion ? reducedFadeDuration : shortFadeDuration)
     }
 
     /// La translation d'un élément rangé vers SON bord : toute sa hauteur MESURÉE (`extent`) plus

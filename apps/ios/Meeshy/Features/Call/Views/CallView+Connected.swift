@@ -66,7 +66,7 @@ extension CallView {
             }
         }
         .adaptiveOnChange(of: isTapStage) { _, stows in
-            if !stows { withAnimation(.easeInOut(duration: 0.25)) { showControls = true } }
+            if !stows { withAnimation(CallChromeStow.animation(reduceMotion: reduceMotion)) { showControls = true } }
         }
         // Surfaces a start failure that `advanceCaptionsMode()` couldn't see at
         // tap time (the start path is async — permission request + on-device
@@ -147,7 +147,7 @@ extension CallView {
                     // posent AU-DESSUS du bloc, jamais sur ses rangées.
                     .overlay(alignment: .top) { callControlsNoticesAbove }
             }
-            .animation(.easeInOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2), value: showTranscript)
+            .animation(CallChromeStow.shortFade(reduceMotion: reduceMotion), value: showTranscript)
         }
     }
 
@@ -172,7 +172,7 @@ extension CallView {
                     isGroup: isGroupStage,
                     isEffectsOpen: !layer.mayAutoHide
                 )
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
                     swipeDownOffset = 0
                 }
                 leaveFullScreen(outcome)
@@ -439,7 +439,7 @@ extension CallView {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeInOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2), value: showsPeerMutedBadge)
+        .animation(CallChromeStow.shortFade(reduceMotion: reduceMotion), value: showsPeerMutedBadge)
         .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: isLiveFrameShown)
     }
 
@@ -530,7 +530,7 @@ extension CallView {
             .task(id: callManager.currentCallId) {
                 try? await Task.sleep(for: .seconds(Double(videoConnectWatchdogSeconds)))
                 if !Task.isCancelled {
-                    withAnimation(.easeInOut(duration: 0.3)) {
+                    withAnimation(.easeInOut(duration: CallRemoteVideoFade.duration(reduceMotion: reduceMotion))) {
                         remoteVideoWaitElapsedCallId = callManager.currentCallId
                     }
                     guard callManager.hasEstablishedMedia else { return }
