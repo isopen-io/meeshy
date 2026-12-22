@@ -511,6 +511,10 @@ jobs:
           # le disque » était annoncée par `vite.config.ts` sans être appliquée
           # par `dist/sw.js`. Lit `dist/sw.js`, donc après le build ci-dessus.
           node scripts/check-sw-api-cache.mjs
+          # #25664 — le précache ne porte que le socle hors ligne, sous les
+          # plafonds de `budgets.json › precache`, et aucun écran
+          # d'administration. Lit `dist/sw.js`, donc après le build ci-dessus.
+          node scripts/check-precache.mjs
           # #18986 — les condensats de la politique de sécurité du contenu
           # (`nginx.conf`) sont EXACTEMENT ceux des scripts en ligne des
           # documents construits : un script changé sans eux casserait la page
