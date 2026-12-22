@@ -496,6 +496,9 @@ async function runScheme(colorScheme) {
     await page.keyboard.press(' ');
     const figeeParEspace = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === 'true');
     check(figeeParEspace, `${tag} st-scene-image-text : Espace sur le lecteur doit figer la story`);
+    /* Le raccourci se réabonne APRÈS la peinture (effet passif) avec l'état « en pause » : deux images, et la touche
+       suivante trouve le gestionnaire à jour — sans elles, mesuré sur une configuration de quatre, la relance restait figée. */
+    await twoFrames(page);
     const imageTexte = await page.evaluate(() => {
       const card = document.querySelector('[data-story-scene-box]');
       const text = card?.querySelector('[data-story-image-only-clip] [data-scene-text]');
@@ -527,10 +530,23 @@ async function runScheme(colorScheme) {
             scene: document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null,
             barre: Number(document.querySelector('[data-story-scene] [role="slider"]')?.getAttribute('aria-valuenow') ?? '-1'),
           });
-          const premier = lire();
-          const suivi = { dernier: premier };
+          /* La fenêtre s'ouvre à la PREMIÈRE image où la barre a quitté sa valeur figée : la relance n'est pas
+             instantanée, et compter le temps où elle était encore figée sous-estimerait la pente. */
+          const fige = lire();
+          const suivi = { premier: null, dernier: fige };
           const suivre = () => {
             const courant = lire();
+            if (suivi.premier === null) {
+              if (courant.scene === fige.scene && courant.barre === fige.barre && courant.t - fige.t < 3000) {
+                requestAnimationFrame(suivre);
+                return;
+              }
+              suivi.premier = courant;
+              suivi.dernier = courant;
+              requestAnimationFrame(suivre);
+              return;
+            }
+            const premier = suivi.premier;
             if (courant.scene !== premier.scene || courant.t - premier.t > 1200) {
               resolve({ premier, dernier: suivi.dernier });
               return;
