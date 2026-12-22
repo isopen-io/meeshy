@@ -10,7 +10,7 @@ import { MeeshyKitCatalog } from './catalog';
 const { mount } = kitMount();
 
 describe('les atomes du profil au catalogue du kit', () => {
-  test('trente entrées, dans l’ordre des numéros de la planche, chacune avec ses états', () => {
+  test('trente et une entrées, dans l’ordre des numéros de la planche, chacune avec ses états', () => {
     expect(MeeshyKitCatalog.atoms.map((entry) => `${entry.key} ${entry.name}`)).toEqual([
       'K26 MeeshyMotion',
       'K27 MeeshyLivingBanner',
@@ -42,6 +42,7 @@ describe('les atomes du profil au catalogue du kit', () => {
       'K53 MeeshyStepper',
       'K54 MeeshyMapTrace',
       'K55 MeeshyKeyHint',
+      'K57 MeeshyDeleteDot',
     ]);
     for (const entry of MeeshyKitCatalog.atoms) expect(entry.states.length).toBeGreaterThan(0);
   });
