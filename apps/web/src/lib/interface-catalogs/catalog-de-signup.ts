@@ -49,7 +49,7 @@ const deSignup = {
   'signup.legal': 'Wenn du fortfährst, stimmst du den {terms} und der {privacy} zu.',
   'signup.legal.terms': 'Nutzungsbedingungen',
   'signup.legal.privacy': 'Datenschutzerklärung',
-  'signup.haveAccount': 'Ich habe schon ein Konto',
+  'signup.haveAccount': 'Bei meinem Konto anmelden',
   'signup.country.title': 'Land',
   'signup.country.search': 'Land suchen',
   'signup.country.none': 'Kein Land passt zu „{query}“.',

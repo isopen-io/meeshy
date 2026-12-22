@@ -268,11 +268,11 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
 });
 
 describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers la connexion', () => {
-  test('« J’ai déjà un compte » emporte l’adresse saisie', () => {
+  test('« Je me connecte à mon compte » emporte l’adresse saisie', () => {
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', EMAIL);
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Je me connecte à mon compte'));
     expect(login?.getAttribute('href')).toBe('/login?email=ada%40meeshy.example');
   });
 
@@ -280,7 +280,7 @@ describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers l
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', 'ada@');
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Je me connecte à mon compte'));
     expect(login?.getAttribute('href')).toBe('/login');
   });
 

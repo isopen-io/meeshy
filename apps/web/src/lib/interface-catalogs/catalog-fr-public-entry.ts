@@ -30,6 +30,7 @@ const frPublicEntry = {
   'login.submit': 'Se connecter',
   'login.submit.busy': 'Connexion…',
   'login.continue': 'Me connecter',
+  'login.sendEmailLink': 'Envoyer un lien de connexion par e-mail',
   'login.password.requiredOrEmail': 'Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.',
   'login.forgotPassword': 'Mot de passe oublié ?',
   'login.forgotPassword.label': 'Mot de passe oublié',

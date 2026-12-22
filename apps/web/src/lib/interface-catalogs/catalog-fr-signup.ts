@@ -50,7 +50,7 @@ const frSignup = {
   'signup.legal': 'En continuant, vous acceptez les {terms} et la {privacy}.',
   'signup.legal.terms': 'conditions d’utilisation',
   'signup.legal.privacy': 'politique de confidentialité',
-  'signup.haveAccount': 'J’ai déjà un compte',
+  'signup.haveAccount': 'Je me connecte à mon compte',
   'signup.country.title': 'Pays',
   'signup.country.search': 'Rechercher un pays',
   'signup.country.none': 'Aucun pays ne correspond à « {query} ».',

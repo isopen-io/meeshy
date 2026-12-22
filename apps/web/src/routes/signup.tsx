@@ -109,7 +109,7 @@ function LegalConsent({ language }: { readonly language: InterfaceLanguage }) {
           <a
             key={index}
             href={appInstitutionalHref(part === '{terms}' ? 'terms' : 'privacy')}
-            className={`font-semibold underline ${INDIGO_LINK}`}
+            className={`font-bold underline ${INDIGO_LINK}`}
           >
             {translate(language, part === '{terms}' ? 'signup.legal.terms' : 'signup.legal.privacy')}
           </a>
@@ -550,7 +550,7 @@ export default function SignupScreen({
             {...(phoneError === undefined ? {} : { describedBy: 'signup-phone-error' })}
           />
 
-          <p className="text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
+          <p data-signup-legal className="text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
             <LegalConsent language={interfaceLanguage} />
           </p>
 
