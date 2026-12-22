@@ -6,6 +6,7 @@ const arCommentRow = {
   'comments.action.unlike': 'لم يعد يعجبني',
   'comments.reaction.laugh': 'يضحكني',
   'comments.reaction.thumbs_up': 'إعجاب',
+  'comments.reaction.meh': 'لا بأس',
   'comments.reaction.thumbs_down': 'عدم إعجاب',
   'comments.action.edit': 'تعديل',
   'comments.action.delete': 'حذف',
