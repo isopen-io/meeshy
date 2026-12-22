@@ -1,12 +1,7 @@
-import { useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent } from 'react';
-
 import { GlyphSvg } from './glyph';
-import { PopOn, RollingCount, TogglePop } from './toggle-pop';
+import { ImagerWand } from './imager-wand';
+import { RollingCount, TogglePop } from './toggle-pop';
 import { FEED_GLYPHS } from './glyphs-feed';
-import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
-import { isContextMenuKey, useLongPress } from '@/lib/view/long-press';
-import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 import type { FeedCardStats, FeedCardViewer } from '@/lib/feed/card-model';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -191,79 +186,5 @@ export function FeedActionsRow({
       })}
       {onImager === undefined ? null : <ImagerWand ink={ink} onImager={onImager} onImagerQuick={onImagerQuick} />}
     </div>
-  );
-}
-
-/**
- * LA BAGUETTE « IMAGER » ET SES DEUX GESTES (#21836) — miroir
- * `ImagerWandButton.swift` : le toucher ouvre l'atelier, l'appui long
- * « Imager rapide » exporte au format par défaut. Le geste est celui de tout
- * l'appui long du web (`useLongPress`, D-209) : même durée, même tolérance,
- * même vibration, et ses deux touches clavier — la touche
- * menu et Maj+F10 —, que `aria-keyshortcuts` annonce au lecteur d'écran avec
- * le nom de l'action. La pression tenue reste celle de `PRESS_FEEDBACK` (le
- * hook n'en pose pas une seconde) ; l'export se confirme par un rebond franc
- * de la baguette, puis par l'atelier en mode rapide et son annonce.
- *
- * Le `click` qui suit le relâcher d'un appui long n'ouvre pas l'atelier en
- * plus. Seul un appui au doigt ou à la souris arme cet avalement : une touche
- * ne relâche aucun `click`, et Entrée après Maj+F10 doit encore ouvrir.
- */
-function ImagerWand({ ink, onImager, onImagerQuick }: { readonly ink: string; readonly onImager: () => void; readonly onImagerQuick: (() => void) | undefined }) {
-  const language = currentInterfaceLanguage();
-  const [quickCount, setQuickCount] = useState(0);
-  const heldOpen = useRef(false);
-  const pointerDown = useRef(false);
-  const press = useLongPress({
-    enabled: onImagerQuick !== undefined,
-    pressFeedback: false,
-    onOpen: () => {
-      if (onImagerQuick === undefined) return false;
-      heldOpen.current = pointerDown.current;
-      setQuickCount((count) => count + 1);
-      onImagerQuick();
-      return true;
-    },
-  });
-  const quick =
-    onImagerQuick === undefined
-      ? {}
-      : {
-          ...press,
-          onPointerDown: (event: PointerEvent<HTMLElement>) => {
-            heldOpen.current = false;
-            pointerDown.current = true;
-            press.onPointerDown(event);
-          },
-          onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-            if (!isContextMenuKey(event)) heldOpen.current = false;
-            pointerDown.current = false;
-            press.onKeyDown(event);
-          },
-          'aria-keyshortcuts': 'ContextMenu Shift+F10',
-          'aria-description': translate(language, 'message.menu.exportQuick'),
-        };
-  const onClick = () => {
-    pointerDown.current = false;
-    if (heldOpen.current) {
-      heldOpen.current = false;
-      return;
-    }
-    onImager();
-  };
-  return (
-    <button
-      type="button"
-      data-feed-gesture="imager"
-      aria-label={translate(language, 'media.viewer.imager')}
-      {...quick}
-      onClick={onClick}
-      className={`${PRESS_FEEDBACK} ms-auto grid place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2`}
-      style={{ color: ink, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
-    >
-      <PopOn value={quickCount} className="grid place-items-center">
-        <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={19} />
-      </PopOn>
-    </button>
   );
 }

@@ -154,6 +154,15 @@ describe('le commentaire d’un POST compose sa carte (#9687)', () => {
     expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  test('« Imager rapide » sans format par défaut ouvre l’atelier comme le toucher (#25596)', async () => {
+    seedPost('POST');
+    const host = await mountThread('post-text-rank2');
+    const target = host.querySelector<HTMLButtonElement>('[data-comment-row="cm-r2-3"] [data-comment-rail-image]');
+    await act(async () => target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true })));
+    for (let attempt = 0; attempt < 20 && document.querySelector('[data-export-compose-mode]') === null; attempt += 1) await settle();
+    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
   test('une STORY connue compose comme un post, comme iOS : un seul « Imager », sans « avec les réponses »', async () => {
     seedPost('STORY');
     const host = await mountThread('post-text-rank2');
