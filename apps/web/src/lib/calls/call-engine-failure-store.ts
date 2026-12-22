@@ -8,3 +8,8 @@ import { createStore } from 'zustand/vanilla';
 export type CallEngineFailureState = { readonly retry: (() => void) | null };
 
 export const callEngineFailureStore = createStore<CallEngineFailureState>(() => ({ retry: null }));
+
+/** Un geste dont le moteur est venu retire l'échec dit ; rien n'est notifié quand il n'y avait rien à retirer. */
+export function forgetCallEngineFailure(): void {
+  if (callEngineFailureStore.getState().retry !== null) callEngineFailureStore.setState({ retry: null });
+}

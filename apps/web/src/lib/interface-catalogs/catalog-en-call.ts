@@ -62,7 +62,6 @@ const enCall = {
   'call.waiting.decline': 'Decline',
   'call.notice.alreadyInCall': 'A call is already in progress',
   'call.engine.failed': 'The call couldn’t start',
-  'call.engine.retry': 'Retry',
   'callBackPrompt.audio': 'Call {name} back?',
   'callBackPrompt.video': 'Video call {name} back?',
   'callBackPrompt.call': 'Call',

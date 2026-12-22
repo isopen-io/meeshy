@@ -34,6 +34,7 @@ describe('un geste dont le moteur ne vient pas', () => {
       fail: (next) => {
         retry = next;
       },
+      recovered: () => undefined,
     });
     run((engine) => engine.start());
     await settle();
@@ -46,9 +47,25 @@ describe('un geste dont le moteur ne vient pas', () => {
 
   test('un moteur chargé : aucun échec dit', async () => {
     let said = 0;
-    const run = gestureRunner({ load: () => Promise.resolve(1), prime: () => undefined, fail: () => void (said += 1) });
+    const run = gestureRunner({ load: () => Promise.resolve(1), prime: () => undefined, fail: () => void (said += 1), recovered: () => undefined });
     run(() => undefined);
     await settle();
     expect(said).toBe(0);
+  });
+
+  test('un geste qui compose après un échec retire l’échec dit, avant de composer', async () => {
+    let attempts = 0;
+    const said: string[] = [];
+    const run = gestureRunner({
+      load: createEngineLoader(() => (++attempts === 1 ? Promise.reject(new Error('chunk')) : Promise.resolve('moteur'))),
+      prime: () => undefined,
+      fail: () => said.push('échec'),
+      recovered: () => said.push('retiré'),
+    });
+    run(() => said.push('compose'));
+    await settle();
+    run(() => said.push('compose'));
+    await settle();
+    expect(said).toEqual(['échec', 'retiré', 'compose']);
   });
 });

@@ -62,7 +62,6 @@ const frCall = {
   'call.waiting.decline': 'Refuser',
   'call.notice.alreadyInCall': 'Un appel est déjà en cours',
   'call.engine.failed': 'L’appel n’a pas pu démarrer',
-  'call.engine.retry': 'Réessayer',
   'callBackPrompt.audio': 'Rappeler {name} ?',
   'callBackPrompt.video': 'Rappeler {name} en vidéo ?',
   'callBackPrompt.call': 'Appeler',

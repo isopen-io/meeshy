@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act } from 'react';
 
 import { callEngineFailureStore } from '@/lib/calls/call-engine-failure-store';
-import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -40,6 +40,24 @@ describe('le toast de moteur absent', () => {
     expect(button?.textContent).toBe('Réessayer');
     act(() => button?.click());
     expect(retried).toBe(1);
+    expect(callEngineFailureStore.getState().retry).toBeNull();
+  });
+
+  test('« Réessayer » et « Fermer » sont les mots de l’écran de fin d’appel', async () => {
+    callEngineFailureStore.setState({ retry: () => undefined });
+    const container = await mount(<CallEngineFailureLayer />);
+    const retryLabel = container.querySelector('[data-call-engine-retry]')?.textContent;
+    const closeLabel = container.querySelector('[data-call-engine-close]')?.textContent;
+    expect([retryLabel, closeLabel]).toEqual([translate('fr', 'call.retry'), translate('fr', 'call.close')]);
+  });
+
+  test('« Fermer » retire le toast sans rejouer le geste', async () => {
+    let retried = 0;
+    callEngineFailureStore.setState({ retry: () => void (retried += 1) });
+    const container = await mount(<CallEngineFailureLayer />);
+    const close = container.querySelector<HTMLButtonElement>('[data-call-engine-close]');
+    act(() => close?.click());
+    expect(retried).toBe(0);
     expect(callEngineFailureStore.getState().retry).toBeNull();
   });
 });

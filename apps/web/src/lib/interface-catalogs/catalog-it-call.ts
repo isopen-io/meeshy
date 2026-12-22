@@ -62,7 +62,6 @@ const itCall = {
   'call.waiting.decline': 'Rifiuta',
   'call.notice.alreadyInCall': 'Una chiamata è già in corso',
   'call.engine.failed': 'Impossibile avviare la chiamata',
-  'call.engine.retry': 'Riprova',
   'callBackPrompt.audio': 'Richiamare {name}?',
   'callBackPrompt.video': 'Richiamare {name} in video?',
   'callBackPrompt.call': 'Chiama',

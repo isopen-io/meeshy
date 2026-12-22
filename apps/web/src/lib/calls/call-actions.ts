@@ -2,7 +2,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { holdIfMaybeDriving } from '@/lib/motion/maybe-driving';
 
 import { createEngineLoader, gestureRunner } from './call-engine-load';
-import { callEngineFailureStore } from './call-engine-failure-store';
+import { callEngineFailureStore, forgetCallEngineFailure } from './call-engine-failure-store';
 import { callsAvailable } from './calls-availability';
 import { warmCallScreen } from './call-screen-warm';
 import { primeTones } from './call-tones';
@@ -40,14 +40,12 @@ export const loadCallEngine: () => Promise<CallEngine> = createEngineLoader(() =
 
 /* `primeTones` DANS le geste : un contexte audio ne démarre qu'à l'intérieur
    d'un clic, et le moteur n'arrive qu'après un `import()`. */
-const runGesture = gestureRunner({
+const run = gestureRunner({
   load: loadCallEngine,
   prime: primeTones,
   fail: (retry) => callEngineFailureStore.setState({ retry }),
+  recovered: forgetCallEngineFailure,
 });
-const run = (fn: (engine: CallEngine) => unknown): void => {
-  runGesture(fn);
-};
 
 /* La rangée des icônes d'état d'un appel qui VIT (#25500) : son chunk part dès l'intention d'appel, AVANT le moteur et l'écran,
    qui ne l'attend plus derrière le sien (`call-overlay.tsx` › `readyForFirstRender`, borné). Même module que `call-screen.tsx`

@@ -1,14 +1,14 @@
 import { useStore } from 'zustand/react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
-import { callEngineFailureStore } from '@/lib/calls/call-engine-failure-store';
+import { callEngineFailureStore, forgetCallEngineFailure } from '@/lib/calls/call-engine-failure-store';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 /**
  * **« L'APPEL N'A PAS PU DÉMARRER · RÉESSAYER »** — chunk à part, monté par `call-layer.tsx` quand le moteur d'appel ne
- * s'est pas chargé pour un geste. « Réessayer » rejoue le geste DANS le clic (le son se débloque) ; la couche se retire
- * dès qu'on la touche.
+ * s'est pas chargé pour un geste. « Réessayer » rejoue le geste DANS le clic (le son se débloque), « Fermer » l'oublie
+ * — les deux mots de l'écran de fin d'appel (`call-ended-controls.tsx`), comme l'invite de rappel a son « Annuler ».
  */
 export default function CallEngineFailureLayer() {
   const retry = useStore(callEngineFailureStore, (state) => state.retry);
@@ -25,14 +25,22 @@ export default function CallEngineFailureLayer() {
       <p className="min-w-0 flex-1 text-body font-semibold">{translate(language, 'call.engine.failed')}</p>
       <button
         type="button"
+        onClick={forgetCallEngineFailure}
+        className="btn-press min-h-11 rounded-full px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        data-call-engine-close=""
+      >
+        {translate(language, 'call.close')}
+      </button>
+      <button
+        type="button"
         onClick={() => {
-          callEngineFailureStore.setState({ retry: null });
+          forgetCallEngineFailure();
           retry();
         }}
         className="btn-press min-h-11 rounded-full px-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         data-call-engine-retry=""
       >
-        {translate(language, 'call.engine.retry')}
+        {translate(language, 'call.retry')}
       </button>
     </MeeshyGlass>
   );
