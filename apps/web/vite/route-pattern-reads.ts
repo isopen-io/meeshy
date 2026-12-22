@@ -121,11 +121,12 @@ export const takesOnlyPattern = (pattern: unknown): boolean => {
 };
 
 /**
- * Les références d'un nom dans le module, sa déclaration comprise ; `null` quand le nom est VISIBLE HORS du module
- * (exporté) ou que le module peut le lire sans le nommer (`eval` direct) : ses usages ne se dénombrent pas, et aucune
- * liste vide ne doit valoir « adresse seule » (audit de #25745).
+ * `of` : les références d'un nom dans le module, sa déclaration comprise ; `null` quand le nom est VISIBLE HORS du
+ * module (exporté) ou que le module peut le lire sans le nommer (`eval` direct) : ses usages ne se dénombrent pas, et
+ * aucune liste vide ne doit valoir « adresse seule » (audit de #25745). `isGlobal` : le module ne déclare ce nom
+ * nulle part, à aucune profondeur — `Object` y est celui du langage (#25746).
  */
-export type References = (name: string) => readonly Located[] | null;
+export type References = { readonly of: (name: string) => readonly Located[] | null; readonly isGlobal: (name: string) => boolean };
 
 const isNameNode = (node: AstNode): boolean => node.type === 'Identifier' || node.type === 'JSXIdentifier';
 
@@ -137,7 +138,7 @@ const DEPTH = 4;
 
 /** Un nom lié à une route (`const u = ROUTES.x`, `(r) => …`) dont chaque usage ne lit que l'adresse ; jamais un nom exporté. */
 export const nameReadsOnlyPattern = (name: string, declaration: AstNode | null, all: References, depth = 0): boolean => {
-  const references = all(name);
+  const references = all.of(name);
   return references !== null && references.filter((r) => r.node !== declaration).every(({ node, ancestors }) => routeReadsOnlyPattern(node, ancestors, all, depth + 1));
 };
 
@@ -170,6 +171,8 @@ const takesOnlyBarePattern = (pattern: AstNode): boolean =>
  * Un rappel qui ne lit que l'adresse de chaque route : une fonction FLÉCHÉE (ni `arguments` ni `this` propres) à
  * UN SEUL paramètre — un identifiant simple sans défaut, ou `{ pattern }` —, jugée sur tout son corps. Un deuxième
  * paramètre (l'index, puis le tableau des routes), un défaut, une `function` : lecture entière (audit de #25745).
+ * Le paramètre est la liaison la plus proche dans le corps : seul un `eval` ou un `with` DU CORPS peut le lire sans
+ * le nommer, et une liaison exportée du même nom ne l'atteint pas (#25746).
  */
 const callbackReadsOnlyPattern = (callback: unknown, all: References, depth: number): boolean => {
   if (!isNode(callback) || callback.type !== 'ArrowFunctionExpression') return false;
@@ -177,15 +180,19 @@ const callbackReadsOnlyPattern = (callback: unknown, all: References, depth: num
   const only = params[0];
   if (params.length !== 1 || !isNode(only)) return false;
   if (only.type === 'ObjectPattern') return takesOnlyBarePattern(only);
-  if (only.type !== 'Identifier' || all(String(only['name'])) === null) return false;
+  if (only.type !== 'Identifier') return false;
   const body = callback['body'];
   const inside = isNode(body) ? locate(body) : [];
+  if (readsUnnamed(inside)) return false;
   return referencesIn(inside, String(only['name']), null).every(({ node, ancestors }) => routeReadsOnlyPattern(node, ancestors, all, depth + 1));
 };
 
-const isObjectCall = (call: AstNode, method: string): boolean => {
+/** `Object.keys(…)` ou `Object.values(…)` du LANGAGE : un `Object` que le module déclare n'en est pas un (#25746). */
+const isObjectCall = (call: AstNode, method: string, all: References): boolean => {
   const callee = call['callee'];
-  return isNode(callee) && callee.type === 'MemberExpression' && keyName(callee['object']) === 'Object' && staticKey(callee) === method;
+  if (!isNode(callee) || callee.type !== 'MemberExpression' || staticKey(callee) !== method) return false;
+  const object = callee['object'];
+  return isNode(object) && object.type === 'Identifier' && object['name'] === 'Object' && all.isGlobal('Object');
 };
 
 /**
@@ -196,8 +203,8 @@ const isObjectCall = (call: AstNode, method: string): boolean => {
 export function holderReadsOnlyPatterns(node: AstNode, ancestors: readonly AstNode[], all: References): boolean {
   const { node: seen, parent, above } = climb(node, ancestors);
   if (parent === null || parent.type !== 'CallExpression' || (parent['arguments'] as readonly unknown[] | undefined)?.[0] !== seen) return false;
-  if (isObjectCall(parent, 'keys')) return true;
-  if (!isObjectCall(parent, 'values')) return false;
+  if (isObjectCall(parent, 'keys', all)) return true;
+  if (!isObjectCall(parent, 'values', all)) return false;
   const { node: values, parent: member, above: upper } = climb(parent, above);
   if (member === null || member.type !== 'MemberExpression' || member['object'] !== values || !VISITS.has(staticKey(member) ?? '')) return false;
   const call = upper[upper.length - 1];
@@ -247,8 +254,13 @@ const exportedNames = (located: readonly Located[]): ReadonlySet<string> =>
     }),
   );
 
-/** L'appelé sous ses enveloppes : `(eval)`, `(eval as F)`, `eval!` et `(eval satisfies F)` restent l'`eval` direct une fois le TypeScript effacé. */
-const bareCallee = (node: unknown): unknown => (isNode(node) && WRAPPERS.has(node.type) ? bareCallee(node['expression']) : node);
+/**
+ * L'appelé sous ses enveloppes : `(eval)`, `(eval as F)`, `eval!`, `(eval satisfies F)` et `(eval<T>)` restent
+ * l'`eval` direct une fois le TypeScript effacé. L'instanciation de type n'est déballée qu'ici : ailleurs, elle
+ * n'enveloppe jamais une route (#25746).
+ */
+const bareCallee = (node: unknown): unknown =>
+  isNode(node) && (WRAPPERS.has(node.type) || node.type === 'TSInstantiationExpression') ? bareCallee(node['expression']) : node;
 
 /** Un module qui peut lire un nom sans l'écrire : `eval(…)` direct, enveloppé ou non, `with`. */
 const readsUnnamed = (located: readonly Located[]): boolean =>
@@ -257,6 +269,36 @@ const readsUnnamed = (located: readonly Located[]): boolean =>
     const callee = node.type === 'CallExpression' ? bareCallee(node['callee']) : null;
     return isNode(callee) && callee.type === 'Identifier' && callee['name'] === 'eval';
   });
+
+const BINDERS: ReadonlyArray<readonly [string, string]> = [
+  ['ClassDeclaration', 'id'],
+  ['ClassExpression', 'id'],
+  ['CatchClause', 'param'],
+  ['TSEnumDeclaration', 'id'],
+  ['TSModuleDeclaration', 'id'],
+  ['TSImportEqualsDeclaration', 'id'],
+];
+
+/**
+ * Les noms qu'un module déclare, à toute profondeur : déclarations, paramètres, motifs, classes, captures, `enum`,
+ * `namespace`, et les liaisons de ses importations. `locate` commence par la racine du module, dont le corps porte
+ * les importations qu'il ne parcourt pas.
+ */
+export function declaredNames(located: readonly Located[]): ReadonlySet<string> {
+  const root = located[0]?.node;
+  const statements = root !== undefined && Array.isArray(root['body']) ? (root['body'] as readonly unknown[]).filter(isNode) : [];
+  const imported = statements
+    .filter((statement) => statement.type === 'ImportDeclaration')
+    .flatMap((statement) => (Array.isArray(statement['specifiers']) ? (statement['specifiers'] as readonly unknown[]).filter(isNode) : []))
+    .flatMap((specifier) => (isNode(specifier['local']) ? [String(specifier['local']['name'])] : []));
+  const declared = located.flatMap(({ node, ancestors }): readonly string[] => {
+    if (node.type !== 'Identifier') return [];
+    const parent = ancestors[ancestors.length - 1];
+    const bound = isDeclaration(node, ancestors) || (parent !== undefined && BINDERS.some(([type, key]) => parent.type === type && parent[key] === node));
+    return bound ? [String(node['name'])] : [];
+  });
+  return new Set([...imported, ...declared]);
+}
 
 /** L'index des références d'un module, nom par nom, pour suivre une route nommée ; `null` pour un nom qui en sort. */
 export function referenceIndex(located: readonly Located[]): References {
@@ -269,5 +311,6 @@ export function referenceIndex(located: readonly Located[]): References {
   });
   const exported = exportedNames(located);
   const opaque = readsUnnamed(located);
-  return (name) => (opaque || exported.has(name) ? null : (index.get(name) ?? []));
+  const declared = declaredNames(located);
+  return { of: (name) => (opaque || exported.has(name) ? null : (index.get(name) ?? [])), isGlobal: (name) => !declared.has(name) };
 }

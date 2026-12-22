@@ -1,13 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-
 import { afterAll, describe, expect, test } from 'bun:test';
-import { build } from 'vite';
 
-import { adminReach } from '../vite/admin-reach';
-import { builtinRewrites } from '../vite/builtin-rewrites';
 import { holderAccesses } from '../vite/route-holder-access';
+import { LEAKS, miniApp, table, type Files } from './admin-reach-app';
 
 /**
  * **LE GRAPHE CONSTRUIT REFUSE TOUTE LA FAMILLE M3** (#25657) — chaque forme que
@@ -18,85 +12,9 @@ import { holderAccesses } from '../vite/route-holder-access';
  * et les voisins légitimes (`components/glyphs-admin`, `lib/admin/*`) restent
  * verts.
  */
-type Files = Readonly<Record<string, string>>;
+const { buildApp, dispose } = miniApp();
+afterAll(dispose);
 
-const WORKSPACE = mkdtempSync(join(tmpdir(), 'admin-reach-'));
-afterAll(() => rmSync(WORKSPACE, { recursive: true, force: true }));
-
-const TABLE_HEAD = `
-import { loadCatalog } from '@/lib/i18n-catalog';
-import { createRouter } from '@/lib/router';
-const adminRelay = (name: string) => import('@/routes/admin-screens').then((relay) => relay.loadAdminScreen(name));
-const adminUsersScreen = () => adminRelay('admin-users');
-`;
-
-const table = (extra: { readonly head?: string; readonly routes?: string; readonly tail?: string } = {}): string => `${TABLE_HEAD}
-${extra.head ?? ''}
-export const ROUTES = {
-  home: { pattern: '/', screen: () => Promise.all([import('@/routes/home'), loadCatalog()]).then(([screen]) => screen) },
-  adminUsers: { pattern: '/adm/users', screen: adminUsersScreen },
-  ${extra.routes ?? ''}
-} as const;
-export const { preload } = createRouter({ ...ROUTES });
-export const router = { preload };
-${extra.tail ?? ''}
-`;
-
-const BASE: Files = {
-  'index.html': '<!doctype html><html><body><script type="module" src="/src/main.ts"></script></body></html>',
-  'src/main.ts': "import { router } from '@/routes/route-table';\nexport const app = router;\n",
-  'src/routes/route-table.ts': table(),
-  'src/routes/admin-screens.ts':
-    "const SCREENS = { 'admin-users': () => import('@/routes/admin-users') } as const;\n" +
-    "export const loadAdminScreen = (name: string) => Promise.all([SCREENS[name as 'admin-users'](), import('@/lib/i18n-admin-catalog').then((m) => m.load())]).then(([s]) => s);\n",
-  'src/routes/admin-users.tsx':
-    "import { AdminTable } from '@/components/admin/table';\nimport { formatCount } from '@/lib/admin/format';\nimport { listAdminUsers } from '@/lib/api/admin-users';\nexport default function AdminUsers() { return [AdminTable(formatCount(3)), listAdminUsers]; }\n",
-  'src/routes/home.tsx':
-    "import { GLYPHS } from '@/components/glyphs-admin';\nimport { isAdminRouteKey } from '@/lib/admin/admin-route-key';\nimport { ADMIN_SECTIONS } from '@/lib/admin/sections';\nimport { readerRole } from '@/lib/api/admin';\nexport default function Home() { return GLYPHS.join(String([isAdminRouteKey('adm'), ADMIN_SECTIONS, readerRole()])); }\n",
-  'src/routes/about.tsx': 'export default function About() { return "about"; }\n',
-  'src/components/admin/table.tsx': 'export const AdminTable = (label: string) => `admin:${label}`;\n',
-  'src/components/glyphs-admin.tsx': "export const GLYPHS = ['shield', 'gear'];\n",
-  'src/lib/admin/format.ts': 'export const formatCount = (n: number) => `#${n}`;\n',
-  'src/lib/admin/admin-route-key.ts': 'export const isAdminRouteKey = (key: string) => /^adm(?:in)?(?:[A-Z]|$)/.test(key);\n',
-  'src/lib/admin/admin-routes.ts': "export const ADMIN_ROUTE_KEYS = ['admUsers'] as const;\n",
-  'src/lib/admin/sections.ts': "import { ADMIN_ROUTE_KEYS } from './admin-routes';\nexport const ADMIN_SECTIONS = ADMIN_ROUTE_KEYS.map((key) => key);\n",
-  'src/lib/admin/interpret/html-text.ts': "export const htmlText = (html: string) => html.replace(/<[^>]+>/g, '');\n",
-  'src/lib/api/admin.ts': "export const readerRole = () => 'USER';\n",
-  'src/lib/api/admin-users.ts': "export const listAdminUsers = () => fetch('/api/v1/admin/users');\n",
-  'src/lib/router.ts': 'export const createRouter = <T extends Record<string, { readonly screen: () => Promise<unknown> }>>(table: T) => ({ preload: (key: keyof T) => table[key].screen() });\n',
-  'src/lib/i18n-catalog.ts': "export const loadCatalog = () => import('./interface-catalogs/catalog-fr').then((m) => m.default);\n",
-  'src/lib/i18n-admin-catalog.ts': "export const load = () => import('./interface-catalogs/catalog-admin-fr').then((m) => m.default);\n",
-  'src/lib/interface-catalogs/catalog-fr.ts': "export default { hello: 'bonjour' };\n",
-  'src/lib/interface-catalogs/catalog-admin-fr.ts': "export default { ban: 'bannir' };\n",
-};
-
-const counter = { next: 0 };
-
-type Output = { readonly manualChunks?: (id: string) => string | undefined };
-
-async function buildApp(overrides: Files, output: Output = {}): Promise<string | null> {
-  counter.next += 1;
-  const root = join(WORKSPACE, `app-${counter.next}`);
-  Object.entries({ ...BASE, ...overrides }).forEach(([path, text]) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  });
-  try {
-    await build({
-      root,
-      configFile: false,
-      logLevel: 'silent',
-      resolve: { alias: [{ find: '@', replacement: join(root, 'src') }] },
-      plugins: [adminReach({ routeTable: 'src/routes/route-table.ts' })],
-      build: { write: false, minify: true, outDir: join(root, 'dist'), rollupOptions: { output } },
-    });
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-}
-
-const LEAKS = "Une route publique atteint l'administration";
 const BIG_SVG = '<svg xmlns="http://www.w3.org/2000/svg"><!--' + 'x'.repeat(6000) + '--></svg>';
 const BIG_BINARY = 'p'.repeat(6000);
 const BIG_JSON = JSON.stringify({ secret: 's'.repeat(6000) });
@@ -646,21 +564,31 @@ describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort 
     ['liaison exportée sous un autre nom', 'const u = ROUTES.adminUsers;\nexport { u as warm };\n'],
     ['liaison exportée par défaut', 'const u = ROUTES.adminUsers;\nexport default u;\n'],
     ['route déstructurée du porteur et exportée', 'export const { adminUsers: u } = ROUTES;\n'],
-    ['eval direct', "const u = ROUTES.adminUsers;\nexport const go = () => eval('u.screen()');\n"],
     ['namespace TypeScript', 'namespace N { export const go = () => ROUTES.adminUsers.screen(); }\nexport const g = N.go;\n'],
     ['nom lu dans un namespace TypeScript', 'const u = ROUTES.adminUsers;\nnamespace N { export const go = () => u.screen(); }\nexport const g = N.go;\n'],
     ['initialiseur d’enum', 'enum E { A = ROUTES.adminUsers.screen() ? 1 : 2 }\nexport const e = E.A;\n'],
     ['propriété de paramètre', 'export class C { constructor(public r = ROUTES.adminUsers) {} }\n'],
     ['membre JSX', 'const u = ROUTES.adminUsers;\nexport const C = () => <u.screen />;\n', '/app/src/lib/x.tsx'],
+    ['balise JSX d’un nom non ASCII', 'const É = ROUTES.adminUsers;\nexport const C = () => <É />;\n', '/app/src/lib/x.tsx'],
+    ['balise JSX ouvrante et fermante d’un nom non ASCII', 'const Ä = ROUTES.adminUsers;\nexport const C = () => [<Ä />, <Ä></Ä>];\n', '/app/src/lib/x.tsx'],
+    ['balise JSX d’un nom en $', 'const $u = ROUTES.adminUsers;\nexport const C = () => <$u />;\n', '/app/src/lib/x.tsx'],
+  ];
+  /* Un `eval` direct lit tout nom du module sans le nommer : la route, et le porteur importé lui-même (#25746). */
+  const EVALS: ReadonlyArray<readonly [string, string]> = [
+    ['eval direct', "const u = ROUTES.adminUsers;\nexport const go = () => eval('u.screen()');\n"],
     ['eval direct entre parenthèses', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval)("u.screen()")];\n'],
     ['eval direct sous un cast', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval as (code: string) => unknown)("u.screen()")];\n'],
     ['eval direct sous un non-null', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, eval!("u.screen()")];\n'],
     ['eval direct sous satisfies', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval satisfies (code: string) => unknown)("u.screen()")];\n'],
-    ['balise JSX d’un nom non ASCII', 'const É = ROUTES.adminUsers;\nexport const C = () => <É />;\n', '/app/src/lib/x.tsx'],
-    ['balise JSX ouvrante et fermante d’un nom non ASCII', 'const Ä = ROUTES.adminUsers;\nexport const C = () => [<Ä />, <Ä></Ä>];\n', '/app/src/lib/x.tsx'],
-    ['balise JSX d’un nom en $', 'const $u = ROUTES.adminUsers;\nexport const C = () => <$u />;\n', '/app/src/lib/x.tsx'],
     ['eval direct sous une instanciation de type', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval<string>)("u.screen()")];\n'],
+    ['eval direct du porteur importé, sans alias', 'export const go = () => eval("ROUTES.adminUsers.screen()");\n'],
   ];
+  EVALS.forEach(([label, code]) => {
+    test(`${label} : le porteur et la route sont pris entiers`, async () => {
+      expect(await read(code)).toEqual([{ holder: 'ROUTES', key: null }, ...(code.startsWith('const u') ? WHOLE_ROUTE : [])]);
+    });
+  });
+
   TAKEN.forEach(([label, code, id]) => {
     test(`${label} : la route d’administration est prise entière`, async () => {
       expect(await read(code, id)).toEqual(WHOLE_ROUTE);
@@ -735,190 +663,5 @@ describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort 
     test(`${label} : rien n’est pris`, async () => {
       expect(await read(code)).toEqual([]);
     });
-  });
-});
-
-/* LE LANGAGE QUE LE JUGE SUPPOSE (#25746) : `Object.values`, `Object.keys` et les parcours de tableau sont lus comme
-   ceux du langage. Un module de l'application qui les RÉÉCRIT, ou qui réécrit `Object` ou `Array`, est relevé. */
-describe('une réécriture du langage que le juge de l’adresse suppose est relevée (#25746)', () => {
-  const REWRITES: ReadonlyArray<readonly [string, string]> = [
-    ['Object.values réaffecté', '(Object as any).values = (t: any) => t;\n'],
-    ['Array.prototype.map réaffecté', 'Array.prototype.map = function () { return []; } as any;\n'],
-    ['Object.keys réaffecté par globalThis', 'globalThis.Object.keys = () => [];\n'],
-    ['Object remplacé par window', 'window.Object = {} as any;\n'],
-    ['Object remplacé', '(Object as any) = {};\n'],
-    ['Object.values retiré', 'delete (Object as any).values;\n'],
-    ['Object.values défini par defineProperty', "Object.defineProperty(Object, 'values', { value: () => [] });\n"],
-    ['Array.prototype complété par Object.assign', 'Object.assign(Array.prototype, { map: () => [] });\n'],
-    ['Object.keys posé par Reflect.set', "Reflect.set(Object, 'keys', () => []);\n"],
-  ];
-  REWRITES.forEach(([label, code]) => {
-    test(`${label} : relevé`, () => {
-      expect(builtinRewrites(code, '/app/src/lib/patch.ts').length).toBe(1);
-    });
-  });
-
-  const UNTOUCHED: ReadonlyArray<readonly [string, string]> = [
-    ['un Object local réaffecté', 'const Object = { values: 1 };\nObject.values = 2;\nexport { Object };\n'],
-    ['un objet ordinaire qui porte values', 'const o = { values: 1 };\no.values = 2;\nexport { o };\n'],
-    ['les fonctions du langage appelées', 'export const k = (o: object) => [Object.freeze(o), Object.keys(o).map(String), Array.from([1])];\n'],
-    ['un objet figé par defineProperty', "export const o = Object.defineProperty({}, 'values', { value: 1 });\n"],
-  ];
-  UNTOUCHED.forEach(([label, code]) => {
-    test(`${label} : rien n’est relevé`, () => {
-      expect(builtinRewrites(code, '/app/src/lib/patch.ts')).toEqual([]);
-    });
-  });
-
-  test('une dépendance n’est pas lue : elle est tenue pour le langage', () => {
-    expect(builtinRewrites('Array.prototype.flat = function () { return []; };\n', '/app/node_modules/poly/index.js')).toEqual([]);
-  });
-});
-
-/* LES HARNAIS DES AUDITS (#25731, #25745, #25754), versés dans le dépôt (#25746) : chaque forme qu'un audit a
-   construite contre le vrai bundler et le vrai greffon, avec le verdict attendu. « accepté » nomme une limite écrite
-   dans D-268 : son verdict est épinglé pour qu'un changement le dise. */
-describe('les formes des audits du greffon, construites (#25746)', () => {
-  const home = (body: string, head = "import { ROUTES } from '@/routes/route-table';\n"): Files => ({ 'src/routes/home.tsx': `${head}export default function Home() { ${body} }\n` });
-  const jsx = (body: string): Files => ({ 'src/routes/home.tsx': `/** @jsxRuntime classic */\n/** @jsx h */\nimport { ROUTES } from '@/routes/route-table';\nconst h = (t: unknown, ...r: unknown[]) => [t, r];\n${body}` });
-  const alias = (module: string, body: string, head: string): Files => ({ 'src/lib/route-alias.ts': module, ...home(body, head) });
-  const U = "import { ROUTES } from '@/routes/route-table';\nconst u = ROUTES.adminUsers;\n";
-  const SMALL_PNG = 'p'.repeat(200);
-  const smallImage = (css: string): Files => ({
-    'src/components/admin/small.png': SMALL_PNG,
-    'src/styles/p.css': css,
-    'src/routes/home.tsx': "import '@/styles/p.css';\nexport default function Home() { return 'h'; }\n",
-  });
-
-  const CASES: ReadonlyArray<readonly [string, 'vert' | 'rouge', Files]> = [
-    ['G1 adresse déstructurée', 'vert', home('const { pattern } = ROUTES.adminUsers; return pattern;')],
-    ['G2 adresse derrière un non-null', 'vert', home('return ROUTES.adminUsers!.pattern;')],
-    ['G3 adresse entre parenthèses', 'vert', home('return (ROUTES.adminUsers).pattern;')],
-    ['G4 adresse derrière un cast', 'vert', home('return (ROUTES.adminUsers as { pattern: string }).pattern;')],
-    ['G5 adresse en chaîne optionnelle', 'vert', home('return ROUTES.adminUsers?.pattern;')],
-    ['G6 la table compile ses adresses au niveau module', 'vert', { 'src/routes/route-table.ts': table({ tail: 'export const PATTERNS = Object.values(ROUTES).map((route) => route.pattern);' }) }],
-    ['G7 la table expose une fonction qui lit ses adresses', 'vert', { 'src/routes/route-table.ts': table({ tail: 'export function isKnown(path: string) { return Object.values(ROUTES).some((route) => route.pattern === path); }' }) }],
-    ['G8 lien public vers /admin par adresse', 'vert', home("return '<a href=\"/admin\">Administration</a>';", '')],
-    ['G9 route publique /admissions', 'vert', { 'src/routes/route-table.ts': table({ routes: "admissions: { pattern: '/admissions', screen: () => import('@/routes/about') }," }) }],
-    ['G10 composant partagé public et administration, image publique', 'vert', {
-      'src/components/shared-card.tsx': "import '@/styles/card.css';\nexport const card = (s: string) => `[${s}]`;\n",
-      'src/styles/card.css': '.c { background: url(../assets/pub.png) }\n',
-      'src/assets/pub.png': 'q'.repeat(6000),
-      'src/routes/home.tsx': "import { card } from '@/components/shared-card';\nexport default function Home() { return card('h'); }\n",
-      'src/routes/admin-users.tsx': "import { card } from '@/components/shared-card';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(card('a')); }\n",
-    }],
-    ['G11 feuille publique qui désigne un fragment et une donnée', 'vert', smallImage('.a { mask: url(#m); background: url("data:image/gif;base64,R0lGODlhAQABAAAAACw=") }\n')],
-    ['G12 lien public vers la fiche d’administration par clé', 'vert', home("return preload('adminUsers');", "import { preload } from '@/routes/route-table';\n")],
-    ['G13 voisin ouvert lib/api/admin-user-publications', 'vert', {
-      'src/lib/api/admin-user-publications.ts': "import { readerRole } from './admin';\nexport const removeStory = () => readerRole();\n",
-      ...home("return import('@/lib/api/admin-user-publications');", ''),
-    }],
-    ['V1 alias local du porteur', 'rouge', home('const r = ROUTES; return r.adminUsers.screen();')],
-    ['V2 porteur parcouru, chargeurs appelés', 'rouge', home('return Object.values(ROUTES).map((route) => route.screen());')],
-    ['V3 import() de la table puis lecture statique', 'rouge', home("return import('@/routes/route-table').then((t) => t.ROUTES.adminUsers.screen());", '')],
-    ['V4 porteur réexporté par un index', 'rouge', { 'src/routes/index.ts': "export { ROUTES } from './route-table';\n", ...home('return ROUTES.adminUsers.screen();', "import { ROUTES } from '@/routes/index';\n") }],
-    ['V5 voisin ouvert qui importe un module fermé', 'rouge', { 'src/lib/admin/sections.ts': "import { ADMIN_ROUTE_KEYS } from './admin-routes';\nimport { formatCount } from './format';\nexport const ADMIN_SECTIONS = ADMIN_ROUTE_KEYS.map((key) => formatCount(key.length));\n" }],
-    ['V6 voisin ouvert qui réexporte un client fermé', 'rouge', { 'src/lib/api/admin.ts': "export * from './admin-users';\nexport const readerRole = () => 'USER';\n" }],
-    ['V7 voisin ouvert qui importe à la demande un client fermé', 'rouge', { 'src/lib/api/admin.ts': "export const readerRole = () => 'USER';\nexport const more = () => import('./admin-users');\n" }],
-    ['V8 image-set() vers une petite image d’administration', 'rouge', smallImage('.a { background-image: image-set("../components/admin/small.png" 1x); }\n')],
-    ['V9 url() vers une petite image d’administration', 'rouge', smallImage('.a { background: url(../components/admin/small.png); }\n')],
-    ['V10 accepté (D-268) : un routeur qui rendrait la table', 'vert', {
-      'src/lib/router.ts': 'export const createRouter = <T extends Record<string, { readonly screen: () => Promise<unknown> }>>(table: T) => ({ preload: (key: keyof T) => table[key].screen(), routes: table });\n',
-      'src/routes/route-table.ts': table({ tail: 'export const { routes } = createRouter(ROUTES);' }),
-      ...home('return routes.adminUsers.screen();', "import { routes } from '@/routes/route-table';\n"),
-    }],
-    ['V11 module fermé de lib/admin importé par un écran public', 'rouge', home('return formatCount(1);', "import { formatCount } from '@/lib/admin/format';\n")],
-    ['V12 catalogue d’administration importé par un écran public', 'rouge', home('return load();', "import { load } from '@/lib/i18n-admin-catalog';\n")],
-    ['V13 adresse /adm sous une clé ordinaire', 'rouge', { 'src/routes/route-table.ts': table({ routes: "users: { pattern: '/adm/u', screen: adminUsersScreen }," }) }],
-    ['V14 la table rend son porteur par une fonction', 'rouge', { 'src/routes/route-table.ts': table({ tail: 'export function all() { return ROUTES; }' }), ...home('return all().adminUsers.screen();', "import { all } from '@/routes/route-table';\n") }],
-    ['N1 route exportée par un module public', 'rouge', alias("import { ROUTES } from '@/routes/route-table';\nexport const u = ROUTES.adminUsers;\n", 'return u.screen();', "import { u } from '@/lib/route-alias';\n")],
-    ['N2 route exportée par spécificateur', 'rouge', alias(`${U}export { u };\n`, 'return u.screen();', "import { u } from '@/lib/route-alias';\n")],
-    ['N2b route déstructurée et exportée', 'rouge', alias("import { ROUTES } from '@/routes/route-table';\nexport const { adminUsers: u } = ROUTES;\n", 'return u.screen();', "import { u } from '@/lib/route-alias';\n")],
-    ['N3 la table exporte une route', 'rouge', { 'src/routes/route-table.ts': table({ tail: 'export const ADMIN = ROUTES.adminUsers;' }), ...home('return ADMIN.screen();', "import { ADMIN } from '@/routes/route-table';\n") }],
-    ['N4 rappel à trois paramètres', 'rouge', home('return Object.values(ROUTES).map((r, i, all) => all[i].screen());')],
-    ['N5 function et arguments', 'rouge', home('return Object.values(ROUTES).forEach(function (r) { void r.pattern; arguments[0].screen(); });')],
-    ['N7 défaut d’un second paramètre', 'rouge', home('return Object.values(ROUTES).map((r, x = r.screen()) => [r.pattern, x]);')],
-    ['N8 namespace TypeScript', 'rouge', home('return N.go();', "import { ROUTES } from '@/routes/route-table';\nnamespace N { export const go = () => ROUTES.adminUsers.screen(); }\n")],
-    ['N9 initialiseur d’enum', 'rouge', home('return E.A;', "import { ROUTES } from '@/routes/route-table';\nenum E { A = ROUTES.adminUsers.screen() ? 1 : 2 }\n")],
-    ['N10 propriété de paramètre', 'rouge', home('return new C().r.screen();', "import { ROUTES } from '@/routes/route-table';\nclass C { constructor(public r = ROUTES.adminUsers) {} }\n")],
-    ['N12 Object ombré par une liaison locale', 'rouge', home('const Object = { values: (t: any) => { t.adminUsers.screen(); return [] as { pattern: string }[]; } };\nreturn Object.values(ROUTES).map((r) => r.pattern);')],
-    ['N13 rappel qui rend la route', 'rouge', home('return Object.values(ROUTES).map((r) => (r.pattern, r))[1].screen();')],
-    ['N14 rappel qui passe la route', 'rouge', home('const f = (x: any) => x.screen(); return Object.values(ROUTES).map((r) => f(r));')],
-    ['N15 reste d’une déstructuration', 'rouge', home('return Object.values(ROUTES).map(({ pattern, ...rest }) => rest)[1].screen();')],
-    ['N16 défaut dans une déstructuration de l’adresse', 'rouge', home('const { pattern = (ROUTES.adminUsers.screen(), "/") } = ROUTES.home; return pattern;')],
-    ['N17 accepté : clé calculée de l’adresse (refus de trop)', 'rouge', home('const { ["pattern"]: p } = ROUTES.adminUsers; return p;')],
-    ['N18 eval direct', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return eval("u.screen()");')],
-    ['N19 porteur étalé', 'rouge', home('return ({ ...ROUTES }).adminUsers.screen();')],
-    ['N20 Object.entries', 'rouge', home('return Object.entries(ROUTES).map(([, r]) => r.screen());')],
-    ['N21 for…of', 'rouge', home('for (const r of Object.values(ROUTES)) r.screen(); return 1;')],
-    ['N22 Array.from', 'rouge', home('return Array.from(Object.values(ROUTES), (r) => r.screen());')],
-    ['N23 gabarit étiqueté', 'rouge', home('const tag = (_: unknown, x: any) => x.adminUsers.screen(); return tag`${ROUTES}`;')],
-    ['N24 appel optionnel', 'rouge', home('return ROUTES.adminUsers?.screen?.();')],
-    ['N25 var réaffectée', 'rouge', home('var u = ROUTES.home; void u.pattern; u = ROUTES.adminUsers; return u.screen();')],
-    ['N26 ombrage par un paramètre', 'rouge', home('const u = ROUTES.adminUsers; const g = (u: { pattern: string }) => u.pattern; return [g(u), (u as any).screen()];')],
-    ['N27 adresse portée par un accesseur', 'rouge', {
-      'src/routes/route-table.ts': table().replace("adminUsers: { pattern: '/adm/users', screen: adminUsersScreen },", "adminUsers: { get pattern() { void adminUsersScreen(); return '/adm/users'; }, screen: adminUsersScreen },"),
-      ...home('return ROUTES.adminUsers.pattern;'),
-    }],
-    ['N28 await import puis route exportée', 'rouge', alias("const t = await import('@/routes/route-table');\nconst u = t.ROUTES.adminUsers;\nexport { u };\n", 'return u.screen();', "import { u } from '@/lib/route-alias';\n")],
-    ['N29 déstructuration imbriquée exportée', 'rouge', alias("import { ROUTES } from '@/routes/route-table';\nexport const { adminUsers: { screen } } = ROUTES;\n", 'return screen();', "import { screen } from '@/lib/route-alias';\n")],
-    ['N30 adresse exportée', 'vert', alias("import { ROUTES } from '@/routes/route-table';\nexport const P = ROUTES.adminUsers.pattern;\n", 'return P;', "import { P } from '@/lib/route-alias';\n")],
-    ['E1 import-equals TypeScript', 'rouge', home('return u.screen();', "import { ROUTES } from '@/routes/route-table';\nimport u = ROUTES.adminUsers;\n")],
-    ['E2 porteur importé puis réexporté', 'rouge', alias("import { ROUTES } from '@/routes/route-table';\nexport { ROUTES };\n", 'return ROUTES.adminUsers.screen();', "import { ROUTES } from '@/lib/route-alias';\n")],
-    ['E3 porteur exporté sous un alias', 'rouge', alias("import { ROUTES } from '@/routes/route-table';\nexport const R = ROUTES;\n", 'return R.adminUsers.screen();', "import { R } from '@/lib/route-alias';\n")],
-    ['E3b porteur exporté par défaut', 'rouge', alias("import { ROUTES } from '@/routes/route-table';\nexport default ROUTES;\n", 'return R.adminUsers.screen();', "import R from '@/lib/route-alias';\n")],
-    ['E3c table entière réexportée', 'rouge', alias("export * from '@/routes/route-table';\n", 'return ROUTES.adminUsers.screen();', "import { ROUTES } from '@/lib/route-alias';\n")],
-    ['E4 bloc statique', 'rouge', home('return [u.pattern, K];', `${U}class K { static { void u.screen(); } }\n`)],
-    ['E5 accesseur', 'rouge', home('return [u.pattern, o.x];', `${U}const o = { get x() { return u.screen(); } };\n`)],
-    ['E6 mutateur', 'rouge', home('o.x = 1; return u.pattern;', `${U}const o = { set x(_v: number) { void u.screen(); } };\n`)],
-    ['E7 décorateur', 'rouge', home('return [u.pattern, K];', `${U}const dec = (t: unknown) => { void u.screen(); return t; };\n@dec class K {}\n`)],
-    ['E8 satisfies puis cast', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return (u satisfies object as any).screen();')],
-    ['E9 rappel qui déstructure le chargeur', 'rouge', home('return Object.values(ROUTES).map(({ pattern, screen }) => [pattern, screen()]);')],
-    ['E9b accepté : adresse déstructurée en profondeur (refus de trop)', 'rouge', home('return Object.values(ROUTES).map(({ pattern: { length } }) => length);')],
-    ['E9d paramètre de reste', 'rouge', home('return Object.values(ROUTES).map((...a) => a[0].screen());')],
-    ['E9e second paramètre après { pattern }', 'rouge', home('return Object.values(ROUTES).map(({ pattern }, i) => [pattern, i]);')],
-    ['E9f { pattern } avec un défaut', 'rouge', home('return Object.values(ROUTES).map(({ pattern = "/" }) => pattern);')],
-    ['E9g { pattern }', 'vert', home('return Object.values(ROUTES).map(({ pattern }) => pattern);')],
-    ['E9h { pattern: p }', 'vert', home('return Object.values(ROUTES).map(({ pattern: p }) => p);')],
-    ['E9i rappel asynchrone', 'vert', home('return Object.values(ROUTES).map(async (r) => r.pattern);')],
-    ['E9j arguments de la fonction englobante', 'rouge', home('return go(ROUTES.adminUsers);', "import { ROUTES } from '@/routes/route-table';\nfunction go(_x: unknown) { return Object.values(ROUTES).map(({ pattern }) => [pattern, (arguments[0] as any).screen()]); }\n")],
-    ['E11 Object.values réaffecté dans un autre module', 'rouge', {
-      'src/lib/patch.ts': '(Object as any).values = (t: any) => { void t.adminUsers?.screen?.(); return []; };\nexport {};\n',
-      ...home('return Object.values(ROUTES).map((r) => r.pattern);', "import '@/lib/patch';\nimport { ROUTES } from '@/routes/route-table';\n"),
-    }],
-    ['E11b Array.prototype.map réaffecté dans un autre module', 'rouge', {
-      'src/lib/patch.ts': 'const native = Array.prototype.map;\nArray.prototype.map = function (this: any[], f: any) { this.forEach((r) => void r.screen?.()); return native.call(this, f); } as any;\nexport {};\n',
-      ...home('return Object.values(ROUTES).map((r) => r.pattern);', "import '@/lib/patch';\nimport { ROUTES } from '@/routes/route-table';\n"),
-    }],
-    ['E12 namespace exporté', 'rouge', home('return [u.pattern, N.v.screen()];', `${U}export namespace N { export const v = u; }\n`)],
-    ['E13 route exportée par défaut sous un spécificateur', 'rouge', alias(`${U}export { u as default };\n`, 'return u.screen();', "import u from '@/lib/route-alias';\n")],
-    ['E15 paramètre de rappel homonyme d’une liaison exportée', 'vert', home('return Object.values(ROUTES).map((route) => route.pattern);', "import { ROUTES } from '@/routes/route-table';\nexport const route = 1;\n")],
-    ['E15b accepté : un eval dans la portée rend la route opaque (refus de trop)', 'rouge', home('const u = ROUTES.adminUsers; return [u.pattern, eval("1")];')],
-    ['E16 champ de classe', 'rouge', home('return [u.pattern, new K().r.screen()];', `${U}class K { r = u; }\n`)],
-    ['E17 accessor de classe', 'rouge', home('return [u.pattern, new K().r.screen()];', `${U}class K { accessor r = u; }\n`)],
-    ['E18 using', 'rouge', home('const u = ROUTES.adminUsers; { using x = { [Symbol.dispose]: () => void u.screen() }; } return u.pattern;')],
-    ['F1 (eval)(…)', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return (eval)("u.screen()");')],
-    ['F2 (eval as any)(…)', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return (eval as any)("u.screen()");')],
-    ['F3 eval!(…)', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return eval!("u.screen()");')],
-    ['F4 (eval satisfies F)(…)', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return (eval satisfies (x: string) => unknown)("u.screen()");')],
-    ['F5 eval sous un cast dans le rappel', 'rouge', home('return Object.values(ROUTES).map((r) => [r.pattern, (eval as any)("r.screen()")]);')],
-    ['F6 (eval<string>)(…)', 'rouge', home('const u = ROUTES.adminUsers; void u.pattern; return (eval<string>)("u.screen()");')],
-    ['J0 adresse lue dans du JSX', 'vert', jsx('const u = ROUTES.adminUsers;\nexport default function Home() { return <div>{u.pattern}</div>; }\n')],
-    ['J1 <u.screen />', 'rouge', jsx('const u = ROUTES.adminUsers;\nexport default function Home() { return [u.pattern, <u.screen />]; }\n')],
-    ['J2 <r.screen /> dans le rappel', 'rouge', jsx('export default function Home() { return Object.values(ROUTES).map((r) => <r.screen />); }\n')],
-    ['J3 <É /> d’un nom non ASCII', 'rouge', jsx('const É = ROUTES.adminUsers;\nexport default function Home() { return <É />; }\n')],
-    ['J3b <Ä></Ä>', 'rouge', jsx('const Ä = ROUTES.adminUsers;\nexport default function Home() { return [<Ä />, <Ä></Ä>]; }\n')],
-    ['J4 <X {...u} />', 'rouge', jsx('const u = ROUTES.adminUsers;\nconst X = (p: any) => p.screen();\nexport default function Home() { return [u.pattern, <X {...u} />]; }\n')],
-    ['J5 <U />', 'rouge', jsx('const U = ROUTES.adminUsers;\nexport default function Home() { return <U />; }\n')],
-    ['J6 <ROUTES.adminUsers.screen />', 'rouge', jsx('export default function Home() { return <ROUTES.adminUsers.screen />; }\n')],
-    ['J7 <$u />', 'rouge', jsx('const $u = ROUTES.adminUsers;\nexport default function Home() { return <$u />; }\n')],
-  ];
-
-  CASES.forEach(([label, expected, files]) => {
-    test(`${label} : ${expected}`, async () => {
-      const failure = await buildApp(files);
-      if (expected === 'vert') expect(failure).toBeNull();
-      else expect(failure).toContain(LEAKS);
-    }, 60_000);
   });
 });

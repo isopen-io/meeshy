@@ -5,6 +5,7 @@ import { parseSync, type Plugin } from 'vite';
 import { isAdminRouteKey } from '../src/lib/admin/admin-route-key.js';
 import { isAdminModule } from './admin-modules.js';
 import { cssSpecifiers, urlSpecifiers, urlTarget } from './asset-url-reach.js';
+import { builtinRewrites } from './builtin-rewrites.js';
 import { ANY_HOLDER, holderAccesses, type HolderAccess } from './route-holder-access.js';
 import { tableReach, type AstNode, type Reach, type RouteHolder, type TableReach } from './route-table-reach.js';
 
@@ -298,15 +299,24 @@ type Scan = {
   readonly targets: Array<{ readonly importer: string; readonly target: string }>;
   readonly cssEdges: Array<{ readonly importer: string; readonly target: string }>;
   readonly accesses: HolderAccess[];
+  readonly rewrites: Array<{ readonly importer: string; readonly target: string }>;
 };
 
-const emptyScan = (): Scan => ({ targets: [], cssEdges: [], accesses: [] });
+const emptyScan = (): Scan => ({ targets: [], cssEdges: [], accesses: [], rewrites: [] });
 
 const resetScan = (scan: Scan): void => {
   scan.targets.length = 0;
   scan.cssEdges.length = 0;
   scan.accesses.length = 0;
+  scan.rewrites.length = 0;
 };
+
+/** Un module de l'application qui réécrit `Object` ou `Array` du langage rend fausse l'exemption de l'adresse (#25746). */
+export const builtinRewriteViolations = (rewrites: ReadonlyArray<{ readonly importer: string; readonly target: string }>): readonly string[] =>
+  rewrites.map(
+    ({ importer, target }) =>
+      `${importer} réécrit ${target} : le juge de l'adresse lit Object.keys, Object.values et les parcours de tableau comme ceux du langage`,
+  );
 
 /**
  * Le graphe que le bundler a construit, les chunks du bundle, et ses actifs. Ce qu'une feuille désigne par
@@ -370,6 +380,7 @@ function urlScan(scan: Scan, toPath: (id: string) => string, table: () => string
       if (tableId !== null) {
         const found = await holderAccesses(code, id, tableId, resolveId);
         found.forEach(({ holder, key }) => scan.accesses.push({ importer: toPath(id), holder, key }));
+        builtinRewrites(code, id).forEach((target) => scan.rewrites.push({ importer: toPath(id), target }));
       }
       return null;
     },
@@ -449,6 +460,7 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
       const failure = failureOf([
         ...adminReachViolations(graph, table),
         ...(table === null || sets === null ? [] : holderAccessViolations(table, scan.accesses, sets.publicModules)),
+        ...builtinRewriteViolations(scan.rewrites),
         ...adminAssetViolations(assets, references, judged),
         ...publicChunkAssetViolations(references, assets, judged),
         ...adminUrlViolations(scan.targets),
