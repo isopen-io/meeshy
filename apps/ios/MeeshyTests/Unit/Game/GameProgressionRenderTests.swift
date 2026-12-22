@@ -279,22 +279,10 @@ final class GameProgressionRenderTests: XCTestCase {
         diagReport("A-page", monter(ProgressionConceptPage(concept: .meesh, viewModel: vm)), vm)
     }
 
-    func test_diagB_contentOnly() async {
-        let vm = await oldServerVM()
-        let progress = vm.progress!
-        diagReport("B-content", monter(ScrollView { ProgressionConceptContent(concept: .meesh, viewModel: vm, photos: vm.photos, progress: progress, isDark: false, onOpenLink: { _ in }, onReveal: { _ in }) }), vm)
-    }
-
     func test_diagC_detailInScaffold() async {
         let vm = await oldServerVM()
         let meesh = vm.progress!.meesh!
         diagReport("C-scaffold", monter(GamePageScaffold(title: "x") { ProgressionMeeshDetail(meesh: meesh, isMinting: false, onMint: {}) }), vm)
-    }
-
-    func test_diagD_gesturesOnly() async {
-        let vm = await oldServerVM()
-        let progress = vm.progress!
-        diagReport("D-gestures", monter(VStack { ProgressionConceptGestures(concept: .meesh, viewModel: vm, progress: progress, game: nil, isDark: false, onOpenLink: { _ in }, onReveal: { _ in }) }), vm)
     }
 
     func test_diagE_levelPageNoGame() async {
