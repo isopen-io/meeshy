@@ -171,7 +171,7 @@ struct CallModeCarousel<Item: Hashable, Cell: View>: View {
                 .lineLimit(1)
                 .shadow(color: .black.opacity(MeeshyOpacity.strong), radius: 3)
         }
-        .animation(CallModeCarouselRule.animation(reduceMotion: reduceMotion, full: .easeInOut(duration: 0.25)), value: hint)
+        .animation(CallModeCarouselRule.animation(reduceMotion: reduceMotion, full: MeeshyMotion.animation(.rise, reduce: false)), value: hint)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(isRecording ? CallModeCopy.recording : spokenValue)
@@ -284,7 +284,7 @@ private struct CallModeTrackLayout {
     }
 
     var followAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85)
+        reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)
     }
 
     /// Deux tapes et l'appui long n'écoutent que sur le style CHOISI, et
@@ -539,8 +539,8 @@ private struct CallModeCarouselItem<Content: View>: View {
             .scaleEffect(CallModeCarouselRule.scale(isSelected: isSelected) * (isPressed && listens ? 0.94 : 1))
             .animation(CallModeCarouselRule.scaleAnimation(reduceMotion: reduceMotion), value: isSelected)
             .opacity(CallModeCarouselRule.opacity(isSelected: isSelected))
-            .animation(CallModeCarouselRule.animation(reduceMotion: reduceMotion, full: .spring(response: 0.25, dampingFraction: 0.8)), value: isSelected)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isPressed)
+            .animation(CallModeCarouselRule.animation(reduceMotion: reduceMotion, full: MeeshyMotion.animation(.rise, reduce: false)), value: isSelected)
+            .animation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false), value: isPressed)
             .contentShape(Rectangle())
             .highPriorityGesture(
                 TapGesture(count: 2).onEnded { onGesture(.doubleTap) },

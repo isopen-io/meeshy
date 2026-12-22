@@ -105,7 +105,7 @@ struct CallBubbleView: View {
                 }
                 .ignoresSafeArea()
                 .transition(arrivingFrom != nil ? .identity : reduceMotion ? .opacity : .scale.combined(with: .opacity))
-                .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75), value: callManager.displayMode)
+                .animation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false), value: callManager.displayMode)
                 .onAppear { playArrival() }
             }
         }
@@ -357,7 +357,7 @@ struct CallBubbleView: View {
         @unknown default: return
         }
         guard let newTier = CallBubbleSizeTier(rawValue: newRawValue) else { return }
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
+        withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)) {
             callManager.bubbleSizeTier = newTier
         }
     }
@@ -638,7 +638,7 @@ struct CallBubbleView: View {
                 }
                 pinchLastSample = nil
                 let resolvedTier = CallBubbleGestureResolver.nextTier(progress: finalProgress, velocity: velocity)
-                withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.75)) {
+                withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)) {
                     callManager.bubbleSizeTier = resolvedTier
                     pinchScale = 1.0
                 }

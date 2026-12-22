@@ -195,6 +195,14 @@ final class CallChromeInteractionTests: XCTestCase {
         XCTAssertEqual(CallPressFeedback.scale(isPressed: false, reduceMotion: false), 1)
     }
 
+    // MARK: - #25705 — le fondu court du chrome est une loi
+
+    func test_shortFade_isShorterUnderReduceMotion_neverASnap() {
+        XCTAssertEqual(CallChromeStow.shortFadeDuration, 0.2)
+        XCTAssertGreaterThan(CallChromeStow.reducedFadeDuration, 0)
+        XCTAssertNotEqual(CallChromeStow.shortFade(reduceMotion: true), CallChromeStow.shortFade(reduceMotion: false))
+    }
+
     // MARK: - #25705 — un bouton de verre du kit remonte son appui au chrome
 
     func test_press_fingerDown_isTouchBegan() {

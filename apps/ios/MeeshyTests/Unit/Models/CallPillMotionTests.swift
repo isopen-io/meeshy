@@ -268,4 +268,46 @@ final class CallPillMotionTests: XCTestCase {
         XCTAssertFalse(cameraRail.contains("reduceMotion ? nil"))
         XCTAssertTrue(cameraRail.contains("meeshyWithAnimation(.spring(response: 0.3, dampingFraction: 0.85), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion)"), "le fondu court réduit traverse la racine")
     }
+
+    // MARK: - #25705 — aucun mouvement redéclaré dans les vues d'appel
+
+    /// Les vues d'appel, du talkie et de la joignabilité animent par les jetons de MeeshyMotion (K26)
+    /// ou par les LOIS de l'appel (`CallRemoteVideoFade`, `CallChromeStow`, `CallSelfTileMotion`…) :
+    /// jamais un littéral. Seuls restent les sites couplés à une horloge, à la physique d'un geste,
+    /// les mouvements longs et les lois déjà épinglées, chacun nommé ici avec sa raison.
+    func test_callViews_neverRedeclareASpringOrAFadeLiteral() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let folders = ["Meeshy/Features/Call/Views", "Meeshy/Features/Talkie", "Meeshy/Features/PhoneReachability"]
+        let allowed: [String: [String]] = [
+            // Le délai de grâce du chrome (#8735) : couplé à l'horloge de visibilité.
+            "CallControlGlass.swift": [],
+            // La copie qui s'efface : couplée à son minuteur de capture.
+            "CallCaptureCopy.swift": [".easeOut(duration: reduceMotion ? 0.3 : 0.45)"],
+            // Le lancement de la fusée : un mouvement LONG, hors des jetons courts.
+            "CallControlsViews.swift": [],
+            // CallPressFeedback : la loi de l'enfoncement, épinglée par ses témoins.
+            "CallDeviceControls.swift": [".spring(response: 0.25, dampingFraction: 0.7)"],
+            // Le rail de caméra : loi épinglée par CallPillMotionTests.
+            "CallView+CameraRail.swift": [".spring(response: 0.3, dampingFraction: 0.85)"],
+        ]
+        let forbidden = [".spring(response:", ".easeInOut(duration: 0.", ".easeOut(duration: 0.", ".easeIn(duration: 0.", ".repeatForever("]
+        var scanned = 0
+        for folder in folders {
+            let dir = root.appendingPathComponent(folder)
+            for file in try FileManager.default.contentsOfDirectory(atPath: dir.path) where file.hasSuffix(".swift") {
+                scanned += 1
+                var code = AppSourceGuard.stripComments(try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8))
+                code = code.replacingOccurrences(of: "CallSelfTileMotion.spring(response:", with: "CallSelfTileMotion.law(")
+                for exempt in allowed[file] ?? [] {
+                    code = code.replacingOccurrences(of: exempt, with: "")
+                }
+                for needle in forbidden {
+                    XCTAssertFalse(code.contains(needle), "\(folder)/\(file) redéclare un mouvement (\(needle)) : un jeton MeeshyMotion ou une loi de l'appel")
+                }
+            }
+        }
+        XCTAssertGreaterThan(scanned, 40, "le balayage voit bien les vues d'appel, du talkie et de la joignabilité")
+    }
 }
+

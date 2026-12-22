@@ -78,6 +78,15 @@ enum CallChromeStow {
         .easeInOut(duration: MeeshyGlassPillPresenceRule.duration(reduceMotion: reduceMotion))
     }
 
+    /// Le fondu COURT d'un élément du chrome qui paraît ou s'efface sur place (sous-titres du duo,
+    /// micro coupé du correspondant, retour du zoom) : 0,2 s, et le fondu réduit du chrome sous
+    /// « Réduire les animations » (#25705 — une loi, plus un littéral par site).
+    nonisolated static let shortFadeDuration: TimeInterval = 0.2
+
+    static func shortFade(reduceMotion: Bool) -> Animation {
+        .easeInOut(duration: reduceMotion ? reducedFadeDuration : shortFadeDuration)
+    }
+
     /// La translation d'un élément rangé vers SON bord : toute sa hauteur MESURÉE (`extent`) plus
     /// sa marge à ce bord, si bien qu'une pilule dépliée (rangées, journal) quitte l'écran aussi
     /// entièrement que la pilule nue. Une hauteur pas encore mesurée ne compte pas.

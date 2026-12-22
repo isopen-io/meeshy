@@ -610,8 +610,8 @@ final class CallViewGlassGuardTests: XCTestCase {
     func test_connectedCall_underReduceMotion_neverSnaps() throws {
         let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertFalse(connected.contains("reduceMotion ? nil"), "une bascule sèche n'est pas un fondu court")
-        XCTAssertTrue(connected.contains(".animation(.easeInOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2), value: showTranscript)"))
-        XCTAssertTrue(connected.contains(".animation(.easeInOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2), value: showsPeerMutedBadge)"))
+        XCTAssertTrue(connected.contains(".animation(CallChromeStow.shortFade(reduceMotion: reduceMotion), value: showTranscript)"))
+        XCTAssertTrue(connected.contains(".animation(CallChromeStow.shortFade(reduceMotion: reduceMotion), value: showsPeerMutedBadge)"))
         XCTAssertTrue(connected.contains(".animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: isLiveFrameShown)"))
     }
 

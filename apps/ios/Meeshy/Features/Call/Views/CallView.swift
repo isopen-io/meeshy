@@ -478,7 +478,7 @@ struct CallView: View {
                 .accessibilityHidden(true)
         }
         // Fondu du backdrop profil quand le flux vidéo distant (dés)active.
-        .animation(.easeInOut(duration: 0.35), value: hasActiveRemoteVideo)
+        .animation(.easeInOut(duration: CallRemoteVideoFade.duration(reduceMotion: reduceMotion)), value: hasActiveRemoteVideo)
     }
 
     /// Flux vidéo distant réellement visible (track présent ET caméra active).

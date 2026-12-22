@@ -134,7 +134,7 @@ struct CallFrameMoodChips: View {
                 proxy.scrollTo(selected, anchor: .center)
             }
             .adaptiveOnChange(of: selected) { _, chip in
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)) {
                     proxy.scrollTo(chip, anchor: .center)
                 }
             }

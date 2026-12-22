@@ -154,7 +154,7 @@ struct CallEffectsCompanionStrip: View {
 
     private func settle(on target: CallEffectsCompanionCorner) {
         let changed = target != corner
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75)) {
+        withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)) {
             corner = target
             dragOffset = .zero
         }
