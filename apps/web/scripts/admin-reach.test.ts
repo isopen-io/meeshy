@@ -124,20 +124,22 @@ const sharedBy = (module: string, specifier: string): Files => ({
    module public, la table chargée par `import()` littéral, une lecture qui prend `pattern` ET autre chose, et une
    image d'administration désignée par `image-set(…)` d'une feuille publique. */
 const homeReading = (body: string, head = "import { ROUTES } from '@/routes/route-table';\n"): Files => ({ 'src/routes/home.tsx': `${head}${body}` });
-const HOLDER_LEAKS: ReadonlyArray<readonly [string, Files]> = [
-  ['alias local du porteur dans un écran public', homeReading('const r = ROUTES;\nexport default function Home() { return r.adminUsers.screen(); }\n')],
-  ['alias d’alias du porteur dans un écran public', homeReading('const r = ROUTES;\nconst s = r;\nexport default function Home() { return s.adminUsers.screen(); }\n')],
-  ['porteur parcouru par Object.values dans un écran public', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => r.screen()); }\n')],
-  ['porteur passé entier à une fonction dans un écran public', homeReading('const all = (table: object) => table;\nexport default function Home() { return all(ROUTES); }\n')],
-  ['porteur parcouru, la route rendue telle quelle', homeReading('export default function Home() { return Object.values(ROUTES).find((r) => r.pattern === "/adm/users")?.screen(); }\n')],
-  ['espace de noms de la table parcouru dans un écran public', homeReading('export default function Home() { return Object.values(table).length; }\n', "import * as table from '@/routes/route-table';\n")],
-  ['table chargée par import() littéral, route lue dans then', homeReading("export default function Home() { return import('@/routes/route-table').then((t) => t.ROUTES.adminUsers.screen()); }\n", '')],
-  ['table chargée par import() littéral, porteur déstructuré dans then', homeReading("export default function Home() { return import('@/routes/route-table').then(({ ROUTES: R }) => R.adminUsers.screen()); }\n", '')],
-  ['table chargée par await import() littéral', homeReading("export default async function Home() { const t = await import('@/routes/route-table'); return t.ROUTES.adminUsers.screen(); }\n", '')],
-  ['adresse ET chargeur déstructurés de la route', homeReading('const { pattern, screen } = ROUTES.adminUsers;\nexport default function Home() { return [pattern, screen()]; }\n')],
-  ['route d’administration enveloppée (cast, non-null) puis appelée', homeReading('export default function Home() { return [(ROUTES.adminUsers as { screen: () => unknown }).screen(), ROUTES.adminUsers!.screen()]; }\n')],
-  ['route d’administration nommée, lue par son adresse puis appelée', homeReading('const u = ROUTES.adminUsers;\nexport default function Home() { return [u.pattern, u.screen()]; }\n')],
-  ['porteur parcouru, adresse et chargeur lus dans le rappel', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => [r.pattern, r.screen]); }\n')],
+const ROUTE = "prend la route d'administration « adminUsers » dans ROUTES";
+const WHOLE = 'prend le porteur ROUTES en entier';
+const HOLDER_LEAKS: ReadonlyArray<readonly [string, Files, string]> = [
+  ['alias local du porteur dans un écran public', homeReading('const r = ROUTES;\nexport default function Home() { return r.adminUsers.screen(); }\n'), ROUTE],
+  ['alias d’alias du porteur dans un écran public', homeReading('const r = ROUTES;\nconst s = r;\nexport default function Home() { return s.adminUsers.screen(); }\n'), ROUTE],
+  ['porteur parcouru par Object.values dans un écran public', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => r.screen()); }\n'), WHOLE],
+  ['porteur passé entier à une fonction dans un écran public', homeReading('const all = (table: object) => table;\nexport default function Home() { return all(ROUTES); }\n'), WHOLE],
+  ['porteur parcouru, la route rendue telle quelle', homeReading('export default function Home() { return Object.values(ROUTES).find((r) => r.pattern === "/adm/users")?.screen(); }\n'), WHOLE],
+  ['espace de noms de la table parcouru dans un écran public', homeReading('export default function Home() { return Object.values(table).length; }\n', "import * as table from '@/routes/route-table';\n"), WHOLE],
+  ['table chargée par import() littéral, route lue dans then', homeReading("export default function Home() { return import('@/routes/route-table').then((t) => t.ROUTES.adminUsers.screen()); }\n", ''), ROUTE],
+  ['table chargée par import() littéral, porteur déstructuré dans then', homeReading("export default function Home() { return import('@/routes/route-table').then(({ ROUTES: R }) => R.adminUsers.screen()); }\n", ''), ROUTE],
+  ['table chargée par await import() littéral', homeReading("export default async function Home() { const t = await import('@/routes/route-table'); return t.ROUTES.adminUsers.screen(); }\n", ''), ROUTE],
+  ['adresse ET chargeur déstructurés de la route', homeReading('const { pattern, screen } = ROUTES.adminUsers;\nexport default function Home() { return [pattern, screen()]; }\n'), ROUTE],
+  ['route d’administration enveloppée (cast, non-null) puis appelée', homeReading('export default function Home() { return [(ROUTES.adminUsers as { screen: () => unknown }).screen(), ROUTES.adminUsers!.screen()]; }\n'), ROUTE],
+  ['route d’administration nommée, lue par son adresse puis appelée', homeReading('const u = ROUTES.adminUsers;\nexport default function Home() { return [u.pattern, u.screen()]; }\n'), ROUTE],
+  ['porteur parcouru, adresse et chargeur lus dans le rappel', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => [r.pattern, r.screen]); }\n'), WHOLE],
   [
     'image de moins de 4 Ko de components/admin désignée par image-set() d’une feuille publique',
     {
@@ -145,6 +147,7 @@ const HOLDER_LEAKS: ReadonlyArray<readonly [string, Files]> = [
       'src/styles/public.css': '.leak { background-image: image-set("../components/admin/small.png" 1x) }\n',
       'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
     },
+    'src/routes/home.tsx → src/styles/public.css → src/components/admin/small.png',
   ],
 ];
 
@@ -163,6 +166,15 @@ const HOLDER_ADDRESSES: ReadonlyArray<readonly [string, Files]> = [
   ['porteur nommé seulement dans un type', homeReading('type Key = keyof typeof ROUTES;\nexport default function Home() { const k: Key = "home"; return k; }\n', "import type { ROUTES } from '@/routes/route-table';\n")],
   ['adresse lue par une table chargée à la demande', homeReading("export default function Home() { return import('@/routes/route-table').then((t) => t.ROUTES.adminUsers.pattern); }\n", '')],
   ['la table qui compile ses propres adresses au niveau module', { 'src/routes/route-table.ts': table({ tail: 'export const PATTERNS = Object.values(ROUTES).map((r) => r.pattern);\nexport const isKnown = (path: string) => Object.values(ROUTES).some(({ pattern }) => pattern === path);' }) }],
+  [
+    'feuille publique dont image-set() désigne des images publiques, typées',
+    {
+      'src/assets/a.png': 'a',
+      'src/assets/b.avif': 'b',
+      'src/styles/public.css': '.pub { background-image: image-set("../assets/b.avif" type("image/avif"), url("../assets/a.png") 1x) }\n',
+      'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+    },
+  ],
   ['la table qui lit l’adresse d’une route d’administration au niveau module', { 'src/routes/route-table.ts': table({ tail: 'const ADMIN = ROUTES.adminUsers.pattern;\nexport const isAdminPath = (path: string) => path === ADMIN;' }) }],
 ];
 
@@ -422,12 +434,18 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       'route /adm… seule mais adresse publique non littérale',
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
-    ...HOLDER_LEAKS,
+    ...HOLDER_LEAKS.map(([label, files]) => [label, files] as const),
   ];
 
   MUTATIONS.forEach(([label, files]) => {
     test(`${label} : la construction échoue`, async () => {
       expect(await buildApp(files)).toContain(LEAKS);
+    }, 60_000);
+  });
+
+  HOLDER_LEAKS.forEach(([label, files, named]) => {
+    test(`${label} : le refus nomme ce qui est pris`, async () => {
+      expect(await buildApp(files)).toContain(named);
     }, 60_000);
   });
 

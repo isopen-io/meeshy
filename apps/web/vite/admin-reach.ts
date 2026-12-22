@@ -5,7 +5,7 @@ import { parseSync, type Plugin } from 'vite';
 import { isAdminRouteKey } from '../src/lib/admin/admin-route-key.js';
 import { isAdminModule } from './admin-modules.js';
 import { cssSpecifiers, urlSpecifiers, urlTarget } from './asset-url-reach.js';
-import { holderAccesses, type HolderAccess } from './route-holder-access.js';
+import { ANY_HOLDER, holderAccesses, type HolderAccess } from './route-holder-access.js';
 import { tableReach, type AstNode, type Reach, type RouteHolder, type TableReach } from './route-table-reach.js';
 
 /**
@@ -62,6 +62,7 @@ export type ResolvedTable = {
   readonly moduleLevel: ResolvedReach;
   readonly routes: ReadonlyArray<{ readonly key: string; readonly pattern: string | null; readonly reach: ResolvedReach }>;
   readonly holders: readonly RouteHolder[];
+  readonly holderEscapes: readonly string[];
 };
 
 const ADMIN_ADDRESS = /^\/adm(?:in)?(?:\/|$)/;
@@ -209,14 +210,27 @@ export function routeSets(graph: BuiltGraph, table: ResolvedTable): RouteSets {
 /**
  * Un module PUBLIC qui prend dans un porteur de la table la route d'une adresse d'administration
  * (`ROUTES.adminUsers.screen()`) en appelle le chargeur sans arête : la lecture est refusée, l'adresse
- * (`ROUTES.adminUsers.pattern`) ne l'est pas.
+ * (`ROUTES.adminUsers.pattern`, sous toute écriture) ne l'est pas. Le porteur pris EN ENTIER (`key: null`) — ou
+ * l'espace de noms de la table (`holder: '*'`) — donne toutes ses routes : refusé s'il en porte une d'administration.
  */
 export function holderAccessViolations(table: ResolvedTable, accesses: readonly HolderAccess[], publicModules: ReadonlySet<string>): readonly string[] {
-  const adminKeys = new Map(table.holders.map(({ name, routes }) => [name, new Set(routes.filter(({ key, pattern }) => isAdminRoute(key, pattern)).map(({ key }) => key))]));
-  return accesses
-    .filter(({ importer, holder, key }) => publicModules.has(importer) && !isAdminModule(importer) && adminKeys.get(holder)?.has(key) === true)
-    .map(({ importer, holder, key }) => `${importer} prend la route d'administration « ${key} » dans ${holder} : son chargeur part avec ce module public`);
+  const adminKeys = new Map(table.holders.map(({ name, routes }) => [name, routes.filter(({ key, pattern }) => isAdminRoute(key, pattern)).map(({ key }) => key)]));
+  const holdersOf = (holder: string): readonly string[] => (holder === ANY_HOLDER ? [...adminKeys.keys()] : [holder]);
+  const lines = accesses
+    .filter(({ importer }) => publicModules.has(importer) && !isAdminModule(importer))
+    .flatMap(({ importer, holder, key }) =>
+      holdersOf(holder).flatMap((name) => {
+        const admin = adminKeys.get(name) ?? [];
+        if (key !== null) return admin.includes(key) ? [`${importer} prend la route d'administration « ${key} » dans ${name} : son chargeur part avec ce module public`] : [];
+        return admin.length === 0 ? [] : [`${importer} prend le porteur ${name} en entier : les chargeurs de ses routes d'administration (${admin.map((k) => `« ${k} »`).join(', ')}) partent avec ce module public`];
+      }),
+    );
+  return [...new Set(lines)];
 }
+
+/** La liaison de la table qui verse un porteur entier au socle : sans elle, la fuite du socle se devine (#25732). */
+const escapedBy = (escapes: readonly string[]): string =>
+  escapes.length === 0 ? '' : ` — porteur de routes nommé en entier au niveau module de la table, hors de createRouter : ${escapes.join(' ; ')}`;
 
 /** Les manquements, un par ligne ; vide quand aucune route publique n'atteint l'administration. */
 export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | null): readonly string[] {
@@ -234,7 +248,7 @@ export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | n
   const known = new Set(base.keys());
   const socle = [
     ...unresolved('le niveau module de la table', table.moduleLevel),
-    ...leakReport(baseAdmin).map((path) => `le socle atteint l'administration : ${path}`),
+    ...leakReport(baseAdmin).map((path) => `le socle atteint l'administration : ${path}${escapedBy(table.holderEscapes)}`),
   ];
   /* Une fuite du socle est celle de toutes les routes : chacune ne dit que ce qu'elle atteint EN PLUS. */
   const routes = table.routes
@@ -419,6 +433,7 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
         moduleLevel: await resolveReach(reach.moduleLevel, id, resolveId, toPath),
         routes: await Promise.all(reach.routes.map(async ({ key, pattern, reach: own }) => ({ key, pattern, reach: await resolveReach(own, id, resolveId, toPath) }))),
         holders: reach.holders,
+        holderEscapes: reach.holderEscapes,
       };
       return null;
     },
