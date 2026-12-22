@@ -301,6 +301,8 @@ const en = {
   'notifications.empty.all': 'No notifications',
   'notifications.empty.unread': 'No unread notifications',
   'notifications.empty.category': 'No notifications in “{category}”',
+  'notifications.empty.showAll': 'See all',
+  'notifications.empty.refresh': 'Refresh',
   'notifications.loading': 'Loading notifications',
   'notifications.error.title': 'Couldn’t load notifications',
   'notifications.error.body': 'Try again in a moment.',

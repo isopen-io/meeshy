@@ -301,6 +301,8 @@ const it = {
   'notifications.empty.all': 'Nessuna notifica',
   'notifications.empty.unread': 'Nessuna notifica non letta',
   'notifications.empty.category': 'Nessuna notifica in «{category}»',
+  'notifications.empty.showAll': 'Vedi tutto',
+  'notifications.empty.refresh': 'Aggiorna',
   'notifications.loading': 'Caricamento delle notifiche',
   'notifications.error.title': 'Impossibile caricare le notifiche',
   'notifications.error.body': 'Riprova tra un momento.',
