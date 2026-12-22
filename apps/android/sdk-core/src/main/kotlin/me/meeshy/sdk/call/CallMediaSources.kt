@@ -41,6 +41,7 @@ import org.webrtc.VideoTrack
 internal class CallMediaSources(
     private val appContext: Context,
     private val stack: Lazy<WebRtcStack>,
+    faults: CallMediaFaultReporting = CallMediaFaultReporting.None,
 ) {
     private var audioSource: AudioSource? = null
     private var localAudioTrack: AudioTrack? = null
@@ -53,7 +54,7 @@ internal class CallMediaSources(
     @Volatile private var effectsConfig: VideoFilterConfig = VideoFilterConfig.DEFAULT
     private var lensProbes: List<CameraLensProbe> = emptyList()
     private val enumerator: CameraEnumerator by lazy { Camera2Enumerator(appContext) }
-    private val cameraEventsHandler = CallCameraEvents()
+    private val cameraEventsHandler = CallCameraEvents(faults)
 
     /** La vie du capteur : retiré, en erreur, gelé, ou première image après une reprise. */
     val cameraEvents: SharedFlow<CallCameraEvent> get() = cameraEventsHandler.events

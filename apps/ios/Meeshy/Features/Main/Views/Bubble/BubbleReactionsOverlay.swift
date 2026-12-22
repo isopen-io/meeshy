@@ -118,8 +118,7 @@ struct BubbleReactionsOverlay: View, Equatable {
     private func addButton(accent: Color) -> some View {
         // Disque de verre du kit (#21691), teinté et interactif, dimensionné
         // par `chipDiameter` ; la cible de toucher fait 40 pt (`hitDiameter`).
-        Image(systemName: "face.smiling")
-            .font(.caption2.weight(.semibold))
+        AddReactionGlyph()
             .foregroundColor(isDark ? accent.opacity(MeeshyOpacity.intense) : accent.opacity(MeeshyOpacity.heavy))
             .frame(width: Self.chipDiameter, height: Self.chipDiameter)
             .meeshyGlass(in: Circle(), tone: .theme, tint: accent.opacity(isDark ? MeeshyOpacity.light : 0.14), isInteractive: true)
@@ -444,4 +443,21 @@ enum ReactionAnimationGate {
         now = { Date() }
     }
     #endif
+}
+
+/// « Ajouter une réaction » : un emoji et son « + » en haut (#25759). SF Symbols
+/// n'a pas ce glyphe : il se compose de deux symboles, qui suivent la même
+/// police, et le « + » passe à gauche dans une langue qui se lit de droite à gauche.
+struct AddReactionGlyph: View {
+    var body: some View {
+        Image(systemName: "face.smiling")
+            .font(.caption2.weight(.semibold))
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "plus")
+                    .font(.caption2.weight(.heavy))
+                    .scaleEffect(0.6)
+                    .padding(.top, -MeeshySpacing.xs)
+                    .padding(.trailing, -MeeshySpacing.xs)
+            }
+    }
 }

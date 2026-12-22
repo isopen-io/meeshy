@@ -155,7 +155,7 @@ struct ContentLinkCardStatsBand: View {
     }
 }
 
-/// « Envoyer » sur la face : l'avion blanc des autres « Envoyer » de l'app, sans
+/// « Transférer » sur la face (#25759) : la flèche du transfert d'un message, sans
 /// chiffre — il ouvre la vue d'envoi Meeshy, d'où l'on partage aussi hors de
 /// Meeshy, enregistre et copie.
 struct ContentLinkCardSendButton: View {
@@ -166,7 +166,7 @@ struct ContentLinkCardSendButton: View {
         Button {
             action()
         } label: {
-            Image(systemName: "paperplane.fill")
+            Image(systemName: MessageActionVerb.forward.filledSymbol)
                 .font(MeeshyFont.relative(ContentLinkCardFaceLayout.statGlyphSide, weight: .semibold))
                 .foregroundStyle(Color.white)
                 .shadow(color: Color.black.opacity(0.45), radius: 1, x: 0, y: 1)

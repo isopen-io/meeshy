@@ -44,10 +44,8 @@ export type StoryActionRailPlan = {
   readonly showsForward: boolean;
   readonly showsRepost: boolean;
   readonly showsViews: boolean;
-  readonly showsExport: boolean;
   readonly showsComments: boolean;
   readonly showsTranslations: boolean;
-  readonly showsCompose: boolean;
 };
 
 export type StoryActionRailInputs = {
@@ -83,10 +81,8 @@ export function resolveStoryActionRailPlan(inputs: StoryActionRailInputs): Story
     showsForward: true,
     showsRepost: !inputs.isOwnStory,
     showsViews: inputs.isOwnStory,
-    showsExport: inputs.isOwnStory,
     showsComments: inputs.commentCount > 0,
     showsTranslations: inputs.hasTranslatableContent,
-    showsCompose: !inputs.isOwnStory,
   };
 }
 
@@ -146,16 +142,19 @@ export function reconcileStoryActionRailComments(
  * mutuellement exclusifs (`!isOwnStory` contre `isOwnStory`). La fente est
  * respectée par la POSITION dans cette liste, pas par une branche au rendu.
  *
- * `share` et `save` sont les DEUX faces de `showsExport` (`StoryExportRailButtons`,
- * `:88-108`) : elles apparaissent et disparaissent toujours ensemble.
+ * **Le rail ne double plus le menu « … »** (#25787, miroir de #25565) : « Composer »
+ * et « Enregistrer » vivent au menu seul, comme iOS (`StoryViewerView+Header.swift:102`).
+ * `save` n'est plus un bouton : c'est la fente de l'ANNEAU d'un export en cours
+ * (`StoryExportRailButtons.swift`), posée là où était le bouton, et présente
+ * seulement pendant l'export.
  *
  * `bookmark` (#22636) — le MARQUE-PAGE, à la place d'iOS : après Répondre,
- * avant Envoyer. Il n'est pas `save` (l'export sur l'appareil, auteur seul).
+ * avant Envoyer.
  *
- * `imager` (#16333) — la BAGUETTE, à la fente de « Composer » d'iOS (après Vues
- * ou Repartager) : elle fait de la story une carte image, pour TOUT lecteur.
- * La loi l'admet toujours ; c'est le gestionnaire (une story à composer, une
- * porte de fichier) qui décide de sa présence (loi 4).
+ * `imager` (#16333) — la BAGUETTE, après Vues ou Repartager : elle fait de la
+ * story une carte image, pour TOUT lecteur. La loi l'admet toujours ; c'est le
+ * gestionnaire (une story à composer, une porte de fichier) qui décide de sa
+ * présence (loi 4). Sa place (rail ou menu) attend #25586 / #25469.
  */
 export const STORY_ACTION_RAIL_ORDER = [
   'sound',
@@ -164,10 +163,8 @@ export const STORY_ACTION_RAIL_ORDER = [
   'bookmark',
   'forward',
   'repost',
-  'compose',
   'views',
   'imager',
-  'share',
   'save',
   'comments',
   'translations',
@@ -175,7 +172,9 @@ export const STORY_ACTION_RAIL_ORDER = [
 
 export type StoryActionRailButton = (typeof STORY_ACTION_RAIL_ORDER)[number];
 
-const GATE: Readonly<Record<StoryActionRailButton, (plan: StoryActionRailPlan) => boolean>> = {
+type RailMoment = { readonly exporting: boolean };
+
+const GATE: Readonly<Record<StoryActionRailButton, (plan: StoryActionRailPlan, moment: RailMoment) => boolean>> = {
   sound: (p) => p.showsSound,
   react: (p) => p.showsReact,
   reply: (p) => p.showsReply,
@@ -184,44 +183,28 @@ const GATE: Readonly<Record<StoryActionRailButton, (plan: StoryActionRailPlan) =
   repost: (p) => p.showsRepost,
   views: (p) => p.showsViews,
   imager: () => true,
-  share: (p) => p.showsExport,
-  save: (p) => p.showsExport,
+  save: (_p, moment) => resolveStoryExportRailButtons({ saveProgress: moment.exporting ? 0 : null }).showsSaveProgressRing,
   comments: (p) => p.showsComments,
   translations: (p) => p.showsTranslations,
-  compose: (p) => p.showsCompose,
 };
 
 /** Les boutons du rail, dans l'ordre, pour un plan donné. Le rendu itère
  * CETTE liste : un bouton dont la loi dit `false` n'a pas de branche à
  * oublier — il n'est simplement pas là. */
-export function storyActionRailButtons(plan: StoryActionRailPlan): readonly StoryActionRailButton[] {
-  return STORY_ACTION_RAIL_ORDER.filter((button) => GATE[button](plan));
+export function storyActionRailButtons(plan: StoryActionRailPlan, moment: RailMoment = { exporting: false }): readonly StoryActionRailButton[] {
+  return STORY_ACTION_RAIL_ORDER.filter((button) => GATE[button](plan, moment));
 }
 
 /**
- * **LES DEUX FACES DE `showsExport`** (#7116) — miroir vecteur à vecteur de
- * `StoryExportRailButtons.resolve(showsExport:saveProgress:)`
- * (`StoryViewerView+Sidebar.swift:93-105`) : « Partager et Enregistrer
- * apparaissent ou disparaissent TOUJOURS ensemble. Seul Enregistrer bascule
- * vers l'anneau de progression […] Partager reste au premier plan tout du
- * long ».
- *
- * `saveProgress: null` ⇒ aucun export en cours pour CETTE story : le bouton
- * plein rend. Une valeur ⇒ l'anneau remplace le bouton, jamais les deux.
+ * **CE QUE LE RAIL MONTRE D'UN EXPORT** — miroir de `StoryExportRailButtons.resolve(saveProgress:)`
+ * (`apps/ios/.../StoryExportRailButtons.swift`, #25565) : plus de bouton « Enregistrer » ni « Partager » au
+ * rail ; l'anneau d'un export EN COURS, sur toute story, parce que le menu « … » enregistre pour tout lecteur
+ * (#13871). `saveProgress: null` ⇒ aucun export pour CETTE story.
  */
 export type StoryExportRailButtons = {
-  readonly showsShareButton: boolean;
-  readonly showsSaveButton: boolean;
   readonly showsSaveProgressRing: boolean;
 };
 
-export function resolveStoryExportRailButtons(params: {
-  readonly showsExport: boolean;
-  readonly saveProgress: number | null;
-}): StoryExportRailButtons {
-  return {
-    showsShareButton: params.showsExport,
-    showsSaveButton: params.showsExport && params.saveProgress === null,
-    showsSaveProgressRing: params.showsExport && params.saveProgress !== null,
-  };
+export function resolveStoryExportRailButtons(params: { readonly saveProgress: number | null }): StoryExportRailButtons {
+  return { showsSaveProgressRing: params.saveProgress !== null };
 }

@@ -8,6 +8,7 @@ import androidx.navigation.navArgument
 import me.meeshy.app.calls.CallConfig
 import me.meeshy.app.chat.ChatCallRequest
 import me.meeshy.app.chat.ChatRejoinRequest
+import me.meeshy.app.conversations.ConversationRowJoinRequest
 import me.meeshy.sdk.model.call.CallRecord
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
@@ -141,6 +142,22 @@ object CallRoute {
             isVideo = request.call.isVideo,
             autoAnswer = true,
             isGroupConversation = request.call.isGroupConversation,
+        )
+
+    /**
+     * Rejoindre depuis la LISTE un appel encore vivant (#23770) : la même sonnerie répondue d'office que depuis le fil
+     * ([rejoinFromChat]), avec la conversation de groupe et le nom du groupe que la ligne connaît.
+     */
+    fun rejoinFromList(request: ConversationRowJoinRequest): String =
+        incoming(
+            callId = request.callId,
+            conversationId = request.conversationId,
+            callerName = request.callerName,
+            isVideo = request.isVideo,
+            autoAnswer = true,
+            callerId = request.callerId,
+            isGroupConversation = request.isGroupConversation,
+            groupTitle = request.groupTitle,
         )
 
     /**

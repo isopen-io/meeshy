@@ -4,6 +4,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { stickerPackTemplateId } from '@meeshy/shared/types/sticker-pack';
 import type { StickerPackDetail, StickerPackItem } from '@meeshy/shared/types/sticker-pack';
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translate } from '@/lib/i18n-catalog';
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -161,19 +162,8 @@ export function PackStickerPanel({
             </label>
           ))}
           <div className="flex justify-end gap-2">
-            <button type="button" className="min-h-11 rounded-full px-4 text-body" style={{ color: 'var(--color-ios-ink)' }} onClick={() => setOpen(null)}>
-              {translateStickerPacks(language, 'stickerPacks.cancel')}
-            </button>
-            <button
-              type="button"
-              data-pack-send
-              disabled={busy}
-              onClick={() => void send(open, typed)}
-              className="min-h-11 rounded-full px-5 text-body font-semibold disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)', color: 'var(--color-ios-on-brand)' }}
-            >
-              {translateStickerPacks(language, 'stickerPacks.send')}
-            </button>
+            <MeeshyButton title={translateStickerPacks(language, 'stickerPacks.cancel')} kind="text" size={44} onPress={() => setOpen(null)} data={{ 'data-pack-cancel': '' }} />
+            <MeeshyButton title={translateStickerPacks(language, 'stickerPacks.send')} kind="accent" size={44} disabled={busy} onPress={() => void send(open, typed)} data={{ 'data-pack-send': '' }} />
           </div>
         </section>
       ) : null}

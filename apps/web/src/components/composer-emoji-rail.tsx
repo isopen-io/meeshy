@@ -62,7 +62,7 @@ export function ComposerEmojiRail({
         onClick={onMore}
         aria-haspopup="dialog"
         aria-label={translate(language, 'composer.quickEmoji.more')}
-        className="grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
+        className="btn-icon"
         style={{ color: 'var(--composer-icon)' }}
       >
         <Glyph name="plus" size={18} />

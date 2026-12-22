@@ -24,6 +24,7 @@ class CallReliabilityMonitorTest {
         override val callId = "call-1"
         override val selfId = "me"
         override val elapsedSeconds = 0L
+        override var isResumingCall = false
         val events = mutableListOf<CallEvent>()
         var mediaEnded = 0
         override fun dispatch(event: CallEvent) {
@@ -143,6 +144,24 @@ class CallReliabilityMonitorTest {
         assertThat(host.callState).isInstanceOf(CallState.Ended::class.java)
         assertThat(host.wireEnds).containsExactly(null)
         assertThat(host.mediaEnded).isEqualTo(1)
+    }
+
+    @Test
+    fun `a resumed call holds the connecting phase for the server grace plus a beat, not the ordinary 25 s (iOS connectingFailBudget)`() = runTest {
+        val host = FakeHost(backgroundScope, CallState.Connecting).apply { isResumingCall = true }
+        val media = FakeMedia()
+        monitorFor(host, media)
+
+        // Le premier tick (t = 2 s) démarre l'horloge : les 25 s ordinaires passent (t = 28 s) sans échec.
+        advanceTimeBy(68_000)
+        runCurrent()
+        assertThat(host.callState).isEqualTo(CallState.Connecting)
+        assertThat(media.restarts).isEqualTo(1)
+
+        // 70 s après l'armement (t = 72 s), la fenêtre de reprise est épuisée.
+        advanceTimeBy(4_000)
+        runCurrent()
+        assertThat(host.callState).isInstanceOf(CallState.Ended::class.java)
     }
 
     @Test

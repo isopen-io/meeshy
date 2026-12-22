@@ -38,11 +38,11 @@ export const servicePillBanners = <N extends string>(pills: ServicePills<N>): re
   ...(pills.videoNotice === 'none' ? [] : (['video-notice'] as const)),
 ];
 
-/** Ce que le web sait dire de ma vidéo : gelée par un réseau faible (`reduced`), puis en pause (`paused`, l'audio continue). */
-export type WebVideoNotice = 'reduced' | 'paused';
+/** Ce que le web sait dire de ma vidéo : gelée à 2 i/s par un réseau faible, elle se dit « en pause » (`paused`, l'audio continue). */
+export type WebVideoNotice = 'paused';
 
 export const videoNoticeOf = (survival: SurvivalStage | undefined): WebVideoNotice | 'none' =>
-  survival === 'frozen' ? 'reduced' : survival === 'suspended' ? 'paused' : 'none';
+  survival === 'frozen' ? 'paused' : 'none';
 
 /**
  * Les signaux du web. Le moteur n'expose AUCUN état d'attente (ni l'interface téléphonique ni le focus

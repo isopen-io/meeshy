@@ -193,7 +193,7 @@ export function FocusStrip({
      effet, mesurée sur la capture `thread-focal-scene.dark.png` (correction
      de revue #5648). La capsule est le CADRE d'un contrôle, jamais une
      décoration autonome. */
-  const fresh = useFreshReactions(messageId, reactions.map(([glyph]) => glyph));
+  const fresh = useFreshReactions(messageId, reactions);
   const showsPastille = servedLanguage !== originalLanguage;
   if (!showsPastille && footerLanguages.length === 0 && reactions.length === 0) return null;
   return (
@@ -221,7 +221,7 @@ export function FocusStrip({
             glyph={glyph}
             count={count}
             mine={myReactions?.includes(glyph) ?? false}
-            fresh={fresh.has(glyph)}
+            impact={fresh.get(glyph)}
             {...(onToggleReaction === undefined ? {} : { onToggle: () => onToggleReaction(glyph), ...(reactorsFor === undefined ? {} : { reactorsFor }) })}
           />
         </span>

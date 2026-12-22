@@ -61,6 +61,7 @@ const arCall = {
   'call.waiting.answer': 'رد',
   'call.waiting.decline': 'رفض',
   'call.notice.alreadyInCall': 'هناك مكالمة جارية بالفعل',
+  'call.engine.failed': 'تعذّر بدء المكالمة',
   'callBackPrompt.audio': 'معاودة الاتصال بـ {name}؟',
   'callBackPrompt.video': 'معاودة الاتصال بـ {name} بالفيديو؟',
   'callBackPrompt.call': 'اتصال',
