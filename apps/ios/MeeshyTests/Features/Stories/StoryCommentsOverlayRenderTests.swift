@@ -224,3 +224,54 @@ final class StoryReaderWaitsAndActionsGuardTests: XCTestCase {
         }
     }
 }
+
+// MARK: - #25565 — Mes stories, le plateau et l'enregistrement : anneaux et boutons du kit
+
+final class MyStoriesKitGuardTests: XCTestCase {
+
+    private func source(_ name: String) throws -> String {
+        MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/\(name)"))
+    }
+
+    /// stories-18 : l'anneau d'enregistrement est l'anneau K09 ; il ne garde
+    /// que sa loi accent ⇄ inerte (StorySaveProgressRingTests).
+    func test_theSaveRing_isTheKitRing() throws {
+        let ring = try source("StorySaveProgressRing.swift")
+        XCTAssertTrue(ring.contains("MeeshyProgressRing(progress: clamped"))
+        XCTAssertTrue(ring.contains("sweeps: appearance.showsIndeterminateSweep"))
+        XCTAssertFalse(ring.contains(".trim(from:"))
+        XCTAssertFalse(ring.contains("repeatForever"))
+    }
+
+    /// stories-19 : l'envoi en cours du plateau.
+    func test_theTrayUpload_isTheKitRingAndBadge() throws {
+        let tray = try source("StoryTrayView.swift")
+        XCTAssertTrue(tray.contains("MeeshyProgressRing(progress: displayedProgress"))
+        XCTAssertTrue(tray.contains("MeeshyBadge(.label(\"+\\(stackedCount)\")"))
+        XCTAssertFalse(tray.contains(".font(.system(size:"))
+        XCTAssertTrue(tray.contains(".allowsHitTesting(false)"), "l'overlay reste purement informatif")
+    }
+
+    /// stories-20 : une seule place — l'anneau déterminé, ou « Réessayer ».
+    func test_theQueueRow_hasOneRingOrRetry() throws {
+        let rows = try source("MyStoriesQueueRows.swift")
+        XCTAssertFalse(rows.contains("ProgressView("))
+        XCTAssertFalse(rows.contains("* 100))%\")"), "l'anneau porte lui-même le pourcentage")
+        XCTAssertFalse(rows.contains(".buttonStyle(.bordered"))
+        XCTAssertTrue(rows.contains("MeeshyProgressRing(progress: progress.fraction(for: upload.id)"))
+        XCTAssertTrue(rows.contains("MeeshyGlassButton(systemImage: \"arrow.clockwise\""))
+    }
+
+    /// stories-39 / 40 : le ⋯ de la carte et la barre de Mes stories.
+    func test_myStories_usesTheKitControls() throws {
+        let card = try source("MyStoryCard.swift")
+        XCTAssertTrue(card.contains("MeeshyGlassButtonFace(systemImage: MyStoryGlyph.more.systemImage, size: .s32"))
+        XCTAssertTrue(card.contains(".meeshyMotion(.morph, value: selectionIndicator)"))
+        let view = try source("MyStoriesView.swift")
+        XCTAssertFalse(view.contains(".buttonStyle(.plain)"))
+        XCTAssertFalse(view.contains("adaptiveGlassProminent"))
+        XCTAssertTrue(view.contains("MeeshyGlassButton(systemImage: \"plus\""))
+        XCTAssertTrue(view.contains("kind: .danger"))
+    }
+}

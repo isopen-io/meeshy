@@ -525,10 +525,6 @@ private struct StoryUploadOverlay: View {
                 .clipShape(Circle())
                 .opacity(MeeshyOpacity.light)
 
-            Circle()
-                .stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 3)
-                .frame(width: 50, height: 50)
-
             if isFailed {
                 Circle()
                     .stroke(MeeshyColors.error, lineWidth: 3)
@@ -539,36 +535,18 @@ private struct StoryUploadOverlay: View {
                     .font(MeeshyFont.fixedGlyph(MeeshyIconSize.sm, weight: .bold))
                     .foregroundStyle(Color.white)
             } else {
-                Circle()
-                    .trim(from: 0, to: displayedProgress)
-                    .stroke(
-                        MeeshyColors.brandGradient,
-                        style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                    )
-                    .frame(width: 50, height: 50)
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.3), value: displayedProgress)
-
-                // Texte dans un cercle d'upload de dimension fixe 50×50 : figé (déborderait s'il scalait, doctrine 86i)
-                Text("\(Int(displayedProgress * 100))%")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white)
+                // L'anneau du kit (K09, #25565) : piste, arc au dégradé de marque
+                // et pourcentage — celui de « Mes stories » et des envois.
+                MeeshyProgressRing(progress: displayedProgress, label: nil, diameter: 50,
+                                   tint: .gradient([MeeshyColors.indigo500, MeeshyColors.indigo700]),
+                                   tone: .deep)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if stackedCount > 0 {
-                // Glyphe dans un cercle de dimension FIXE 18×18 : police figée
-                // (déborderait s'il scalait, doctrine 86i) ; le libellé
-                // accessible complet vit sur l'overlay.
-                Text("+\(stackedCount)")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 18, height: 18)
-                    .background(
-                        Circle()
-                            .fill(MeeshyColors.indigo600)
-                            .overlay(Circle().stroke(Color.black.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                    )
+                // La pastille du kit (K41) ; le libellé accessible complet vit
+                // sur l'overlay.
+                MeeshyBadge(.label("+\(stackedCount)"), surface: .solid, kind: .accent, size: .s18)
                     .accessibilityHidden(true)
             }
         }
