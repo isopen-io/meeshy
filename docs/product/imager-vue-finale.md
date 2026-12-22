@@ -42,8 +42,8 @@ De haut en bas, et rien d'autre :
 | | `signature` | noms au-dessus ou à la fin | noms affichés |
 | | `language` | comme je le lis, puis les langues | deux langues au moins |
 | Médias | `mediaPlace` | au-dessus, en dessous, à gauche, à droite, en fond | un visuel |
-| | `arrangement` | mosaïque, une seule, vague, grande, zigzag | deux visuels, hors fond |
-| | `pick` | vignettes : garder ou retirer un visuel ; choisir celui qui se montre si la carte n'en montre qu'un | deux visuels |
+| | `arrangement` | mosaïque, une seule, vague, grande, zigzag | deux visuels gardés, hors fond |
+| | `pick` | vignettes : garder ou retirer un visuel ; choisir celui qui se montre si la carte n'en montre qu'un | deux visuels, gardés ou retirés |
 | | `framing` | curseur de zoom, recentrer ; l'aperçu passe en mode cadrage | un visuel recadré (pas un sticker) |
 | | `sound` | style du son, transcription, minuteur, police de la transcription | un son |
 | | `clip` | durée et passage | sortie animée et un média |
@@ -54,7 +54,7 @@ De haut en bas, et rien d'autre :
 | | `tilt` | droit, penché à gauche, à droite | toujours |
 | | `scroll` | vitesse et durée | le texte défile |
 
-Les faits décrivent la carte **peinte**, éléments masqués déjà retirés. Une facette qui n'est plus offerte cède à la première de sa section, puis aux modèles.
+Les faits décrivent la carte **peinte**, éléments masqués déjà retirés. `visuals` compte les visuels gardés avec la réponse, `withdrawn` ceux que « Choix » a retirés ; le média de tête d'un commentaire se cadre, mais ne compte dans aucun des deux. Une facette qui n'est plus offerte cède à la première de sa section, puis aux modèles.
 
 Une rangée qui porte plusieurs familles de réglages (son, décor, éléments) les sépare d'un trait vertical, sans titre intermédiaire. Un réglage sans effet dans l'état courant n'y figure pas.
 

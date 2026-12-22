@@ -26,7 +26,10 @@ export type ImagerFacts = {
   /** Un titre ou une date est peint. */
   readonly header: boolean;
   readonly names: boolean;
+  /** Les visuels GARDÉS avec la réponse — jamais le média de tête d'un commentaire. */
   readonly visuals: number;
+  /** Les visuels retirés par « Choix » : la facette reste, pour les remettre. */
+  readonly withdrawn: number;
   /** Les visuels recadrés — un sticker s'inscrit en entier et ne se cadre pas. */
   readonly framable: number;
   readonly audio: number;
@@ -61,7 +64,7 @@ const RULES: readonly Rule[] = [
   { section: 'content', facet: 'language', offered: (facts) => facts.languages > 1 },
   { section: 'media', facet: 'mediaPlace', offered: (facts) => facts.visuals > 0 },
   { section: 'media', facet: 'arrangement', offered: (facts) => facts.visuals > 1 && facts.mediaPlace !== 'backdrop' },
-  { section: 'media', facet: 'pick', offered: (facts) => facts.visuals > 1 },
+  { section: 'media', facet: 'pick', offered: (facts) => facts.visuals + facts.withdrawn > 1 },
   { section: 'media', facet: 'framing', offered: (facts) => facts.framable > 0 },
   { section: 'media', facet: 'sound', offered: (facts) => facts.audio > 0 },
   { section: 'media', facet: 'clip', offered: (facts) => facts.moving && facts.visuals + facts.audio > 0 },
