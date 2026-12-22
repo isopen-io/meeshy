@@ -421,7 +421,7 @@ final class SettingsKitPassTests: XCTestCase {
 
     func test_mediaDownload_oneRowPerType_whoseMenuCarriesThePolicies() throws {
         let view = try code(Self.views + "MediaDownloadSettingsView.swift")
-        XCTAssertEqual(view.components(separatedBy: "policyRow(title:").count - 1, 4)
+        XCTAssertEqual(view.components(separatedBy: "policyRow(title: String(localized:").count - 1, 4, "quatre rangées appelées, la déclaration n'est pas comptée")
         XCTAssertTrue(view.contains("Picker(title, selection: binding)"))
         XCTAssertTrue(view.contains(".accessibilityValue(binding.wrappedValue.shortLabel)"))
         XCTAssertFalse(view.contains("policyPicker("))
