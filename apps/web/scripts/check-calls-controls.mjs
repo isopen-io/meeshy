@@ -506,7 +506,23 @@ const dragEach = async (page, cdp, selector) => {
  */
 const dragThrough = async (page, cdp, selector, meanwhile, steps = 14) => {
   const { token, room, box } = await poseTrack(page, selector, 0, EDGE);
-  await page.evaluate((target) => void (document.querySelector(target).scrollLeft = 0), selector);
+  const rested = await page.evaluate(
+    (target) =>
+      new Promise((resolve) => {
+        const element = document.querySelector(target);
+        const started = performance.now();
+        let still = 0;
+        const read = () => {
+          element.scrollLeft = 0;
+          still = element.scrollLeft === 0 ? still + 1 : 0;
+          if (still >= 3 || performance.now() - started > 2000) resolve(still >= 3);
+          else requestAnimationFrame(read);
+        };
+        read();
+      }),
+    selector,
+  );
+  if (!rested) throw new Error(`\`${selector}\` ne se pose pas au début de sa piste`);
   const y = box.y + box.height / 2;
   const start = box.x + box.width - EDGE;
   const span = Math.min(box.width - 2 * EDGE, room * 0.8);
@@ -905,13 +921,14 @@ try {
       check(await appears(page, '[data-call-mode="montage"]'), 'doigt : le mode Montage s’ouvre');
       const moods = () => page.evaluate(() => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length);
       check((await moods()) <= 1, `doigt : l'atelier des cadres retenu, le Montage s'ouvre sur les seuls classiques (${await moods()} puce)`);
-      const montage = await dragEach(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]');
-      check(montage.length === 1 && montage[0].moved !== null && montage[0].moved > 4, `doigt : un glissé fait défiler le carrousel des montages, sans attendre l'atelier des cadres (${JSON.stringify(montage)})`);
       const through = await dragThrough(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]', async () => {
         await releaseStudio();
         return until(page, () => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length > 1);
       });
+      check(through.atArrival !== null && through.atArrival > 4, `doigt : un glissé fait défiler le carrousel des montages avant l'arrivée de l'atelier des cadres (${JSON.stringify(through)})`);
       check(through.arrived && !through.replaced && through.atArrival !== null && through.moved !== null && through.moved > through.atArrival + 4, `doigt : l'atelier des cadres arrive pendant un glissé — le même carrousel reste sous le doigt et continue de défiler (#25708 — ${JSON.stringify(through)})`);
+      const montage = await dragEach(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]');
+      check(montage.length === 1 && montage[0].moved !== null && montage[0].moved > 4, `doigt : l'atelier arrivé, un glissé fait toujours défiler le carrousel des montages (${JSON.stringify(montage)})`);
       await page.click('[data-call-mode-quit]');
       await gone(page, '[data-call-mode]');
 
