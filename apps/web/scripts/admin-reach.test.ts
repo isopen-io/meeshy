@@ -23,6 +23,7 @@ afterAll(() => rmSync(WORKSPACE, { recursive: true, force: true }));
 
 const TABLE_HEAD = `
 import { loadCatalog } from '@/lib/i18n-catalog';
+import { createRouter } from '@/lib/router';
 const adminRelay = (name: string) => import('@/routes/admin-screens').then((relay) => relay.loadAdminScreen(name));
 const adminUsersScreen = () => adminRelay('admin-users');
 `;
@@ -34,7 +35,8 @@ export const ROUTES = {
   adminUsers: { pattern: '/adm/users', screen: adminUsersScreen },
   ${extra.routes ?? ''}
 } as const;
-export const router = { ...ROUTES };
+export const { preload } = createRouter({ ...ROUTES });
+export const router = { preload };
 ${extra.tail ?? ''}
 `;
 
@@ -46,13 +48,20 @@ const BASE: Files = {
     "const SCREENS = { 'admin-users': () => import('@/routes/admin-users') } as const;\n" +
     "export const loadAdminScreen = (name: string) => Promise.all([SCREENS[name as 'admin-users'](), import('@/lib/i18n-admin-catalog').then((m) => m.load())]).then(([s]) => s);\n",
   'src/routes/admin-users.tsx':
-    "import { AdminTable } from '@/components/admin/table';\nimport { formatCount } from '@/lib/admin/format';\nexport default function AdminUsers() { return AdminTable(formatCount(3)); }\n",
+    "import { AdminTable } from '@/components/admin/table';\nimport { formatCount } from '@/lib/admin/format';\nimport { listAdminUsers } from '@/lib/api/admin-users';\nexport default function AdminUsers() { return [AdminTable(formatCount(3)), listAdminUsers]; }\n",
   'src/routes/home.tsx':
-    "import { GLYPHS } from '@/components/glyphs-admin';\nimport { formatCount } from '@/lib/admin/format';\nexport default function Home() { return GLYPHS.join(formatCount(1)); }\n",
+    "import { GLYPHS } from '@/components/glyphs-admin';\nimport { isAdminRouteKey } from '@/lib/admin/admin-route-key';\nimport { ADMIN_SECTIONS } from '@/lib/admin/sections';\nimport { readerRole } from '@/lib/api/admin';\nexport default function Home() { return GLYPHS.join(String([isAdminRouteKey('adm'), ADMIN_SECTIONS, readerRole()])); }\n",
   'src/routes/about.tsx': 'export default function About() { return "about"; }\n',
   'src/components/admin/table.tsx': 'export const AdminTable = (label: string) => `admin:${label}`;\n',
   'src/components/glyphs-admin.tsx': "export const GLYPHS = ['shield', 'gear'];\n",
   'src/lib/admin/format.ts': 'export const formatCount = (n: number) => `#${n}`;\n',
+  'src/lib/admin/admin-route-key.ts': 'export const isAdminRouteKey = (key: string) => /^adm(?:in)?(?:[A-Z]|$)/.test(key);\n',
+  'src/lib/admin/admin-routes.ts': "export const ADMIN_ROUTE_KEYS = ['admUsers'] as const;\n",
+  'src/lib/admin/sections.ts': "import { ADMIN_ROUTE_KEYS } from './admin-routes';\nexport const ADMIN_SECTIONS = ADMIN_ROUTE_KEYS.map((key) => key);\n",
+  'src/lib/admin/interpret/html-text.ts': "export const htmlText = (html: string) => html.replace(/<[^>]+>/g, '');\n",
+  'src/lib/api/admin.ts': "export const readerRole = () => 'USER';\n",
+  'src/lib/api/admin-users.ts': "export const listAdminUsers = () => fetch('/api/v1/admin/users');\n",
+  'src/lib/router.ts': 'export const createRouter = <T extends Record<string, { readonly screen: () => Promise<unknown> }>>(table: T) => ({ preload: (key: keyof T) => table[key].screen() });\n',
   'src/lib/i18n-catalog.ts': "export const loadCatalog = () => import('./interface-catalogs/catalog-fr').then((m) => m.default);\n",
   'src/lib/i18n-admin-catalog.ts': "export const load = () => import('./interface-catalogs/catalog-admin-fr').then((m) => m.default);\n",
   'src/lib/interface-catalogs/catalog-fr.ts': "export default { hello: 'bonjour' };\n",
@@ -95,6 +104,21 @@ const BIG_ADMIN_SCREEN =
   'export default function AdminUsers() { return AdminTable(NOTE); }\n';
 const OUTER_LEAK = "import AdminUsers from '@/routes/admin-users';\nself.postMessage(String(AdminUsers));\n";
 const LAUNCH_OUTER = "export default function Home() { return new Worker(new URL('../lib/outer.ts', import.meta.url), { type: 'module' }); }\n";
+
+const SECOND_ADMIN_SCREEN = {
+  'src/routes/admin-screens.ts':
+    "const SCREENS = { 'admin-users': () => import('@/routes/admin-users'), 'admin-posts': () => import('@/routes/admin-posts') } as const;\n" +
+    "export const loadAdminScreen = (name: string) => Promise.all([SCREENS[name as 'admin-users'](), import('@/lib/i18n-admin-catalog').then((m) => m.load())]).then(([s]) => s);\n",
+  'src/routes/route-table.ts': table({ routes: "adminPosts: { pattern: '/adm/posts', screen: () => adminRelay('admin-posts') }," }),
+  'src/components/admin/shot.png': BIG_BINARY,
+} as const;
+const sharedBy = (module: string, specifier: string): Files => ({
+  ...SECOND_ADMIN_SCREEN,
+  'src/styles/shared.css': '.shared { background: url(../components/admin/shot.png) }\n',
+  [module]: "import '@/styles/shared.css';\nexport const shared = (label: string) => `[${label}]`;\n",
+  'src/routes/admin-users.tsx': `import { shared } from '${specifier}';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(shared('u')); }\n`,
+  'src/routes/admin-posts.tsx': `import { shared } from '${specifier}';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminPosts() { return AdminTable(shared('p')); }\n`,
+});
 
 describe('le graphe construit : une route publique n’atteint aucun module d’administration (#25657)', () => {
   test('la base est verte — relais, catalogue d’administration, glyphs-admin et lib/admin légitimes', async () => {
@@ -279,6 +303,68 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       },
     ],
     [
+      'adresse /admissions : le préfixe /adm sans borne de segment n’est pas l’administration',
+      { 'src/routes/route-table.ts': table({ routes: 'admissions: { pattern: \'/admissions\', screen: adminUsersScreen },' }) },
+    ],
+    [
+      'clé d’administration sous l’adresse /admusers, hors des espaces /adm et /admin',
+      { 'src/routes/route-table.ts': table({ routes: 'admUsersLegacy: { pattern: \'/admusers\', screen: adminUsersScreen },' }) },
+    ],
+    [
+      'adresse /adm/… sous une clé que la garde de session ne reconnaît pas',
+      { 'src/routes/route-table.ts': table({ routes: 'leak: { pattern: \'/adm/leak\', screen: adminUsersScreen },' }) },
+    ],
+    [
+      'objet leurre /adm/… exporté par la table, appelé par un écran public',
+      {
+        'src/routes/route-table.ts': table({ tail: "export const decoy = { pattern: '/adm/x', screen: () => import('@/routes/admin-users') };" }),
+        'src/routes/home.tsx': "import { decoy } from '@/routes/route-table';\nexport default function Home() { return decoy.screen(); }\n",
+      },
+    ],
+    [
+      'toutes les routes chargées par une liaison exportée de la table (preloadAll)',
+      {
+        'src/routes/route-table.ts': table({ tail: 'export const preloadAll = () => Object.values(ROUTES).map((route) => route.screen());' }),
+        'src/routes/home.tsx': "import { preloadAll } from '@/routes/route-table';\nexport default function Home() { return preloadAll(); }\n",
+      },
+    ],
+    [
+      'le porteur de routes réexporté entier sous un autre nom',
+      {
+        'src/routes/route-table.ts': table({ tail: 'export const ALL = Object.values(ROUTES);' }),
+        'src/routes/home.tsx': "import { ALL } from '@/routes/route-table';\nexport default function Home() { return ALL.map((route) => route.screen()); }\n",
+      },
+    ],
+    ['ROUTES.adminUsers.screen() appelé depuis un écran public', { 'src/routes/home.tsx': "import { ROUTES } from '@/routes/route-table';\nexport default function Home() { return ROUTES.adminUsers.screen(); }\n" }],
+    ['route d’administration extraite du porteur par déstructuration dans un écran public', { 'src/routes/home.tsx': "import { ROUTES } from '@/routes/route-table';\nconst { adminUsers } = ROUTES;\nexport default function Home() { return adminUsers.screen(); }\n" }],
+    ['route d’administration lue par l’espace de noms de la table dans un écran public', { 'src/routes/home.tsx': "import * as table from '@/routes/route-table';\nexport default function Home() { return table.ROUTES['adminUsers'].screen(); }\n" }],
+    ['écran public qui importe le client de l’API d’administration (lib/api/admin-*)', { 'src/routes/home.tsx': "import * as adminApi from '@/lib/api/admin-users';\nexport default function Home() { return adminApi; }\n" }],
+    ['écran public qui importe un utilitaire de lib/admin réservé aux écrans d’administration', { 'src/routes/home.tsx': "import { formatCount } from '@/lib/admin/format';\nexport default function Home() { return formatCount(1); }\n" }],
+    [
+      'chunk CSS pur chargé à la demande par un écran public, dont la feuille désigne une image de components/admin',
+      {
+        'src/components/admin/shot.png': BIG_BINARY,
+        'src/styles/p.css': '.p { background: url(../components/admin/shot.png) }\n',
+        'src/routes/home.tsx': "export default function Home() { return import('../styles/p.css'); }\n",
+      },
+    ],
+    [
+      'image de moins de 4 Ko de components/admin inlinée en data: par url() d’une feuille publique',
+      {
+        'src/components/admin/tiny.png': 'tiny',
+        'src/styles/public.css': '.leak { background: url("../components/admin/tiny.png") }\n',
+        'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    [
+      '@import d’une feuille de components/admin dans une feuille publique',
+      {
+        'src/components/admin/admin.css': '.adm-secret { color: red }\n',
+        'src/styles/public.css': "@import '../components/admin/admin.css';\n.pub { color: blue }\n",
+        'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    [
       'route /adm… seule mais adresse publique non littérale',
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
@@ -297,7 +383,7 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
 
   test('un écran public qui lance un worker sans administration, émet un actif public et appelle un utilitaire exporté par la table reste vert', async () => {
     const files = {
-      'src/lib/clean-worker.ts': "import { formatCount } from '@/lib/admin/format';\nself.postMessage(formatCount(2));\n",
+      'src/lib/clean-worker.ts': "import { htmlText } from '@/lib/admin/interpret/html-text';\nself.postMessage(htmlText('<b>2</b>'));\n",
       'src/routes/route-table.ts': table({ tail: "export const warmAbout = () => import('@/routes/about');" }),
       'src/routes/home.tsx':
         "import { warmAbout } from '@/routes/route-table';\n" +
@@ -306,7 +392,15 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
     expect(await buildApp(files)).toBeNull();
   }, 60_000);
 
-  const LEGITIMATE: ReadonlyArray<readonly [string, Files]> = [
+  const LEGITIMATE: Array<readonly [string, Files]> = [
+    [
+      'les adresses /adm, /admin et /admin/… sous des clés d’administration',
+      { 'src/routes/route-table.ts': table({ routes: "adm: { pattern: '/adm', screen: adminUsersScreen }, admin: { pattern: '/admin', screen: adminUsersScreen }, adminUser: { pattern: '/admin/users/$user', screen: adminUsersScreen }," }) },
+    ],
+    [
+      'un écran public qui lit l’adresse d’une route d’administration par le porteur',
+      { 'src/routes/home.tsx': "import { ROUTES } from '@/routes/route-table';\nexport default function Home() { return [ROUTES.adminUsers.pattern, ROUTES.home.screen]; }\n" },
+    ],
     [
       'un écran d’administration qui importe sa propre feuille de style',
       {
@@ -361,14 +455,75 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
     ],
   ];
 
+  LEGITIMATE.push(
+    [
+      'un écran public et un écran d’administration qui désignent chacun SON image, de même contenu (actif dédupliqué)',
+      {
+        'src/assets/logo.png': BIG_BINARY,
+        'src/components/admin/logo.png': BIG_BINARY,
+        'src/styles/public.css': '.pub { background: url(../assets/logo.png) }\n',
+        'src/routes/home.tsx': "import '@/styles/public.css';\nimport logo from '@/assets/logo.png';\nexport default function Home() { return logo; }\n",
+        'src/routes/admin-users.tsx': "import logo from '@/components/admin/logo.png';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(logo); }\n",
+      },
+    ],
+    [
+      'un écran d’administration qui publie par new URL un module de plus de 4 Ko de components/admin',
+      {
+        'src/components/admin/big.ts': `export const BIG = '${'b'.repeat(6000)}';\n`,
+        'src/routes/admin-users.tsx': "import { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(new URL('../components/admin/big.ts', import.meta.url).href); }\n",
+      },
+    ],
+  );
+
   LEGITIMATE.forEach(([label, files]) => {
     test(`${label} : la construction reste verte`, async () => {
       expect(await buildApp(files)).toBeNull();
     }, 60_000);
   });
 
+  const SHARED: ReadonlyArray<readonly [string, string, string]> = [
+    ['un module de lib/admin', 'src/lib/admin/shared.ts', '@/lib/admin/shared'],
+    ['un composant hors de l’administration', 'src/components/collapsible-section.tsx', '@/components/collapsible-section'],
+  ];
+  SHARED.forEach(([label, module, specifier]) => {
+    test(`${label} RANGÉ dans son propre chunk, partagé par deux écrans d’administration et dont la feuille désigne une image de components/admin : la construction reste verte`, async () => {
+      const ownChunk = (id: string): string | undefined => (id.includes(module) || id.includes('styles/shared.css') ? 'shared-admin' : undefined);
+      expect(await buildApp(sharedBy(module, specifier), { manualChunks: ownChunk })).toBeNull();
+    }, 60_000);
+  });
+
+  /* Deux gardes tiennent une feuille publique qui désigne une image d'administration : l'arête de la feuille
+     (la fermeture) et l'actif référencé par un chunk public. Chacune est épinglée par son propre message, dans
+     le bundle principal ET dans la sous-construction d'un worker (#25664, quatrième audit de #25662). */
+  const PINNED: ReadonlyArray<readonly [string, Files]> = [
+    [
+      'bundle principal',
+      {
+        'src/components/admin/shot.png': BIG_BINARY,
+        'src/styles/public.css': '.leak { background: url(../components/admin/shot.png) }\n',
+        'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    [
+      'worker',
+      {
+        'src/components/admin/shot.png': BIG_BINARY,
+        'src/styles/public.css': '.leak { background: url(../components/admin/shot.png) }\n',
+        'src/lib/outer.ts': "import css from '@/styles/public.css?inline';\nself.postMessage(css);\n",
+        'src/routes/home.tsx': LAUNCH_OUTER,
+      },
+    ],
+  ];
+  PINNED.forEach(([label, files]) => {
+    test(`${label} : la feuille publique qui désigne une image d’administration est refusée par ses deux gardes`, async () => {
+      const failure = await buildApp(files);
+      expect(failure).toContain('src/styles/public.css → src/components/admin/shot.png');
+      expect(failure).toContain('le chunk public');
+    }, 60_000);
+  });
+
   test('un module d’administration RANGÉ dans un chunk qu’une route publique télécharge est atteint, sans arête qui le nomme', async () => {
-    const together = (id: string): string | undefined => (/components\/admin\/table|lib\/admin\/format/.test(id) ? 'shared' : undefined);
+    const together = (id: string): string | undefined => (/components\/admin\/table|components\/glyphs-admin/.test(id) ? 'shared' : undefined);
     expect(await buildApp({}, { manualChunks: together })).toContain("la route publique « home » (/) atteint l'administration");
   }, 60_000);
 
