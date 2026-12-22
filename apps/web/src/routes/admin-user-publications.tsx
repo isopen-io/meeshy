@@ -5,6 +5,7 @@ import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminPager } from '@/components/admin/pager';
 import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { BRAND, EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
 import { interpretEnum } from '@/lib/admin/interpret/enums';
@@ -211,14 +212,16 @@ export function AdminUserPublicationsSection({
               <PublicationRow key={publication.id} publication={publication} language={language} checked={selected.has(publication.id)} onToggle={() => toggle(publication.id)} />
             ))}
           </ul>
-          <div className="flex justify-between gap-2 pt-2">
-            <AdminButton disabled={offset === 0} onClick={() => turnPage(Math.max(0, offset - ADMIN_PUBLICATIONS_PAGE_SIZE))}>
-              {translateAdmin(language, 'admin.users.previous')}
-            </AdminButton>
-            <AdminButton disabled={!page.data.hasMore} onClick={() => turnPage(offset + ADMIN_PUBLICATIONS_PAGE_SIZE)}>
-              {translateAdmin(language, 'admin.users.next')}
-            </AdminButton>
-          </div>
+          <AdminPager
+            language={language}
+            offset={offset}
+            limit={ADMIN_PUBLICATIONS_PAGE_SIZE}
+            count={page.data.publications.length}
+            total={page.data.total}
+            hasMore={page.data.hasMore}
+            pageSizes={[ADMIN_PUBLICATIONS_PAGE_SIZE]}
+            onPage={(next) => (next.offset === undefined ? undefined : turnPage(Math.max(0, next.offset)))}
+          />
         </>
       )}
       {pending === null ? null : (
