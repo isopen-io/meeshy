@@ -1,27 +1,25 @@
 import Foundation
 
-// MARK: - Export Rail Button (Enregistrer)
+// MARK: - Export Rail Ring
 
-/// Résolution PURE du bouton Enregistrer du rail auteur — testée sans
-/// instancier de vue. Membership = `showsExport` (== `isOwnStory`, voir
-/// `StoryActionRailPlan.resolve`) ; pendant un job de sauvegarde, le bouton
-/// cède la place à l'anneau de progression.
+/// Résolution PURE de ce que le rail montre d'un enregistrement — testée sans
+/// instancier de vue.
+///
+/// **Le rail ne porte plus de bouton « Enregistrer »** (#25565, règle 3 de
+/// #21517) : la même clé « Enregistrer » y rangeait la story dans la
+/// photothèque, quand l'entrée du menu « … » la rend habillée (prélude,
+/// générique) puis ouvre la feuille du système. Deux effets sous un même mot :
+/// le seul « Enregistrer » de l'écran est celui du menu. « Mes stories » garde
+/// l'enregistrement en photothèque, et son anneau.
 ///
 /// **L'anneau, lui, se montre sur TOUTE story en cours d'export** (#13871) :
-/// le menu « … » enregistre ou image la story d'un autre, et sans anneau le
-/// lecteur ne voyait ni la progression ni le moyen d'annuler. Il apparaît
-/// parce que le lecteur vient d'agir, jamais de lui-même en cours de lecture.
-///
-/// Le bouton « Partager » (export vidéo) n'en fait plus partie (#9953) : le
-/// menu « … » l'offre à tout lecteur sous « Partager ▸ Exporter en vidéo ».
+/// le menu « … » enregistre ou image la story, et sans anneau le lecteur ne
+/// voyait ni la progression ni le moyen d'annuler. Il apparaît parce que le
+/// lecteur vient d'agir, jamais de lui-même en cours de lecture.
 nonisolated struct StoryExportRailButtons: Equatable {
-    let showsSaveButton: Bool
     let showsSaveProgressRing: Bool
 
-    static func resolve(showsExport: Bool, saveProgress: Double?) -> StoryExportRailButtons {
-        StoryExportRailButtons(
-            showsSaveButton: showsExport && saveProgress == nil,
-            showsSaveProgressRing: saveProgress != nil
-        )
+    static func resolve(saveProgress: Double?) -> StoryExportRailButtons {
+        StoryExportRailButtons(showsSaveProgressRing: saveProgress != nil)
     }
 }

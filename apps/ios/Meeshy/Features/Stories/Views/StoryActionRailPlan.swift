@@ -28,14 +28,9 @@ nonisolated struct StoryActionRailPlan: Equatable {
     let showsForward: Bool
     let showsRepost: Bool
     let showsViews: Bool
-    let showsExport: Bool
     let showsSound: Bool
     let showsComments: Bool
     let showsTranslations: Bool
-    /// « Composer » au rail sur la story d'une AUTRE personne (#9953) — le même
-    /// geste que l'entrée « Composer » du menu « … », qui reste. Sur sa propre
-    /// story, le rail ne change pas.
-    let showsCompose: Bool
     /// « Imager » au rail (#16332) : la baguette fait de la story une carte
     /// image, pour tout lecteur — comme l'entrée « Imager » du menu « … ».
     /// Une story encore dans la file n'a rien à rendre.
@@ -51,16 +46,15 @@ nonisolated struct StoryActionRailPlan: Equatable {
         hasAudibleSound: Bool,
         commentCount: Int,
         hasTranslatableContent: Bool,
-        canCompose: Bool = false,
         isRepublishable: Bool = true,
         isPending: Bool = false
     ) -> StoryActionRailPlan {
         guard !isPending else { return StoryActionRailPlan(showsReact: false, showsReply: false, showsForward: false, showsRepost: false,
-            showsViews: false, showsExport: false, showsSound: hasAudibleSound, showsComments: false, showsTranslations: false, showsCompose: false) }
+            showsViews: false, showsSound: hasAudibleSound, showsComments: false, showsTranslations: false) }
         return StoryActionRailPlan(
             showsReact: !isOwnStory,
             showsReply: !isOwnStory && canReply,
-            showsForward: true,
+            showsForward: offersSend(isPending: isPending),
             // D1 (arbitrage user 2026-08-19) : la republication n'est plus
             // réservée aux stories PUBLIQUES. Une story FRIENDS se republie en
             // FRIENDS ou PRIVATE, une PRIVATE en PRIVATE — c'est la LOI
@@ -70,17 +64,23 @@ nonisolated struct StoryActionRailPlan: Equatable {
             // n'existait pas pour les seules stories qu'elle concerne.
             showsRepost: !isOwnStory && isRepublishable,
             showsViews: isOwnStory,
-            showsExport: isOwnStory,
             showsSound: hasAudibleSound,
             showsComments: commentCount > 0,
             // Les traductions ne sont PAS réservées aux lecteurs: l'auteur explore les langues de sa propre story
             // comme il choisit déjà sa langue d'export. Le Prisme est un outil
             // de lecture, pas une permission.
             showsTranslations: hasTranslatableContent,
-            showsCompose: !isOwnStory && canCompose,
             showsImager: true,
             showsBookmark: true
         )
+    }
+
+    /// **« Envoyer » vit au rail, et le menu « … » ne le redit pas** (#25565,
+    /// règle 3 de #21517) : la même porte — la vue d'envoi Meeshy — n'a qu'un
+    /// chemin visible. Une story en attente n'a ni l'un ni l'autre. « Composer »
+    /// a fait le chemin inverse : il ne vit plus qu'au menu (#12644).
+    static func offersSend(isPending: Bool) -> Bool {
+        !isPending
     }
 
     static func isRepublishable(visibility: String?) -> Bool {

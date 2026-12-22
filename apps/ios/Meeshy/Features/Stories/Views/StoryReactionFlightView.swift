@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshySDK
 import MeeshyUI
 
 /// Une réaction en vol : l'emoji quitte sa tuile agrandie et rejoint le cœur.
@@ -28,23 +29,49 @@ struct StoryReactionFlightView: View {
     let onFinished: () -> Void
 
     @State private var progress: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
-        let from = CGPoint(x: flight.from.midX, y: flight.from.midY)
+        let schedule = StoryReactionFlightSchedule.resolve(reduce: reduceMotion)
+        let from = schedule.travels ? CGPoint(x: flight.from.midX, y: flight.from.midY) : CGPoint(x: target.midX, y: target.midY)
         let to = CGPoint(x: target.midX, y: target.midY)
         Text(flight.emoji)
             .font(MeeshyFont.emoji(MeeshyFont.displaySize))
-            .scaleEffect(1.35 + (0.5 - 1.35) * progress)
+            .scaleEffect(schedule.travels ? 1.35 + (0.5 - 1.35) * progress : 0.5)
+            .opacity(schedule.travels ? 1 : 1 - progress)
             .position(
                 x: from.x + (to.x - from.x) * progress,
                 y: from.y + (to.y - from.y) * progress
             )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.45)) { progress = 1 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onArrived() }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { onFinished() }
+            .task {
+                withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) { progress = 1 }
+                guard await cancellableSleep(for: .milliseconds(schedule.arrivalMilliseconds)) else { return }
+                onArrived()
+                guard await cancellableSleep(for: .milliseconds(schedule.lingerMilliseconds)) else { return }
+                onFinished()
             }
+    }
+}
+
+/// **Le calendrier du vol d'une réaction** (#25565) — la durée du jeton `.travel`
+/// de K26, jamais une minuterie écrite en dur. L'arrivée (le rebond du cœur)
+/// tombe à la fin du voyage ; l'effacement suit après un temps de cascade.
+/// Sous « Réduire les animations », l'émoji ne traverse plus l'écran : il
+/// s'efface sur place, au rythme du fondu court.
+nonisolated struct StoryReactionFlightSchedule: Equatable {
+    let travels: Bool
+    let arrivalMilliseconds: Int
+    let lingerMilliseconds: Int
+
+    static func resolve(reduce: Bool) -> StoryReactionFlightSchedule {
+        StoryReactionFlightSchedule(
+            travels: !reduce,
+            arrivalMilliseconds: MeeshyMotionRecipe.resolve(token: .travel, reduce: reduce).effectiveDurationMilliseconds,
+            lingerMilliseconds: MeeshyMotion.delayMilliseconds(index: reduce ? 0 : MeeshyMotionRecipe.cascadeMaxRank)
+        )
     }
 }

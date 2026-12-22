@@ -49,6 +49,7 @@ struct StoryCommentThread: View {
                 .padding(.leading, 40)
                 .padding(.vertical, MeeshySpacing.xs)
                 .storyOverlayLegible()
+                .meeshyTouchMargin(vertical: Self.linkTouchInset)
             }
         }
 
@@ -56,7 +57,7 @@ struct StoryCommentThread: View {
             if isLoadingReplies && replies.isEmpty {
                 HStack {
                     Spacer()
-                    ProgressView().tint(.white.opacity(0.5)).scaleEffect(0.7)
+                    StoryCommentsLoadingRing()
                     Spacer()
                 }
                 .padding(.leading, MeeshySpacing.xxxl)
@@ -83,6 +84,7 @@ struct StoryCommentThread: View {
                     .padding(.leading, 40)
                     .padding(.vertical, MeeshySpacing.xs)
                     .storyOverlayLegible()
+                    .meeshyTouchMargin(vertical: Self.linkTouchInset)
                 }
                 .accessibilityLabel(String(localized: "a11y.story.comments.loadMoreReplies", defaultValue: "Charger plus de réponses", bundle: .main))
             }
@@ -91,6 +93,17 @@ struct StoryCommentThread: View {
 }
 
 extension StoryCommentThread {
+    /// **« Voir N réponses » et « Voir plus de réponses » s'atteignent** (#25565) :
+    /// leur cible n'était que leur texte (≈ 24 pt). Elle s'étend de façon
+    /// invisible vers 44 pt, jusqu'à la moitié de l'écart à la ligne voisine —
+    /// jamais sur elle.
+    nonisolated static func linkTouchMargin(drawnHeight: CGFloat, gapToNeighbor: CGFloat) -> CGFloat {
+        MeeshyTapTarget.margin(forVisualSide: drawnHeight, room: gapToNeighbor / 2)
+    }
+
+    static let linkTouchInset = linkTouchMargin(drawnHeight: MeeshyFont.footnoteSize + 2 * MeeshySpacing.xs,
+                                                 gapToNeighbor: MeeshySpacing.sm)
+
     static func toggleLabel(isExpanded: Bool, remaining: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
         guard !isExpanded else {
             return String(localized: "common.dismiss", defaultValue: "Masquer", bundle: bundle, locale: locale)
