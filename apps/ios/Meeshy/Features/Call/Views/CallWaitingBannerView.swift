@@ -84,7 +84,7 @@ struct CallWaitingBannerView: View {
                     }) {
                         Text(String(localized: "call.waiting.answer", defaultValue: "Répondre", bundle: .main))
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(CallBannerContrast.glyphInk(onSolid: MeeshyColors.success))
                             .padding(.horizontal, MeeshySpacing.lg)
                             .padding(.vertical, 8)
                             .frame(minHeight: 44)
