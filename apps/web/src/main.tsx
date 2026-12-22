@@ -20,6 +20,7 @@ import { useRoute } from '@/lib/router';
 import { followSystem } from '@/lib/scheme';
 import { landingAfterSession, resolveRouteAccess } from '@/lib/session-guard';
 import { useAnonymousScope } from '@/lib/view/use-anonymous-scope';
+import { appContentFirst } from '@/lib/view/content-first';
 import { installSealedExitGuard } from '@/lib/view/sealed-exit-guard';
 import { shellStartHref } from '@/lib/links/shell-start';
 import { installHapticsDriver, shellHapticsDriver } from '@/lib/view/haptics';
@@ -149,7 +150,11 @@ if (__SHELL__) {
     loginHref: href('login'),
     authenticated: sessionStore.getState().session.status === 'authenticated',
   });
-  if (start !== null) navigate(start, true);
+  if (start !== null) {
+    navigate(start, true);
+    /* La coque repart ailleurs que sur l'adresse d'arrivée : aucun lecteur ne libérera la coquille (#25632). */
+    appContentFirst.release();
+  }
 }
 
 /* DANS LA COQUE, L'APPUI LONG ET LES BALAYAGES VIBRENT PAR LE PLUGIN HAPTICS
@@ -195,8 +200,11 @@ createRoot(root).render(
       lancer();
     });
   };
-  if (document.readyState === 'complete') precharger();
-  else window.addEventListener('load', precharger, { once: true });
+  const apresChargement = (): void => {
+    if (document.readyState === 'complete') precharger();
+    else window.addEventListener('load', precharger, { once: true });
+  };
+  void appContentFirst.shown.then(apresChargement);
 }
 
 /**
@@ -242,7 +250,8 @@ void import('@/lib/view/keyboard-viewport').then(({ installKeyboardViewport }) =
  * c'est ce qui le tient hors de `first_paint` (`budgets.json`,
  * `scripts/measure-weight.mjs`).
  */
-void import('@/lib/api/realtime');
+/* Une story ouverte à froid montre d'abord son média (#25632, `content-first.ts`). */
+void appContentFirst.shown.then(() => import('@/lib/api/realtime'));
 
 /**
  * L'APPAREIL FINIT CE QU'UN RETRAIT RATÉ A LAISSÉ (audit #10237) — un compte
