@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { MeeshyBadge } from '../meeshy-badge';
 import { MeeshyButton, MeeshyButtonPair } from '../meeshy-button';
+import { MeeshyDeleteDot } from '../meeshy-delete-dot';
 import { MeeshyKeyHint, MeeshyKeyLegend } from '../meeshy-key-hint';
 import { kitCatalogEntry, kitCatalogState, type MeeshyKitCatalogEntry, type MeeshyKitCatalogState } from '../meeshy-kit-catalog';
 import { MeeshyMedallion, MeeshyMedallionRow } from '../meeshy-medallion';
@@ -14,7 +15,7 @@ import { CONTENTS_D, MEESHY_KIT_ASSEMBLIES_B } from './atoms-d';
 
 /**
  * LES ATOMES DU PROFIL AU CATALOGUE (#18874, #18875, chantier #18857 ; les assemblages sont dans `atoms-c.tsx`) — K26, K33, K35, K37,
- * K38 (atome `MeeshySkeleton`), K40, K41, K42, K45, K46, K51, K53, K55. Ils ne sont PAS dans `MeeshyKitCatalog.entries` : cette liste est égale, clé
+ * K38 (atome `MeeshySkeleton`), K40, K41, K42, K45, K46, K51, K53, K55, K57. Ils ne sont PAS dans `MeeshyKitCatalog.entries` : cette liste est égale, clé
  * pour clé, au registre `.claude/workflows/meeshy-kit-planche.lots.json`, qui n'a pas encore
  * ces numéros (un fichier de la chaîne outillage, pas du web). Ils vivent ici, à part, et
  * `MeeshyKitCatalog.atoms` / `atomContent` les rendent ; leur entrée dans le registre, avec
@@ -46,6 +47,7 @@ export const entryK42 = kitCatalogEntry({ key: 'K42', name: 'MeeshyMeter', state
 export const entryK45 = kitCatalogEntry({ key: 'K45', name: 'MeeshyMedallion', states: states(['genres'], ['formes'], ['decors'], ['etats'], ['theme', { backdrop: 'light' }]) });
 export const entryK46 = kitCatalogEntry({ key: 'K46', name: 'MeeshyNote', states: states(['formes'], ['sens'], ['direct'], ['theme', { backdrop: 'light' }]) });
 export const entryK55 = kitCatalogEntry({ key: 'K55', name: 'MeeshyKeyHint', states: states(['touches'], ['legende', { backdrop: 'media' }], ['autre-machine']) });
+export const entryK57 = kitCatalogEntry({ key: 'K57', name: 'MeeshyDeleteDot', states: states(['tuile', { backdrop: 'media', isTouchable: true }], ['theme', { backdrop: 'light', isTouchable: true }]) });
 
 const row = (children: ReactNode): ReactNode => <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>{children}</div>;
 
@@ -181,6 +183,13 @@ const contentK55 = (state: MeeshyKitCatalogState): ReactNode => {
   );
 };
 
+const contentK57 = (): ReactNode =>
+  row(
+    <div style={{ position: 'relative', width: 25, height: 44, borderRadius: 4, background: 'var(--color-ios-brand)' }}>
+      <MeeshyDeleteDot label="Retirer la page 1" onPress={noop} dotTop={0} dotInsetInlineStart={-12} style={{ position: 'absolute', top: 0, insetInlineStart: 25 }} />
+    </div>,
+  );
+
 const keyNumber = (atom: MeeshyKitAtom): number => Number(atom.entry.key.slice(1));
 
 /** Les atomes, dans l'ordre des numéros de la planche : la première série (#18874) et la seconde (#18875). */
@@ -192,6 +201,7 @@ export const MEESHY_KIT_ATOMS: readonly MeeshyKitAtom[] = [
   { entry: entryK45, file: 'meeshy-medallion.tsx' },
   { entry: entryK46, file: 'meeshy-note.tsx' },
   { entry: entryK55, file: 'meeshy-key-hint.tsx' },
+  { entry: entryK57, file: 'meeshy-delete-dot.tsx' },
   ...MEESHY_KIT_ATOMS_B,
   ...MEESHY_KIT_ASSEMBLIES_A,
   ...MEESHY_KIT_ASSEMBLIES_B,
@@ -205,6 +215,7 @@ const CONTENTS: Readonly<Record<string, (state: MeeshyKitCatalogState) => ReactN
   K45: contentK45,
   K46: contentK46,
   K55: contentK55,
+  K57: contentK57,
   ...CONTENTS_B,
   ...CONTENTS_C,
   ...CONTENTS_D,
