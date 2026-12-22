@@ -9,6 +9,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallOverlaySlot, CallPeerAudioSlot, retryableView } from './call-layer';
+import { CallPeerAudio } from './call-peer-audio';
 
 /**
  * L'ÉCRAN D'APPEL DONT LE CHUNK NE VIENT PAS (#25499) — le moteur vit (sonnerie, micro d'un appel sortant) : la coquille
@@ -279,6 +280,26 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
 });
 
 describe("le son des pairs ne dépend pas de l'écran d'appel (#25559)", () => {
+  test('la couche rend un <audio> par flux distant, et les retire quand l’appel finit', () =>
+    silencingChunkErrors(async () => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      callStore.setState({ call: { ...callIn('connected'), remoteStreams: { a: new MediaStream(), b: new MediaStream() } }, waiting: null });
+      await act(async () => {
+        root.render(<CallPeerAudio />);
+      });
+      expect(host.querySelectorAll('audio[data-call-audio]').length).toBe(2);
+      await act(async () => {
+        callStore.setState({ call: null });
+      });
+      expect(host.querySelectorAll('audio').length).toBe(0);
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
+    }));
+
   test("son chunk rejeté se retente pendant l'appel : l'autre redevient audible sans raccrocher", () =>
     silencingChunkErrors(async () => {
       const attempts: string[] = [];
