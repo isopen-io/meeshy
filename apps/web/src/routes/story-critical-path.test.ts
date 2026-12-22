@@ -16,6 +16,8 @@ const STORY = join(WEB_SRC, 'routes/story.tsx');
 const GUARDED = [
   ['components/message-blocks.tsx', 'la bulle de message'],
   ['../../../packages/shared/utils/message-action-policy.ts', 'la loi d’actions des messages'],
+  ['components/peer-avatar.tsx', 'les signaux de l’avatar d’auteur, arrivés après le média (#25659)'],
+  ['lib/view/use-person-avatar-signals.ts', 'le cercle, la batterie et l’humeur de l’auteur (#25659)'],
 ] as const;
 
 /** Mesuré après #25632 sur les sources : 505 modules (574 avant). Abaisser à chaque baisse ; ne jamais relever pour faire passer. */

@@ -62,6 +62,8 @@ const RELAIS = [
   { fichier: 'components/peer-avatar.tsx', balise: '<PeerAvatar' },
   /* L'AVATAR QUI RÉSOUT SON CONTOUR (#10946) — il ne choisit que le contour. */
   { fichier: 'components/peer-avatar.tsx', balise: '<RingedAvatar' },
+  /* `PeerAvatar` DONT LES SIGNAUX ARRIVENT APRÈS LE MÉDIA (#25659) — il ne choisit rien de plus. */
+  { fichier: 'components/deferred-peer-avatar.tsx', balise: '<DeferredPeerAvatar' },
 ];
 const BALISES = ['<Avatar', ...RELAIS.map((relais) => relais.balise)];
 

@@ -70,9 +70,9 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'routes/admin-member-images.tsx', combien: 1, pourquoi: ADMIN },
 ];
 
-const BALISES = ['<Avatar', '<PeerAvatar', '<RingedAvatar'];
+const BALISES = ['<Avatar', '<PeerAvatar', '<RingedAvatar', '<DeferredPeerAvatar'];
 /** Les relais qui RÉPANDENT `{...props}` dans `Avatar` : leur hôte choisit. */
-const RELAIS = ['components/author-avatar.tsx', 'components/peer-avatar.tsx'];
+const RELAIS = ['components/author-avatar.tsx', 'components/peer-avatar.tsx', 'components/deferred-peer-avatar.tsx'];
 
 const fichiers = (): readonly string[] => {
   const found: string[] = [];
