@@ -27,6 +27,7 @@ const esPublicEntry = {
   'login.submit': 'Iniciar sesión',
   'login.submit.busy': 'Conectando…',
   'login.continue': 'Entrar en mi cuenta',
+  'login.sendEmailLink': 'Enviar un enlace de acceso por correo',
   'login.password.requiredOrEmail': 'Introduce tu contraseña, o tu correo para recibir un código.',
   'login.forgotPassword': '¿Olvidaste tu contraseña?',
   'login.forgotPassword.label': 'Contraseña olvidada',
