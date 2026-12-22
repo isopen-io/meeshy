@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -25,10 +26,12 @@ export function PushedScreenHeader({
         replace
         onClick={returnToOrigin}
         aria-label={translate(language, 'common.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+        <ChromeActionDisc>
+          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
+        </ChromeActionDisc>
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
         {title}
