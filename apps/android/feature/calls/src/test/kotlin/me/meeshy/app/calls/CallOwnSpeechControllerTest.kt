@@ -3,6 +3,7 @@ package me.meeshy.app.calls
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -261,7 +262,12 @@ class CallOwnSpeechControllerTest {
         assertThat(isCapturing).isFalse()
     }
 
-    private class FakePermissions(var state: TranscriptionPermission, private val afterRequest: TranscriptionPermission = state) : CallTranscriptionPermissions {
+    private class FakePermissions(
+        var state: TranscriptionPermission,
+        private val afterRequest: TranscriptionPermission = state,
+        private val systemAnswer: CompletableDeferred<TranscriptionPermission>? = null,
+        private val failure: Exception? = null,
+    ) : CallTranscriptionPermissions {
         var asked = 0
         var requested = 0
         var cancelled = 0
@@ -271,6 +277,8 @@ class CallOwnSpeechControllerTest {
 
         override suspend fun requestSystem(): TranscriptionPermission {
             requested++
+            failure?.let { throw it }
+            systemAnswer?.let { return it.await() }
             state = afterRequest
             return state
         }
@@ -358,6 +366,8 @@ class CallOwnSpeechControllerTest {
             assertThat(permissions.asked).isEqualTo(0)
             assertThat(permissions.requested).isEqualTo(0)
             assertThat(isCapturing).isFalse()
+            assertThat(CallCaptionsPresenter.captions(CallCaptionsChip.of(h.captions.state.value)).hintRes)
+                .isEqualTo(R.string.call_captions_local_language_missing)
         }
     }
 
@@ -372,6 +382,56 @@ class CallOwnSpeechControllerTest {
             h.own.onTransition(CallState.Connected, ended, info)
 
             assertThat(permissions.cancelled).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `declining the plaque does not stop my own panel from asking the system, like iOS`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED, afterRequest = TranscriptionPermission.AUTHORIZED)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            listening.tryEmit(CallTranscriptionActive("call-1", "peer", active = true))
+            permissions.answer!!(false)
+
+            h.captions.advance()
+
+            assertThat(permissions.requested).isEqualTo(1)
+            assertThat(isCapturing).isTrue()
+        }
+    }
+
+    @Test
+    fun `a system answer that arrives after the call ended does not silence the next call`() {
+        val late = CompletableDeferred<TranscriptionPermission>()
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED, systemAnswer = late)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            h.captions.advance()
+            assertThat(permissions.requested).isEqualTo(1)
+
+            val ended = CallState.Ended(CallEndReason.Local)
+            h.captions.onTransition(CallState.Connected, ended, info)
+            h.own.onTransition(CallState.Connected, ended, info)
+            late.complete(TranscriptionPermission.DENIED)
+
+            h.connected()
+            h.captions.advance()
+
+            assertThat(permissions.requested).isEqualTo(2)
+        }
+    }
+
+    @Test
+    fun `a system request that fails asks once and never loops`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED, failure = IllegalStateException("no activity"))
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            h.captions.advance()
+            muted.value = true
+            muted.value = false
+
+            assertThat(permissions.requested).isEqualTo(1)
+            assertThat(isCapturing).isFalse()
         }
     }
 }

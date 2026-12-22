@@ -9,6 +9,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -114,10 +115,16 @@ class CallOwnSpeechController internal constructor(
     private var resolving: Job? = null
     private var capturing: Job? = null
     private var asking = false
-    private var requesting = false
     private var declined = false
 
-    /** The system answered without authorizing: nothing asks again during this call. */
+    /**
+     * The system request in flight: cancelled with the call, so its answer never reaches the next one. Held BEFORE the
+     * request starts — on an immediate dispatcher an answer that does not suspend would otherwise run, and clear it,
+     * before it is even held.
+     */
+    private var requesting: Job? = null
+
+    /** The system answered without authorizing, or could not be asked: nothing asks again during this call. */
     private var answered = false
 
     override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
@@ -149,7 +156,7 @@ class CallOwnSpeechController internal constructor(
             support = state.ownSpeech,
         )
         when (action) {
-            OwnSpeechCaptureAction.Start -> settle(state.isPanelOpen)
+            OwnSpeechCaptureAction.Start -> settle(state.isPanelOpen, state.ownSpeech == OwnSpeechSupport.Available)
             OwnSpeechCaptureAction.Stop -> stop()
             OwnSpeechCaptureAction.None -> Unit
         }
@@ -175,8 +182,8 @@ class CallOwnSpeechController internal constructor(
     }
 
     /** #24381 : la loi des routes dit qui demande, et quand, avant que la première parole ne soit captée. */
-    private fun settle(localPanelOpen: Boolean) {
-        when (TranscriptionPermissionRoute.route(permissions.read(), localPanelOpen, onDeviceSupported = true)) {
+    private fun settle(localPanelOpen: Boolean, onDeviceSupported: Boolean) {
+        when (TranscriptionPermissionRoute.route(permissions.read(), localPanelOpen, onDeviceSupported)) {
             TranscriptionPermissionRoute.Capture -> start()
             TranscriptionPermissionRoute.AskSystem -> requestSystem()
             TranscriptionPermissionRoute.AskInPlaque -> askInPlaque()
@@ -194,20 +201,22 @@ class CallOwnSpeechController internal constructor(
     }
 
     private fun requestSystem() {
-        if (requesting || answered) return
-        requesting = true
-        scope.launch {
-            try {
-                if (permissions.requestSystem() != TranscriptionPermission.AUTHORIZED) answered = true
+        if (requesting != null || answered) return
+        val request = scope.launch(start = CoroutineStart.LAZY) {
+            val status = try {
+                permissions.requestSystem()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 Timber.w(failure, "own captions: permission request failed")
-            } finally {
-                requesting = false
+                null
             }
-            captions.state.value.let { reconcile(it, wires.muted.value) }
+            requesting = null
+            if (status != TranscriptionPermission.AUTHORIZED) answered = true
+            reconcile(captions.state.value, wires.muted.value)
         }
+        requesting = request
+        request.start()
     }
 
     private fun start() {
@@ -271,7 +280,8 @@ class CallOwnSpeechController internal constructor(
         stop()
         if (asking) permissions.cancelAsk()
         asking = false
-        requesting = false
+        requesting?.cancel()
+        requesting = null
         declined = false
         answered = false
         watching?.cancel()

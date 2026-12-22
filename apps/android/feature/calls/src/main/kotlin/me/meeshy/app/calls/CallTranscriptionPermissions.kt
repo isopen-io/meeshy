@@ -13,6 +13,7 @@ import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallPlaque
 import me.meeshy.sdk.model.call.CallPlaqueKind
 import me.meeshy.sdk.model.call.TranscriptionPermissionRoute
+import me.meeshy.sdk.model.media.MediaPermissionState
 import me.meeshy.sdk.model.speech.TranscriptionPermission
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,12 +55,13 @@ class PlaqueCallTranscriptionPermissions @Inject constructor(
     @ApplicationContext private val context: Context,
     private val toasts: CallToastBus,
 ) : CallTranscriptionPermissions {
-    override fun read(): TranscriptionPermission =
+    override fun read(): TranscriptionPermission = TranscriptionPermission.fromRecordAudio(
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            TranscriptionPermission.AUTHORIZED
+            MediaPermissionState.GRANTED
         } else {
-            TranscriptionPermission.NOT_DETERMINED
-        }
+            MediaPermissionState.NOT_DETERMINED
+        },
+    )
 
     override suspend fun requestSystem(): TranscriptionPermission = read()
 
