@@ -54,14 +54,15 @@ class CallErrorController(
     }
 
     /**
-     * Le montage du média a échoué (relais TURN absent en adresse masquée, #25855). Après le décroché, la passerelle
-     * l'apprend par `call:end` « failed », une fois ([host] dédoublonne) : sans cela elle grave l'appel manqué au
-     * ramassage. Avant tout décroché (sonnerie), l'échec reste local.
+     * Le pair n'a pas pu s'ouvrir (relais TURN exigé et absent, #25855) : la passerelle l'apprend par UN `call:end`
+     * « failed », comme le web (`onRelayMissing`) et iOS (`failCall` → `abandonOnServer`), sonnerie de l'appelant
+     * comprise. Sans lui, elle ne l'apprenait qu'au ramassage : l'appelé qui venait de décrocher recevait un « appel
+     * manqué », celui d'un appelant en échec sonnait pour rien. Un appel déjà fini garde sa fin (iOS `guard isActive`).
      */
     internal fun setupFailed(host: CallSessionHost, message: String) {
-        val answered = host.callState.let { it.isActive && !it.isRinging }
+        if (!host.callState.isActive) return
         host.dispatch(CallEvent.ConnectionFailed(message))
-        if (answered) host.endOnWire(END_REASON_FAILED)
+        host.endOnWire(END_REASON_FAILED)
     }
 
     private companion object {
