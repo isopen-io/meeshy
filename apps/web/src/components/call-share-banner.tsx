@@ -101,8 +101,9 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
 const VIDEO_NOTICE_KEY = { paused: 'call.video.suspended' } as const;
 
 /**
- * « Vidéo réduite » (E4, #18227 ; `CallVideoNoticePill` d'Android) : ma vidéo gelée puis mise en pause
- * par un réseau faible, dite dans une capsule du verre partagé, maillon de la pile du haut. Annoncée
+ * « Vidéo réduite » (E4, #18227 ; `CallVideoNoticePill` d'Android) : ma vidéo gelée à 2 i/s par un réseau
+ * faible se dit « en pause » (#11513, le mot d'iOS « Vidéo en pause (connexion faible) »), dans une capsule
+ * du verre partagé, maillon de la pile du haut. Annoncée
  * poliment (`role="status"`), deux lignes au plus dans ses 44 px : la phrase tient en allemand ou en
  * arabe. Quand elle se montre, c'est la loi des pastilles de service qui le dit.
  */
