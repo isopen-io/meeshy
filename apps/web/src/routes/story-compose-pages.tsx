@@ -6,7 +6,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { STORY_PLAIN_BACKGROUND } from '@/lib/stories/story-document';
 import { isStudioPagePublishable, type StudioPage } from '@/lib/stories/studio-page';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { Glyph } from '@/components/glyph';
+import { MeeshyDeleteDot } from '@/components/kit/meeshy-delete-dot';
 import { useArrivalRebound } from '@/routes/studio-rebound';
 
 /**
@@ -35,7 +35,6 @@ const TILE_VISUAL_WIDTH = TILE_HEIGHT * (9 / 16);
 const RAIL_GAP = 8;
 
 const pageSelector = (id: string): string => `[data-story-studio-page="${CSS.escape(id)}"]`;
-const BADGE = 14;
 const BADGE_BITE = 10;
 
 export function StudioPageRail({
@@ -202,27 +201,13 @@ const StudioPageDelete = memo(function StudioPageDelete({
   readonly onAsk: (id: string, index: number) => void;
 }) {
   return (
-    <button
-      type="button"
+    <MeeshyDeleteDot
       data-story-studio-page-delete
-      aria-label={translate(lang, 'story.studio.page.remove', { index: String(index + 1) })}
-      onClick={() => onAsk(id, index)}
-      className="relative shrink-0 focus-visible:outline-2"
-      style={{ width: TARGET, height: TARGET, marginInlineStart: -RAIL_GAP, outlineColor: 'var(--color-ios-brand)' }}
-    >
-      <span
-        aria-hidden="true"
-        className="absolute grid place-items-center rounded-full text-on-media"
-        style={{
-          width: BADGE,
-          height: BADGE,
-          top: 0,
-          insetInlineStart: -((TARGET - TILE_VISUAL_WIDTH) / 2 + BADGE_BITE),
-          backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)',
-        }}
-      >
-        <Glyph name="x" size={8} />
-      </span>
-    </button>
+      label={translate(lang, 'story.studio.page.remove', { index: String(index + 1) })}
+      onPress={() => onAsk(id, index)}
+      dotTop={0}
+      dotInsetInlineStart={-((TARGET - TILE_VISUAL_WIDTH) / 2 + BADGE_BITE)}
+      style={{ marginInlineStart: -RAIL_GAP }}
+    />
   );
 });
