@@ -6,6 +6,7 @@ import { OptionalChunk } from '@/components/optional-chunk';
 import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
+import { callResumeGate } from '@/lib/calls/call-resume-gate';
 import { setCallStageWarm } from '@/lib/calls/call-stage-warm';
 import { callStore } from '@/lib/calls/call-store';
 import { isInterfaceCatalogLoaded, loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
@@ -146,9 +147,10 @@ const peerAudio = retryableView(() => import('./call-peer-audio'));
 /* « Reprendre l'appel » (#3586) — son propre chunk, chargé APRÈS la première
    peinture : la coquille n'en paie que l'`import()`. Monté sur toutes les
    routes, il peut précéder l'écran qui charge le catalogue : il l'attend
-   avec son chunk, comme les menus flottants. */
+   avec son chunk, comme les menus flottants. Et il passe après le contenu de
+   la route, sauf appel vivant ici (#25659, `callResumeGate`). */
 const CallResumeBanner = lazy(() =>
-  Promise.all([import('./call-resume-banner'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module),
+  callResumeGate().then(() => Promise.all([import('./call-resume-banner'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module)),
 );
 
 /* « Appeler » d'un rappel qui attend son geste (#8199) : son chunk, chargé
