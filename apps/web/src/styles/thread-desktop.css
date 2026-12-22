@@ -15,7 +15,7 @@
  * Rien de neuf dans la matière : l'accent de la conversation (`--accent`,
  * `lib/accent.ts`), les encres et filets des jetons iOS, le rayon du composeur
  * (22, note « base » de la planche). Le verre reste au site unique
- * (`styles/glass.css`) : c'est `ThreadComposerChrome` qui le pose sur le dock.
+ * (`styles/glass.css`) : c'est `ThreadComposerChrome` qui le pose sur la plaque.
  *
  * SOUS 1024 PX, CETTE FEUILLE NE DÉCLARE RIEN — aucune règle hors de ses
  * deux requêtes, toutes deux bornées à 1024 px
@@ -26,15 +26,13 @@
  * cours de lecture.
  */
 @media (min-width: 1024px) {
-  /* LE DOCK DU COMPOSEUR — le verre posé sur la colonne seule, au rayon du
-     composeur, coiffé d'un filet et d'une lueur à l'accent qui le détache du
+  /* LA PLAQUE DU COMPOSEUR, quand elle paraît (`thread-composer.css`) — sur la
+     colonne seule, coiffée d'un filet et d'une lueur à l'accent qui le détache du
      fil au lieu d'une arête dure. Au ras du bord bas : rien ne passe dessous
      sans s'y flouter. */
-  .thread-composer-dock {
+  .thread-composer-plate {
     border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
     border-block-end: 0;
-    border-start-start-radius: 22px;
-    border-start-end-radius: 22px;
     box-shadow: 0 -12px 32px -16px color-mix(in srgb, var(--accent) 45%, transparent);
   }
 

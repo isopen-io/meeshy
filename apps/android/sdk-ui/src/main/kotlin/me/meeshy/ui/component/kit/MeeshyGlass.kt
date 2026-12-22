@@ -79,6 +79,15 @@ public fun defaultGlassTone(sdkInt: Int): MeeshyGlassTone =
 /** Posé par un verre sur son contenu : jamais de verre sur du verre. */
 internal val LocalMeeshyGlassNested: ProvidableCompositionLocal<Boolean> = compositionLocalOf { false }
 
+/**
+ * Dit à [content] s'il est posé sur un verre ([nested]) quand ce verre n'est pas son hôte : une plaque dessinée DERRIÈRE
+ * lui, ou un contrôle qui flotte et garde sa matière quelle que soit la plaque.
+ */
+@Composable
+public fun ProvideMeeshyGlassNesting(nested: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalMeeshyGlassNested provides nested, content = content)
+}
+
 /** Pose le ton de l'hôte pour tout [content]. Pendant iOS : `.meeshyGlassTone(_:)`. */
 @Composable
 public fun ProvideMeeshyGlassTone(tone: MeeshyGlassTone, content: @Composable () -> Unit) {
