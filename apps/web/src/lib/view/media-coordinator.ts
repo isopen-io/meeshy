@@ -54,6 +54,14 @@ export type MediaCoordinator = {
   readonly interrupted: () => boolean;
   /** Notifié au début et à la fin d'une interruption (une séance « Ensemble » s'y tait sans s'arrêter). */
   readonly subscribeInterruption: (listener: () => void) => () => void;
+  /**
+   * **Un appel qui sonne BAISSE le son sans l'arrêter** (jumelle de `RecordingPlaybackDucker.duck()` iOS) : les
+   * lecteurs qui suivent (`followDucking`) baissent leur volume tant qu'une baisse tient. Les baisses se cumulent ; la
+   * fonction rendue relâche la sienne, une seule fois.
+   */
+  readonly duck: () => () => void;
+  readonly ducked: () => boolean;
+  readonly subscribeDuck: (listener: () => void) => () => void;
 };
 
 export function createMediaCoordinator(): MediaCoordinator {
@@ -66,6 +74,8 @@ export function createMediaCoordinator(): MediaCoordinator {
   let covered: { readonly id: string; readonly pause: () => void; readonly resume: (() => void) | null } | null = null;
   const listeners = new Set<() => void>();
   const interruptionListeners = new Set<() => void>();
+  const duckListeners = new Set<() => void>();
+  let ducks = 0;
 
   const setActive = (id: string | null, pause: (() => void) | null, resume: (() => void) | null): void => {
     activeId = id;
@@ -119,6 +129,24 @@ export function createMediaCoordinator(): MediaCoordinator {
         suspendedResume = null;
         notifyInterruption();
         resume?.();
+      };
+    },
+    duck() {
+      ducks += 1;
+      if (ducks === 1) for (const listener of duckListeners) listener();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        ducks -= 1;
+        if (ducks === 0) for (const listener of duckListeners) listener();
+      };
+    },
+    ducked: () => ducks > 0,
+    subscribeDuck(listener) {
+      duckListeners.add(listener);
+      return () => {
+        duckListeners.delete(listener);
       };
     },
     interrupted: () => holds > 0,
