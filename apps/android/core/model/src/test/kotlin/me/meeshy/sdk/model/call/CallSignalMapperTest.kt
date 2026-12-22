@@ -145,9 +145,20 @@ class CallSignalMapperTest {
     // --- call:already-answered ---------------------------------------------
 
     @Test
-    fun `an already-answered frame maps to RemoteHangUp`() {
-        assertThat(map("call:already-answered", """{"callId":"c1"}"""))
-            .isEqualTo(CallEvent.RemoteHangUp)
+    fun `an already-answered frame is inert to the identity-less FSM stream`() {
+        assertThat(map("call:already-answered", """{"callId":"c1"}""")).isNull()
+    }
+
+    @Test
+    fun `endedSignal decodes an already-answered frame with its id, flagged as a cession`() {
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1"}"""))
+            .isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
+    }
+
+    @Test
+    fun `endedSignal drops an already-answered frame with a blank or absent id`() {
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":""}""")).isNull()
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", "{}")).isNull()
     }
 
     // --- unknown / malformed ------------------------------------------------

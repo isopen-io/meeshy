@@ -231,6 +231,8 @@ struct MessageMenuContext: Equatable {
     var isFailed: Bool = false
     /// Supprimé ou éphémère échu : il ne reste que « Supprimer pour moi ».
     var isGone: Bool = false
+    /// Un avis (système, récapitulatif d'appel) n'a rien à faire sortir : ni dans Meeshy ni ailleurs.
+    var isNotice: Bool = false
     /// Un lieu n'a ni texte à copier ni média à supprimer : il s'ouvre dans Plans.
     var isLocation: Bool = false
     /// Chiffré de bout en bout : transcription et sentiment côté serveur n'existent pas.
@@ -248,7 +250,7 @@ struct MessageMenuContext: Equatable {
     /// **« Envoyer » s'offre dès que le message part QUELQUE PART** (#25346) :
     /// dans Meeshy, ou hors de Meeshy par le « Partager » de la feuille d'envoi
     /// — le seul « Partager » qui reste. Un flouté ne sort que dans Meeshy.
-    var offersSend: Bool { sendsInMeeshy || (!isBlurred && exits.offers(.share)) }
+    var offersSend: Bool { sendsInMeeshy || (!isNotice && !isBlurred && exits.offers(.share)) }
 
     /// **Une suppression qui part vers la PASSERELLE** — « Supprimer le média »,
     /// supprimer une pièce. « Supprimer pour moi » est local et n'en ouvre

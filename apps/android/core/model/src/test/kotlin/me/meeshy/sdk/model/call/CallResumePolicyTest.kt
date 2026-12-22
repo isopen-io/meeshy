@@ -90,4 +90,15 @@ class CallResumePolicyTest {
         assertThat(s.hasOtherActiveParticipant("me")).isTrue()
         assertThat(s.isStillIn("me")).isTrue()
     }
+
+    @Test
+    fun `un autre appareil decroche - cede une sonnerie entrante et une liaison en cours, jamais le reste (#25700)`() {
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Ringing(isOutgoing = false))).isTrue()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Connecting)).isTrue()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Ringing(isOutgoing = true))).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Offering)).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Connected)).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Reconnecting(attempt = 1))).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Idle)).isFalse()
+    }
 }
