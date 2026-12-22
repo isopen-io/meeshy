@@ -196,11 +196,9 @@ struct GameSparksHeadView: View {
 }
 
 /// La tête de l'Héritage : la dernière pièce frappée, dans son édition dessinée, prend la tête à la fin de la frappe —
-/// un mouvement court, aucun sous « Réduire les animations ».
+/// le rebond d'apparition du kit, le fondu court sous « Réduire les animations ».
 struct GameHeritageHeadView: View {
     let model: GameHeritageHeadModel
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GameFicheHead(
@@ -210,9 +208,9 @@ struct GameHeritageHeadView: View {
             ZStack {
                 GameHeritageCoinView(coin: model.coin)
                     .id(model.coin)
-                    .transition(reduceMotion ? .identity : .scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.6)
             }
-            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.7), value: model.coin)
+            .meeshyMotion(.morph, value: model.coin)
         }
     }
 }

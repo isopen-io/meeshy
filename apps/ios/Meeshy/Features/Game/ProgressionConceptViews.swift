@@ -99,12 +99,14 @@ extension ProgressionConcept {
 struct GameValueRoll: ViewModifier {
     let value: String
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     func body(content: Content) -> some View {
         content
             .contentTransition(reduceMotion ? .identity : .numericText())
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: value)
+            .meeshyMotion(.rise, value: value)
     }
 }
 
@@ -193,10 +195,13 @@ struct GameStaggeredEntrance: ViewModifier {
     let index: Int
     let entered: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
-    /// Le décalage entre deux cartes, plafonné : la quinzième n'attend pas une seconde.
-    static func delay(for index: Int) -> Double { min(Double(index) * 0.04, 0.4) }
+    /// Le décalage entre deux cartes : la cascade du kit (80 ms par rang, rang borné à 3), une cascade entière
+    /// tient en 600 ms.
+    static func delay(for index: Int) -> Double { MeeshyMotion.delay(index: index) }
 
     func body(content: Content) -> some View {
         content

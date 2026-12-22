@@ -659,6 +659,59 @@ final class GameEpureTests: XCTestCase {
         XCTAssertTrue(view.contains("model.friends.isEmpty"), "sans amis, aucun bouton d'invitation")
     }
 
+    /// Le prix s'écrit UNE fois, dans la rangée de dépense ; le nombre de Veilleuses, dans la tuile de la fiche (#25750).
+    func test_flamePanel_saysThePriceAndTheVigilsOnce() throws {
+        let flame = try code("Meeshy/Features/Game/GameFlamePanelView.swift")
+        XCTAssertFalse(flame.contains("game.flame_panel.freezes"), "« Veilleuses : n / max » redit la tuile de la fiche")
+        XCTAssertFalse(flame.contains("meeshes(flame.freezePrice)"), "le bouton redit le prix de la rangée")
+        XCTAssertFalse(flame.contains("meeshes(flame.relightPrice)"), "le bouton redit le prix de la rangée")
+        XCTAssertTrue(flame.contains("spendRow(freezeSpend"), "le prix reste dans la rangée")
+        XCTAssertTrue(flame.contains("spendRow(relightSpend"), "le prix reste dans la rangée")
+        let catalog = try Self.catalog()
+        XCTAssertEqual(catalog["game.flame_panel.freeze_take"]?.count, 7, "le libellé court est dans les sept langues")
+        XCTAssertEqual(catalog["game.flame_panel.relight_go"]?.count, 7)
+    }
+
+    /// Le Rêve ne redit rien (#25750) : « Changer » est sur chaque bouton d'acte, le Jour du Prisme sur la puce de
+    /// l'acte, la plage dans l'avis qui la remplace ; les petits boutons sont ceux du kit et disent leur moment.
+    func test_missions_sayEachThingOnce_withTheKitButtons() throws {
+        let view = try code("Meeshy/Features/Game/GameMissionsView.swift")
+        XCTAssertFalse(view.contains("GameNote(text: GameCopy.rerollLabel)"), "la note redit le libellé du bouton « Changer »")
+        XCTAssertTrue(view.contains("game.missions.reroll.spend"), "la rangée de dépense reste pour dire le manque")
+        XCTAssertFalse(view.contains("GameNote(text: String(\n                        localized: \"game.missions.prism_day\""),
+                       "« Jour du Prisme » redit la puce « Prisme » de l'acte")
+        XCTAssertTrue(view.contains("Self.prismDayNote"), "l'explication du Jour du Prisme passe derrière le (i) du titre")
+        XCTAssertTrue(view.contains("} else if let windowLine"), "l'avis hors plage REMPLACE la ligne de plage")
+        XCTAssertTrue(view.contains("MeeshyButton(GameCopy.rerollLabel, kind: .tinted, size: .s36"))
+        XCTAssertTrue(view.contains("MeeshyGlassButton(systemImage: \"camera.fill\", label: GameCopy.photographLabel(title)"))
+        let notebook = try code("Meeshy/Features/Game/GameNotebookView.swift")
+        XCTAssertTrue(notebook.contains(".accessibilityLabel(GameCopy.photographLabel(moment))"),
+                      "« Photographier » dit quel moment, sur chaque rangée du carnet")
+        let photographUses = notebook.components(separatedBy: "photographButton(moment:").count - 1
+        let photographDeclarations = notebook.components(separatedBy: "func photographButton(moment:").count - 1
+        XCTAssertEqual(photographDeclarations, 1)
+        XCTAssertEqual(photographUses - photographDeclarations, 2, "les deux rangées du carnet passent par le même bouton")
+        XCTAssertEqual(try Self.catalog()["game.missions.prism_day.question"]?.count, 7)
+    }
+
+    /// Une réclamation a UN chemin visible (le bouton « Réclamer ») ; les onglets et les niveaux de visibilité sont
+    /// ceux du kit ; le défi de groupe porte l'accent de sa conversation et se transforme en place (#25750).
+    func test_seasonLeagueVisibility_useOnePathAndTheKit() throws {
+        let season = try code("Meeshy/Features/Game/Wave2/GameSeasonViews.swift")
+        XCTAssertTrue(season.contains("identifier: \"game.season.claim\""), "le bouton reste l'action principale")
+        XCTAssertFalse(season.contains("onClaim()"), "la case prête ne réclame plus : elle ouvre ses précisions")
+        XCTAssertTrue(season.contains("GameElementDetails.seasonStep(step"))
+        let league = try code("Meeshy/Features/Game/Wave2/GameLeagueViews.swift")
+        XCTAssertTrue(league.contains("MeeshySegmented(GameText.leagueTitle, selection: $tab"))
+        XCTAssertFalse(league.contains("tabButton("), "plus d'onglets redessinés")
+        let parts = try code("Meeshy/Features/Game/Wave2/GameWave2Parts.swift")
+        XCTAssertTrue(parts.contains("MeeshySegmented(legend, selection: selection"))
+        XCTAssertTrue(parts.contains("MeeshyChipRow("), "le repli empilé des grandes tailles reste")
+        let group = try code("Meeshy/Features/Game/ConversationGroupChallengeSection.swift")
+        XCTAssertTrue(group.contains("Color(hex: accentColor).opacity(MeeshyOpacity.faint)"), "la couleur d'accent prime")
+        XCTAssertTrue(group.contains(".meeshyMotion(.morph, value: model.view)"))
+    }
+
     func test_thirdPass_relightMissingWindow_leavesThePriceToTheValueRow() throws {
         let flame = try code("Meeshy/Features/Game/GameFlamePanelView.swift")
         let start = try XCTUnwrap(flame.range(of: "game.flame_panel.relight_missing_window"))

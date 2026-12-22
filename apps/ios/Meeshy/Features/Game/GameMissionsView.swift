@@ -53,8 +53,22 @@ struct GameMissionsView: View {
         return missions.unlocked && dayOpen && pending && (missions.rerollAvailable || !rerollSpend.affordable)
     }
 
+    /// Le Jour du Prisme est déjà dit par la puce « Prisme » de l'acte concerné : son explication passe derrière le (i)
+    /// du titre.
+    static var prismDayNote: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "game.missions.prism_day.question", defaultValue: "C’est quoi, le Jour du Prisme ?", bundle: .main),
+            text: String(
+                localized: "game.missions.prism_day",
+                defaultValue: "Jour du Prisme : un des actes se joue dans une autre langue que la tienne.",
+                bundle: .main
+            )
+        )
+    }
+
     var body: some View {
-        GameCard(anchor: .missions, title: String(localized: "game.missions.title", defaultValue: "Le rêve de cette nuit", bundle: .main)) {
+        GameCard(anchor: .missions, title: String(localized: "game.missions.title", defaultValue: "Le rêve de cette nuit", bundle: .main),
+                 note: missions.prismDay && !missions.showsDoorOnly ? Self.prismDayNote : nil) {
             if missions.showsDoorOnly {
                 GameNote(text: GameCopy.missionsLockedWhat)
                 GameNote(text: GameCopy.missionsLocked)
@@ -64,13 +78,6 @@ struct GameMissionsView: View {
                     identifier: "game.missions.requirement"
                 )
             } else {
-                if missions.prismDay {
-                    GameNote(text: String(
-                        localized: "game.missions.prism_day",
-                        defaultValue: "Jour du Prisme : un des actes se joue dans une autre langue que la tienne.",
-                        bundle: .main
-                    ))
-                }
                 if let hour = game.boosts.prismHour {
                     GameNote(text: String(
                         localized: "game.missions.prism_hour",
@@ -108,14 +115,12 @@ struct GameMissionsView: View {
                     )
                 }
                 if rerollShown() {
-                    VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                        GameNote(text: GameCopy.rerollLabel)
-                        GameFactChipRow(
-                            concept: .missions,
-                            items: GameSpendRows.spend(rerollSpend, format: GameCopy.meeshes, missing: { ConceptText.spendMissingReroll(missing: $0) }),
-                            identifier: "game.missions.reroll.spend"
-                        )
-                    }
+                    // « Changer » est déjà écrit sur chaque bouton d'acte : la rangée ne dit que le solde, le prix et le manque.
+                    GameFactChipRow(
+                        concept: .missions,
+                        items: GameSpendRows.spend(rerollSpend, format: GameCopy.meeshes, missing: { ConceptText.spendMissingReroll(missing: $0) }),
+                        identifier: "game.missions.reroll.spend"
+                    )
                 }
                 GameErrorLine(message: errors.reroll, identifier: "game.missions.reroll.error")
                 if !online {
@@ -205,22 +210,22 @@ private struct GameMissionRow: View {
         UIAccessibility.post(notification: .announcement, argument: line)
     }
 
-    /// « De 17:00 à 20:00 », puis, une minute après un geste hors plage, l'avis qui le dit (#21268).
+    /// « De 17:00 à 20:00 », ou, pendant la minute qui suit un geste hors plage, l'avis qui le dit À SA PLACE (#21268) :
+    /// l'avis redit déjà la plage, la ligne ne l'écrit pas une seconde fois.
     @ViewBuilder
     private func windowLines(phase: GameMissionClock.Phase?, now: Date) -> some View {
-        if let windowLine {
-            Text(windowLine)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(theme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("game.mission.personal.window")
-        }
         if let outside = outsideLine(phase: phase, now: now) {
             Text(outside)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                 .foregroundStyle(MeeshyColors.warning)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("game.mission.personal.outside")
+        } else if let windowLine {
+            Text(windowLine)
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .foregroundStyle(theme.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("game.mission.personal.window")
         }
     }
 
@@ -309,35 +314,19 @@ private struct GameMissionRow: View {
     }
 
     /// La mission personnelle accomplie se photographie (#10816) : sa carte grave le pseudo gratté.
+    /// Un bouton secondaire DESSINÉ à 36 pt, cible étendue par le kit ; le nom dit quel moment on photographie.
     private func photoButton(_ onPhoto: @escaping (GameBlock.Mission) -> Void) -> some View {
-        Button {
+        MeeshyGlassButton(systemImage: "camera.fill", label: GameCopy.photographLabel(title), size: .s36, tone: .theme) {
             onPhoto(mission)
-        } label: {
-            Image(systemName: "camera.fill")
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.brandPrimary)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(MeeshyColors.brandPrimary.opacity(0.12)))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main)) — \(title)")
         .accessibilityIdentifier("game.mission.photo")
     }
 
     private var rerollButton: some View {
-        Button {
+        MeeshyButton(GameCopy.rerollLabel, kind: .tinted, size: .s36, isPending: pending) {
             onReroll(mission.id)
-        } label: {
-            Text(GameCopy.rerollLabel)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.brandPrimary)
-                .padding(.horizontal, MeeshySpacing.md)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(MeeshyColors.brandPrimary.opacity(0.12)))
         }
-        .buttonStyle(.plain)
         .disabled(!online || pending || !affordable)
-        .opacity(!online || pending || !affordable ? 0.5 : 1)
         .accessibilityLabel(String(
             localized: "game.mission.reroll.a11y",
             defaultValue: "Changer l’acte « \(title) » contre \(GameCopy.meeshes(GameMissions.rerollPrice))",

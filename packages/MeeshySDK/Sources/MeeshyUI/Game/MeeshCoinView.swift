@@ -32,7 +32,9 @@ public struct MeeshCoinView: View {
     private let edition: MeeshEdition
     private let accessibilityLabel: String?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Faux quand la pièce a quitté la zone visible (défilement) — voir `GameOnScreen`.
     @State private var onScreen = true
 

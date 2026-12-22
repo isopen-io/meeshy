@@ -253,13 +253,15 @@ private struct LocationMapThumbnailView<Pin: View>: View {
 
     var body: some View {
         ZStack {
-            if let thumbnail {
-                Image(uiImage: thumbnail)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-            } else {
+            MeeshyRevealZone(isRevealed: thumbnail != nil) {
+                if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                }
+            } placeholder: {
                 placeholder
             }
             // La POINTE de l'épingle désigne le lieu, pas le centre du disque.

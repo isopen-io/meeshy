@@ -61,28 +61,25 @@ nonisolated enum LocationMapGrouping {
     }
 }
 
-/// LA PASTILLE D'UN GROUPE DE PERSONNES (#22664) : le nombre, sur le verre du kit, en cible de 44 pt ; la toucher
-/// rapproche la carte.
+/// LA GRAPPE D'UN GROUPE DE PERSONNES (#22664, #25808) : la grappe du kit (K36) — trois visages recouverts et le compte
+/// au coin, en cible de 44 pt ; la toucher rapproche la carte.
 struct LocationMapGroupPin: View {
-    let count: Int
+    let members: [SharedLocationPin]
     let onTap: () -> Void
 
-    static let side: CGFloat = 44
-
     var body: some View {
-        Button(action: onTap) {
-            Text(verbatim: "\(count)")
-                .meeshyScaledFont(MeeshyFont.subheadSize, weight: .bold)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .frame(minWidth: Self.side, minHeight: Self.side)
-                .background(Circle().fill(MeeshyColors.brandPrimary))
-                .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
-                .shadow(color: Color.black.opacity(0.35), radius: 8, x: 0, y: 4)
+        MeeshyPinCluster(label: LocationMapCopy.groupLabel(members.count), count: members.count, onPress: onTap) { index in
+            if members.indices.contains(index) {
+                LocationMapPinAvatar(pin: members[index], size: MeeshyMapPinRecipe.clusterCellDiameter, showsLife: false)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(LocationMapCopy.groupLabel(count))
         .accessibilityHint(LocationMapCopy.groupHint)
         .accessibilityIdentifier("locationMap.group")
+    }
+
+    /// Les membres d'un groupe, dans l'ordre du groupe : ceux que la carte montre.
+    static func members(of ids: [String], in shown: [SharedLocationPin]) -> [SharedLocationPin] {
+        let byId = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ids.compactMap { byId[$0] }
     }
 }
