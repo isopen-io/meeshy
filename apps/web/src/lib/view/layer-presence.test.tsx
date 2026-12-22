@@ -108,6 +108,12 @@ describe('useLayerPresence', () => {
     }
     expect(readFileSync(new URL('./layer-presence.ts', import.meta.url), 'utf8')).toContain("import '@/styles/sheet-motion.css'");
   });
+
+  test('une couche qui se présente en modale (#25904) sort par son fantôme du même geste que la couche', () => {
+    const css = readFileSync(new URL('../../styles/sheet-motion.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'));
+    expect(motion).toMatch(/\[data-dialog-ghost='layer'\]\s*\{\s*animation:\s*layer-out var\(--dialog-fade-ms\) var\(--layer-pop-out\) forwards/);
+  });
 });
 
 describe('les couches du kit qui sortent en mouvement (#18327)', () => {

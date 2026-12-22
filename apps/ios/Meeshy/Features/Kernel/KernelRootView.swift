@@ -16,6 +16,9 @@ struct KernelRootView: View {
     /// Quitter le Kernel sans rien ouvrir (« Annuler » de N5) : l'hôte décide
     /// où l'on revient, jamais un `dismiss()` qui fermerait l'hôte entier.
     let onLeave: () -> Void
+    /// L'hôte porte déjà sa propre fermeture (« Fermer » d'une barre de feuille) : le contenu ne la redouble pas
+    /// (« Sortir » de l'accueil, « Fermer » de la bienvenue). Défaut : le contenu la montre (panneau d'ajout).
+    var hostOwnsExit = false
     @State private var destroying = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -33,7 +36,7 @@ struct KernelRootView: View {
 
     @ViewBuilder private var content: some View {
         if KernelRootView.showsSetup(phase: model.phase, settingUp: model.setupInProgress) {
-            KernelSetupView(model: model, onClose: onLeave)
+            KernelSetupView(model: model, showsClose: !hostOwnsExit, onClose: onLeave)
         } else {
             phaseContent
         }
@@ -61,7 +64,7 @@ struct KernelRootView: View {
         case .destroyed(let at, let byFailures):
             KernelDestroyedView(at: at, byFailures: byFailures) { model.setupInProgress = true }
         case .open:
-            KernelHomeView(model: model, mode: mode, onExit: onLeave)
+            KernelHomeView(model: model, mode: mode, showsExit: !hostOwnsExit, onExit: onLeave)
         }
     }
 }
