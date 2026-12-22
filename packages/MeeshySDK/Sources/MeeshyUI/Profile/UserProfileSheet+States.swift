@@ -123,16 +123,22 @@ struct ProfileFailedState: View {
     }
 }
 
-/// Hors ligne ou serveur muet, le cache répond : une bande compacte dit de quand date la fiche, et « Réessayer ».
+/// Hors ligne ou serveur muet, le cache répond : une bande compacte dit de quand date la fiche, et « Réessayer » — sauf
+/// quand la carte « N actions en attente » est montée : son « Réessayer » relance la fiche et la file, et la planche
+/// `Etat-HorsLigne` n'en dessine qu'un (#25583). Sur les faces sans la carte, la bande garde le sien (loi 8).
 struct ProfileCacheFallbackBanner: View {
     let fallback: ProfileCacheFallback
+    var pendingCardMounted = false
     let onRetry: () -> Void
+
+    static func offersRetry(pendingCardMounted: Bool) -> Bool { !pendingCardMounted }
 
     var body: some View {
         MeeshyStateBlock(
             kind: .offline,
             title: ProfileStatesCopy.fallbackTitle(fallback),
-            primary: MeeshyStateBlockAction(title: ProfileStatesCopy.retry, perform: onRetry),
+            primary: Self.offersRetry(pendingCardMounted: pendingCardMounted)
+                ? MeeshyStateBlockAction(title: ProfileStatesCopy.retry, perform: onRetry) : nil,
             size: .compact,
             systemImage: fallback.failure == .offline ? "icloud.slash" : "exclamationmark.icloud"
         )

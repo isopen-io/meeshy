@@ -39,6 +39,12 @@ nonisolated enum ProfileActionsCopy {
         String(localized: "profile.actions.position", defaultValue: "Ma position", bundle: .main)
     }
 
+    /// Le héros de carte posé au-dessus de « Ma position » (planche `Moi-Actions`) : « Ma carte », jamais le titre de la
+    /// rangée juste dessous (#25583).
+    static var positionMapTitle: String {
+        String(localized: "profile.actions.positionMap", defaultValue: "Ma carte", bundle: .main)
+    }
+
     /// Ce que ma position est, en une icône et un mot : en pause sous le fantôme, sinon vue par personne ou par N
     /// personnes. Les phrases dites sont celles de la carte (`locationMap.nearby.*`) ; la rangée du fantôme, juste
     /// dessous, dit ce qu'il masque.

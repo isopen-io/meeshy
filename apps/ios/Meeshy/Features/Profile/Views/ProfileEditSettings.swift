@@ -87,11 +87,11 @@ struct ProfileEditOfflineBand: View {
             if Self.isShown(isEditing: isEditing, isOffline: isOffline) {
                 MeeshyNote(Self.text, emphasis: Self.emphasis, form: .band, kind: .warn,
                            lead: .systemImage("icloud.slash"))
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: CGFloat(MeeshyNoteRecipe.bandRadius),
-                                                                    style: .continuous))
+                    .meeshyGlass(in: RoundedRectangle(cornerRadius: CGFloat(MeeshyNoteRecipe.bandRadius), style: .continuous),
+                                 tone: .theme)
                     .padding(.horizontal, MeeshySpacing.lg)
                     .padding(.bottom, MeeshySpacing.lg)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityIdentifier("profile.edit.offline")
             }
         }

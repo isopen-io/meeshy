@@ -146,8 +146,7 @@ extension UserProfileSheet {
                 Task { await retryRelation(failed) }
             }
         case .accepted:
-            ProfileAcceptedRequestCard(name: name, isOnline: resolvedPresence == .online, tint: accentTint,
-                                       onWrite: { openConversation() })
+            ProfileAcceptedRequestCard(isOnline: resolvedPresence == .online)
             ProfileRelationSlot(section: relationSection, userId: resolvedUserId, displayName: name,
                                 standing: $relationStanding, tint: accentTint) { EmptyView() }
         case .connected:
