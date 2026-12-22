@@ -140,3 +140,51 @@ describe('les médias d’un membre', () => {
     expectNoRawIdentifiers(host);
   });
 });
+
+describe('les listes de la fiche se paginent avec le pager du kit (#25496)', () => {
+  const served = (rows: readonly unknown[], total: number): RoutedReply => (request: HttpRequest) => {
+    if (request.method !== 'GET') return undefined;
+    const offset = Number(new URL(request.path, 'http://x').searchParams.get('offset') ?? '0');
+    return { ok: true, data: rows, pagination: { total, offset, limit: 20, hasMore: offset + rows.length < total } };
+  };
+
+  test('les médias disent « 1–20 sur 45 » et « Suivants » tourne la page', async () => {
+    const rows = Array.from({ length: 20 }, (_, n) => ({ id: `m${n}`, originalName: `f${n}.jpg`, mimeType: 'image/jpeg', fileSize: 10, source: 'post' }));
+    const gateway = routedTransport(served(rows, 45));
+    const host = await mount(<AdminUserMediaSection userId={USER} language="fr" deps={{ source: 'gateway', transport: gateway.transport }} />);
+    await mounter.settle();
+    await mounter.settle();
+
+    expect(textOf(host.querySelector('[data-admin-list-range]'))).toBe('1–20 sur 45');
+    expect(host.querySelector('[data-admin-page-size]')).toBeNull();
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-list-next]'));
+    await mounter.settle();
+    expect(gateway.calls().at(-1)?.path).toContain('offset=20');
+  });
+
+  test('les conversations disent leur intervalle sur le total servi et « Suivants » tourne la page', async () => {
+    const rows = Array.from({ length: 20 }, (_, n) => ({ id: `c${n}`, identifier: `mshy_${n}`, title: `Salon ${n}`, type: 'group', memberCount: 3, participants: [] }));
+    const gateway = routedTransport(served(rows, 31));
+    const host = await mount(<AdminUserConversationsSection membre={MEMBRE} language="fr" deps={{ source: 'gateway', transport: gateway.transport }} />);
+    await mounter.settle();
+    await mounter.settle();
+
+    expect(textOf(host.querySelector('[data-admin-list-range]'))).toBe('1–20 sur 31');
+    await mounter.click(host.querySelector<HTMLElement>('[data-admin-list-next]'));
+    await mounter.settle();
+    expect(gateway.calls().at(-1)?.path).toContain('offset=20');
+  });
+
+  test('la rangée d’une conversation répond à l’appui et montre son focus, comme les gestes du kit', async () => {
+    const gateway = routedTransport(served([{ id: 'c1', identifier: 'mshy_1', title: 'Salon', type: 'group', memberCount: 3, participants: [] }], 1));
+    const host = await mount(<AdminUserConversationsSection membre={MEMBRE} language="fr" deps={{ source: 'gateway', transport: gateway.transport }} />);
+    await mounter.settle();
+    await mounter.settle();
+
+    const rangee = host.querySelector<HTMLButtonElement>('[data-admin-conversation-open="c1"]');
+    expect(rangee?.className).toContain('btn-press-fade');
+    expect(rangee?.className).toContain('focus-visible:outline-2');
+    expect(rangee?.style.outlineColor).toBe('var(--color-ios-brand)');
+    expect(rangee?.style.backgroundColor).toBe('var(--color-ios-surface)');
+  });
+});
