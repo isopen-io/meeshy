@@ -69,9 +69,12 @@ const mountSheet = async (value: CommentImageRequest) => {
       request={value}
       handle="moi"
       onClose={() => undefined}
-      paint={async (input) => {
-        painted.push(input);
-        return { blob: new Blob(['x'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] };
+      announce={() => undefined}
+      ports={{
+        paint: async (input) => {
+          painted.push(input);
+          return { blob: new Blob(['x'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] };
+        },
       }}
     />,
   );
@@ -163,7 +166,7 @@ describe('les choix de contenu vivent dans le rail d’options (#16393)', () => 
   });
 
   test('une carte sans choix de contenu n’a pas d’onglet « Contenu »', async () => {
-    await mounter.mount(<CommentImageSheet request={{ comment: root, servedText: root.content, parent: null }} handle="moi" onClose={() => undefined} paint={async () => ({ blob: new Blob(['c'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] })} />);
+    await mounter.mount(<CommentImageSheet request={{ comment: root, servedText: root.content, parent: null }} handle="moi" onClose={() => undefined} announce={() => undefined} ports={{ paint: async () => ({ blob: new Blob(['c'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] }) }} />);
     await mounter.settle();
     expect(document.querySelector('[data-export-tab="content"]')).toBeNull();
     expect(document.querySelector('[data-export-tab]')?.getAttribute('data-export-tab')).toBe('styles');

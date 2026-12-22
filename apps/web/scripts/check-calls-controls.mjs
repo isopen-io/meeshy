@@ -595,7 +595,7 @@ try {
       check((await page.$('[data-call-screen] button[aria-label="Couper le micro"]')) !== null, `${label} : mon micro est ouvert`);
       await page.evaluate(() => window.__meeshyFixtureCallPeer?.muteMe());
       check(await appears(page, '[data-call-screen] button[aria-label="Réactiver le micro"]'), `${label} : le pair coupe mon micro`);
-      check((await page.textContent('[data-call-control-notice="muted-by"]').catch(() => null)) === `${PEER_NAME} a coupé votre micro`, `${label} : « ${PEER_NAME} a coupé votre micro »`);
+      check((await page.textContent('[data-call-control-pill] [data-call-plaque="controls.notice"] [data-call-plaque-words]').catch(() => null)) === `${PEER_NAME} a coupé votre micro`, `${label} : « ${PEER_NAME} a coupé votre micro »`);
       await page.click('[data-call-screen] button[aria-label="Réactiver le micro"]');
       check(await appears(page, '[data-call-screen] button[aria-label="Couper le micro"]'), `${label} : je peux le rouvrir`);
 

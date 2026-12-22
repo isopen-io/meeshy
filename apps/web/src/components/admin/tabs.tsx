@@ -118,7 +118,7 @@ export function AdminTabs<T extends string>({
             {...(anchor === undefined ? {} : { [`data-${anchor}`]: tab.id })}
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className="inline-flex shrink-0 items-center gap-2 px-4 text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press-fade inline-flex shrink-0 items-center gap-2 px-4 text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{
               minHeight: 44,
               outlineColor: BRAND,

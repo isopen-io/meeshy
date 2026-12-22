@@ -247,7 +247,7 @@ export function AdminUserImageSheet({
                   data-admin-image-candidate={candidate.id}
                   aria-label={translateAdmin(language, 'admin.images.useCandidate', { n: String(rang + 1), total: String(liste.length) })}
                   onClick={() => void poser(candidate.id, { source: 'media', mediaId: candidate.id }, candidate.fileUrl)}
-                  className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip focus-visible:outline-2"
+                  className="btn-press relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip focus-visible:outline-2"
                   style={{
                     minHeight: 44,
                     opacity: occupe && enVol !== candidate.id ? 0.5 : 1,

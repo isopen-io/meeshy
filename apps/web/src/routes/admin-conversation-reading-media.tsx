@@ -159,7 +159,7 @@ export function AdminConversationReadingMedia({
     candidates.find((item) => item.key === key)?.messageId;
 
   const chip = (selected: boolean) => ({
-    minHeight: 36,
+    minHeight: 44,
     outlineColor: BRAND,
     color: selected ? 'var(--color-ios-on-brand)' : INK,
     backgroundColor: selected ? BRAND : 'var(--color-ios-surface)',
@@ -174,7 +174,7 @@ export function AdminConversationReadingMedia({
           aria-pressed={kind === null}
           data-admin-reading-media-kind="all"
           onClick={() => setKind(null)}
-          className={`rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
+          className={`btn-press rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
           style={chip(kind === null)}
         >
           {translateAdmin(language, 'admin.conversation.reading.media.kind.all')}
@@ -186,7 +186,7 @@ export function AdminConversationReadingMedia({
             aria-pressed={kind === candidate}
             data-admin-reading-media-kind={candidate}
             onClick={() => setKind(candidate)}
-            className={`rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
+            className={`btn-press rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
             style={chip(kind === candidate)}
           >
             {translateAdmin(language, KIND_LABEL[candidate])}
@@ -236,7 +236,7 @@ export function AdminConversationReadingMedia({
               type="button"
               onClick={loadMore}
               data-admin-reading-media-retry
-              className={`rounded-chip px-4 text-body font-semibold ${FOCUS}`}
+              className={`btn-press rounded-chip px-4 text-body font-semibold ${FOCUS}`}
               style={{ minHeight: 44, color: INK, backgroundColor: 'var(--color-ios-surface)', border: '1px solid var(--color-edge)', outlineColor: BRAND }}
             >
               {translateAdmin(language, 'admin.conversation.reading.media.retry')}

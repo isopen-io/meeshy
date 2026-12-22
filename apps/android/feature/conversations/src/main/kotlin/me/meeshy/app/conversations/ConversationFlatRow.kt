@@ -38,6 +38,7 @@ internal fun ConversationFlatRow(
     timeLabel: String?,
     modifier: Modifier = Modifier,
     onJoinCall: (() -> Unit)? = null,
+    joinInTheCall: Boolean = false,
     engagement: ConversationEngagementSnapshot? = null,
     avatarGestures: ConversationRowAvatarGestures? = null,
 ) {
@@ -78,6 +79,7 @@ internal fun ConversationFlatRow(
                 unreadCount = model.conversation.unreadCount,
                 accent = accent,
                 onJoinCall = onJoinCall,
+                joinInTheCall = joinInTheCall,
             )
             ConversationRowLine2(line2 = line2, preview = rowPreview, accent = accent)
             ConversationRowDateLine(timeLabel = timeLabel, engagement = engagement)

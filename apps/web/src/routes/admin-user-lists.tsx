@@ -531,8 +531,8 @@ function ConversationRow({
           data-admin-conversation-configure={conversation.id}
           aria-label={`${translateAdmin(language, 'admin.conv.configure')} — ${nameOf(conversation, language)}`}
           onClick={onConfigure}
-          className="grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold"
-          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44 }}
+          className={`btn-press-fade grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold ${FOCUS}`}
+          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44, outlineColor: BRAND }}
         >
           {translateAdmin(language, 'admin.conv.configure')}
         </button>
@@ -542,8 +542,8 @@ function ConversationRow({
           to={gerer}
           params={{ conversation: conversation.id }}
           data-admin-conversation-manage={conversation.id}
-          className="grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold"
-          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44 }}
+          className={`btn-press-fade grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold ${FOCUS}`}
+          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44, outlineColor: BRAND }}
         >
           {translateAdmin(language, 'admin.conv.manage')}
         </Link>

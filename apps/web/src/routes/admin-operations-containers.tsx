@@ -96,7 +96,7 @@ function ContainerCard({
         data-admin-ops-container-state={container.state}
         aria-label={translateAdmin(language, 'admin.ops.container.open', { name: container.name })}
         onClick={onOpen}
-        className="grid w-full gap-2 rounded-card p-4 text-start transition-colors hover:bg-[color-mix(in_srgb,var(--color-ios-brand)_6%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press-fade grid w-full gap-2 rounded-card p-4 text-start transition-colors hover:bg-[color-mix(in_srgb,var(--color-ios-brand)_6%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ minHeight: 44, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, outlineColor: BRAND }}
       >
         {/* Le nom prend TOUTE la ligne, les badges dessous (relu à 375 et 1280 px) : côte à côte,
