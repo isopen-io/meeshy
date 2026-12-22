@@ -7,6 +7,7 @@ import {
   freezeStoryActionRail,
   reconcileStoryActionRailComments,
   type FrozenStoryActionRail,
+  type StoryActionRailInputs,
 } from '@/lib/stories/action-rail';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import type { StoryActionRailHandlers } from '@/components/story-action-rail';
@@ -28,6 +29,20 @@ export type StoryActionRailHost = {
   readonly handlers: StoryActionRailHandlers;
   readonly shown: boolean;
 };
+
+/* `canReply` — la capacité que l'hôte OFFRE, miroir de `onReplyToStory != nil` :
+   le web répond par le fil de commentaires de la publication, donc il peut toujours. */
+const railInputs = (
+  story: StoryPlaybackStory,
+  flags: { readonly isOwnStory: boolean; readonly showsSound: boolean; readonly translatable: boolean },
+): StoryActionRailInputs => ({
+  storyId: story.id,
+  isOwnStory: flags.isOwnStory,
+  canReply: true,
+  hasAudibleSound: flags.showsSound,
+  commentCount: story.commentCount ?? 0,
+  hasTranslatableContent: flags.translatable,
+});
 
 const NO_REPOST: Pick<StoryActionRailHandlers, 'repost'> = {};
 const NO_BOOKMARK: Pick<StoryActionRailHandlers, 'bookmark'> = {};
@@ -73,22 +88,17 @@ export function useStoryActionRail(params: {
      souvent après l'entrée). Le compteur de commentaires, lui, est déjà dans
      le corpus : sa RÉCONCILIATION est un second chemin, appliqué ci-dessous
      quand le corpus se rafraîchit sous le lecteur. */
+  const flags = { isOwnStory, showsSound, translatable: translations.available };
   useEffect(() => {
     if (story === undefined) return;
-    setFrozen((current) =>
-      freezeStoryActionRail(current, {
-        storyId: story.id,
-        isOwnStory,
-        /* `canReply` — la capacité que l'hôte OFFRE, miroir de
-           `onReplyToStory != nil` : le web répond par le fil de commentaires
-           de la publication, donc il peut toujours. */
-        canReply: true,
-        hasAudibleSound: showsSound,
-        commentCount: story.commentCount ?? 0,
-        hasTranslatableContent: translations.available,
-      }),
-    );
+    setFrozen((current) => freezeStoryActionRail(current, railInputs(story, { isOwnStory, showsSound, translatable: translations.available })));
   }, [story, isOwnStory, showsSound, translations.available]);
+  /* LA STORY PASSE, LE RAIL RESTE (#25828) : le gel de la story ENTRANTE se
+     lit dès le rendu qui la montre. Attendre l'effet laissait une image sans
+     rail — démonté puis remonté, il emportait le focus du lecteur d'écran sur
+     la page, là où iOS garde le même rail (et le même bouton) d'une story à
+     l'autre. */
+  const current = story !== undefined && frozen?.storyId !== story.id ? freezeStoryActionRail(frozen, railInputs(story, flags)) : frozen;
 
   useEffect(() => {
     if (story === undefined) return;
@@ -134,7 +144,7 @@ export function useStoryActionRail(params: {
 
   /* LE RAIL EST-IL PEINT ? Une seule réponse, lue par le rail ET par la
      légende qui doit lui laisser la place. */
-  const shown = !visitor && story !== undefined && frozen !== null && frozen.storyId === story.id && Object.keys(handlers).length > 0;
+  const shown = !visitor && story !== undefined && current !== null && current.storyId === story.id && Object.keys(handlers).length > 0;
 
-  return { frozen, handlers, shown };
+  return { frozen: current, handlers, shown };
 }
