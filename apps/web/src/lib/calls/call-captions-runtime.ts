@@ -72,6 +72,7 @@ export function browserCaptionsDeps(): CaptionsDeps {
     requestPermission: microphone.request,
     ask: askTranscription,
     cancelAsk: cancelTranscriptionAsk,
+    permissionKnown: microphone.known,
   };
 }
 

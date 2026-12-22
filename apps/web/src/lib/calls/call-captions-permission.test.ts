@@ -18,7 +18,7 @@ const call = (overrides: Partial<ActiveCall> = {}): ActiveCall =>
     transcription: 'idle', initiatorId: null, invitedBy: null, quality: null, ...overrides,
   }) as ActiveCall;
 
-function harness(options: { readonly permission: TranscriptionPermission; readonly grant?: boolean; readonly speech?: boolean }) {
+function harness(options: { readonly permission: TranscriptionPermission; readonly grant?: boolean | TranscriptionPermission; readonly speech?: boolean; readonly known?: Promise<unknown> }) {
   const store = createCallStore();
   store.setState({ call: call() });
   let permission = options.permission;
@@ -31,13 +31,15 @@ function harness(options: { readonly permission: TranscriptionPermission; readon
     {
       speech, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w', elapsed: () => 0, serverMayHearCaptions: () => true,
       permission: () => permission,
-      requestPermission: async () => { requests.push('system'); permission = options.grant === false ? 'denied' : 'authorized'; return permission; },
+      requestPermission: async () => { requests.push('system'); permission = options.grant === false ? 'denied' : options.grant === undefined || options.grant === true ? 'authorized' : options.grant; return permission; },
       ask: (answer) => void asks.push(answer),
+      ...(options.known === undefined ? {} : { permissionKnown: options.known }),
     },
   );
   const peerListens = () => port.receive(SERVER_EVENTS.CALL_TRANSCRIPTION_ACTIVE, { callId: 'call-1', speakerId: PEER, active: true });
   const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-  return { port, store, captures, asks, requests, peerListens, settle, state: () => store.getState().call?.transcription };
+  const learn = (next: TranscriptionPermission) => void (permission = next);
+  return { port, store, captures, asks, requests, peerListens, settle, learn, state: () => store.getState().call?.transcription };
 }
 
 describe('seul l’autre lit les sous-titres (#24380)', () => {
@@ -129,10 +131,75 @@ describe('mon panneau est ouvert (#24380)', () => {
     expect(h.state()).toBe('denied');
   });
 
+  test('la demande système échoue sans refus (micro occupé) : rien ne démarre, et l’état ne dit pas « refusé »', async () => {
+    const h = harness({ permission: 'notDetermined', grant: 'notDetermined' });
+    h.port.toggle();
+    await h.settle();
+    expect(h.requests).toEqual(['system']);
+    expect(h.captures).toEqual([]);
+    expect(h.state()).not.toBe('denied');
+  });
+
   test('navigateur qui ne transcrit pas : l’erreur est dite, rien ne démarre', () => {
     const h = harness({ permission: 'authorized', speech: false });
     h.port.toggle();
     expect(h.state()).toBe('unsupported');
+    expect(h.captures).toEqual([]);
+  });
+});
+
+describe('ce que le navigateur dit de la permission arrive APRÈS le premier besoin (#24380)', () => {
+  const pending = () => {
+    let resolve: () => void = () => undefined;
+    const known = new Promise<void>((done) => void (resolve = done));
+    return { known, resolve };
+  };
+
+  test('le micro déjà accordé, appris après coup : ni plaque ni demande système, la capture démarre', async () => {
+    const { known, resolve } = pending();
+    const h = harness({ permission: 'notDetermined', known });
+    h.peerListens();
+    expect(h.asks).toHaveLength(0);
+    expect(h.captures).toEqual([]);
+    h.learn('authorized');
+    resolve();
+    await h.settle();
+    expect(h.asks).toHaveLength(0);
+    expect(h.requests).toEqual([]);
+    expect(h.captures).toEqual(['fr']);
+  });
+
+  test('mon panneau ouvert avant la réponse : aucune demande système tant que le navigateur n’a rien dit', async () => {
+    const { known, resolve } = pending();
+    const h = harness({ permission: 'notDetermined', known });
+    h.port.toggle();
+    await h.settle();
+    expect(h.requests).toEqual([]);
+    h.learn('authorized');
+    resolve();
+    await h.settle();
+    expect(h.requests).toEqual([]);
+    expect(h.captures).toEqual(['fr']);
+  });
+
+  test('jamais demandée, apprise après coup : la plaque se pose une fois la réponse connue', async () => {
+    const { known, resolve } = pending();
+    const h = harness({ permission: 'notDetermined', known });
+    h.peerListens();
+    expect(h.asks).toHaveLength(0);
+    resolve();
+    await h.settle();
+    expect(h.asks).toHaveLength(1);
+  });
+
+  test('raccrocher avant la réponse : rien ne se demande ensuite', async () => {
+    const { known, resolve } = pending();
+    const h = harness({ permission: 'notDetermined', known });
+    h.peerListens();
+    h.port.stop(false);
+    resolve();
+    await h.settle();
+    expect(h.asks).toHaveLength(0);
     expect(h.captures).toEqual([]);
   });
 });

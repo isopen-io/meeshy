@@ -103,6 +103,11 @@ export type CaptionsDeps = {
   readonly requestPermission?: () => Promise<TranscriptionPermission>;
   readonly ask?: (answer: (accepted: boolean) => void) => void;
   readonly cancelAsk?: () => void;
+  /**
+   * Résolue quand `permission` porte la réponse du navigateur, qui arrive APRÈS le premier besoin (le contrôleur
+   * naît d'un segment ou d'un geste) : d'ici là, rien ne se demande, ni dans la plaque ni au système. Absente : connue.
+   */
+  readonly permissionKnown?: Promise<unknown>;
 };
 
 export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): CaptionsPort {
@@ -114,6 +119,8 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   let stopped = false;
   let asking = false;
   let requesting = false;
+  let permissionKnown = deps.permissionKnown === undefined;
+  let waitingPermission = false;
 
   const live = (): ActiveCall | null => {
     const call = ctx.read();
@@ -182,8 +189,8 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
     void deps.requestPermission().then((permission) => {
       requesting = false;
       if (stopped) return;
-      if (permission !== 'authorized') setState('denied');
-      else reconcile();
+      if (permission === 'authorized') reconcile();
+      if (permission === 'denied') setState('denied');
     });
   };
 
@@ -216,6 +223,10 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       localPanelOpen: call.captionsMode !== 'off',
       supported: deps.speech !== null && call.transcription !== 'unsupported',
     });
+    if ((route === 'askInPlaque' || route === 'askSystem') && !permissionKnown) {
+      waitingPermission = true;
+      return;
+    }
     if (route === 'unsupported') setState('unsupported');
     if (route === 'askInPlaque') askInPlaque();
     if (route === 'askSystem') requestSystem();
@@ -271,6 +282,12 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   };
 
   if (deps.speech === null) setState('unsupported');
+  void deps.permissionKnown?.then(() => {
+    permissionKnown = true;
+    if (!waitingPermission || stopped) return;
+    waitingPermission = false;
+    reconcile();
+  });
 
   return {
     receive: (event, payload) => {

@@ -44,7 +44,8 @@ describe('la permission du micro du navigateur', () => {
   });
 
   test('un refus de la demande se retient', async () => {
-    const microphone = browserMicrophonePermission({ navigator: { mediaDevices: { getUserMedia: async () => Promise.reject(new Error('NotAllowedError')) } } });
+    const refusal = Object.assign(new Error('refused'), { name: 'NotAllowedError' });
+    const microphone = browserMicrophonePermission({ navigator: { mediaDevices: { getUserMedia: async () => Promise.reject(refusal) } } });
     expect(await microphone.request()).toBe('denied');
     expect(microphone.read()).toBe('denied');
   });
@@ -60,8 +61,30 @@ describe('la permission du micro du navigateur', () => {
     expect(microphone.read()).toBe('denied');
   });
 
+  test('`known` se résout quand le navigateur a répondu — l’état est alors lu', async () => {
+    const status = { state: 'granted', onchange: null as (() => void) | null };
+    const microphone = browserMicrophonePermission({ navigator: { permissions: { query: async () => status } } });
+    expect(microphone.read()).toBe('notDetermined');
+    await microphone.known;
+    expect(microphone.read()).toBe('authorized');
+  });
+
+  test('`known` se résout aussi quand le navigateur ne sait pas répondre (Firefox : « microphone » inconnu)', async () => {
+    const microphone = browserMicrophonePermission({ navigator: { permissions: { query: async () => Promise.reject(new TypeError('microphone')) } } });
+    await microphone.known;
+    expect(microphone.read()).toBe('notDetermined');
+  });
+
+  test('un échec qui n’est pas un refus (micro introuvable, occupé) ne se retient pas comme un refus', async () => {
+    const failure = Object.assign(new Error('busy'), { name: 'NotReadableError' });
+    const microphone = browserMicrophonePermission({ navigator: { mediaDevices: { getUserMedia: async () => Promise.reject(failure) } } });
+    expect(await microphone.request()).toBe('notDetermined');
+    expect(microphone.read()).toBe('notDetermined');
+  });
+
   test('hors navigateur : jamais demandée', async () => {
     const microphone = browserMicrophonePermission(null);
+    await microphone.known;
     expect(microphone.read()).toBe('notDetermined');
     expect(await microphone.request()).toBe('notDetermined');
   });
