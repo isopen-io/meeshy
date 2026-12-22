@@ -36,7 +36,7 @@ const videoToggles = (h: Awaited<ReturnType<typeof connected>>) => h.emitted.fil
 describe('le micro repris par le système met l’appel en attente (#18397)', () => {
   test('mute sur la piste du micro : « En attente » ; unmute : l’attente tombe seule', async () => {
     const { h, mic } = await withSystemMic();
-    expect(h.call()?.onHold).toBeFalsy();
+    expect(h.call()?.onHold ?? false).toBe(false);
     mic.silence();
     expect(h.call()?.onHold).toBe(true);
     mic.resume();
@@ -97,7 +97,7 @@ describe('le micro repris par le système met l’appel en attente (#18397)', ()
     const mic = systemTrack('audio');
     await h.engine.replaceInput('microphone', asTrack(mic));
     mic.silence();
-    expect(h.call()?.onHold).toBeFalsy();
+    expect(h.call()?.onHold ?? false).toBe(false);
   });
 
   test('la piste TERMINÉE n’est pas une attente : chemin de #25568, et l’attente en cours tombe', async () => {
@@ -121,7 +121,7 @@ describe('le micro repris par le système met l’appel en attente (#18397)', ()
     const { h, mic } = await withSystemMic();
     mic.readyState = 'ended';
     mic.silence();
-    expect(h.call()?.onHold).toBeFalsy();
+    expect(h.call()?.onHold ?? false).toBe(false);
   });
 
   test('la caméra muette n’est pas une attente : seule la piste du micro le dit', async () => {
@@ -129,13 +129,13 @@ describe('le micro repris par le système met l’appel en attente (#18397)', ()
     const camera = systemTrack('video');
     await h.engine.replaceInput('camera', asTrack(camera));
     camera.silence();
-    expect(h.call()?.onHold).toBeFalsy();
+    expect(h.call()?.onHold ?? false).toBe(false);
   });
 });
 
 describe('la décision de la vidéo pendant l’attente', () => {
   const base = { onHold: true, isVideoCall: true, cameraOn: true, screenSharing: false, videoHeld: false };
-  test.each([
+  const cases: ReadonlyArray<readonly [Partial<typeof base>, string]> = [
     [{}, 'suspend'],
     [{ videoHeld: true }, 'none'],
     [{ cameraOn: false }, 'none'],
@@ -144,7 +144,10 @@ describe('la décision de la vidéo pendant l’attente', () => {
     [{ onHold: false, videoHeld: true }, 'resume'],
     [{ onHold: false, videoHeld: true, cameraOn: false }, 'release'],
     [{ onHold: false }, 'none'],
-  ] as const)('%j → %s', (patch, expected) => {
-    expect(holdVideoAction({ ...base, ...patch })).toBe(expected);
-  });
+  ];
+  for (const [patch, expected] of cases) {
+    test(`${JSON.stringify(patch)} → ${expected}`, () => {
+      expect(holdVideoAction({ ...base, ...patch })).toBe(expected as ReturnType<typeof holdVideoAction>);
+    });
+  }
 });
