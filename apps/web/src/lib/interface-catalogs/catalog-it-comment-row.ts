@@ -6,6 +6,7 @@ const itCommentRow = {
   'comments.action.unlike': 'Non mi piace più',
   'comments.reaction.laugh': 'Mi fa ridere',
   'comments.reaction.thumbs_up': 'Pollice in su',
+  'comments.reaction.meh': 'Così così',
   'comments.reaction.thumbs_down': 'Pollice in giù',
   'comments.action.edit': 'Modifica',
   'comments.action.delete': 'Elimina',

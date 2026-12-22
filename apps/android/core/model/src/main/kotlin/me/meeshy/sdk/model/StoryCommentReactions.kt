@@ -19,7 +19,7 @@ fun StoryComment.reactionCount(emoji: String): Int = reactions[emoji] ?: 0
 /** Mon cœur sur ce commentaire. */
 val StoryComment.likedByMe: Boolean get() = STORY_COMMENT_HEART in myReactions
 
-/** Les quatre réactions rapides, dans l'ordre de la rangée. */
+/** Les quatre réactions rapides, dans l'ordre de la rangée, puis une réaction retirée encore posée (#25961). */
 fun StoryComment.reactionTally(inFlight: Set<StoryCommentReactionMark>): List<CommentReactionEntry> =
     CommentReactionGlyph.entries.map { glyph ->
         CommentReactionEntry(
@@ -28,7 +28,7 @@ fun StoryComment.reactionTally(inFlight: Set<StoryCommentReactionMark>): List<Co
             isMine = glyph.emoji in myReactions,
             isInFlight = StoryCommentReactionMark(id, glyph.emoji) in inFlight,
         )
-    }
+    }.filter { it.glyph.isOffered || it.count > 0 || it.isMine }
 
 /** Bascule [emoji] pour le lecteur : le compte suit d'une unité, et un compte nul quitte le résumé. */
 internal fun StoryComment.flippingReaction(emoji: String): StoryComment {
