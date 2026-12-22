@@ -43,7 +43,7 @@ class CallVoicemailOfferPanelTest {
             .assertHasClickAction()
             .performClick()
         assertThat(left).isEqualTo(1)
-        rule.onNodeWithText("Hang up").assertExists()
+        rule.onNodeWithText("Close").assertExists()
     }
 
     @Test
@@ -54,11 +54,11 @@ class CallVoicemailOfferPanelTest {
             }
         }
         rule.onNodeWithText("Leave a message").assertDoesNotExist()
-        rule.onNodeWithText("Hang up").assertDoesNotExist()
+        rule.onNodeWithText("Close").assertDoesNotExist()
     }
 
     @Test
-    fun `un echec a reessayer garde le reessai a cote de l'offre`() {
+    fun `un echec a reessayer avec l'offre ne montre que la messagerie, jamais trois actions`() {
         rule.setContent {
             MeeshyTheme {
                 CallEndedPanel(
@@ -68,6 +68,7 @@ class CallVoicemailOfferPanelTest {
             }
         }
         rule.onNodeWithText("Leave a message").assertExists()
-        rule.onNodeWithText("Retry").assertExists()
+        rule.onNodeWithText("Close").assertExists()
+        rule.onNodeWithText("Retry").assertDoesNotExist()
     }
 }
