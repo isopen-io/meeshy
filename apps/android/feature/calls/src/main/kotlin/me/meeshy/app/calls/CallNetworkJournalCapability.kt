@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.call.CallDataProfileFeed
+import me.meeshy.sdk.call.CallMediaFaultFeed
 import me.meeshy.sdk.call.CallNetworkJournalStore
 import me.meeshy.sdk.call.CallQualityStatsFeed
 import me.meeshy.sdk.call.WebRtcEngine
@@ -44,7 +45,7 @@ fun interface CallNetworkJournalSink {
 /**
  * Feeds the call's live signals to its network journal (#13676) — port of iOS `CallNetworkJournalBinding`. It only
  * LISTENS: the FSM transitions it is handed as a [CallFeatureController], the quality readings of
- * [CallQualityStatsFeed] (each also classified into its tier) and the ICE state of [WebRtcEngine]; it never touches
+ * [CallQualityStatsFeed] (each also classified into its tier) and the ICE state of [WebRtcEngine], the data profile and the media faults ([CallMediaFaultFeed]); it never touches
  * the signalling. The vocabulary and the sampling are [CallNetworkJournalRecorder]'s; the writes are kept in order.
  */
 @Singleton
@@ -55,6 +56,7 @@ class CallNetworkJournalRecording internal constructor(
     private val scope: CoroutineScope,
     private val now: () -> Long,
     private val profiles: Flow<CallDataProfile?> = emptyFlow(),
+    private val faults: Flow<String> = emptyFlow(),
 ) : CallFeatureController {
 
     @Inject
@@ -63,6 +65,7 @@ class CallNetworkJournalRecording internal constructor(
         engine: WebRtcEngine,
         store: CallNetworkJournalStore,
         profileFeed: CallDataProfileFeed,
+        faultFeed: CallMediaFaultFeed,
     ) : this(
         readings = feed.readings,
         links = engine.iceConnectionState.map(::linkOf),
@@ -70,6 +73,7 @@ class CallNetworkJournalRecording internal constructor(
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         now = System::currentTimeMillis,
         profiles = profileFeed.profile,
+        faults = faultFeed.faults,
     )
 
     private var recorder = CallNetworkJournalRecorder.Idle
@@ -104,6 +108,7 @@ class CallNetworkJournalRecording internal constructor(
             links.filterNotNull().map { CallNetworkJournalInput.Link(it) },
             readings.filterNotNull().map { CallNetworkJournalInput.Reading(it) },
             profiles.filterNotNull().map { CallNetworkJournalInput.Profile(it) },
+            faults.map { CallNetworkJournalInput.MediaFault(it) },
         ).onEach { input ->
             record(input)
             if (input is CallNetworkJournalInput.Reading) record(CallNetworkJournalInput.Tier(tierOf(input.reading)))

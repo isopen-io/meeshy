@@ -1,11 +1,32 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.call.CallMediaFaultFeed
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.ThermalState
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CallVideoHealthImplTest {
+
+    @Test
+    fun `a survival freeze is journaled once as a media fault, its release is not`() = runTest(UnconfinedTestDispatcher()) {
+        val feed = CallMediaFaultFeed()
+        val heard = mutableListOf<String>()
+        backgroundScope.launch { feed.faults.toList(heard) }
+        val health = CallVideoHealthImpl(feed)
+
+        health.setAutoPaused(true)
+        health.setAutoPaused(true)
+        health.setAutoPaused(false)
+
+        assertThat(heard).containsExactly("video-survival: video paused to keep the call")
+    }
 
     @Test
     fun `a survival freeze is observable and released with the link`() {
