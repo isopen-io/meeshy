@@ -55,8 +55,8 @@ struct ProfileView: View {
     @State var avatarItem: PhotosPickerItem?
     @State private var avatarImageForEditor: UIImage?
     @State var isUploadingAvatar = false
-    /// Les commandes d'image de l'édition (#19548) : « Photo » et l'appareil photo ouvrent le même sélecteur ;
-    /// « Retoucher » lit ma photo actuelle avant d'ouvrir la retouche ; « Décor » et ses vignettes ouvrent la feuille.
+    /// Les commandes d'image de l'édition (#19548) : l'appareil photo ouvre le sélecteur ; « Retoucher » lit ma photo
+    /// actuelle avant d'ouvrir la retouche ; les vignettes du décor ouvrent sa feuille.
     @State private var avatarPickerShown = false
     @State private var isLoadingRetouch = false
     @State private var decorShown = false
@@ -65,6 +65,8 @@ struct ProfileView: View {
     @State var bannerItem: PhotosPickerItem?
     @State private var bannerImageForEditor: UIImage?
     @State var isUploadingBanner = false
+    /// La dernière image dont l'envoi a échoué : son échec et sa reprise se lisent SUR elle (#25583).
+    @State var failedUpload: ProfileFailedUpload?
     @State private var bannerPickerShown = false
     @State private var scrollRelay = ScrollOffsetRelay()
     /// Les deux faces (#18869, #20177) : la face montrée, et les portes que la Vitrine et la face Actions ouvrent.
@@ -107,10 +109,6 @@ struct ProfileView: View {
             faceSelector
 
             ProfileEditOfflineBand(isEditing: isEditing)
-
-            if let errorMessage {
-                errorBanner(errorMessage)
-            }
         }
         .background(InteractivePopEnabler())
         .dismissOnEscape { leaveOrCancel() }
@@ -176,25 +174,6 @@ struct ProfileView: View {
         }
     }
 
-    /// Le bandeau d'erreur monte du bas ; sous « réduire les animations », il ne fait qu'apparaître en fondu.
-    private func errorBanner(_ message: String) -> some View {
-        VStack {
-            Spacer()
-            Text(message)
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .background(Capsule().fill(MeeshyColors.error.opacity(0.9)))
-                .padding(.bottom, MeeshySpacing.xxl)
-        }
-        .meeshyTransition(.move(edge: .bottom).combined(with: .opacity))
-        .task {
-            _ = await cancellableSleep(for: .seconds(3))
-            showError(nil)
-        }
-    }
-
     /// #10093 — le cache se peint, puis la page se synchronise dès l'ouverture, cache frais compris ; un échec garde ce
     /// qui est affiché.
     private func loadStats() async {
@@ -236,20 +215,26 @@ struct ProfileView: View {
 
     // MARK: - L'en-tête de ma vitrine (#19589)
 
-    /// En édition, le cadre de mode (K16) tient le haut : « Annuler » rétablit les champs, « Enregistrer » envoie.
-    @ViewBuilder
+    /// En édition, le cadre de mode (K16) tient le haut : « Annuler » rétablit les champs, « Enregistrer » envoie. Un
+    /// enregistrement refusé se dit JUSTE DESSOUS, près d'« Enregistrer » qui le relance (#25583) : la note reste
+    /// jusqu'au prochain essai, à l'annulation ou à « Fermer », jamais effacée seule.
     private var editHeader: some View {
-        if ProfileOwnHeroPlan.usesModeHeader(isEditing: isEditing) {
-            VStack(spacing: 0) {
+        VStack(spacing: MeeshySpacing.sm) {
+            if ProfileOwnHeroPlan.usesModeHeader(isEditing: isEditing) {
                 MeeshyModeHeader(
                     label: ProfileOwnHeroPlan.modeLabel,
                     exit: MeeshyModeAction(title: ProfileOwnHeroPlan.cancelTitle, action: { cancelEditing() }),
                     confirm: MeeshyModeAction(title: ProfileOwnHeroPlan.saveTitle, isEnabled: !isUploading,
                                               isBusy: isSaving || isUploading, action: { saveProfile() })
                 )
-                Spacer(minLength: 0)
+                .transition(.opacity)
             }
-            .transition(.opacity)
+            if let errorMessage {
+                ProfileSaveFailureNote(message: errorMessage, onClose: { showError(nil) })
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .meeshyTransition(.move(edge: .top).combined(with: .opacity))
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -341,9 +326,11 @@ struct ProfileView: View {
                 .frame(maxWidth: .infinity)
                 .clipped()
         }
-        .overlay {
-            if isUploadingBanner {
-                Color.black.opacity(0.4).overlay(ProgressView().tint(.white))
+        .overlay { uploadControl(.banner) }
+        .overlay(alignment: .bottom) {
+            if failedUpload?.slot == .banner {
+                ProfileUploadFailureNote(slot: .banner)
+                    .padding(MeeshySpacing.md)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -370,11 +357,8 @@ struct ProfileView: View {
                     .transition(.opacity)
             }
 
-            if isUploadingAvatar {
-                Circle()
-                    .fill(Color.black.opacity(0.4))
-                    .overlay(ProgressView().tint(.white))
-            }
+            uploadControl(.avatar)
+                .frame(width: size, height: size)
         }
         .accessibilityActions {
             if opensFullscreen(ProfileOwnBanner.openablePhoto(of: user)) {
@@ -383,8 +367,23 @@ struct ProfileView: View {
         }
     }
 
-    /// Annuler l'édition : les champs reprennent ce que mon compte porte, rien ne part.
+    /// L'envoi de ma photo ou de ma bannière se lit SUR l'image, par le contrôle de transfert du kit (règle 9) :
+    /// l'anneau pendant l'envoi, « Réessayer » après un échec, rien sinon.
+    @ViewBuilder
+    private func uploadControl(_ slot: ProfileImageSlot) -> some View {
+        if let state = ProfileImageUploadLaw.transferState(
+            isUploading: slot == .avatar ? isUploadingAvatar : isUploadingBanner,
+            hasFailed: failedUpload?.slot == slot) {
+            MeeshyMediaTransferControl(state: state, isPlayable: false, size: .s36, onRetry: { retryFailedUpload() })
+                .accessibilityIdentifier("profile.upload.\(slot == .avatar ? "avatar" : "banner")")
+        }
+    }
+
+    /// Annuler l'édition : les champs reprennent ce que mon compte porte, rien ne part — pas même la reprise d'un envoi
+    /// raté, dont l'image est rendue à la mémoire.
     private func cancelEditing() {
+        showError(nil)
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { failedUpload = nil }
         setEditing(false)
         loadUserData()
     }
@@ -508,13 +507,14 @@ struct ProfileView: View {
     /// Actions mène à la Sécurité, qui dit ce qui reste à vérifier.
     @ViewBuilder
     private var vitrineFace: some View {
+        if failedUpload?.slot == .avatar {
+            ProfileUploadFailureNote(slot: .avatar)
+        }
         if isEditing {
-            ProfileEditImageCommands(
+            ProfileEditRetouchCommand(
                 retouchDisabledReason: ProfileEditRetouch.disabledReason(avatar: user?.avatar),
                 isRetouchLoading: isLoadingRetouch,
-                onPhoto: { avatarPickerShown = true },
-                onRetouch: retouchCurrentPhoto,
-                onDecor: { decorShown = true }
+                onRetouch: retouchCurrentPhoto
             )
             .transition(.opacity)
         }

@@ -27,12 +27,13 @@ class CallFarewellTimelineTest {
 
     private var status by mutableStateOf(CallStatus.CONNECTED)
     private var vignetteShown by mutableStateOf(true)
+    private var endProposes by mutableStateOf(false)
     private var farewell: CallFarewell? = null
 
     private fun mount(reduceMotion: Boolean) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            val current = rememberCallFarewell(status, vignetteShown, reduceMotion)
+            val current = rememberCallFarewell(status, vignetteShown, reduceMotion, endProposes)
             SideEffect { farewell = current }
         }
         compose.mainClock.advanceTimeByFrame()
@@ -89,6 +90,17 @@ class CallFarewellTimelineTest {
         vignetteShown = true
         Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeByFrame()
+
+        assertThat(farewell).isEqualTo(CallFarewell(shown = false, leaving = false))
+    }
+
+    @Test
+    fun `une fin qui propose Reessayer ou un message ne se dit pas dans la vignette, l'ecran de fin se reprend (25692)`() {
+        mount(reduceMotion = false)
+        endProposes = true
+
+        end()
+        compose.mainClock.advanceTimeBy(CallReducedEnding.HOLD_MILLIS / 2)
 
         assertThat(farewell).isEqualTo(CallFarewell(shown = false, leaving = false))
     }

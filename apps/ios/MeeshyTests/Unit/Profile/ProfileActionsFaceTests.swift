@@ -252,3 +252,208 @@ final class ProfileActionsFaceTests: XCTestCase {
         XCTAssertFalse(actions.contains("showSection.meeshyCascade"), "Montrer n'est plus en tête de la face Actions")
     }
 }
+
+/// La passe d'interface du profil (#25583, règles 3 et 4 de #21517) : une action n'a qu'un chemin visible, et ce qui
+/// s'ouvre paraît depuis ce qui l'a ouvert.
+@MainActor
+final class ProfileOnceTests: XCTestCase {
+
+    private func code(_ path: String) throws -> String {
+        AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+    }
+
+    // MARK: - « Gérer mes adresses » (profil-04)
+
+    func test_showsManageAddresses_whenTicketsAreDrawn_isFalse() {
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .ready, isEmpty: false))
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .loading, isEmpty: false))
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .failed, isEmpty: false),
+                       "le cache se peint : ses billets mènent à la page")
+    }
+
+    func test_showsManageAddresses_whenNothingIsServed_andTheAddTicketShows_isFalse() {
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .ready, isEmpty: true),
+                       "le billet « Ajouter » mène à la page")
+    }
+
+    func test_showsManageAddresses_whenFailedWithNothingToShow_isTrue() {
+        XCTAssertTrue(ProfileLinksHeaderRule.showsManageAddresses(phase: .failed, isEmpty: true),
+                      "seul « Réessayer » est montré : l'en-tête garde l'entrée vers la page (règle 8)")
+        XCTAssertTrue(ProfileLinksHeaderRule.showsManageAddresses(phase: .loading, isEmpty: true),
+                      "un squelette ne se touche pas")
+    }
+
+    func test_addressesRail_keepsManage_forVoiceOverAndTheKeyboard() throws {
+        let rail = try code("Meeshy/Features/Profile/Faces/ProfileLinksFaceSections.swift")
+        XCTAssertTrue(rail.contains("accessibilityAction(named: Text(ProfileLinksCopy.manageAddresses), onManage)"))
+        XCTAssertTrue(rail.contains("ProfileLinksHeaderRule.showsManageAddresses(phase: store.phase"))
+    }
+
+    // MARK: - « + » créer un lien (profil-05)
+
+    func test_showsCreateLink_whenReadyAndEmpty_isFalse_becauseTheFirstLinkBlockCarriesIt() {
+        XCTAssertFalse(ProfileLinksHeaderRule.showsCreateLink(phase: .ready, isEmpty: true))
+    }
+
+    func test_showsCreateLink_whileLoadingOrFailedOrWithLinks_isTrue() {
+        XCTAssertTrue(ProfileLinksHeaderRule.showsCreateLink(phase: .loading, isEmpty: true))
+        XCTAssertTrue(ProfileLinksHeaderRule.showsCreateLink(phase: .failed, isEmpty: true))
+        XCTAssertTrue(ProfileLinksHeaderRule.showsCreateLink(phase: .ready, isEmpty: false))
+    }
+
+    // MARK: - Le billet de mon lien (profil-03, profil-23)
+
+    func test_profileTicket_hasNoQRAction_becauseThePlateIsTheQRGesture() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        XCTAssertFalse(face.contains("title: ProfileLinksCopy.qr"), "la plaque QR du billet ouvre déjà la carte")
+        XCTAssertTrue(face.contains("MeeshyActionGrid(columns: .fixed(3))"), "Copier · Envoyer · Sans contact")
+        XCTAssertTrue(face.contains("accessibilityAction(named: Text(ProfileLinksCopy.enlargeQR))"),
+                      "VoiceOver garde « Agrandir le QR »")
+    }
+
+    func test_cardZoomSourceID_differsByMode_andTheCardIsItsDestination() throws {
+        XCTAssertNotEqual(ProfileCardZoom.sourceID(.qr), ProfileCardZoom.sourceID(.contactless))
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        XCTAssertTrue(face.contains("zoomTransitionSource(id: ProfileCardZoom.sourceID(.qr), in: cardZoomSpace)"))
+        XCTAssertTrue(face.contains("zoomTransitionSource(id: ProfileCardZoom.sourceID(.contactless), in: cardZoomSpace)"))
+        XCTAssertTrue(face.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil"),
+                      "pas de zoom sous « Réduire les animations »")
+        let presentations = try code("Meeshy/Features/Profile/Links/ProfileLinksPresentations.swift")
+        XCTAssertTrue(presentations.contains("zoomTransitionDestination(sourceID: ProfileCardZoom.sourceID(mode), in: cardZoomSpace)"))
+    }
+
+    // MARK: - Ma carte (profil-06, profil-07)
+
+    func test_card_writesItsAddressOnce_asTheCaptionOfTheCode() throws {
+        let card = try code("Meeshy/Features/Profile/Links/ProfileCardView.swift")
+        XCTAssertTrue(card.contains("caption: link.displayText"), "l'adresse est la légende de la carte")
+        XCTAssertFalse(card.contains("MeeshyNote(link.displayText"), "jamais redite dessous")
+    }
+
+    func test_showsShowMyQR_onlyAsTheWayOutOfTheUnavailableState() {
+        XCTAssertTrue(ProfileCardOnce.showsShowMyQR(contactlessUnavailable: true))
+        XCTAssertFalse(ProfileCardOnce.showsShowMyQR(contactlessUnavailable: false),
+                       "l'onglet QR du segmenté le fait déjà")
+    }
+
+    func test_card_scansFromTheTopBarOnly() throws {
+        let card = try code("Meeshy/Features/Profile/Links/ProfileCardView.swift")
+        XCTAssertEqual(card.components(separatedBy: "ProfileLinksCopy.scan,").count - 1, 1,
+                       "« Scanner » vit dans la barre du haut, à la même place dans les deux modes")
+        XCTAssertFalse(card.contains("ProfileLinksCopy.orScan"))
+    }
+
+    // MARK: - Ma voix (profil-13)
+
+    func test_voiceVisibilityBadge_atRest_isShown_inEditing_isHidden() {
+        XCTAssertTrue(ProfileVoiceHeader.showsVisibilityBadge(isEditing: false))
+        XCTAssertFalse(ProfileVoiceHeader.showsVisibilityBadge(isEditing: true),
+                       "« Rendre mon échantillon public » dit déjà la visibilité")
+    }
+
+    // MARK: - « QR du code » (profil-24)
+
+    func test_codeQR_appearsFromItsButton_asALegibleCard_withShareAsItsAction() throws {
+        let ticket = try code("Meeshy/Features/Profile/Faces/ProfileCreatedLinkTicket.swift")
+        XCTAssertTrue(ticket.contains("LinkQRSheet(presentation: presentation"), "le QR paraît en grand, « Partager » y vit")
+        XCTAssertFalse(ticket.contains("ShareSheet(activityItems: [qr.image])"), "plus de feuille système sans QR montré")
+        XCTAssertTrue(ticket.contains(".zoomTransitionSource(id: codeQRSourceID, in: codeQRZoomSpace)"))
+        XCTAssertTrue(ticket.contains(".zoomTransitionDestination(sourceID: codeQRSourceID, in: codeQRZoomSpace)"))
+        XCTAssertTrue(ticket.contains("accessibilityAction(named: Text(ProfileLinksCopy.codeQR))"), "VoiceOver garde l'action")
+        XCTAssertTrue(ticket.contains("\"profile.links.codeQR.\\(ticket.id)\""))
+    }
+
+    // MARK: - L'échec d'enregistrement et d'envoi (profil-25)
+
+    func test_uploadTransferState_followsTheUpload_andTheFailure() {
+        XCTAssertNil(ProfileImageUploadLaw.transferState(isUploading: false, hasFailed: false), "au repos, rien sur l'image")
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isUploading: true, hasFailed: false), .downloading(progress: nil))
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isUploading: true, hasFailed: true), .downloading(progress: nil),
+                       "une reprise en cours montre l'anneau, pas l'échec d'avant")
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isUploading: false, hasFailed: true), .failed,
+                       "l'échec offre « Réessayer », sur l'image")
+    }
+
+    func test_uploadFailure_isSaidOnce_onTheImage_andOffersToRetry() throws {
+        let persistence = try code("Meeshy/Features/Profile/Views/ProfileView+Persistence.swift")
+        XCTAssertFalse(persistence.contains("FeedbackToastManager.shared.showError(failure)"), "plus de toast en double")
+        XCTAssertTrue(persistence.contains("failedUpload = ProfileFailedUpload(slot: slot, image: image)"))
+        XCTAssertTrue(persistence.contains("upload(failedUpload.image, as: failedUpload.slot)"), "« Réessayer » renvoie la même image")
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertTrue(profile.contains("MeeshyMediaTransferControl(state: state, isPlayable: false"), "le contrôle de transfert du kit")
+        XCTAssertFalse(profile.contains("Color.black.opacity(0.4)"), "plus de voile posé à la main")
+        XCTAssertFalse(profile.contains("ProgressView("), "plus d'indicateur redessiné")
+        XCTAssertTrue(profile.contains("ProfileUploadFailureNote(slot: .banner)"))
+        XCTAssertTrue(profile.contains("ProfileUploadFailureNote(slot: .avatar)"))
+        let cancel = try XCTUnwrap(profile.components(separatedBy: "private func cancelEditing() {").dropFirst().first)
+            .components(separatedBy: "\n    }").first ?? ""
+        XCTAssertTrue(cancel.contains("failedUpload = nil"),
+                      "annuler l'édition rend l'image retenue pour la reprise : rien ne part, rien ne reste en mémoire")
+    }
+
+    func test_saveFailure_sitsUnderTheModeHeader_andNeverFadesOnItsOwn() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertFalse(profile.contains("errorBanner"), "plus de capsule rouge en bas de l'écran")
+        XCTAssertFalse(profile.contains("cancellableSleep(for: .seconds(3))"), "la note ne disparaît pas seule")
+        XCTAssertTrue(profile.contains("ProfileSaveFailureNote(message: errorMessage, onClose: { showError(nil) })"),
+                      "« Fermer » est sa sortie, « Enregistrer » juste au-dessus la relance")
+        let header = try XCTUnwrap(profile.range(of: "MeeshyModeHeader("))
+        let note = try XCTUnwrap(profile.range(of: "ProfileSaveFailureNote("))
+        XCTAssertLessThan(header.lowerBound, note.lowerBound, "la note se pose sous le cadre d'édition")
+        let controls = try code("Meeshy/Features/Profile/Views/ProfileEditImageControls.swift")
+        XCTAssertTrue(controls.contains("MeeshyNote(message, form: .band, kind: .warn"))
+    }
+
+    // MARK: - La bande hors ligne de l'édition (profil-26)
+
+    func test_editOfflineBand_isTheKitGlass_andHonoursReducedMotion() throws {
+        let band = try code("Meeshy/Features/Profile/Views/ProfileEditSettings.swift")
+        XCTAssertFalse(band.contains(".regularMaterial"), "plus de verre redessiné à la main")
+        XCTAssertTrue(band.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: CGFloat(MeeshyNoteRecipe.bandRadius)"))
+        XCTAssertFalse(band.contains(".transition(.move(edge: .bottom)"), "la glissade brute ignorait « Réduire les animations »")
+        XCTAssertTrue(band.contains(".meeshyTransition(.move(edge: .bottom).combined(with: .opacity))"))
+    }
+
+    // MARK: - Le décor (profil-27)
+
+    func test_decorFailure_sitsUnderTheTouchedSide_withTheK26Rise() throws {
+        let decor = try code("Meeshy/Features/Profile/Views/ProfileDecorSheet.swift")
+        XCTAssertFalse(decor.contains("MeeshyAnimation.springFast"), "l'ancienne table cède à K26")
+        XCTAssertTrue(decor.contains(".meeshyMotion(.rise, value: model.failedSide)"))
+        for side in ["avatarRing", "banner", "bannerFrame"] {
+            XCTAssertTrue(decor.contains("failure(.\(side))"), "\(side) : l'échec se dit sous sa section")
+        }
+        XCTAssertTrue(decor.contains("adaptiveOnChange(of: model.failedSide)"), "l'annonce VoiceOver suit le côté")
+        XCTAssertFalse(decor.contains("foregroundStyle(MeeshyColors.error)"), "plus de texte d'échec au pied de la feuille")
+    }
+
+    // MARK: - Les filtres de publications (profil-28, profil-29)
+
+    func test_publicationFilters_toggleWithTheDiscreetK26Rise() throws {
+        for path in ["Meeshy/Features/Profile/Views/ProfileOtherPublicationsGrid.swift",
+                     "Meeshy/Features/Profile/Views/ProfileUserPostsList.swift"] {
+            let source = try code(path)
+            XCTAssertFalse(source.contains("MeeshyAnimation.springFast"), "\(path) : plus de ressort redéclaré au site")
+            XCTAssertTrue(source.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"), path)
+        }
+    }
+
+    // MARK: - « sans compte » (profil-34)
+
+    func test_noAccountMention_isTheKitBadge() throws {
+        let sheet = try code("Meeshy/Features/Profile/Views/ParticipantProfileSheet.swift")
+        XCTAssertTrue(sheet.contains("leading: .systemImage(\"theatermasks\"), tint: .purple, size: .s22)"))
+        XCTAssertFalse(sheet.contains("Capsule().fill(Color.purple"), "plus de capsule redessinée")
+        XCTAssertTrue(sheet.contains("participant-profile-no-account"))
+    }
+
+    // MARK: - Le héros de ma position (manque de la contre-analyse)
+
+    func test_positionHero_isMyMap_neverTheTitleOfTheRowBelow() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertTrue(face.contains("ProfileWhereHero(title: ProfileActionsCopy.positionMapTitle"))
+        XCTAssertFalse(face.contains("ProfileWhereHero(title: ProfileActionsCopy.positionTitle"),
+                       "« Ma position » s'écrivait deux fois l'une sur l'autre")
+        XCTAssertNotEqual(ProfileActionsCopy.positionMapTitle, ProfileActionsCopy.positionTitle)
+    }
+}

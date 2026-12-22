@@ -108,6 +108,12 @@ export const ALLOWED = new Map([
       '(`flex gap-2 overflow-x-auto`) ; aucune règle propre attendue (#10948)',
   ],
   [
+    'composer-band-leaving',
+    "logement de sortie d'une bande de la barre de saisie (`composer-band.tsx`, #25712) — "
+      + "crochet de sélection du témoin (`composer-band.test.tsx`) ; le fondu vit dans l'animation WAAPI du "
+      + "nœud détaché, la plaque de verre dans `thread-composer.css` : aucune règle propre attendue",
+  ],
+  [
     'send-toast',
     "marqueur de l'écran de partage unique (`send-toast-host.tsx`) — le toast " +
       'est entièrement présenté par ses utilitaires Tailwind et son style ' +

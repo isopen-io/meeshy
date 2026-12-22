@@ -18,6 +18,20 @@ class CallReducedEndingTest {
     }
 
     @Test
+    fun `une fin qui propose ne se dit pas dans la vignette, l'ecran de fin se reprend`() {
+        assertThat(CallReducedEnding.keepsFarewell(wasShowing = true, isShowing = false, isEnded = true, proposes = true)).isFalse()
+        assertThat(CallReducedEnding.keepsFarewell(wasShowing = true, isShowing = false, isEnded = true, proposes = false)).isTrue()
+    }
+
+    @Test
+    fun `la fin propose quand Reessayer ou Laisser un message s'offre, sinon non`() {
+        val offer = CallVoicemailOffer(conversationId = "c1", callId = "k1")
+        assertThat(CallReducedEnding.endProposes(canRetry = true, voicemailOffer = null)).isTrue()
+        assertThat(CallReducedEnding.endProposes(canRetry = false, voicemailOffer = offer)).isTrue()
+        assertThat(CallReducedEnding.endProposes(canRetry = false, voicemailOffer = null)).isFalse()
+    }
+
+    @Test
     fun `elle se lit environ 0,9 s puis se resorbe en 0,42 s vers 0,6, et tient dans la tenue de ENDED`() {
         assertThat(CallReducedEnding.HOLD_MILLIS).isEqualTo(900L)
         assertThat(CallReducedEnding.exitMillis(reduceMotion = false)).isEqualTo(420)
