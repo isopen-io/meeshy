@@ -19,6 +19,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { networkNamed } from './lib/network-profiles.mjs';
 
 const APP = new URL('..', import.meta.url).pathname;
 const DISTS = (process.env.DISTS ?? 'dist').split(',').map((name) => name.trim()).filter((name) => name !== '');
@@ -26,15 +27,8 @@ const RUNS = Number(process.env.RUNS ?? 5);
 const CPU_RATE = Number(process.env.CPU_RATE ?? 4);
 const STORIES = (process.env.STORIES ?? 'st-video,st-amie-2').split(',');
 const VIEWPORT = { width: 390, height: 844 };
-/**
- * `NET=4g` : 4G émulée par CDP (9 Mbit/s descendant, 1,5 montant, 60 ms de latence) ;
- * `NET=slow4g` : le profil mobile de Lighthouse (1,6 Mbit/s, 150 ms) ; absent = réseau local.
- */
-const NETWORKS = {
-  '4g': { offline: false, latency: 60, downloadThroughput: (9 * 1024 * 1024) / 8, uploadThroughput: (1.5 * 1024 * 1024) / 8 },
-  slow4g: { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 },
-};
-const NET = NETWORKS[process.env.NET ?? ''] ?? null;
+/** `NET=4g` ou `NET=slow4g` (`lib/network-profiles.mjs`) ; absent = réseau local. */
+const NET = networkNamed(process.env.NET);
 /** Le chunk qui porte le catalogue des dessins de décor, quel que soit le nom que la construction lui donne. */
 const DECOR_CHUNK = /\/assets\/(use-decor-designs|catalog)-[A-Za-z0-9_-]{7}\.js$/;
 

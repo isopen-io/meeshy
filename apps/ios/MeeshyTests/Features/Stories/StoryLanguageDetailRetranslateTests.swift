@@ -73,4 +73,29 @@ final class StoryLanguageDetailRetranslateTests: XCTestCase {
         )
         XCTAssertFalse(name.contains("MEESHY"))
     }
+
+    // MARK: - #25565 — l'état se dit, « Retraduire » s'atteint, la langue s'écrit une fois
+
+    func test_rowState_eachCase() {
+        XCTAssertEqual(StoryLanguageDetailView.rowState(hasTranslation: true, isTranslating: false, isRetranslating: false), .translated)
+        XCTAssertEqual(StoryLanguageDetailView.rowState(hasTranslation: false, isTranslating: false, isRetranslating: false), .toTranslate)
+        XCTAssertEqual(StoryLanguageDetailView.rowState(hasTranslation: false, isTranslating: true, isRetranslating: false), .translating)
+        XCTAssertEqual(StoryLanguageDetailView.rowState(hasTranslation: true, isTranslating: false, isRetranslating: true), .translating)
+    }
+
+    func test_rowState_eachCaseSaysSomethingDifferent() {
+        let values = [StoryLanguageRowState.translated, .toTranslate, .translating].map(\.spokenValue)
+        XCTAssertEqual(Set(values).count, 3)
+        XCTAssertFalse(values.contains { $0.isEmpty })
+    }
+
+    func test_theSheet_offersRetranslateToVoiceOver_andWritesTheLanguageOnce() throws {
+        let sheet = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryLanguageDetailView.swift"))
+        XCTAssertTrue(sheet.contains(".accessibilityActions {"))
+        XCTAssertTrue(sheet.contains("retranslate(lang, from: translated)"))
+        XCTAssertFalse(sheet.contains("Text(code.uppercased())"), "La carte dit le nom de la langue, pas aussi son code.")
+        XCTAssertFalse(sheet.contains(".spring("))
+        XCTAssertTrue(sheet.contains("MeeshyMotion.animation(.morph, reduce: reduceMotion)"))
+    }
 }

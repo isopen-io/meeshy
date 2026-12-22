@@ -78,6 +78,9 @@ struct StoryComposerBarView: View {
     /// remplacer le `@fragment` en cours dans la barre.
     /// La réponse PRIVÉE à la story (#21950) : prêtée par le lecteur, elle prime sur la réponse à un commentaire.
     @Environment(\.storyPrivateReply) private var privateReplyLink
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @StateObject private var mentionController = MentionComposerController(context: .composerDraft)
     @State private var commentText = ""
@@ -126,22 +129,10 @@ struct StoryComposerBarView: View {
         Task { @MainActor in composerFocusTrigger = true }
     }
 
-    private var cancelReplyButton: some View {
-        Button {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                replyingToStoryComment = nil
-            }
-        } label: {
-            Image(systemName: "xmark")
-                // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 22×22 → figé.
-                .font(MeeshyFont.fixedGlyph(9, weight: .bold))
-                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(Color.white.opacity(MeeshyOpacity.light)))
-                .meeshyTapTarget()
-                .padding(-MeeshyTapTarget.inset(forVisualSide: 22))
+    private func cancelCommentReply() {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            replyingToStoryComment = nil
         }
-        .accessibilityLabel(String(localized: "story.viewer.reply.cancel", defaultValue: "Annuler la réponse", bundle: .main))
     }
 
     private var hasReplyBanner: Bool {
@@ -159,39 +150,12 @@ struct StoryComposerBarView: View {
     }
 
     private func commentReplyBanner(_ reply: FeedComment) -> some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(Color(hex: reply.authorColor))
-                .frame(width: 3, height: 30)
-
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: "arrowshape.turn.up.left.fill")
-                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
-                        .foregroundStyle(Color(hex: reply.authorColor))
-                    Text(String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundStyle(Color(hex: reply.authorColor))
-                }
-                Text(reply.displayContent)
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            cancelReplyButton
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
-        .background(Color(hex: reply.authorColor).opacity(0.18))
-        .overlay(
-            Rectangle()
-                .fill(Color(hex: reply.authorColor).opacity(0.35))
-                .frame(height: MeeshyBorder.hairline),
-            alignment: .bottom
-        )
+        StoryQuoteBanner(systemImage: "arrowshape.turn.up.left.fill",
+                         title: String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main),
+                         preview: reply.displayContent,
+                         accentColor: reply.authorColor,
+                         showsBottomRule: true,
+                         onCancel: cancelCommentReply)
     }
 
     private var composerBar: some View {

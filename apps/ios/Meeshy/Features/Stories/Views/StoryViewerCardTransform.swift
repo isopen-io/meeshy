@@ -1,5 +1,6 @@
 import QuartzCore
 import SwiftUI
+import MeeshyUI
 
 /// Le cadre sous lequel la carte de story se montre : apparition, glissé de
 /// fermeture, glissé de groupe. Fonction pure des valeurs d'animation que le
@@ -88,8 +89,13 @@ enum StoryGroupCube {
     static let swapDelay: TimeInterval = 0.38
     static let commitAnimation = Animation.timingCurve(0.25, 0.8, 0.35, 1, duration: commitDuration)
     /// Amorti critique : un ressort qui dépasse 0 au retour montrerait la face
-    /// du côté OPPOSÉ au geste qu'on vient d'annuler.
-    static let settleAnimation = Animation.spring(response: 0.3, dampingFraction: 1)
+    /// du côté OPPOSÉ au geste qu'on vient d'annuler. La DURÉE est celle du
+    /// voyage de K26 (`.travel`) ; seul l'amorti lui est propre (#25565). Sous
+    /// « Réduire les animations », le fondu court du jeton remplace le ressort.
+    static func settleAnimation(reduce: Bool) -> Animation? {
+        guard !reduce else { return MeeshyMotion.animation(.travel, reduce: true) }
+        return .spring(response: MeeshyMotionRecipe.resolve(token: .travel).response ?? 0, dampingFraction: 1)
+    }
 
     static func faceDegrees(offsetX: CGFloat, width: CGFloat) -> Double {
         let degrees = Double(offsetX / max(width, 1)) * 90.0

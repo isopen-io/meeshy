@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
-import { PeerAvatar } from '@/components/peer-avatar';
+import { DeferredPeerAvatar } from '@/components/deferred-peer-avatar';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { backgroundCss } from '@/lib/canvas/background';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
@@ -127,7 +127,7 @@ export function StoryCubeFace({
         />
       )}
       <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8">
-        <PeerAvatar
+        <DeferredPeerAvatar
           presenceKey={neighbour.presenceKey}
           ringRef={neighbour.ringRef}
           initials={neighbour.initials}
