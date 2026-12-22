@@ -60,34 +60,39 @@ struct CallsTab: View {
 
     // MARK: - Filter Chips
 
+    /// « Tous » et « Manqués » se choisissent l'un ou l'autre ; « Vidéo » se pose par-dessus. Une seule rangée
+    /// de puces du kit, que le journal pilote (la sélection vient du modèle).
+    private enum CallChip: Hashable, Sendable {
+        case filter(CallHistoryFilter)
+        case video
+    }
+
     private var filterChips: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            chip(.all, label: String(localized: "calls.filter.all", defaultValue: "Tous", bundle: .main))
-            chip(.missed, label: String(localized: "calls.filter.missed", defaultValue: "Manqués", bundle: .main))
-            videoChip
-            Spacer()
-        }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.smPlus)
+        let selection: Set<CallChip> = viewModel.type == .video
+            ? [.filter(viewModel.filter), .video]
+            : [.filter(viewModel.filter)]
+        return MeeshyChipRow(
+            [
+                MeeshyChip(id: CallChip.filter(.all), title: String(localized: "calls.filter.all", defaultValue: "Tous", bundle: .main)),
+                MeeshyChip(id: CallChip.filter(.missed), title: String(localized: "calls.filter.missed", defaultValue: "Manqués", bundle: .main)),
+                MeeshyChip(id: CallChip.video, title: String(localized: "calls.filter.video", defaultValue: "Vidéo", bundle: .main))
+            ],
+            selection: selection,
+            label: String(localized: "calls.filter.a11y", defaultValue: "Filtrer le journal d'appels", bundle: .main),
+            mode: .multiple,
+            surface: .theme,
+            size: .compact,
+            inset: MeeshySpacing.lg,
+            onChange: { _, tapped in choose(tapped) }
+        )
+        .padding(.vertical, MeeshySpacing.xs)
     }
 
-    private func chip(_ filter: CallHistoryFilter, label: String) -> some View {
-        let isSelected = viewModel.filter == filter
-        return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
-            viewModel.setFilter(filter)
+    private func choose(_ chip: CallChip) {
+        switch chip {
+        case .filter(let filter): viewModel.setFilter(filter)
+        case .video: viewModel.setType(viewModel.type == .video ? .all : .video)
         }
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var videoChip: some View {
-        let isSelected = viewModel.type == .video
-        let label = String(localized: "calls.filter.video", defaultValue: "Vidéo", bundle: .main)
-        return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
-            viewModel.setType(isSelected ? .all : .video)
-        }
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     private var eraseFailedBanner: some View {

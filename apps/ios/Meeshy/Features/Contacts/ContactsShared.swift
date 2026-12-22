@@ -332,32 +332,6 @@ enum SectionRailCopy {
     }
 }
 
-/// La pastille de filtre de l'annuaire — trois onglets la dessinaient chacun
-/// (contacts, répertoire, affiliés).
-struct ContactsFilterChip: View {
-    let title: String
-    let isSelected: Bool
-    /// `true` sur CallsTab : cible 44 pt DANS le label (la zone sensible d'un
-    /// Button est son label) ; la capsule reste visuellement compacte.
-    var hitTarget: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.white : MeeshyColors.indigo500)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .background(Capsule().fill(isSelected ? MeeshyColors.indigo500 : Color.clear))
-                .overlay(Capsule().stroke(isSelected ? Color.clear : MeeshyColors.indigo900.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                .frame(minHeight: hitTarget ? 44 : nil)
-                .contentShape(Rectangle())
-        }
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-}
-
 /// Un onglet de la barre supérieure d'un hub — icône, titre, badge optionnel,
 /// soulignement animé. Partagé par `ContactsHubView.tabButton` et
 /// `PeopleDiscoveryView.subTabButton`, qui le peignaient à l'identique.

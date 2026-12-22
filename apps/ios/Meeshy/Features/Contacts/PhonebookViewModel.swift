@@ -16,11 +16,28 @@ private nonisolated let phonebookPagingLogger = MeeshyLog.logger(.phonebook)
 /// périmée), la revalidation réseau se fait en silence. La synchronisation
 /// (lecture du carnet + envoi) reste une action explicite de l'utilisateur —
 /// on ne lit pas son carnet d'adresses derrière son dos.
+/// Le bilan d'une synchronisation du carnet : combien de contacts, combien sur Meeshy.
+struct PhonebookSyncSummary: Equatable, Sendable {
+    let synced: Int
+    let onMeeshy: Int
+
+    var sentence: String {
+        String(
+            format: String(localized: "contacts.phonebook.sync-done", defaultValue: "%d contacts synchronisés, %d sur Meeshy", bundle: .main),
+            synced,
+            onMeeshy
+        )
+    }
+}
+
 @MainActor
 final class PhonebookViewModel: ObservableObject {
     @Published private(set) var contacts: [DirectoryContact] = [] { didSet { recomputeDerived() } }
     @Published private(set) var loadState: LoadState = .idle
     @Published private(set) var isSyncing = false
+    /// Ce que la dernière synchronisation demandée a trouvé : le bouton de l'en-tête le dit (coche, valeur
+    /// VoiceOver), jamais un toast loin de lui. `nil` au repos et après une synchronisation silencieuse.
+    @Published private(set) var lastSync: PhonebookSyncSummary?
     /// Utilisateurs de la plateforme trouvés par le RELAIS de recherche —
     /// alimenté seulement quand le répertoire ne répond pas à la requête.
     @Published private(set) var platformResults: [UserSearchResult] = []
@@ -198,8 +215,14 @@ final class PhonebookViewModel: ObservableObject {
     /// - Parameter silent: `true` pour le remplissage automatique de première
     ///   ouverture — l'utilisateur n'a rien demandé, il ne doit pas recevoir de
     ///   toast ni de retour haptique pour un geste qu'il n'a pas fait.
+    /// Le bouton de synchronisation l'a dit : il rend son glyphe.
+    func acknowledgeSync() {
+        lastSync = nil
+    }
+
     func synchronize(silent: Bool = false) async {
         guard !isSyncing else { return }
+        lastSync = nil
         isSyncing = true
         defer { isSyncing = false }
         hasAttemptedInitialSync = true
@@ -208,13 +231,10 @@ final class PhonebookViewModel: ObservableObject {
             let result = try await contactSync.syncDirectory(mode: .replace)
             await refreshFromNetwork()
             guard !silent else { return }
-            FeedbackToastManager.shared.showSuccess(
-                String(
-                    format: String(localized: "contacts.phonebook.sync-done", defaultValue: "%d contacts synchronisés, %d sur Meeshy", bundle: .main),
-                    result.syncedCount,
-                    result.matchedCount
-                )
-            )
+            let summary = PhonebookSyncSummary(synced: result.syncedCount, onMeeshy: result.matchedCount)
+            lastSync = summary
+            HapticFeedback.success()
+            UIAccessibility.post(notification: .announcement, argument: summary.sentence)
         } catch let error as ContactSyncError {
             guard !silent else { return }
             FeedbackToastManager.shared.showError(error.localizedDescription)
