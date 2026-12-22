@@ -71,8 +71,8 @@ const EXEMPTIONS: readonly Exemption[] = [
   },
   {
     fichier: 'components/global-search-results.tsx',
-    combien: 2,
-    pourquoi: 'la recherche de personnes ne peint aucun point, comme Découvrir : `decodePerson` ne projette aucune présence (#14620) ; l’auteur d’un post trouvé est un `FeedAuthor`, sans champ de présence (#21983)',
+    combien: 3,
+    pourquoi: 'la recherche de personnes ne peint aucun point, comme Découvrir : `decodePerson` ne projette aucune présence (#14620) ; l’auteur d’un post trouvé est un `FeedAuthor`, sans champ de présence (#21983) ; une communauté trouvée n’est pas une personne (#25788)',
   },
   {
     fichier: 'routes/onboarding-cards.tsx',
