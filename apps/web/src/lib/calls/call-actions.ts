@@ -2,6 +2,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { holdIfMaybeDriving } from '@/lib/motion/maybe-driving';
 
 import { callsAvailable } from './calls-availability';
+import { warmCallScreen } from './call-screen-warm';
 import { primeTones } from './call-tones';
 import type { CallFeedbackIssue, CallFeedbackRating } from './call-feedback';
 import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
@@ -49,8 +50,10 @@ const run = (fn: (engine: CallEngine) => unknown): void => {
 
 /* La rangée des icônes d'état d'un appel qui VIT (#25500) : son chunk part dès l'intention d'appel, AVANT le moteur et l'écran,
    qui ne l'attend plus derrière le sien (`call-overlay.tsx` › `readyForFirstRender`, borné). Même module que `call-screen.tsx`
-   › `stateIconRow` : le navigateur ne le charge qu'une fois. Un échec se tait. */
+   › `stateIconRow` : le navigateur ne le charge qu'une fois. Un échec se tait.
+   L'ÉCRAN lui-même et son catalogue partent aussi dès l'intention (#25561, `call-screen-warm.ts`), en parallèle du moteur. */
 const dial = (fn: (engine: CallEngine) => unknown): void => {
+  warmCallScreen();
   void import('@/components/call-state-icon-row').catch(() => undefined);
   run(fn);
 };
