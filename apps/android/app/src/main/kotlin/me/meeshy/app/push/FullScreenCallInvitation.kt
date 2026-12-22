@@ -67,6 +67,7 @@ class FullScreenCallInvitation(private val context: Context) {
          * Le droit tel que le système le dit. Avant l'API 34 il est accordé ; une lecture qui échoue ne vaut pas
          * refus (on n'invite pas sur un doute).
          */
+        @android.annotation.SuppressLint("NewApi")
         fun canUseFullScreenIntent(manager: NotificationManager, sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
             if (sdkInt < IncomingCallFullScreenLaw.PERMISSION_REVOCABLE_FROM_API) return true
             return runCatching { manager.canUseFullScreenIntent() }.getOrDefault(true)
