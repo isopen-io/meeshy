@@ -234,14 +234,8 @@ struct ProgressionNotice: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if let retry {
-                Button {
-                    retry()
-                } label: {
-                    Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        .foregroundColor(tint)
-                }
-                .accessibilityLabel(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main))
+                MeeshyButton(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main),
+                             kind: .text, size: .s36, tint: tint, action: retry)
             }
         }
         .padding(MeeshySpacing.md)

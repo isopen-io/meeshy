@@ -82,4 +82,5 @@
     <string name="support_title">Ayuda y soporte</string>
 
     <!-- Active sessions -->
+    <string name="security_lock_locks">bloqueo(s)</string>
 </resources>

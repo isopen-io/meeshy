@@ -4,8 +4,11 @@
  *
  * Le site unique du lien est `services/traces/bloodBond.ts`, et la passerelle le
  * compose dans `services/traces/traceSharing.ts` (`readerTraceGate`,
- * `nominativeTraceOptOuts…`, `subjectTraceReaches`) et, pour la frappe, dans
- * `socketio/typingBloodAudience.ts` (`bloodTypingRooms`, #25240). Une entrée
+ * `nominativeTraceOptOuts…`, `subjectTraceReaches`), pour la frappe dans
+ * `socketio/typingBloodAudience.ts` (`bloodTypingRooms`, #25240), et pour une
+ * trace dont l'audience nominale est la room d'une conversation (présence dans
+ * la conversation, média consulté en direct) dans
+ * `services/traces/conversationBloodReaders.ts`. Une entrée
  * composée n'est reconnue que si le module qui la DÉFINIT lit le lien : la liste
  * ne peut pas certifier un nom creux. Une porte qui lit la loi
  * BRUTE — les réglages seuls — sans jamais consulter le lien retient la trace
@@ -17,8 +20,11 @@
  * (`DETTE_SANG`) : une entrée qui ne lit plus la loi brute, ou qui a gagné son
  * Sang, rougit à son tour — l'inventaire ne garde que ce qui est vrai.
  *
- * Sa limite est écrite : il juge la PRÉSENCE d'une entrée liée au Sang dans le
- * fichier, pas qu'elle gouverne chaque lecture brute de ce fichier.
+ * Une entrée liée au Sang compte quand le fichier l'APPELLE : un import ou un
+ * nom cité sans appel ne certifie rien.
+ *
+ * Sa limite est écrite : il juge la PRÉSENCE d'un appel à une entrée liée au
+ * Sang dans le fichier, pas qu'il gouverne chaque lecture brute de ce fichier.
  *
  * @jest-environment node
  */
@@ -38,6 +44,8 @@ const RAW = [
   /\bpartySharesTrace\s*\(/,
   /\breadersWithholdingTrace\s*\(/,
   /\bshouldShowTypingIndicator\s*\(/,
+  /\bshouldShowOnlineStatus\s*\(/,
+  /\bshouldShareTrace\s*\(/,
 ];
 
 const BLOOD_ENTRIES = [
@@ -47,15 +55,14 @@ const BLOOD_ENTRIES = [
   'subjectTraceReaches',
   'readersBloodBondedTo',
   'bloodTypingRooms',
+  'conversationBloodReaders',
 ] as const;
 
-const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\b`);
+const BLOOD = new RegExp(`\\b(?:bloodBondedAmong|${BLOOD_ENTRIES.join('|')})\\s*(?:\\?\\.\\s*)?\\(`);
 
 const DETTE_SANG: Readonly<Record<string, string>> = {
   'socketio/autoDeliveryReceipt.ts':
     "accusé AUTOMATIQUE de remise d'un destinataire en ligne : il décide si l'accusé s'ÉCRIT, avant toute diffusion, et la diffusion qui suit passe par `broadcastReadStatus` qui sert le Sang",
-  'routes/messages-writes.ts':
-    "statut de consommation d'une pièce jointe : la diffusion aux autres lit le réglage du sujet seul ; servir ses Sangs exige l'audience de la conversation, que ce site ne lit pas (fichier au budget)",
   'routes/conversations/shared-translations.ts':
     "traductions partagées : la lecture du lecteur décide d'un marquage de lecture, pas d'un accusé servi à un tiers (fichier au budget)",
   'services/messaging/afterReadEarlyBurnGate.ts':
@@ -94,6 +101,8 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
       'socketio/broadcastReadStatus.ts',
       'services/PrivacyPreferencesService.ts',
       'socketio/handlers/StatusHandler.ts',
+      'socketio/handlers/ConversationViewingHandler.ts',
+      'routes/messages-writes.ts',
     ].forEach((door) =>
       expect(verdicts.get(door)).toBe('sang'),
     );
@@ -108,9 +117,25 @@ describe('une porte de trace consulte le Sang (#25217)', () => {
     ).toBe('sang');
     expect(traceDoorVerdict('// partySharesTrace(prisma, party, kind)\n/* traceSharingOf(p, ids, k) */')).toBe('hors-sujet');
     expect(traceDoorVerdict('const show = await privacy.shouldShowTypingIndicator(userId, false);')).toBe('brute');
+    expect(traceDoorVerdict('const announces = await privacy.shouldShowOnlineStatus(userId, false);')).toBe('brute');
+    expect(
+      traceDoorVerdict('await privacy.shouldShowOnlineStatus(userId, false);\nawait conversationBloodReaders(prisma, input);'),
+    ).toBe('sang');
     expect(
       traceDoorVerdict('const show = await privacy.shouldShowTypingIndicator(userId, false);\nawait bloodTypingRooms(prisma, input);'),
     ).toBe('sang');
+    expect(
+      traceDoorVerdict(
+        "import { conversationBloodReaders } from './conversationBloodReaders';\nawait privacy.shouldShowOnlineStatus(userId, false);",
+      ),
+    ).toBe('brute');
+    expect(traceDoorVerdict('await partySharesTrace(prisma, party, kind);\nconst gate = conversationBloodReaders;')).toBe('brute');
+    expect(
+      traceDoorVerdict('await partySharesTrace(prisma, party, kind);\nawait visibility.readersBloodBondedTo?.(actor, others);'),
+    ).toBe('sang');
+    expect(
+      traceDoorVerdict('await partySharesTrace(prisma, party, kind);\ntype Port = { readersBloodBondedTo?(a: string): void };'),
+    ).toBe('brute');
   });
 
   it('chaque entrée composée du Sang est définie dans un module qui lit le lien (#25240)', () => {

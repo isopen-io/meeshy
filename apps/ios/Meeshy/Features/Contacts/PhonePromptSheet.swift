@@ -190,25 +190,8 @@ struct PhonePromptSheet: View {
     }
 
     private func primaryButton(title: String, isBusy: Bool, isEnabled: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                if isBusy {
-                    ProgressView().tint(.white)
-                }
-                Text(title)
-                    .font(.body.weight(.bold))
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(
-                Capsule().fill(isEnabled ? MeeshyColors.indigo500 : MeeshyColors.indigo500.opacity(0.4))
-            )
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
+        MeeshyButton(title, kind: .primary, size: .s50, width: .fill, isPending: isBusy, action: action)
+            .disabled(!isEnabled)
     }
 }
 

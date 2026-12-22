@@ -104,15 +104,16 @@ struct CallLiveFrameProposalCard: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .callChipGlass(isActive: false, tint: .white)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CallPressButtonStyle())
+                // Loi 1 : l'actif est le blanc PLEIN à encre sombre (#25705).
                 Button(action: onAccept) {
                     Text(CallLiveFrameCopy.accept)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(MeeshyColors.indigo950)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Capsule().fill(MeeshyColors.brandGradient))
+                        .background(Capsule().fill(Color.white))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CallPressButtonStyle())
             }
         }
         .padding(MeeshySpacing.md)

@@ -136,6 +136,17 @@
 }
 
 /*
+ * LES PASTILLES SONT DESSINÉES, JAMAIS ÉCRITES (#25388) — mood, icône de cercle
+ * et chiffre de batterie se peignent ici, sans nœud de texte : ils n'ajoutent
+ * aucun mot à l'écran (gate de verbosité #17584), et l'avatar les dit déjà au
+ * lecteur d'écran avec le nom.
+ */
+[data-drawn-glyph]::before {
+  content: attr(data-drawn-glyph);
+  content: attr(data-drawn-glyph) / '';
+}
+
+/*
  * LE CONTOUR DU MOOD PORTE LA PRÉSENCE QU'IL MASQUE (#9065) — la silhouette
  * de l'emoji DILATÉE par quatre ombres nettes dans la couleur servie, jamais un
  * anneau : indigo « ici », vert en ligne. Statique : rien ne s'anime ici.

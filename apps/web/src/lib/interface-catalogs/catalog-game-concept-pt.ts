@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const pt = {
   'game.progression.title': 'Minha Lenda',
-  'game.concept.why_label': 'Para que serve',
   'game.concept.how_label': 'Como funciona',
   'game.fiche.what': 'O que é?',
   'game.fiche.where': 'Onde estou',
@@ -113,7 +112,8 @@ const pt = {
   'game.concept.chip.chest.claimed': 'Oferenda aberta',
   'game.concept.chip.can_mint': 'Dá para cunhar',
   'game.concept.chip.mint_covered': 'Dá para cunhar uma Meesh',
-  'game.concept.chip.week': 'Semana {week}',
+  'game.concept.chip.week': 'Semana {week} / {total}',
+  'game.concept.section.act': 'Sua vez',
   'game.concept.chip.no_elan': 'Nenhum impulso ativo',
   'game.concept.chip.factor': 'Faíscas ×{factor}',
   'game.concept.chip.seen_by': 'Vista por: {who}',
@@ -263,7 +263,6 @@ const pt = {
   'game.notebook.legacy_quarantine': 'Uma Crônica antiga deste aparelho não pertence a nenhuma conta conhecida: ela não é mostrada a ninguém.',
   'game.notebook.legacy_delete': 'Apagar a Crônica antiga',
   'game.notebook.device_only': 'Suas fotos ficam neste aparelho.',
-  'game.notebook.device_q': 'Onde ficam minhas fotos?',
   'game.notebook.intro': 'A Crônica guarda em foto os momentos em que seus ancestrais se manifestam.',
   'game.succes.intro': 'Uma façanha premia uma primeira vez ou um feito.',
   'game.defis.intro': 'Cada desafio é um degrau a alcançar numa família de gestos.',
@@ -274,7 +273,6 @@ const pt = {
   'game.constellation.next.other': '{count} fragmentos de estrela até a próxima estrela',
   'game.constellation.how': 'Dez fragmentos acendem uma estrela e oferecem um adorno de perfil, sem vantagem de jogo.',
   'game.constellation.visibility': 'Seu céu e os seus adornos aparecem conforme o ajuste dos seus troféus.',
-  'game.concept.what_label': 'O que é',
   'game.fiche.use': 'Como usar',
   'game.concept.fact.held': 'Sua luz',
   'game.concept.fact.convertible': 'Faíscas',

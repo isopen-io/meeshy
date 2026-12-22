@@ -20,7 +20,9 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// Les seuls sites qui gardent les défauts de composition : ils PROPOSENT
     /// une langue (composer, réponse, export, document légal) et le disent.
     private static let compositionSites = [
-        "Stories/Views/StoryViewerView+Header.swift", "Stories/Views/StoryViewerView+Sidebar.swift", "Stories/Views/StoryViewerSheets.swift",
+        // `+Sidebar` en est sorti avec le « Composer » du rail (#25565) : la seule porte
+        // de composition d'une story est l'entrée du menu, dans `+Header`.
+        "Stories/Views/StoryViewerView+Header.swift", "Stories/Views/StoryViewerSheets.swift",
         "Main/Services/MoodSpotlight/MoodReplySender.swift", "Main/Services/NotificationActionHandler.swift",
         "Main/Views/ConversationView.swift", "Call/Views/CallDeclineSheet.swift",
         "Stories/Services/StoryPhotoSaveService.swift", "Stories/ViewModels/StoryExportShareViewModel.swift",

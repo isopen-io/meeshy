@@ -79,6 +79,7 @@ export function useCommunityMembersList(params: {
     query,
     sort: (key) => write(toggleSort(state, key, COMMUNITY_MEMBERS_SPEC)),
     filter: (key, value) => write(withFilter(state, key, value ?? '', COMMUNITY_MEMBERS_SPEC)),
+    filterId: () => undefined,
     page: (next) => write(withPage(state, next, COMMUNITY_MEMBERS_SPEC)),
     reset: () => {
       setDraft('');

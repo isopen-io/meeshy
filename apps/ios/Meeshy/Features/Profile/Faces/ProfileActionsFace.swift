@@ -101,7 +101,7 @@ struct ProfileActionsFace: View {
                 recipients: recipients.count, isGhost: ghost.isGhost, fix: ownPosition.known?.fix, at: ownPosition.known?.at
             ) {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    ProfileWhereHero(title: ProfileActionsCopy.positionTitle,
+                    ProfileWhereHero(title: ProfileActionsCopy.positionMapTitle,
                                      stamp: instant.flatMap { ProfileWhereStamp.of($0, now: context.date) },
                                      now: context.date, onTap: { mapOpening = .me }) {
                         ProfileOwnPositionMiniature(fix: fix,

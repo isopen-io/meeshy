@@ -23,6 +23,7 @@ import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { loadGameScreenCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { gameText } from '@/lib/view/game-copy';
+import { layerMotion, useLayerLeave } from '@/lib/view/layer-presence';
 import { showsPlayerBanner } from '@/lib/view/top-band';
 import { href, navigate } from '@/routes/route-table';
 
@@ -149,6 +150,8 @@ export function GamePhotoAlertHost({
   const [faded, setFaded] = useState<PendingPhotoAlert | null>(null);
   const [active, setActive] = useState<PhotoMoment | null>(null);
 
+  const sheetExit = useLayerLeave();
+
   const shown = pending !== null && ready && free && active === null;
   const banner = shown && !sheet && faded !== pending;
 
@@ -178,16 +181,26 @@ export function GamePhotoAlertHost({
 
   const { announce, propose } = pending;
 
-  const later = (): void => {
-    setSheet(false);
-    alerts.later();
-    void deferLater(env().notebook, propose);
+  const dismiss = (then: () => void): void => {
+    if (!sheet) {
+      then();
+      return;
+    }
+    sheetExit.leave(() => {
+      setSheet(false);
+      then();
+    });
   };
-  const start = (): void => {
-    const taken = alerts.consume();
-    setSheet(false);
-    setActive(taken?.propose ?? propose);
-  };
+  const later = (): void =>
+    dismiss(() => {
+      alerts.later();
+      void deferLater(env().notebook, propose);
+    });
+  const start = (): void =>
+    dismiss(() => {
+      const taken = alerts.consume();
+      setActive(taken?.propose ?? propose);
+    });
   const never = (): void => {
     setSheet(false);
     alerts.later();
@@ -238,7 +251,10 @@ export function GamePhotoAlertHost({
           className="pointer-events-auto fixed inset-x-0 bottom-0 z-50 px-4 outline-none"
           style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)' }}
         >
-          <div className="mx-auto flex max-w-md flex-col gap-3 rounded-card p-4" style={{ backgroundColor: GAME_CARD, boxShadow: '0 -8px 32px color-mix(in srgb, var(--color-ios-ink) 18%, transparent)' }}>
+          <div
+            className="mx-auto flex max-w-md flex-col gap-3 rounded-card p-4"
+            {...layerMotion(sheetExit.leaving, { backgroundColor: GAME_CARD, boxShadow: '0 -8px 32px color-mix(in srgb, var(--color-ios-ink) 18%, transparent)' })}
+          >
             <div className="flex items-end gap-3">
               <GameBird bird="meeWink" size={64} />
               <div className="min-w-0 flex-1 pb-1">

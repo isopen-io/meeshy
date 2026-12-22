@@ -40,6 +40,10 @@ const section = (over: Partial<Parameters<typeof MessageSearchSection>[0]> = {})
   );
 
 describe('la section « Messages » de la recherche de la liste', () => {
+  test('le terme cherché est surligné dans l’extrait', () => {
+    expect(section({ query: 'plage' })).toContain('>plage</mark>');
+  });
+
   test('au repos (moins de deux caractères), elle ne se dessine pas', () => {
     expect(section({ state: 'idle' })).toBe('');
   });
@@ -121,7 +125,7 @@ const post = (type: string): FeedPost => ({
 
 describe('un résultat de post ouvre son écran, dans la langue du lecteur', () => {
   test('post, réel et story', () => {
-    const html = (type: string) => renderToStaticMarkup(<PostSearchRow post={post(type)} language="fr" preferredLanguages={['fr']} />);
+    const html = (type: string) => renderToStaticMarkup(<PostSearchRow post={post(type)} language="fr" preferredLanguages={['fr']} now={new Date('2026-09-13T12:00:00.000Z')} />);
     expect(html('POST')).toContain('href="/post/p-POST"');
     expect(html('REEL')).toContain('href="/reel/p-REEL"');
     expect(html('STORY')).toContain('href="/story/p-STORY"');

@@ -548,6 +548,9 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La liste de ce que le Sang ouvre, servie dans la langue du lecteur (#25220) : le web la montrera avant une
+  // demande de Sang, au rituel et dans la fiche du lien (#20362).
+  'relations.bloodBundle': { issue: 20362, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },
   // La position en direct d'une conversation chiffrée (#24660, PR #24946) : la passerelle relaie avant que les
   // clients ne chiffrent et n'envoient leurs points.
   'e2Ee.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le point chiffré de la position en direct, relayé sans clair' },
@@ -704,7 +707,9 @@ const PENDING_CLIENT_ENTRIES = {
 // commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
 // `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
 // `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
-const BASELINE_DEAD_ENTRIES = 265;
+// 265 -> 264 (2026-12-22) : une entrée a gagné son appelant hors test, mesuré par la CI de dev
+// (run 51088554298, job « Gardes du dépôt », « AMÉLIORATION NON ENREGISTRÉE »), confirmé en local sur l'arbre fusionné.
+const BASELINE_DEAD_ENTRIES = 264;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

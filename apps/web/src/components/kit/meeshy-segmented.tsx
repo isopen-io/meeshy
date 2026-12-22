@@ -202,10 +202,10 @@ export function MeeshySegmented<T extends MeeshySegmentedId = MeeshySegmentedId>
     body.getAnimations?.().forEach((running) => running.cancel());
     if (prefersReducedMotion()) {
       const reduced = meeshyMotionRecipe('morph', true);
-      body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced.durationMs, easing: reduced.easing });
+      body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced.durationMs, easing: reduced.easing }).finished.catch(() => undefined);
       return;
     }
-    body.animate([...dropFrames(boxOf(element, previous, rtl), to, dir)], { duration: meeshyMotionRecipe('morph').durationMs, easing: 'linear' });
+    body.animate([...dropFrames(boxOf(element, previous, rtl), to, dir)], { duration: meeshyMotionRecipe('morph').durationMs, easing: 'linear' }).finished.catch(() => undefined);
   }, []);
 
   const observe = useCallback(

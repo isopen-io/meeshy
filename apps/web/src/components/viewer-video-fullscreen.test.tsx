@@ -271,7 +271,7 @@ describe('La page vidéo — son et vitesse dans la colonne', () => {
     const after = controls(dialog).querySelector<HTMLElement>('[data-viewer-action="mute"]')!;
     expect(after.getAttribute('aria-pressed')).toBe('true');
     expect(after.querySelector('[data-viewer-pop]')).not.toBeNull();
-    expect(after.querySelector<HTMLElement>('[data-viewer-disc]')!.style.color).toContain('--accent');
+    expect(after.querySelector<HTMLElement>('[data-viewer-disc]')!.style.getPropertyValue('--kit-btn-ink')).toContain('--accent');
     expect(cues).toEqual(['light']);
   });
 
@@ -524,5 +524,39 @@ describe('La page vidéo — le muet suit le lecteur', () => {
     expect(muteOf(dialog).getAttribute('aria-pressed')).toBe('true');
     click(muteOf(dialog));
     expect(videoSoundMuted()).toBe(false);
+  });
+});
+
+describe('La page vidéo — la position se lit sur la barre seule, comme iOS (#21630)', () => {
+  const tracked = (dialog: HTMLElement, seconds: { readonly at: number; readonly of: number }) => {
+    const element = videoOf(dialog);
+    Object.defineProperty(element, 'duration', { configurable: true, get: () => seconds.of });
+    Object.defineProperty(element, 'currentTime', { configurable: true, get: () => seconds.at, set: () => {} });
+    fire(element, new Event('durationchange'));
+    fire(element, new Event('loadedmetadata'));
+    fire(element, new Event('timeupdate'));
+  };
+
+  test('en lecture, seule la barre nommée porte la position ; aucun anneau ne la redit', async () => {
+    const dialog = await mount([clip('v')]);
+    tracked(dialog, { at: 20, of: 42 });
+    const sayers = [...dialog.querySelectorAll('[aria-valuenow]')];
+    expect(sayers).toHaveLength(1);
+    expect(sayers[0]!.getAttribute('role')).toBe('slider');
+    expect(sayers[0]!.getAttribute('aria-valuenow')).toBe('20');
+    expect(sayers[0]!.getAttribute('aria-valuemax')).toBe('42');
+    expect(sayers[0]!.getAttribute('aria-label') ?? '').not.toBe('');
+    expect(dialog.querySelectorAll('[data-kit-progress-ring]')).toHaveLength(0);
+  });
+
+  test('pendant le tampon, l’anneau du kit tourne sans valeur : il ne dit pas la position', async () => {
+    const dialog = await mount([clip('v')]);
+    tracked(dialog, { at: 20, of: 42 });
+    Object.defineProperty(videoOf(dialog), 'paused', { configurable: true, get: () => false });
+    fire(videoOf(dialog), new Event('waiting'));
+    const ring = dialog.querySelector('[data-buffering] [data-kit-progress-ring]');
+    expect(ring).not.toBeNull();
+    expect(ring!.hasAttribute('aria-valuenow')).toBe(false);
+    expect(ring!.closest('[aria-valuenow]')).toBeNull();
   });
 });

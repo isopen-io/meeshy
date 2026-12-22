@@ -3,6 +3,8 @@ package me.meeshy.app.calls
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import me.meeshy.sdk.model.call.IncomingPreAnswer
+import me.meeshy.sdk.model.call.VideoFilterPreset
+import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
 import org.junit.Test
 
 class CallInAppBannerRuleTest {
@@ -38,25 +40,64 @@ class CallInAppBannerRuleTest {
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
         assertThat(CallInAppBannerRule.controls(isVideo = false)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Filter,
+            CallBannerControl.Microphone,
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
     }
 
-    @Test fun `the banner draws every incoming control but the filter, in the same order`() {
+    @Test fun `the banner draws the filter at its place, for a video call`() {
         assertThat(CallInAppBannerRule.shown(isVideo = true, canReply = true)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Camera,
+            CallBannerControl.Microphone, CallBannerControl.Camera, CallBannerControl.Filter,
             CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
+    }
+
+    @Test fun `an audio call draws no filter, nothing in it can be set`() {
         assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = true)).containsExactly(
-            CallBannerControl.Microphone, CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
+            CallBannerControl.Microphone,
+            CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
+    }
+
+    @Test fun `the filter tray of a video call lists every look and no voice entry`() {
+        assertThat(CallInAppBannerRule.filterTray(isVideo = true)).isEqualTo(CallEffectsModeRule.colors)
+    }
+
+    @Test fun `an audio call has no tray`() {
+        assertThat(CallInAppBannerRule.filterTray(isVideo = false)).isEmpty()
+    }
+
+    @Test fun `the voice isolation is stated on a video call, never offered as a control`() {
+        assertThat(CallInAppBannerRule.statesVoiceIsolation(isVideo = true)).isTrue()
+        assertThat(CallInAppBannerRule.statesVoiceIsolation(isVideo = false)).isFalse()
+    }
+
+    @Test fun `only a look other than natural lights the filter control`() {
+        assertThat(CallInAppBannerRule.filterIsLit(VideoFilterPreset.Natural)).isFalse()
+        assertThat(CallInAppBannerRule.filterIsLit(VideoFilterPreset.Warm)).isTrue()
+    }
+
+    @Test fun `the caller video replaces the avatar only once it plays`() {
+        assertThat(CallInAppBannerRule.showsAvatar(previewPlaysVideo = false)).isTrue()
+        assertThat(CallInAppBannerRule.showsAvatar(previewPlaysVideo = true)).isFalse()
     }
 
     @Test fun `a decline with nowhere to write drops the message control`() {
         assertThat(CallInAppBannerRule.shown(isVideo = false, canReply = false)).containsExactly(
             CallBannerControl.Microphone, CallBannerControl.Decline, CallBannerControl.Answer,
         ).inOrder()
+    }
+
+    @Test fun `a roomy row keeps the card margin around its controls`() {
+        assertThat(CallInAppBannerRule.controlsInsetDp(rowWidthDp = 400f, controls = 6, targetDp = 48f, marginDp = 12f)).isEqualTo(12f)
+    }
+
+    @Test fun `a narrow row gives up just enough margin for six controls to keep their 48 dp`() {
+        assertThat(CallInAppBannerRule.controlsInsetDp(rowWidthDp = 304f, controls = 6, targetDp = 48f, marginDp = 12f)).isEqualTo(8f)
+    }
+
+    @Test fun `a row too narrow for every target gives up the whole margin, never a negative one`() {
+        assertThat(CallInAppBannerRule.controlsInsetDp(rowWidthDp = 260f, controls = 6, targetDp = 48f, marginDp = 12f)).isEqualTo(0f)
     }
 
     @Test fun `answering a video call as offered asks the camera, without video or on audio it does not`() {

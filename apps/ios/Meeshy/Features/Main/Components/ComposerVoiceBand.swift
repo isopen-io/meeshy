@@ -161,7 +161,7 @@ struct ComposerVoiceCounter<Mark: View>: View {
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(minHeight: 28)
-        .meeshyGlass(in: Capsule())
+        .meeshyGlass(in: Capsule(), tone: .theme)
         .fixedSize()
     }
 }

@@ -5,6 +5,7 @@ import { avatarMenuEntries } from '@/lib/view/avatar-menu';
 import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { useAuthorMood, useAuthorMoodPostId } from '@/lib/view/use-author-moods';
 import { useAuthorActive, useAuthorFocused, useAuthorHere } from '@/lib/view/use-conversation-viewing';
+import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { WorldParticipantCardContext } from '@/lib/view/world-participant-card-context';
 
 import { Avatar } from './avatar';
@@ -42,12 +43,19 @@ export function AuthorAvatar({
   const here = useAuthorHere(authorId);
   const active = useAuthorActive(authorId);
   const focused = useAuthorFocused(authorId);
-  const mood = useAuthorMood(authorId);
-  const moodPostId = useAuthorMoodPostId(authorId);
+  /* CE QUE L'AUTEUR PORTE (#25388) : son cercle, sa batterie, et son humeur hors d'un fil qui la pose déjà. */
+  const wears = usePersonAvatarSignals(authorId);
+  const threadMood = useAuthorMood(authorId);
+  const threadMoodPostId = useAuthorMoodPostId(authorId);
+  const mood = threadMood ?? wears.mood;
+  const moodPostId = threadMood === undefined ? wears.moodPostId : threadMoodPostId;
   /* DANS LE FIL, L'HUMEUR NE BOUGE PAS (#10528) — une pastille par message,
      et des dizaines à l'écran. */
   const ring = useAuthorRing(authorId, sender);
   const still = {
+    ...(wears.circle === undefined ? {} : { circle: wears.circle }),
+    ...(wears.battery === undefined ? {} : { battery: wears.battery }),
+    ...(wears.unreachable === undefined ? {} : { unreachable: wears.unreachable }),
     ...(mood === undefined ? {} : { mood, moodStill: true, ...(moodPostId === undefined ? {} : { moodPostId }) }),
     /* LE CONTOUR ÉQUIPÉ (#10713) — servi avec le participant ; sans lui, l'avatar d'avant, à l'octet. */
     ...(ring === null ? {} : { ring }),

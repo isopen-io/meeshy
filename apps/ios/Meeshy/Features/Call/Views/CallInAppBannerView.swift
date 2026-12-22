@@ -238,7 +238,7 @@ struct CallInAppBannerView: View {
         } label: {
             Image(systemName: glyph)
                 .font(MeeshyFont.fixedGlyph(22, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(CallBannerContrast.glyphInk(onSolid: MeeshyColors.success))
                 .frame(width: CallInAppBannerMetrics.primaryDiameter, height: CallInAppBannerMetrics.primaryDiameter)
                 .meeshyGlass(in: Circle(), tint: MeeshyColors.success, isInteractive: true)
                 .frame(minWidth: CallInAppBannerMetrics.tapTarget, minHeight: CallInAppBannerMetrics.tapTarget)
@@ -315,12 +315,10 @@ struct CallInAppBannerView: View {
         Button(action: action) {
             Text(text)
                 .font(.subheadline.weight(isSelected ? .bold : .medium))
-                .foregroundStyle(isSelected ? MeeshyColors.indigo950 : Color.white)
                 .lineLimit(1)
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .frame(minHeight: CallInAppBannerMetrics.tapTarget)
-                .background(Capsule().fill(isSelected ? Color.white : Color.clear))
-                .meeshyGlass(in: Capsule(), isInteractive: true)
+                .modifier(CallSelectableChip(isSelected: isSelected))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

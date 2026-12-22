@@ -15,9 +15,9 @@ export function ComposerDropVeil({ language }: { readonly language: InterfaceLan
     <div
       data-composer-drop-veil=""
       aria-hidden
-      className="pointer-events-none fixed inset-0 z-[230] grid place-items-center bg-black/35 p-6"
+      className="pointer-events-none fixed inset-0 z-[230] grid place-items-center bg-media-backdrop/35 p-6"
     >
-      <div className="glass-prominent flex items-center gap-3 rounded-2xl border-2 border-dashed border-white/60 px-6 py-5 text-base font-semibold text-white">
+      <div className="glass-prominent flex items-center gap-3 rounded-2xl border-2 border-dashed border-on-media/60 px-6 py-5 text-base font-semibold text-on-media">
         <Glyph name="file" size={26} />
         <span>{translate(language, 'composer.drop.veil')}</span>
       </div>

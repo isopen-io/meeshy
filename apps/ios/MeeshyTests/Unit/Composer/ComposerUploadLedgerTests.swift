@@ -694,7 +694,8 @@ final class PieceTransferMountingGuardTests: XCTestCase {
         ]
         for host in hosts {
             let text = try source(host)
-            XCTAssertTrue(text.contains("PieceUploadBadge(") || text.contains(".modifier(PieceUploadOverlay("),
+            XCTAssertTrue(text.contains("PieceUploadBadge(") || text.contains(".modifier(PieceUploadOverlay(")
+                            || text.contains(".modifier(PieceUploadOnPlayControl("),
                           "\(host) ne pose pas l'anneau d'envoi de ses pièces")
         }
     }
@@ -816,5 +817,70 @@ final class PieceDownloadRoutingGuardTests: XCTestCase {
             XCTAssertTrue(coordinator.contains("through: .\(kind))"), "l'enregistrement d'un \(kind) absent doit passer par le registre")
         }
         XCTAssertTrue(coordinator.contains("downloadAndWait("))
+    }
+}
+
+/// **L'envoi d'une pièce se lit à UN endroit** (#25460) : sur le bouton lecture
+/// d'une pièce qui se joue, sinon à la place du téléchargement.
+final class PieceUploadPlacementTests: XCTestCase {
+
+    private let control = CGRect(x: 40, y: 30, width: 64, height: 64)
+
+    func test_resolve_videoWithItsPlayButton_sitsOnTheButton() {
+        XCTAssertEqual(PieceUploadPlacement.resolve(type: .video, playControl: control), .playControl(control))
+    }
+
+    func test_resolve_audioWithItsPlayButton_sitsOnTheButton() {
+        XCTAssertEqual(PieceUploadPlacement.resolve(type: .audio, playControl: control), .playControl(control))
+    }
+
+    func test_resolve_playableWithoutAVisibleButton_keepsTheDownloadSpot() {
+        XCTAssertEqual(PieceUploadPlacement.resolve(type: .video, playControl: nil), .downloadSpot)
+        XCTAssertEqual(PieceUploadPlacement.resolve(type: .video, playControl: .zero), .downloadSpot)
+    }
+
+    func test_resolve_imageOrFile_neverLeavesTheDownloadSpot_evenNearAPlayButton() {
+        XCTAssertEqual(PieceUploadPlacement.resolve(type: .image, playControl: control), .downloadSpot)
+        XCTAssertEqual(PieceUploadPlacement.resolve(type: .file, playControl: control), .downloadSpot)
+    }
+
+    func test_ringDiameter_surroundsTheButtonWithoutTouchingIt() {
+        XCTAssertEqual(PieceUploadPlacement.ringDiameter(control: control), 64 + 2 * PieceUploadPlacement.ringGap)
+        XCTAssertGreaterThan(PieceUploadPlacement.ringGap, 0)
+    }
+
+    /// Une pièce qui se joue ne monte QU'UN anneau : celui qui suit le bouton lecture.
+    func test_playableHosts_mountOnlyThePlayControlRing() throws {
+        let hosts = [
+            "Meeshy/Features/Focal/Row/FocalAttachmentBlock.swift",
+            "Meeshy/Features/Main/Views/Bubble/BubbleCarouselView.swift",
+            "Meeshy/Features/Main/Views/ConversationMediaViews.swift",
+        ]
+        for host in hosts {
+            let text = try source(host)
+            XCTAssertTrue(text.contains(".modifier(PieceUploadOnPlayControl("), "\(host) ne pose pas l'envoi sur le bouton lecture")
+            XCTAssertFalse(text.contains("PieceUploadBadge("), "\(host) monte un second anneau d'envoi")
+            XCTAssertFalse(text.contains("PieceUploadOverlay("), "\(host) monte un second anneau d'envoi")
+        }
+        let grid = try source("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift")
+        XCTAssertEqual(grid.components(separatedBy: ".modifier(PieceUploadOnPlayControl(").count - 1, 1,
+                       "la case vidéo de la grille pose l'envoi sur le bouton lecture")
+    }
+
+    /// L'anneau posé sur le bouton ne lui prend pas le toucher : la pièce reste lisible pendant l'envoi.
+    func test_playControlRing_letsThePlayButtonTakeTheTouch() throws {
+        let badge = try source("Meeshy/Features/Main/Views/PieceTransferBadge.swift")
+        let ring = try XCTUnwrap(badge.components(separatedBy: "struct PlayControlUploadRing").last)
+        XCTAssertTrue(ring.contains(".allowsHitTesting(false)"))
+        XCTAssertTrue(ring.contains("accessibilityActions"), "VoiceOver garde l'annulation")
+    }
+
+    private func source(_ path: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+        XCTAssertFalse(text.isEmpty, "la garde lit une source vide : chemin faux (\(path))")
+        return AppSourceGuard.stripComments(text)
     }
 }

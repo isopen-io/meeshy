@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -45,17 +43,8 @@ import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.CommentReactionEntry
 import me.meeshy.sdk.model.CommentReactionGlyph
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshySpacing
-
-/** L'icône du kit qui dessine une réaction de commentaire (#24746) : un glyphe, jamais l'emoji. */
-public fun CommentReactionGlyph.icon(): ImageVector = when (this) {
-    CommentReactionGlyph.HEART -> MeeshyIcons.HeartFilled
-    CommentReactionGlyph.LAUGH -> MeeshyIcons.LaughFilled
-    CommentReactionGlyph.THUMB_UP -> MeeshyIcons.ThumbUpFilled
-    CommentReactionGlyph.THUMB_DOWN -> MeeshyIcons.ThumbDownFilled
-}
 
 /** Le rebond d'une réaction qu'on pose : l'échelle visée, puis le retour à 1 ; aucun mouvement sous « Réduire les animations ». */
 public object CommentReactionBounce {
@@ -72,10 +61,10 @@ public object CommentReactionLook {
 internal fun reactionTag(glyph: CommentReactionGlyph): String = "comment-reaction-${glyph.name.lowercase()}"
 
 /**
- * **Les quatre réactions d'un commentaire** (#24721, iOS `CommentReactionBar` #24713), dessinées en GLYPHES du kit
- * (#24746). La mienne porte l'accent [accent] dans une capsule ; une réaction que personne n'a posée reste discrète. Le
+ * **Les quatre réactions d'un commentaire** (#24721, iOS `CommentReactionBar` #24713), peintes en EMOJIS
+ * (#25759). La mienne porte l'accent [accent] dans une capsule ; une réaction que personne n'a posée reste discrète. Le
  * cœur garde le vocabulaire du « j'aime » ([likeLabel] / [unlikeLabel]), les trois autres se disent par leur emoji — ce
- * que lit TalkBack —, le compte étant leur valeur. Toucher joue un rebond bref du glyphe, absent quand les animations
+ * que lit TalkBack —, le compte étant leur valeur. Toucher joue un rebond bref de l'emoji, absent quand les animations
  * sont réduites ; une réaction en vol est verrouillée. [onReact] reçoit l'EMOJI, la valeur qui voyage.
  */
 @Composable
@@ -155,11 +144,10 @@ private fun CommentReactionChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
         ) {
-            Icon(
-                imageVector = entry.glyph.icon(),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(glyphSize).scale(scale.value),
+            Text(
+                text = entry.emoji,
+                style = TextStyle(fontSize = with(LocalDensity.current) { glyphSize.toSp() }, shadow = shadow),
+                modifier = Modifier.scale(scale.value),
             )
             if (entry.count > 0) {
                 Text(

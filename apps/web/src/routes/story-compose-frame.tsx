@@ -7,15 +7,14 @@ import {
   type SceneBackdrop,
   type SceneFitMode,
 } from '@/lib/canvas/backdrop';
-import type { StoryFilterId } from '@/lib/canvas/media-filter';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryFrame } from '@/lib/stories/story-document';
 import type { StudioBackgroundSection } from '@/lib/stories/studio-background-tools';
-import { pageWithVisualFilter, type StudioVisualAsset } from '@/lib/stories/studio-page';
+import type { StudioVisualAsset } from '@/lib/stories/studio-page';
 import type { StudioPageEdit } from '@/lib/stories/studio-page-edit';
 import { StudioInlinePanel } from '@/routes/story-compose-inline-panel';
-import { StudioAltField, StudioFilterSection } from '@/routes/story-compose-media-fields';
+import { StudioAltField } from '@/routes/story-compose-media-fields';
 import { StudioCropControls, StudioSoundControls, StudioTrimControls } from '@/routes/story-compose-retouch-edits';
 
 /**
@@ -49,7 +48,6 @@ const BACKDROP_KEY = {
 /** Le nom de chaque outil — celui de sa tuile au rail. */
 export const STUDIO_BACKGROUND_SECTION_KEYS = {
   frame: 'story.studio.tile.frame',
-  filter: 'story.studio.editor.filter',
   describe: 'story.studio.background.tools.describe',
   trim: 'story.studio.background.tools.trim',
   sound: 'story.studio.background.tools.sound',
@@ -58,6 +56,7 @@ export const STUDIO_BACKGROUND_SECTION_KEYS = {
 
 /** La pastille du flou : un dégradé qui dit « le média, flouté » sans en
  * être une copie (`iPad.dc.html`, `.sw`). */
+// harmony-exempt: échantillon qui figure le MÉDIA de l'auteur, flouté (iPad.dc.html, .sw), jamais un rôle de chrome
 const BLUR_SWATCH = 'linear-gradient(135deg, #fb923c, #4f46e5)';
 
 const swatchOf = (backdrop: SceneBackdrop): string => (backdrop === 'blur' ? BLUR_SWATCH : SCENE_BACKDROP_TINT[backdrop]);
@@ -87,8 +86,8 @@ function Token({
       style={{
         minHeight: 44,
         outlineColor: 'var(--color-ios-brand)',
-        color: on ? '#111' : 'var(--color-ios-ink)',
-        backgroundColor: on ? '#fff' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        color: on ? 'var(--color-media-backdrop)' : 'var(--color-ios-ink)',
+        backgroundColor: on ? 'var(--color-on-media)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
         border: '1px solid color-mix(in srgb, var(--color-ios-ink) 14%, transparent)',
       }}
     >
@@ -125,7 +124,7 @@ function FrameControls({ lang, frame, onFrame }: { readonly lang: InterfaceLangu
           <div role="radiogroup" aria-label={translate(lang, 'story.studio.frame.around')} className="flex flex-wrap gap-1.5">
             {SCENE_BACKDROPS.map((backdrop) => (
               <Token key={backdrop} on={frame.backdrop === backdrop} probe={backdrop} onPress={() => setBackdrop(backdrop)}>
-                <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: swatchOf(backdrop), border: '1px solid rgba(255,255,255,0.4)' }} />
+                <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: swatchOf(backdrop), border: '1px solid color-mix(in srgb, var(--color-on-media) 40%, transparent)' }} />
                 {translate(lang, BACKDROP_KEY[backdrop])}
               </Token>
             ))}
@@ -155,7 +154,7 @@ export function StudioBackgroundToolPanel({
   /** LE TEXTE ALTERNATIF (`PostMedia.alt`) et LE FILTRE du fond (#8518) — la
    * plaque écrit la page elle-même (`onPage`), pour que leur câblage vive
    * dans ce chunk à la demande, pas dans celui du studio. */
-  readonly media?: { readonly alt: string; readonly filter: StoryFilterId | null; readonly onPage: StudioPageEdit };
+  readonly media?: { readonly alt: string; readonly onPage: StudioPageEdit };
   /** LES ÉDITIONS DE BASE d'une pièce retouchée (#9136) — coupe, muet, recadrage. */
   readonly edits?: { readonly asset: StudioVisualAsset; readonly onPage: StudioPageEdit };
   readonly onClose: () => void;
@@ -172,9 +171,6 @@ export function StudioBackgroundToolPanel({
       marks={{ 'data-story-background-tool': section, ...(section === 'frame' ? { 'data-story-frame-panel': '' } : {}) }}
     >
         {section === 'frame' ? <FrameControls lang={lang} frame={frame} onFrame={onFrame} /> : null}
-        {section === 'filter' && media !== undefined ? (
-          <StudioFilterSection lang={lang} heading="plate" filter={media.filter} onFilter={(filter) => media.onPage((page) => pageWithVisualFilter(page, 'visual', filter))} />
-        ) : null}
         {section === 'describe' && caption !== undefined ? (
           <input
             id="story-studio-caption-visual"

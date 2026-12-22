@@ -1,7 +1,10 @@
 package me.meeshy.app.calls
 
 import me.meeshy.sdk.model.call.IncomingCallAnswer
+import me.meeshy.sdk.model.call.IncomingCallChoices
 import me.meeshy.sdk.model.call.IncomingPreAnswer
+import me.meeshy.sdk.model.call.VideoFilterPreset
+import me.meeshy.sdk.model.call.effects.CallEffectsModeRule
 
 /** Les contrôles de la grande bannière d'appel (iOS `CallInAppBannerControl`, phase entrante). */
 enum class CallBannerControl { Microphone, Camera, Filter, Message, Decline, Answer }
@@ -27,19 +30,39 @@ object CallInAppBannerRule {
     const val STOW_PREDICTED_DP = 80f
     const val FLICK_HORIZON_SECONDS = 0.25f
 
-    /** Les contrôles d'un appel entrant, de gauche à droite : la caméra n'existe qu'en vidéo. */
+    /**
+     * Les contrôles d'un appel entrant, de gauche à droite : la caméra et le filtre n'existent qu'en vidéo. Sur Android
+     * rien de la voix ne se règle avant le décroché (la chaîne audio porte bruit, écho et gain sans sélecteur) : un
+     * filtre d'appel audio n'aurait que des puces inertes, il ne se dessine pas (#25501, `decisions.md` ADR-048).
+     */
     fun controls(isVideo: Boolean): List<CallBannerControl> =
         listOf(CallBannerControl.Microphone) +
-            (if (isVideo) listOf(CallBannerControl.Camera) else emptyList()) +
-            listOf(CallBannerControl.Filter, CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer)
+            (if (isVideo) listOf(CallBannerControl.Camera, CallBannerControl.Filter) else emptyList()) +
+            listOf(CallBannerControl.Message, CallBannerControl.Decline, CallBannerControl.Answer)
+
+    /** Ce que la bannière dessine (iOS `controls`, phase entrante) : [controls], sans « Message » quand le refus n'a nulle part où écrire. */
+    fun shown(isVideo: Boolean, canReply: Boolean): List<CallBannerControl> =
+        controls(isVideo).filter { canReply || it != CallBannerControl.Message }
+
+    /** Le tiroir du filtre : les looks de l'image, en vidéo seulement ; vide en audio (le filtre n'y est pas dessiné). */
+    fun filterTray(isVideo: Boolean): List<VideoFilterPreset> = if (isVideo) CallEffectsModeRule.colors else emptyList()
+
+    /** La voix isolée par la chaîne audio se DIT dans le tiroir de la vidéo, comme un état : jamais comme une puce touchable. */
+    fun statesVoiceIsolation(isVideo: Boolean): Boolean = isVideo
+
+    /** Un look choisi allume le contrôle du filtre ; le naturel le laisse au repos (iOS `selectedFilter == .natural`). */
+    fun filterIsLit(selected: VideoFilterPreset): Boolean = selected != VideoFilterPreset.Natural
+
+    /** L'avatar de l'appelant cède sa place à sa vidéo dès qu'elle joue derrière la sonnerie, jamais avant (P17.1). */
+    fun showsAvatar(previewPlaysVideo: Boolean): Boolean = IncomingCallChoices.showsCallerDisc(previewPlaysVideo)
 
     /**
-     * Ce que la bannière dessine : tout, sauf le filtre, dont le tiroir d'avant le décroché (isolation vocale, looks)
-     * n'a pas encore de miroir Android ; et sans « Message » quand le refus n'a nulle part où écrire
-     * ([CallDeclineReplyTarget] nul).
+     * La marge latérale de la rangée des contrôles : celle de la carte ([marginDp]), rognée juste assez pour que chacun
+     * des [controls] garde sa cible ([targetDp]) quand la fenêtre est étroite. Six contrôles en vidéo (le filtre compris)
+     * ne tiennent pas leurs 48 dp dans une fenêtre de 320 dp avec la marge entière ; jamais une marge négative.
      */
-    fun shown(isVideo: Boolean, canReply: Boolean): List<CallBannerControl> =
-        controls(isVideo).filter { it != CallBannerControl.Filter && (canReply || it != CallBannerControl.Message) }
+    fun controlsInsetDp(rowWidthDp: Float, controls: Int, targetDp: Float, marginDp: Float): Float =
+        ((rowWidthDp - controls * targetDp) / 2f).coerceIn(0f, marginDp)
 
     /** La suite prévue du geste : sa course plus ce que la vitesse parcourrait encore pendant l'horizon. */
     fun predicted(translationDp: Float, velocityDpPerSecond: Float): Float =

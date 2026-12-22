@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -55,6 +56,8 @@ import me.meeshy.ui.component.kit.MeeshyBadgeContent
 import me.meeshy.ui.component.kit.MeeshyBadgeKind
 import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.component.kit.MeeshyBadgeSurface
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.message.MessageComposerSendButton
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -85,7 +88,9 @@ internal class ComposerLineActions(
 
 /**
  * **La ligne de saisie** (iOS `composerRow`, planche du 2026-12-17, A1–C2) : [ ce qui monte au-dessus de (+) · (+) ]
- * [ champ : micro · baguette · texte · emoji · @ · photo ou langue ] [ compteur au-dessus · sticker, Envoyer ou coche ].
+ * [ micro ] [ champ : baguette · texte · emoji · @ · langue au focus ] [ caméra ] [ compteur au-dessus · sticker, Envoyer
+ * ou coche ]. Le micro et la caméra sont À CÔTÉ du champ (#25394), le micro à sa gauche ; le champ prend toute la largeur
+ * restante, au repos comme au focus (#25553).
  * Elle ne décide rien : [placement] et [trailing] viennent des lois ([ComposerOneLineLayout], [ComposerTrailingSlot]) ;
  * elle MESURE sa largeur et la remet à [ComposerOneLineLayout.fit], pour que le texte garde de quoi s'écrire sur le
  * téléphone le plus étroit.
@@ -121,7 +126,8 @@ internal fun ComposerInputRow(
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
     val photoDoor = photoDoorAction(recording, actions)
-    val hasCamera = photoDoor != null
+    val hasPhotoDoor = photoDoor != null
+    val photoDoorLabel = stringResource(photoDoorLabelRes(recording))
     val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = ComposerOneLineLayout.Room(
@@ -130,13 +136,8 @@ internal fun ComposerInputRow(
             trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
             languagePillDp = languagePillDp,
         )
-        val drawn = remember(placement, room, hasCamera) {
-            val offered = if (placement.fieldEnd == ComposerOneLineLayout.FieldEnd.PHOTO && !hasCamera) {
-                placement.copy(fieldEnd = ComposerOneLineLayout.FieldEnd.NONE)
-            } else {
-                placement
-            }
-            ComposerOneLineLayout.fit(offered, room)
+        val drawn = remember(placement, room, hasPhotoDoor) {
+            ComposerOneLineLayout.fit(if (hasPhotoDoor) placement else placement.copy(camera = false), room)
         }
         Row(
             modifier = Modifier
@@ -150,10 +151,14 @@ internal fun ComposerInputRow(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    drawn.aboveAdd.forEach { item ->
-                        when (item) {
-                            ComposerOneLineLayout.AboveAdd.MENTION -> mention()
-                            ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                    if (drawn.aboveAdd.isNotEmpty()) {
+                        ComposerAboveAddGlass {
+                            drawn.aboveAdd.forEach { item ->
+                                when (item) {
+                                    ComposerOneLineLayout.AboveAdd.MENTION -> mention()
+                                    ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                                }
+                            }
                         }
                     }
                     if (showsPlus) {
@@ -163,30 +168,42 @@ internal fun ComposerInputRow(
                             count = attachmentCount,
                             accentColor = accentColor,
                             onClick = actions.onToggleTray,
-                            onCamera = photoDoor,
+                            onHold = photoDoor,
+                            holdLabel = photoDoorLabel,
                             reduce = actions.reduce,
                         )
                     }
                 }
             }
-            ComposerInputCapsule(
-                value = fieldValue,
-                onValueChange = onFieldChange,
-                accentColor = accentColor,
-                onSend = actions.onReturn,
+            // Le micro, le champ et la caméra (#25394, #25553) vont ensemble, à l'écart serré des portes rondes.
+            Row(
                 modifier = Modifier.weight(1f),
-                showMic = drawn.mic,
-                fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
-                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention, recording),
-                iconTint = iconTint,
-                protectionTint = protectionTint,
-                onRequestVoice = actions.onRequestVoice,
-                focusRequester = focusRequester,
-                onFocusChange = onFocusChange,
-                placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
-                fieldModifier = fieldModifier,
-                holdState = holdState,
-            )
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.BESIDE_GAP_DP.dp),
+            ) {
+                if (drawn.mic) {
+                    ComposerBesideDoor { ComposerMicDoor(iconTint = iconTint, onRequestVoice = actions.onRequestVoice, holdState = holdState) }
+                }
+                ComposerInputCapsule(
+                    value = fieldValue,
+                    onValueChange = onFieldChange,
+                    accentColor = accentColor,
+                    onSend = actions.onReturn,
+                    modifier = Modifier.weight(1f).testTag(COMPOSER_FIELD_TAG),
+                    showMic = false,
+                    fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
+                    fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
+                    iconTint = iconTint,
+                    protectionTint = protectionTint,
+                    onRequestVoice = actions.onRequestVoice,
+                    focusRequester = focusRequester,
+                    onFocusChange = onFocusChange,
+                    placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
+                    fieldModifier = fieldModifier,
+                    holdState = holdState,
+                )
+                if (drawn.camera) ComposerBesideDoor { ComposerPhotoDoor(recording, iconTint, actions) }
+            }
             if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
@@ -214,7 +231,52 @@ private fun photoDoorAction(recording: Boolean, actions: ComposerLineActions): (
         ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary
     }
 
-/** La fin du champ (A2, A3, B1) : l'emoji, (@), puis la photo sans focus ou la langue avec le focus. */
+private fun photoDoorLabelRes(recording: Boolean): Int =
+    when (ComposerVoiceBandLaw.photoDoor(recording)) {
+        ComposerVoiceBandLaw.PhotoDoor.CAMERA -> R.string.composer_attach_camera
+        ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> R.string.composer_recording_add_image
+    }
+
+internal const val COMPOSER_FIELD_TAG = "composer-field"
+internal const val COMPOSER_BESIDE_TAG = "composer-beside-doors"
+
+/**
+ * **La caméra et le micro sortent du champ** (#25394, iOS `ComposerFieldSideDoors`) : une porte ronde posée à côté de la
+ * capsule, hors d'elle, du même verre que (+), au repos comme au focus.
+ */
+@Composable
+private fun ComposerBesideDoor(content: @Composable () -> Unit) {
+    MeeshyGlass(
+        modifier = Modifier.size(ComposerOneLineGeometry.SIDE_DOOR_DP.dp).testTag(COMPOSER_BESIDE_TAG),
+        shape = CircleShape,
+        tone = MeeshyGlassTone.Theme,
+    ) {
+        Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** Les portes au-dessus de (+) n'ont pas de verre à elles : elles partagent une capsule, derrière elles (#25712). */
+@Composable
+private fun ComposerAboveAddGlass(content: @Composable () -> Unit) {
+    Box {
+        MeeshyGlass(modifier = Modifier.matchParentSize(), shape = CircleShape, tone = MeeshyGlassTone.Theme) {}
+        Column(
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { content() }
+    }
+}
+
+/** La caméra au toucher, la photothèque à l'appui long ; pendant une prise, la photothèque (I5). */
+@Composable
+private fun ComposerPhotoDoor(recording: Boolean, iconTint: Color, actions: ComposerLineActions) {
+    when (ComposerVoiceBandLaw.photoDoor(recording)) {
+        ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
+        ComposerVoiceBandLaw.PhotoDoor.CAMERA -> actions.onCamera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
+    }
+}
+
+/** La fin du champ (A3, B1) : l'emoji, (@), puis la langue avec le focus. */
 private fun fieldTrailing(
     placement: ComposerOneLineLayout.Placement,
     iconTint: Color,
@@ -222,12 +284,8 @@ private fun fieldTrailing(
     languageCode: String,
     actions: ComposerLineActions,
     mention: @Composable () -> Unit,
-    recording: Boolean,
 ): (@Composable () -> Unit)? {
-    val camera = actions.onCamera
-    val photo = photoDoorAction(recording, actions)
-    val end = placement.fieldEnd.takeUnless { it == ComposerOneLineLayout.FieldEnd.PHOTO && photo == null }
-        ?: ComposerOneLineLayout.FieldEnd.NONE
+    val end = placement.fieldEnd
     val hasAny = placement.emoji || placement.mention == ComposerOneLineLayout.Spot.FIELD ||
         end != ComposerOneLineLayout.FieldEnd.NONE
     if (!hasAny) return null
@@ -245,10 +303,6 @@ private fun fieldTrailing(
             }
             if (placement.mention == ComposerOneLineLayout.Spot.FIELD) mention()
             when (end) {
-                ComposerOneLineLayout.FieldEnd.PHOTO -> when {
-                    recording -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
-                    else -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
-                }
                 ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = LANGUAGE_PILL_END_MARGIN)) {
                     ComposerLanguagePill(
                         languageCode = languageCode,
@@ -322,8 +376,9 @@ private fun ComposerTrailingAction(
 
 /**
  * Le (+) des pièces jointes : rond de VERRE de 44, glyphe 20 qui tourne d'un quart de tour à
- * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme. L'appui long ouvre la caméra (G5) et le
- * glissé vers le bas réduit la barre (D1), chacun avec son action TalkBack nommée (J1, D4).
+ * chaque ouverture ; carrousel ouvert, il devient le clavier qui le referme. L'appui long ouvre la caméra (G5), ou la
+ * photothèque pendant une prise (I5), et le glissé vers le bas réduit la barre (D1), chacun avec son action TalkBack
+ * nommée (J1, D4).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -333,13 +388,13 @@ private fun ComposerAttachButton(
     count: Int,
     accentColor: Color,
     onClick: () -> Unit,
-    onCamera: (() -> Unit)?,
+    onHold: (() -> Unit)?,
+    holdLabel: String,
     reduce: ComposerReduce?,
 ) {
     val haptics = rememberMeeshyHaptics()
-    val cameraLabel = stringResource(R.string.composer_attach_camera)
     val actions = listOfNotNull(
-        onCamera?.let { open -> CustomAccessibilityAction(cameraLabel) { open(); true } },
+        onHold?.let { open -> CustomAccessibilityAction(holdLabel) { open(); true } },
         reduceAction(reduce),
     )
     var turns by remember { mutableIntStateOf(0) }
@@ -379,8 +434,8 @@ private fun ComposerAttachButton(
                 .combinedClickable(
                     role = Role.Button,
                     onClick = onClick,
-                    onLongClickLabel = onCamera?.let { cameraLabel },
-                    onLongClick = onCamera?.let { open -> { haptics.medium(); open() } },
+                    onLongClickLabel = onHold?.let { holdLabel },
+                    onLongClick = onHold?.let { open -> { haptics.medium(); open() } },
                 )
                 .semantics {
                     contentDescription = label

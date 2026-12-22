@@ -112,7 +112,7 @@ struct ProfileReportSheet: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: MeeshySpacing.sm)
-            MeeshyGlassButton(systemImage: "xmark", label: ProfileReportCopy.close, size: .s40, action: { dismiss() })
+            MeeshyGlassButton(systemImage: "xmark", label: ProfileReportCopy.close, size: .s40, tone: .theme, action: { dismiss() })
         }
     }
 

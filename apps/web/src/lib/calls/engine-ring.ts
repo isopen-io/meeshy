@@ -1,4 +1,6 @@
 import type { DecodedInitiated, DecodedPerson, decodeAck } from './call-decode';
+import { CALL_RING_GC_MS, CALL_WAITING_AUTO_DECLINE_MS, CALL_WAITING_HANDOFF_MS } from '@meeshy/shared/types/call-rules';
+
 import { markNegotiating, createTelemetry } from './call-analytics';
 import { isCallLive, type ActiveCall, type CallStoreApi, type WaitingCall } from './call-store';
 import type { AcceptOptions, CallEngineDeps, JoinCallRequest } from './engine';
@@ -14,14 +16,18 @@ import type { EffetDuRefus, JoinSettings } from './join-flights';
  * `engine.ts` reste seul à écrire l'appel : il prête ses accesseurs.
  */
 
-export const INCOMING_RING_SAFETY_MS = 70_000;
+/**
+ * Le filet de la sonnerie perdue : 75 s, le nettoyage serveur (`CallRules.ringGarbageCollection`,
+ * `CallRingTimeouts.swift`). Plus court (70 s), le web s'éteignait avant le serveur (#24469).
+ */
+export const INCOMING_RING_SAFETY_MS = CALL_RING_GC_MS;
 
 /**
  * **UN APPEL REFUSÉ NE RESONNE PAS À LA RECONNEXION** (#24468). Le pont émet
  * `call:check-active` AVANT de rejouer la dette du refus, et la passerelle traite les
  * deux en parallèle : elle relit l'appel encore `ringing` et rejoue `call:initiated`.
  * Sans mémoire, l'appel qu'on vient de refuser sonnait de nouveau, jusqu'au
- * `call:ended` du refus — ou jusqu'au filet de 70 s si la relecture arrivait après lui.
+ * `call:ended` du refus — ou jusqu'au filet de 75 s si la relecture arrivait après lui.
  * Seule une INVITATION explicite (`invitedBy`) le fait resonner : c'est un geste neuf
  * de quelqu'un, pas une relecture. Bornée comme la dette : une anomalie, pas un journal.
  */
@@ -52,6 +58,8 @@ export type EngineRingDeps = {
   readonly mediaSettings: (stream: MediaStream) => JoinSettings;
   readonly remember: (person: DecodedPerson, participantId: string | null, flags?: { readonly micMuted?: boolean; readonly cameraOn?: boolean }) => void;
   readonly ringing: () => void;
+  /** Rejoue un `participant-joined` retenu pendant la sonnerie (#25357). */
+  readonly joined: (payload: unknown) => void;
 };
 
 export type EngineRing = {
@@ -60,6 +68,10 @@ export type EngineRing = {
   readonly decline: () => void;
   readonly answerWaiting: () => Promise<void>;
   readonly declineWaiting: () => void;
+  /** L'appelant en attente a raccroché (ou on a répondu ailleurs) : la bannière part, la passation est annulée. */
+  readonly waitingEnded: (callId: string) => void;
+  /** Le moteur se démonte : la bannière part, son minuteur et la passation en vol sont oubliés, sans rien émettre. */
+  readonly forgetWaiting: () => void;
   /** Le filet de sonnerie entrante s'arrête avec l'appel. */
   readonly stopTimer: () => void;
   /** Un `call:signal` de l'appelant pendant la sonnerie se garde-t-il (#24457) ? */
@@ -73,6 +85,22 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
   const stopTimer = (): void => {
     if (timer !== null) deps.cancel(timer);
     timer = null;
+  };
+
+  let waitingTimer: unknown = null;
+  let answeringId: string | null = null;
+  const stopWaitingTimer = (): void => {
+    if (waitingTimer !== null) deps.cancel(waitingTimer);
+    waitingTimer = null;
+  };
+  const armWaitingTimer = (callId: string): void => {
+    stopWaitingTimer();
+    waitingTimer = deps.schedule(() => {
+      waitingTimer = null;
+      if (store.getState().waiting?.callId !== callId) return;
+      store.setState({ waiting: null });
+      refuse(callId);
+    }, CALL_WAITING_AUTO_DECLINE_MS);
   };
 
   const refused = new Set<string>();
@@ -108,13 +136,15 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     const title = event.isGroup ? (event.conversationTitle ?? event.initiator.name) : event.initiator.name;
     if (isCallLive(current)) {
       const waiting = store.getState().waiting;
-      if (waiting !== null && waiting.callId !== event.callId) refuse(event.callId);
-      if (waiting === null) {
-        const next: WaitingCall = { callId: event.callId, conversationId: event.conversationId, media: event.media, callerName: event.initiator.name, callerAvatar: event.initiator.avatar, callerKey: event.initiator.userId, isGroup: event.isGroup, title };
-        store.setState({ waiting: next });
-      }
+      if (waiting?.callId === event.callId) return;
+      if (waiting !== null) refuse(waiting.callId);
+      const next: WaitingCall = { callId: event.callId, conversationId: event.conversationId, media: event.media, callerName: event.initiator.name, callerAvatar: event.initiator.avatar, callerKey: event.initiator.userId, isGroup: event.isGroup, title };
+      store.setState({ waiting: next });
+      armWaitingTimer(event.callId);
       return;
     }
+    if (answeringId === event.callId) return;
+    answeringId = null;
     ctx.resetToIdle();
     ctx.bump();
     session().iceServers = event.iceServers ?? [];
@@ -159,6 +189,11 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
     if (warmed !== null) for (const microphone of stream.getAudioTracks()) microphone.enabled = !muted;
     update((current) => ({ ...current, localStream: stream, cameraOn: stream.getVideoTracks().length > 0 }));
     warm.pickUp(stream);
+    const arrived = [...session().heldJoined.values()];
+    session().heldJoined.clear();
+    for (const payload of arrived) ctx.joined(payload);
+    /* Le lien retenu peut dire son échec AU décroché (masqué sans relais, #25358) : l'appel fini ne rejoint plus la salle qu'il a quittée. */
+    if (!isCallLive(read())) return;
     const ack = await ctx.requestJoin(callId, ctx.mediaSettings(stream), 'ferme-l-appel');
     if (ack === null || token !== ctx.generation()) return;
     warm.corrections(callId, stream, muted);
@@ -175,10 +210,17 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
   const answerWaiting = async (): Promise<void> => {
     const waiting = store.getState().waiting;
     if (waiting === null) return;
+    stopWaitingTimer();
     store.setState({ waiting: null });
+    answeringId = waiting.callId;
     ctx.leaveServer();
     ctx.resetToIdle();
     const token = ctx.bump();
+    await new Promise<void>((resolve) => {
+      deps.schedule(resolve, CALL_WAITING_HANDOFF_MS);
+    });
+    if (answeringId !== waiting.callId || token !== ctx.generation()) return;
+    answeringId = null;
     session().telemetry = createTelemetry(deps.now());
     write({
       ...baseCall({ conversationId: waiting.conversationId, media: waiting.media, title: waiting.title, avatar: waiting.callerAvatar, isGroup: waiting.isGroup, peerKey: waiting.isGroup ? null : (waiting.callerKey ?? null) }, 'incoming', { kind: 'connecting' }),
@@ -186,15 +228,28 @@ export function createEngineRing(ctx: EngineRingDeps): EngineRing {
       callerName: waiting.callerName,
     });
     await ctx.joinExisting({ conversationId: waiting.conversationId, media: waiting.media, title: waiting.title, avatar: waiting.callerAvatar, isGroup: waiting.isGroup, callId: waiting.callId }, waiting.callId);
-    if (token !== ctx.generation()) return;
   };
 
   const declineWaiting = (): void => {
     const waiting = store.getState().waiting;
     if (waiting === null) return;
+    stopWaitingTimer();
     store.setState({ waiting: null });
     refuse(waiting.callId);
   };
 
-  return { incoming, accept, decline, answerWaiting, declineWaiting, stopTimer, holds: warm.holds, heldStream: warm.heldStream };
+  const waitingEnded = (callId: string): void => {
+    if (answeringId === callId) answeringId = null;
+    if (store.getState().waiting?.callId !== callId) return;
+    stopWaitingTimer();
+    store.setState({ waiting: null });
+  };
+
+  const forgetWaiting = (): void => {
+    answeringId = null;
+    stopWaitingTimer();
+    if (store.getState().waiting !== null) store.setState({ waiting: null });
+  };
+
+  return { incoming, accept, decline, answerWaiting, declineWaiting, waitingEnded, forgetWaiting, stopTimer, holds: warm.holds, heldStream: warm.heldStream };
 }

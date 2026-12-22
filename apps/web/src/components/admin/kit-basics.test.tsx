@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, useState } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import { interpretRole, interpretReportStatus } from '@/lib/admin/interpret/enums';
@@ -11,9 +11,9 @@ import { AdminBadge, AdminInterpretedBadge, AdminLanguageBadge, AdminRoleBadge, 
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from './meta';
 import { AdminPageHeader } from './page-header';
 import { AdminAnnouncement } from './announcement';
-import { AdminDeniedInline, AdminDeniedScreen, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from './states';
+import { AdminDeniedInline, AdminDeniedScreen, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminRetryButton, AdminSkeleton } from './states';
 
-const { mount } = setupAdminKitTests({ languages: ['fr', 'en'] });
+const { mount, mounter } = setupAdminKitTests({ languages: ['fr', 'en'] });
 
 const ID = '64f1c2a9e8b7d6c5b4a39281';
 const NOW = new Date('2026-09-30T14:03:00Z');
@@ -155,6 +155,41 @@ describe('le panneau de métadonnées', () => {
     });
     expect(copied).toEqual([ID]);
     expect(annonces).toEqual(['Identifiant copié']);
+    const button = host.querySelector<HTMLButtonElement>('[data-admin-action="copy-technical-id"]');
+    expect(button?.querySelector('[role="status"]')).toBeNull();
+    expect(button?.textContent).toBe('Copié');
+    expect(host.querySelector('[role="status"]')?.textContent ?? '').toBe('');
+  });
+
+  test('le bouton Copier MONTRE la copie : « Copié » et la coche, audible même sous un dialogue, puis il revient', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } });
+    const host = await mount(<AdminTechnicalId language="fr" id={ID} />);
+    const button = () => host.querySelector<HTMLButtonElement>('[data-admin-action="copy-technical-id"]');
+    expect(button()?.className.split(' ')).toContain('btn-press');
+    await act(async () => {
+      button()?.click();
+    });
+    expect(button()?.getAttribute('data-admin-copied')).toBe('true');
+    expect(button()?.textContent).toContain('Copié');
+    expect(button()?.querySelector('[role="status"]')).toBeNull();
+    expect(button()?.textContent).toBe('Copié');
+    expect(button()?.parentElement?.querySelector(':scope > [role="status"]')?.textContent).toBe('Identifiant copié');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1600));
+    });
+    expect(button()?.getAttribute('data-admin-copied')).toBe('false');
+    expect(button()?.textContent).toContain('Copier');
+  });
+
+  test('une copie impossible s’annonce aussi, au ton du refus', async () => {
+    const tones: (string | undefined)[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('refusé')) } });
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false });
+    const host = await mount(<AdminTechnicalId language="fr" id={ID} onAnnounce={(_message, tone) => tones.push(tone)} />);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-admin-action="copy-technical-id"]')?.click();
+    });
+    expect(tones).toEqual(['error']);
   });
 
   test('une copie impossible s’annonce aussi', async () => {
@@ -257,6 +292,26 @@ describe('les états', () => {
     expect(host.querySelector('button')?.textContent).toBe('Actualiser');
   });
 
+  test('le « Réessayer » d’un avis de cache est le bouton du kit : appui, occupé pendant la relecture (#25402)', async () => {
+    let calls = 0;
+    const host = await mount(<AdminRetryButton language="fr" retrying={false} onRetry={() => { calls += 1; }} />);
+    const retry = host.querySelector<HTMLButtonElement>('[data-admin-retry]');
+    expect(retry?.textContent).toContain('Réessayer');
+    expect(retry?.className.split(' ')).toContain('btn-press');
+    await mounter.click(retry);
+    expect(calls).toBe(1);
+
+    const busy = await mount(<AdminRetryButton language="fr" retrying onRetry={() => undefined} />);
+    expect(busy.querySelector('[data-admin-retry]')?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  test('« Réessayer » en cours se dit occupé, avec l’anneau du kit', async () => {
+    const host = await mount(<AdminErrorState language="fr" retrying onRetry={() => undefined} />);
+    const retry = host.querySelector<HTMLButtonElement>('[data-admin-retry]');
+    expect(retry?.getAttribute('aria-busy')).toBe('true');
+    expect(retry?.querySelector('[data-admin-button-progress]')).not.toBeNull();
+  });
+
   test('erreur : alerte, message par défaut, « Réessayer » de 44 px qui rappelle', async () => {
     let appels = 0;
     const host = await mount(<AdminErrorState language="fr" onRetry={() => (appels += 1)} />);
@@ -334,6 +389,40 @@ describe('les pièces reprises de routes/admin-parts', () => {
     expect(region?.className).toBe('sr-only');
     const dite = await mount(<AdminAnnouncement text="Compte créé" />);
     expect(dite.querySelector('[data-admin-announcement]')?.textContent).toBe('Compte créé');
+  });
+
+  test('l’annonce d’un refus se lit comme un refus, et se pose au-dessus de la zone sûre', async () => {
+    const refus = await mount(<AdminAnnouncement text="Copie impossible" tone="error" />);
+    const region = refus.querySelector<HTMLElement>('[data-admin-announcement]');
+    expect(region?.getAttribute('data-announce-tone')).toBe('error');
+    expect(region?.style.backgroundColor).toBe('var(--color-error)');
+    expect(region?.style.color).toBe('var(--color-on-status)');
+    expect(region?.style.bottom).toContain('safe-area-inset-bottom');
+    const reussite = await mount(<AdminAnnouncement text="Compte créé" />);
+    expect(reussite.querySelector('[data-admin-announcement]')?.getAttribute('data-announce-tone')).toBe('neutral');
+  });
+
+  test('la pastille d’administration est celle du kit : elle rebondit à l’entrée, reste fixe à l’écran, et part en fondu (#25402)', async () => {
+    const Host = () => {
+      const [text, setText] = useState('Membre retiré');
+      return (
+        <>
+          <button type="button" data-clear onClick={() => setText('')}>
+            vider
+          </button>
+          <AdminAnnouncement text={text} />
+        </>
+      );
+    };
+    const host = await mount(<Host />);
+    const region = () => host.querySelector<HTMLElement>('[data-admin-announcement]');
+    expect(region()?.className.split(' ')).toContain('live-announce');
+    expect(region()?.className.split(' ')).toContain('fixed');
+    expect(region()?.className.split(' ')).not.toContain('absolute');
+    expect(region()?.style.bottom).toBe('calc(env(safe-area-inset-bottom, 0px) + 6rem)');
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-clear]')?.click());
+    expect(region()?.hasAttribute('data-leaving')).toBe(true);
+    expect(region()?.textContent).toBe('Membre retiré');
   });
 
   test('l’état vide porte l’ancre de l’écran qui le monte', async () => {

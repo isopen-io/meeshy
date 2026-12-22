@@ -45,6 +45,7 @@ internal fun ConversationRowTitleLine(
     accent: Color,
     onJoinCall: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    joinInTheCall: Boolean = false,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -73,7 +74,7 @@ internal fun ConversationRowTitleLine(
             ConversationRowTagDots(tags)
         }
         if (onJoinCall != null) {
-            ConversationRowJoinButton(accent = accent, onClick = onJoinCall)
+            ConversationRowJoinButton(accent = accent, inTheCall = joinInTheCall, onClick = onJoinCall)
         } else {
             MeeshyUnreadBadge(count = unreadCount, isDark = MeeshyTheme.isDark)
         }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -42,15 +42,20 @@ export function ProfileCopyLinkRow({
   language,
   username,
   onCopied,
+  before = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly username: string;
   readonly onCopied: (message: string, tone: 'neutral' | 'error') => void;
+  /** Une rangée posée AVANT dans le même verre (la synthèse des conversations en commun d'une fiche bloquée, #21913). */
+  readonly before?: ReactNode;
 }) {
   const url = profileShareUrl(username);
   return (
     <MeeshyGlass tone="theme" className="grid overflow-hidden rounded-card">
+      {before}
       <MeeshyToggleRow
+        showsDivider={before !== null && before !== false}
         title={translate(language, THEIRS.copy)}
         subtitle={withoutScheme(url)}
         leading={<GlyphSvg glyph={LINKS_GLYPHS.copy} size={18} />}

@@ -42,6 +42,13 @@ import me.meeshy.sdk.model.syncpill.SyncPillPresenter
 import me.meeshy.sdk.model.syncpill.SyncPillRow
 import me.meeshy.sdk.model.syncpill.SyncPillState
 import me.meeshy.sdk.model.syncpill.SyncPillTypers
+import me.meeshy.sdk.model.syncpill.GameActPillAnnouncements
+import me.meeshy.sdk.model.syncpill.SyncPillFilter
+import me.meeshy.sdk.model.syncpill.SyncPillPreferences
+import me.meeshy.sdk.model.syncpill.SyncPillTypingDestination
+import me.meeshy.sdk.syncpill.InMemorySyncPillPreferencesStore
+import me.meeshy.sdk.syncpill.SyncPillGameAnnouncements
+import me.meeshy.sdk.syncpill.SyncPillPreferencesStore
 import me.meeshy.sdk.outbox.OfflineQueuePillProviding
 
 @Immutable
@@ -77,6 +84,8 @@ class SyncPillViewModel @Inject constructor(
     private val sleepSource: SyncPillSleepSource = SyncPillSleepSource.None,
     private val unwellSource: SyncPillUnwellSource = SyncPillUnwellSource.None,
     private val callAvailabilitySource: SyncPillCallAvailabilitySource = SyncPillCallAvailabilitySource.None,
+    private val preferencesStore: SyncPillPreferencesStore = InMemorySyncPillPreferencesStore(),
+    private val gameSource: SyncPillGameAnnouncements = SyncPillGameAnnouncements(),
     private val clock: SyncPillClock,
 ) : ViewModel() {
     private val battery = MutableStateFlow(BatteryPillAnnouncements())
@@ -88,21 +97,37 @@ class SyncPillViewModel @Inject constructor(
     private val sleep = MutableStateFlow(SleepPillAnnouncements())
     private val unwell = MutableStateFlow(UnwellPillAnnouncements())
     private val callAvailability = MutableStateFlow(CallAvailabilityPillAnnouncements())
+    private val game = MutableStateFlow(GameActPillAnnouncements())
     private val typers = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
     private val typingExpiry = HashMap<String, Job>()
     private val effects = Channel<SyncPillEffect>(Channel.BUFFERED)
 
     val effectFlow: Flow<SyncPillEffect> = effects.receiveAsFlow()
 
+    /**
+     * Ce que l'utilisateur a choisi de voir (#25340) : chaque famille se règle, la frappe selon OÙ l'on écrit. Une
+     * conversation dont le type n'est pas encore en cache se lit comme un groupe — dans le doute, la pastille se tait.
+     */
+    private val filters: Flow<Pair<SyncPillPreferences, Map<String, SyncPillTypingDestination>>> =
+        combine(preferencesStore.preferences, typing.conversationTypes) { preferences, types ->
+            preferences to types.mapValues { (_, type) -> SyncPillTypingDestination.of(type) }
+        }
+
     val uiState: StateFlow<SyncPillUiState> = combine(
         connectionPills(),
         queueItems(),
         typers,
         typing.openConversationId,
-        announcementEntries(),
-    ) { pill, items, typerState, open, announcements ->
+        combine(announcementEntries(), filters) { announcements, filter -> announcements to filter },
+    ) { pill, items, typerState, open, (announcements, filter) ->
+        val (preferences, destinations) = filter
         val entries = SyncPillReducer.entries(items, SyncPillTypers.typers(typerState), open) + announcements
-        SyncPillUiState(SyncPillPresenter.rows(pill, entries))
+        SyncPillUiState(
+            SyncPillPresenter.rows(
+                SyncPillFilter.connection(pill, preferences),
+                SyncPillFilter.visible(entries, preferences, destinations),
+            ),
+        )
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncPillUiState())
 
     init {
@@ -116,6 +141,7 @@ class SyncPillViewModel @Inject constructor(
         observeSleep()
         observeUnwell()
         observeCallAvailability()
+        observeGame()
     }
 
     fun onEvent(event: SyncPillUiEvent) {
@@ -209,8 +235,8 @@ class SyncPillViewModel @Inject constructor(
             fall,
             unwell,
             callAvailability,
-            sleep,
-        ) { others, f, u, c, s -> f.entries() + u.entries() + c.entries() + others + s.entries() }.distinctUntilChanged()
+            combine(sleep, game) { s, g -> s.entries() + g.entries() },
+        ) { others, f, u, c, tail -> f.entries() + u.entries() + c.entries() + others + tail }.distinctUntilChanged()
 
     /**
      * Les annonces du téléphone injoignable (#18737) défilent puis quittent la pastille à leur échéance ; une annonce
@@ -337,6 +363,20 @@ class SyncPillViewModel @Inject constructor(
                 if (expiry == null) return@collectLatest
                 delay((expiry - clock.nowMs()).coerceAtLeast(1L))
                 callAvailability.update { it.expire(clock.nowMs()) }
+            }
+        }
+    }
+
+    /** L'acte du Jeu qui avance (#25340) : il se dit ici, le temps de se lire, et ne revient jamais. */
+    private fun observeGame() {
+        viewModelScope.launch {
+            gameSource.announcements.collect { item -> game.update { it.announce(item.id, item.label, clock.nowMs()) } }
+        }
+        viewModelScope.launch {
+            game.map { it.nextExpiryMs() }.distinctUntilChanged().collectLatest { expiry ->
+                if (expiry == null) return@collectLatest
+                delay((expiry - clock.nowMs()).coerceAtLeast(1L))
+                game.update { it.expire(clock.nowMs()) }
             }
         }
     }

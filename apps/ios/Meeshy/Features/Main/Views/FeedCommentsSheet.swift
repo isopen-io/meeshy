@@ -24,6 +24,9 @@ struct CommentsSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
     // Chrome social par EnvironmentValues, JAMAIS par @EnvironmentObject : cette
@@ -280,7 +283,7 @@ struct CommentsSheetView: View {
                                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                                         .fill(Color(hex: accentColor).opacity(highlightedCommentId == comment.id ? 0.12 : 0))
                                 )
-                                .animation(.easeInOut(duration: 0.4), value: highlightedCommentId)
+                                .animation(MeeshyMotion.reducedFade, value: highlightedCommentId)
                                 .id("comment-\(comment.id)")
                             }
                         }
@@ -314,19 +317,14 @@ struct CommentsSheetView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
+                    MeeshyGlassButton(
+                        systemImage: "xmark",
+                        label: String(localized: "a11y.comment.close", defaultValue: "Fermer", bundle: .main),
+                        size: .s32,
+                        tone: .theme
+                    ) {
                         dismiss()
-                    } label: {
-                        // Figé : chrome xmark dans un cadre tap fixe 32×32 (doctrine 82i).
-                        Image(systemName: "xmark")
-                            .font(.system(size: MeeshyIconSize.sm, weight: .semibold))
-                            .foregroundStyle(theme.textSecondary)
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(theme.inputBackground))
-                            .meeshyTapTarget()
-                            .padding(-MeeshyTapTarget.inset(forVisualSide: 32))
                     }
-                    .accessibilityLabel(String(localized: "a11y.comment.close", defaultValue: "Fermer", bundle: .main))
                 }
             }
         }
@@ -443,15 +441,15 @@ struct CommentsSheetView: View {
                 }
                 let found = await loadRepliesUntilPresent(target, in: parentId)
                 if found {
-                    withAnimation { proxy.scrollTo("comment-\(target)", anchor: .center) }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(target)", anchor: .center) }
                     applyTargetHighlight(target)
                 } else {
-                    withAnimation { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
                     applyTargetHighlight(sectionId)
                 }
             }
         } else {
-            withAnimation { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo("comment-\(sectionId)", anchor: .top) }
             applyTargetHighlight(sectionId)
         }
     }

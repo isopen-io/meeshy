@@ -96,6 +96,11 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * par un fait — et alors il se grave plus bas dans le même commit. Il ne monte
  * jamais.
  *
+ * 99 → 97 au **#25598** : `check-feed-media.mjs` lisait la story vidéo 800 ms
+ * et la story image 600 ms après `load` ; sous charge la visionneuse montait à
+ * ~1,7 s et le gate rendait trois rouges sur une story saine. Il attend
+ * désormais la scène de la story et son média (`[data-story-scene="<id>"]`).
+ *
  * 100 → 99 au **#24573** : `check-lens.mjs` lisait la rangée d'en-tête au repos
  * derrière un `waitForTimeout(200)`. L'en-tête ne cède plus rien au défilement,
  * et le gate attend désormais le FAIT qu'il juge : titre « Chats » posé et
@@ -131,7 +136,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 99;
+const PLAFOND = 97;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {

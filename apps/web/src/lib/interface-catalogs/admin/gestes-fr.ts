@@ -10,6 +10,7 @@ const f = {
   'admin.gesture.restore': 'Remettre en ligne',
   'admin.gesture.audience': 'Audience',
   'admin.gesture.audience.placeholder': 'Changer l’audience…',
+  'admin.gesture.audience.item': 'Servir à : {audience}',
   'admin.gesture.takeOffline.title': 'Mettre cette publication hors ligne ?',
   'admin.gesture.takeOffline.body': 'Elle disparaît du fil, des profils et des liens. Son auteur la voit encore, sans pouvoir la rouvrir. « Remettre en ligne » la rend telle qu’elle était.',
   'admin.gesture.restore.title': 'Remettre cette publication en ligne ?',

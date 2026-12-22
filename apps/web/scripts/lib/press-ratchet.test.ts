@@ -90,8 +90,53 @@ const sourcesOfTree = () =>
  * porte du Feed comme le « Réessayer » d'une bannière s'enfoncent à l'appui : 716 et 11.
  * Puis le rail et les fiches de la carte (#22652) remplacent la liste et la fiche d'avant, dont le rappel muet : 715 et 11.
  * Puis l'inscription épurée (#23998) retire la carte « Votre compte » et son bouton « Valider mon compte maintenant » : 714 et 11.
+ * La passe Découvrir, recherche, cloche (#21983) : le ✕ de la bannière s'enfonce à l'appui : 713 et 11 sur l'arbre
+ * fusionné avec dev (e26b0922df).
+ * L'entrée iso iOS (#25365) : onze gestes des portes d'accès s'enfoncent à l'appui, deux retours doublés partent :
+ * 702 et 11 sur l'arbre fusionné avec dev. Sa relecture fait répondre au doigt la ligne du menu ⋯ d'un compte : 701 et 11.
+ * Le studio de story (#25401) : ses disques passent au kit et ses gestes s'enfoncent à l'appui (`btn-press`) : 674 et
+ * 10 sur l’arbre fusionné avec dev (le volet du flash ne déclare plus de durée littérale).
+ * La console d'administration (#25402) passe ses gestes sur AdminButton, AdminCopyButton et AdminRetryButton : 644 et
+ * 10 sur l’arbre fusionné avec dev.
+ * Fusion de dev dans la passe du studio (#25401) : 642 et 10 remesurés sur l’arbre fusionné.
+ * La passe Jeu et progression (#25400) : les gestes du guide, de la Flamme, du carnet, de la Ligue, des réglages et
+ * des reprises passent au kit ou s'enfoncent à l'appui : 602 et 10 sur l'arbre fusionné avec dev (d8027f2697).
+ * La relecture de la console d'administration (#25402) : 594 et 10 sur l'arbre fusionné avec dev (feea4943370).
+ * Les restes de la console (#25534) : le registre des packs passe ses gestes au kit, 589 et 10 sur l'arbre fusionné
+ * avec dev (c362f6cf17b).
+ * Les liens et les invitations (#25443, #25449) : « Réinitialiser » de la barre, du vide filtré et des avis de filtre
+ * passent sur AdminButton : 584 et 10 sur l'arbre fusionné avec dev.
+ * Communautés, diffusions et classement (#25442, #25444, #25445) : « élargir la période » et le retrait d'un choix de
+ * diffusion passent sur AdminButton : 582 et 10 sur l'arbre fusionné avec dev.
+ * Publications et lens (#25450) : « retirer le filtre d'auteur » passe sur AdminButton : 581 et 10 sur l'arbre
+ * fusionné avec dev.
+ * La fiche membre (#25496) : la rangée d'une conversation répond à l'appui (`btn-press-fade`) : 580 et 10 sur l'arbre
+ * fusionné avec dev (fdeefe95d66).
+ * Les boutons de l'appel au verre du kit (#21990) : `CallButton` écrit son enfoncement en littéral, ses deux
+ * `<button>` sont reconnus : 578 et 10 sur l'arbre fusionné avec dev (9f638f442de).
+ * Plaque unique de l'appel (#24219) : le mot d'un contrôle quitte son bouton « Réglages » muet pour les actions de la
+ * plaque, qui s'enfoncent (`call-button-press`) : 577 et 10 sur l'arbre fusionné avec dev (5b8aefceebb).
+ * Les gestes du kit d'administration (#25594) : le pager et l'inversion du tri passent sur AdminButton, l'en-tête
+ * triable, l'onglet, « Ouvrir » d'une carte de synthèse et la valeur d'un champ sur place s'enfoncent à l'appui : 571
+ * et 10 sur l'arbre fusionné avec dev (5b8aefceebb) ; les deux lots fusionnés : 570 et 10 (be080dc29ef).
+ * Les derniers gestes muets de la console (#25595) : les puces d'entité, la navigation, les actions et les rangées
+ * de l'administration s'enfoncent à l'appui, l'interrupteur seul répondant par son pouce (`press-admin.test.ts`) :
+ * 528 et 10 sur l'arbre fusionné avec dev (fa7fdcc780e).
+ * Les contrôles de tête de la tuile vidéo du fil passent sur le verre du kit (#21550) : 526 et 10 sur l'arbre
+ * fusionné avec dev (c930a67f3aa).
+ * Le retour de « Messages favoris », « Favoris » et d'un hashtag passe dans le disque du chrome, et la sortie de
+ * l'état vide de « Favoris » dans le bloc d'état du kit (#25760) : 522 et 10 sur l'arbre fusionné avec dev (88aa5b14af1).
+ * La croix de l'humeur passe dans le disque de verre du kit et la question « sans un mot » dans la feuille de
+ * confirmation partagée (#25763) : 519 et 10.
+ * Les neuf états d'erreur, de refus et de vide restants (fil, commentaires, Messages favoris, Nouvelle conversation,
+ * journal et fiche d'appel, pavé, adresse inconnue) sortent par le bloc d'état du kit (#25761) : 510 et 10 sur
+ * l'arbre fusionné avec dev (b9184219922).
+ * Les rangées de la recherche générale nomment leur réponse d'appui (`ROW_PRESS_LINK`) et l'onglet Communautés
+ * arrive (#25788) : 505 et 10 sur l'arbre fusionné avec dev (3f4ea57ff0f), qui portait 508 (#25762).
+ * Les actions libellées et les croix du studio et du composeur passent par `MeeshyButton` et `btn-icon`
+ * (#25792) : 495 et 10.
  */
-const PLAFOND = { mute: 714, durations: 11 } as const;
+const PLAFOND = { mute: 495, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

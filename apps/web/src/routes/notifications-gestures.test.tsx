@@ -9,7 +9,7 @@ import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { NotificationCategoryRail, NotificationsError, NotificationsHeader, NotificationsSkeleton } from './notifications';
+import { NotificationCategoryRail, NotificationsEmpty, NotificationsError, NotificationsHeader, NotificationsSkeleton } from './notifications';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
@@ -48,6 +48,21 @@ describe('le rail des catégories confirme la bascule', () => {
     expect(cues).toContain('light');
   });
 
+  test('« Plus » se sent et rebondit à chaque appui', async () => {
+    const cues = recordCues();
+    const host = await mounter.mount(<NotificationCategoryRail language="fr" selected="all" onSelect={noop} />);
+    const more = () => host.querySelector<HTMLButtonElement>('[data-category-more]');
+    expect(more()?.querySelector('[data-popped]')).toBeNull();
+    await act(async () => more()?.click());
+    const first = more()?.querySelector('[data-popped]');
+    expect(first).not.toBeNull();
+    await act(async () => more()?.click());
+    const second = more()?.querySelector('[data-popped]');
+    expect(second).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(cues).toEqual(['light', 'light']);
+  });
+
   test('« Plus » fait monter les puces révélées en décalé', async () => {
     const host = await mounter.mount(<NotificationCategoryRail language="fr" selected="all" onSelect={noop} />);
     await act(async () => host.querySelector<HTMLButtonElement>('[data-category-more]')?.click());
@@ -58,6 +73,22 @@ describe('le rail des catégories confirme la bascule', () => {
       expect(pill.style.getPropertyValue('--list-chip-rank')).toBe(String(rank));
     });
     expect(host.querySelector('[data-category="all"]')?.classList.contains('chip-rise')).toBe(false);
+  });
+});
+
+describe('une cloche vide a sa sortie (#25786)', () => {
+  test('« Tout voir » depuis un filtre vide sort du vide', async () => {
+    const exits: string[] = [];
+    const host = await mounter.mount(<NotificationsEmpty language="fr" category="calls" onExit={() => exits.push('exit')} />);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-notifications-empty-exit="showAll"]')?.click());
+    expect(exits).toEqual(['exit']);
+  });
+
+  test('« Actualiser » depuis « Toutes » vide relance la liste', async () => {
+    const exits: string[] = [];
+    const host = await mounter.mount(<NotificationsEmpty language="fr" category="all" onExit={() => exits.push('exit')} />);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-notifications-empty-exit="refresh"]')?.click());
+    expect(exits).toEqual(['exit']);
   });
 });
 
@@ -241,5 +272,43 @@ describe('la rangée de la cloche bouge d’un seul bloc', () => {
     await mounter.click(trigger);
     await mounter.click(trigger);
     expect(document.querySelector('[role="menu"]')?.hasAttribute('data-leaving')).toBe(true);
+  });
+});
+
+describe('glisser une notification non lue découvre « Lu », comme la cloche iOS', () => {
+  const rowOf = (isRead: boolean, onMarkRead: (id: string) => void) => (
+    <ul>
+      <NotificationRow
+        notification={{ ...invite(), state: { ...invite().state, isRead } }}
+        language="fr"
+        now={new Date('2026-09-13T08:05:00.000Z')}
+        onOpen={noop}
+        onMarkRead={onMarkRead}
+        onDelete={noop}
+      />
+    </ul>
+  );
+  const swipe = async (host: ParentNode) => {
+    const surface = host.querySelector('[data-notification-swipe]');
+    await act(async () => surface?.dispatchEvent(touch('pointerdown', 300, 20)));
+    await act(async () => surface?.dispatchEvent(touch('pointermove', 270, 20)));
+    await act(async () => surface?.dispatchEvent(touch('pointermove', 200, 20)));
+    await act(async () => surface?.dispatchEvent(touch('pointerup', 200, 20)));
+  };
+
+  test('non lue : « Marquer comme lue » paraît à côté de la corbeille et marque la notification', async () => {
+    const read: string[] = [];
+    const host = await mounter.mount(rowOf(false, (id) => read.push(id)));
+    await swipe(host);
+    const markRead = host.querySelector<HTMLButtonElement>('[data-notification-swipe-actions] button[aria-label="Marquer comme lue"]');
+    expect(markRead).not.toBeNull();
+    await act(async () => markRead?.click());
+    expect(read).toEqual(['n-awa']);
+  });
+
+  test('lue : aucune action « Lu » n’est découverte', async () => {
+    const host = await mounter.mount(rowOf(true, noop));
+    await swipe(host);
+    expect(host.querySelector('[data-notification-swipe-actions]')).toBeNull();
   });
 });

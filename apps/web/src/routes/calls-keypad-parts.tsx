@@ -6,6 +6,7 @@ import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { CallMedia } from '@/lib/calls/call-store';
@@ -158,16 +159,35 @@ const STATUS_COPY: Readonly<Record<KeypadStatus, readonly ['keypad.searching' | 
   offline: ['keypad.offline.title', 'keypad.offline.body'],
 };
 
-export function KeypadStatusView({ language, status, onRetry }: { readonly language: InterfaceLanguage; readonly status: KeypadStatus; readonly onRetry: () => void }) {
+export function KeypadStatusView({
+  language,
+  status,
+  onRetry,
+  isPending = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly status: KeypadStatus;
+  readonly onRetry: () => void;
+  readonly isPending?: boolean | undefined;
+}) {
   const copy = STATUS_COPY[status];
   if (copy === null) return <div role="status" data-keypad-status={status} className="flex-1" />;
   const [title, body] = copy;
+  if (status === 'error') {
+    return (
+      <div data-keypad-status={status} className="grid flex-1 content-center px-6 py-6">
+        <MeeshyStateBlock
+          kind="error"
+          title={translate(language, title)}
+          message={body === null ? undefined : translate(language, body)}
+          art="none"
+          primary={{ title: translate(language, 'keypad.retry'), perform: onRetry, isPending, data: { 'data-keypad-retry': '' } }}
+        />
+      </div>
+    );
+  }
   return (
-    <div
-      role={status === 'error' ? 'alert' : 'status'}
-      data-keypad-status={status}
-      className="grid flex-1 content-center justify-items-center gap-2 px-6 py-6 text-center"
-    >
+    <div role="status" data-keypad-status={status} className="grid flex-1 content-center justify-items-center gap-2 px-6 py-6 text-center">
       <p className="text-body font-semibold" style={{ color: INK }}>
         {translate(language, title)}
       </p>
@@ -176,17 +196,6 @@ export function KeypadStatusView({ language, status, onRetry }: { readonly langu
           {translate(language, body)}
         </p>
       )}
-      {status === 'error' ? (
-        <button
-          type="button"
-          data-keypad-retry
-          onClick={onRetry}
-          className="mt-1 grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ backgroundColor: 'var(--ios-indigo-600)', minHeight: 44, outlineColor: BRAND }}
-        >
-          {translate(language, 'keypad.retry')}
-        </button>
-      ) : null}
     </div>
   );
 }

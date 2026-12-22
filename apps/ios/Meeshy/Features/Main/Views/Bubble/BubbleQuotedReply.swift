@@ -444,10 +444,8 @@ struct BubbleQuotedReply: View, Equatable {
             if let mediaGateTap {
                 mediaFaceSurface(face)
                     .contentShape(Rectangle())
-                    .onTapGesture(perform: mediaGateTap)
+                    .modifier(CardFrankTap(onOpen: mediaGateTap))
                     .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reply))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { mediaGateTap() }
             } else {
                 mediaFaceSurface(face)
             }
@@ -463,7 +461,7 @@ struct BubbleQuotedReply: View, Equatable {
             videoPosterSurface
         case .audio:
             QuotedAudioPreview(seed: reply.messageId, tint: quotePreviewColor, showsPlayGlyph: mediaGateTap != nil,
-                               playbackMessageId: reply.messageId)
+                               playbackMessageId: reply.messageId, audioKind: reply.quotedAudioKind)
         }
     }
 
@@ -576,7 +574,7 @@ struct BubbleQuotedReply: View, Equatable {
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(previewColor)
                     .contentShape(Rectangle())
-                    .onTapGesture(perform: mediaGateTap)
+                    .modifier(CardFrankTap(onOpen: mediaGateTap))
                     .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reply))
             } else {
                 Image(systemName: kind.sfSymbolName)

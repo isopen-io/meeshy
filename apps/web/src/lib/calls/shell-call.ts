@@ -3,6 +3,7 @@ import { NOTIFICATION_CLICKED_MESSAGE } from '@/lib/notifications/tap-navigation
 import { listenCallAnswerIntents } from './call-answer-intent';
 import { pipAspect, pipSource, type PipAspect } from './call-pip';
 import type { ActiveCall, CallPhase, CallStoreApi } from './call-store';
+import type { ShellAudioRoute } from './shell-audio-route';
 
 /**
  * **L'APPEL EST NATIF DANS LA COQUE ANDROID** (#8049) — la page pilote
@@ -26,9 +27,7 @@ import type { ActiveCall, CallPhase, CallStoreApi } from './call-store';
  * Tout est injecté ; `shell-call-runtime.ts` branche les réels.
  */
 
-export const PONT_APPEL = 'MeeshyCall';
-
-export type ShellAudioRoute = 'earpiece' | 'speaker' | 'wired' | 'bluetooth';
+export { PONT_APPEL, type ShellAudioRoute } from './shell-audio-route';
 
 export type ShellCallSnapshot = {
   readonly active: boolean;

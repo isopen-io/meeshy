@@ -8,6 +8,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 import MediaViewer from './media-viewer';
+import { preloadViewerGestures } from './media-viewer-motion';
 
 const photo = (id: string): Attachment =>
   ({
@@ -37,6 +38,7 @@ let restoreAnimate: () => void = () => {};
 const played: Played[] = [];
 
 beforeAll(async () => {
+  await preloadViewerGestures();
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');

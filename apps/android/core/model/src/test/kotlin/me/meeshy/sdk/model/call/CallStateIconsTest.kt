@@ -29,4 +29,24 @@ class CallStateIconsTest {
         assertThat(CallStateIcons.mostSerious(isReconnecting = false, isSignalingDegraded = true, isPeerMuted = true))
             .isEqualTo(CallStateIcon.SIGNALING_DEGRADED)
     }
+
+    @Test
+    fun `an absent network shows the lost-network icon, not the reconnection one`() {
+        assertThat(CallStateIcons.stage(isReconnecting = true, isPeerMuted = false, isSignalingDegraded = false, isNetworkLost = true))
+            .containsExactly(CallStateIcon.NETWORK_LOST)
+        assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = true, isSignalingDegraded = false, isNetworkLost = true))
+            .containsExactly(CallStateIcon.NETWORK_LOST, CallStateIcon.PEER_MUTED)
+            .inOrder()
+    }
+
+    @Test
+    fun `a link resuming with a network present shows the reconnection icon alone`() {
+        assertThat(CallStateIcons.stage(isReconnecting = true, isPeerMuted = false, isSignalingDegraded = false, isNetworkLost = false))
+            .containsExactly(CallStateIcon.RECONNECTING)
+    }
+
+    @Test
+    fun `the network coming back removes the icon`() {
+        assertThat(CallStateIcons.stage(isReconnecting = false, isPeerMuted = false, isSignalingDegraded = false, isNetworkLost = false)).isEmpty()
+    }
 }

@@ -5,6 +5,7 @@ import { useStore } from 'zustand/react';
 import { GameBird } from '@/components/game';
 import { GameHiddenCard } from '@/components/game-hidden-card';
 import { GameDetailHost } from '@/components/game-detail-sheet';
+import { RulesDoor } from '@/components/game-rules-door';
 import { GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { PRESS } from '@/components/game-touch';
 import { MascotCoach } from '@/components/mascot';
@@ -14,7 +15,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, loadEngagementProgress, type EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoAlerts } from '@/lib/game-photo/app-alerts';
 import { useGamePrefs } from '@/lib/game/preferences';
-import { redirectOf } from '@/lib/game/progression-nav';
+import { redirectOf, ROW_GLYPH } from '@/lib/game/progression-nav';
 import { useGameSettings } from '@/lib/game/use-game-settings';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -27,7 +28,7 @@ import { ProgressionHeaderGroup } from '@/routes/progression-header-group';
 import { GameLead } from '@/routes/progression-lead';
 import { ProgressionError, ProgressionSkeleton } from '@/routes/progression-parts';
 import { ProgressionOfflineNotice, ProgressionShell, pathOfTarget } from '@/routes/progression-shell';
-import { Link, navigate } from '@/routes/route-table';
+import { navigate } from '@/routes/route-table';
 
 import type { EngagementProgress } from '@meeshy/shared/utils/engagement-progress';
 import { mascotEvent as detectMascotEvent, mascotMoment, type MascotEvent } from '@meeshy/shared/utils/mascot';
@@ -98,8 +99,8 @@ export function ProgressionBody({
       {hidden ? <GameHiddenCard /> : playing ? (guide ?? null) : <MascotCoach moment={mascotMoment(progress, mascotEvent)} />}
       <ul data-progression-concepts="" className={ROW_GAP}>
         {shownConcepts(progress, hidden).map((concept, index) => (
-          <li key={concept} {...(entering ? { 'data-game-enter': '', style: { '--game-enter-index': Math.min(index, 8) } as CSSProperties } : {})}>
-            <ConceptCard concept={conceptView(concept, view, clock)} view={view} />
+          <li key={concept} {...(entering ? { 'data-game-enter': '', style: { '--game-enter-index': Math.min(index, 10) } as CSSProperties } : {})}>
+            <ConceptCard concept={conceptView(concept, view, clock, { hub: true })} view={view} />
           </li>
         ))}
       </ul>
@@ -108,12 +109,12 @@ export function ProgressionBody({
           <ProgressionRow
             target={{ to: 'progressionCarnet' }}
             marker="carnet"
-            emblem={<RowEmblem tint={GAME_WARM} />}
+            emblem={<RowEmblem tint={GAME_WARM} glyph={ROW_GLYPH.progressionCarnet} />}
             name={gameText('game.door.notebook')}
             {...(photoBadge ? { badge: gameText('game.photo.alert.badge_a11y') } : {})}
           />
-          <ProgressionRow target={{ to: 'progressionRegles' }} marker="regles" emblem={<RowEmblem />} name={gameText('game.door.rules')} />
-          <ProgressionRow target={{ to: 'progressionReglages' }} marker="reglages" emblem={<RowEmblem tint={GAME_INK_2} />} name={gameText('game.door.settings')} />
+          <RulesDoor />
+          <ProgressionRow target={{ to: 'progressionReglages' }} marker="reglages" emblem={<RowEmblem tint={GAME_INK_2} glyph={ROW_GLYPH.progressionReglages} />} name={gameText('game.door.settings')} />
         </nav>
       ) : null}
     </div>
@@ -125,27 +126,19 @@ const MEE_LINE = `${PRESS} flex w-full items-center gap-3 rounded-card px-4 py-2
 /**
  * LA LIGNE DE MEE — le guide du moment, en UNE ligne courte. La carte complète
  * (explication, bouton, photo) ne s'ouvre que si on la touche : la première page
- * reste un sommaire. Sans rien à dire, Mee propose le carnet des règles.
+ * reste un sommaire. Sans rien à dire, Mee se tait : la rangée des règles est
+ * déjà sur la page (#25400).
  */
 export function MeeLine({ line, open, onToggle, panelId }: { readonly line: string | null; readonly open: boolean; readonly onToggle: () => void; readonly panelId: string }) {
-  const style = { minHeight: 44, backgroundColor: GAME_CARD } as const;
-  const body = (
-    <>
+  if (line === null) return null;
+  return (
+    <button type="button" data-progression-guide="card" aria-expanded={open} aria-controls={panelId} onClick={onToggle} className={MEE_LINE} style={{ minHeight: 44, backgroundColor: GAME_CARD }}>
       <span aria-hidden="true" className="shrink-0">
         <GameBird bird="meeGuide" size={36} />
       </span>
       <span className="min-w-0 flex-1 truncate text-caption font-semibold" style={{ color: GAME_INK }}>
-        {line ?? gameText('game.hero.mee_idle')}
+        {line}
       </span>
-    </>
-  );
-  return line === null ? (
-    <Link to="progressionRegles" data-progression-guide="idle" className={MEE_LINE} style={style}>
-      {body}
-    </Link>
-  ) : (
-    <button type="button" data-progression-guide="card" aria-expanded={open} aria-controls={panelId} onClick={onToggle} className={MEE_LINE} style={style}>
-      {body}
     </button>
   );
 }

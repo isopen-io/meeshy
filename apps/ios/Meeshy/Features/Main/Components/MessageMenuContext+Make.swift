@@ -228,6 +228,7 @@ extension MessageMenuContext {
             canForward: verdicts.forward,
             isFailed: law.content.flags.failed,
             isGone: gone,
+            isNotice: kind == .system || kind == .call,
             isLocation: kind == .location,
             serverFeaturesAbsent: verdicts.serverFeatureAbsence != nil,
             kindActions: MessageKindTarget.offered(by: law.groups, for: message)

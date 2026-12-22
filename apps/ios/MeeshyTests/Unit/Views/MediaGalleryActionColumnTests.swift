@@ -301,8 +301,9 @@ final class MediaGalleryActionColumnTests: XCTestCase {
                       "l'auteur et sa date restent en bas du cadre")
         // #9075 : la légende porte ses adresses suivies (`/l/`) — l'appel a
         // gagné `links:`, la légende reste dans le bloc bas.
-        XCTAssertTrue(compact(blocBas).contains("captionOverlay(caption,links:captionLinks[att.id]??[:])"),
-                      "la légende dépliable aussi")
+        // #21858 : la rangée de langues rejoint l'emplacement de la légende.
+        XCTAssertTrue(compact(blocBas).contains("captionOverlay(caption,links:captionLinks[att.id]??[:],accessory:captionTranslationRow(att.id))"),
+                      "la légende dépliable aussi, avec ses langues à sa place")
         XCTAssertTrue(compact(ligneAuteur).contains("att.fileSizeFormatted"),
                       "et la ligne format / dimensions / poids avec elle")
         XCTAssertTrue(compact(code).contains("StoryReaderScrims(") || compact(code).contains("FullscreenScrims("),

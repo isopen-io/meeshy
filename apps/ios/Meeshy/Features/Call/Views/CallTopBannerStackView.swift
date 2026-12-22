@@ -48,7 +48,7 @@ struct CallTopBannerStackView<LiveFrameStatus: View>: View {
             }
             .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: CallTopBannerStack.ordered(present))
             .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: CallRecordingBannerStage.of(phase: recording.phase))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: captureJournal.alert)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: captureJournal.alert)
             .frame(maxWidth: span.stackMaxWidth)
             .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: span)
             .padding(.top, topInset)

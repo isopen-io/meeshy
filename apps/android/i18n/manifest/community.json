@@ -201,12 +201,6 @@
         },
         {
           "catalog": "ui",
-          "iosKey": "community.detail.action.members",
-          "androidName": "community_detail_action_members",
-          "status": "adopted"
-        },
-        {
-          "catalog": "ui",
           "iosKey": "community.detail.action.settings",
           "androidName": "community_detail_action_settings",
           "status": "adopted"

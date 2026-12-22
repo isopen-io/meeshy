@@ -52,7 +52,7 @@ const cases: readonly Case[] = [
   { name: 'Enregistrements', from: '/me/bookmarks', fallback: '/me', label: 'Retour', render: () => <BookmarksHeader /> },
   { name: 'détail d’une publication', from: '/post/p1', fallback: '/feed', label: 'Retour', render: () => <PostDetailHeader /> },
   { name: 'hashtag', from: '/hashtag/voyage', fallback: '/feed', label: 'Retour', render: () => <HashtagHeader tag="voyage" /> },
-  { name: 'humeur', from: '/status/new', fallback: '/chats', label: 'Retour', render: () => <StatusComposeHeader language="fr" /> },
+  { name: 'humeur', from: '/status/new', fallback: '/chats', label: 'Fermer', render: () => <StatusComposeHeader language="fr" /> },
 ];
 
 async function tapBack(entry: Case) {
@@ -88,11 +88,12 @@ describe('le retour d’en-tête du fil revient à l’origine', () => {
     });
   }
 
-  test('le retour de l’humeur est le chevron de marque, retourné en RTL', async () => {
+  test('l’humeur se ferme par la croix dans le disque de verre du kit, comme iOS', async () => {
     const host = await mounter.mount(<StatusComposeHeader language="fr" />);
-    const back = host.querySelector<HTMLAnchorElement>('header a');
-    expect(back?.querySelector('svg.rtl\\:-scale-x-100')).not.toBeNull();
-    expect(back?.getAttribute('style') ?? '').toContain('var(--color-ios-brand)');
+    const close = host.querySelector<HTMLAnchorElement>('header a');
+    expect(close?.getAttribute('aria-label')).toBe('Fermer');
+    expect(close?.querySelector('.kit-btn')).not.toBeNull();
+    expect(close?.querySelector('[data-kit-btn-glass="neutral"]')).not.toBeNull();
   });
 });
 

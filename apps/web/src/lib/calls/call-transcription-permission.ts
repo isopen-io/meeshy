@@ -1,0 +1,82 @@
+/**
+ * **QUI DEMANDE L'AUTORISATION DE TRANSCRIRE MA VOIX, ET QUAND** (#24380 ; `TranscriptionPermissionRoute` d'iOS,
+ * #24364). Celui qui ouvre ses propres sous-titres attend la demande système ; celui dont SEUL l'interlocuteur lit
+ * les sous-titres la reçoit d'abord dans LA PLAQUE (`call-plaque.ts`), en contexte. Un navigateur qui ne sait pas
+ * transcrire ne demande rien : il ne transcrira jamais (pas de repli serveur pendant un appel privé).
+ *
+ * Une loi pure, sans écran : le contrôleur (`call-captions-controller.ts`) la lit à chaque réconciliation, la
+ * plaque se pose depuis l'écran (`call-control-overlays.tsx`, qui porte la langue), l'accord est RETENU par
+ * l'utilisateur (`browserTranscriptionConsent`, apps/web/decisions.md D-270) : le navigateur n'a pas de permission de
+ * reconnaissance vocale distincte du micro, et le micro d'un appel est déjà accordé — le lire dirait « autorisé »
+ * sans que personne ait rien consenti.
+ */
+
+export type TranscriptionPermission = 'authorized' | 'denied' | 'notDetermined';
+
+export type TranscriptionPermissionRoute = 'capture' | 'unsupported' | 'askSystem' | 'askInPlaque' | 'none';
+
+/** L'identifiant de la plaque : une seule demande à la fois, la reposer remplace ses mots. */
+export const TRANSCRIPTION_PERMISSION_PLAQUE_ID = 'transcription.permission';
+
+/** Le symbole de la plaque, celui d'iOS (`TranscriptionPermissionRoute.swift` : `captions.bubble`) ; `call-plaque-row.tsx` le dessine. */
+export const TRANSCRIPTION_PERMISSION_SYMBOL = 'captions.bubble';
+
+export function transcriptionPermissionRoute(params: { readonly permission: TranscriptionPermission; readonly localPanelOpen: boolean; readonly supported: boolean }): TranscriptionPermissionRoute {
+  const { permission, localPanelOpen, supported } = params;
+  if (!supported) return localPanelOpen ? 'unsupported' : 'none';
+  if (permission === 'authorized') return 'capture';
+  if (permission === 'denied') return 'none';
+  return localPanelOpen ? 'askSystem' : 'askInPlaque';
+}
+
+/** Ce que la permission de transcrire retourne : lue de façon synchrone, demandée sans rien rouvrir. */
+export type TranscriptionConsent = {
+  readonly read: () => TranscriptionPermission;
+  readonly request: () => Promise<TranscriptionPermission>;
+  /** Toujours résolue : l'accord est local, il n'attend aucune réponse du navigateur. */
+  readonly known: Promise<void>;
+};
+
+export type ConsentStorage = {
+  readonly getItem: (key: string) => string | null;
+  readonly setItem: (key: string, value: string) => void;
+};
+
+const CONSENT_GIVEN = '1';
+
+/** Une clé par lecteur : sur un appareil partagé, l'accord d'un compte n'est pas celui d'un autre. */
+export const transcriptionConsentKey = (scope: string): string => `meeshy.call.transcription-consent.${scope}`;
+
+/**
+ * **L'ACCORD DE TRANSCRIRE MA VOIX POUR L'AUTRE, RETENU PAR L'UTILISATEUR** (D-270). Le web n'a pas la permission de
+ * reconnaissance vocale d'iOS : lire celle du micro disait « autorisé » en plein appel (le micro y est déjà
+ * accordé) et la plaque ne se posait jamais, ou « refusé » à tort dans une WebView. L'accord est donc un fait que
+ * le lecteur a posé — « Transcrire » dans la plaque, ou l'ouverture de ses propres sous-titres — et que l'appareil
+ * retient pour ce compte. Tant qu'il n'existe pas : `notDetermined`, donc la plaque. `request` ne rouvre JAMAIS le
+ * micro (aucun second `getUserMedia` pendant un appel) ; un refus du moteur de reconnaissance remonte par
+ * `onFailure` de la capture. Un stockage indisponible garde l'accord pour l'appel en cours seulement.
+ */
+export function browserTranscriptionConsent(params: { readonly storage: ConsentStorage | null; readonly scope: string }): TranscriptionConsent {
+  const key = transcriptionConsentKey(params.scope);
+  const stored = (): boolean => {
+    try {
+      return params.storage?.getItem(key) === CONSENT_GIVEN;
+    } catch {
+      return false;
+    }
+  };
+  let given = stored();
+  return {
+    known: Promise.resolve(),
+    read: () => (given || stored() ? 'authorized' : 'notDetermined'),
+    request: async () => {
+      given = true;
+      try {
+        params.storage?.setItem(key, CONSENT_GIVEN);
+      } catch {
+        /* Le stockage refuse (mode privé, quota) : l'accord vaut pour cet appel. */
+      }
+      return 'authorized';
+    },
+  };
+}

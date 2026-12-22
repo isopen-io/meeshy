@@ -165,11 +165,11 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         // constantes Sendable — voir `ConversationSettingsView.visualSection`.
         let bannerEditLabel = String(localized: "community.settings.banner.edit", defaultValue: "Modifier", bundle: .module)
         let avatarPencilColor = Color(hex: viewModel.localColor)
-        let avatarPencilBackground = theme.backgroundPrimary
+        let avatarEditLabel = String(localized: "community.settings.avatar.edit", defaultValue: "Modifier l’avatar", bundle: .module)
         return VStack(spacing: 16) {
             VStack(spacing: 0) {
                 bannerBlock(editLabel: bannerEditLabel)
-                avatarBlock(pencilColor: avatarPencilColor, pencilBackground: avatarPencilBackground)
+                avatarBlock(pencilColor: avatarPencilColor, editLabel: avatarEditLabel)
 
                 Text(viewModel.name)
                     .meeshyScaledFont(18, weight: .bold, design: .rounded)
@@ -189,16 +189,15 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 .entityBanner(.card)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
 
+            // Disque de verre du kit (ton `.deep`, posé sur la photo) en face du PhotosPicker : un MeeshyGlassButton y
+            // ferait un bouton dans un bouton. Sa cible s'étend à 44.
             PhotosPicker(selection: $bannerItem, matching: .images) {
-                Label(editLabel, systemImage: "photo.fill")
-                    .font(MeeshyFont.relative(11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(Color.black.opacity(0.5)))
+                MeeshyGlassButtonFace(systemImage: "photo.fill", size: .s32, tone: .deep)
+                    .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s32.hitSlack))
             }
+            .accessibilityLabel(editLabel)
             .disabled(viewModel.isUploadingBanner)
-            .padding(8)
+            .padding(MeeshySpacing.sm)
 
             if viewModel.isUploadingBanner {
                 RoundedRectangle(cornerRadius: 16)
@@ -213,7 +212,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
     private var avatarContext: AvatarContext { .profileSheet }
     private var avatarOverlap: CGFloat { EntityBannerLayout.avatarOverlap(footprint: avatarContext.size) }
 
-    private func avatarBlock(pencilColor: Color, pencilBackground: Color) -> some View {
+    private func avatarBlock(pencilColor: Color, editLabel: String) -> some View {
         ZStack(alignment: .bottomTrailing) {
             MeeshyAvatar(
                 name: viewModel.name,
@@ -222,17 +221,13 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 accentColor: viewModel.localColor,
                 avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
             )
-            .overlay(
-                Circle()
-                    .stroke(theme.backgroundPrimary, lineWidth: 4)
-            )
+            .avatarCutout(theme.backgroundPrimary, width: 2)
 
             PhotosPicker(selection: $avatarItem, matching: .images) {
-                Image(systemName: "pencil.circle.fill")
-                    .font(.system(size: 28))
-                    .foregroundStyle(pencilColor)
-                    .background(Circle().fill(pencilBackground))
+                MeeshyGlassButtonFace(systemImage: "pencil", size: .s32, tone: .theme, glyphTint: pencilColor)
+                    .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s32.hitSlack))
             }
+            .accessibilityLabel(editLabel)
             .disabled(viewModel.isUploadingAvatar)
             .offset(x: 4, y: 4)
 
@@ -319,8 +314,10 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                         .padding(2)
                 }
                 .scaleEffect(isSelected ? 1.1 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
-                .contentShape(Circle())
+                .meeshyMotion(.morph, value: isSelected)
+                // Pastille de 38 : sa cible s'étend à 44 (3 pt de chaque côté, sous l'écart de 10 entre voisines),
+                // sans toucher la mise en page de la grille.
+                .contentShape(Circle().inset(by: -MeeshyTapTarget.inset(forVisualSide: 38)))
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .circle))
         .accessibilityLabel(String(

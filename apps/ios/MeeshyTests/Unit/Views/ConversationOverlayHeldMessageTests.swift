@@ -85,14 +85,12 @@ final class ConversationOverlayHeldMessageTests: XCTestCase {
         let held = message()
         var state = openMenu(on: held)
         state.detailSheetMessage = held
-        state.shareMessage = held
 
         let outcome = state.reconciled(resolver(thread: [message(deletedAt: now)]))
 
         XCTAssertFalse(outcome.state.showOverlayMenu, "un message supprimé pour tous ne garde pas son menu ouvert")
         XCTAssertNil(outcome.state.overlayMessage, "la copie du geste ne survit pas au retrait")
         XCTAssertNil(outcome.state.detailSheetMessage, "la feuille « Plus… » se referme aussi")
-        XCTAssertNil(outcome.state.shareMessage, "le partage d'un contenu retiré ne reste pas offert")
         XCTAssertTrue(outcome.announcesWithdrawal, "VoiceOver dit pourquoi le menu s'est refermé")
     }
 

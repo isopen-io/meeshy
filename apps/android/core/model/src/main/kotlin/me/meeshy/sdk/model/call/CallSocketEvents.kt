@@ -51,6 +51,12 @@ data class CallInitiatedPayload(
      * Absent d'une passerelle antérieure : l'appelé les obtient à l'ACK de `call:join`, comme avant.
      */
     val iceServers: JsonElement? = null,
+    /**
+     * #8433 — présent sur la copie remise à une personne INVITÉE dans un appel en cours ; absent d'une sonnerie ordinaire
+     * ou d'une relecture `call:check-active`. Lu sans typer, comme [iceServers] : une forme inattendue ne fait jamais
+     * perdre la sonnerie ([WaitingCall.isInvitation]).
+     */
+    val invitedBy: JsonElement? = null,
 )
 
 @Serializable
@@ -168,6 +174,30 @@ data class CallParticipantLeftPayload(
     val participantId: String? = null,
     val userId: String? = null,
     val mode: String? = null,
+)
+
+/**
+ * `call:peer-reconnecting` (#24471) — the gateway tells those who STAYED in the call that another participant lost
+ * their network and is trying to come back. The identity is stamped by the server from the sender's authenticated
+ * socket: [userId] is the account, [participantId] is `CallParticipant.participantId` — NOT the row id that
+ * `call:participant-left` carries, so the two never match on that field. Find the peer by [userId], always. A frame
+ * without a user id names nobody and is inert (see [CallSignalMapper.peerReconnecting]). [attempt] is the sender's try
+ * counter, diagnostic only.
+ */
+@Serializable
+data class CallPeerReconnectingPayload(
+    val callId: String,
+    val participantId: String? = null,
+    val userId: String? = null,
+    val attempt: Int = 0,
+)
+
+/** `call:peer-reconnected` (#24471) — the end of [CallPeerReconnectingPayload], same server stamp: match by [userId]. */
+@Serializable
+data class CallPeerReconnectedPayload(
+    val callId: String,
+    val participantId: String? = null,
+    val userId: String? = null,
 )
 
 /**

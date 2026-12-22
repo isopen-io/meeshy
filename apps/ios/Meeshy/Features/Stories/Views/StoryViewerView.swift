@@ -113,6 +113,11 @@ struct StoryViewerView: View {
     @State var storyDrafts: [String: StoryDraft] = [:]
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    /// « Réduire les animations », système ou forcé dans l'app : la seule lecture
+    /// que les jetons de K26 reçoivent dans le lecteur (#25565).
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// The current slide's duration (`StorySlideDuration`).
     @State var computedStoryDuration: Double = StorySlideDuration.fallback
@@ -511,9 +516,7 @@ struct StoryViewerView: View {
     /// suspendre ni à reprendre ici — c'est ce qui rend la bascule sûre quand
     /// deux causes de pause se chevauchent.
     func toggleCaptionExpansion() {
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
-            isCaptionExpanded.toggle()
-        }
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { isCaptionExpanded.toggle() }
     }
 
     /// its ~10-layer `ZStack` is its own type-metadata unit.
@@ -566,7 +569,7 @@ struct StoryViewerView: View {
             onDismissActiveReaderFeature: { dismissActiveReaderFeature() },
             onReplyToStory: onReplyToStory,
             onSelectLanguageOverride: { lang in
-                withAnimation(.easeInOut(duration: 0.2)) { sessionLanguageOverride = lang }
+                withAnimation(MeeshyMotion.animation(.flip, reduce: reduceMotion)) { sessionLanguageOverride = lang }
             },
             composerAccentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex,
             storyComments: commentSession.thread.roots,

@@ -134,7 +134,7 @@ extension StoryCardView {
                 composerBlockHeight = height
                 return
             }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+            withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
                 composerBlockHeight = height
             }
         }
@@ -146,7 +146,7 @@ extension StoryCardView {
         // Replier garde la réponse en cours ; une NOUVELLE demande rouvre.
         .adaptiveOnChange(of: replyingToStoryComment?.id) { old, new in
             guard StoryComposerFold.unfoldsOnReply(from: old, to: new) else { return }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { isComposerFolded = false }
+            withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) { isComposerFolded = false }
         }
     }
 
@@ -195,8 +195,8 @@ extension StoryCardView {
                 .allowsHitTesting(!isFolded)
                 .accessibilityHidden(isFolded)
         }
-        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isFolded)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isComposerEngaged)
+        .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: isFolded)
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: isComposerEngaged)
     }
 
     /// **Le glissé né sur le composeur lui appartient** (#8431). Il revendique
@@ -234,7 +234,7 @@ extension StoryCardView {
 
     private func applyComposerTap(_ tap: StoryComposerFold.Tap) {
         if tap.resignsKeyboard { dismissComposer() }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+        withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
             isComposerFolded = tap.userFolded
         }
         if tap.focusesField { composerFocusTrigger = true }
@@ -261,22 +261,19 @@ extension StoryCardView {
     private var composerUnfoldButton: some View {
         let badge = StoryComposerFold.bubbleBadge(isRecording: isComposerRecording,
                                                   isReplying: replyingToStoryComment != nil)
-        return Button(action: unfoldComposer) {
-            Image(systemName: StoryComposerFold.unfoldSymbol)
-                .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .adaptiveLiquidGlass(in: Circle(), interactive: true)
-                .overlay(alignment: .topTrailing) { unfoldBadge(badge) }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
+        return MeeshyGlassButton(
+            systemImage: StoryComposerFold.unfoldSymbol,
+            label: String(localized: "story.composer.unfold",
+                          defaultValue: "Afficher la zone de commentaire", bundle: .main),
+            hint: String(localized: "story.composer.unfold.hint",
+                         defaultValue: "Rouvre la zone de commentaire sans ouvrir le clavier", bundle: .main),
+            value: unfoldBadgeValue(badge),
+            size: .s44,
+            tone: .deep,
+            action: unfoldComposer
+        )
+        .glassBadge { unfoldBadge(badge) }
         .frame(maxWidth: .infinity)
-        .accessibilityLabel(String(localized: "story.composer.unfold",
-                                   defaultValue: "Afficher la zone de commentaire", bundle: .main))
-        .accessibilityHint(String(localized: "story.composer.unfold.hint",
-                                  defaultValue: "Rouvre la zone de commentaire sans ouvrir le clavier", bundle: .main))
-        .accessibilityValue(unfoldBadgeValue(badge))
     }
 
     @ViewBuilder

@@ -4,6 +4,7 @@ import { AdminEntityChip, AdminEntityIdentity } from '@/components/admin/entity-
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminMomentText } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
+import { AdminOfflineNotice } from '@/components/admin/states';
 import { AdminListToolbar } from '@/components/admin/list-toolbar';
 import { COMMUNITY_LIST_SPEC } from '@/lib/admin/community-list';
 import { communityStateOf, communityVisibilityOf } from '@/lib/admin/community-state';
@@ -55,7 +56,6 @@ export function AdminCommunitiesPanel({
   });
 
   const all = { value: '', label: translateAdmin(language, 'admin.list.all') };
-  const total = list.query.data?.total;
 
   const columns: readonly AdminColumn<AdminCommunityRow>[] = [
     {
@@ -123,6 +123,7 @@ export function AdminCommunitiesPanel({
         title={translateAdmin(language, 'admin.nav.communities')}
         place={{ section: 'communities' }}
       />
+      <AdminOfflineNotice language={language} />
       <AdminEntityList
         language={language}
         section="communities"
@@ -162,7 +163,6 @@ export function AdminCommunitiesPanel({
               },
             ]}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.community.count', { count: formatCount(total, language) }) })}
           />
         }
       />

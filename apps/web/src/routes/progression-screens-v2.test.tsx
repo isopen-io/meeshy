@@ -58,11 +58,11 @@ describe('chaque écran se peint depuis la progression de démonstration', () =>
     expect(host.querySelector('#game-duo')).not.toBeNull();
   });
 
-  test('la Saison : ses quarante étapes et le compte en haut à droite', async () => {
+  test('la Saison : ses quarante étapes, un en-tête qui ne redit pas la carte', async () => {
     const host = await open(SaisonScreen);
     expect(host.querySelector('h1')?.textContent).toBe('Voyage');
     expect(host.querySelectorAll('[data-game-season-step]')).toHaveLength(40);
-    expect(host.textContent).toContain('14 / 40');
+    expect(host.querySelector('[data-collapsing-bar]')?.textContent).not.toContain('14 / 40');
   });
 
   test('la Vitrine : les trois trophées', async () => {

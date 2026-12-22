@@ -79,26 +79,21 @@ export function useViewerLeave({ frameRef, onClose, enters }: { readonly frameRe
   };
 }
 
-type Box = { readonly top: number; readonly height: number; readonly width: number };
+export type Box = { readonly top: number; readonly height: number; readonly width: number };
 
 const boxOf = (element: HTMLElement): Box => {
   const rect = element.getBoundingClientRect();
   return { top: rect.top, height: rect.height, width: rect.width };
 };
 
-/** La hauteur que le média occupe dans une boîte (`object-fit: contain`) ; sans ratio connu, la boîte ne dit rien. */
-const fittedHeight = (box: Box, ratio: number | null): number | null => (ratio === null ? null : Math.min(box.height, box.width / ratio));
-
-const mediaRatioOf = (frame: HTMLElement): number | null => {
-  const media = frame.querySelector<HTMLElement>('[data-viewer-page]:not([inert]) video, [data-viewer-page]:not([inert]) img');
-  const [width, height] = media instanceof HTMLVideoElement ? [media.videoWidth, media.videoHeight] : media instanceof HTMLImageElement ? [media.naturalWidth, media.naturalHeight] : [0, 0];
-  return width > 0 && height > 0 ? width / height : null;
-};
-
-const milliseconds = (value: string, fallback: number): number => {
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) && parsed > 0 ? (value.trim().endsWith('ms') ? parsed : parsed * 1000) : fallback;
-};
+/* Le geste du cadre et de la pellicule (#21663) : chargé à l'ouverture, joué
+   après un geste. Tant qu'il n'est pas là, le cadre change de boîte d'un bloc,
+   comme sous « Réduire les animations ». */
+let gestures: typeof import('./viewer-frame-glide') | null = null;
+export const preloadViewerGestures = (): Promise<void> =>
+  import('./viewer-frame-glide').then((module) => {
+    gestures = module;
+  });
 
 /**
  * LE CADRE REJOINT SA NOUVELLE BOÎTE (FLIP) — quand le plateau bascule entre
@@ -112,24 +107,30 @@ export function useStageFlip(frameRef: RefObject<HTMLElement | null>, placement:
   const shown = useRef(placement);
   const before = useRef<Box | null>(null);
   if (shown.current !== placement && before.current === null && frameRef.current !== null) before.current = boxOf(frameRef.current);
+  useEffect(() => {
+    void preloadViewerGestures();
+  }, []);
   useLayoutEffect(() => {
     if (shown.current === placement) return;
     shown.current = placement;
     const from = before.current;
     before.current = null;
     const frame = frameRef.current;
-    if (from === null || frame === null || !layerAnimates() || frame.style.transform !== '' || frame.hasAttribute('data-dragging')) return;
+    if (from === null || frame === null || gestures === null || !layerAnimates() || frame.style.transform !== '' || frame.hasAttribute('data-dragging')) return;
     const to = boxOf(frame);
     if (to.height <= 0 || (from.top === to.top && from.height === to.height)) return;
-    const ratio = mediaRatioOf(frame);
-    const fittedFrom = fittedHeight(from, ratio);
-    const fittedTo = fittedHeight(to, ratio);
-    const scale = fittedFrom !== null && fittedTo !== null && fittedTo > 0 ? fittedFrom / fittedTo : 1;
-    const shift = from.top + from.height / 2 - (to.top + to.height / 2);
-    const tokens = getComputedStyle(frame);
-    frame.animate([{ transform: `translateY(${shift}px) scale(${scale})` }, { transform: 'none' }], {
-      duration: milliseconds(tokens.getPropertyValue('--motion-reduced-duration'), 160),
-      easing: tokens.getPropertyValue('--motion-reduced').trim() || 'ease-out',
-    });
+    gestures.playStageFlip(frame, from, to);
   }, [placement, frameRef]);
+}
+
+/**
+ * **LA PELLICULE SE RECENTRE EN GLISSANT** (#21551, #21631) — la bande saute à
+ * sa nouvelle position d'un coup, si bien que son `onScroll` ne voit jamais de
+ * page intermédiaire ; puis son contenu rejoue l'écart à l'envers vers
+ * l'identité, en `transform` seul, au pas de la page (`--motion-travel`).
+ * `shift` est l'écart de `scrollLeft` (négatif de droite à gauche).
+ */
+export function glideFilmstrip(reel: HTMLElement, shift: number): void {
+  if (shift === 0 || gestures === null || !layerAnimates()) return;
+  gestures.playFilmstripGlide(reel, shift);
 }

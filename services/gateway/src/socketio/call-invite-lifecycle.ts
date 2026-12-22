@@ -6,6 +6,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import type { NotificationService } from '../services/notifications/NotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
+import { silenceDecliningAccountDevices } from './call-group-decline';
 import { logger } from '../utils/logger';
 import { guardedTimeout } from '../utils/guarded-timer';
 import { RANK_SELECT, highestRankedConversation } from '../services/conversations/highestRanked';
@@ -17,7 +18,8 @@ import { RANK_SELECT, highestRankedConversation } from '../services/conversation
  * - elle DÉCROCHE : elle rejoint la grille (`call:participant-joined`), et
  *   l'invitation n'a plus rien à dire ;
  * - elle REFUSE (`call:end` `reason: 'rejected'`) : l'appel apprend
- *   `call:invite-declined`, ses autres appareils se taisent ;
+ *   `call:invite-declined`, ses autres appareils se taisent en disant
+ *   « refusé ailleurs » (`silenceDecliningAccountDevices`, #25563) ;
  * - elle NE RÉPOND PAS : au bout de la sonnerie d'un appel
  *   (`CALL_RING_TIMEOUT_MS`), l'appel apprend `call:invite-expired`, sa
  *   sonnerie est annulée (socket et push silencieux, comme un membre) et elle
@@ -177,10 +179,7 @@ export function createCallInvitationLifecycle(deps: CallInvitationLifecycleDeps)
       }
       take(callId, userId);
       io.to(ROOMS.call(callId)).emit(SERVER_EVENTS.CALL_INVITE_DECLINED, { callId, userId });
-      silenceDevices(io, callId, userId, 'rejected');
-      await cancelPush(callId, userId).catch((error: unknown) =>
-        logger.error('call-invite: decline cancel push failed', { callId, userId, error })
-      );
+      await silenceDecliningAccountDevices({ io, pushService: deps.pushService }, { callId, userId });
       return true;
     },
 

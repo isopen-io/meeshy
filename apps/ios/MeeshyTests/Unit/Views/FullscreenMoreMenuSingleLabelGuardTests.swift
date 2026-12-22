@@ -17,6 +17,8 @@ final class FullscreenMoreMenuSingleLabelGuardTests: XCTestCase {
         "Meeshy/Features/Main/Views/ConversationMediaGalleryView+Menu.swift",
         "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift",
         "Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift",
+        // #25461 — le ⋯ de la carte de réel est le ⋯ du lecteur.
+        "Meeshy/Features/Main/Views/ReelFeedCard.swift",
     ]
 
     func test_noHost_overridesTheLabelOfTheFullscreenMoreMenu() throws {

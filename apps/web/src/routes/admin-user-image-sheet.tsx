@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { entityBannerBox } from '@/lib/view/entity-banner';
 import { useRef, useState } from 'react';
 
+import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminButton } from '@/components/admin/button';
+import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminFormActions, AdminFormError, AdminFormSheet } from '@/components/admin/form';
 import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { BRAND, INK2 } from '@/components/admin/tone';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import {
@@ -108,6 +111,7 @@ export function AdminUserImageSheet({
 }) {
   const [enVol, setEnVol] = useState<string | null>(null);
   const [refus, setRefus] = useState<Refus>(null);
+  const [retrait, setRetrait] = useState(false);
   const fichier = useRef<HTMLInputElement | null>(null);
 
   const candidates = useQuery({
@@ -210,7 +214,7 @@ export function AdminUserImageSheet({
           {translateAdmin(language, enVol === 'upload' ? 'admin.images.uploading' : 'admin.images.upload')}
         </AdminButton>
         {actuelle === '' ? null : (
-          <AdminButton disabled={occupe} data={{ 'data-admin-image-remove': '' }} onClick={() => void poser('none', { source: 'none' }, null)}>
+          <AdminButton tone="danger" disabled={occupe} data={{ 'data-admin-image-remove': '' }} onClick={() => setRetrait(true)}>
             {translateAdmin(language, 'admin.images.remove')}
           </AdminButton>
         )}
@@ -238,10 +242,12 @@ export function AdminUserImageSheet({
                 <button
                   type="button"
                   disabled={occupe}
+                  aria-pressed={candidate.fileUrl === actuelle}
+                  {...(enVol === candidate.id ? { 'aria-busy': true } : {})}
                   data-admin-image-candidate={candidate.id}
                   aria-label={translateAdmin(language, 'admin.images.useCandidate', { n: String(rang + 1), total: String(liste.length) })}
                   onClick={() => void poser(candidate.id, { source: 'media', mediaId: candidate.id }, candidate.fileUrl)}
-                  className="grid aspect-square w-full place-items-center overflow-hidden rounded-chip focus-visible:outline-2"
+                  className="btn-press relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip focus-visible:outline-2"
                   style={{
                     minHeight: 44,
                     opacity: occupe && enVol !== candidate.id ? 0.5 : 1,
@@ -257,6 +263,16 @@ export function AdminUserImageSheet({
                     decoding="async"
                     className="block size-full object-cover"
                   />
+                  {candidate.fileUrl === actuelle ? (
+                    <span data-admin-image-chosen="" className="absolute end-1 top-1 grid place-items-center rounded-full" style={{ color: BRAND, backgroundColor: 'var(--color-ios-surface)' }}>
+                      <AdminGlyph name="checkCircle" size={18} />
+                    </span>
+                  ) : null}
+                  {enVol === candidate.id ? (
+                    <span className="absolute inset-0 grid place-items-center">
+                      <MeeshyProgressRing progress={null} label={null} diameter={24} />
+                    </span>
+                  ) : null}
                 </button>
               </li>
             ))}
@@ -265,6 +281,21 @@ export function AdminUserImageSheet({
       </section>
 
       <AdminFormActions language={language} onCancel={onClose} />
+      {retrait ? (
+        <AdminConfirmSheet
+          language={language}
+          title={translateAdmin(language, 'admin.images.remove')}
+          body={translateAdmin(language, 'admin.images.removeConfirm')}
+          confirmLabel={translateAdmin(language, 'admin.images.remove')}
+          tone="danger"
+          busy={enVol === 'none'}
+          onConfirm={() => {
+            setRetrait(false);
+            void poser('none', { source: 'none' }, null);
+          }}
+          onCancel={() => setRetrait(false)}
+        />
+      ) : null}
     </AdminFormSheet>
   );
 }

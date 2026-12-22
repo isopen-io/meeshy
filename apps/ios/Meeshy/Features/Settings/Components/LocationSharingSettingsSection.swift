@@ -186,9 +186,10 @@ struct LocationSharingSettingsSection: View {
 
     // MARK: - Ligne radio
 
-    /// Le `Button` enveloppe la ligne entière. On n'utilise donc jamais le
-    /// paramètre `info:` de `SettingsRow` ici : le bouton englobant avalerait
-    /// le tap du `(i)`.
+    /// Le `Button` enveloppe la ligne entière. On n'y pose donc jamais de note
+    /// (i) : le bouton englobant avalerait son tap. La coche n'existe que sur
+    /// la ligne choisie (un glyphe invisible restait lu et touché) et passe
+    /// d'une ligne à l'autre au jeton `.morph`.
     private func radioRow(
         icon: String,
         title: String,
@@ -199,11 +200,14 @@ struct LocationSharingSettingsSection: View {
             action()
         } label: {
             SettingsRow(icon: icon, title: title, color: accentColor) {
-                Image(systemName: "checkmark")
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                    .foregroundStyle(Color(hex: accentColor))
-                    .opacity(isSelected ? 1 : 0)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
+                        .foregroundStyle(Color(hex: accentColor))
+                        .transition(.opacity)
+                }
             }
+            .meeshyMotion(.morph, value: isSelected)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

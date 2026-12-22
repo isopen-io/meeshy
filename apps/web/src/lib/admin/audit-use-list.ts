@@ -11,7 +11,7 @@ import {
   type AuditIdFilterKey,
   type AuditSortKey,
 } from './audit-list';
-import { parseListState, toggleSort, withFilter, withPage } from './list-state';
+import { parseListState, toggleSort, withFilter, withIdFilter, withPage } from './list-state';
 import type { AdminListController } from './use-admin-list';
 import { useAdminListState } from './use-list-state';
 
@@ -57,6 +57,7 @@ export function useAuditList(params: {
     query,
     sort: (key) => list.write(toggleSort(list.state, key, spec)),
     filter: (key, value) => list.write(withFilter(list.state, key, value ?? '', spec)),
+    filterId: (key, value) => list.write(withIdFilter(list.state, key, value, spec)),
     page: (next) => list.write(withPage(list.state, next, spec)),
     reset: () => {
       list.setDraft('');

@@ -1,5 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
+import { GlyphSvg } from '@/components/glyph';
+import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+
+import { PRESS } from './game-press';
 import { GAME_INK, GAME_INK_2 } from './game-surface';
 
 /**
@@ -51,25 +56,42 @@ export function GameFold({
 }) {
   const Heading = level === 2 ? 'h2' : 'h3';
   const panel = `${id}-panel`;
+  const button = useRef<HTMLButtonElement | null>(null);
+  const touched = useRef(false);
+  useLayoutEffect(() => {
+    if (!touched.current || !open) return;
+    touched.current = false;
+    button.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [open]);
   return (
     <div data-game-fold={id} className={className}>
       <Heading {...(headingId === undefined ? {} : { id: headingId })} className="text-body font-bold" style={{ color: GAME_INK }}>
         <button
+          ref={button}
           type="button"
           aria-expanded={open}
           aria-controls={panel}
-          onClick={onToggle}
-          className="flex w-full items-center gap-2 text-start"
+          onClick={() => {
+            touched.current = true;
+            onToggle();
+          }}
+          className={`${PRESS} flex w-full items-center gap-2 text-start`}
           style={{ minHeight: 44 }}
         >
           {lead}
           <span className="min-w-0 flex-1">{title}</span>
-          <span aria-hidden="true" className="shrink-0" style={{ color: GAME_INK_2 }}>
-            {open ? '−' : '+'}
+          <span
+            aria-hidden="true"
+            data-game-fold-chevron=""
+            data-open={open ? 'true' : 'false'}
+            className={`grid shrink-0 place-items-center ${open ? 'rotate-90' : 'rtl:-scale-x-100'}`}
+            style={{ color: GAME_INK_2, transition: 'transform var(--motion-morph-duration) var(--motion-morph)' }}
+          >
+            <GlyphSvg glyph={PROGRESSION_GLYPHS.caretRight} size={16} />
           </span>
         </button>
       </Heading>
-      <div id={panel} hidden={!open} className="flex flex-col gap-3 pb-2">
+      <div id={panel} hidden={!open} {...(open ? { 'data-game-rise': '' } : {})} className="flex flex-col gap-3 pb-2">
         {children}
       </div>
     </div>

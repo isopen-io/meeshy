@@ -5,7 +5,7 @@ import { AdminBadge } from '@/components/admin/badges';
 import { AdminEntityChip, AdminLink } from '@/components/admin/entity-chip';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
-import { AdminDeniedInline, AdminInlineNotice } from '@/components/admin/states';
+import { AdminDeniedInline, AdminInlineNotice, AdminRetryButton } from '@/components/admin/states';
 import { TONE_COLOR, toneBackground } from '@/components/admin/tone';
 import { sectionOfEntity } from '@/lib/admin/admin-routes';
 import { interpretReportAction, interpretReportStatus, interpretReportedEntity } from '@/lib/admin/interpret/enums';
@@ -199,9 +199,8 @@ export function HandlingSection({ language, report }: { readonly language: Admin
 }
 
 /**
- * L'action à consigner avec « Résoudre » — choisie AVANT le geste, donc offerte
- * sur la carte « Traitement » elle-même (la décision ne se cache pas dans une
- * modale) tant que le dossier est ouvert.
+ * L'action à consigner avec « Résoudre » — choisie dans la feuille de
+ * confirmation de « Résoudre », au plus près du geste qu'elle qualifie (#25402).
  */
 export function ReportActionChoice({
   language,
@@ -297,17 +296,7 @@ export function SiblingsSection({
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.moderation.siblings.error')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void siblings.refetch()}
-              className={`rounded-chip px-3 text-caption font-medium ${FOCUS}`}
-              style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
+          action={<AdminRetryButton language={language} retrying={siblings.isFetching} onRetry={() => void siblings.refetch()} />}
         />
       );
     }

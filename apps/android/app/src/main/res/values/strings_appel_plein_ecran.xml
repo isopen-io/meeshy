@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lot: appel-entrant-plein-ecran-autorise (#25753) — l'invitation, faite une seule fois, à rétablir le plein écran des appels (Android 14+). -->
+<resources>
+    <string name="call_full_screen_invite_title">Show calls over the lock screen</string>
+    <string name="call_full_screen_invite_body">Allow full-screen calls so incoming calls open even when your phone is locked. Tap to allow.</string>
+</resources>

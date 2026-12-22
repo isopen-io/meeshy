@@ -132,10 +132,11 @@ describe('chaque clé porte son libellé, chaque valeur se dit en mots (#7920)',
     expect(texte(ligne(hote, 'privacy.showOnlineStatus'))).toContain('Afficher le statut en ligne');
   });
 
-  test('les booléens se disent Activé / Désactivé sous le libellé', async () => {
+  test('un booléen se lit sur son interrupteur : aucune légende « Activé / Désactivé » ne le redit', async () => {
     const { hote } = await monter({ ok: true, data: {} });
-    expect(texte(ligne(hote, 'privacy.showOnlineStatus')?.querySelector('[data-admin-preference-value]') ?? null)).toBe('Activé');
-    expect(texte(ligne(hote, 'privacy.showReadReceipts')?.querySelector('[data-admin-preference-value]') ?? null)).toBe('Désactivé');
+    expect(ligne(hote, 'privacy.showOnlineStatus')?.querySelector('[data-admin-preference-value]') ?? null).toBeNull();
+    expect(ligne(hote, 'privacy.showOnlineStatus')?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
+    expect(ligne(hote, 'privacy.showReadReceipts')?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('false');
   });
 
   test('les énumérations sont nommées, dans la valeur ET dans les options de la liste', async () => {
@@ -173,7 +174,7 @@ describe('chaque clé porte son libellé, chaque valeur se dit en mots (#7920)',
     act(() => hote.querySelector<HTMLButtonElement>('[data-collapsible-toggle="admin-prefs-application"]')?.click());
     const brandNew = texte(ligne(hote, 'application.brandNewKey'));
     expect(brandNew).toContain('Brand new key');
-    expect(brandNew).toContain('Activé');
+    expect(ligne(hote, 'application.brandNewKey')?.querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
     expect(brandNew).not.toContain('brandNewKey');
   });
 

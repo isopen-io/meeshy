@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">Letzte Ziffer löschen</string>
     <string name="security_lock_dots_a11y">%1$d von %2$d</string>
     <string name="security_lock_error_pin_mismatch">Die PINs stimmen nicht überein</string>
-    <string name="security_lock_locks">Sperre(n)</string>
     <string name="security_lock_master_pin">Master-PIN</string>
     <string name="security_lock_not_configured">Nicht eingerichtet</string>
     <string name="security_lock_section">Gesperrte Unterhaltungen</string>
@@ -316,6 +315,14 @@
     <string name="settings_storage">Speicher</string>
     <string name="settings_switch_account_message">Wechsle zwischen deinen Konten, ohne dich abzumelden.</string>
     <string name="settings_switch_account_title">Konto wechseln</string>
+    <string name="settings_sync_pill_close_ones">Hinweise meiner Nahestehenden</string>
+    <string name="settings_sync_pill_connection">Verbindung und offline</string>
+    <string name="settings_sync_pill_game">Akt des Spiels</string>
+    <string name="settings_sync_pill_outbox">Laufende Sendungen</string>
+    <string name="settings_sync_pill_title">Sync-Pille</string>
+    <string name="settings_sync_pill_typing_communities">Tippen in Communitys und Kanälen</string>
+    <string name="settings_sync_pill_typing_direct">Tippen in meinen privaten Chats</string>
+    <string name="settings_sync_pill_typing_groups">Tippen in Gruppen</string>
     <string name="settings_terms_of_service">Nutzungsbedingungen</string>
     <string name="settings_theme">Design</string>
     <string name="settings_theme_dark">Dunkel</string>
@@ -350,7 +357,7 @@
     <string name="twofactor_disable_code_label">Bestätigungscode</string>
     <string name="twofactor_disable_confirm">Deaktivieren</string>
     <string name="twofactor_disable_password_label">Passwort</string>
-    <string name="twofactor_disable_title">Zwei-Faktor-Authentifizierung deaktivieren</string>
+    <string name="twofactor_disable_title">2FA deaktivieren</string>
     <string name="twofactor_done_button">Fertig</string>
     <string name="twofactor_enter_code_instruction">Gib den sechsstelligen Code aus deiner App ein</string>
     <string name="twofactor_error_invalid_code">Ungültiger Code. Überprüfe ihn und versuche es erneut.</string>

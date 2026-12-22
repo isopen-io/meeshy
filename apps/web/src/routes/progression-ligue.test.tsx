@@ -95,16 +95,26 @@ describe('la page Ligue', () => {
 describe('le clavier sur les onglets', () => {
   test('les flèches passent d’un onglet à l’autre, et seul l’onglet choisi est dans l’ordre de tabulation', async () => {
     const host = await mount(<Harness view={progress()} />);
+    const tabOf = (key: string) => host.querySelector<HTMLElement>(`[data-game-league-tab="${key}"]`);
+    expect(tabOf('mine')?.getAttribute('tabindex')).toBe('0');
+    expect(tabOf('friends')?.getAttribute('tabindex')).toBe('-1');
+    await act(async () => {
+      tabOf('mine')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    });
+    expect(tabOf('friends')?.getAttribute('aria-selected')).toBe('true');
+    await act(async () => {
+      tabOf('friends')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    });
+    expect(tabOf('mine')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('les onglets sont le contrôle segmenté du kit, et chacun commande le panneau qu’il nomme', async () => {
+    const host = await mount(<Harness view={progress()} />);
     const list = host.querySelector('[role="tablist"]');
-    expect(host.querySelector('[data-game-league-tab="mine"]')?.getAttribute('tabindex')).toBe('0');
-    expect(host.querySelector('[data-game-league-tab="friends"]')?.getAttribute('tabindex')).toBe('-1');
-    await act(async () => {
-      list?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
-    });
-    expect(host.querySelector('[data-game-league-tab="friends"]')?.getAttribute('aria-selected')).toBe('true');
-    await act(async () => {
-      list?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
-    });
-    expect(host.querySelector('[data-game-league-tab="mine"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(list?.classList.contains('kit-seg')).toBe(true);
+    expect(list?.getAttribute('data-tone')).toBe('theme');
+    expect(host.querySelector('[data-game-league-tab="friends"]')?.getAttribute('aria-controls')).toBe('game-league-panel');
+    await click(host.querySelector('[data-game-league-tab="friends"]'));
+    expect(host.querySelector('#game-league-panel')?.getAttribute('aria-label')).toBe(host.querySelector('[data-game-league-tab="friends"]')?.textContent ?? null);
   });
 });

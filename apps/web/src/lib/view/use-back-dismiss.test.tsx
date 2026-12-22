@@ -506,3 +506,60 @@ describe('useBackDismiss — l’option active allume et éteint la couche sans 
     expect({ closed, prevented: event.defaultPrevented }).toEqual({ closed: 1, prevented: true });
   });
 });
+
+function ViewerWithMenu({ menu, onViewerClose, onMenuClose }: { menu: boolean; onViewerClose: () => void; onMenuClose: () => void }) {
+  return (
+    <>
+      <Modal onClose={onViewerClose} />
+      <Toggled active={menu} onClose={onMenuClose} />
+    </>
+  );
+}
+
+describe('useBackDismiss — un menu rouvert avant que son retour soit traversé (#21602)', () => {
+  test('le retour en vol ne referme ni le menu rouvert ni la visionneuse, et l’historique ne garde aucune entrée orpheline', async () => {
+    const journal: string[] = [];
+    const onViewerClose = () => journal.push('viewer-closed');
+    const onMenuClose = () => journal.push('menu-closed');
+    const originalBack = window.history.back.bind(window.history);
+    const posted: (() => void)[] = [];
+    window.history.replaceState(null, '', window.location.href);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<ViewerWithMenu menu={false} onViewerClose={onViewerClose} onMenuClose={onMenuClose} />);
+    });
+    const viewerState: unknown = window.history.state;
+    /* Le navigateur POSTE la traversée (HTML, « traverse the history by a delta ») ;
+       Chromium la joue après un `pushState` survenu entre-temps, et l'entrée
+       courante redevient celle de la visionneuse (mesuré au navigateur). */
+    window.history.back = () => {
+      posted.push(() => {
+        window.history.replaceState(viewerState, '');
+        window.dispatchEvent(new PopStateEvent('popstate', { state: viewerState }));
+      });
+    };
+    try {
+      act(() => {
+        root.render(<ViewerWithMenu menu onViewerClose={onViewerClose} onMenuClose={onMenuClose} />);
+      });
+      await act(async () => {
+        root.render(<ViewerWithMenu menu={false} onViewerClose={onViewerClose} onMenuClose={onMenuClose} />);
+      });
+      expect(posted.length).toBe(1);
+      act(() => {
+        root.render(<ViewerWithMenu menu onViewerClose={onViewerClose} onMenuClose={onMenuClose} />);
+      });
+      act(() => posted.shift()?.());
+      expect(journal).toEqual([]);
+      expect(layerMarkerOf(window.history.state)).not.toBe(layerMarkerOf(viewerState));
+    } finally {
+      window.history.back = originalBack;
+    }
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate', { state: viewerState }));
+    });
+    expect(journal).toEqual(['menu-closed']);
+  });
+});

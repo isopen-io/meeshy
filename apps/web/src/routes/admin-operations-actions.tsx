@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ServerOperation, ServerOperationRun } from '@meeshy/shared/types/admin-ops';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
-import { AdminButton } from '@/components/admin/button';
+import { AdminButton, type AdminButtonTone } from '@/components/admin/button';
 import { AdminFormError } from '@/components/admin/form';
 import { AdminErrorState, AdminInlineNotice, AdminSkeleton } from '@/components/admin/states';
 import { EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
@@ -21,8 +21,10 @@ import { unwrap } from '@/lib/api/client';
 import type { ApiFailure } from '@/lib/api/http';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
-import { BackupsSection } from './admin-monitoring-backups';
+const OPERATION_TONE: Readonly<Record<ServerOperation, AdminButtonTone>> = { backup: 'primary', 'image-prune': 'danger' };
+
 
 /**
  * **LA SAUVEGARDE ET LE NETTOYAGE** (#10396, #11441) — deux cartes : le dernier passage
@@ -119,7 +121,7 @@ function ConfirmOperation({
           <AdminButton size="lg" onClick={onCancel} disabled={busy}>
             {translateAdmin(language, 'admin.ops.action.cancel')}
           </AdminButton>
-          <AdminButton size="lg" type="submit" tone="danger" busy={busy} disabled={typed.trim() !== operation} data={{ 'data-admin-ops-go': operation }}>
+          <AdminButton size="lg" type="submit" tone={OPERATION_TONE[operation]} busy={busy} disabled={typed.trim() !== operation} data={{ 'data-admin-ops-go': operation }}>
             {translateAdmin(language, `admin.ops.action.${operation}`)}
           </AdminButton>
         </div>
@@ -189,7 +191,7 @@ function OperationCard({
       ) : null}
       {canTrigger ? (
         <div>
-          <AdminButton tone="danger" disabled={!card.canPress} onClick={onAsk} data={{ 'data-admin-ops-trigger': operation }}>
+          <AdminButton tone={OPERATION_TONE[operation]} disabled={!card.canPress} onClick={onAsk} data={{ 'data-admin-ops-trigger': operation }}>
             {translateAdmin(language, `admin.ops.action.${operation}`)}
           </AdminButton>
         </div>
@@ -205,7 +207,7 @@ export function AdminOperationsActions({ language, deps, now }: { readonly langu
   const [pending, setPending] = useState<ServerOperation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [announcement, setAnnouncement] = useState('');
+  const announcer = useLiveAnnouncer();
   /* La demande acceptée reste « en file » jusqu'à ce que le statut servi porte SON identifiant :
      entre le dépôt et la première écriture du relais, le statut relu montre encore le passage
      d'avant (#10467). Au plus deux minutes, puis le statut servi fait foi. */
@@ -236,13 +238,15 @@ export function AdminOperationsActions({ language, deps, now }: { readonly langu
     const result = await triggerServerOperation({ ...deps, operation, reason });
     setBusy(false);
     if (!result.ok) {
-      setError(refusalOf(result, language));
+      const refusal = refusalOf(result, language);
+      setError(refusal);
+      announcer.announce(refusal, 'error');
       void queryClient.invalidateQueries({ queryKey: ADMIN_OPS_STATUS_KEY });
       return;
     }
     setPending(null);
     setAwaited(awaitedRunOf({ operation, requestId: result.data.requestId, queuedAt: result.data.queuedAt, now: now() }));
-    setAnnouncement(translateAdmin(language, 'admin.ops.action.queued'));
+    announcer.announce(translateAdmin(language, 'admin.ops.action.queued'));
     void queryClient.invalidateQueries({ queryKey: ADMIN_OPS_STATUS_KEY });
   };
 
@@ -293,13 +297,12 @@ export function AdminOperationsActions({ language, deps, now }: { readonly langu
               />
             ))}
           </div>
-          {data.backup === null ? null : <BackupsSection language={language} backups={data.backup} now={clock} />}
         </>
       )}
       {pending === null ? null : (
         <ConfirmOperation language={language} operation={pending} busy={busy} error={error} onConfirm={(reason) => void trigger(pending, reason)} onCancel={() => setPending(null)} />
       )}
-      <AdminAnnouncement text={announcement} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </section>
   );
 }

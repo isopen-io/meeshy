@@ -144,4 +144,20 @@ final class AchievementRevealMedalTests: XCTestCase {
         let view = try source("Meeshy/Features/Profile/Views/AchievementRevealView.swift")
         XCTAssertTrue(view.contains("GameRarityLine(entry: rarity, ink: MeeshyColors.indigo200)"))
     }
+
+    // MARK: - Les sorties, faites du kit (#25583)
+
+    func test_continueKind_whenAnActionIsOffered_isOutline_elsePrimary() {
+        XCTAssertEqual(AchievementRevealExit.continueKind(offersAction: true), .outline)
+        XCTAssertEqual(AchievementRevealExit.continueKind(offersAction: false), .primary)
+    }
+
+    func test_theExits_areButtonsOfTheKit_neverHandDrawnCapsules() throws {
+        let view = try source("Meeshy/Features/Profile/Views/AchievementRevealView.swift")
+        XCTAssertFalse(view.contains(".buttonStyle(.plain)"), "plus de bouton nu")
+        XCTAssertFalse(view.contains("Capsule().fill"), "plus de capsule redessinée")
+        XCTAssertTrue(view.contains("MeeshyButton(libelleProgression, kind: .primary, size: .s56, width: .fill, tint: teinte"))
+        XCTAssertTrue(view.contains("MeeshyButton(libellePhoto, systemImage: \"camera.fill\", kind: .glass"))
+        XCTAssertTrue(view.contains("reveal.achievement.photo"))
+    }
 }

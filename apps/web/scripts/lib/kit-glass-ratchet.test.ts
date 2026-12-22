@@ -27,6 +27,13 @@ describe('le cliquet du verre hors du kit', () => {
     expect(measured).toEqual({ calls: 0, files: 0, rounds: 0, untouched: 0 });
   });
 
+  test('demander le verre AU kit (kind="glass" d’un bouton du kit) n’est pas du verre écrit à la main', () => {
+    const measured = measureKitGlass([
+      source('src/a.tsx', `const A = <MeeshyButton kind="glass" title="Ouvrir" />; const B = { kind: 'glass' }; const C = <div className="glass" />;`),
+    ]);
+    expect(measured).toEqual({ calls: 1, files: 1, rounds: 0, untouched: 1 });
+  });
+
   test('un nom qui contient glass sans en être un n’est pas compté', () => {
     expect(measureKitGlass([source('src/a.tsx', `const A = "glassy not-glass glass-site glass-call-disc";`)])).toEqual({ calls: 0, files: 0, rounds: 0, untouched: 0 });
   });

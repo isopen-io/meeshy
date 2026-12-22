@@ -66,7 +66,7 @@ struct CallReceivedScreenZoom: ViewModifier {
 
     private var resetTap: some Gesture {
         TapGesture(count: 2).onEnded {
-            withAnimation(.easeOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2)) {
+            withAnimation(CallChromeStow.shortFade(reduceMotion: reduceMotion)) {
                 zoom = 1
                 pan = .zero
             }

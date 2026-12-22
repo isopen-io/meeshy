@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import type { ProgressionConcept } from '@meeshy/shared/utils/progression-layout';
 
 import { HeritageHead, SparksHead } from '@/components/game-fiche-heads';
+import { BadgeGuideDoor } from '@/components/game-badge-guide-door';
 import { GameFlamePanel } from '@/components/game-flame-panel';
 import { GameHero } from '@/components/game-hero';
 import { GameHiddenCard } from '@/components/game-hidden-card';
@@ -11,20 +12,25 @@ import { GameMintPreview } from '@/components/game-mint-preview';
 import { GameMissions, type MissionPhotoRef } from '@/components/game-missions';
 import { RulesDoor } from '@/components/game-rules-door';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
+import { GamePhotoOffer } from '@/components/game-photo-offer';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { GameTouch } from '@/components/game-touch';
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { RollOn } from '@/components/toggle-pop';
+import { InfoNoted } from '@/components/info-hint';
 import { ConceptEmblem, ConceptFacts, ConceptGauge, factAttributes, ProgressionRow, RowEmblem } from '@/components/progression-concept';
 import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
-import { missionMoment, type PhotoMoment } from '@/lib/game-photo/moments';
+import { deferLater } from '@/lib/game-photo/alerts';
+import { missionMoment, photoMomentConcept, type PhotoMoment } from '@/lib/game-photo/moments';
 import { usePersonalOutsideWindowAt } from '@/lib/game/personal-outside-window-store';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { FICHE_SECTION_PARAM, ficheSection } from '@/lib/game/progression-nav';
+import { FICHE_SECTION_PARAM, ficheSection, ROW_GLYPH } from '@/lib/game/progression-nav';
 import { useOptionalRoute, useParams } from '@/lib/router';
 import { gameText } from '@/lib/view/game-copy';
 import { detailOfRef } from '@/lib/view/game-detail';
@@ -32,7 +38,9 @@ import { flameGoalSignSeen } from '@/lib/view/flame-goal-copy';
 import { conceptView, ficheView, isProgressionConcept, shownConcepts, shownProgress, type ConceptView } from '@/lib/view/progression-concepts';
 import { useMinute } from '@/lib/view/use-minute';
 import { useGameActions, type GameActions } from '@/routes/progression-game-actions';
+import { BadgeShelf } from '@/routes/progression-badges';
 import { ElansHero, LastAchievementHero, LevelHero, MeeshDetail } from '@/routes/progression-heroes';
+import { usePhotoMoments } from '@/routes/progression-photo';
 import { ProgressionPage } from '@/routes/progression-page';
 
 /**
@@ -76,16 +84,24 @@ export type FicheHost = {
   readonly onPhotoMission?: (mission: MissionPhotoRef) => void;
   /** Le dernier geste arrivé hors de la plage de « Pour toi » (#21268), ou `null`. */
   readonly personalOutsideAt?: number | null;
+  /** Les propositions de photo en attente : la fiche montre celles de SON concept, sous le héros. */
+  readonly photo?: {
+    readonly offers: readonly PhotoMoment[];
+    readonly onStart: (moment: PhotoMoment) => void;
+    readonly onLater: (moment: PhotoMoment) => void;
+  };
 };
 
 function FicheSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
   const titleId = `fiche-${id}`;
   return (
-    <section data-fiche-section={id} aria-labelledby={titleId} className="flex flex-col gap-2 rounded-card px-4 py-4" style={{ backgroundColor: GAME_CARD }}>
-      <h2 id={titleId} className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
+    <section data-fiche-section={id} aria-labelledby={titleId} className="flex flex-col gap-2">
+      <h2 id={titleId} className="px-1 text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
         {title}
       </h2>
-      {children}
+      <div data-fiche-card="" className="flex flex-col gap-2 rounded-card px-4 py-4" style={{ backgroundColor: GAME_CARD }}>
+        {children}
+      </div>
     </section>
   );
 }
@@ -95,7 +111,7 @@ function FicheSection({ id, title, children }: { readonly id: string; readonly t
  * carte en petit, la jauge. L'emblème se touche : il ouvre les précisions de SON
  * élément. « Où j'en suis » ne redit ni la valeur ni la ligne (`ficheView`).
  */
-function Hero({ concept, view }: { readonly concept: ConceptView; readonly view: EngagementWithGame }) {
+function Hero({ concept, line, view }: { readonly concept: ConceptView; readonly line: ConceptView['line']; readonly view: EngagementWithGame }) {
   const primary = detailOfRef(concept.primary, concept.key, concept.name, concept.value, view);
   return (
     <section
@@ -111,26 +127,15 @@ function Hero({ concept, view }: { readonly concept: ConceptView; readonly view:
         </span>
       </GameTouch>
       <p data-fiche-head="" data-fact={concept.valueId} className="max-w-full break-words text-large-title font-bold" style={{ color: GAME_INK }}>
-        {concept.value}
+        <RollOn value={concept.value}>{concept.value}</RollOn>
       </p>
-      {concept.line === null ? null : (
-        <p data-fiche-line="" {...factAttributes(concept.line.facts)} className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
-          {concept.line.text}
+      {line === null ? null : (
+        <p data-fiche-line="" {...factAttributes(line.facts)} className="text-caption font-semibold" style={{ color: GAME_INK_2 }}>
+          {line.text}
         </p>
       )}
       {concept.gauge === null ? null : <ConceptGauge gaugeKey={`fiche:${concept.key}`} progress={concept.gauge} label={`${concept.name} — ${concept.value}`} />}
     </section>
-  );
-}
-
-function Explained({ label, text }: { readonly label: string; readonly text: string }) {
-  return (
-    <p className="text-body" style={{ color: GAME_INK }}>
-      <span data-fiche-question="" className="block text-caption font-semibold" style={{ color: GAME_INK_2 }}>
-        {label}
-      </span>
-      {text}
-    </p>
   );
 }
 
@@ -231,6 +236,13 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
       );
     case 'succes':
       return <LastAchievementHero progress={view} />;
+    case 'badges':
+      return (
+        <>
+          <BadgeShelf axes={view.axes} earnedOnly />
+          <BadgeGuideDoor />
+        </>
+      );
     default:
       return null;
   }
@@ -274,14 +286,12 @@ export function ConceptFiche({
   const article = useRef<HTMLElement>(null);
   useFicheFocus(article);
 
+  if (hidden) return <GameHiddenCard />;
   if (!shownConcepts(progress, hidden).includes(concept)) {
     return (
-      <>
-        {hidden ? <GameHiddenCard /> : null}
-        <p data-fiche-unknown="" className="rounded-card px-4 py-4 text-caption" style={{ backgroundColor: GAME_CARD, color: GAME_INK_2 }}>
-          {gameText('game.fiche.unknown')}
-        </p>
-      </>
+      <p data-fiche-unknown="" className="rounded-card px-4 py-4 text-caption" style={{ backgroundColor: GAME_CARD, color: GAME_INK_2 }}>
+        {gameText('game.fiche.unknown')}
+      </p>
     );
   }
 
@@ -289,15 +299,19 @@ export function ConceptFiche({
   const where = ficheView(concept, view, clock);
   const piece = pieceOf(concept, view, host, clock);
   const gestures = gesturesOf(concept, view, host);
+  const offers = prefs.celebrations ? (host.photo?.offers ?? []).filter((offer) => photoMomentConcept(offer.emblem) === concept) : [];
   return (
     <article ref={article} data-concept-fiche={concept} className="flex flex-col gap-4">
       {piece === null ? (
-        <Hero concept={shown} view={view} />
+        <Hero concept={shown} line={where.heroLine} view={view} />
       ) : (
         <div data-fiche-section="hero" data-fiche-hero="piece" className="flex flex-col gap-4">
           {piece}
         </div>
       )}
+      {offers.map((offer) => (
+        <GamePhotoOffer key={offer.id} moment={offer} onStart={host.photo?.onStart ?? (() => undefined)} onLater={host.photo?.onLater ?? (() => undefined)} />
+      ))}
       {where.state === null && where.facts.length === 0 ? null : (
         <FicheSection id="where" title={gameText('game.fiche.where')}>
           {where.state === null ? null : (
@@ -309,14 +323,22 @@ export function ConceptFiche({
         </FicheSection>
       )}
       {gestures === null ? null : (
-        <div data-fiche-section="gestures" className="flex scroll-mt-20 flex-col gap-4">
+        <section data-fiche-section="gestures" aria-labelledby="fiche-gestures" className="flex scroll-mt-20 flex-col gap-4">
+          <h2 id="fiche-gestures" className="px-1 text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
+            {gameText('game.concept.section.act')}
+          </h2>
           {gestures}
-        </div>
+        </section>
       )}
       <FicheSection id="what" title={gameText('game.fiche.what')}>
-        <Explained label={gameText('game.concept.what_label')} text={shown.what} />
-        <Explained label={gameText('game.concept.why_label')} text={shown.why} />
-        <Explained label={gameText('game.concept.how_label')} text={shown.how} />
+        <p data-fiche-what="" className="text-body" style={{ color: GAME_INK }}>
+          {shown.what}
+        </p>
+        <InfoNoted note={{ label: gameText('game.concept.how_label'), text: shown.how, glyph: SETTINGS_GLYPHS.info }}>
+          <p data-fiche-why="" className="text-body font-bold" style={{ color: GAME_INK }}>
+            {shown.why}
+          </p>
+        </InfoNoted>
         <RulesDoor target={{ kind: 'concept', key: concept }} />
       </FicheSection>
       <FicheSection id="earn" title={gameText('game.fiche.earn')}>
@@ -345,7 +367,7 @@ export function ConceptFiche({
             {gameText('game.fiche.more')}
           </h2>
           {shown.more.map((page) => (
-            <ProgressionRow key={page.to} target={{ to: page.to }} marker={page.to} emblem={<RowEmblem />} name={page.label} />
+            <ProgressionRow key={page.to} target={{ to: page.to }} marker={page.to} emblem={<RowEmblem glyph={ROW_GLYPH[page.to]} />} name={page.label} />
           ))}
         </nav>
       )}
@@ -360,10 +382,31 @@ function FicheScreenBody({ concept, progress }: { readonly concept: ProgressionC
   const [taking, setTaking] = useState<PhotoMoment | null>(null);
   const atmosphere = useAtmosphereGate(progress.game);
   const personalOutsideAt = usePersonalOutsideWindowAt();
+  const prefs = useGamePrefs();
+  const photo = usePhotoMoments({ view: undefined });
+  const offers = prefs.celebrations && !prefs.hidden ? photo.offers.filter((offer) => photoMomentConcept(offer.emblem) === concept) : [];
+  const painted = offers.length > 0;
+  const shown = photo.shown;
+  useEffect(() => {
+    if (painted) shown();
+  }, [painted, shown]);
+  const later = (moment: PhotoMoment): void => {
+    photo.dismiss(moment.id);
+    void deferLater(appPhotoEnv().notebook, moment);
+  };
+  const flow = taking ?? photo.active;
+  const close = (): void => {
+    setTaking(null);
+    photo.close();
+  };
   return (
     <>
-      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
-      {taking === null ? null : <GamePhotoFlow moment={taking} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={() => setTaking(null)} />}
+      <ConceptFiche
+        concept={concept}
+        progress={progress}
+        host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)), photo: { offers, onStart: photo.start, onLater: later } }}
+      />
+      {flow === null ? null : <GamePhotoFlow moment={flow} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={close} />}
     </>
   );
 }

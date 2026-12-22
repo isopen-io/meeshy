@@ -34,6 +34,7 @@ import { extname, join, normalize } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { constateLesMedias } from './lib/check-admin-medias.mjs';
+import { constateLePager } from './lib/check-admin-pager.mjs';
 import {
   AGENT_CONFIGS,
   AGENT_LOGS,
@@ -359,6 +360,27 @@ async function main() {
       await attendre(() => present(page, '[data-admin-summary="profile"]'));
       await page.waitForTimeout(500);
       await cliche(page, 'fiche-membre-cartes', { fullPage: true });
+
+      /* LE ⋯ DE L'ÉDITION RAPIDE GARDE SON DISQUE (#25532) — à 430 px, la rangée des gestes est une
+         colonne : enfant direct, le ⋯ s'y étirait en pilule pleine largeur, lue comme une seconde
+         action nominale vide. Mesuré dans les deux schémas. */
+      for (const schema of ['light', 'dark']) {
+        const vue = schema === 'light' ? ctx : await openContext(browser, { base, avecAgent: true, schema });
+        if (schema === 'dark') {
+          await vue.page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
+          await attendre(() => present(vue.page, '[data-admin-quick-gestures] [data-admin-overflow]'));
+        }
+        const disque = await vue.page.evaluate(() => {
+          const rect = document.querySelector('[data-admin-quick-gestures] [data-admin-overflow]')?.getBoundingClientRect();
+          return rect === undefined ? null : { largeur: rect.width, hauteur: rect.height };
+        });
+        check(
+          disque !== null && disque.largeur <= 48 && Math.abs(disque.largeur - disque.hauteur) <= 1,
+          `${schema} : le ⋯ de l'édition rapide est un disque à 430 px (${disque === null ? 'absent' : `${Math.round(disque.largeur)} × ${Math.round(disque.hauteur)}`})`,
+        );
+        await vue.page.locator('[data-admin-quick-gestures]').screenshot({ path: join(CAPTURE_DIR, `fiche-membre-gestes-${schema}.png`) });
+        if (schema === 'dark') await vue.close();
+      }
 
       /* LA FICHE NE PEINT PAS D'HORODATAGE BRUT — « Inscrit le
          2026-01-12T08:30:00.000Z » est ce qu'un écran affiche quand il rend la
@@ -789,7 +811,7 @@ async function main() {
 
       // TÉLÉPHONE (430 px) : la barre nomme le parent, la page ne répète pas le fil.
       await page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
-      check(await attendre(() => present(page, '[data-admin-page-title]')), 'téléphone : la fiche d’un membre se peint');
+      check(await attendre(() => present(page, '[data-admin-fiche] [data-admin-identity]')), 'téléphone : la fiche d’un membre se peint');
       check((await texteDe(page, '[data-admin-page-title]')) === MEMBRE.displayName, `téléphone : le titre est le NOM du membre (« ${await texteDe(page, '[data-admin-page-title]')} »)`);
       check((await texteDe(page, '[data-admin-page-kind]')).includes('Membre'), 'téléphone : son genre passe en surtitre');
       check((await texteDe(page, '[data-admin-back-label]')) === 'Comptes' && (await visible('[data-admin-back]')), 'téléphone : la barre du haut nomme le parent, « ‹ Comptes »');
@@ -819,7 +841,7 @@ async function main() {
           const tete = document.querySelector('[data-admin-page-header]');
           const colonne = tete?.parentElement?.getBoundingClientRect();
           if (tete === null || colonne === undefined) return { titre: '', depasse: -1 };
-          const bords = [tete, ...tete.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+          const bords = [tete, ...tete.querySelectorAll('*')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
           const depasse = Math.max(0, ...bords.map((r) => Math.max(r.right - colonne.right, colonne.left - r.left)));
           return { titre: document.querySelector('[data-admin-page-title]')?.textContent ?? '', depasse: Math.ceil(depasse) };
         });
@@ -848,7 +870,7 @@ async function main() {
       // BUREAU (1280 px) : le fil dans la page, plus de barre de retour en double.
       await page.setViewportSize({ width: 1280, height: 860 });
       await page.goto(`${base}/adm/users/${MEMBRE_ID}`, { waitUntil: 'load' });
-      await attendre(() => present(page, '[data-admin-trail]'));
+      await attendre(() => present(page, '[data-admin-fiche] [data-admin-identity]'));
       check(await visible('[data-admin-trail]'), 'bureau : le fil d’Ariane est à l’écran');
       const fil = await page.evaluate(() => [...document.querySelectorAll('[data-admin-trail] li')].map((li) => li.textContent?.trim()));
       check(JSON.stringify(fil) === JSON.stringify(['Personnes', 'Comptes', MEMBRE.displayName]), `bureau : « Personnes › Comptes › ${MEMBRE.displayName} » (${fil.join(' › ')})`);
@@ -873,6 +895,9 @@ async function main() {
       await cliche(page, 'nav-bureau-liste');
       await ctx.close();
     }
+
+    console.log('\n9. PRÉCÉDENTS ET SUIVANTS NE SE SÉPARENT JAMAIS — 320, 390, 1280 px, CLAIR ET SOMBRE, FRANÇAIS ET ARABE (#25626)');
+    await constateLePager({ browser, base, openContext, check, cliche, attendre, present });
   } finally {
     await browser.close();
     server.close();
@@ -887,7 +912,7 @@ async function main() {
   }
   console.log(
     `check-admin-souverain : vert — ${constats.length} constats ; tuile Agent sous son droit, deux adresses d’un même écran, ` +
-      'sections repliables souris et clavier, modale sous motif, vraie vue au Prisme du MEMBRE, et rien sur le disque.',
+      'sections repliables souris et clavier, modale sous motif, vraie vue au Prisme du MEMBRE, rien sur le disque, et une pagination qui ne se sépare pas.',
   );
 }
 

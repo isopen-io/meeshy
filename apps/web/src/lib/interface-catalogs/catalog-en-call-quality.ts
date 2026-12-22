@@ -61,6 +61,7 @@ const enCallQuality = {
   'call.video.frozen': 'Weak network: your video is slowed down',
   'call.video.suspended': 'Weak network: your video is paused, audio continues',
   'call.alert.weakNetwork': '{name}’s connection is unstable',
+  'call.alert.peerReconnecting': '{name} is reconnecting…',
   'call.alert.screenshot': '{name} took a screenshot',
   'call.alert.screenRecording': '{name} is recording the screen',
 } as const;

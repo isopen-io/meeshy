@@ -9,6 +9,8 @@ public struct ConversationSettingsView: View {
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshyPresenceResolver) private var presenceResolver
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     @State private var avatarItem: PhotosPickerItem? = nil
     @State private var bannerItem: PhotosPickerItem? = nil
@@ -180,31 +182,24 @@ public struct ConversationSettingsView: View {
         // capture en constantes Sendable pour éviter « main actor-isolated property
         // can not be referenced from a Sendable closure ».
         let bannerEditLabel = String(localized: "conversation.settings.banner.edit", defaultValue: "Modifier", bundle: .module)
+        let uploadingLabel = String(localized: "common.uploading", defaultValue: "Téléversement…", bundle: .module)
+        let avatarEditLabel = String(localized: "conversation.settings.avatar.change", defaultValue: "Changer l'avatar", bundle: .module)
         let avatarPencilColor = Color(hex: viewModel.accentColor)
-        let avatarPencilBackground = theme.backgroundPrimary
+        let isUploadingBanner = viewModel.isUploadingBanner
+        let isUploadingAvatar = viewModel.isUploadingAvatar
         return VStack(spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
                 bannerView
                     .entityBanner(.card)
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
 
+                // L'envoi se lit SUR le contrôle d'édition (#25399) : un seul
+                // contenu monté à la fois, aucun voile sur la bannière.
                 PhotosPicker(selection: $bannerItem, matching: .images) {
-                    Label(bannerEditLabel, systemImage: "photo.fill")
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, MeeshySpacing.smPlus)
-                        .padding(.vertical, MeeshySpacing.xsPlus)
-                        .background(Capsule().fill(Color.black.opacity(0.5)))
+                    BannerEditFace(isUploading: isUploadingBanner, editLabel: bannerEditLabel, uploadingLabel: uploadingLabel)
                 }
-                .disabled(viewModel.isUploadingBanner)
+                .disabled(isUploadingBanner)
                 .padding(MeeshySpacing.sm)
-
-                if viewModel.isUploadingBanner {
-                    RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                        .fill(Color.black.opacity(0.4))
-                        .entityBanner(.card)
-                        .overlay(ProgressView().tint(.white))
-                }
             }
 
             ZStack(alignment: .bottomTrailing) {
@@ -215,34 +210,75 @@ public struct ConversationSettingsView: View {
                     accentColor: viewModel.accentColor,
                     avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
                 )
-                .overlay(
-                    Circle()
-                        .stroke(theme.backgroundPrimary, lineWidth: 4)
-                )
+                .avatarCutout(theme.backgroundPrimary, width: 2)
 
                 PhotosPicker(selection: $avatarItem, matching: .images) {
-                    Image(systemName: "pencil.circle.fill")
-                        .font(.system(size: MeeshyIconSize.xxxl))
-                        .foregroundColor(avatarPencilColor)
-                        .background(Circle().fill(avatarPencilBackground))
+                    AvatarEditFace(isUploading: isUploadingAvatar, pencilColor: avatarPencilColor, uploadingLabel: uploadingLabel)
                 }
-                .disabled(viewModel.isUploadingAvatar)
+                .disabled(isUploadingAvatar)
+                // Le disque du kit tait son glyphe : le nom passe par le sélecteur.
+                .accessibilityLabel(isUploadingAvatar ? uploadingLabel : avatarEditLabel)
                 .offset(x: 4, y: 4)
-
-                if viewModel.isUploadingAvatar {
-                    Circle()
-                        .fill(Color.black.opacity(0.4))
-                        .frame(width: 80, height: 80)
-                        .overlay(ProgressView().tint(.white))
-                }
             }
             .offset(y: -avatarOverlap)
             .padding(.bottom, -avatarOverlap)
+        }
+    }
 
-            Text(viewModel.title.isEmpty ? viewModel.conversationName : viewModel.title)
-                .meeshyScaledFont(MeeshyFont.subtitleSize, weight: .bold, design: .rounded)
-                .foregroundStyle(theme.textPrimary)
-                .padding(.top, MeeshySpacing.sm)
+    // Le label d'un `PhotosPicker` est une closure `@Sendable`, hors de
+    // l'acteur principal : les modificateurs du kit (`meeshyGlass`,
+    // `meeshyTapTarget`), isolés `@MainActor`, s'appliquent dans le `body`
+    // de ces faces, que SwiftUI évalue sur l'acteur principal ; leur `init`
+    // est non isolé, comme celui de `MessageCardBackdropThumb`.
+    private struct BannerEditFace: View {
+        let isUploading: Bool
+        let editLabel: String
+        let uploadingLabel: String
+
+        nonisolated init(isUploading: Bool, editLabel: String, uploadingLabel: String) {
+            self.isUploading = isUploading
+            self.editLabel = editLabel
+            self.uploadingLabel = uploadingLabel
+        }
+
+        var body: some View {
+            Group {
+                if isUploading {
+                    MeeshyProgressRing(progress: nil, label: uploadingLabel, diameter: MeeshyIconSize.xl,
+                                       showsPercent: false, tone: .deep)
+                } else {
+                    Label(editLabel, systemImage: "photo.fill")
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.smPlus)
+            .padding(.vertical, MeeshySpacing.xsPlus)
+            .meeshyGlass(in: Capsule(), tone: .deep)
+        }
+    }
+
+    private struct AvatarEditFace: View {
+        let isUploading: Bool
+        let pencilColor: Color
+        let uploadingLabel: String
+
+        nonisolated init(isUploading: Bool, pencilColor: Color, uploadingLabel: String) {
+            self.isUploading = isUploading
+            self.pencilColor = pencilColor
+            self.uploadingLabel = uploadingLabel
+        }
+
+        var body: some View {
+            Group {
+                if isUploading {
+                    MeeshyProgressRing(progress: nil, label: uploadingLabel,
+                                       diameter: CGFloat(MeeshyGlassButtonSize.s32.diameter), showsPercent: false)
+                } else {
+                    MeeshyGlassButtonFace(systemImage: "pencil", size: .s32, glyphTint: pencilColor)
+                }
+            }
+            .meeshyTapTarget()
         }
     }
 
@@ -283,11 +319,13 @@ public struct ConversationSettingsView: View {
                         .foregroundStyle(theme.textPrimary)
                 }
 
-                settingsField(label: String(localized: "conversation.settings.field.description", defaultValue: "Description", bundle: .module)) {
-                    TextField(String(localized: "conversation.settings.field.description", defaultValue: "Description", bundle: .module), text: $viewModel.descriptionText, axis: .vertical)
+                let descriptionLabel = String(localized: "conversation.settings.field.description", defaultValue: "Description", bundle: .module)
+                settingsField(label: descriptionLabel) {
+                    TextField(text: $viewModel.descriptionText, axis: .vertical) { EmptyView() }
                         .font(MeeshyFont.relative(MeeshyFont.calloutSize, design: .rounded))
                         .foregroundStyle(theme.textPrimary)
                         .lineLimit(3...6)
+                        .accessibilityLabel(descriptionLabel)
                 }
             }
         }
@@ -432,15 +470,13 @@ public struct ConversationSettingsView: View {
         return HStack(spacing: MeeshySpacing.md) {
             MeeshyAvatar(
                 name: displayName,
-                context: .userListItem,
+                context: .custom(MeeshyControlSize.regular),
                 accentColor: DynamicColorGenerator.colorForName(displayName),
                 avatarURL: participant.resolvedAvatar,
                 presenceState: presenceResolver?(participant.userId ?? participant.id)
                     ?? participant.isOnline.map { UserPresence(isOnline: $0, lastActiveAt: participant.lastActiveAt).state },
                 ring: participant.avatarRing
             )
-            .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-            .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(displayName)
@@ -553,7 +589,8 @@ public struct ConversationSettingsView: View {
     private var dangerSection: some View {
         VStack(spacing: MeeshySpacing.md) {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { showMoreActions.toggle() }
+                let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                meeshyWithMotion(.rise, reduceMotion: reduce) { showMoreActions.toggle() }
             } label: {
                 HStack {
                     Text(String(localized: "conversation.settings.more", defaultValue: "Plus", bundle: .module))
@@ -580,52 +617,28 @@ public struct ConversationSettingsView: View {
 
     @ViewBuilder
     private var moreActions: some View {
-            Button(role: .destructive) {
-                showDeleteForMeAlert = true
-            } label: {
-                HStack {
-                    Image(systemName: "eye.slash")
-                    Text(String(localized: "conversation.settings.deleteForMe.label", defaultValue: "Supprimer pour moi", bundle: .module))
-                }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(MeeshyColors.error)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.mdPlus)
-                .background(MeeshyColors.error.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-            }
+        MeeshyButton(
+            String(localized: "conversation.settings.deleteForMe.label", defaultValue: "Supprimer pour moi", bundle: .module),
+            systemImage: "eye.slash", kind: .danger, width: .fill, isDestructive: true
+        ) {
+            showDeleteForMeAlert = true
+        }
 
-            if viewModel.currentUserRole == .creator {
-                Button {
-                    viewModel.showDeleteConversation = true
-                } label: {
-                    HStack {
-                        Image(systemName: "trash.fill")
-                        Text(String(localized: "conversation.settings.deleteForAll.label", defaultValue: "Supprimer pour tous", bundle: .module))
-                    }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(MeeshyColors.error)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.mdPlus)
-                    .background(MeeshyColors.error.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-                }
-            } else {
-                Button {
-                    viewModel.showLeaveConfirm = true
-                } label: {
-                    HStack {
-                        Image(systemName: "arrow.forward.square.fill")
-                        Text(String(localized: "conversation.settings.leave.label", defaultValue: "Quitter la conversation", bundle: .module))
-                    }
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.mdPlus)
-                    .background(Color.orange.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-                }
+        if viewModel.currentUserRole == .creator {
+            MeeshyButton(
+                String(localized: "conversation.settings.deleteForAll.label", defaultValue: "Supprimer pour tous", bundle: .module),
+                systemImage: "trash.fill", kind: .danger, width: .fill, isDestructive: true
+            ) {
+                viewModel.showDeleteConversation = true
             }
+        } else {
+            MeeshyButton(
+                String(localized: "conversation.settings.leave.label", defaultValue: "Quitter la conversation", bundle: .module),
+                systemImage: "arrow.forward.square.fill", kind: .danger, width: .fill, isDestructive: true
+            ) {
+                viewModel.showLeaveConfirm = true
+            }
+        }
     }
 
     // MARK: - Helpers

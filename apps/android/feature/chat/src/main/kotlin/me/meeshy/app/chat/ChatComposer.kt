@@ -53,6 +53,7 @@ import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
 import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
+import me.meeshy.sdk.model.composer.ComposerPlateLaw
 import me.meeshy.sdk.model.composer.ComposerTextEmojis
 import me.meeshy.sdk.model.composer.ComposerTextReadingMemo
 import me.meeshy.sdk.model.composer.UnicodeEmojiNames
@@ -241,7 +242,9 @@ internal fun ChatComposer(
     val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
     // La caméra garde un chemin VISIBLE (G5, loi 1) : la puce « Caméra » de la Galerie du panneau, quand l'icône photo du
     // champ a cédé sa place au texte d'une ligne étroite ou à la langue du champ en focus.
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
+    val panelOffersCamera = offersCamera &&
+        ComposerVoiceBandLaw.photoDoor(voice.isRecording) == ComposerVoiceBandLaw.PhotoDoor.CAMERA
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, panelOffersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
@@ -250,7 +253,7 @@ internal fun ChatComposer(
             showPoll = onPollRequest != null,
             showSticker = offersStickers,
             configuration = configuration,
-            showCamera = offersCamera,
+            showCamera = panelOffersCamera,
         )
     }
     // Chaque tuile de l'échelle est la porte d'un onglet du panneau d'ajout (#24434) : l'offre s'en DÉRIVE.
@@ -570,7 +573,31 @@ internal fun ChatComposer(
             val protection = ComposerToolbarLaw.dominant(effects.flags)
             val protectionTint = protection?.let { composerProtectionColor(it) }
             val iconTint = composerIconTint(effects.flags)
-            ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint) {
+            // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
+            val bandAvailable = !isEndToEnd && !affordances.isReadOnly
+            val bandOccupant = ComposerFieldBandOccupant.resolve(
+                recording = voice.isRecording,
+                panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
+                optionsOpen = !isEditing && wandPage != null,
+                mentionsOpen = false,
+                mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
+                noticeShowing = protectionNotice.notice != null,
+                textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
+            )
+            val slowed = composerOpen && !isEditing && slowMode.isActive && !slowMode.canSend
+            val formatting = composerOpen && fieldFocused && !fieldValue.selection.collapsed
+            val plateShown = ComposerPlateLaw.isShown(
+                ComposerPlateLaw.Context(
+                    recording = voice.isRecording,
+                    panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen,
+                    quoted = isEditing || replyBanner != null,
+                    attached = pendingSlot != null || clipboardContent != null,
+                    bandOpen = bandAvailable && bandOccupant != ComposerFieldBandOccupant.Empty,
+                    formatting = formatting,
+                    notice = !composerOpen || slowed,
+                ),
+            )
+            ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown) {
                 if (cameraChooserOpen) {
                     ComposerViewfinderHost(
                         canSendImages = affordances.canSendImages,
@@ -580,30 +607,20 @@ internal fun ChatComposer(
                         onDismiss = { cameraChooserOpen = false },
                     )
                 }
-                if (isEditing) ComposerEditRow(editingOriginalText, onCancelEdit)
-                if (replyBanner != null) ComposerReplyRow(replyBanner, accentColor, onCancelReply)
-                pendingSlot?.invoke()
-                if (clipboardContent != null) {
+                ComposerContextBand(if (isEditing) editingOriginalText.orEmpty() else null) { ComposerEditRow(it, onCancelEdit) }
+                ComposerContextBand(replyBanner) { ComposerReplyRow(it, accentColor, onCancelReply) }
+                ComposerContextBand(pendingSlot) { it() }
+                ComposerContextBand(clipboardContent) { clip ->
                     ClipboardContentPreview(
-                        clip = clipboardContent,
+                        clip = clip,
                         accentColor = accentColor,
                         onRemove = onRemoveClipboard,
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                     )
                 }
-                // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
-                val bandAvailable = !isEndToEnd && !affordances.isReadOnly
                 if (bandAvailable) {
                     ComposerFieldBand(
-                        occupant = ComposerFieldBandOccupant.resolve(
-                            recording = voice.isRecording,
-                            panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
-                            optionsOpen = !isEditing && wandPage != null,
-                            mentionsOpen = false,
-                            mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
-                            noticeShowing = protectionNotice.notice != null,
-                            textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
-                        ),
+                        occupant = bandOccupant,
                         notice = protectionNotice.notice,
                         accentColor = accentColor,
                         onInsertEmoji = { emoji ->
@@ -650,7 +667,7 @@ internal fun ChatComposer(
                     }
                     ComposerClosedNotice(closure = closure, isEndToEnd = isEndToEnd, accentColor = accentColor)
                 } else {
-                    if (!isEditing && slowMode.isActive && !slowMode.canSend) {
+                    if (slowed) {
                         ComposerSlowModeNotice(
                             remainingSeconds = slowMode.remainingSeconds,
                             modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
@@ -662,7 +679,7 @@ internal fun ChatComposer(
                         accentColor = accentColor,
                         onHoldEffect = onHoldEffect,
                         formatBar = {
-                            if (fieldFocused && !fieldValue.selection.collapsed) {
+                            if (formatting) {
                                 ComposerFormatBar(
                                     accentColor = accentColor,
                                     onFormat = { style ->
@@ -759,12 +776,12 @@ internal fun ChatComposer(
                             },
                             onFieldChange = { typed ->
                                 val resolved = returnKey.resolve(fieldValue, typed)
-                                val kept = resolved.value
-                                val newValue = kept
-                                if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
-                                if (newValue.text != fieldValue.text) awaitingHostEmpty = false
+                                val newValue = resolved.value
+                                val textChanged = newValue.text != fieldValue.text
+                                if (textChanged && dock.state.isPanelOpen) dock.fieldFocused()
+                                if (textChanged) awaitingHostEmpty = false
                                 fieldValue = newValue
-                                onDraftChange(newValue.text)
+                                if (textChanged) onDraftChange(newValue.text)
                                 if (resolved.sends) sendFromLine()
                             },
                             fieldModifier = returnKey.hardwareKeys { sendFromLine() },

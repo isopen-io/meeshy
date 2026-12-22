@@ -325,12 +325,54 @@ for (const scheme of ['light', 'dark']) {
       `${g} : « Retour » n'est pas ancré à la colonne (${JSON.stringify([retour, colonne])})`,
     );
     check(retour !== null && retour.atteint && retour.width >= TAP_FLOOR, `${g} : « Retour » n'est pas atteignable à 44 px`);
+    /* #21863 : le « ⋯ » de la barre a le disque du retour — même cible, même disque peint, même verre. */
+    const paire = await page.evaluate(() => {
+      const of = (selector) => {
+        const button = document.querySelector(selector);
+        const disc = button?.firstElementChild;
+        if (button === null || button === undefined || disc === null || disc === undefined) return null;
+        const b = button.getBoundingClientRect();
+        const d = disc.getBoundingClientRect();
+        return { cible: [Math.round(b.width), Math.round(b.height)], disque: [Math.round(d.width), Math.round(d.height)], verre: getComputedStyle(disc).backdropFilter, classe: disc.className };
+      };
+      return { retour: of('[data-reels-back]'), menu: of('[data-viewer-top-bar] [data-feed-post-menu]') };
+    });
+    check(
+      paire.retour !== null && paire.menu !== null && JSON.stringify(paire.retour) === JSON.stringify(paire.menu),
+      `${g} : le « ⋯ » des Réels n'a pas le disque du retour — ${JSON.stringify(paire)}`,
+    );
     check(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${g} : la page des Réels défile horizontalement`,
     );
     check(errors.length === 0, `${g} : erreurs de page sur les Réels — ${errors.join(' | ')}`);
     await capture(page, `reels-column.${scheme}.${viewport.width}x${viewport.height}`);
+    await context.close();
+  }
+
+  // ================ 12. à 320 px, chaque contrôle de la rangée d'actions s'atteint au doigt (#21942)
+  {
+    const g = `${label} 320×568`;
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 }, colorScheme: scheme, locale: 'fr-FR' });
+    const page = await context.newPage();
+    await page.goto(`${BASE}/feed`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-feed-card] [data-feed-actions] button');
+    await auRepos(page);
+    const rangee = await page.evaluate(async () => {
+      const out = [];
+      for (const el of [...document.querySelectorAll('[data-feed-card] [data-feed-actions] button')].slice(0, 24)) {
+        el.scrollIntoView({ block: 'center' });
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        out.push({ nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 30), hauteur: r.height, droite: r.right, atteint: hit !== null && (hit === el || el.contains(hit)) });
+      }
+      return out;
+    });
+    const imagers = rangee.filter((c) => c.nom === 'Imager');
+    const ratees = rangee.filter((c) => !c.atteint || c.hauteur < 44 || c.droite > 320);
+    check(imagers.length > 0, `${g} : aucune baguette « Imager » mesurée dans le fil — le témoin ne peut pas tomber`);
+    check(ratees.length === 0, `${g} : un contrôle de la rangée d'actions ne s'atteint pas au doigt — ${JSON.stringify(ratees)}`);
     await context.close();
   }
 }
