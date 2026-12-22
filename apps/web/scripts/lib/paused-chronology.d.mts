@@ -32,5 +32,5 @@ export type Chronology = {
 
 export declare function pausedChronology(
   page: PausableClockPage,
-  options: { time: number | Date; stepMs?: number; codeCeilingMs?: number },
+  options: { time: number | Date; stepMs?: number; codeCeilingMs?: number; held?: (request: TrackedRequest) => boolean },
 ): Promise<Chronology>;
