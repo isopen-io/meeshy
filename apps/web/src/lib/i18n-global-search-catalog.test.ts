@@ -45,6 +45,20 @@ describe('le catalogue de la recherche générale', () => {
     }
   });
 
+  test('le champ dit « Rechercher partout… » comme iOS (search.global.placeholder), communautés comprises (#25801)', async () => {
+    await loadAll();
+    const said = SUPPORTED_INTERFACE_LANGUAGES.map((language) => [language, globalSearchText(language, 'search.placeholder')] as const);
+    expect(Object.fromEntries(said)).toEqual({
+      fr: 'Rechercher partout…',
+      en: 'Search everywhere…',
+      es: 'Buscar en todas partes…',
+      de: 'Überall suchen…',
+      it: 'Cerca ovunque…',
+      pt: 'Pesquisar em tudo…',
+      ar: 'ابحث في كل مكان…',
+    });
+  });
+
   test('les onglets disent Messages, Posts, Personnes', async () => {
     await loadAll();
     expect(['tab.messages', 'tab.posts', 'tab.people'].map((key) => globalSearchText('fr', key as 'tab.messages'))).toEqual(['Messages', 'Posts', 'Personnes']);
