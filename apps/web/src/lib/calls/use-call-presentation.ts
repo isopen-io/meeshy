@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
+import { carrierHost, moveCarrier, watchModals } from '@/lib/view/top-modal-host';
 import { useConversationViewingSuspension } from '@/lib/view/use-conversation-viewing';
 
 import { callCoversScreen, interruptPlayback, presentationModeFor } from './call-presentation';
@@ -24,7 +25,14 @@ import { bannerShown, callStore, incomingFormOf, isCallLive } from './call-store
  *   l'arrivée de l'écran d'appel ;
  * - à l'arrivée de l'appel, ce qui joue hors de la couche se met en pause ;
  * - tant que l'écran d'appel couvre, l'utilisateur quitte « ici » (#9065) :
- *   réduire l'appel le rend à la conversation qu'il a sous les yeux.
+ *   réduire l'appel le rend à la conversation qu'il a sous les yeux ;
+ * - réduit sous une feuille modale (#25924, `CallReturnPoint.showsBubble` d'iOS),
+ *   le PORTEUR de la couche passe dans la modale du dessus, en `popover`
+ *   (`top-modal-host.ts`) : sous elle, le bandeau ou la vignette serait inerte et
+ *   caché, micro ouvert. Le même nœud, jamais remonté ; il revient sur `<body>`
+ *   AVANT de se rouvrir en modale, et n'entre dans la feuille qu'APRÈS l'avoir
+ *   rendue vivante — un `<dialog>` modal qu'on déplace sort de la couche
+ *   supérieure sans rendre le focus.
  */
 
 const isModal = (dialog: HTMLDialogElement): boolean => {
@@ -44,29 +52,43 @@ function leaveForeignFullscreen(dialog: HTMLDialogElement): void {
   void document.exitFullscreen?.().catch(() => undefined);
 }
 
-export function useCallPresentation(layer: RefObject<HTMLDialogElement | null>): void {
+function present(dialog: HTMLDialogElement, shown: boolean): void {
+  if (typeof dialog.showModal !== 'function') return;
+  if (shown) leaveForeignFullscreen(dialog);
+  const mode = presentationModeFor({ covers: shown, foreignModalOpen: foreignModalOpen(dialog) });
+  if (mode === 'modal' && !isModal(dialog)) {
+    dialog.close();
+    dialog.showModal();
+    return;
+  }
+  if (mode === 'inline' && isModal(dialog)) {
+    dialog.close();
+    dialog.setAttribute('open', '');
+  }
+}
+
+/** Ce qui couvre se pose sur `<body>`, d'où il se rouvre en modale ; ce qui est réduit suit la modale du dessus. */
+const place = (carrier: HTMLElement | undefined, shown: boolean): void => {
+  if (carrier !== undefined) moveCarrier(carrier, shown ? document.body : carrierHost(carrier));
+};
+
+export function useCallPresentation(layer: RefObject<HTMLDialogElement | null>, carrier?: HTMLElement): void {
   const covers = useStore(callStore, (state) => callCoversScreen(state.call, incomingFormOf(state.call)));
   /* La bannière ne couvre pas (#23184) : l'écran d'en dessous reste vivant. Elle monte pourtant au-dessus d'une feuille modale, sans quoi la sonnerie resterait cachée derrière. */
   const banner = useStore(callStore, (state) => bannerShown(state.call, incomingFormOf(state.call)));
   const shown = covers || banner;
   const live = useStore(callStore, (state) => isCallLive(state.call));
   useConversationViewingSuspension(covers);
+  /* Ce que la couche PRÉSENTE, pas ce que le magasin demande : entre les deux, l'ancienne valeur garde le porteur où la modale l'attend. */
+  const presented = useRef(shown);
 
   useEffect(() => {
+    presented.current = shown;
+    if (shown) place(carrier, true);
     const dialog = layer.current;
-    if (dialog === null || typeof dialog.showModal !== 'function') return;
-    if (shown) leaveForeignFullscreen(dialog);
-    const mode = presentationModeFor({ covers: shown, foreignModalOpen: foreignModalOpen(dialog) });
-    if (mode === 'modal' && !isModal(dialog)) {
-      dialog.close();
-      dialog.showModal();
-      return;
-    }
-    if (mode === 'inline' && isModal(dialog)) {
-      dialog.close();
-      dialog.setAttribute('open', '');
-    }
-  }, [shown, layer]);
+    if (dialog !== null) present(dialog, shown);
+    if (!shown) place(carrier, false);
+  }, [shown, layer, carrier]);
 
   useLayoutEffect(() => {
     const dialog = layer.current;
@@ -81,6 +103,18 @@ export function useCallPresentation(layer: RefObject<HTMLDialogElement | null>):
       if (isModal(dialog)) dialog.close();
     };
   }, [layer]);
+
+  /* Après celle qui referme la couche modale : un démontage la referme d'abord, le porteur s'en va ensuite. */
+  useLayoutEffect(() => {
+    if (carrier === undefined) return;
+    const sync = () => place(carrier, presented.current);
+    sync();
+    const stop = watchModals(sync);
+    return () => {
+      stop();
+      carrier.remove();
+    };
+  }, [carrier]);
 
   useEffect(() => {
     if (!live || typeof document === 'undefined') return;
