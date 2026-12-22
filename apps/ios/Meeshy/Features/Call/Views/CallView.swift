@@ -544,9 +544,8 @@ struct CallView: View {
         // is enabled. A one-shot scale is still informative; the infinite
         // loop is what's problematic for motion-sensitive users.
         guard !reduceMotion else { return }
-        withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-            pulseScale = 1.15
-        }
+        // L'onde est animée par chaque anneau (`CallRingWave`, jeton `pulse`).
+        pulseScale = CallRingWave.peakScale
     }
 
     private func stopPulseAnimation() {

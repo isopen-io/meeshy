@@ -75,4 +75,6 @@ extension CallView {
 enum CallRingingButtonMetrics {
     static let diameter: CGFloat = 64
     static let column: CGFloat = 72
+    /// UN espacement pour la rangée de sonnerie et celle de connexion (#25705).
+    static let rowSpacing: CGFloat = MeeshySpacing.xl
 }

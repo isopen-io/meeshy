@@ -26,6 +26,20 @@ final class CallRingingButtonMetricsTests: XCTestCase {
         XCTAssertTrue(preview.contains(".frame(width: CallRingingButtonMetrics.column)"))
     }
 
+    func test_ringingAndConnectingRows_shareOneSpacingToken() throws {
+        let states = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+States.swift"))
+        XCTAssertEqual(states.components(separatedBy: "HStack(spacing: CallRingingButtonMetrics.rowSpacing)").count - 1, 2,
+                       "sonnerie et connexion : une rangée, un espacement")
+        XCTAssertFalse(states.contains("HStack(spacing: 40)"))
+    }
+
+    func test_outgoingStatus_saysTheLineOnce_hintGoesToVoiceOver() throws {
+        let states = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+States.swift"))
+        XCTAssertTrue(states.contains(".accessibilityHint(status.hint ?? \"\")"))
+        XCTAssertFalse(states.contains("Text(hint)"), "l'indice ne redit pas la ligne à l'écran")
+        XCTAssertFalse(states.contains("call.type.audio"), "« Appel… » dit l'appel : la pastille ne dit que le type")
+    }
+
     func test_kind_lightsUp_isTheWhiteDisc() {
         XCTAssertEqual(CallPreviewToggleRule.kind(lightsUp: true), .active)
         XCTAssertEqual(CallPreviewToggleRule.kind(lightsUp: false), .normal)
