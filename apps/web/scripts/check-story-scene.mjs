@@ -29,8 +29,9 @@
  *     second relance la boucle ; glisser vers le bas en sort, lecteur ouvert.
  *  4. `/story/st-scene-image-text` (verdict `imageOnly`, texte DANS l'image) —
  *     le moteur reste monté, rogné au rectangle de l'image : le texte se LIT
- *     (rang 2, `lang`). Épinglée à 3 s : à 2 s la barre dépasse 55 % — la loi
- *     du contenu (plancher 6 s) la tiendrait à 33 %.
+ *     (rang 2, `lang`), lu story figée par Espace. Épinglée à 3 s, la barre
+ *     avance d'au moins 27,5 %/s une fois relancée — la loi du contenu
+ *     (plancher 6 s) la tiendrait à 17 %/s.
  *  5. `/story/st-scene-image` (une image SEULE) — l'image à son rectangle 16:9
  *     centré, AUCUN `[data-scene-player]`, aucune bande, aucun bouton son.
  *  6. CONTRE-ÉPREUVE v1 — `/story/st-amie-2` ne monte aucune carte de scène.
@@ -73,6 +74,7 @@ import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
+import { FACT_CEILING_MS, awaitCondition, awaitFact } from './lib/await-fact.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /** Les captures de recette (#8643), quand `CAPTURE_DIR` le demande — jamais par défaut. */
@@ -180,14 +182,20 @@ async function runScheme(colorScheme) {
     page.on('pageerror', (e) => pageErrors.push(String(e)));
 
     /* ── 2. le placeholder AVANT « prêt » — moteur retenu ─────────────── */
-    let releaseEngine = () => {};
-    const engineHeld = new Promise((resolve) => {
-      releaseEngine = resolve;
-    });
+    /* La retenue se REPOSE : la section 4 en a besoin aussi, pour figer une story de 3 s avant qu'elle démarre. */
+    const engine = { held: Promise.resolve() };
+    const holdEngine = () => {
+      const release = { now: () => {} };
+      engine.held = new Promise((resolve) => {
+        release.now = resolve;
+      });
+      return release.now;
+    };
+    const releaseEngine = holdEngine();
     /* Le moteur se reconnaît à son nom, lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
     const manifest = readChunkManifest(DIST);
     await page.route((url) => /^\/assets\/scene-player-[^/]+\.js(\?|$)/.test(manifest.designateUrl(url.href)), async (route) => {
-      await engineHeld;
+      await engine.held;
       await route.continue();
     });
 
@@ -218,8 +226,13 @@ async function runScheme(colorScheme) {
       check(false, `${tag} st-scene : aucune carte [data-story-scene-box]`);
     }
     releaseEngine();
-    await page.waitForSelector('[data-story-scene-box][data-story-ready]', { timeout: 8000 }).catch(() => {});
-    await page.waitForTimeout(260);
+    /* Un FAIT attendu, jamais un délai (#25828) : sous charge, le fondu du placeholder dépassait les 260 ms d'avant et
+       le témoin lisait une opacité de 0,0165 sur une carte saine. Son absence se conclut à l'échéance, même verdict. */
+    await awaitCondition(page, () => {
+      const el = document.querySelector('[data-story-scene-box][data-story-ready]');
+      const placeholder = el?.querySelector('[data-story-placeholder]');
+      return el !== null && (placeholder === null || placeholder === undefined || getComputedStyle(placeholder).opacity === '0');
+    });
     const apresPret = await page.evaluate(() => {
       const el = document.querySelector('[data-story-scene-box]');
       const placeholder = el?.querySelector('[data-story-placeholder]');
@@ -480,9 +493,24 @@ async function runScheme(colorScheme) {
     );
 
     /* ── 4. l'image seule AVEC un texte dedans : le texte se lit ────────── */
+    /* La story ne dure que TROIS secondes, et sous charge elle s'achevait avant les lectures (#25828, mesuré : « la
+       barre est à 1 % après 2 s (scène st-scene-image) »). Sa minuterie ne part qu'à « prêt », qui attend le moteur :
+       le moteur RETENU, Espace la FIGE avant même qu'elle démarre — le raccourci de pause du lecteur, sans rien changer
+       à la scène —, puis on la relance après les lectures pour mesurer son RYTHME. */
+    const releaseImageTextEngine = holdEngine();
     await page.goto(`${BASE}/story/st-scene-image-text`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-story-scene="st-scene-image-text"]', { timeout: 8000 }).catch(() => {});
+    /* Le raccourci s'abonne APRÈS la peinture (effet passif) : deux images, et la touche trouve son gestionnaire. */
+    await twoFrames(page);
+    await page.focus('[role="dialog"][aria-modal="true"]');
+    await page.keyboard.press(' ');
+    const figeeParEspace = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === 'true');
+    check(figeeParEspace, `${tag} st-scene-image-text : Espace sur le lecteur doit figer la story`);
+    /* Même raison au retour : le gestionnaire se réabonne avec l'état « en pause » — sans ces deux images, mesuré sur
+       une configuration de quatre, la relance restait figée. */
+    await twoFrames(page);
+    releaseImageTextEngine();
     await page.waitForSelector('[data-story-scene-box][data-story-ready] [data-scene-text]', { timeout: 8000 }).catch(() => {});
-    const debut = Date.now();
     const imageTexte = await page.evaluate(() => {
       const card = document.querySelector('[data-story-scene-box]');
       const text = card?.querySelector('[data-story-image-only-clip] [data-scene-text]');
@@ -502,15 +530,56 @@ async function runScheme(colorScheme) {
       imageTexte.texte === 'Inside the picture' && imageTexte.lang === 'en',
       `${tag} st-scene-image-text : le texte posé DANS l'image doit se lire (rang 2, lang en) — ${JSON.stringify(imageTexte)}`,
     );
-    await page.waitForTimeout(Math.max(0, 2000 - (Date.now() - debut)));
-    const aDeuxSecondes = await page.evaluate(() => ({
-      scene: document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null,
-      barre: Number(document.querySelector('[aria-valuenow]')?.getAttribute('aria-valuenow') ?? '-1'),
-    }));
+    /* LE RYTHME, PAS UNE LECTURE À DATE FIXE : relancée, la barre est échantillonnée à chaque image jusqu'à 1,2 s, et sa
+       pente se lit sur l'horloge de la PAGE. Épinglée à 3 s, elle avance de 33 %/s ; la loi du contenu (plancher 6 s)
+       la tiendrait à 17 %/s. Le seuil est celui de l'ancienne lecture — 55 % en 2 s, soit 27,5 %/s. */
+    await page.keyboard.press(' ');
+    const rythme = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const lire = () => ({
+            t: performance.now(),
+            scene: document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null,
+            barre: Number(document.querySelector('[data-story-scene] [role="slider"]')?.getAttribute('aria-valuenow') ?? '-1'),
+          });
+          /* La fenêtre s'ouvre à la PREMIÈRE image où la barre a quitté sa valeur figée : la relance n'est pas
+             instantanée, et compter le temps où elle était encore figée sous-estimerait la pente. */
+          const fige = lire();
+          const suivi = { premier: null, dernier: fige };
+          const suivre = () => {
+            const courant = lire();
+            if (suivi.premier === null) {
+              if (courant.scene === fige.scene && courant.barre === fige.barre && courant.t - fige.t < 3000) {
+                requestAnimationFrame(suivre);
+                return;
+              }
+              suivi.premier = courant;
+              suivi.dernier = courant;
+              requestAnimationFrame(suivre);
+              return;
+            }
+            const premier = suivi.premier;
+            if (courant.scene !== premier.scene || courant.t - premier.t > 1200) {
+              resolve({ premier, dernier: suivi.dernier });
+              return;
+            }
+            suivi.dernier = courant;
+            if (courant.barre >= 95) {
+              resolve({ premier, dernier: courant });
+              return;
+            }
+            requestAnimationFrame(suivre);
+          };
+          requestAnimationFrame(suivre);
+        }),
+    );
+    const fenetre = rythme.dernier.t - rythme.premier.t;
+    const pente = fenetre > 0 ? ((rythme.dernier.barre - rythme.premier.barre) / fenetre) * 1000 : 0;
     check(
-      aDeuxSecondes.scene === 'st-scene-image-text' && aDeuxSecondes.barre >= 55,
-      `${tag} st-scene-image-text : épinglée à 3 s, la barre est à ${aDeuxSecondes.barre} % après 2 s (scène ${aDeuxSecondes.scene}) — ` +
-        'la loi du contenu (plancher 6 s) la tiendrait vers 33 % : `timelineDuration` n\'est pas autoritaire.',
+      rythme.premier.scene === 'st-scene-image-text' && fenetre >= 400 && pente >= 27.5,
+      `${tag} st-scene-image-text : épinglée à 3 s, la barre avance de ${round(pente)} %/s sur ${round(fenetre)} ms (scène ${rythme.premier.scene}, ` +
+        `${rythme.premier.barre} → ${rythme.dernier.barre} %) — la loi du contenu (plancher 6 s) la tiendrait vers 17 %/s : ` +
+        '`timelineDuration` n\'est pas autoritaire.',
     );
 
     /* ── 5. une image SEULE : aucune scène montée ───────────────────────── */
@@ -561,14 +630,21 @@ async function runScheme(colorScheme) {
 
        Aucun des trois n'est visible à un témoin de DOM : il faut un vrai
        clavier, sur un vrai navigateur, avec un vrai focus. */
+    /* LA STORY NE DURE QUE SIX SECONDES, ET LA FEUILLE EST PARESSEUSE (#25828) : sous charge, son chunk arrivait après
+       plus de trois secondes, et la story pouvait s'achever avant qu'elle ne la fasse boucler. Espace sur le lecteur la
+       FIGE le temps de ce premier chargement ; la feuille refermée, Espace la relance et la feuille, déjà chargée,
+       se rouvre aussitôt : la suite se mesure sur la story en BOUCLE, comme avant. */
+    await twoFrames(page);
+    await page.focus('[role="dialog"][aria-modal="true"]');
+    await page.keyboard.press(' ');
+    const figeeAvantFeuille = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === 'true');
+    check(figeeAvantFeuille, `${tag} st-amie-2 : Espace sur le lecteur doit figer la story`);
+    await twoFrames(page);
     await page.focus('[data-story-action="comments"]');
     await page.keyboard.press(' ');
     /* Un FAIT attendu, jamais un délai (#25789) : la feuille paresseuse arrivait après les 350 ms d'avant, le rail
        passait `inert` sous elle, et le clic de repli attendait trente secondes un bouton que la feuille couvrait. */
-    const openedBySpace = await page
-      .waitForSelector('[data-story-comments-sheet]', { timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
+    const openedBySpace = await awaitFact(page.locator('[data-story-comments-sheet]'));
     check(
       openedBySpace,
       `${tag} st-amie-2 : ESPACE sur un bouton du rail qui a le focus doit l'ACTIVER — le raccourci de pause ne prend pas la touche d'un contrôle`,
@@ -580,8 +656,16 @@ async function runScheme(colorScheme) {
        témoin vert, et c'est le compte d'invariants qui l'aurait dit tout bas. */
     if (!openedBySpace) {
       await page.click('[data-story-action="comments"]');
-      await page.waitForSelector('[data-story-comments-sheet]', { timeout: 3000 }).catch(() => {});
+      await awaitFact(page.locator('[data-story-comments-sheet]'));
     }
+    await page.click('[data-story-comments-close]');
+    await awaitCondition(page, () => document.querySelector('[data-story-comments-sheet]') === null && document.querySelector('[data-story-action-rail]')?.inert === false);
+    await page.focus('[role="dialog"][aria-modal="true"]');
+    await page.keyboard.press(' ');
+    const relanceeAvantFeuille = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === null);
+    check(relanceeAvantFeuille, `${tag} st-amie-2 : Espace sur le lecteur doit relancer la story figée`);
+    await page.click('[data-story-action="comments"]');
+    await awaitFact(page.locator('[data-story-comments-sheet]'));
     await page.click('[data-comment-field]');
     await page.keyboard.type('a b c');
     const typed = await page.$eval('[data-comment-field]', (el) => el.value);
@@ -614,7 +698,7 @@ async function runScheme(colorScheme) {
             return sheet?.getAttribute('data-comments-zone') === stage && sheet.getAnimations().length === 0;
           },
           want,
-          { timeout: 1500 },
+          { timeout: FACT_CEILING_MS },
         )
         .catch(() => undefined);
     await zoneSettled('open');
@@ -777,7 +861,7 @@ async function runScheme(colorScheme) {
     check(declencheurPresent, `${tag} st-amie-2 : le « … » du commentaire cm-st-2 doit être visible dans la feuille (#8734) — ${JSON.stringify(etatFeuille)}`);
     if (declencheurPresent) {
     await page.click(plus);
-    await page.waitForSelector('[data-comment-menu]', { timeout: 3000 }).catch(() => undefined);
+    await page.waitForSelector('[data-comment-menu]', { timeout: FACT_CEILING_MS }).catch(() => undefined);
     await auRepos(page);
     const menu = await page.evaluate((selecteur) => {
       const panneau = document.querySelector('[data-comment-menu]');
@@ -810,7 +894,7 @@ async function runScheme(colorScheme) {
     check(menu.dessus && menu.dansEcran, `${tag} st-amie-2 : le menu se pose AU-DESSUS de la feuille, dans l'écran (#8734) — ${JSON.stringify(menu)}`);
     if (SHOT_DIR !== null) await page.screenshot({ path: `${SHOT_DIR}/story-comment-menu-${colorScheme}-${viewport.width}.png` });
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.querySelector('[data-comment-menu]') === null, null, { timeout: 1500 }).catch(() => undefined);
+    await page.waitForFunction(() => document.querySelector('[data-comment-menu]') === null, null, { timeout: FACT_CEILING_MS }).catch(() => undefined);
     const apresEchap = await page.evaluate(() => ({
       menu: document.querySelector('[data-comment-menu]') !== null,
       feuille: document.querySelector('[data-story-comments-sheet]') !== null,
@@ -822,10 +906,10 @@ async function runScheme(colorScheme) {
     );
     await page.click(plus);
     await page.click('[data-comment-menu] [data-comment-gesture="report"]');
-    await page.waitForSelector('[data-report-reason]', { timeout: 3000 }).catch(() => undefined);
+    await page.waitForSelector('[data-report-reason]', { timeout: FACT_CEILING_MS }).catch(() => undefined);
     const motifs = await page.evaluate(() => document.querySelectorAll('[data-report-reason]').length);
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.querySelector('[data-report-reason]') === null, null, { timeout: 1500 }).catch(() => undefined);
+    await page.waitForFunction(() => document.querySelector('[data-report-reason]') === null, null, { timeout: FACT_CEILING_MS }).catch(() => undefined);
     const apresMotifs = await page.evaluate(() => ({
       motifs: document.querySelectorAll('[data-report-reason]').length,
       feuille: document.querySelector('[data-story-comments-sheet]') !== null,
@@ -841,7 +925,7 @@ async function runScheme(colorScheme) {
        feuille pendant qu'on écrivait. Une loi (`chromeYields`) : en-tête,
        légende et rail s'effacent ENSEMBLE, inertes ; la feuille reste. */
     await page
-      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '0', null, { timeout: 1500 })
+      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '0', null, { timeout: FACT_CEILING_MS })
       .catch(() => undefined);
     const chromeOuvert = await page.evaluate(() => {
       const header = document.querySelector('[data-story-header]');
@@ -857,6 +941,11 @@ async function runScheme(colorScheme) {
       chromeOuvert.opacite === '0' && chromeOuvert.inerte && chromeOuvert.rail && chromeOuvert.feuille,
       `${tag} st-amie-2 : feuille ouverte, l'en-tête et le rail doivent s'effacer, inertes, la feuille restant — ${JSON.stringify(chromeOuvert)}`,
     );
+    /* LA STORY BOUCLE SOUS LA FEUILLE (#9821) et reprend, à la fermeture, où la boucle en était : fermée à la fin d'un
+       tour, elle s'achevait pendant le fondu et le focus partait avec elle (#25828, mesuré une fois sur six :
+       st-amie-2 → st-vue-recente). On ferme donc au DÉBUT d'un tour — un fait lu sur le segment, jamais un délai — pour
+       que les témoins qui suivent tiennent dans la story qu'ils mesurent. */
+    await awaitCondition(page, () => Number(document.querySelector('[data-story-scene] [role="slider"][aria-valuenow]')?.getAttribute('aria-valuenow') ?? 100) <= 10);
     await page.click('[data-story-comments-close]');
     /* LA FEUILLE REND LE FOCUS PAR OÙ IL EST ENTRÉ — elle le PREND au montage
        (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
@@ -868,11 +957,11 @@ async function runScheme(colorScheme) {
        lecture reprend à la fermeture, et une story qui s'achève pendant ce fondu
        démonte le rail et son focus (#25789, mesuré : st-amie-2 → st-vue-recente). */
     await page
-      .waitForFunction(() => document.activeElement?.getAttribute('data-story-action') === 'comments', null, { timeout: 1500 })
+      .waitForFunction(() => document.activeElement?.getAttribute('data-story-action') === 'comments', null, { timeout: FACT_CEILING_MS })
       .catch(() => undefined);
     const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     await page
-      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '1', null, { timeout: 1500 })
+      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '1', null, { timeout: FACT_CEILING_MS })
       .catch(() => undefined);
     const chromeRendu = await page.evaluate(() => document.querySelector('[data-story-header]')?.inert === false);
     check(chromeRendu, `${tag} st-amie-2 : feuille fermée, l'en-tête doit revenir atteignable`);
@@ -883,7 +972,9 @@ async function runScheme(colorScheme) {
     await page.focus('[data-story-action="react"]');
     const sceneBeforeArrow = await page.evaluate(() => document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null);
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(400);
+    /* Un FAIT attendu, jamais un délai (#25828) : la fin d'un auteur tourne le CUBE, qui n'atterrit qu'après son
+       animation — sous charge au-delà des 400 ms d'avant. Une flèche avalée reste rouge à l'échéance. */
+    await awaitCondition(page, (avant) => document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') !== avant, sceneBeforeArrow);
     const sceneAfterArrow = await page.evaluate(() => document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null);
     check(
       sceneBeforeArrow !== null && sceneAfterArrow !== sceneBeforeArrow,
