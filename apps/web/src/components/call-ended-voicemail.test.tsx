@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { GLYPHS } from '@/components/glyphs';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { ActiveCall, CallEndReason } from '@/lib/calls/call-store';
 import { voicemailIntentStore } from '@/lib/calls/voicemail-offer';
@@ -156,5 +157,27 @@ describe('une seule rangée, l’action à gauche et « Fermer » à droite (#24
       expect(row().at(-1)).toBe('Fermer');
       mounter.unmountAll();
     }
+  });
+});
+
+describe('les pilules de fin d’iOS, en disques du kit : même icône, même couleur (#24221, `CallVoicemailPanel.swift`)', () => {
+  const named = (label: string) => document.querySelector<HTMLButtonElement>(`[data-call-ended-controls] button[aria-label="${label}"]`);
+  const drawn = (button: HTMLButtonElement | null) => button?.querySelector('svg path')?.getAttribute('d') ?? '';
+
+  test('« Fermer » est la croix rouge d’iOS (`xmark`, `MeeshyColors.error`), jamais l’icône « réduire »', async () => {
+    await mounter.mount(<CallEndedControls call={ended('connectionLost')} language="fr" />);
+    expect(callRoundTone(named('Fermer'))).toBe('danger');
+    expect(drawn(named('Fermer'))).toBe(/d="([^"]+)"/.exec(GLYPHS.x.body)?.[1] ?? 'absent');
+  });
+
+  test('« Laisser un message » est vert comme « Réessayer » (`MeeshyColors.success`)', async () => {
+    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    expect(callRoundTone(voicemailButton())).toBe('confirm');
+  });
+
+  test('une conversation chiffrée retire la messagerie : l’échec passager retrouve « Réessayer · Fermer » (`unlessSealed`)', async () => {
+    appQueryClient.setQueryData(['conversations', 'c-vm'], { id: 'c-vm', encryptionMode: 'e2ee' });
+    await mounter.mount(<CallEndedControls call={ended('failed')} language="fr" />);
+    expect(Array.from(document.querySelectorAll<HTMLButtonElement>('[data-call-ended-controls] button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Réessayer', 'Fermer']);
   });
 });
