@@ -316,6 +316,14 @@
     <string name="settings_storage">Almacenamiento</string>
     <string name="settings_switch_account_message">Pasa de una cuenta a otra sin cerrar sesión.</string>
     <string name="settings_switch_account_title">Cambiar de cuenta</string>
+    <string name="settings_sync_pill_close_ones">Avisos de mis allegados</string>
+    <string name="settings_sync_pill_connection">Conexión y sin conexión</string>
+    <string name="settings_sync_pill_game">Acto del Juego</string>
+    <string name="settings_sync_pill_outbox">Envíos en curso</string>
+    <string name="settings_sync_pill_title">Píldora de sincronización</string>
+    <string name="settings_sync_pill_typing_communities">Escritura en comunidades y canales</string>
+    <string name="settings_sync_pill_typing_direct">Escritura en mis chats privados</string>
+    <string name="settings_sync_pill_typing_groups">Escritura en los grupos</string>
     <string name="settings_terms_of_service">Términos de servicio</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_dark">Oscuro</string>

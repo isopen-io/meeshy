@@ -104,8 +104,16 @@ const sourcesOfTree = () =>
  * La relecture de la console d'administration (#25402) : 594 et 10 sur l'arbre fusionné avec dev (feea4943370).
  * Les restes de la console (#25534) : le registre des packs passe ses gestes au kit, 589 et 10 sur l'arbre fusionné
  * avec dev (c362f6cf17b).
+ * Les liens et les invitations (#25443, #25449) : « Réinitialiser » de la barre, du vide filtré et des avis de filtre
+ * passent sur AdminButton : 584 et 10 sur l'arbre fusionné avec dev.
+ * Communautés, diffusions et classement (#25442, #25444, #25445) : « élargir la période » et le retrait d'un choix de
+ * diffusion passent sur AdminButton : 582 et 10 sur l'arbre fusionné avec dev.
+ * Publications et lens (#25450) : « retirer le filtre d'auteur » passe sur AdminButton : 581 et 10 sur l'arbre
+ * fusionné avec dev.
+ * La fiche membre (#25496) : la rangée d'une conversation répond à l'appui (`btn-press-fade`) : 580 et 10 sur l'arbre
+ * fusionné avec dev (fdeefe95d66).
  */
-const PLAFOND = { mute: 589, durations: 10 } as const;
+const PLAFOND = { mute: 580, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

@@ -4,8 +4,6 @@ import type fr from './diffusions-fr';
 const f = {
   'admin.broadcast.list.caption': 'Broadcast list',
   'admin.broadcast.list.search': 'Search by name or subject',
-  'admin.broadcast.list.count': '{count} broadcasts',
-  'admin.broadcast.list.countOne': '1 broadcast',
   'admin.broadcast.list.empty': 'No broadcasts',
   'admin.broadcast.list.filteredEmpty': 'No broadcast for these filters',
   'admin.broadcast.filter.status': 'Status',

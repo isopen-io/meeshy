@@ -6,7 +6,6 @@ import type fr from './audit-reglages-fr';
 const f = {
   // ── Audit log: the screen ──────────────────────────────────────────────────
   'admin.audit.list.caption': 'Registro de auditoria',
-  'admin.audit.list.count': '{count} entradas',
   'admin.audit.list.empty': 'Nenhum rastro por enquanto',
   'admin.audit.list.filteredEmpty': 'Nenhum rastro corresponde a esses filtros',
   'admin.audit.list.onAdmin': 'Ações de {name}',

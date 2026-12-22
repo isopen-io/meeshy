@@ -316,6 +316,14 @@
     <string name="settings_storage">Speicher</string>
     <string name="settings_switch_account_message">Wechsle zwischen deinen Konten, ohne dich abzumelden.</string>
     <string name="settings_switch_account_title">Konto wechseln</string>
+    <string name="settings_sync_pill_close_ones">Hinweise meiner Nahestehenden</string>
+    <string name="settings_sync_pill_connection">Verbindung und offline</string>
+    <string name="settings_sync_pill_game">Akt des Spiels</string>
+    <string name="settings_sync_pill_outbox">Laufende Sendungen</string>
+    <string name="settings_sync_pill_title">Sync-Pille</string>
+    <string name="settings_sync_pill_typing_communities">Tippen in Communitys und Kanälen</string>
+    <string name="settings_sync_pill_typing_direct">Tippen in meinen privaten Chats</string>
+    <string name="settings_sync_pill_typing_groups">Tippen in Gruppen</string>
     <string name="settings_terms_of_service">Nutzungsbedingungen</string>
     <string name="settings_theme">Design</string>
     <string name="settings_theme_dark">Dunkel</string>

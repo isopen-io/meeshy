@@ -363,11 +363,12 @@ describe('tri, filtres et pagination — dans l’adresse, dans la liste blanche
     expect(host.querySelector('[data-admin-audit-scope]')?.textContent).not.toContain(OBJECT_ID(3));
   });
 
-  test('« Suivants » avance d’une page : la pagination V1 est lue ; le compteur dit le total servi', async () => {
+  test('« Suivants » avance d’une page : la pagination V1 est lue ; le total servi n’est dit qu’une fois, par le pied de liste', async () => {
     const { deps, paths } = scripted(() => page(ROWS, 75, true));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent?.replace(/ | /g, ' ')).toBe('75 entrées');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('75');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-list-next]'));
 
     expect(listPaths(paths).at(-1)).toContain('offset=30');

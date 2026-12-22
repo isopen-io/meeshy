@@ -87,7 +87,10 @@ internal class CallInAppBannerActions(
     val onAnswer: () -> Unit,
     val onDecline: () -> Unit,
     val onStow: () -> Unit,
+    /** La poignée tirée loin (iOS `openStep`) : décrocher puis plein écran — décrocher en grand se décide. */
     val onOpen: () -> Unit,
+    /** Le toucher de l'aperçu ou de l'avatar (iOS `expand`) : l'appel qui sonne passe en grand, SANS être décroché. */
+    val onExpand: () -> Unit,
     val onToggleMicrophone: () -> Unit,
     val onToggleCamera: () -> Unit,
     val onMessage: (() -> Unit)?,
@@ -101,7 +104,8 @@ internal class CallInAppBannerActions(
  * **La grande bannière d'un appel entrant au premier plan** (#23185, iOS `CallInAppBannerView`) : un verre qui porte
  * l'appelant, puis la rangée de ses contrôles — micro et caméra (des CHOIX d'avant le décroché, rien ne part au pair),
  * « Message », refuser, répondre — et la poignée en bas. L'écran d'en dessous reste utilisable. Tirée vers le bas de
- * ≥ 200 dp, la carte [CallInAppBannerActions.onOpen] (répondre et plein écran) ; poussée vers le haut, elle
+ * ≥ 200 dp, la carte [CallInAppBannerActions.onOpen] (répondre et plein écran) ; touchée à l'aperçu, elle
+ * [CallInAppBannerActions.onExpand] (plein écran, l'appel sonne encore) ; poussée vers le haut, elle
  * [CallInAppBannerActions.onStow] (ranger SANS refuser) ; TalkBack lit la même chose en action « Ranger l'appel ».
  * « Réduire les animations » : elle paraît et part en fondu, sans glisser. Toute décision vit dans [CallInAppBannerRule].
  */
@@ -194,7 +198,7 @@ private fun CallInAppBannerCard(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BannerHeader(callerName, peerAvatarUrl, typeLabel, callerPreview, soundOffered, soundAudible, fullScreenLabel, actions.onOpen, actions.onToggleSound)
+            BannerHeader(callerName, peerAvatarUrl, typeLabel, callerPreview, soundOffered, soundAudible, fullScreenLabel, actions.onExpand, actions.onToggleSound)
             if (filterTrayOpen) {
                 BannerFilterTray(isVideo, selectedFilter, actions.onApplyFilter, onClose = { filterTrayOpen = false })
             } else {
@@ -208,7 +212,8 @@ private fun CallInAppBannerCard(
 /**
  * L'appelant : sa vidéo d'aperçu REMPLACE l'avatar dès qu'elle joue ([callerPreview] non nul, iOS `CallParticipantVisual`
  * derrière la carte), le nom et le type, puis le bouton de son de l'aperçu quand il est offert. L'aperçu ou l'avatar est
- * le bouton du plein écran (iOS `Button(action: actions.expand) { preview }`), lu « Plein écran » par TalkBack ; le nom
+ * le bouton du plein écran (iOS `Button(action: actions.expand) { preview }`), lu « Plein écran » par TalkBack : il
+ * montre l'appel qui sonne en grand et ne décroche JAMAIS — seul « Répondre » ou la poignée tirée loin ouvrent le micro ; le nom
  * et le son restent hors de lui, et la carte annonce déjà l'appelant. L'aperçu n'arrive que sous le consentement de
  * l'appelant : sans lui, [callerPreview] est nul et rien d'autre que l'avatar ne se montre.
  */
@@ -221,7 +226,7 @@ private fun BannerHeader(
     soundOffered: Boolean,
     soundAudible: Boolean,
     fullScreenLabel: String,
-    onOpen: () -> Unit,
+    onExpand: () -> Unit,
     onToggleSound: () -> Unit,
 ) {
     val tokens = MeeshyTheme.tokens
@@ -234,7 +239,7 @@ private fun BannerHeader(
         Box(
             modifier = Modifier
                 .clip(if (showsAvatar) CircleShape else RoundedCornerShape(MeeshyRadius.lg))
-                .clickable(role = Role.Button, onClick = onOpen)
+                .clickable(role = Role.Button, onClick = onExpand)
                 .clearAndSetSemantics { contentDescription = fullScreenLabel },
         ) {
             if (showsAvatar) {

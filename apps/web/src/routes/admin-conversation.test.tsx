@@ -300,7 +300,8 @@ describe('les membres — nommés, avec leurs gestes', () => {
     for (const expected of ['Awa Diop', '@membre1', 'Créateur', 'Modérateur', 'Membre', 'Visiteur', 'Actif', 'A quitté la conversation', 'En ligne', 'Hors ligne']) {
       expect(text).toContain(expected);
     }
-    expect(text).toContain('5 participant(s)');
+    expect(document.querySelector('[data-admin-fiche-section="members"] [data-admin-toolbar-count]')).toBeNull();
+    expect(document.querySelector('[data-admin-fiche-section="members"] [data-admin-list-range]')?.textContent).toContain('5');
     expectNoRawIdentifiers(host);
   });
 

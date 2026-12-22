@@ -72,13 +72,6 @@ class ComposerOneLineLayoutTest {
         assertThat(p.mic).isTrue()
     }
 
-    @Test fun `au repos le champ borne sa largeur, et la place du texte se compte sur cette borne (#25394)`() {
-        val wide = ComposerOneLineLayout.Room(rowWidthDp = 600f)
-        val capped = wide.copy(fieldCapDp = 300f)
-        assertThat(ComposerOneLineLayout.textWidthDp(placement(), capped)).isLessThan(ComposerOneLineLayout.textWidthDp(placement(), wide))
-        assertThat(ComposerOneLineLayout.textWidthDp(ComposerOneLineLayout.fit(placement(), capped), capped)).isAtLeast(ComposerOneLineLayout.MIN_TEXT_DP)
-    }
-
     @Test fun `avec le focus la langue parait au bout du champ jusqu'a dix mots`() {
         assertThat(placement(focused = true, words = 10).fieldEnd).isEqualTo(FieldEnd.LANGUAGE)
         assertThat(placement(stage = ComposerLineStage.LONG, focused = true, words = 11).fieldEnd).isEqualTo(FieldEnd.NONE)

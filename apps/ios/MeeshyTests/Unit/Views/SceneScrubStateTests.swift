@@ -96,4 +96,37 @@ final class SceneScrubStateTests: XCTestCase {
         XCTAssertEqual(SceneScrubState.adjusted(0.05, direction: .decrement), 0, accuracy: 0.0001)
         XCTAssertEqual(SceneScrubState.adjusted(0.95, direction: .increment), 1, accuracy: 0.0001)
     }
+
+    // MARK: - #25461 (reels-07) — la barre du réel vidéo se dessine comme celle de la scène
+
+    func test_reelScrubLook_atRest_isTheThinTrackWithoutThumb() {
+        let look = ReelScrubLook(isSeeking: false)
+        XCTAssertEqual(look.thickness, ReelScrubLook.restThickness)
+        XCTAssertFalse(look.showsThumb)
+    }
+
+    func test_reelScrubLook_whileSeeking_thickensAndShowsTheSceneThumb() {
+        let look = ReelScrubLook(isSeeking: true)
+        XCTAssertEqual(look.thickness, SceneScrubTrack.activeThickness)
+        XCTAssertTrue(look.showsThumb)
+        XCTAssertEqual(ReelScrubLook.thumbSize, SceneScrubTrack.thumbSize)
+    }
+
+    func test_reelScrubLook_thumbOffset_staysInsideTheTrack() {
+        XCTAssertEqual(ReelScrubLook.thumbOffset(progress: 0, width: 300), 0)
+        XCTAssertEqual(ReelScrubLook.thumbOffset(progress: 1, width: 300), 300 - SceneScrubTrack.thumbSize)
+        XCTAssertEqual(ReelScrubLook.thumbOffset(progress: 0.5, width: 300), 150 - SceneScrubTrack.thumbSize / 2)
+    }
+
+    /// VoiceOver avance ou recule une vidéo comme une scène (règle 8).
+    func test_reelScrubBar_isAdjustableByVoiceOver_andAnimatesThroughTheKit() throws {
+        let chrome = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageChrome.swift"))
+        XCTAssertTrue(chrome.contains(".accessibilityAdjustableAction"))
+        XCTAssertTrue(chrome.contains("SceneScrubState.adjusted("))
+        XCTAssertTrue(chrome.contains(".meeshyMotion(.rise, value: isSeeking)"))
+        XCTAssertFalse(chrome.contains(".spring("))
+        XCTAssertTrue(chrome.contains("ReelScrubAxis.claims("), "le geste horizontal seul reste (#10354)")
+        XCTAssertFalse(chrome.contains("highPriorityGesture"), "un geste prioritaire avalerait le pager")
+    }
 }

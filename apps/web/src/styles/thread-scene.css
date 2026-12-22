@@ -511,7 +511,7 @@ button.focus-stamp::after {
     animation: thread-scroll-to-bottom-fade var(--motion-reduced-duration) var(--motion-reduced) backwards;
   }
 }
-.thread-scroll-to-bottom:active {
+button.thread-scroll-to-bottom:active {
   transform: scale(0.96);
 }
 

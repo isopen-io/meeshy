@@ -74,6 +74,7 @@ describe('AdminListToolbar — ne dessine que ce que la passerelle sert', () => 
 
     const recherche = await mount(<AdminListToolbar language="fr" search={{ label: 'r', value: 'awa', onChange: () => undefined }} onReset={() => undefined} />);
     expect(recherche.querySelector('[data-admin-list-reset]')?.textContent).toContain('Réinitialiser');
+    expect(recherche.querySelector<HTMLElement>('[data-admin-list-reset]')?.className.split(' ')).toContain('btn-press');
   });
 
   test('le compteur de fin de barre, et tout passe à la ligne (375 px sans défilement horizontal)', async () => {
@@ -188,6 +189,14 @@ describe('AdminPager — le total se lit formaté', () => {
   test('les grands nombres portent le séparateur de milliers de la langue', async () => {
     const host = await mount(<AdminPager language="fr" offset={1000} limit={20} count={20} total={12408} hasMore pageSizes={[20]} onPage={() => undefined} />);
     expect((host.querySelector('[data-admin-list-range]')?.textContent ?? '').replace(/[\u202f\u00a0]/g, ' ')).toBe('1 001–1 020 sur 12 408');
+  });
+});
+
+describe('AdminPager — une seule taille de page ne se choisit pas', () => {
+  test('sans second choix, aucune liste déroulante : un contrôle qui ne change rien n’est pas dessiné', async () => {
+    const host = await mount(<AdminPager language="fr" offset={0} limit={20} count={20} total={57} hasMore pageSizes={[20]} onPage={() => undefined} />);
+    expect(host.querySelector('[data-admin-page-size]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-next]')).not.toBeNull();
   });
 });
 

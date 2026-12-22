@@ -8,6 +8,9 @@ import MeeshyUI
 /// désormais sur la cause, avec la phrase que partagent le détail et la cible
 /// story (`ContentFetchFailure+Copy`). Réessayer n'est proposé que si réessayer
 /// peut aboutir, et remplit le lecteur déjà ouvert (`ReelsPresenter`).
+///
+/// Le corps est le bloc d'état du kit (K38, #25461) : la même forme que la
+/// panne du pager (`ReelsLoadFailureState`), le même « Réessayer » en attente.
 struct ReelOpenFailureView: View {
     let failure: ContentFetchFailure
     let onRetry: @MainActor () async -> Void
@@ -19,54 +22,67 @@ struct ReelOpenFailureView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: MeeshySpacing.md) {
-                Image(systemName: failure.symbolName)
-                    .font(MeeshyFont.relative(40))
-                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                    .accessibilityHidden(true)
-                Text(failure.title)
-                    .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
-                    .foregroundStyle(MeeshyColors.mediaChromeForeground)
-                    .multilineTextAlignment(.center)
-                ContentFetchFailureMessage(message: failure.message, tint: MeeshyColors.mediaChromeTertiary)
-                if failure.offersRetry {
-                    retryButton
-                }
-                Button {
-                    onClose()
-                } label: {
-                    Text(String(localized: "feed.post.detail.unavailable.back", defaultValue: "Retour", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                        .frame(minHeight: MeeshyControlSize.tapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-            }
-            .padding(.horizontal, MeeshySpacing.xxxl)
-            .accessibilityElement(children: .contain)
+            MeeshyStateBlock(
+                kind: ReelOpenFailurePresentation.kind(for: failure),
+                title: failure.title,
+                message: failure.message,
+                primary: action(ReelOpenFailurePresentation.primaryExit(for: failure)),
+                secondary: ReelOpenFailurePresentation.secondaryExit(for: failure).map(action),
+                art: .none,
+                systemImage: failure.symbolName
+            )
+            // Le fond est le noir du média, quel que soit le thème de l'app.
+            .environment(\.colorScheme, .dark)
         }
     }
 
-    private var retryButton: some View {
-        Button {
-            Task {
-                isRetrying = true
-                await onRetry()
-                isRetrying = false
-            }
-        } label: {
-            ZStack {
-                Text(String(localized: "feed.post.detail.loadFailed.retry", defaultValue: "Réessayer", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .opacity(isRetrying ? 0 : 1)
-                if isRetrying {
-                    ProgressView()
-                }
-            }
+    private func action(_ exit: ReelOpenFailurePresentation.Exit) -> MeeshyStateBlockAction {
+        switch exit {
+        case .retry:
+            return MeeshyStateBlockAction(
+                title: String(localized: "feed.post.detail.loadFailed.retry", defaultValue: "Réessayer", bundle: .main),
+                isPending: isRetrying,
+                perform: retry
+            )
+        case .back:
+            return MeeshyStateBlockAction(
+                title: String(localized: "feed.post.detail.unavailable.back", defaultValue: "Retour", bundle: .main),
+                perform: onClose
+            )
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(isRetrying)
-        .padding(.top, MeeshySpacing.xs)
+    }
+
+    private func retry() {
+        guard !isRetrying else { return }
+        Task {
+            isRetrying = true
+            await onRetry()
+            isRetrying = false
+        }
+    }
+}
+
+/// Ce que le bloc d'un réel introuvable dit et propose, pur (#25461).
+enum ReelOpenFailurePresentation {
+    enum Exit: Equatable {
+        case retry
+        case back
+    }
+
+    static func kind(for failure: ContentFetchFailure) -> MeeshyStateBlockKind {
+        switch failure {
+        case .network: return .offline
+        case .server: return .error
+        case .forbidden, .notFound: return .denied
+        }
+    }
+
+    /// Réessayer en principal quand réessayer peut aboutir ; sinon Retour.
+    static func primaryExit(for failure: ContentFetchFailure) -> Exit {
+        failure.offersRetry ? .retry : .back
+    }
+
+    static func secondaryExit(for failure: ContentFetchFailure) -> Exit? {
+        failure.offersRetry ? .back : nil
     }
 }

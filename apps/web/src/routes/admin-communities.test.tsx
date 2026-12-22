@@ -133,9 +133,10 @@ describe('AdminCommunitiesPanel — de vrais noms, des métadonnées interprét�
     expect(crumbs).toEqual(['Échanges', 'Communautés']);
   });
 
-  test('le compteur de résultats dit le total servi', async () => {
+  test('le total se dit une fois, au pied de la liste (#25442)', async () => {
     const { host } = await ouvrir();
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('Résultats : 31');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('31');
   });
 });
 

@@ -5,7 +5,7 @@ import { AdminFilterChips, AdminListToolbar, type AdminToolbarFilter } from '@/c
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminRetryButton } from '@/components/admin/states';
-import { BRAND } from '@/components/admin/tone';
+import { AdminButton } from '@/components/admin/button';
 import { formatCount } from '@/lib/admin/interpret/numbers';
 import {
   RANKING_ENTITY_TYPES,
@@ -136,15 +136,9 @@ export function AdminRankingPanel({ language, deps = apiDeps, now = defaultNow }
           {...(widenable
             ? {
                 action: (
-                  <button
-                    type="button"
-                    data-admin-action="widen-period"
-                    onClick={() => write(withPeriod(state, 'all'))}
-                    className="rounded-chip px-4 text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-                    style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-                  >
+                  <AdminButton data={{ 'data-admin-action': 'widen-period' }} onClick={() => write(withPeriod(state, 'all'))}>
                     {translateAdmin(language, 'admin.ranking.widen')}
-                  </button>
+                  </AdminButton>
                 ),
               }
             : {})}
@@ -179,8 +173,6 @@ export function AdminRankingPanel({ language, deps = apiDeps, now = defaultNow }
     );
   };
 
-  const total = query.data?.rows.length;
-
   return (
     <div className="grid gap-6" data-admin-ranking>
       <AdminPageHeader
@@ -201,7 +193,6 @@ export function AdminRankingPanel({ language, deps = apiDeps, now = defaultNow }
           language={language}
           filters={filters}
           {...(isDefaultRankingState(state) ? {} : { onReset: () => write(parseRankingState(new URLSearchParams())) })}
-          {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.ranking.count', { count: formatCount(total, language) }) })}
         />
         {scope === 'none' ? <AdminInlineNotice tone="info" text={translateAdmin(language, 'admin.ranking.periodNone')} /> : null}
         {scope === 'creation' ? <AdminInlineNotice tone="info" text={translateAdmin(language, 'admin.ranking.periodCreation')} /> : null}

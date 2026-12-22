@@ -5,12 +5,13 @@ import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { GLYPHS } from './glyphs';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
+import { ThreadScrollVoice } from './thread-scroll-voice';
 import { TypingDots } from './typing-dots';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import { initialsOf } from '@/lib/view/conversation';
 import { interfaceTypingFormatter, typingAnnouncement } from '@/lib/view/typing-roster';
-import type { UnreadAttachmentKind, UnreadAttachmentPreview } from '@/lib/view/unread-below';
+import type { UnreadAttachmentKind, UnreadAttachmentPreview, UnreadCall, UnreadVoice } from '@/lib/view/unread-below';
 import type { ListPaginationState } from '@/lib/lens/pagination';
 import type { ThreadLoadSignal } from '@/lib/view/thread-load-signal';
 import { lastMessageLine, scrollToBottomLabel, unreadHeadline } from '@/lib/view/thread-chrome';
@@ -81,6 +82,8 @@ export function ScrollToBottomButton({
   onClick,
   loading = null,
   attachment = null,
+  voice = null,
+  call = null,
   typists = NO_TYPISTS,
   typistAvatarOf,
 }: {
@@ -91,6 +94,10 @@ export function ScrollToBottomButton({
   readonly onClick: () => void;
   readonly loading?: { readonly kind: ThreadLoadSignal; readonly text: string } | null;
   readonly attachment?: UnreadAttachmentPreview | null;
+  /** Le vocal non lu qui s'écoute depuis la pastille (#21803). */
+  readonly voice?: UnreadVoice | null;
+  /** L'appel non vu, montré par son glyphe (#21803). */
+  readonly call?: UnreadCall | null;
   readonly typists?: readonly TypingEntry[];
   readonly typistAvatarOf?: ((userId: string) => string | undefined) | undefined;
 }) {
@@ -100,11 +107,67 @@ export function ScrollToBottomButton({
   const typingLabel = typing ? typingAnnouncement(typists.map((typist) => typist.displayName), interfaceTypingFormatter(language)) : '';
   const scrollLabel = scrollToBottomLabel(unreadCount);
   const label = loading?.text ?? (typing ? `${typingLabel}, ${scrollLabel}` : scrollLabel);
-  const piece = unreadCount > 0 ? attachment : null;
-  const preview = unreadCount > 0 ? (lastMessageLine({ senderName, text: previewText }) ?? (piece === null ? null : translate(language, MEDIA_LABEL[piece.kind]))) : null;
+  const listening = loading === null && unreadCount > 0 ? voice : null;
+  const piece = unreadCount > 0 && listening === null ? attachment : null;
+  const shownCall = unreadCount > 0 ? call : null;
+  const preview = unreadCount > 0 ? (lastMessageLine({ senderName, text: previewText }) ?? (attachment === null ? null : translate(language, MEDIA_LABEL[attachment.kind]))) : null;
   const showHeadline = unreadHeadline(unreadCount);
-  const rich = typing || preview !== null;
+  const rich = typing || preview !== null || shownCall !== null;
   const inert = loading?.kind === 'seeking';
+  const returning = {
+    onClick: inert ? undefined : onClick,
+    'aria-label': label,
+    'data-scroll-return': '',
+    ...(loading === null ? {} : { 'aria-busy': true, 'data-thread-loading': loading.kind }),
+    ...(inert ? { 'aria-disabled': true } : {}),
+  };
+  const placement = { bottom: 'var(--thread-scroll-button-bottom)', color: 'var(--accent-ink, var(--color-ios-on-brand))' };
+
+  const body =
+    loading !== null ? (
+      <span className="flex max-w-[180px] items-center gap-2 px-3 py-1.5" aria-hidden>
+        {inert ? <Glyph name="magnifyingGlass" size={14} /> : null}
+        <span className="truncate text-mini font-semibold">{loading.text}</span>
+        <TypingDots color="currentColor" />
+      </span>
+    ) : rich ? (
+      <span className="flex max-w-[260px] items-center gap-2 px-3 py-1.5 text-start" aria-hidden>
+        {piece === null ? null : <UnreadAttachmentColumn piece={piece} />}
+        {shownCall === null ? null : <UnreadCallGlyph call={shownCall} />}
+        <span className="flex min-w-0 flex-col items-start gap-0.5">
+          {typing ? <TypistFaces typists={typists} avatarOf={typistAvatarOf} /> : null}
+          {showHeadline ? (
+            <span className="text-mini font-semibold">{translate(language, 'thread.unread-separator.other', { count: String(unreadCount) })}</span>
+          ) : null}
+          {preview === null ? null : <span className="max-w-full truncate text-mini">{preview}</span>}
+        </span>
+        <span data-scroll-caret="" className="grid shrink-0 place-items-center">
+          <Glyph name="caretDown" size={14} />
+        </span>
+      </span>
+    ) : (
+      <span className="grid place-items-center" aria-hidden>
+        <span data-scroll-caret="" className="grid place-items-center">
+          <Glyph name="caretDown" size={16} />
+        </span>
+      </span>
+    );
+
+  if (listening !== null) {
+    return (
+      <MeeshyGlass
+        tone="theme"
+        tint="accent"
+        className="thread-scroll-to-bottom absolute end-4 z-20 flex min-h-11 items-center rounded-chip ps-1"
+        style={placement}
+      >
+        <ThreadScrollVoice voice={listening} language={language} />
+        <button type="button" {...returning} className="grid min-h-11 min-w-11 place-items-center rounded-chip active:opacity-80">
+          {body}
+        </button>
+      </MeeshyGlass>
+    );
+  }
 
   return (
     <MeeshyGlass
@@ -113,41 +176,22 @@ export function ScrollToBottomButton({
       tone="theme"
       tint="accent"
       interactive
-      onClick={inert ? undefined : onClick}
-      aria-label={label}
-      {...(loading === null ? {} : { 'aria-busy': true, 'data-thread-loading': loading.kind })}
-      {...(inert ? { 'aria-disabled': true } : {})}
+      {...returning}
       className="thread-scroll-to-bottom absolute end-4 z-20 grid min-h-11 min-w-11 place-items-center rounded-chip"
-      style={{ bottom: 'var(--thread-scroll-button-bottom)', color: 'var(--accent-ink, var(--color-ios-on-brand))' }}
+      style={placement}
     >
-      {loading !== null ? (
-        <span className="flex max-w-[180px] items-center gap-2 px-3 py-1.5" aria-hidden>
-          {inert ? <Glyph name="magnifyingGlass" size={14} /> : null}
-          <span className="truncate text-mini font-semibold">{loading.text}</span>
-          <TypingDots color="currentColor" />
-        </span>
-      ) : rich ? (
-        <span className="flex max-w-[260px] items-center gap-2 px-3 py-1.5 text-start" aria-hidden>
-          {piece === null ? null : <UnreadAttachmentColumn piece={piece} />}
-          <span className="flex min-w-0 flex-col items-start gap-0.5">
-            {typing ? <TypistFaces typists={typists} avatarOf={typistAvatarOf} /> : null}
-            {showHeadline ? (
-              <span className="text-mini font-semibold">{translate(language, 'thread.unread-separator.other', { count: String(unreadCount) })}</span>
-            ) : null}
-            {preview === null ? null : <span className="max-w-full truncate text-mini">{preview}</span>}
-          </span>
-          <span data-scroll-caret="" className="grid shrink-0 place-items-center">
-            <Glyph name="caretDown" size={14} />
-          </span>
-        </span>
-      ) : (
-        <span className="grid place-items-center" aria-hidden>
-          <span data-scroll-caret="" className="grid place-items-center">
-            <Glyph name="caretDown" size={16} />
-          </span>
-        </span>
-      )}
+      {body}
     </MeeshyGlass>
+  );
+}
+
+const CALL_TINT: Readonly<Record<'error' | 'warning', string>> = { error: 'var(--ios-error)', warning: 'var(--ios-warning)' };
+
+function UnreadCallGlyph({ call }: { readonly call: UnreadCall }) {
+  return (
+    <span data-scroll-call={call.media} className="grid shrink-0 place-items-center" style={call.tone === null ? undefined : { color: CALL_TINT[call.tone] }}>
+      <GlyphSvg glyph={call.media === 'video' ? COMPOSER_GLYPHS.videoCamera : GLYPHS.phone} size={18} />
+    </span>
   );
 }
 

@@ -306,6 +306,12 @@ describe('AdminCommunityPanel — les cartes et la modale des membres', () => {
     expectNoRawIdentifiers(host);
   });
 
+  test('le total des membres se dit une fois, au pied de la liste (#25442)', async () => {
+    await ouvrir([], `/admin/communities/${ID(3)}?tab=members`);
+    expect(document.querySelector('[data-admin-community-panel="members"] [data-admin-toolbar-count]')).toBeNull();
+    expect(document.querySelector('[data-admin-community-panel="members"] [data-admin-list-range]')?.textContent).toContain('42');
+  });
+
   test('les filtres de rôle et de présence réécrivent l’adresse en gardant l’onglet', async () => {
     const { gateway } = await ouvrir([], `/admin/communities/${ID(3)}?tab=members`);
     const role = document.querySelector('[data-admin-filter="role"]') as HTMLSelectElement;
