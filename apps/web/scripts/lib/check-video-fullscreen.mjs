@@ -9,7 +9,7 @@
  * sont remis par l'hôte (`check-thread-states.mjs`).
  */
 import { awaitCondition } from './await-fact.mjs';
-import { requireRowSettled } from './check-media.mjs';
+import { reachRow } from './check-media.mjs';
 import { auRepos } from './reach-at-rest.mjs';
 
 const VIDEO_MESSAGE_ID = 'media-12';
@@ -17,26 +17,8 @@ const VIEWER_VIDEO = '[data-media-viewer] [data-viewer-page]:not([inert]) video'
 
 async function reachMessage(page, expect) {
   await page.waitForSelector('[data-message]');
-  const scroller = page.locator('main#contenu');
-  /* Vers la rangée, jamais vers le haut du fil : remontée à `scrollTop = 0`, la rangée
-     présente au premier rendu (ancré en bas) quitte la fenêtre du virtualiseur. */
-  for (let attempt = 1; attempt <= 40; attempt += 1) {
-    const centred = await scroller.evaluate((el, id) => {
-      const row = document.querySelector(`[data-message="${id}"]`);
-      if (row !== null) {
-        row.scrollIntoView({ block: 'center' });
-        return true;
-      }
-      el.scrollTop = Math.max(0, el.scrollTop - el.clientHeight / 2);
-      return false;
-    }, VIDEO_MESSAGE_ID);
-    if (await awaitCondition(page, ({ id, wanted }) => wanted && document.querySelector(`[data-message="${id}"]`) !== null, { id: VIDEO_MESSAGE_ID, wanted: centred }, { timeoutMs: 150 })) break;
-  }
-  await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
-  const row = page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`);
-  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
-  return row.locator('[data-media-tile]').filter({ has: page.locator('video') }).first();
+  await reachRow(page, VIDEO_MESSAGE_ID, expect);
+  return page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`).locator('[data-media-tile]').filter({ has: page.locator('video') }).first();
 }
 
 async function openViewer(page, tile) {
@@ -142,6 +124,13 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
   expect(secondFine > firstFine, `${label} en lecture, deux relevés de la pastille à moins de 200 ms d'écart diffèrent (${firstFine} → ${secondFine})`);
   expect((await page.evaluate(() => document.querySelector('.media-transport-thumb').style.left)) === '', `${label} la pastille ne se place plus par « left »`);
 
+  // ===== V10 bis — la position se lit sur la BARRE seule, comme iOS (#21630) : aucun anneau ne la redit =====
+  const sayers = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-media-viewer] [aria-valuenow]')].map((el) => ({ role: el.getAttribute('role'), name: el.getAttribute('aria-label'), ring: el.closest('[data-kit-progress-ring]') !== null })),
+  );
+  const rings = await page.evaluate(() => [...document.querySelectorAll('[data-media-viewer] [data-kit-progress-ring]')].filter((ring) => ring.closest('[data-buffering]') === null).length);
+  expect(sayers.length === 1 && sayers[0].role === 'slider' && (sayers[0].name ?? '') !== '' && !sayers[0].ring && rings === 0, `${label} en lecture, seule la barre nommée dit la position, aucun anneau hors tampon (${JSON.stringify({ sayers, rings })})`);
+
   // ===== V11 — à plusieurs pièces, J recule de 10 s et Maj+flèche parcourt la piste, sans paginer =====
   const pieces = await page.locator('[data-media-viewer] [data-filmstrip-item]').count();
   const indexBefore = await page.locator('[data-media-viewer]').getAttribute('data-viewer-index');
@@ -231,6 +220,18 @@ async function portrait({ browser, BASE, expect, setScheme, scheme, label }) {
     VIDEO_MESSAGE_ID,
     { timeout: 8000 },
   ).catch(() => {});
+  // ===== V5 bis — les contrôles de tête de la tuile sont le verre du kit : 36 visibles, 44 sous le doigt (#21550) =====
+  const head = await page.evaluate((id) =>
+    ['expand', 'mute'].map((name) => {
+      const control = document.querySelector(`[data-message="${id}"] [data-media-tile] [data-video-control="${name}"]`);
+      if (control === null) return { name, missing: true };
+      const box = control.getBoundingClientRect();
+      const hits = (x, y) => document.elementFromPoint(x, y)?.closest(`[data-video-control="${name}"]`) === control;
+      const outside = name === 'expand' ? box.right + 3 : box.left - 3;
+      return { name, width: Math.round(box.width), height: Math.round(box.height), kit: control.classList.contains('kit-btn'), slack: hits(outside, box.top + box.height / 2) && hits(box.left + box.width / 2, box.bottom + 3) };
+    }),
+  VIDEO_MESSAGE_ID);
+  expect(head.every((control) => control.kit && control.width === 36 && control.height === 36 && control.slack), `${label} sur la tuile, plein écran et son sont le verre du kit en 36, touchés jusqu'à 44 (${JSON.stringify(head)})`);
   await tile.locator('[data-video-control="expand"]').click();
   await page.waitForSelector('[data-media-viewer]');
   const tileAt = await page.evaluate((id) => document.querySelector(`[data-message="${id}"] [data-media-tile] video`).currentTime, VIDEO_MESSAGE_ID);

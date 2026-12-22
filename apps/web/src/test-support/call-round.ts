@@ -1,14 +1,14 @@
 /**
  * CE QUE LE ROND D'UN BOUTON D'APPEL MONTRE (#21990) — lu sur le bouton de verre du kit
  * (`MeeshyGlassButtonFace`) que `CallButton` pose dans son `<button>`, jamais sur une classe :
- * la tenue (disque dans une pilule, verre isolé, plein blanc, rouge), son diamètre, et s'il
- * porte un flou à lui. Les boutons qui dessinent encore le disque d'appel (`glass-call-disc`)
- * restent reconnus comme disques, et le verre d'appel (`glass-call`) comme verre isolé, tant
- * qu'ils ne sont pas passés au kit (#25577).
+ * la tenue (disque dans une pilule, verre isolé, plein blanc, rouge, vert de confirmation), son
+ * diamètre, et s'il porte un flou à lui. Les boutons qui dessinent encore le disque d'appel
+ * (`glass-call-disc`) restent reconnus comme disques, et le verre d'appel (`glass-call`) comme
+ * verre isolé.
  */
-export type CallRoundTone = 'disc' | 'glass' | 'active' | 'danger';
+export type CallRoundTone = 'disc' | 'glass' | 'active' | 'danger' | 'confirm';
 
-const TONE_OF_KIND: Readonly<Record<string, CallRoundTone>> = { soft: 'disc', normal: 'glass', active: 'active', destructive: 'danger' };
+const TONE_OF_KIND: Readonly<Record<string, CallRoundTone>> = { soft: 'disc', normal: 'glass', active: 'active', destructive: 'danger', confirm: 'confirm' };
 
 export const callRoundOf = (button: Element | null | undefined): HTMLElement | null => {
   if (button === null || button === undefined) return null;
