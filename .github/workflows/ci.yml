@@ -1264,6 +1264,18 @@ jobs:
           cd apps/web
           node scripts/check-calls-captions.mjs
 
+      # #25672 — un appel en cours ne remonte pas son étage quand la coquille se
+      # repeint, sur le build Preact : le chunk de l'étage retenu, la coquille
+      # le monte avec son secours ; libéré, l'appel se connecte et ses commandes
+      # se rangent ; deux navigations repeignent la coquille, et c'est le même
+      # <dialog data-call-stage>, un seul jamais inséré, commandes toujours
+      # rangées. Horloge en pause, clair et sombre, 390 × 844.
+      - name: Gate étage d'appel (identité conservée quand la coquille se repeint)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-stage-identity.mjs
+
       # #6363 / #6321 — découvrir des personnes : trois onglets (Découvrir,
       # Demandes, Bloqués), chaque relation par son geste, accepter/refuser
       # retirent la ligne et font baisser le compte de l'onglet ET du barreau au
