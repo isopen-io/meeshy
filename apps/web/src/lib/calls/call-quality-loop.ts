@@ -49,7 +49,7 @@ export type QualityLoopDeps = {
   readonly sharingScreen?: () => boolean;
   /** #24463 — le pair a déclaré micro ET caméra coupés : son silence n'est pas une panne. */
   readonly peerSilent?: (userId: string) => boolean;
-  /** #24463 — le soin d'un lien muet : une relance ICE de CE lien (`PeerLink.restartIce`). */
+  /** #24463 — le soin d'un lien muet : des identifiants TURN frais puis une relance ICE de CE lien (iOS `attemptReconnection`). */
   readonly heal?: (userId: string) => void;
 };
 

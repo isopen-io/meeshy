@@ -4,9 +4,10 @@ package me.meeshy.sdk.model.call
  * La loi de reprise d'un appel que le serveur tient encore (#9111, #24466) — miroir pur de iOS
  * `CallResumePolicy` : aucune plateforme, aucune horloge, testable en JVM.
  *
- * Ne porte que les règles qu'Android APPLIQUE. Le renoncement d'iOS (`teardownSignal`) et le budget de liaison d'une
- * reprise ont leurs propres sites Android (`GroupReconnectCeiling`, `CallConnectingWatchdog`) : ils ne se redéclarent pas ici, une
- * jumelle non branchée dirait une loi qu'aucun appel ne suit.
+ * Ne porte que les règles qu'Android APPLIQUE, chacune lue par son site : le renoncement d'une reprise
+ * ([failureTellsWire], lu par la fin que décide un collaborateur de `CallViewModel`) et son budget de liaison
+ * ([connectingBudgetMs], lu par `CallConnectingWatchdog` et `CallReliabilityMonitor`). Le plafond de reconnexion d'un
+ * appel établi a son propre site (`GroupReconnectCeiling`).
  */
 object CallResumePolicy {
 
@@ -17,6 +18,23 @@ object CallResumePolicy {
      */
     fun isTransientDuringResume(code: String?, isResuming: Boolean): Boolean =
         isResuming && (code == NOT_A_PARTICIPANT || code == CALL_STATE_CONFLICT)
+
+    /**
+     * iOS `minimumReconnectWindow` : le temps qu'une reprise s'accorde avant de renoncer — jamais moins que la grâce du
+     * serveur plus un battement, sinon l'appareil abandonne un appel que la passerelle tient encore pour lui.
+     */
+    const val MINIMUM_RECONNECT_WINDOW_MS: Long = CallRules.REJOIN_GRACE_MS + CallRules.HEARTBEAT_INTERVAL_MS
+
+    /** iOS `connectingFailBudget` : une reprise attend au moins [MINIMUM_RECONNECT_WINDOW_MS] ; sinon le budget ordinaire. */
+    fun connectingBudgetMs(ordinaryMs: Long, isResuming: Boolean): Long =
+        if (isResuming) maxOf(ordinaryMs, MINIMUM_RECONNECT_WINDOW_MS) else ordinaryMs
+
+    /**
+     * iOS `teardownSignal(.resumeFailure)` : une reprise dont la liaison ne s'est pas rétablie échoue EN SILENCE — la grâce
+     * du serveur décide. `call:end` terminerait l'appel pour celui qui attend le revenant ; `call:end` ne part que d'un
+     * appel jamais décroché, et une reprise l'a été.
+     */
+    fun failureTellsWire(isResuming: Boolean): Boolean = !isResuming
 
     /**
      * À la relance : l'appel DÉCROCHÉ que le serveur garde à l'utilisateur (sa ligne est vivante) et où quelqu'un
