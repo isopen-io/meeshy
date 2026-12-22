@@ -127,7 +127,7 @@ const NOT_A_BADGE_HOST: Readonly<Record<string, string>> = {
 
 /** Ce qui, dans un hôte, multiplie une taille sans être un badge : extrait exact et raison. */
 const NOT_A_BADGE_RATIO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'components/avatar.tsx': {
+  'components/avatar-face.tsx': {
     'size * 0.38': 'le corps des initiales',
     'size * 0.07': 'l’épaisseur du contour d’humeur, un trait et non une taille de badge',
   },
@@ -160,7 +160,7 @@ describe('aucun hôte de badge d’avatar ne redéclare un ratio de taille (#226
   test('les hôtes sont dérivés de leurs marqueurs : les composants de la loi, le rail et la toile d’export en sont', () => {
     const files = hosts.map((host) => host.file);
     const expected = [
-      'components/avatar.tsx',
+      'components/avatar-face.tsx',
       'components/battery-glyph.tsx',
       'components/phone-reachability-glyph.tsx',
       'components/avatar-circle-badge.tsx',

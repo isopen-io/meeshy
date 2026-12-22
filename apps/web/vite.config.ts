@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 import tailwind from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
@@ -11,7 +12,7 @@ import { INLINE_APP_SCHEME_BOOTSTRAP } from './src/lib/inline-scheme-bootstrap.j
 import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
-import { preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
+import { lighterPreloadIndexLists, preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
@@ -418,7 +419,9 @@ const capturePreloadBundle = (): Plugin => ({
   generateBundle: { order: 'pre', handler: (_options, bundle) => preloadDeps.capture(bundle) },
 });
 
-/** Voir `src/lib/build-preload-index-order.ts` (#25546, #21663) : après Vite, qui écrit les listes au `generateBundle`. */
+const gzipNineBytes = (code: string): number => gzipSync(code, { level: 9 }).length;
+
+/** Voir `src/lib/build-preload-index-order.ts` (#25546, #21663, #25658) : après Vite, qui écrit les listes au `generateBundle`. */
 const sortPreloadIndexLists = (): Plugin => ({
   name: 'meeshy:sort-preload-index-lists',
   apply: 'build',
@@ -426,7 +429,7 @@ const sortPreloadIndexLists = (): Plugin => ({
     order: 'post',
     handler: (_options, bundle) => {
       Object.values(bundle).forEach((output) => {
-        if (output.type === 'chunk' && output.code.includes('__vite__mapDeps')) output.code = preloadTableByCoOccurrence(output.code);
+        if (output.type === 'chunk' && output.code.includes('__vite__mapDeps')) output.code = lighterPreloadIndexLists(preloadTableByCoOccurrence(output.code), gzipNineBytes);
       });
     },
   },

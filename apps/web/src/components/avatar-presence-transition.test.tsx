@@ -189,7 +189,7 @@ describe('le point indigo « ici »', () => {
   });
 
   test('une seule taille du point « ici », en-tête compris (#10943)', () => {
-    const avatarSource = readFileSync(new URL('./avatar.tsx', import.meta.url), 'utf8');
+    const avatarSource = readFileSync(new URL('./avatar-face.tsx', import.meta.url), 'utf8');
     const headerSource = readFileSync(new URL('./thread-header.tsx', import.meta.url), 'utf8');
     expect(avatarSource).not.toMatch(/HEADER_HERE_DOT_RATIO|hereDotRatio/);
     expect(headerSource).not.toMatch(/HEADER_HERE_DOT_RATIO|hereDotRatio/);
