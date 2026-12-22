@@ -233,4 +233,31 @@ describe('un seul secours pendant une sonnerie en bannière (#25902)', () => {
     expect(rescues()).toBe(1);
     expect(rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
   });
+
+  test('décroché pendant que l’écran est encore EN VOL : « Raccrocher » paraît à l’expiration du délai', async () => {
+    await stage({ screen: slowScreen(), incomingBanner: paintedBanner() });
+    await settle(1100);
+    expect(rescues()).toBe(0);
+    await act(async () => {
+      const call = callStore.getState().call as ActiveCall;
+      callStore.setState({ call: { ...call, phase: { kind: 'connecting' } } as unknown as ActiveCall });
+    });
+    await settle();
+    expect(rescues()).toBe(1);
+    expect(rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
+  });
+
+  test('le secours parle la langue de l’interface, catalogue chargé ou non', async () => {
+    const before = document.documentElement.lang;
+    document.documentElement.lang = 'de';
+    try {
+      await stage({ screen: failedScreen(), incomingBanner: failedScreen(), bannerLateAfterMs: 5 });
+      await settle(1100);
+      expect(rescues()).toBe(1);
+      expect(rescue()?.getAttribute('aria-label')).toBe('Ablehnen');
+      expect(rescue()?.textContent).toBe('Ablehnen');
+    } finally {
+      document.documentElement.lang = before;
+    }
+  });
 });
