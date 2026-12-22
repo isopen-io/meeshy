@@ -10,6 +10,7 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { callRoundOf, callRoundTone } from '@/test-support/call-round';
 
 import { CallActionRows, type CallRowsKit } from './call-control-actions';
 import { PanelRow } from './call-panel-frame';
@@ -90,8 +91,8 @@ const recordRound = () => {
   document.body.appendChild(host);
   const root = createRoot(host);
   act(() => root.render(<CallActionRows call={call} rows={[{ family: 'call', actions: ['record'] }]} language="fr" panels={panels} kit={kit} />));
-  const round = host.querySelector<HTMLElement>('[data-call-record] > span');
-  const snapshot = { style: round?.getAttribute('style') ?? '', className: round?.className ?? '', glyph: round?.querySelector('span')?.getAttribute('style') ?? null };
+  const button = host.querySelector<HTMLElement>('[data-call-record]');
+  const snapshot = { tone: callRoundTone(button), ink: callRoundOf(button)?.style.getPropertyValue('--kit-btn-ink') ?? null };
   act(() => root.unmount());
   host.remove();
   return snapshot;
@@ -99,22 +100,19 @@ const recordRound = () => {
 
 describe('l’enregistrement en cours est un bouton destructif rouge, comme sur iOS (P12.5)', () => {
   test('au repos, le bouton est un disque de verre, ni rouge ni blanc', () => {
-    const round = recordRound();
-    expect(round.style).not.toContain('background');
-    expect(round.className).toContain('glass-call-disc');
+    expect(recordRound().tone).toBe('disc');
   });
 
   test('pendant l’enregistrement, il est plein rouge — le ton de Fin — et son glyphe se lit sur le rouge', () => {
     callRecordingStore.setState({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'r-1', recorderId: 'u-1', mine: true }, notice: null });
     const round = recordRound();
-    expect(round.style).toContain('background: var(--ios-error-strong)');
-    expect(round.style).not.toContain('background: var(--color-on-media)');
-    expect(round.glyph).toBeNull();
+    expect(round.tone).toBe('danger');
+    expect(round.ink).toBe('var(--color-on-media)');
   });
 
   test('pendant la demande d’accord, il est déjà destructif (iOS : tout état non repos)', () => {
     callRecordingStore.setState({ view: { kind: 'asking', callId: 'call-1', recordingKind: 'audio' }, notice: null });
-    expect(recordRound().style).toContain('background: var(--ios-error-strong)');
+    expect(recordRound().tone).toBe('danger');
   });
 });
 

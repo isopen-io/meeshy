@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 
 import type { PublicationImageRequest } from '@/lib/export/publication-image-store';
 import { mediaAuthorOf, type MessageCardMediaItem, type MessageCardSubject } from '@/lib/export/message-card-subject';
@@ -18,6 +18,12 @@ import { MessageExportSheet } from './thread-export-sheet';
  * arrive TOUT DE SUITE, en préparation : le moteur d'export de scène rend la
  * composition entière (`renderSceneFile`, sans feuille ni bandeau), puis le
  * fichier devient le média de la carte. Rien ne part avant lui.
+ *
+ * EN MODE RAPIDE (#21836), l'atelier n'est que le retour visuel de l'export :
+ * la carte part au format par défaut dès qu'elle est peinte, et l'atelier se
+ * referme. Une œuvre dont le rendu échoue ne part pas : l'atelier reste
+ * ouvert, l'échec dit. L'annonce vit chez l'hôte (`announce`), parce que
+ * l'atelier n'est plus là pour la dire quand l'enregistrement le referme.
  */
 export type SceneFileRenderer = (scene: SceneExportSubject, signal: AbortSignal) => Promise<RenderedSceneFile | null>;
 
@@ -87,6 +93,7 @@ export default function PublicationImageSheet({
   request,
   handle,
   onClose,
+  announce,
   ports = {},
   renderScene = browserSceneRenderer,
   createObjectURL = (blob) => URL.createObjectURL(blob),
@@ -95,36 +102,39 @@ export default function PublicationImageSheet({
   readonly request: PublicationImageRequest;
   readonly handle: string | null;
   readonly onClose: () => void;
+  /** La voix de l'atelier — tenue par l'hôte, qui survit à la fermeture. */
+  readonly announce: (message: string) => void;
   /** Les portes de l'atelier — injectées par les témoins. */
   readonly ports?: PublicationSheetPorts;
   readonly renderScene?: SceneFileRenderer;
   readonly createObjectURL?: (blob: Blob) => string;
   readonly revokeObjectURL?: (url: string) => void;
 }) {
-  const [announcement, setAnnouncement] = useState('');
   const scene = useSceneMedia(request, renderScene, { create: createObjectURL, revoke: revokeObjectURL });
   const subject = useMemo<MessageCardSubject>(
     () => (scene.state === 'ready' ? { ...request.subject, media: [scene.item, ...request.subject.media] } : request.subject),
     [request.subject, scene],
   );
-  const language = currentInterfaceLanguage();
+  const failed = scene.state === 'failed';
+  const voice = useRef(announce);
+  voice.current = announce;
+  useEffect(() => voice.current(''), []);
+  useEffect(() => {
+    if (failed) voice.current(translateExportCard(currentInterfaceLanguage(), 'export.announce.failed'));
+  }, [failed]);
   return (
-    <>
-      <p role="status" aria-live="polite" className="sr-only" data-publication-image-status="">
-        {scene.state === 'failed' ? translateExportCard(language, 'export.announce.failed') : announcement}
-      </p>
-      <ExportCatalogGate>
-        <MessageExportSheet
-          subject={subject}
-          subjectKey={`${request.key}|${scene.state}`}
-          preparing={scene.state === 'preparing'}
-          handle={handle}
-          conversationTitle={null}
-          announce={setAnnouncement}
-          onClose={onClose}
-          {...ports}
-        />
-      </ExportCatalogGate>
-    </>
+    <ExportCatalogGate>
+      <MessageExportSheet
+        subject={subject}
+        subjectKey={`${request.key}|${scene.state}`}
+        preparing={scene.state === 'preparing'}
+        handle={handle}
+        conversationTitle={null}
+        quick={request.quick === true && !failed}
+        announce={announce}
+        onClose={onClose}
+        {...ports}
+      />
+    </ExportCatalogGate>
   );
 }
