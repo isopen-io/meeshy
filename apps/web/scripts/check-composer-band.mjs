@@ -41,9 +41,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos as reposDe } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP, 'dist');
@@ -202,9 +202,16 @@ const ilots = async (page, etat, scheme) => {
   return prises;
 };
 
-/** L'opacité RENDUE de la plaque, son fondu fini : on attend que plus aucune transition ne la porte, pas un délai (#25712). */
+/** Un ÉTAT, jamais un délai (#25719) : vrai dès qu'il tient, faux s'il ne tient pas dans le temps imparti. */
+const tient = (page, predicat) =>
+  page.waitForFunction(predicat, null, { timeout: 5000, polling: 'raf' }).then(
+    () => true,
+    () => false,
+  );
+
+/** L'opacité RENDUE de la plaque, son fondu fini : la loi du repos, restreinte à la plaque (#25719). */
 const plaque = async (page) => {
-  await awaitCondition(page, () => (document.querySelector('.thread-composer-plate')?.getAnimations().length ?? 0) === 0);
+  await reposDe(page, { selecteur: '.thread-composer-plate', timeout: 5000 });
   return page.evaluate(() => {
     const el = document.querySelector('.thread-composer-plate');
     if (el === null) return null;
@@ -468,7 +475,8 @@ for (const scheme of ['light', 'dark']) {
   expect((await plaque(page)) === 0, `${scheme} · au repos, aucune plaque de verre derrière la barre (#25712)`);
   expect((await texteSousLaBande(page)) === 0, `${scheme} · au repos, la réserve basse laisse la bande vide (contre-épreuve)`);
 
-  /* LE REPOS, pas l'escamotage : on lit la bande telle qu'elle se pose. */
+  /* LE REPOS, pas l'escamotage : on lit la bande telle qu'elle se pose. Le geste part d'un fil au repos (#25719). */
+  await reposDe(page, { selecteur: 'main, .thread-composer-chrome', timeout: 5000 });
   await remonterJusquAuTexte(page);
 
   const sousLaBande = await texteSousLaBande(page);
@@ -539,7 +547,7 @@ for (const scheme of ['light', 'dark']) {
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-composer-wand-menu]', { state: 'detached' });
   expect((await plaque(page)) === 0, `${scheme} · le menu refermé : la plaque s'est effacée`);
-  expect((await page.locator('.composer-band-leaving > *').count()) === 0, `${scheme} · la bande sortie a quitté la page`);
+  expect(await tient(page, () => document.querySelector('.composer-band-leaving > *') === null), `${scheme} · la bande sortie a quitté la page`);
   await champ.focus();
   expect((await plaque(page)) === 0, `${scheme} · au focus, aucune plaque de verre`);
   await champ.fill('Bonjour');
