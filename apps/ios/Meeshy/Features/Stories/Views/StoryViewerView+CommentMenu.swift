@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 
 /// **Le brouillon d'édition d'un commentaire de story** (#8709). Le
 /// remplacement et le retrait vivent dans le fil partagé (`FeedCommentThread`).
@@ -107,7 +108,7 @@ extension StoryViewerView {
             readerLanguages: readerLanguages,
             reactions: commentSession.hearts.tally(of: comment),
             onReply: {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
                     commentSession.replyTarget = comment
                 }
                 // Répondre à une réponse (niveau 2) : la réponse reste plate au niveau 2
