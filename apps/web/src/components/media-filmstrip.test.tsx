@@ -8,6 +8,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { filmstripScrollOffset } from '@/lib/view/media-stage';
 
 import { MediaFilmstrip } from './media-filmstrip';
+import { preloadViewerGestures } from './media-viewer-motion';
 
 const photo = (id: string): Attachment =>
   ({ id, messageId: `m-${id}`, fileName: `${id}.jpg`, originalName: `${id}.jpg`, mimeType: 'image/jpeg', fileSize: 1, fileUrl: `/u/${id}.jpg`, uploadedBy: 'u', createdAt: '2026-09-20T10:00:00.000Z' }) as unknown as Attachment;
@@ -18,6 +19,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeAll(async () => {
+  await preloadViewerGestures();
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');

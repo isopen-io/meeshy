@@ -18,6 +18,12 @@ export type PublicationImageRequest = {
   readonly subject: MessageCardSubject;
   /** La scène à rendre en média de la carte — sans filigrane ni emballage : la carte signe elle-même. */
   readonly scene: SceneExportSubject | null;
+  /**
+   * « Imager rapide » (#21836) — l'atelier s'ouvre en mode rapide : la carte,
+   * peinte au format par défaut, part dès qu'elle est prête, et l'atelier se
+   * referme seul. Il n'est demandé que si un format par défaut existe.
+   */
+  readonly quick?: boolean;
 };
 
 type Listener = () => void;
