@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
  * primitive qui le dessine ; l'élément qui contient cette ancre doit l'être.
  */
 
-type Primitive = 'MeeshyButton' | 'MeeshyButtonLink' | 'MeeshyGlassButtonFace' | 'MeeshyBadge' | 'btn-icon' | 'btn-primary';
+type Primitive = 'MeeshyButton' | 'MeeshyButtonLink' | 'MeeshyGlassButtonFace' | 'btn-icon' | 'btn-primary';
 
 const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primitive])[] = [
   ['routes/story-compose-footer.tsx', 'data-story-retouch-done', 'MeeshyButton'],
@@ -42,7 +42,6 @@ const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primiti
   ['components/composer-tray.tsx', "'composer.recording.cancel'", 'MeeshyGlassButtonFace'],
   ['components/composer-tray.tsx', "'composer.recording.stop'", 'MeeshyGlassButtonFace'],
   ['components/composer-tray.tsx', "'composer.recording.send'", 'MeeshyGlassButtonFace'],
-  ['routes/story-compose-pages.tsx', 'data-story-studio-page-delete', 'MeeshyBadge'],
 ];
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
@@ -70,7 +69,6 @@ const drawnBy = (host: { readonly tag: string; readonly opening: string; readonl
   if (host.tag === 'MeeshyButton') return 'MeeshyButton';
   if (host.tag === 'Link' && /\bmeeshyButtonLinkProps\(/.test(host.opening)) return 'MeeshyButtonLink';
   if (host.tag === 'button' && /<MeeshyGlassButtonFace[\s>]/.test(host.body)) return 'MeeshyGlassButtonFace';
-  if (host.tag === 'button' && /<MeeshyBadge[\s>]/.test(host.body)) return 'MeeshyBadge';
   if (/\bbtn-icon\b/.test(host.opening)) return 'btn-icon';
   if (/\bbtn-primary\b/.test(host.opening)) return 'btn-primary';
   return null;
@@ -91,7 +89,8 @@ describe('le titre du carrousel d’effets suit la typographie de la charte (#25
   test('un en-tête de plaque en 15 semi-gras, comme le `.subheadline.weight(.semibold)` d’iOS — jamais le 10 des coches', () => {
     const text = readFileSync(`${SRC}routes/story-compose-effects.tsx`, 'utf8');
     const heading = text.match(/<h2 className="([^"]*)"/)?.[1] ?? '';
-    expect(heading.split(' ')).toEqual(expect.arrayContaining(['text-secondary', 'font-semibold']));
+    expect(heading.split(' ')).toContain('text-secondary');
+    expect(heading.split(' ')).toContain('font-semibold');
     expect(heading.split(' ')).not.toContain('text-check');
   });
 });

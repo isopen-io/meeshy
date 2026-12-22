@@ -11,6 +11,7 @@ import { GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
+import { MeeshyButton, MeeshyButtonLabel, meeshyButtonLinkProps } from './kit/meeshy-button';
 import { Link } from '@/routes/route-table';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
@@ -116,11 +117,8 @@ export type PickedSticker = { readonly file: File; readonly sticker: MessageStic
 
 const MEE_FALLBACK = <p className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>…</p>;
 
-const ACTION = 'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-body disabled:opacity-50';
-const ACTION_STYLE = {
-  backgroundColor: 'color-mix(in srgb, var(--ios-tile-sticker) 14%, transparent)',
-  color: 'var(--color-ios-ink)',
-} as const;
+/** La teinte des actions de la bibliothèque : celle de la tuile Stickers du composeur. */
+const STICKER_TINT = 'var(--ios-tile-sticker)';
 
 export function ComposerStickerSheet({
   draft = '',
@@ -369,14 +367,13 @@ export function ComposerStickerSheet({
             </Suspense>
             {/* UNE SEULE BOUTIQUE (#10712, spec § 9) : ce qu'on possède est dans les onglets, le reste dans la vitrine unique, filtrée sur les stickers. */}
             <Link
+              {...meeshyButtonLinkProps({ kind: 'tinted', size: 44, width: 'fill', tint: 'var(--accent, var(--color-ios-brand))', className: 'mt-3' })}
               to="settings"
               search={{ volet: 'packs', domaine: 'sticker' }}
               data-sticker-shop-more
               onClick={onClose}
-              className="mt-3 flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
-              style={{ color: 'var(--accent, var(--color-ios-brand))', outlineColor: 'var(--accent, var(--color-ios-brand))', backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 10%, transparent)' }}
             >
-              {translateStickerPacks(language, 'stickerPacks.shopMore')}
+              <MeeshyButtonLabel title={translateStickerPacks(language, 'stickerPacks.shopMore')} />
             </Link>
           </div>
         ) : (
@@ -389,19 +386,37 @@ export function ComposerStickerSheet({
             className="flex flex-col gap-3 px-4 pb-4"
           >
             <div className="flex flex-wrap gap-2">
-              <button type="button" data-sticker-create className={ACTION} style={ACTION_STYLE} disabled={busy} onClick={() => fileInput.current?.click()}>
-                <GlyphSvg glyph={COMPOSER_GLYPHS.imageSquare} size={18} />
-                <span>{translate(language, 'composer.sticker.fromImage')}</span>
-              </button>
-              <button type="button" data-sticker-paste className={ACTION} style={ACTION_STYLE} disabled={busy} onClick={() => void pasteFromClipboard()}>
-                <GlyphSvg glyph={COMPOSER_GLYPHS.clipboardText} size={18} />
-                <span>{translate(language, 'composer.sticker.paste')}</span>
-              </button>
+              <MeeshyButton
+                title={translate(language, 'composer.sticker.fromImage')}
+                glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.imageSquare} size={16} />}
+                kind="tinted"
+                size={44}
+                tint={STICKER_TINT}
+                disabled={busy}
+                onPress={() => fileInput.current?.click()}
+                data={{ 'data-sticker-create': '' }}
+              />
+              <MeeshyButton
+                title={translate(language, 'composer.sticker.paste')}
+                glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.clipboardText} size={16} />}
+                kind="tinted"
+                size={44}
+                tint={STICKER_TINT}
+                disabled={busy}
+                onPress={() => void pasteFromClipboard()}
+                data={{ 'data-sticker-paste': '' }}
+              />
               <InfoHintButton hint={pasteHint} state={pasteHintState} />
               {stickers.length > 0 ? (
-                <button type="button" data-sticker-manage className={ACTION} style={ACTION_STYLE} aria-pressed={managing} onClick={() => setManaging((on) => !on)}>
-                  <span>{translate(language, managing ? 'composer.sticker.done' : 'composer.sticker.manage')}</span>
-                </button>
+                <MeeshyButton
+                  title={translate(language, managing ? 'composer.sticker.done' : 'composer.sticker.manage')}
+                  kind="tinted"
+                  size={44}
+                  tint={STICKER_TINT}
+                  toggled={managing}
+                  onPress={() => setManaging((on) => !on)}
+                  data={{ 'data-sticker-manage': '' }}
+                />
               ) : null}
               <input
                 ref={fileInput}

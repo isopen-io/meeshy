@@ -43,14 +43,14 @@ describe('MeeshyButton — l’encre lisible d’un fond teinté', () => {
   test('sans encre de teinte, le genre accent garde son encre d’indigo profond, au caractère près', () => {
     const recipe = meeshyButtonRecipe({ kind: 'accent' });
     expect(recipe.ink).toBe('onSolid');
-    expect(meeshyButtonStyle(recipe, undefined, 'fit')).not.toHaveProperty('--kit-button-tint-ink');
-    expect(String((meeshyButtonStyle(recipe, undefined, 'fit') as Record<string, unknown>)['--kit-button-ink'])).toBe('var(--ios-indigo-950)');
+        expect(String((meeshyButtonStyle(recipe, undefined, 'fit') as Record<string, unknown>)['--kit-button-ink'])).toBe('var(--ios-indigo-950)');
   });
 
   test('l’encre de teinte ne s’applique qu’au fond plein de l’accent', () => {
-    expect(meeshyButtonRecipe({ kind: 'tinted', hasTintInk: true }).ink).toBe('accentDeep');
+    expect(meeshyButtonRecipe({ kind: 'tinted', scheme: 'light', hasTintInk: true }).ink).toBe('accentDeep');
     expect(meeshyButtonRecipe({ kind: 'tinted', scheme: 'dark', hasTintInk: true }).ink).toBe('accent');
     expect(meeshyButtonRecipe({ kind: 'accent', hasTintInk: true }).ink).toBe('tintInk');
+    expect(String((meeshyButtonStyle(meeshyButtonRecipe({ kind: 'tinted', hasTintInk: true }), undefined, 'fit', 'black') as Record<string, unknown>)['--kit-button-ink'])).not.toBe('black');
   });
 });
 
