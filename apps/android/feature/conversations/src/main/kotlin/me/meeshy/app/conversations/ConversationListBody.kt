@@ -217,10 +217,9 @@ private fun ConversationListRow(
     isDragging: Boolean = false,
 ) {
     val currentUserId = state.currentUserId
-    val liveCall = signals.liveCall(conversation.id)
-    val actions = remember(viewModel, conversation, currentUserId, rowNavigation, liveCall) {
+    val actions = remember(viewModel, conversation, currentUserId, rowNavigation) {
         ConversationRowActions.forConversation(viewModel, conversation.id)
-            .withNavigation(rowNavigation, conversation, currentUserId, liveCall)
+            .withNavigation(rowNavigation, conversation, currentUserId)
     }
     val fingerprint = conversation.renderFingerprint()
     val stableConversation = remember(conversation.id, fingerprint) { conversation }
@@ -241,7 +240,7 @@ private fun ConversationListRow(
             nowMillis = now,
             hasPendingSync = signals.hasPendingSync(conversation.id),
             here = signals.peerHere(conversation, currentUserId).toAvatarHere(),
-            callInProgress = signals.hasCallInProgress(conversation.id),
+            callInProgress = ConversationRowJoinRequest.servedCall(conversation) != null,
             isDragging = isDragging,
         ),
         actions = actions,
