@@ -1,0 +1,191 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { afterAll, describe, expect, test } from 'bun:test';
+import { build } from 'vite';
+
+import { adminReach } from '../vite/admin-reach';
+
+/**
+ * **LE GRAPHE CONSTRUIT REFUSE TOUTE LA FAMILLE M3** (#25657) — chaque forme que
+ * l'audit de #25646 a rejouée en vert contre les témoins de la table est
+ * construite ici, par le vrai bundler et le vrai greffon, sur une application
+ * miniature à la disposition de `apps/web` (`src/routes`, `src/components/admin`,
+ * `src/lib/interface-catalogs`). La base est verte, chaque mutation est rouge,
+ * et les voisins légitimes (`components/glyphs-admin`, `lib/admin/*`) restent
+ * verts.
+ */
+type Files = Readonly<Record<string, string>>;
+
+const WORKSPACE = mkdtempSync(join(tmpdir(), 'admin-reach-'));
+afterAll(() => rmSync(WORKSPACE, { recursive: true, force: true }));
+
+const TABLE_HEAD = `
+import { loadCatalog } from '@/lib/i18n-catalog';
+const adminRelay = (name: string) => import('@/routes/admin-screens').then((relay) => relay.loadAdminScreen(name));
+const adminUsersScreen = () => adminRelay('admin-users');
+`;
+
+const table = (extra: { readonly head?: string; readonly routes?: string; readonly tail?: string } = {}): string => `${TABLE_HEAD}
+${extra.head ?? ''}
+export const ROUTES = {
+  home: { pattern: '/', screen: () => Promise.all([import('@/routes/home'), loadCatalog()]).then(([screen]) => screen) },
+  adminUsers: { pattern: '/adm/users', screen: adminUsersScreen },
+  ${extra.routes ?? ''}
+} as const;
+export const router = { ...ROUTES };
+${extra.tail ?? ''}
+`;
+
+const BASE: Files = {
+  'index.html': '<!doctype html><html><body><script type="module" src="/src/main.ts"></script></body></html>',
+  'src/main.ts': "import { router } from '@/routes/route-table';\nexport const app = router;\n",
+  'src/routes/route-table.ts': table(),
+  'src/routes/admin-screens.ts':
+    "const SCREENS = { 'admin-users': () => import('@/routes/admin-users') } as const;\n" +
+    "export const loadAdminScreen = (name: string) => Promise.all([SCREENS[name as 'admin-users'](), import('@/lib/i18n-admin-catalog').then((m) => m.load())]).then(([s]) => s);\n",
+  'src/routes/admin-users.tsx':
+    "import { AdminTable } from '@/components/admin/table';\nimport { formatCount } from '@/lib/admin/format';\nexport default function AdminUsers() { return AdminTable(formatCount(3)); }\n",
+  'src/routes/home.tsx':
+    "import { GLYPHS } from '@/components/glyphs-admin';\nimport { formatCount } from '@/lib/admin/format';\nexport default function Home() { return GLYPHS.join(formatCount(1)); }\n",
+  'src/routes/about.tsx': 'export default function About() { return "about"; }\n',
+  'src/components/admin/table.tsx': 'export const AdminTable = (label: string) => `admin:${label}`;\n',
+  'src/components/glyphs-admin.tsx': "export const GLYPHS = ['shield', 'gear'];\n",
+  'src/lib/admin/format.ts': 'export const formatCount = (n: number) => `#${n}`;\n',
+  'src/lib/i18n-catalog.ts': "export const loadCatalog = () => import('./interface-catalogs/catalog-fr').then((m) => m.default);\n",
+  'src/lib/i18n-admin-catalog.ts': "export const load = () => import('./interface-catalogs/catalog-admin-fr').then((m) => m.default);\n",
+  'src/lib/interface-catalogs/catalog-fr.ts': "export default { hello: 'bonjour' };\n",
+  'src/lib/interface-catalogs/catalog-admin-fr.ts': "export default { ban: 'bannir' };\n",
+};
+
+const counter = { next: 0 };
+
+type Output = { readonly manualChunks?: (id: string) => string | undefined };
+
+async function buildApp(overrides: Files, output: Output = {}): Promise<string | null> {
+  counter.next += 1;
+  const root = join(WORKSPACE, `app-${counter.next}`);
+  Object.entries({ ...BASE, ...overrides }).forEach(([path, text]) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  });
+  try {
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'silent',
+      resolve: { alias: [{ find: '@', replacement: join(root, 'src') }] },
+      plugins: [adminReach({ routeTable: 'src/routes/route-table.ts' })],
+      build: { write: false, minify: true, outDir: join(root, 'dist'), rollupOptions: { output } },
+    });
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+const LEAKS = "Une route publique atteint l'administration";
+
+describe('le graphe construit : une route publique n’atteint aucun module d’administration (#25657)', () => {
+  test('la base est verte — relais, catalogue d’administration, glyphs-admin et lib/admin légitimes', async () => {
+    expect(await buildApp({})).toBeNull();
+  }, 60_000);
+
+  const MUTATIONS: ReadonlyArray<readonly [string, Files]> = [
+    [
+      'N1 : chargeur déclaré par function',
+      { 'src/routes/route-table.ts': table({ head: "function leakScreen() { return adminRelay('admin-users').then(() => import('@/routes/about')); }", routes: "leak: { pattern: '/leak', screen: leakScreen }," }) },
+    ],
+    [
+      'chargeur déclaré par let',
+      { 'src/routes/route-table.ts': table({ head: "let leakScreen = () => adminRelay('admin-users');", routes: "leak: { pattern: '/leak', screen: leakScreen }," }) },
+    ],
+    [
+      'chargeur annoté d’un type',
+      { 'src/routes/route-table.ts': table({ head: "const leakScreen: () => Promise<unknown> = () => adminRelay('admin-users');", routes: "leak: { pattern: '/leak', screen: leakScreen }," }) },
+    ],
+    [
+      'identifiant en $',
+      { 'src/routes/route-table.ts': table({ head: "const $leak = () => adminRelay('admin-users');", routes: "leak: { pattern: '/leak', screen: $leak }," }) },
+    ],
+    [
+      'spécificateur relatif',
+      { 'src/routes/route-table.ts': table({ routes: "leak: { pattern: '/leak', screen: () => import('./admin-users') }," }) },
+    ],
+    [
+      'spécificateur en gabarit',
+      { 'src/routes/route-table.ts': table({ routes: "leak: { pattern: '/leak', screen: () => import(`@/routes/admin-users`) }," }) },
+    ],
+    [
+      'spécificateur concaténé',
+      { 'src/routes/route-table.ts': table({ routes: "leak: { pattern: '/leak', screen: () => import('@/routes/' + 'admin-users') }," }) },
+    ],
+    [
+      'alias importé d’un autre fichier',
+      {
+        'src/routes/leak-loader.ts': "export const leak = () => import('./admin-users');\n",
+        'src/routes/route-table.ts': `import { leak } from '@/routes/leak-loader';\n${table({ routes: "leak: { pattern: '/leak', screen: leak }," })}`,
+      },
+    ],
+    [
+      'chargeur public qui passe par le relais puis rend un écran public',
+      { 'src/routes/route-table.ts': table({ routes: "leak: { pattern: '/leak', screen: () => adminRelay('admin-users').then(() => import('@/routes/about')) }," }) },
+    ],
+    [
+      'route publique qui emprunte le chargeur d’une route /adm… par la table',
+      { 'src/routes/route-table.ts': table({ routes: "leak: { pattern: '/leak', screen: () => ROUTES.adminUsers.screen() }," }) },
+    ],
+    [
+      'la table charge un écran d’administration à son évaluation',
+      { 'src/routes/route-table.ts': table({ tail: 'void ROUTES.adminUsers.screen();' }) },
+    ],
+    [
+      "écran public qui importe un module d'administration (import '@/routes/admin-users')",
+      { 'src/routes/about.tsx': "import '@/routes/admin-users';\nexport default function About() { return 'about'; }\n", 'src/routes/route-table.ts': table({ routes: "about: { pattern: '/about', screen: () => import('@/routes/about') }," }) },
+    ],
+    [
+      'écran public qui importe un composant d’administration à la demande',
+      {
+        'src/routes/about.tsx': "export default function About() { return import('@/components/admin/table').then((m) => m.AdminTable('x')); }\n",
+        'src/routes/route-table.ts': table({ routes: "about: { pattern: '/about', screen: () => import('@/routes/about') }," }),
+      },
+    ],
+    [
+      'écran public qui charge le catalogue d’administration',
+      {
+        'src/routes/about.tsx': "import { load } from '@/lib/i18n-admin-catalog';\nexport default function About() { return load(); }\n",
+        'src/routes/route-table.ts': table({ routes: "about: { pattern: '/about', screen: () => import('@/routes/about') }," }),
+      },
+    ],
+    [
+      'le socle importe un module d’administration',
+      { 'src/main.ts': "import { router } from '@/routes/route-table';\nimport AdminUsers from '@/routes/admin-users';\nexport const app = [router, AdminUsers];\n" },
+    ],
+    [
+      'route /adm… seule mais adresse publique non littérale',
+      { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
+    ],
+  ];
+
+  MUTATIONS.forEach(([label, files]) => {
+    test(`${label} : la construction échoue`, async () => {
+      expect(await buildApp(files)).toContain(LEAKS);
+    }, 60_000);
+  });
+
+  test('un nom local qui masque un chargeur d’administration n’est pas une fuite', async () => {
+    const shadowing = table({ routes: "about: { pattern: '/about', screen: () => [import('@/routes/about')].map((adminRelay) => adminRelay)[0] }," });
+    expect(await buildApp({ 'src/routes/route-table.ts': shadowing })).toBeNull();
+  }, 60_000);
+
+  test('un module d’administration RANGÉ dans un chunk qu’une route publique télécharge est atteint, sans arête qui le nomme', async () => {
+    const together = (id: string): string | undefined => (/components\/admin\/table|lib\/admin\/format/.test(id) ? 'shared' : undefined);
+    expect(await buildApp({}, { manualChunks: together })).toContain("la route publique « home » (/) atteint l'administration");
+  }, 60_000);
+
+  test('une table que le bundler ne lit pas est refusée, jamais tenue pour vide', async () => {
+    const failure = await buildApp({ 'src/routes/route-table.ts': table().replaceAll('pattern:', 'path:') });
+    expect(failure).toContain("aucune route /adm… n'atteint l'administration");
+  }, 60_000);
+});

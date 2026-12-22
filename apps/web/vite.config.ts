@@ -14,6 +14,7 @@ import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
 import { preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
+import { adminReach } from './vite/admin-reach.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -245,7 +246,10 @@ const prerenderInstitutionalPages = (): Plugin => {
     },
     closeBundle: {
       sequential: true,
-      handler() {
+      /* Une construction déjà en échec ne se préchauffe pas : sans actifs, le
+         script échouerait aussi, et son erreur masquerait la vraie (#25657). */
+      handler(error?: Error) {
+        if (error !== undefined) return;
         const dist = resolve(root, outDir);
         const r = spawnSync('bun', ['run', 'scripts/prerender-institutional.tsx', dist], {
           cwd: root,
@@ -284,7 +288,8 @@ const prerenderLanding = (): Plugin => {
     },
     closeBundle: {
       sequential: true,
-      handler() {
+      handler(error?: Error) {
+        if (error !== undefined) return;
         const r = spawnSync('bun', ['run', 'scripts/prerender-landing.tsx', resolve(root, outDir)], {
           cwd: root,
           stdio: 'inherit',
@@ -555,6 +560,9 @@ export default defineConfig({
   },
   plugins: [
     productionBuildGuard(),
+    /* AUCUNE ROUTE PUBLIQUE N'ATTEINT L'ADMINISTRATION (#25657) — mesuré sur le
+       graphe construit ; la construction échoue sinon (`vite/admin-reach.ts`). */
+    adminReach(),
     capturePreloadBundle(),
     sortPreloadIndexLists(),
     tailwind(),
