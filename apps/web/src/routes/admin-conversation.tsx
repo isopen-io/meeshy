@@ -307,7 +307,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
                 data-admin-action="configure"
                 disabled={!online}
                 onClick={() => setConfiguring(true)}
-                className="inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="btn-press inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
               >
                 {translateAdmin(language, 'admin.conversation.fiche.configure')}
