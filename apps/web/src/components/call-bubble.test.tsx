@@ -2,8 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { authorAccentColor, colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-incoming-form';
-import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
+import { forgetIncomingForm, incomingFormOf, type ActiveCall, type CallMember } from '@/lib/calls/call-store';
 
 import { bubbleShows, CallBubble } from './call-bubble';
 import { ActiveCallView } from './call-overlay';

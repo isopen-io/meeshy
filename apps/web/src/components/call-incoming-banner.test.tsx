@@ -3,14 +3,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
-import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-incoming-form';
+import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-store';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import CallIncomingBanner from './call-incoming-banner';
-import { ActiveCallView } from './call-overlay';
+import CallStageLayer from './call-stage-layer';
 
 /**
  * **LA GRANDE BANNIÈRE D'UN APPEL ENTRANT AU PREMIER PLAN** (#23184, jumelle de `CallInAppBannerView.swift`) :
@@ -249,39 +249,46 @@ describe('« Réduire les animations »', () => {
   });
 });
 
-describe('dans la couche d’appel', () => {
-  const settle = async (): Promise<void> => void (await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 60)))));
+describe('dans l’étage de l’appel', () => {
+  const settle = async (): Promise<void> => void (await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 120)))));
+  const stage = async (call: ActiveCall, visible: boolean): Promise<void> => {
+    incomingFormOf(call, visible);
+    callStore.setState({ call });
+    await act(async () => root.render(<CallStageLayer />));
+    await settle();
+  };
+  const banner = (): Element | null => document.querySelector('[data-call-banner]');
 
   test('onglet visible : la bannière paraît, sans écran plein ni fenêtre modale — la page dessous reste cliquable', async () => {
-    const call = ringing();
-    incomingFormOf(call, true);
     const below = document.createElement('button');
     document.body.appendChild(below);
-    await act(async () => root.render(<ActiveCallView call={call} />));
-    await settle();
-    expect(host.querySelector('[data-call-banner]')).not.toBeNull();
-    expect(host.querySelector('[data-call-screen]')).toBeNull();
-    expect(host.closest('[inert]')).toBeNull();
+    await stage(ringing(), true);
+    expect(banner()).not.toBeNull();
+    expect(document.querySelector('[data-call-screen]')).toBeNull();
+    const dialog = document.querySelector('dialog[data-call-stage]') as HTMLDialogElement;
+    expect(dialog.matches(':modal')).toBe(false);
     expect(below.closest('[inert]')).toBeNull();
     below.remove();
   });
 
   test('rangée, la sonnerie reprend la pastille : plus de bannière, plus d’écran', async () => {
-    const call = ringing({ display: 'pill' });
-    incomingFormOf(call, true);
-    await act(async () => root.render(<ActiveCallView call={call} />));
-    await settle();
-    expect(host.querySelector('[data-call-banner]')).toBeNull();
-    expect(host.querySelector('[data-call-screen]')).toBeNull();
-    expect(host.querySelector('[data-call-pill-bar]')).not.toBeNull();
+    await stage(ringing({ display: 'pill' }), true);
+    expect(banner()).toBeNull();
+    expect(document.querySelector('[data-call-screen]')).toBeNull();
+    expect(document.querySelector('[data-call-pill-bar]')).not.toBeNull();
   });
 
-  test('onglet masqué à l’arrivée : le plein écran d’avant', async () => {
-    const call = ringing();
-    incomingFormOf(call, false);
-    await act(async () => root.render(<ActiveCallView call={call} />));
+  test('onglet masqué à l’arrivée : le plein écran d’avant, sans bannière', async () => {
+    await stage(ringing(), false);
+    expect(banner()).toBeNull();
+    expect(document.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+  });
+
+  test('décrocher depuis la bannière : elle se retire quand l’appel quitte la sonnerie', async () => {
+    await stage(ringing(), true);
+    expect(banner()).not.toBeNull();
+    await act(async () => callStore.setState({ call: ringing({ phase: { kind: 'connecting' }, display: 'pill' }) }));
     await settle();
-    expect(host.querySelector('[data-call-banner]')).toBeNull();
-    expect(host.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+    expect(banner()).toBeNull();
   });
 });

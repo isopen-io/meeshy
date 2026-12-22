@@ -1,5 +1,4 @@
-import type { IncomingForm } from './call-incoming-form';
-import type { ActiveCall } from './call-store';
+import type { ActiveCall, IncomingForm } from './call-store';
 
 /**
  * **L'APPEL PAR-DESSUS TOUT PLEIN ÉCRAN** (#8727, jumelle de #8725 —

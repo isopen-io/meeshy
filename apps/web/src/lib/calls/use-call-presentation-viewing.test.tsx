@@ -8,7 +8,7 @@ import { acquireConversationViewing, bindConversationViewing, createViewingStore
 import type { SocketClient } from '@/lib/net/socket';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { forgetIncomingForm, incomingFormOf } from './call-incoming-form';
+import { forgetIncomingForm, incomingFormOf } from './call-store';
 import { callStore, type ActiveCall } from './call-store';
 import { baseCall } from './engine-session';
 import { useCallPresentation } from './use-call-presentation';

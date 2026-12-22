@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { bannerShown, forgetIncomingForm, incomingFormOf, stowedRinging } from './call-incoming-form';
 import { callCoversScreen } from './call-presentation';
-import type { ActiveCall, CallDisplay } from './call-store';
+import { bannerShown, forgetIncomingForm, incomingFormOf, stowedRinging, type ActiveCall, type CallDisplay } from './call-store';
 
 /**
  * **LA FORME D'UN APPEL ENTRANT SE DÉCIDE À SON ARRIVÉE** (#23184 ; iOS `incomingRingingMode(appIsActive:)`) :

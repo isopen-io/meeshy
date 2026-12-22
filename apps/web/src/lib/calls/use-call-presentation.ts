@@ -3,9 +3,8 @@ import { useStore } from 'zustand/react';
 
 import { useConversationViewingSuspension } from '@/lib/view/use-conversation-viewing';
 
-import { bannerShown, incomingFormOf } from './call-incoming-form';
 import { callCoversScreen, interruptPlayback, presentationModeFor } from './call-presentation';
-import { callStore, isCallLive } from './call-store';
+import { bannerShown, callStore, incomingFormOf, isCallLive } from './call-store';
 
 /**
  * **LA COUCHE D'APPEL MONTE AU-DESSUS DE CE QUI LA COUVRIRAIT** (#8727) — le

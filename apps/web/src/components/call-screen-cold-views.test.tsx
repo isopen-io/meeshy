@@ -5,8 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
-import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-incoming-form';
-import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
+import { forgetIncomingForm, incomingFormOf, type ActiveCall, type CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
