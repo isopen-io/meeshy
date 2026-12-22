@@ -56,6 +56,7 @@ export const STUDIO_BACKGROUND_SECTION_KEYS = {
 
 /** La pastille du flou : un dégradé qui dit « le média, flouté » sans en
  * être une copie (`iPad.dc.html`, `.sw`). */
+// harmony-exempt: échantillon qui figure le MÉDIA de l'auteur, flouté (iPad.dc.html, .sw), jamais un rôle de chrome
 const BLUR_SWATCH = 'linear-gradient(135deg, #fb923c, #4f46e5)';
 
 const swatchOf = (backdrop: SceneBackdrop): string => (backdrop === 'blur' ? BLUR_SWATCH : SCENE_BACKDROP_TINT[backdrop]);
@@ -85,8 +86,8 @@ function Token({
       style={{
         minHeight: 44,
         outlineColor: 'var(--color-ios-brand)',
-        color: on ? '#111' : 'var(--color-ios-ink)',
-        backgroundColor: on ? '#fff' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        color: on ? 'var(--color-media-backdrop)' : 'var(--color-ios-ink)',
+        backgroundColor: on ? 'var(--color-on-media)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
         border: '1px solid color-mix(in srgb, var(--color-ios-ink) 14%, transparent)',
       }}
     >
@@ -123,7 +124,7 @@ function FrameControls({ lang, frame, onFrame }: { readonly lang: InterfaceLangu
           <div role="radiogroup" aria-label={translate(lang, 'story.studio.frame.around')} className="flex flex-wrap gap-1.5">
             {SCENE_BACKDROPS.map((backdrop) => (
               <Token key={backdrop} on={frame.backdrop === backdrop} probe={backdrop} onPress={() => setBackdrop(backdrop)}>
-                <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: swatchOf(backdrop), border: '1px solid rgba(255,255,255,0.4)' }} />
+                <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: swatchOf(backdrop), border: '1px solid color-mix(in srgb, var(--color-on-media) 40%, transparent)' }} />
                 {translate(lang, BACKDROP_KEY[backdrop])}
               </Token>
             ))}

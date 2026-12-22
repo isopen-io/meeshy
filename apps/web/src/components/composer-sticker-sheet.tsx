@@ -513,7 +513,7 @@ function LibraryCell({
         <span
           aria-hidden
           className="pointer-events-none absolute right-0 top-0 grid h-6 w-6 place-items-center rounded-full"
-          style={{ backgroundColor: 'var(--color-error)', color: '#fff' }}
+          style={{ backgroundColor: 'var(--color-error)', color: 'var(--color-ios-on-brand)' }}
         >
           <GlyphSvg glyph={COMPOSER_GLYPHS.x} size={14} />
         </span>
