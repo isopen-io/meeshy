@@ -7,6 +7,7 @@ import {
   LINE_LONG_THRESHOLD,
   LINE_OFFER_EVERYTHING,
   LINE_FIELD_TEXT_FLOOR,
+  LINE_PLACEHOLDER_WIDTH,
   LINE_BESIDE_GAP,
   LINE_DOOR_WIDTH,
   LINE_VERY_LONG_THRESHOLD,
@@ -272,12 +273,17 @@ describe('la place soulage le champ (#24670)', () => {
     expect(linePlacement(a(0)).camera).toBe(true);
   });
 
-  test('à 375 et 390 px de contenu, les portes du repos tiennent, sticker de droite compris : rien n’est retiré', () => {
+  test('à 375, 390 et 430 px, le micro, la caméra et la baguette tiennent, et l’invite du champ se lit entière (#25553)', () => {
     for (const largeur of [375 - 24, 390 - 24, 430 - 24]) {
-      expect(linePlacement(a(largeur, { atRest: true })).mic).toBe(true);
-      expect(linePlacement(a(largeur, { atRest: true })).camera).toBe(true);
-      expect(champ(a(largeur, { atRest: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
+      const placement = linePlacement(a(largeur, { atRest: true }));
+      expect({ largeur, mic: placement.mic, camera: placement.camera, wand: placement.wand }).toEqual({ largeur, mic: true, camera: true, wand: 'field' });
+      expect(champ(a(largeur, { atRest: true }))).toBeGreaterThanOrEqual(LINE_PLACEHOLDER_WIDTH);
     }
+  });
+
+  test('@ cède sa place à l’invite, et revient dès que la rangée est assez large (#25553)', () => {
+    expect(linePlacement(a(375 - 24, { atRest: true })).mention).toBe('absent');
+    expect(linePlacement(a(600, { atRest: true })).mention).toBe('field');
   });
 
   test('les portes posées À CÔTÉ du champ se comptent sur sa place, avec leur écart', () => {
@@ -286,12 +292,13 @@ describe('la place soulage le champ (#24670)', () => {
     expect(lineFieldWidth({ context: a(1000), placement }) - lineFieldWidth({ context: a(1000), placement: sans })).toBe(-2 * (LINE_DOOR_WIDTH + LINE_BESIDE_GAP));
   });
 
-  test('à 320 px, la caméra, la baguette et @ tiennent ; le micro quitte la barre (il reste dans le panneau (+))', () => {
-    const placement = linePlacement(a(320 - 24));
-    expect(placement.mic).toBe(false);
-    expect(placement.camera).toBe(true);
+  test('à 320 px, sticker de droite compris, le micro reste : la caméra cède, l’appui long de (+) et son panneau la gardent (#25553)', () => {
+    const placement = linePlacement(a(320 - 24, { atRest: true }));
+    expect(placement.mic).toBe(true);
+    expect(placement.camera).toBe(false);
     expect(placement.wand).toBe('field');
-    expect(placement.mention).toBe('field');
+    expect(placement.mention).toBe('absent');
+    expect(champ(a(320 - 24, { atRest: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
     expect(champ(a(320 - 24))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
@@ -304,17 +311,18 @@ describe('la place soulage le champ (#24670)', () => {
     }
   });
 
-  test('à 320 px, un texte court occupe le bouton de droite : le micro quitte la barre — et RIEN d’autre ne bouge', () => {
+  test('à 320 px, un texte court occupe le bouton de droite : le micro reste, @ puis la caméra cèdent', () => {
     const placement = linePlacement(a(320 - 24, { hasText: true }));
-    expect(placement.mic).toBe(false);
-    expect(placement.mention).toBe('field');
-    expect(placement.camera).toBe(true);
+    expect(placement.mic).toBe(true);
+    expect(placement.mention).toBe('absent');
+    expect(placement.camera).toBe(false);
     expect(champ(a(320 - 24, { hasText: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });
 
   test('plus étroit encore, au focus, la langue quitte la fin du champ à son tour', () => {
     const placement = linePlacement(a(240, { hasText: true, fieldFocused: true }));
-    expect(placement.mic).toBe(false);
+    expect(placement.mic).toBe(true);
+    expect(placement.camera).toBe(false);
     expect(placement.fieldEnd).toBe('none');
     expect(champ(a(240, { hasText: true, fieldFocused: true }))).toBeGreaterThanOrEqual(LINE_FIELD_TEXT_FLOOR);
   });

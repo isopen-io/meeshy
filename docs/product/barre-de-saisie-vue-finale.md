@@ -128,6 +128,12 @@ Tableau des écrans mis à jour : les écrans 2, 3, 3 bis et 5 se lisent avec la
 
 Tableau des écrans relu (décisions 16 à 23) : l'écran 2 n'a plus d'« envoi » à droite — le sticker seul, Retour envoie ; l'écran 8 se lit « la frappe continue ; « −12 » en couleur d'erreur ; Retour vibre et n'envoie pas ; verbe ou coche éteints ». Les captures `vues/Ecriture.png` et `vues/CompteurDepasse.png` montrent encore le bouton d'envoi : elles sont PÉRIMÉES sur ce point et se régénèrent (`build.py` puis `capture.js`) au prochain passage de la planche ; le tableau ci-dessus fait foi en attendant.
 
+### Demande du 2026-12-21 (#25553)
+
+| # | Décision | Ce que ça veut dire |
+|---|---|---|
+| 24 | **Le micro est à gauche du champ, et le champ prend toute la largeur restante** | Au repos comme au focus : `(+) · micro · champ · caméra · sticker ou Envoyer`, sur iOS, web et Android. Le champ ne se resserre plus au repos (remplace la part de largeur de #25386, #25394 et #25491). Le micro et la caméra restent des boutons ronds hors du champ. Web : si l'invite ne tient pas, @ quitte le champ (taper « @ » ouvre la même liste), puis la caméra cède (appui long de (+)) ; le micro part en dernier. |
+
 ## Les issues
 
 | Issue | Sujet |
