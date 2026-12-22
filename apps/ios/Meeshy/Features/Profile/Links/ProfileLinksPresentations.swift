@@ -28,6 +28,13 @@ nonisolated enum ProfileLinksPresented: Hashable, Identifiable {
     }
 }
 
+/// La carte de profil s'agrandit depuis ce qui l'a ouverte (règle 4, #25583) : la plaque QR du billet pour le mode
+/// QR, « Sans contact » pour le mode sans contact. Ouverte d'ailleurs (« Mon QR » de la face Actions), aucune source
+/// n'est enregistrée sous cet identifiant : iOS retombe sur la transition standard.
+nonisolated enum ProfileCardZoom {
+    static func sourceID(_ mode: ProfileCardMode) -> String { "profile.card.\(mode.rawValue)" }
+}
+
 /// Les présentations de la face Liens, à part pour que la face garde un `body` court : la carte de profil en plein
 /// écran (sans sélecteur de faces, loi 5), le lecteur de QR, « Nouveau lien » puis le formulaire de la famille choisie
 /// — une seule feuille dont le contenu change, jamais deux feuilles empilées —, et la feuille d'envoi Meeshy.
@@ -41,6 +48,8 @@ struct ProfileLinksPresentations: ViewModifier {
     @Binding var sent: SharedContentWrapper?
     let onOpen: (Route) -> Void
     let onCreated: () -> Void
+    /// L'espace du zoom de la carte ; `nil` sous « Réduire les animations » ou sans source (transition standard).
+    var cardZoomSpace: Namespace.ID? = nil
 
     @Environment(\.meeshyConversationList) private var conversationList
     /// « Mon profil » choisi dans « Nouveau lien » : la carte s'ouvre une fois la feuille partie.
@@ -62,6 +71,7 @@ struct ProfileLinksPresentations: ViewModifier {
                 if let link {
                     ProfileCardView(user: user, link: link, accentColor: accentColor, mode: mode,
                                     onStory: { image in storyAfterCard.schedule(image) })
+                        .zoomTransitionDestination(sourceID: ProfileCardZoom.sourceID(mode), in: cardZoomSpace)
                         .closesForConversationOpening(.sheet)
                 }
             }

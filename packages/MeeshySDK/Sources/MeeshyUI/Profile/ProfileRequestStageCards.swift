@@ -3,8 +3,8 @@ import MeeshySDK
 
 // MARK: - Les étapes d'une demande (planche `Etat-Demande`, #18870)
 //
-// Faites du kit (loi 12) : la note (K46) dit l'étape, la paire de boutons (K40) offre ce qu'on peut y faire, les
-// pastilles (K41) disent ce qui vient de s'ouvrir. L'étape « aucune demande » vit dans `ProfileFriendRequestCard`.
+// Faites du kit (loi 12) : la note (K46) dit l'étape, la paire de boutons (K40) offre ce qu'on peut y faire, la
+// pastille (K41) dit ce qui vient de s'ouvrir. L'étape « aucune demande » vit dans `ProfileFriendRequestCard`.
 
 /// Étape 2 — « Demande envoyée il y a 2 j · Sofia n'a pas encore répondu », puis Renvoyer et Annuler.
 struct ProfileSentRequestCard: View {
@@ -110,43 +110,31 @@ struct ProfileReceivedRequestCard: View {
 }
 
 /// Étape 5 — la personne ferme les nouvelles demandes (#19460) : « Sofia n'accepte pas de nouvelles demandes · Tu peux
-/// toujours lui écrire », sur une note verrouillée, et « Demander à être amis » éteint, sa raison dite sous lui.
+/// toujours lui écrire », sur une note verrouillée. Aucun bouton éteint ne le redit (#25583, règle 3) : écrire vit au
+/// bouton « Parler » de la même face.
 struct ProfileClosedRequestCard: View {
     let name: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            MeeshyNote(
-                String(localized: "profile.relation.request.closed.title",
-                       defaultValue: "\(name) n'accepte pas de nouvelles demandes", bundle: .module),
-                form: .band,
-                lead: .systemImage("lock"),
-                detail: String(localized: "profile.relation.request.closed.detail",
-                               defaultValue: "Tu peux toujours lui écrire.", bundle: .module)
-            )
-            MeeshyButton(
-                String(localized: "profile.relation.request.send", defaultValue: "Demander à être amis", bundle: .module),
-                systemImage: "person.badge.plus",
-                kind: .outline,
-                width: .fill,
-                disabledReason: String(localized: "profile.relation.request.closed.reason",
-                                       defaultValue: "Demandes fermées", bundle: .module),
-                action: {}
-            )
-            .disabled(true)
-            .accessibilityIdentifier("profile.relation.request.closed.send")
-        }
+        MeeshyNote(
+            String(localized: "profile.relation.request.closed.title",
+                   defaultValue: "\(name) n'accepte pas de nouvelles demandes", bundle: .module),
+            form: .band,
+            lead: .systemImage("lock"),
+            detail: String(localized: "profile.relation.request.closed.detail",
+                           defaultValue: "Tu peux toujours lui écrire.", bundle: .module)
+        )
+        .accessibilityIdentifier("profile.relation.request.closed")
     }
 }
 
-/// Étape 4 — acceptée à l'instant : « Vous êtes amis », ce qui vient de s'ouvrir, et « Écrire à Sofia ». La note monte
-/// avec le jeton `rise` de la table de mouvement (K26) ; sous mouvement réduit, la table rend un fondu (loi 7), jamais
-/// une apparition à plat.
+/// Étape 4 — acceptée à l'instant : « Vous êtes amis », et « En ligne » quand sa présence servie le dit (la présence
+/// d'un Ami est binaire). Ni « Connectés » ni « Ami » ne redisent la note, et écrire vit au seul bouton « Parler » du
+/// sélecteur (#25583). L'acceptation est une réussite : la note monte avec la recette `celebrate` de K26 ; sous
+/// mouvement réduit, l'échelle reste à 1 et la note paraît par le fondu court de la table (loi 7 de la planche :
+/// « se réduit à un fondu », jamais une apparition à plat).
 struct ProfileAcceptedRequestCard: View {
-    let name: String
     let isOnline: Bool
-    let tint: Color
-    let onWrite: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -166,40 +154,16 @@ struct ProfileAcceptedRequestCard: View {
             )
             .scaleEffect(hasArrived || reduceMotion ? 1 : 0.94)
             .opacity(hasArrived ? 1 : 0)
-            badges
-            MeeshyButton(
-                String(localized: "profile.relation.request.accepted.write", defaultValue: "Écrire à \(name)", bundle: .module),
-                systemImage: "bubble.left", width: .fill, tint: tint, action: onWrite
-            )
+            if isOnline {
+                MeeshyBadge(
+                    .label(String(localized: "profile.relation.request.accepted.online", defaultValue: "En ligne", bundle: .module)),
+                    leading: .dot, kind: .ok
+                )
+            }
         }
         .onAppear {
-            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { hasArrived = true }
-        }
-    }
-
-    /// En ligne quand les trois tiennent, empilées aux tailles d'accessibilité (Dynamic Type) : jamais tronquées.
-    private var badges: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: MeeshySpacing.sm) { badgeItems }
-            VStack(alignment: .leading, spacing: MeeshySpacing.sm) { badgeItems }
-        }
-    }
-
-    @ViewBuilder
-    private var badgeItems: some View {
-        MeeshyBadge(
-            .label(String(localized: "profile.relation.request.accepted.connected", defaultValue: "Connectés", bundle: .module)),
-            leading: .systemImage("person.fill.checkmark"), kind: .ok
-        )
-        MeeshyBadge(
-            .label(String(localized: "profile.relation.request.accepted.friend", defaultValue: "Ami", bundle: .module)),
-            leading: .systemImage("hands.clap"), tint: tint
-        )
-        if isOnline {
-            MeeshyBadge(
-                .label(String(localized: "profile.relation.request.accepted.online", defaultValue: "En ligne", bundle: .module)),
-                leading: .dot, kind: .ok
-            )
+            withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)
+                          ?? MeeshyMotion.animation(.morph, reduce: true)) { hasArrived = true }
         }
     }
 }
