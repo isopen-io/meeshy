@@ -38,7 +38,7 @@ struct BatteryAskSheet: View {
             if let failure {
                 Text(failure)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(MeeshyColors.error)
+                    .foregroundStyle(colorScheme == .dark ? MeeshyColors.error : MeeshyColors.errorInk)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.move(edge: .top).combined(with: .opacity))

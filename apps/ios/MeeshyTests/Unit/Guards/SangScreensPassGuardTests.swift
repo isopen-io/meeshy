@@ -6,6 +6,7 @@ import MeeshyUI
 /// Passe d'interface « Sang » (#21517, #25874) : les écrans de sécurité (chute, inactivité, sommeil, déplacement,
 /// batterie, Bring, Rivière, Kernel) écrivent la conséquence d'un geste en entier, disent un échec À CÔTÉ du geste,
 /// bougent sur les jetons de K26 et posent leurs boutons d'action au kit.
+@MainActor
 final class SangScreensPassGuardTests: XCTestCase {
 
     private static func source(_ path: String) -> String {
@@ -140,6 +141,17 @@ final class SangScreensPassGuardTests: XCTestCase {
                       "un second appui n'envoie pas deux fois")
         XCTAssertFalse(Self.source("Kernel/SourcesSheet.swift").contains("FeedbackToastManager"),
                        "l'échec d'une jonction s'écrit sur sa tuile")
+    }
+
+    func test_failureAndOkInks_holdTheirContrast_onTheLightGlass() {
+        let fall = Self.source("FallDetection/FallViews.swift")
+        XCTAssertTrue(fall.contains("tint: MeeshyColors.successInk"),
+                      "« Je vais bien » porte un libellé blanc : seul emerald-700 y tient 4,5:1 (#25800)")
+        XCTAssertFalse(fall.contains("tint: MeeshyColors.successDeep"))
+        XCTAssertTrue(fall.contains("colorScheme == .dark ? MeeshyColors.error : MeeshyColors.errorInk"))
+        XCTAssertTrue(Self.source("Battery/BatteryAskSheet.swift")
+            .contains("colorScheme == .dark ? MeeshyColors.error : MeeshyColors.errorInk"),
+                      "l'échec sous Oui/Non s'écrit à l'encre sur le fond clair")
     }
 
     // MARK: - Règle 9 : l'état d'un fichier se lit sur UN contrôle du kit

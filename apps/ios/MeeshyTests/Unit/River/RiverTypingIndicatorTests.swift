@@ -197,6 +197,12 @@ final class RiverTypingIndicatorTests: XCTestCase {
             "lu : \(overlay)"
         )
         XCTAssertTrue(
+            overlay.contains(".meeshyMotion(.rise, value: typingParticipants.isEmpty)")
+                && host.components(separatedBy: ".meeshyMotion(.rise, value: typingParticipants.isEmpty)").count == 2,
+            "le bandeau bouge par le jeton `rise` de K26, porté par SA pile : posé sur le pane, il animerait tout " +
+            "ce qui change dans la même transaction que le roster. Corps lu : \(overlay)"
+        )
+        XCTAssertTrue(
             overlay.contains(".padding(.bottom, bottomInset)"),
             "le bandeau remonte au-dessus du composeur (R-7) : `bottomInset` est la bande que " +
             "l'appelant réserve déjà pour lui."
@@ -267,6 +273,12 @@ final class RiverTypingIndicatorTests: XCTestCase {
             "…et le montage gardé, lui, doit passer"
         )
         XCTAssertFalse(
+            Self.bannerIsGatedOnAnEmptyRoster(
+                " ZStack(alignment: .bottom) { TypingIndicatorBubble( participants: typingParticipants ) } "
+            ),
+            "la pile qui porte le mouvement ne dispense pas de la garde du roster vide"
+        )
+        XCTAssertFalse(
             Self.bottomSafeAreaInsetStaysEmpty(
                 ".safeAreaInset(edge: .bottom, spacing: 0) { TypingIndicatorBubble(participants: typingParticipants) }"
             ),
@@ -282,9 +294,11 @@ final class RiverTypingIndicatorTests: XCTestCase {
 
     // MARK: - Prédicats partagés par les gardes et leur contre-épreuve
 
+    /// Le bandeau est l'UNIQUE contenu de l'overlay, directement ou dans la pile qui porte son mouvement.
     private static func bannerIsGatedOnAnEmptyRoster(_ overlayBody: String) -> Bool {
-        overlayBody.hasPrefix(" if !typingParticipants.isEmpty {")
-            && overlayBody.contains("TypingIndicatorBubble(")
+        let gated = overlayBody.hasPrefix(" if !typingParticipants.isEmpty {")
+            || overlayBody.hasPrefix(" ZStack(alignment: .bottom) { if !typingParticipants.isEmpty {")
+        return gated && overlayBody.contains("TypingIndicatorBubble(")
     }
 
     private static func bottomSafeAreaInsetStaysEmpty(_ code: String) -> Bool {

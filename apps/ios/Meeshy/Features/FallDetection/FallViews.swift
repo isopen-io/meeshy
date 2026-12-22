@@ -162,6 +162,10 @@ struct OwnFallBanner: View {
     let answer: @MainActor () async -> Bool
     @State private var isAnswering = false
     @State private var hasFailed = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// L'échec s'écrit en ENCRE (#25800) : le rouge vif ne tient pas 4,5:1 sur le verre clair.
+    private var failureInk: Color { colorScheme == .dark ? MeeshyColors.error : MeeshyColors.errorInk }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
@@ -174,13 +178,13 @@ struct OwnFallBanner: View {
                     .font(.subheadline.weight(.semibold))
                 Text(hasFailed ? FallDetectionWording.imOkFailed : FallDetectionWording.ownBannerSubtitle)
                     .font(.footnote)
-                    .foregroundStyle(hasFailed ? AnyShapeStyle(MeeshyColors.error) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(hasFailed ? AnyShapeStyle(failureInk) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
                     .meeshyMotion(.morph, value: hasFailed)
                     .accessibilityIdentifier("fall.own.subtitle")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             MeeshyButton(FallDetectionWording.imOk, kind: .accent, size: .s44,
-                         tint: MeeshyColors.successDeep, isPending: isAnswering) {
+                         tint: MeeshyColors.successInk, isPending: isAnswering) {
                 isAnswering = true
                 Task {
                     let sent = await answer()
