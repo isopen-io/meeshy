@@ -17,6 +17,9 @@
 
 export type CallSilentPushType = 'call_cancel' | 'call_answered_elsewhere';
 
+/** Champ ADDITIF de `call_cancel` (#25563) : un ancien client l'ignore et coupe la sonnerie comme avant. */
+export type CallCancelReason = 'declined_elsewhere';
+
 export const CALL_SILENT_PUSH_TYPES: ReadonlyArray<'apns' | 'fcm'> = ['apns', 'fcm'];
 export const CALL_SILENT_PUSH_PLATFORMS: ReadonlyArray<'ios' | 'android' | 'web'> = ['ios', 'android', 'web'];
 
@@ -26,7 +29,7 @@ export type CallSilentPush = {
     title: '';
     body: '';
     silent: true;
-    data: { type: CallSilentPushType; callId: string };
+    data: { type: CallSilentPushType; callId: string; reason?: CallCancelReason };
   };
   types: Array<'apns' | 'fcm'>;
   platforms: Array<'ios' | 'android' | 'web'>;
@@ -37,6 +40,7 @@ export function buildCallSilentPush(params: {
   userId: string;
   type: CallSilentPushType;
   callId: string;
+  reason?: CallCancelReason;
 }): CallSilentPush {
   return {
     userId: params.userId,
@@ -44,7 +48,9 @@ export function buildCallSilentPush(params: {
       title: '',
       body: '',
       silent: true,
-      data: { type: params.type, callId: params.callId },
+      data: params.reason
+        ? { type: params.type, callId: params.callId, reason: params.reason }
+        : { type: params.type, callId: params.callId },
     },
     types: [...CALL_SILENT_PUSH_TYPES],
     platforms: [...CALL_SILENT_PUSH_PLATFORMS],
