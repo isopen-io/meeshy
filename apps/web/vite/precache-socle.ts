@@ -60,14 +60,13 @@ export type SocleSelection = {
 /**
  * LE CODE D'ADMINISTRATION, par module source : le critère du graphe construit
  * (`isAdminModule`, `vite/admin-modules.ts`), ÉLARGI aux feuilles des écrans
- * d'administration, aux clients de l'API d'administration et au chargeur de
- * leur catalogue — le précache se télécharge sans qu'aucune route ne soit
- * visitée, il ne doit emporter aucun de ces modules. `lib/api/admin.ts` n'en
- * est pas : il lit le rôle du LECTEUR (`GET /me` et ses permissions), et la
- * ligne de liste l'importe pour tout membre. `lib/admin/*` non plus, en bloc :
- * l'entrée du document y lit `admin-route-key.ts` et les réglages
- * `sections.ts` (la porte « Administration » d'un compte qui y a droit) —
- * trier ce dossier module par module est la ligne 2 de #25664.
+ * d'administration et à TOUS les clients de l'API d'administration — le
+ * précache se télécharge sans qu'aucune route ne soit visitée, il ne doit
+ * emporter aucun de ces modules, pas même un client qu'un écran public charge
+ * à la demande. `lib/api/admin.ts` n'en est pas : il lit le rôle du LECTEUR
+ * (`GET /me` et ses permissions), et la ligne de liste l'importe pour tout
+ * membre. Les voisins de `lib/admin` que l'entrée et les réglages lisent sont
+ * ouverts par `PUBLIC_ADMIN_NEIGHBOURS`.
  */
 const PRECACHE_ADMIN_CODE = [/^src\/routes\/admin[^/]*$/, /^src\/lib\/api\/admin-[^/]+$/, /^src\/lib\/i18n-admin[^/]*$/];
 
