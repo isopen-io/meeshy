@@ -256,7 +256,7 @@ final class ProfileActionsFaceTests: XCTestCase {
 /// La passe d'interface du profil (#25583, règles 3 et 4 de #21517) : une action n'a qu'un chemin visible, et ce qui
 /// s'ouvre paraît depuis ce qui l'a ouvert.
 @MainActor
-final class ProfileLinksOnceTests: XCTestCase {
+final class ProfileOnceTests: XCTestCase {
 
     private func code(_ path: String) throws -> String {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
@@ -341,5 +341,13 @@ final class ProfileLinksOnceTests: XCTestCase {
         XCTAssertEqual(card.components(separatedBy: "ProfileLinksCopy.scan,").count - 1, 1,
                        "« Scanner » vit dans la barre du haut, à la même place dans les deux modes")
         XCTAssertFalse(card.contains("ProfileLinksCopy.orScan"))
+    }
+
+    // MARK: - Ma voix (profil-13)
+
+    func test_voiceVisibilityBadge_atRest_isShown_inEditing_isHidden() {
+        XCTAssertTrue(ProfileVoiceHeader.showsVisibilityBadge(isEditing: false))
+        XCTAssertFalse(ProfileVoiceHeader.showsVisibilityBadge(isEditing: true),
+                       "« Rendre mon échantillon public » dit déjà la visibilité")
     }
 }
