@@ -5,8 +5,10 @@
  * transcrire ne demande rien : il ne transcrira jamais (pas de repli serveur pendant un appel privé).
  *
  * Une loi pure, sans écran : le contrôleur (`call-captions-controller.ts`) la lit à chaque réconciliation, la
- * plaque se pose depuis l'écran (`call-control-overlays.tsx`, qui porte la langue), la demande système est celle
- * du micro (`browserMicrophonePermission`).
+ * plaque se pose depuis l'écran (`call-control-overlays.tsx`, qui porte la langue), l'accord est RETENU par
+ * l'utilisateur (`browserTranscriptionConsent`, apps/web/decisions.md D-270) : le navigateur n'a pas de permission de
+ * reconnaissance vocale distincte du micro, et le micro d'un appel est déjà accordé — le lire dirait « autorisé »
+ * sans que personne ait rien consenti.
  */
 
 export type TranscriptionPermission = 'authorized' | 'denied' | 'notDetermined';
@@ -16,6 +18,9 @@ export type TranscriptionPermissionRoute = 'capture' | 'unsupported' | 'askSyste
 /** L'identifiant de la plaque : une seule demande à la fois, la reposer remplace ses mots. */
 export const TRANSCRIPTION_PERMISSION_PLAQUE_ID = 'transcription.permission';
 
+/** Le symbole de la plaque, celui d'iOS (`TranscriptionPermissionRoute.swift` : `captions.bubble`) ; `call-plaque-row.tsx` le dessine. */
+export const TRANSCRIPTION_PERMISSION_SYMBOL = 'captions.bubble';
+
 export function transcriptionPermissionRoute(params: { readonly permission: TranscriptionPermission; readonly localPanelOpen: boolean; readonly supported: boolean }): TranscriptionPermissionRoute {
   const { permission, localPanelOpen, supported } = params;
   if (!supported) return localPanelOpen ? 'unsupported' : 'none';
@@ -24,64 +29,54 @@ export function transcriptionPermissionRoute(params: { readonly permission: Tran
   return localPanelOpen ? 'askSystem' : 'askInPlaque';
 }
 
-export type MicrophonePermission = {
+/** Ce que la permission de transcrire retourne : lue de façon synchrone, demandée sans rien rouvrir. */
+export type TranscriptionConsent = {
   readonly read: () => TranscriptionPermission;
   readonly request: () => Promise<TranscriptionPermission>;
-  /** Résolue quand le navigateur a dit ce qu'il sait (ou ne sait pas le dire) : avant, `read` n'est pas une réponse. */
+  /** Toujours résolue : l'accord est local, il n'attend aucune réponse du navigateur. */
   readonly known: Promise<void>;
 };
 
-type PermissionStatusLike = { readonly state: string; onchange: ((event: Event) => unknown) | null };
-
-type ScopeLike = {
-  readonly navigator?: {
-    readonly permissions?: { readonly query: (descriptor: { readonly name: 'microphone' }) => Promise<PermissionStatusLike> };
-    readonly mediaDevices?: { readonly getUserMedia: (constraints: { readonly audio: true }) => Promise<{ readonly getTracks: () => readonly { readonly stop: () => void }[] }> };
-  };
+export type ConsentStorage = {
+  readonly getItem: (key: string) => string | null;
+  readonly setItem: (key: string, value: string) => void;
 };
 
-/** Seuls ces échecs de `getUserMedia` sont un REFUS ; un micro introuvable ou occupé n'en est pas un. */
-const REFUSALS: ReadonlySet<string> = new Set(['NotAllowedError', 'SecurityError']);
+const CONSENT_GIVEN = '1';
 
-const isRefusal = (error: unknown): boolean => typeof error === 'object' && error !== null && 'name' in error && REFUSALS.has(String(error.name));
-
-const fromState = (state: string): TranscriptionPermission => (state === 'granted' ? 'authorized' : state === 'denied' ? 'denied' : 'notDetermined');
+/** Une clé par lecteur : sur un appareil partagé, l'accord d'un compte n'est pas celui d'un autre. */
+export const transcriptionConsentKey = (scope: string): string => `meeshy.call.transcription-consent.${scope}`;
 
 /**
- * La permission du micro, telle que le navigateur la dit — `notDetermined` tant qu'il ne la dit pas (Safari, Firefox,
- * coque). La demande est celle d'un flux micro aussitôt relâché : dans un appel il est déjà accordé, et sinon c'est
- * la fenêtre du navigateur. Un refus se retient, une réussite aussi ; un micro introuvable ou occupé n'est pas un refus.
- * La lecture du navigateur est asynchrone : `known` dit quand `read` en porte la réponse (#24380).
+ * **L'ACCORD DE TRANSCRIRE MA VOIX POUR L'AUTRE, RETENU PAR L'UTILISATEUR** (D-270). Le web n'a pas la permission de
+ * reconnaissance vocale d'iOS : lire celle du micro disait « autorisé » en plein appel (le micro y est déjà
+ * accordé) et la plaque ne se posait jamais, ou « refusé » à tort dans une WebView. L'accord est donc un fait que
+ * le lecteur a posé — « Transcrire » dans la plaque, ou l'ouverture de ses propres sous-titres — et que l'appareil
+ * retient pour ce compte. Tant qu'il n'existe pas : `notDetermined`, donc la plaque. `request` ne rouvre JAMAIS le
+ * micro (aucun second `getUserMedia` pendant un appel) ; un refus du moteur de reconnaissance remonte par
+ * `onFailure` de la capture. Un stockage indisponible garde l'accord pour l'appel en cours seulement.
  */
-export function browserMicrophonePermission(scope: ScopeLike | null): MicrophonePermission {
-  let state: TranscriptionPermission = 'notDetermined';
-  const permissions = scope?.navigator?.permissions;
-  const known =
-    permissions === undefined
-      ? Promise.resolve()
-      : permissions
-          .query({ name: 'microphone' })
-          .then((status) => {
-            state = fromState(status.state);
-            status.onchange = () => {
-              state = fromState(status.state);
-            };
-          })
-          .catch(() => undefined);
+export function browserTranscriptionConsent(params: { readonly storage: ConsentStorage | null; readonly scope: string }): TranscriptionConsent {
+  const key = transcriptionConsentKey(params.scope);
+  const stored = (): boolean => {
+    try {
+      return params.storage?.getItem(key) === CONSENT_GIVEN;
+    } catch {
+      return false;
+    }
+  };
+  let given = stored();
   return {
-    known,
-    read: () => state,
+    known: Promise.resolve(),
+    read: () => (given || stored() ? 'authorized' : 'notDetermined'),
     request: async () => {
-      const media = scope?.navigator?.mediaDevices;
-      if (media === undefined) return state;
+      given = true;
       try {
-        const stream = await media.getUserMedia({ audio: true });
-        stream.getTracks().forEach((track) => track.stop());
-        state = 'authorized';
-      } catch (error) {
-        if (isRefusal(error)) state = 'denied';
+        params.storage?.setItem(key, CONSENT_GIVEN);
+      } catch {
+        /* Le stockage refuse (mode privé, quota) : l'accord vaut pour cet appel. */
       }
-      return state;
+      return 'authorized';
     },
   };
 }

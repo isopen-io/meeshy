@@ -56,6 +56,14 @@ const mount = async (language: InterfaceLanguage = 'fr') => {
 };
 
 describe('la plaque dans la pilule', () => {
+  test('`captions.bubble` (iOS) est dessiné en pictogramme masqué au lecteur d’écran, jamais écrit en toutes lettres (#25691)', async () => {
+    const view = await mount();
+    await act(async () => postPlaque({ ...request('transcription.permission', 'Transcrire votre voix ?'), symbol: 'captions.bubble' }));
+    expect(view.host.querySelector('[data-call-plaque-symbol="captions.bubble"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(view.words()).not.toContain('captions.bubble');
+    view.done();
+  });
+
   test('aucune plaque ⇒ rien à voir, et deux régions muettes déjà posées pour le lecteur d’écran', async () => {
     const view = await mount();
     expect(view.host.querySelector('[data-call-plaque]')).toBeNull();

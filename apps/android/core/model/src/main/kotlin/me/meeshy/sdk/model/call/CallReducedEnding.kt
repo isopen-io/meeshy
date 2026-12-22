@@ -19,9 +19,16 @@ object CallReducedEnding {
     /** L'échelle où elle se résorbe (iOS `exitScale`). */
     const val EXIT_SCALE: Float = 0.6f
 
-    /** La vignette qu'on voyait quand l'appel s'est terminé garde sa place : seulement si elle se voyait et ne se voit plus. */
-    fun keepsFarewell(wasShowing: Boolean, isShowing: Boolean, isEnded: Boolean): Boolean =
-        isEnded && wasShowing && !isShowing
+    /**
+     * La vignette qu'on voyait quand l'appel s'est terminé garde sa place : seulement si elle se voyait et ne se voit
+     * plus, et si la fin ne PROPOSE rien ([proposes]) — une vignette sans bouton tairait « Réessayer » et « Laisser un
+     * message » (#25692, le web : `bubbleOwnsEnd`) ; c'est alors l'écran de fin qui se reprend.
+     */
+    fun keepsFarewell(wasShowing: Boolean, isShowing: Boolean, isEnded: Boolean, proposes: Boolean = false): Boolean =
+        isEnded && wasShowing && !isShowing && !proposes
+
+    /** Ce que l'écran de fin propose au-delà de « Fermer » : « Réessayer » ou « Laisser un message » (web `endOffersAction`). */
+    fun endProposes(canRetry: Boolean, voicemailOffer: CallVoicemailOffer?): Boolean = canRetry || voicemailOffer != null
 
     /** Un échec, dont le détail ne tient pas dans une vignette, s'y dit « terminé » (iOS `title(for:)` : `.failed` ⇒ `.remote`). */
     fun motive(reason: CallEndReason?): CallEndMotive =

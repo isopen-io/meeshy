@@ -144,7 +144,7 @@ fun MeeshyApp(
     val showMenuFab = floatingChromeVisible(currentRoute, isOnboardingPresented = onboardingCovers)
     val onCallScreen = currentRoute == CallRoute.PATTERN
 
-    SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel)
+    SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel, navController)
 
     val startDestination = remember(authState.isAuthenticated) { if (authState.isAuthenticated) Routes.CONVERSATIONS else Routes.LOGIN }
 

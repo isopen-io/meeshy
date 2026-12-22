@@ -189,7 +189,7 @@ private fun FocalCallNoticeCard(
     val livePrompt = rememberFocalCallLivePrompt(notice)
     val liveLine = if (notice.isLive) livePromptText(livePrompt) else null
     val label = listOfNotNull(title, participantsLine, direction, clock, notice.durationLabel, notice.dataLabel, liveLine.takeIf { livePrompt.returnsToCall }).joinToString(", ")
-    val callAction = stringResource(if (notice.isLive) R.string.focal_call_join_action else R.string.focal_call_callback_action)
+    val callAction = stringResource(FocalCallAction.label(notice.isLive, livePrompt))
     val detailsAction = stringResource(R.string.focal_call_details_action)
     val shape = RoundedCornerShape(MeeshyRadius.lg)
     Row(

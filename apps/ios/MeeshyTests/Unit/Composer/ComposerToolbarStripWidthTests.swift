@@ -119,7 +119,8 @@ final class ComposerGlassDoorsTests: XCTestCase {
         XCTAssertTrue(attachments.contains("ComposerDrawerEmojiPage("), "L'onglet Emoji monte la page du tiroir (#22112).")
         let line = try source("UniversalComposerBar+OneLine.swift")
         XCTAssertFalse(toolbar.contains("resolvedOnCamera"), "Plus de porte Caméra dans une rangée d'outils (A1).")
-        XCTAssertTrue(line.contains("if let openCamera = resolvedOnCamera"), "La porte Caméra est la fin du champ (A2).")
+        XCTAssertTrue(line.contains("onCamera: resolvedOnCamera"), "La ligne remet la caméra au bouton posé à côté du champ (#25386).")
+        XCTAssertTrue(try source("ComposerFieldSideDoors.swift").contains("} else if let onCamera {"), "La porte Caméra est un bouton rond à côté du champ (#25386).")
         XCTAssertTrue(line.contains("resolvedOnStickerPicker"), "La feuille de stickers reste pour un hôte sans onglet.")
     }
 }
@@ -225,6 +226,10 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         let pill: CGRect
         let field: CGRect
         let text: CGRect
+
+        /// La largeur de la pastille à l'échelle 1 : le champ grossit de 2 % au focus, largeur ET hauteur ensemble
+        /// (#25629). Une pastille rognée perd sa largeur sans perdre sa hauteur, et se voit donc toujours.
+        var pillWidthAtScaleOne: CGFloat { pill.width * MeeshyControlSize.tapTarget / pill.height }
     }
 
     private func measure(width: CGFloat, protectionsActive: Bool) throws -> Reach {
@@ -238,7 +243,24 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         // La CAPSULE réelle, mesurée sur le verre lui-même — jamais déduite du texte et d'une marge supposée.
         let field = try XCTUnwrap(screen.frame(of: ComposerFieldCapsule.accessibilityID, borne: 10),
                                   "Capsule du champ introuvable à \(width) pt — identifiants : \(screen.identifiers)")
-        return Reach(pill: pill, field: field, text: text)
+        return settled(Reach(pill: pill, field: field, text: text), in: screen)
+    }
+
+    /// Au focus, la baguette quitte le champ et la pastille y entre, animées : les trois cadres se relisent
+    /// ENSEMBLE jusqu'à ce que le texte s'arrête à la pastille (#25553). Un vrai recouvrement ne se résorbe
+    /// jamais : la borne passée, les assertions jugent les derniers cadres lus.
+    private func settled(_ first: Reach, in screen: RenderedScreen, borne: TimeInterval = 10) -> Reach {
+        var reach = first
+        let deadline = Date().addingTimeInterval(borne)
+        while reach.text.maxX > reach.pill.minX + 0.5, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            guard let pill = screen.frame(labeledPrefix: Self.pillLabel),
+                  let text = screen.frame(labeledPrefix: Self.fieldLabel),
+                  let field = screen.frame(of: ComposerFieldCapsule.accessibilityID, borne: 1) else { continue }
+            reach = Reach(pill: pill, field: field, text: text)
+        }
+        print("MESURE #25553 — texte \(first.text.minX)→\(first.text.maxX) puis \(reach.text.minX)→\(reach.text.maxX), pastille à \(reach.pill.minX)")
+        return reach
     }
 
     /// Le cadre ANNONCÉ du premier nœud posé sous ce libellé, attendu jusqu'à
@@ -272,7 +294,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         XCTAssertTrue((reach.field.minY...reach.field.maxY).contains(reach.pill.midY),
                       "La pastille vit DANS le champ (loi 10), pas sur la rangée d'outils — \(figures)",
                       file: file, line: line)
-        XCTAssertEqual(reach.pill.width, wide.pill.width, accuracy: 0.5,
+        XCTAssertEqual(reach.pillWidthAtScaleOne, wide.pillWidthAtScaleOne, accuracy: 0.5,
                        "La pastille est rognée — \(figures)", file: file, line: line)
         XCTAssertGreaterThanOrEqual(reach.pill.minX, reach.text.maxX - 0.5,
                                     "Le texte passe SOUS la pastille : rien ne doit la recouvrir — \(figures), texte x \(reach.text.minX)→\(reach.text.maxX)",

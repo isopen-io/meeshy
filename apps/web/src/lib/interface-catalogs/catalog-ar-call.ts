@@ -71,6 +71,7 @@ const arCall = {
   'call.bubble.join': 'انضمام',
   'call.live.self.in': 'أنت في المكالمة',
   'call.list.inside': 'بالداخل',
+  'call.list.enter': 'انضم',
   'call.card.participants.you': 'أنت',
   'call.callBack.named': 'معاودة الاتصال بـ {name}',
   'call.you': 'أنت',

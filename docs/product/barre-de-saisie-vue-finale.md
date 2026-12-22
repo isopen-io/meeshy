@@ -134,6 +134,12 @@ Tableau des écrans relu (décisions 16 à 23) : l'écran 2 n'a plus d'« envoi 
 |---|---|---|
 | 24 | **Le micro est à gauche du champ, et le champ prend toute la largeur restante** | Au repos comme au focus : `(+) · micro · champ · caméra · sticker ou Envoyer`, sur iOS, web et Android. Le champ ne se resserre plus au repos (remplace la part de largeur de #25386, #25394 et #25491). Le micro et la caméra restent des boutons ronds hors du champ. Web : si l'invite ne tient pas, @ quitte le champ (taper « @ » ouvre la même liste), puis la caméra cède (appui long de (+)) ; le micro part en dernier. |
 
+### Demande du 2026-12-22 (#25712)
+
+| # | Décision | Ce que ça veut dire |
+|---|---|---|
+| 25 | **La barre est transparente, au repos comme au focus ; la plaque de verre ne paraît que pour porter ce qui s'ouvre avec elle** | Le champ et les boutons ronds portent chacun leur verre, donc se lisent sans plaque au-dessus du fil ; ce qui n'en avait pas (portes au-dessus de (+), compteur, sticker du web) le reçoit. La plaque paraît avec une bande au-dessus de la ligne (réponse, modification, pièces jointes, emojis, effets, mentions, détail d'une protection, onde du vocal, mise en forme) ou avec le panneau du (+), qui remplace le clavier et a besoin d'un fond. Ni le focus, ni le texte tapé, ni une protection armée sans bande ne l'appellent (remplace « une plaque au focus » de #25386). Bande et plaque paraissent et s'effacent ensemble, en fondu ; fondu court sous « Réduire les animations ». Un avis à la place de la barre (conversation fermée, mode lent) garde la plaque. iOS et Android : `ComposerPlateLaw` ; web : `thread-composer.css` et `composer-band.tsx`. |
+
 ## Les issues
 
 | Issue | Sujet |

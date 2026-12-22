@@ -115,7 +115,7 @@ final class ProfileDecorModelTests: XCTestCase {
 
         XCTAssertEqual(seen.first?.avatarRing?.item, "perle", "le choix est publié avant la réponse du serveur")
         XCTAssertEqual(model.state.decor, served)
-        XCTAssertFalse(model.failed)
+        XCTAssertNil(model.failedSide)
         XCTAssertEqual(service.writes, [ProfileDecorWrite(side: .avatarRing, choice: ProfileDecorRef(pack: "contours-essentiels", item: "perle"))])
     }
 
@@ -128,7 +128,7 @@ final class ProfileDecorModelTests: XCTestCase {
         await model.equip(ProfileDecorRef(pack: "contours-essentiels", item: "perle"), side: .avatarRing)
 
         XCTAssertEqual(model.state.decor, start)
-        XCTAssertTrue(model.failed)
+        XCTAssertEqual(model.failedSide, .avatarRing, "l'échec se dit sous le côté touché")
     }
 
     func test_equip_theChoiceAlreadyEquipped_sendsNothing() async {
@@ -242,7 +242,7 @@ final class ProfileDecorModelTests: XCTestCase {
         await first.value
 
         XCTAssertEqual(model.current(.avatarRing), perle, "le dernier choix reste affiché : une réponse plus ancienne ne l'écrase pas")
-        XCTAssertFalse(model.failed)
+        XCTAssertNil(model.failedSide)
     }
 
     func test_equip_anOlderChoiceRefusedLast_doesNotRollBackTheNewerOne() async {
@@ -262,7 +262,7 @@ final class ProfileDecorModelTests: XCTestCase {
         await first.value
 
         XCTAssertEqual(model.current(.avatarRing), perle)
-        XCTAssertFalse(model.failed, "l'échec d'un choix déjà remplacé ne s'annonce pas")
+        XCTAssertNil(model.failedSide, "l'échec d'un choix déjà remplacé ne s'annonce pas")
     }
 
     func test_equip_theNewerChoiceRefused_returnsToWhatTheServerAcceptedLast() async {
@@ -282,7 +282,7 @@ final class ProfileDecorModelTests: XCTestCase {
         await second.value
 
         XCTAssertEqual(model.current(.avatarRing), filet, "le serveur a gardé « filet » : le refus de « perle » y revient")
-        XCTAssertTrue(model.failed)
+        XCTAssertEqual(model.failedSide, .avatarRing, "l'échec se dit sous le côté touché")
     }
 
     // MARK: - Mes autres appareils, feuille fermée

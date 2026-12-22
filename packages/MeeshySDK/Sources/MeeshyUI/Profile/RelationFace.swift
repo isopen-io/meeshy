@@ -132,7 +132,7 @@ struct RelationFaceSelector: View {
     @ViewBuilder
     private func button(_ accessory: RelationFaceAccessory) -> some View {
         let glass = MeeshyGlassButton(systemImage: accessory.systemImage, label: accessory.label,
-                                      value: accessory == .talk ? writeBadge.spoken : nil, kind: .active, size: .s48,
+                                      value: accessory == .talk ? writeBadge.spoken : nil, kind: .active, size: .s48, tone: .theme,
                                       action: { onAccessory(accessory) })
         if accessory == .talk, let text = writeBadge.text {
             glass.glassBadge { MeeshyBadge(.label(text), kind: .accent, size: .s22) }
