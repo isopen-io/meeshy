@@ -47,6 +47,7 @@ class CallPlaqueSiteGuardTest {
     @Test
     fun `no plaque lives outside the pill`() {
         assertThat(code("CallScreen.kt")).doesNotContain("CallPlaque")
+        assertThat(code("CallEarlyAnnouncement.kt").lines().count { it.contains("CallPlaqueRow(") }).isEqualTo(1)
         val layout = code("CallConnectedLayout.kt")
         val rowSites = Regex("""CallPlaqueRow\(""").findAll(layout).map { layout.substring(0, it.range.first).takeLast(80) }.toList()
         assertThat(rowSites.all { it.contains("plaqueRow = { plaque ->") }).isTrue()

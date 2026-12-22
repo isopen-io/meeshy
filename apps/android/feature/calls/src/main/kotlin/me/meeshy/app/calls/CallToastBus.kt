@@ -22,6 +22,8 @@ data class CallToast(
     val kind: FeedbackKind = FeedbackKind.Info,
     /** Ce que fait un toucher sur le toast (ouvrir les Paramètres…) ; `null` : le toast n'est qu'un message. */
     val onTap: (() -> Unit)? = null,
+    /** `null` : un identifiant par texte ; [CallToastBus.CONTROL_NOTICE_ID] : le mot d'un contrôle, qui remplace le précédent. */
+    val id: String? = null,
 )
 
 /**
@@ -60,7 +62,7 @@ class CallToastBus @Inject constructor(
     fun post(toast: CallToast): Boolean {
         if (toast.message.isBlank()) return false
         if (!admit(toast.message)) return false
-        val plaque = CallPlaque(id = "toast:${toast.message}", text = toast.message, urgent = toast.kind == FeedbackKind.Error)
+        val plaque = CallPlaque(id = toast.id ?: "toast:${toast.message}", text = toast.message, urgent = toast.kind == FeedbackKind.Error)
         return enqueue(plaque, bounded = true, actions = taps, action = toast.onTap)
     }
 
@@ -109,11 +111,12 @@ class CallToastBus @Inject constructor(
         return true
     }
 
-    fun error(message: String): Boolean = post(CallToast(message, FeedbackKind.Error))
+    /** #25690 — le mot d'un contrôle (iOS `controls.notice`, web `CONTROL_NOTICE_PLAQUE_ID`) : un seul identifiant, le suivant remplace le précédent. */
+    fun error(message: String): Boolean = post(CallToast(message, FeedbackKind.Error, id = CONTROL_NOTICE_ID))
 
-    fun success(message: String): Boolean = post(CallToast(message, FeedbackKind.Success))
+    fun success(message: String): Boolean = post(CallToast(message, FeedbackKind.Success, id = CONTROL_NOTICE_ID))
 
-    fun info(message: String): Boolean = post(CallToast(message, FeedbackKind.Info))
+    fun info(message: String): Boolean = post(CallToast(message, FeedbackKind.Info, id = CONTROL_NOTICE_ID))
 
     /**
      * The action of [plaque] is set BEFORE the queue emits it, so the first frame that shows the plaque already knows
@@ -152,6 +155,8 @@ class CallToastBus @Inject constructor(
         const val DEDUPE_WINDOW_MS = 2_000L
 
         const val MAX_PENDING = 8
+
+        const val CONTROL_NOTICE_ID = "controls.notice"
     }
 }
 
