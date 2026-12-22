@@ -6645,3 +6645,13 @@ Les témoins de la table (`routes/admin-screens-served-under-adm.test.ts`, `lib/
 - **Le précache écarte par NOM de chunk** ce qu'il écartait par motif d'URL (`NEVER_PRECACHED_CHUNKS`, `vite/precache-socle.ts`) : le flou par segmentation et les noms de recherche des emojis.
 - **Collisions** : rolldown suffixe une empreinte déjà prise sans tenir compte de la casse (mesuré, rolldown 1.5.1 : `x.js`, `X2.js`) ; le greffon refuse en plus toute paire qui ne différerait que par la casse.
 - **Débogage en production** : une trace d'erreur nomme `assets/AbC1234.js`, et le manifeste ne part pas avec l'image (`COPY --from=builder /app/dist/`). Il se retrouve en reconstruisant le même commit : la construction est déterministe (deux séries, mêmes octets). C'est le prix assumé.
+
+## D-272 — Fermer ou recharger l'onglet pendant un appel vivant demande confirmation au navigateur ; aucun `call:end` ne part de la page (2026-12-22, #25752)
+
+**Écart.** Sur iOS, quitter l'écran garde l'appel et le dit au pair (`CallAppStateObserver`). Sur le web, fermer ou recharger l'onglet coupait le média sans rien demander : la passerelle tient la participation 60 s (`call-rules.ts`), le pair lit « X se reconnecte… » puis l'appel finit.
+
+**Décision.** `lib/calls/call-leave-guard.ts` pose un `beforeunload` (`preventDefault` + `returnValue = ''`, la confirmation native du navigateur) tant que l'appel local est `outgoing`, `connecting`, `connected` ou `reconnecting`. Il se pose à l'entrée dans l'appel et se retire à sa fin, par abonnement au magasin d'appel. Aucune confirmation hors appel, en sonnerie entrante (rien n'est engagé) et sur l'écran de fin. Aucun écouteur dans la coque Capacitor (`__SHELL__` : elle n'a pas d'onglet). Le module vit hors du chunk `call_engine` (à son plafond, #25318), chargé par `import()` depuis `call-socket-bridge.ts` comme `call-app-state-live`.
+
+**Ce qu'on n'émet PAS.** Aucun `call:end` au départ de la page : l'utilisateur peut annuler la confirmation, et s'il confirme, la reprise après rechargement (`call-resume.ts`, #3586) rejoint l'appel dans la grâce de 60 s comme avant. Rien ne change sur le fil ni côté serveur (#9223).
+
+**Limite assumée.** Le texte de la confirmation est celui du navigateur (les navigateurs ignorent tout libellé personnalisé) ; un navigateur peut ne pas l'afficher sans geste préalable sur la page, ce qui est le cas d'un appel (l'utilisateur a agi).
