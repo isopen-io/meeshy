@@ -55,7 +55,7 @@ struct ShareSendBar: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
-        .background(.ultraThinMaterial)
+        .meeshyGlass(in: Rectangle(), tone: .theme)
     }
 
     /// V8 : les destinations NON chiffrées d'une source chiffrée, nommées.
@@ -67,15 +67,14 @@ struct ShareSendBar: View {
     }
 
     private var sendButton: some View {
-        Button(action: onSend) {
-            Text(plan.limits.trimCount > 0 ? ShareSheetCopy.trimLast(plan.limits.trimCount) : ShareSheetCopy.sendButton(plan.title, count: recipientCount))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.buttonHeight)
-                .background(Capsule().fill(plan.canSend ? accent : theme.textMuted.opacity(MeeshyOpacity.strong)))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        MeeshyButton(
+            plan.limits.trimCount > 0 ? ShareSheetCopy.trimLast(plan.limits.trimCount) : ShareSheetCopy.sendButton(plan.title, count: recipientCount),
+            kind: .accent,
+            size: .s50,
+            width: .fill,
+            tint: accent,
+            action: onSend
+        )
         .disabled(!plan.canSend)
         .accessibilityLabel(ShareSheetCopy.sendAccessibility(recipientCount))
         .accessibilityIdentifier("share.sheet.send")

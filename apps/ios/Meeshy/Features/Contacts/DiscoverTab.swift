@@ -12,6 +12,8 @@ struct DiscoverTab: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) private var router
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
@@ -105,12 +107,16 @@ struct DiscoverTab: View {
                 userName: name,
                 accentColor: MeeshyColors.indigo500,
                 onError: { FeedbackToastManager.shared.showError($0) },
-                onSuccess: { FeedbackToastManager.shared.showSuccess($0) }
+                onSuccess: { UIAccessibility.post(notification: .announcement, argument: $0) }
             )
         }
         .padding(.horizontal, MeeshySpacing.xs)
         .padding(.vertical, MeeshySpacing.smPlus)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8).delay(Double(index) * 0.04), value: viewModel.searchResults.count)
+        .animation(
+            MeeshyMotion.animation(.rise, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))?
+                .delay(MeeshyMotion.delay(index: index)),
+            value: viewModel.searchResults.count
+        )
     }
 }
 
@@ -140,10 +146,16 @@ struct InviteByEmailCard: View {
                 Text(hint)
                     .font(.caption)
                     .foregroundStyle(theme.textMuted)
+            } else if let invited = viewModel.invitedEmail {
+                Label(Self.sentLine(to: invited), systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(MeeshyColors.success)
+                    .meeshyTransition(.opacity.combined(with: .move(edge: .top)))
             }
         }
+        .meeshyMotion(.morph, value: viewModel.invitedEmail)
         .padding(MeeshySpacing.mdPlus)
-        .glassCard()
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .theme)
         .onAppear { viewModel.accountEmail = AuthManager.shared.currentUser?.email }
         .adaptiveOnChange(of: isEmailFocused) { wasFocused, isFocused in
             guard wasFocused, !isFocused, !viewModel.emailText.isEmpty else { return }
@@ -153,6 +165,14 @@ struct InviteByEmailCard: View {
             guard let hint else { return }
             UIAccessibility.post(notification: .announcement, argument: hint)
         }
+        .adaptiveOnChange(of: viewModel.invitedEmail) { _, invited in
+            guard let invited else { return }
+            UIAccessibility.post(notification: .announcement, argument: Self.sentLine(to: invited))
+        }
+    }
+
+    private static func sentLine(to email: String) -> String {
+        String(format: String(localized: "contacts.discover.invite.sent", defaultValue: "Invitation envoyée à %@", bundle: .main), email)
     }
 
     private var emailField: some View {
@@ -177,20 +197,13 @@ struct InviteByEmailCard: View {
     }
 
     private var sendButton: some View {
-        Button(action: send) {
-            Text(String(localized: "common.send", defaultValue: "Envoyer", bundle: .main))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .background(
-                    Capsule().fill(
-                        viewModel.canSendInvitation
-                        ? MeeshyColors.indigo500
-                        : MeeshyColors.indigo500.opacity(0.4)
-                    )
-                )
-        }
+        MeeshyButton(
+            String(localized: "common.send", defaultValue: "Envoyer", bundle: .main),
+            kind: .primary,
+            size: .s36,
+            isPending: viewModel.isSendingInvite,
+            action: send
+        )
         .disabled(!viewModel.canSendInvitation)
         .accessibilityLabel(String(localized: "contacts.discover.email.send-a11y", defaultValue: "Envoyer l'invitation par email", bundle: .main))
         .accessibilityHint(viewModel.sendUnavailableReason ?? "")

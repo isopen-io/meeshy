@@ -35,7 +35,7 @@ struct TrackingLinkDetailView: View {
     }
 
     var body: some View {
-        LinksPage(title: current.displayName, accent: MeeshyColors.trackingAccent) {
+        LinksPage(title: LinkCreationCopy.trackingKind, accent: MeeshyColors.trackingAccent) {
             VStack(spacing: MeeshySpacing.xl) {
                 heroTicket
                 activeRow

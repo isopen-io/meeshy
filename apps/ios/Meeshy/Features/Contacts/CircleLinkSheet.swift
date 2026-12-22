@@ -37,10 +37,9 @@ struct CircleLinkSheet: View {
             }
             .background(theme.backgroundPrimary.ignoresSafeArea())
             .task(id: row.id) { await locks.refresh(row.id) }
-            .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "circles.sheet.close", defaultValue: "Fermer", bundle: .main)) { dismiss() }
                 }
             }

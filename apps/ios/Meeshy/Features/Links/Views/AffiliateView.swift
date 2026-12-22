@@ -12,6 +12,12 @@ struct AffiliateView: View {
     @State var showsAllReferrals = false
     @State var qrShareImage: QRShareImage?
     @State var sharedLink: ShareableLink?
+    /// Le lien de parrainage qui vient d'être copié : son bouton Copier le dit par sa coche, le temps d'un regard.
+    @State private var copiedTokenId: String?
+    /// Le lien dont la suppression attend sa confirmation (appui long ou action VoiceOver).
+    @State private var tokenToDelete: AffiliateToken?
+    /// L'invitation qui vient d'être relancée : sa rangée le dit à la place de « Relancer ».
+    @State var resentInvitationId: String?
 
     private let accentColor = MeeshyColors.brandPrimaryHex
 
@@ -82,10 +88,21 @@ struct AffiliateView: View {
                 VStack(spacing: 0) {
                     ForEach(viewModel.tokens) { token in
                         tokenRow(token)
+                            .confirmationDialog(ShareLinkDetailCopy.deleteTitle,
+                                                isPresented: deletionBinding(for: token), titleVisibility: .visible) {
+                                Button(ShareLinkDetailCopy.delete, role: .destructive) { deleteToken(token) }
+                                Button(ShareLinkDetailCopy.cancel, role: .cancel) {}
+                            } message: {
+                                Text(ShareLinkDetailCopy.deleteConfirmation)
+                            }
                         if token.id != viewModel.tokens.last?.id {
                             Divider().background(theme.textMuted.opacity(0.1))
                         }
                     }
+                }
+                .task(id: copiedTokenId) {
+                    guard copiedTokenId != nil, await cancellableSleep(for: .seconds(2)) else { return }
+                    copiedTokenId = nil
                 }
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.lg)
@@ -167,29 +184,44 @@ struct AffiliateView: View {
             Spacer()
 
             MeeshyGlassButton(
-                systemImage: "doc.on.doc",
+                systemImage: copiedTokenId == token.id ? "checkmark" : "doc.on.doc",
                 label: String(localized: "affiliate.action.copy", defaultValue: "Copier le lien de parrainage", bundle: .main),
                 size: .s36,
                 tone: .theme,
-                glyphTint: Color(hex: accentColor),
+                glyphTint: copiedTokenId == token.id ? MeeshyColors.success : Color(hex: accentColor),
                 haptic: .none,
-                action: { token.affiliateLink.map { LinksClipboard.copy($0) } }
+                action: { copy(token) }
             )
+            .meeshyMotion(.morph, value: copiedTokenId == token.id)
             .disabled(token.affiliateLink == nil)
 
             shareTokenButton(token)
-
-            MeeshyGlassButton(
-                systemImage: "trash",
-                label: String(localized: "affiliate.action.delete", defaultValue: "Supprimer le lien de parrainage", bundle: .main),
-                kind: .destructive,
-                size: .s36,
-                tone: .theme,
-                action: { deleteToken(token) }
-            )
         }
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button(role: .destructive) { tokenToDelete = token } label: {
+                Label(Self.deleteTokenLabel, systemImage: "trash")
+            }
+        }
+        .accessibilityAction(named: Text(Self.deleteTokenLabel)) { tokenToDelete = token }
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
+    }
+
+    /// La confirmation se pose sur la rangée du lien visé : elle paraît près de lui.
+    private func deletionBinding(for token: AffiliateToken) -> Binding<Bool> {
+        Binding(get: { tokenToDelete?.id == token.id }, set: { if !$0 { tokenToDelete = nil } })
+    }
+
+    private static var deleteTokenLabel: String {
+        String(localized: "affiliate.action.delete", defaultValue: "Supprimer le lien de parrainage", bundle: .main)
+    }
+
+    /// Copier se dit sur le bouton (coche) et à VoiceOver, jamais par un toast loin de lui.
+    private func copy(_ token: AffiliateToken) {
+        guard let link = token.affiliateLink else { return }
+        LinksClipboard.copy(link, confirmation: .inline)
+        copiedTokenId = token.id
     }
 
     /// La rangée part tout de suite ; un refus la rend et se dit.

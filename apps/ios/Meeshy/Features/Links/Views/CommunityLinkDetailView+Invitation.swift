@@ -30,6 +30,17 @@ extension CommunityLinkDetailView {
                              action: { sendInvitations() })
                     .disabled(chosen.isEmpty)
                     .accessibilityIdentifier("communityLink.detail.invite.send")
+                if let invitedCount {
+                    Label(CommunityLinkDetailCopy.invited(invitedCount), systemImage: "checkmark.circle.fill")
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                        .foregroundStyle(MeeshyColors.success)
+                        .meeshyTransition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .meeshyMotion(.rise, value: invitedCount)
+            .task(id: invitedCount) {
+                guard invitedCount != nil, await cancellableSleep(for: .seconds(3)) else { return }
+                invitedCount = nil
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("communityLink.detail.invite")
@@ -66,7 +77,9 @@ extension CommunityLinkDetailView {
             if outcome.failed > 0 {
                 FeedbackToastManager.shared.showError(CommunityLinkDetailCopy.inviteFailed)
             } else if outcome.sent > 0 {
-                FeedbackToastManager.shared.showSuccess(CommunityLinkDetailCopy.invited(outcome.sent))
+                HapticFeedback.success()
+                UIAccessibility.post(notification: .announcement, argument: CommunityLinkDetailCopy.invited(outcome.sent))
+                invitedCount = outcome.sent
             }
         }
     }

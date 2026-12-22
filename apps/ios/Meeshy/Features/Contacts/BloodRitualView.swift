@@ -9,7 +9,8 @@ struct BloodRitualView: View {
     @StateObject private var viewModel: BloodRitualViewModel
     let onFinished: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var pulse = false
     @State private var showsPrivacyPolicy = false
     private var theme: ThemeManager { ThemeManager.shared }
@@ -76,15 +77,12 @@ struct BloodRitualView: View {
                 consentRow(key)
             }
             consentFooter
-            Button {
-                viewModel.proceedFromConsents()
-            } label: {
-                Text(String(localized: "circles.ritual.consent.continue", defaultValue: "Continuer", bundle: .main))
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(MeeshyColors.indigo500)
+            MeeshyButton(
+                String(localized: "circles.ritual.consent.continue", defaultValue: "Continuer", bundle: .main),
+                kind: .primary,
+                width: .fill,
+                action: { viewModel.proceedFromConsents() }
+            )
         }
     }
 
@@ -155,16 +153,14 @@ struct BloodRitualView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.textPrimary)
             }
-            Button {
-                Task { await viewModel.open() }
-            } label: {
-                Text(String(localized: "circles.requests.ritual", defaultValue: "Ouvrir le rituel", bundle: .main))
-                    .font(.body.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(MeeshyColors.error)
-            .disabled(viewModel.stage == .opening)
+            MeeshyButton(
+                String(localized: "circles.requests.ritual", defaultValue: "Ouvrir le rituel", bundle: .main),
+                kind: .accent,
+                width: .fill,
+                tint: MeeshyColors.error,
+                isPending: viewModel.stage == .opening,
+                action: { Task { await viewModel.open() } }
+            )
         }
     }
 
@@ -200,6 +196,7 @@ struct BloodRitualView: View {
     /// mouvement réduit est demandé.
     private var ring: some View {
         let synchronised = viewModel.stage == .synchronised || viewModel.stage == .awaitingOther
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
         return ZStack {
             Circle()
                 .stroke(MeeshyColors.error.opacity(MeeshyOpacity.light), lineWidth: 8)
@@ -212,9 +209,9 @@ struct BloodRitualView: View {
                 .foregroundStyle(MeeshyColors.error)
         }
         .frame(width: 180, height: 180)
-        .scaleEffect(viewModel.isHolding ? 1.0 : (pulse && !reduceMotion ? 1.06 : 1.0))
-        .animation(reduceMotion ? nil : .easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulse)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: synchronised)
+        .scaleEffect(viewModel.isHolding ? 1.0 : (pulse && !reduce ? 1.06 : 1.0))
+        .animation(MeeshyMotion.loopAnimation(.float, isRunning: pulse, reduce: reduce), value: pulse)
+        .animation(MeeshyMotion.animation(named: .celebrate, reduce: reduce), value: synchronised)
         .onAppear { pulse = true }
         .contentShape(Circle())
         .gesture(
@@ -246,10 +243,12 @@ struct BloodRitualView: View {
                 .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
             if retry {
-                Button(String(localized: "circles.ritual.retry", defaultValue: "Recommencer", bundle: .main)) { viewModel.retry() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(MeeshyColors.indigo500)
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
+                MeeshyButton(
+                    String(localized: "circles.ritual.retry", defaultValue: "Recommencer", bundle: .main),
+                    kind: .primary,
+                    width: .fill,
+                    action: { viewModel.retry() }
+                )
             } else {
                 Button(String(localized: "circles.sheet.close", defaultValue: "Fermer", bundle: .main)) { finish() }
                     .frame(minHeight: MeeshyControlSize.tapTarget)
