@@ -8,10 +8,12 @@ class CallLifecycleControllerTest {
     private class Rig(var pip: Boolean = false) {
         val captures = mutableListOf<Boolean>()
         val announced = mutableListOf<Boolean>()
+        var fellBack = 0
         val controller = CallLifecycleController(
             inPictureInPicture = { pip },
             setCapture = { captures += it },
             announceVideo = { announced += it },
+            fallBackToAudio = { fellBack++ },
         )
     }
 
@@ -91,5 +93,80 @@ class CallLifecycleControllerTest {
         assertThat(rig.controller.isSuspended).isFalse()
         assertThat(rig.captures).containsExactly(true)
         assertThat(rig.announced).containsExactly(true)
+    }
+
+    @Test
+    fun `a camera removed by the system stops the capture and tells the peer`() {
+        val rig = Rig()
+
+        assertThat(rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)).isTrue()
+
+        assertThat(rig.captures).containsExactly(false)
+        assertThat(rig.announced).containsExactly(false)
+    }
+
+    @Test
+    fun `a camera the user turned off is not announced when the system removes it`() {
+        val rig = Rig()
+
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = false, onHold = false)
+
+        assertThat(rig.captures).isEmpty()
+        assertThat(rig.announced).isEmpty()
+    }
+
+    @Test
+    fun `a removal then a recovery announces off then on, in order`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+
+        rig.controller.onCameraRecovery(restarted = true, onHold = false)
+
+        assertThat(rig.announced).containsExactly(false, true).inOrder()
+        assertThat(rig.controller.isInterrupted).isFalse()
+    }
+
+    @Test
+    fun `a removal while on hold announces nothing and the recovery never says the camera is active`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = true)
+
+        rig.controller.onCameraRecovery(restarted = true, onHold = true)
+
+        assertThat(rig.announced).isEmpty()
+    }
+
+    @Test
+    fun `a failed recovery falls back to audio and announces no active camera`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+
+        rig.controller.onCameraRecovery(restarted = false, onHold = false)
+
+        assertThat(rig.fellBack).isEqualTo(1)
+        assertThat(rig.announced).containsExactly(false)
+    }
+
+    @Test
+    fun `the app coming back to the foreground does not relight a camera the system removed`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+
+        rig.controller.onAppState(foreground = false, isVideoCall = true, userCameraOn = true)
+        rig.controller.onAppState(foreground = true, isVideoCall = true, userCameraOn = true)
+
+        assertThat(rig.captures).containsExactly(false)
+        assertThat(rig.announced).containsExactly(false)
+    }
+
+    @Test
+    fun `a user choice made while the camera is removed forgets the interruption`() {
+        val rig = Rig()
+        rig.controller.onCameraLost(isVideoCall = true, userCameraOn = true, onHold = false)
+        rig.controller.reset()
+
+        rig.controller.onCameraRecovery(restarted = true, onHold = false)
+
+        assertThat(rig.announced).containsExactly(false)
     }
 }

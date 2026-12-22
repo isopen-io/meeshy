@@ -281,6 +281,12 @@ class WebRtcEngine internal constructor(
 
     fun setVideoEnabled(enabled: Boolean) = media.setVideoEnabled(enabled)
 
+    /** La vie du capteur d'appel : retiré par le système, en erreur, gelé, ou première image après une reprise. */
+    val cameraEvents: SharedFlow<CallCameraEvent> get() = media.cameraEvents
+
+    /** Relance la capture après une perte du capteur ; `true` quand il l'accepte (l'image se confirme par `FirstFrame`). */
+    fun resumeCamera(): Boolean = media.resumeCapture()
+
     /** Les effets de ma caméra (flou du fond, lissage, teinte), sur l'image envoyée ; aucune renégociation. */
     fun setVideoEffects(config: VideoFilterConfig) = media.setVideoEffects(config)
 

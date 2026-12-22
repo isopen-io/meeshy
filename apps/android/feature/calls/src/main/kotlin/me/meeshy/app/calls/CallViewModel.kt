@@ -3,8 +3,10 @@ package me.meeshy.app.calls
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.group.GroupCallRoster
@@ -36,6 +39,7 @@ import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.CallStateMachine
+import me.meeshy.sdk.call.CallCameraEvent
 import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallTurnCredentialsLaw
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
@@ -154,7 +158,12 @@ class CallViewModel @Inject constructor(
         inPictureInPicture = { pictureInPicture.inPip.value },
         setCapture = { enabled -> coordinator.setCameraEnabled(enabled) },
         announceVideo = { enabled -> emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) } },
+        fallBackToAudio = ::onCameraLost,
     )
+
+    /** La reprise de la caméra retirée par le système, et la première image qu'elle attend (iOS `applyCameraSuspension`). */
+    private var cameraRecovery: Job? = null
+    private var firstFrame: CompletableDeferred<Unit>? = null
 
     /** La mise en attente lit l'appel et lui commande la vidéo sortante (jamais l'intention de l'utilisateur). */
     private val holdHost = object : CallHoldHost {
@@ -196,6 +205,7 @@ class CallViewModel @Inject constructor(
     private var mediaReleased = false
 
     private fun releaseMedia() {
+        cancelCameraRecovery()
         selfPreview.handedOff()
         if (mediaReleased) return
         mediaReleased = true
@@ -297,6 +307,7 @@ class CallViewModel @Inject constructor(
         viewModelScope.launch {
             appStatePresence.foreground.collect(::onAppStateChanged)
         }
+        coordinator.watchCamera(viewModelScope, ::onCameraEvent)
         viewModelScope.launch {
             extensions.videoHealth.isVideoAutoPaused.collect(::onVideoHealthChanged)
         }
@@ -347,7 +358,7 @@ class CallViewModel @Inject constructor(
         rejoinJob = viewModelScope.launch {
             val result = signalManager.emitJoinAwaitingAck(joining)
             if (!callState.isActive || callId != joining) return@launch
-            CallSignalingRejoinLaw.plan(result, CallRejoinMedia(isMuted = media.isMuted, isCameraOn = media.isCameraOn))
+            CallSignalingRejoinLaw.plan(result, CallRejoinMedia(isMuted = media.isMuted, isCameraOn = media.isCameraOn && !lifecycle.isSuspended))
                 .forEach { applyRejoin(joining, it) }
             // iOS cancels the periodic refresh and asks for a fresh set on the return; Android already holds the
             // ACK's fresh set, so the deadline restarts from it (an empty set asks now, the room being joined).
@@ -378,6 +389,41 @@ class CallViewModel @Inject constructor(
         if (notice == videoNotice) return
         videoNotice = notice
         publish()
+    }
+
+    /**
+     * Le système retire la caméra en plein appel (autre application, erreur, gel) : la capture s'arrête, le pair apprend
+     * `call:toggle-video(false)` sans que le choix de l'utilisateur change, puis la reprise est tentée une fois (iOS
+     * `applyCameraSuspension`). Seule la première image la confirme ; sinon l'appel continue en audio et le dit.
+     */
+    private fun onCameraEvent(event: CallCameraEvent) {
+        if (!event.isLoss) {
+            firstFrame?.complete(Unit)
+            return
+        }
+        if (!callState.isActive) return
+        if (!lifecycle.onCameraLost(config.isVideo, media.isCameraOn, hold.isOnHold.value)) return
+        cameraRecovery = viewModelScope.launch {
+            delay(CAMERA_RETRY_DELAY_MS)
+            val frame = CompletableDeferred<Unit>().also { firstFrame = it }
+            val restarted = coordinator.resumeCamera() && withTimeoutOrNull(CAMERA_FRAME_TIMEOUT_MS) { frame.await() } != null
+            firstFrame = null
+            lifecycle.onCameraRecovery(restarted, hold.isOnHold.value)
+        }
+    }
+
+    /** La reprise a échoué : la caméra reste coupée, le pair le sait déjà, l'appel continue en audio et la plaque le dit. */
+    private fun onCameraLost() {
+        coordinator.setCameraEnabled(false)
+        media = media.copy(isCameraOn = false)
+        publish()
+        videoFallbackAnnouncer.announce(CallVideoFallback.CameraLost)
+    }
+
+    private fun cancelCameraRecovery() {
+        cameraRecovery?.cancel()
+        cameraRecovery = null
+        firstFrame = null
     }
 
     /** L'appareil est trop chaud : la caméra se coupe, le pair le voit comme une caméra coupée, l'appel continue en audio. */
@@ -484,6 +530,7 @@ class CallViewModel @Inject constructor(
         // iOS parity (`isSpeaker = isVideo`): video defaults to the loudspeaker.
         this.media = CallMedia(isCameraOn = config.isVideo, isSpeakerOn = config.isVideo)
         lifecycle.reset()
+        cancelCameraRecovery()
         videoUpgradedMidCall = false
         localCameraPending = false
         this.callId = config.callId
@@ -739,6 +786,7 @@ class CallViewModel @Inject constructor(
     fun toggleCamera() {
         if (hold.refusesCameraActivation(enabling = !media.isCameraOn)) return
         lifecycle.reset()
+        cancelCameraRecovery()
         if (!config.isVideo || localCameraPending) return upgradeToVideo()
         if (media.isCameraOn && videoUpgradedMidCall) return downgradeFromVideo()
         media = media.copy(isCameraOn = !media.isCameraOn)
@@ -1086,6 +1134,8 @@ class CallViewModel @Inject constructor(
     }
 
     private companion object {
+        const val CAMERA_RETRY_DELAY_MS = 1_500L
+        const val CAMERA_FRAME_TIMEOUT_MS = 3_000L
         const val INITIATE_TIMED_OUT = "call:initiate timed out"
         const val INITIATE_MALFORMED = "malformed call:initiate ack"
     }

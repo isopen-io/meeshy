@@ -9,6 +9,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import me.meeshy.sdk.call.CallCameraEvent
 import me.meeshy.sdk.call.CallQualityStatsFeed
 import me.meeshy.sdk.call.CallStatsCollector
 import me.meeshy.sdk.call.WebRtcEngine
@@ -463,6 +464,19 @@ class WebRtcCallCoordinator @Inject constructor(
         val sends = !userMuted && !interrupted
         engine.setAudioEnabled(sends)
         mesh.setSendsAudio(sends)
+    }
+
+    /** Écoute la vie du capteur d'appel (retiré, en erreur, gelé, première image) dans [scope] ; [onEvent] y est rappelé. */
+    fun watchCamera(scope: CoroutineScope, onEvent: (CallCameraEvent) -> Unit) {
+        scope.launch { engine.cameraEvents.collect(onEvent) }
+    }
+
+    /** Relance le capteur après une perte et rend sa vidéo aux pairs ; `false` quand il refuse (l'appel reste en audio). */
+    fun resumeCamera(): Boolean {
+        if (!engine.resumeCamera()) return false
+        mesh.setSendsVideo(true)
+        videoEncoding.setUserWantsVideo(true)
+        return true
     }
 
     fun setCameraEnabled(enabled: Boolean) {
