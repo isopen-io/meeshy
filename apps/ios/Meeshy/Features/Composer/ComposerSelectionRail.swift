@@ -26,8 +26,7 @@ struct ComposerSelectionRail: View {
         }
         .padding(Self.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous),
-                       tint: Color.black.opacity(ComposerSceneRoundGlyph.veil))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xl))
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("composer.rail.selection")

@@ -103,8 +103,7 @@ struct ComposerSceneDescriptionEditor: View {
         // glass comme pour les captions »). Il était un aplat opaque de bord à
         // bord, qui coupait l'écran sous la scène ; il flotte désormais sur
         // elle, teinté du plateau comme le reste du chrome.
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xlPlus, tint: plateauTint.opacity(0.55)))
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.bottom, MeeshySpacing.xs)
         // **Un fondu, plus un glissement** (#9448) : en glissant vers le bas,
@@ -121,7 +120,7 @@ struct ComposerSceneDescriptionEditor: View {
     /// ferait sauter la scène à la première image.
     @State private var mesureHauteur: CGFloat?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     private var editeur: some View {
         ComposerDescriptionLayer(

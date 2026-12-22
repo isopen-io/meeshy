@@ -69,8 +69,7 @@ struct ComposerSceneFrise: View {
         }
         .padding(.vertical, MeeshySpacing.smPlus)
         .padding(.horizontal, MeeshySpacing.md)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xl, tint: plateauTint.opacity(0.55)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(ComposerSceneFriseCopy.panel))
     }
@@ -79,19 +78,10 @@ struct ComposerSceneFrise: View {
 
     private var transport: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Button {
-                timeline.togglePlayback()
-            } label: {
-                Image(systemName: timeline.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color.black.opacity(0.9))
-                    .frame(width: 36, height: 36)
-                    .background(Circle().fill(Color.white))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(timeline.isPlaying ? ComposerSceneFriseCopy.pause : ComposerSceneFriseCopy.play))
+            MeeshyGlassButton(systemImage: timeline.isPlaying ? "pause.fill" : "play.fill",
+                              label: timeline.isPlaying ? ComposerSceneFriseCopy.pause : ComposerSceneFriseCopy.play,
+                              kind: .active, size: .s36, tone: .deep) { timeline.togglePlayback() }
+                .frame(width: 44, height: 44)
 
             // Seul ce libellé lit la tête (#9874) : le reste de la frise ne
             // se réévalue plus à chaque tick du moteur.
@@ -155,33 +145,13 @@ struct ComposerSceneFrise: View {
     }
 
     private func glyphe(_ symbole: String, libelle: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(meeshySymbol: symbole)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MeeshyColors.textPrimary(isDark: true))
-                .frame(width: 32, height: 32)
-                .adaptiveGlass(in: Circle(), tint: plateauTint.opacity(0.55))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(libelle))
+        MeeshyGlassButton(systemImage: symbole, label: libelle, size: .s32, tone: .deep, action: action)
+            .frame(width: 44, height: 44)
     }
 
     private func jeton(_ titre: String, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Text(titre)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.textPrimary(isDark: true))
-                .padding(.horizontal, MeeshySpacing.md)
-                .frame(height: 32)
-                .adaptiveGlass(in: Capsule(), tint: plateauTint.opacity(0.55))
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        MeeshyButton(titre, kind: .glass, size: .s36, action: action)
+            .frame(minHeight: 44)
     }
 
     // MARK: - Règle, pistes, tête

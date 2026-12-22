@@ -89,14 +89,14 @@ struct ComposerSceneCameraBar: View {
 
     /// **Reduce Motion coupe le battement, jamais le témoin** : le point rouge
     /// PLEIN dit déjà « ça enregistre ».
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.captureCountsDown) private var countsDown
     @Environment(\.captureExit) private var captureExit
 
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
     @AppStorage(ComposerCaptureSelfTimerDelay.storageKey) private var selfTimerDelay = 0
-    @State private var recordingBlink: Double = 1
+    @State private var recordingDimmed = false
     /// Le curseur du flash paraît à l'interaction et s'efface 2 s après (#9753).
     @State private var sliderTimer = ComposerFlashSliderTimer()
     /// Le centre du bouton flash dans la barre : la jauge se pose dessous (#17463).
@@ -156,9 +156,9 @@ struct ComposerSceneCameraBar: View {
         .coordinateSpace(name: Self.barSpace)
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.top, MeeshySpacing.md)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsFlashSlider)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: trailingItems)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: capsuleItems)
+        .meeshyMotion(.rise, value: showsFlashSlider)
+        .meeshyMotion(.rise, value: trailingItems)
+        .meeshyMotion(.rise, value: capsuleItems)
         .adaptiveOnChange(of: flashMode) { _, mode in
             guard ComposerFlashIntensity.showsSlider(flash: mode, position: cameraPosition) else { return sliderTimer.hide() }
             sliderTimer.touch()
@@ -530,16 +530,15 @@ struct ComposerSceneCameraBar: View {
     /// distingue pas « ça tourne » de « il y a des segments ».
     private var chronoChip: some View {
         let compte = ComposerCaptureTopRow.segmentCount(pending: segments.count, recording: stage == .recording)
+        let bat = stage == .recording && !reduceMotion
         return HStack(spacing: MeeshySpacing.xs) {
             Circle()
                 .fill(MeeshyColors.error)
                 .frame(width: 6, height: 6)
-                .opacity(stage == .recording && !reduceMotion ? recordingBlink : 1)
-                .animation(stage == .recording && !reduceMotion
-                           ? .easeInOut(duration: 0.55).repeatForever(autoreverses: true)
-                           : .default,
-                           value: recordingBlink)
-                .onAppear { if !reduceMotion { recordingBlink = 0.25 } }
+                .opacity(bat && recordingDimmed ? 0.25 : 1)
+                .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: bat, reduce: reduceMotion),
+                           value: bat && recordingDimmed)
+                .onAppear { recordingDimmed = true }
             Text(MediaFormat.duration(elapsed))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white)
@@ -678,7 +677,7 @@ final class ComposerCaptureSelfTimer: ObservableObject {
 
 struct ComposerCaptureCountdown: View {
     @ObservedObject var timer: ComposerCaptureSelfTimer
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -694,7 +693,7 @@ struct ComposerCaptureCountdown: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: timer.remaining)
+        .meeshyMotion(.morph, value: timer.remaining)
         .allowsHitTesting(false)
     }
 }

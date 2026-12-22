@@ -272,6 +272,8 @@ nonisolated enum ComposerMoodCopy {
 /// voit que sur appareil (1008 Ko de pile contre 8 Mo au simulateur).
 struct ComposerMoodSurface: View {
 
+    @MeeshyReduceMotion private var reduceMotion
+
     /// L'emoji choisi — la seule matière SANS laquelle un mood ne part pas.
     @Binding var emoji: String?
 
@@ -422,24 +424,13 @@ struct ComposerMoodSurface: View {
     /// même en-tête — geste identique à `ComposerTopBar`, qui porte déjà sa
     /// croix ainsi pour le document.
     ///
-    /// **Les deux boutons sont du verre — LiquidGlass sur iOS 26+, repli
-    /// translucide avant** (`.adaptiveGlass`, `AdaptiveGlass.swift`) : la
-    /// bascule de version vit dans le wrapper partagé, jamais ici.
+    /// **Les deux boutons sont du verre** : la croix est le bouton rond du kit,
+    /// au ton profond — le plateau est sombre en permanence, il ne suit pas le
+    /// thème de l'appareil.
     private var header: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.fixedGlyph(13, weight: .bold))
-                    // Pas `glassControlForeground()` : ce helper rend
-                    // `indigo950` en thème CLAIR, juste sur une surface qui
-                    // suit le thème — faux ici, le plateau est sombre en
-                    // permanence (même raison que `ComposerTopBar`).
-                    .foregroundColor(MeeshyColors.textPrimary(isDark: true))
-                    .frame(width: ComposerControlMetrics.visualDiameter,
-                           height: ComposerControlMetrics.visualDiameter)
-                    .adaptiveGlass(in: Circle())
-            }
-            .accessibilityLabel(Text(ComposerMoodCopy.close))
+            MeeshyGlassButton(systemImage: "xmark", label: ComposerMoodCopy.close, size: .s36, tone: .deep,
+                              action: onClose)
 
             Text(viaUsername == nil ? ComposerMoodCopy.moodQuestion : ComposerMoodCopy.repostTitle)
                 .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
@@ -510,7 +501,7 @@ struct ComposerMoodSurface: View {
         let isSelected = emoji == option
         return Button {
             let next = ComposerMoodPolicy.toggling(option, current: emoji)
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                 emoji = next
             }
         } label: {
@@ -574,7 +565,7 @@ struct ComposerMoodSurface: View {
         let isSelected = visibility == candidate
         let showsCount = candidate.requiresUserSelection && isSelected && !visibilityUserIds.isEmpty
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 visibility = candidate
                 lastVisibility = candidate.rawValue
             }

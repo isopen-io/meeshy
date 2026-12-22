@@ -694,7 +694,7 @@ final class ComposerEditToolsTests: XCTestCase {
         XCTAssertFalse(bas.contains("ComposerCropPresetBar("), "plus de rangée de formats sous la scène")
         let montage = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureMount.swift")
         XCTAssertTrue(montage.contains("framed: session.editFramesScene"), "l'image ne se cadre qu'au recadrage")
-        XCTAssertTrue(montage.contains(".animation(Self.growth, value: session.editAspect)"),
+        XCTAssertTrue(montage.contains(".animation(Self.growth(reduce: reduceMotion), value: session.editAspect)"),
                       "choisir un format anime le cadre et l'image jusqu'à leurs nouvelles proportions")
     }
 

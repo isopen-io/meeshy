@@ -163,39 +163,21 @@ struct ComposerMediaCropPads: View {
     static let ratios: [MediaCropRatio] = MediaCropRatio.allCases
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            pads
-        }
+        MeeshyChipRow(
+            Self.ratios.map { MeeshyChip(id: $0, title: Self.label($0), isEnabled: Self.isServed($0, media: media)) },
+            selection: Set(Self.ratios.filter { Self.isChosen($0, media: media) }),
+            label: ComposerObjectEditorCopy.media(.crop),
+            onChange: { _, ratio in
+                viewModel.setMediaCrop(id: media.id,
+                                       crop: MediaCropRule.centered(ratio: ratio,
+                                                                    sourceRatio: media.measuredAspectRatio ?? 0))
+            }
+        )
     }
 
-    private var pads: some View {
-        HStack(spacing: MeeshySpacing.smPlus) {
-            ForEach(Self.ratios, id: \.self) { ratio in
-                let actif = Self.isChosen(ratio, media: media)
-                Button {
-                    viewModel.setMediaCrop(id: media.id,
-                                           crop: MediaCropRule.centered(ratio: ratio,
-                                                                        sourceRatio: media.measuredAspectRatio ?? 0))
-                } label: {
-                    Text(Self.label(ratio))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        .foregroundStyle(actif ? Color.white : Color.white.opacity(0.85))
-                        .padding(.horizontal, MeeshySpacing.mdPlus)
-                        .frame(minHeight: 44)
-                        .background {
-                            if actif {
-                                Capsule().fill(MeeshyColors.brandGradient)
-                            } else {
-                                Capsule().fill(Color.white.opacity(0.12))
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(ratio.value != nil && !((media.measuredAspectRatio ?? 0) > 0))
-                .accessibilityAddTraits(actif ? [.isButton, .isSelected] : .isButton)
-            }
-        }
+    /// Une proportion se calcule sur un ratio MESURÉ ; « Original » toujours.
+    static func isServed(_ ratio: MediaCropRatio, media: StoryMediaObject) -> Bool {
+        ratio.value == nil || (media.measuredAspectRatio ?? 0) > 0
     }
 
     static func isChosen(_ ratio: MediaCropRatio, media: StoryMediaObject) -> Bool {

@@ -1,4 +1,5 @@
 import SwiftUI
+import MeeshyUI
 
 /// **Tout contrôle du composer touché REBONDIT** (#9753, #9754 — règle d'écran
 /// du porteur) : il s'enfonce au contact et dépasse au relâché avant de se
@@ -29,7 +30,7 @@ private struct ComposerBounceBody<Label: View>: View {
     let label: Label
     let pressed: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     var body: some View {
         label

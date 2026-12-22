@@ -384,13 +384,9 @@ struct SoundLibraryRow: View {
                 .accessibilityLabel(String(localized: "story.sound.library.rename",
                                            defaultValue: "Renommer", bundle: .module))
             }
-            Button(action: onPick) {
-                Text(String(localized: "story.sound.library.use",
-                            defaultValue: "Utiliser", bundle: .module))
-                    .font(MeeshyFont.relative(13, weight: .semibold))
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
+            MeeshyButton(String(localized: "story.sound.library.use",
+                                defaultValue: "Utiliser", bundle: .module),
+                         kind: .primary, size: .s36, action: onPick)
         }
         .contentShape(Rectangle())
     }

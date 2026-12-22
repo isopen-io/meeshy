@@ -22,7 +22,7 @@ extension MeeshyComposerHost {
                     sceneMenuLayer(demande, card: proxy[ancre], container: proxy.size)
                 }
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: presentedSceneMenu)
+            .meeshyMotion(.rise, value: presentedSceneMenu)
         })
     }
 

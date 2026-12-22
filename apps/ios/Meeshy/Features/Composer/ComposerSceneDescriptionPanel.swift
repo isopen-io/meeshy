@@ -107,6 +107,7 @@ struct ComposerSceneDescriptionPanel: View {
     /// appartient et doit lui rester — deux sources pour « écrit-on ? »
     /// divergeraient au premier chemin de fermeture oublié.
     @State private var estEnFrappe = false
+    @MeeshyReduceMotion private var reduceMotion
 
     /// **La largeur RENDUE de la scène**, servie par la surface qui la mesure
     /// (#5008). `nil` — l'atelier, qui ne la publie pas — ⇒ le volet se mesure
@@ -255,7 +256,7 @@ struct ComposerSceneDescriptionPanel: View {
     /// puisque ranger le texte pendant qu'on le tape n'est pas une intention.
     private var chevron: some View {
         Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isCollapsed.toggle()
             }
         } label: {

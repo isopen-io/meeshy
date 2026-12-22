@@ -74,9 +74,10 @@ nonisolated struct ComposerLockSeal: Equatable, Sendable {
         return sealed ? sealedScale : 1 + 0.15 * CGFloat(min(max(progress, 0), 1))
     }
 
-    /// Le ressort ÉLASTIQUE du scellement — sous-amorti, il dépasse et revient.
-    static func animation(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.32, dampingFraction: 0.38)
+    /// Le ressort FRANC du scellement — il dépasse et revient ; un fondu court
+    /// sous « réduire les animations ».
+    static func animation(reduceMotion: Bool) -> Animation? {
+        MeeshyMotion.animation(.morph, reduce: reduceMotion)
     }
 }
 
@@ -89,7 +90,7 @@ struct ComposerCaptureZoomBar: View {
     let onStep: (Bool) -> Void
 
     @Namespace private var morph
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     private var phase: ComposerZoomBarMorph.Phase {
         ComposerZoomBarMorph.phase(switching: switching, presets: presets, factor: factor)
@@ -114,8 +115,7 @@ struct ComposerCaptureZoomBar: View {
                 EmptyView()
             }
         }
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.72),
-                   value: phase)
+        .meeshyMotion(.morph, value: phase)
     }
 }
 
