@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
 import type { CommentSettingOutcome } from '@/lib/api/comment-settings';
-import { commentSettingAction } from '@/lib/api/query';
+import { commentSettingAction } from '@/lib/api/query-stories';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moderatesPlatformContent } from '@/lib/view/content-removal';

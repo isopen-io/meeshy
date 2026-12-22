@@ -51,7 +51,7 @@ extension StoryCardView {
                     .frame(width: canvasFitSize.width, height: canvasFitSize.height)
                     .scaleEffect(readerCanvasFraming.scale)
                     .offset(y: readerCanvasFraming.offset.height)
-                    .animation(.spring(response: 0.42, dampingFraction: 0.84), value: canvasIsExpanded)
+                    .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: canvasIsExpanded)
                     .storyFocusFade(readerDecorationsShown)
             }
         }
@@ -137,7 +137,7 @@ extension StoryCardView {
         // (sinon un sliver pixelé peut traîner sur certaines tailles).
         .offset(y: chromeVisible ? 0 : -(topInset + 120))
         .storyFocusFade(readerChromeShown)
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: chromeVisible)
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: chromeVisible)
         .environment(\.colorScheme, readerChromeScheme)
     }
 
@@ -317,9 +317,7 @@ extension StoryCardView {
                     triggerStoryReaction(emoji, nil)
                 },
                 onDismiss: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showFullEmojiPicker = false
-                    }
+                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showFullEmojiPicker = false }
                 }
             )
             // Borné au viewport RÉEL, jamais `.infinity` : le canvas gonfle
@@ -363,7 +361,7 @@ extension StoryCardView {
                     }
                 },
                 onDismiss: {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
                         showFullLanguagePicker = false
                     }
                 }

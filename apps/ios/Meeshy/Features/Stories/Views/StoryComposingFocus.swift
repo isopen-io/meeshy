@@ -48,7 +48,8 @@ nonisolated enum StoryComposingFocus {
     }
 
     /// Le fondu : court, sans ressort — on fait de la place, on n'annonce rien.
-    static let fade = Animation.easeInOut(duration: 0.2)
+    /// C'est le fondu court de K26, celui que tout jeton prend sous réduction.
+    static let fade: Animation? = MeeshyMotion.animation(.rise, reduce: true)
 }
 
 extension View {
@@ -167,11 +168,11 @@ nonisolated enum StorySceneFocus {
     /// Le ressort de la carte ; sous Reduce Motion, la scène se pose sans
     /// mouvement.
     static func reframeAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86)
+        reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)
     }
 
-    static func blurAnimation(reduceMotion: Bool) -> Animation {
-        .easeInOut(duration: reduceMotion ? 0.12 : 0.25)
+    static func blurAnimation(reduceMotion: Bool) -> Animation? {
+        MeeshyMotion.animation(.rise, reduce: reduceMotion)
     }
 }
 
