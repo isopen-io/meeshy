@@ -393,8 +393,10 @@ if (!__SHELL__ && import.meta.env.PROD && 'serviceWorker' in navigator) {
    * charge davantage, et les suivantes ne seraient rangées nulle part. Le
    * tampon double chaque fois qu'il se remplit, tant que la page n'est pas
    * contrôlée — ce que le gestionnaire agrandit garde les entrées en attente.
+   * Une horloge truquée (Playwright `clock`) remplace `performance` par un
+   * objet sans événements : rien ne se réchauffe alors, rien ne lève.
    */
-  if (navigator.serviceWorker.controller === null) {
+  if (navigator.serviceWorker.controller === null && typeof performance.addEventListener === 'function') {
     performance.addEventListener('resourcetimingbufferfull', () => {
       if (navigator.serviceWorker.controller !== null) return;
       performance.setResourceTimingBufferSize(performance.getEntriesByType('resource').length * 2);

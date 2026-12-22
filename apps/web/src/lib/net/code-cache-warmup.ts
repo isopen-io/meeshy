@@ -51,7 +51,8 @@ export function browserCodeCacheWarmup(): CodeCacheWarmupEnvironment {
   const container = navigator.serviceWorker;
   return {
     origin: window.location.origin,
-    loaded: () => performance.getEntriesByType('resource').map((entry) => entry.name),
+    loaded: () =>
+      typeof performance.getEntriesByType === 'function' ? performance.getEntriesByType('resource').map((entry) => entry.name) : [],
     controlled: () =>
       container.controller !== null
         ? Promise.resolve()
