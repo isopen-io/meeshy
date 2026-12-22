@@ -133,7 +133,6 @@ const f = {
   /* ─── Communities: the list ─── */
   'admin.community.caption': 'Comunidades da plataforma',
   'admin.community.search': 'Procurar (nome, identificador, descrição)',
-  'admin.community.count': 'Resultados: {count}',
   'admin.community.unnamed': 'Comunidade sem nome',
   'admin.community.filter.visibility': 'Visibilidade',
   'admin.community.filter.visibility.private': 'Privada',
@@ -188,7 +187,6 @@ const f = {
   /* ─── Communities: members ─── */
   'admin.community.members.caption': 'Membros da comunidade',
   'admin.community.members.search': 'Procurar um membro',
-  'admin.community.members.count': 'Resultados: {count}',
   'admin.community.members.filter.role': 'Papel',
   'admin.community.members.filter.active': 'Presença',
   'admin.community.members.active.yes': 'Presente',
