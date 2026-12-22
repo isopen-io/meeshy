@@ -7,7 +7,7 @@ import { AdminInfoAlone } from '@/components/admin/admin-glyph';
 import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
-import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
+import { AdminEmptyState, AdminErrorState, AdminLoading, AdminSkeleton } from '@/components/admin/states';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import {
@@ -69,7 +69,15 @@ function DocumentSummary({ language, deps, slug }: { readonly language: AdminLan
     },
     retry: false,
   });
-  if (query.isPending) return null;
+  if (query.isPending) {
+    return (
+      <div data-lens-document-summary="loading">
+        <AdminLoading language={language}>
+          <div className="h-4 w-48 max-w-full rounded-chip" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }} />
+        </AdminLoading>
+      </div>
+    );
+  }
   const parsed = query.data;
   if (parsed === undefined || parsed.status !== 'ok') {
     return (
@@ -283,9 +291,7 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
       <section aria-label={lensModerationText(language, 'pending')} className="grid gap-2">
         <h3 className="text-body font-semibold">{lensModerationText(language, 'pending')}</h3>
         {pending.data.length === 0 ? (
-          <p data-lens-pending-empty style={{ color: INK2 }}>
-            {lensModerationText(language, 'pendingEmpty')}
-          </p>
+          <AdminEmptyState title={lensModerationText(language, 'pendingEmpty')} glyph="checkCircle" data={{ 'data-lens-pending-empty': '' }} />
         ) : (
           <ul className="grid gap-2">
             {pending.data.map((pack) => (
@@ -306,13 +312,19 @@ export function AdminLensModerationPanel({ language, deps, onAnnounce }: { reado
       </section>
       <section aria-label={lensModerationText(language, 'published')} className="grid gap-2">
         <h3 className="text-body font-semibold">{lensModerationText(language, 'published')}</h3>
-        {(published.data ?? []).length === 0 ? (
-          <p data-lens-published-empty style={{ color: INK2 }}>
-            {lensModerationText(language, 'publishedEmpty')}
-          </p>
+        {published.isPending ? (
+          <div data-lens-published-loading>
+            <AdminSkeleton rows={2} language={language} />
+          </div>
+        ) : published.isError ? (
+          <div data-lens-published-error>
+            <AdminErrorState language={language} message={lensModerationText(language, 'load.publishedFailed')} retrying={published.isFetching} onRetry={() => void published.refetch()} />
+          </div>
+        ) : published.data.length === 0 ? (
+          <AdminEmptyState title={lensModerationText(language, 'publishedEmpty')} data={{ 'data-lens-published-empty': '' }} />
         ) : (
           <ul className="grid gap-2">
-            {(published.data ?? []).map((pack) => (
+            {published.data.map((pack) => (
               <li key={pack.slug} data-lens-published={pack.slug} className="grid gap-2 rounded-2xl p-3" style={{ backgroundColor: 'var(--color-ios-card)' }}>
                 <span className="font-semibold">{pack.name}</span>
                 {outcome?.slug === pack.slug && outcome.restoring === undefined && outcome.refusal !== undefined && outcome.refusal !== 'invalid' ? (
