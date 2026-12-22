@@ -2,9 +2,7 @@ package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.call.CallState
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Test
 
 class CallHoldControllerTest {
@@ -126,7 +124,7 @@ class CallHoldControllerTest {
 
         assertThat(rig.controller.refusesCameraActivation(enabling = true)).isTrue()
 
-        assertThat(withTimeout(1_000) { rig.toasts.toasts.first() }.message).isEqualTo("blocked")
+        assertThat(rig.toasts.plaques.value.current?.text).isEqualTo("blocked")
         assertThat(rig.controller.refusesCameraActivation(enabling = false)).isFalse()
     }
 

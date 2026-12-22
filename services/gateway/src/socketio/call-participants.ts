@@ -122,6 +122,8 @@ export async function resolveActiveCallParticipantDetailed(
   id: string;
   participantId: string;
   userId: string;
+  role: string;
+  answeredAt: Date | null;
   mode: Awaited<ReturnType<CallService['getCallSession']>>['mode'];
   isDirectCall: boolean;
   hasOtherActiveParticipants: boolean;
@@ -137,6 +139,8 @@ export async function resolveActiveCallParticipantDetailed(
       id: activeParticipant.id,
       participantId: activeParticipant.participantId,
       userId: activeParticipant.participant?.userId ?? activeParticipant.participantId,
+      role: activeParticipant.role,
+      answeredAt: activeParticipant.answeredAt ?? null,
       mode: callSession.mode,
       isDirectCall: isDuoCall({ conversation: callSession.conversation ?? null, invitedUserIds: callSession.invitedUserIds ?? null }),
       hasOtherActiveParticipants: callSession.participants.some(

@@ -109,7 +109,9 @@ final class ReelsPresenter: ObservableObject {
 
     private func closeForConversation() {
         stopPlayback()
-        withAnimation(.easeOut(duration: 0.2)) { launch = nil }
+        let reduce = MeeshyMotion.shouldReduce(system: UIAccessibility.isReduceMotionEnabled,
+                                               userForced: MeeshyAccessibilityPreferences.shared.reduceMotion)
+        meeshyWithMotion(.rise, reduceMotion: reduce) { launch = nil }
     }
 
     /// A reader already open on a failure is FILLED by the retry, never opened a

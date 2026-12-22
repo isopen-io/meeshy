@@ -36,7 +36,7 @@ import type { SceneClockHandle } from './scene-clock';
 import { lazyScenePlayer } from './scene-player-lazy';
 import { SceneScrubBar, type SceneScrubPainter } from './scene-scrub-bar';
 import { GLYPH_SIZE } from './ui-chrome';
-import { VIEWER_GLASS } from './viewer-chrome';
+import { ViewerDisc } from './viewer-chrome';
 
 /**
  * `ViewerScenePage` (#6902, § B de la spécification `scenes-plein-ecran`) —
@@ -87,7 +87,6 @@ const ScenePlayer = lazyScenePlayer.Component;
 
 /** Les deux contrôles de la scène sont le MÊME disque que le rail du chrome commun (#8879) : 40 de verre dans 44 de cible. */
 const SCENE_CONTROL_HIT = 'grid size-11 place-items-center text-on-media';
-const SCENE_CONTROL_DISC = `${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full`;
 
 function sceneBackgroundColor(scene: CanvasScene | undefined): string {
   const color = scene === undefined ? undefined : backgroundMedia(scene)?.payload.background;
@@ -276,9 +275,7 @@ export function ViewerScenePage({
               }}
               className={SCENE_CONTROL_HIT}
             >
-              <span className={SCENE_CONTROL_DISC}>
-                {scenePlaybackShowsPlay(playback) ? <Glyph name="fillPlay" size={GLYPH_SIZE.sm} /> : <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={GLYPH_SIZE.sm} />}
-              </span>
+              <ViewerDisc glyph={scenePlaybackShowsPlay(playback) ? <Glyph name="fillPlay" size={GLYPH_SIZE.sm} /> : <GlyphSvg glyph={MEDIA_GLYPHS.pause} size={GLYPH_SIZE.sm} />} />
             </button>
           ) : null}
           {audible ? (
@@ -292,9 +289,7 @@ export function ViewerScenePage({
               }}
               className={SCENE_CONTROL_HIT}
             >
-              <span className={SCENE_CONTROL_DISC}>
-                <GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={GLYPH_SIZE.sm} />
-              </span>
+              <ViewerDisc glyph={<GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={GLYPH_SIZE.sm} />} />
             </button>
           ) : null}
         </div>

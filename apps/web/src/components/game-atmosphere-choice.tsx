@@ -4,6 +4,7 @@ import { DEFAULT_GLORY_ATMOSPHERE, type GloryAtmosphere } from '@meeshy/shared/t
 
 import type { AtmosphereTile } from '@/lib/game/atmosphere';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { INFORM_FADE, layerMotion, useLayerLeave } from '@/lib/view/layer-presence';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { gameText } from '@/lib/view/game-copy';
 
@@ -46,7 +47,9 @@ const presenceOf = (tile: AtmosphereTile): { readonly text: string; readonly ton
 export function GameAtmosphereChoice({ current, tiles, kicker = null, busy = false, notice = null, onChoose, onLater, onClose }: GameAtmosphereChoiceProps) {
   const titleId = useId();
   const [picked, setPicked] = useState<GloryAtmosphere>(current ?? DEFAULT_GLORY_ATMOSPHERE);
-  useBackDismiss(onClose, { escape: true });
+  const exit = useLayerLeave();
+  const close = (): void => exit.leave(onClose);
+  useBackDismiss(close, { escape: true });
   const name = atmosphereName(picked);
   return (
     <div
@@ -55,14 +58,17 @@ export function GameAtmosphereChoice({ current, tiles, kicker = null, busy = fal
       aria-labelledby={titleId}
       data-atmosphere-choice=""
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 60%, transparent)' }}
+      {...layerMotion(exit.leaving, { ...INFORM_FADE, backgroundColor: 'color-mix(in srgb, var(--ios-indigo-950) 60%, transparent)' })}
     >
-      <div className="flex max-h-dvh w-full max-w-md flex-col gap-3 overflow-y-auto overflow-x-clip overscroll-x-none rounded-card px-4 py-4 pt-safe pb-safe" style={{ backgroundColor: 'var(--color-ios-surface)' }}>
+      <div
+        className="flex max-h-dvh w-full max-w-md flex-col gap-3 overflow-y-auto overflow-x-clip overscroll-x-none rounded-card px-4 py-4 pt-safe pb-safe"
+        {...layerMotion(exit.leaving, { backgroundColor: 'var(--color-ios-surface)' })}
+      >
         <div className="flex items-center justify-between gap-2">
           <p className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
             {gameText('game.atmosphere.yours')}
           </p>
-          <button type="button" data-atmosphere-close="" onClick={onClose} className="rounded-chip px-3 text-body font-semibold" style={{ minHeight: 44, color: GAME_BRAND }}>
+          <button type="button" data-atmosphere-close="" onClick={close} className="rounded-chip px-3 text-body font-semibold" style={{ minHeight: 44, color: GAME_BRAND }}>
             {gameText('game.photo.close')}
           </button>
         </div>

@@ -58,10 +58,7 @@ export default function ProgressionVitrineScreen() {
       regle={{ kind: 'concept', key: 'showcase' }}
       titre={gameText('game.showcase.title')}
       teinte={GAME_BRAND}
-      compte={(p) => {
-        const trophies = p.game?.trophies;
-        return trophies === undefined ? null : String(trophies.items.length);
-      }}
+      compte={() => null}
     >
       {(progress) => <VitrineScreenBody progress={progress} />}
     </ProgressionPage>

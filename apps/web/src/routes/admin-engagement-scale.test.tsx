@@ -390,16 +390,40 @@ describe('l’édition et l’enregistrement', () => {
     );
   });
 
-  test('« revenir aux défauts » remet le brouillon aux défauts, sans rien envoyer', async () => {
+  test('un refus passe aussi par la pastille, à l’encre d’erreur (#25402)', async () => {
+    const host = await mountPanel(scaleTransport({ putRefused: 'Barème invalide' }));
+
+    await enregistrer(host);
+
+    const pastille = host.querySelector('[data-admin-announcement]');
+    expect(pastille?.textContent).toBe(translateAdmin('fr', 'admin.scale.saveFailed', { error: 'Barème invalide' }));
+    expect(pastille?.getAttribute('data-announce-tone')).toBe('error');
+  });
+
+  test('« revenir aux défauts » vit derrière ⋯, se confirme, puis remet le brouillon aux défauts sans rien envoyer (#25402)', async () => {
     const custom = { ...SERVED, scale: { ...DEFAULT_ENGAGEMENT_SCALE, multiplier: { ...DEFAULT_ENGAGEMENT_SCALE.multiplier, maxFactor: 3 } } };
     const spy = scaleTransport({ getBody: custom });
     const host = await mountPanel(spy);
     expect(input(host, '[data-scale-multiplier="maxFactor"]').value).toBe('3');
+    expect(host.querySelector('[data-admin-engagement-scale] > div [data-scale-reset]')).toBeNull();
 
-    await mounter.click(host.querySelector('[data-scale-reset]'));
+    await mounter.click(host.querySelector('[data-admin-overflow="scale"]'));
+    const item = document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-scale-reset]');
+    expect(item?.style.color).toBe('var(--color-danger)');
+    await mounter.click(item);
+
+    expect(document.querySelector('[data-admin-confirm]')?.textContent).toContain(translateAdmin('fr', 'admin.scale.reset.confirmBody'));
+    expect(input(host, '[data-scale-multiplier="maxFactor"]').value).toBe('3');
+    await mounter.click(document.querySelector('[data-admin-confirm] [data-admin-action="confirm"]'));
 
     expect(input(host, '[data-scale-multiplier="maxFactor"]').value).toBe('5');
     expect(puts(spy)).toEqual([]);
+  });
+
+  test('un brouillon déjà aux défauts n’offre pas de les rétablir (#25402)', async () => {
+    const host = await mountPanel(scaleTransport({ getBody: { ...SERVED, scale: DEFAULT_ENGAGEMENT_SCALE } }));
+    await mounter.click(host.querySelector('[data-admin-overflow="scale"]'));
+    expect(document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-scale-reset]')?.disabled).toBe(true);
   });
 });
 

@@ -14,6 +14,7 @@ import type { NotificationService } from '../services/notifications/Notification
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
+import { isRingJoinOnly } from '../services/calls/ringJoin';
 import { withoutDepartedAccounts } from '../services/notifications/departedRecipients';
 import { logger } from '../utils/logger';
 
@@ -64,6 +65,38 @@ export async function sendMissedCallNotifications(
   logger.info('📢 Missed call notifications created', { callId, recipientCount: recipients.length });
 }
 
+type CancellationLine = {
+  readonly role?: string | null;
+  readonly ringJoinedAt?: Date | null;
+  readonly answeredAt?: Date | null;
+  readonly participant?: { readonly userId?: string | null } | null;
+};
+
+/**
+ * L'appelé qui REFUSE sur l'appareil A est `endedBy` : l'exclure laissait son
+ * appareil B, réveillé par la seule push et sans socket, sonner jusqu'à son
+ * délai (#25502). Seul l'INITIATEUR qui raccroche reste exclu. L'initiateur se
+ * lit sur le rôle de sa ligne, la source que `reporterIsCallInitiator` consulte
+ * déjà pour graver `rejected` ; inconnu ⇒ doute ⇒ `endedBy` reste exclu.
+ */
+const calleeWhoRefused = (
+  lines: ReadonlyArray<CancellationLine>,
+  call: { readonly endedBy?: string; readonly reason?: string }
+): string | undefined => {
+  if (call.reason !== 'rejected' || !call.endedBy) return undefined;
+  const initiator = lines.find((line) => line.role === 'initiator')?.participant?.userId;
+  return initiator && initiator !== call.endedBy ? call.endedBy : undefined;
+};
+
+/**
+ * Une ligne tient son titulaire hors de l'annulation quand elle prouve le
+ * décroché. Celle de l'appelé qui refuse ne le prouve que si elle porte
+ * `answeredAt` : un refus n'est pas un décroché, même depuis une ligne sans
+ * marqueur (iOS rejoint à la sonnerie sans `onRing`, #24484).
+ */
+const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined): boolean =>
+  !isRingJoinOnly(line) && (line.participant?.userId !== refuser || !!line.answeredAt);
+
 /**
  * Sonnerie fantôme (app suspendue) — le fanout socket `call:ended` n'atteint
  * pas un appelé dont le socket n'est JAMAIS monté (réseau pauvre : la push
@@ -71,7 +104,14 @@ export async function sendMissedCallNotifications(
  * check REST a déjà validé l'appel au moment du push). Quand l'appel se
  * termine SANS avoir été décroché (missed/rejected), on envoie aux membres
  * n'ayant jamais rejoint la call room une push **background** `call_cancel`
- * qui coupe CallKit. JAMAIS en type voip : chaque push VoIP exige un
+ * qui coupe CallKit. Rejoindre pour SONNER n'est pas rejoindre (#24486) : un
+ * compte dont les lignes ne sont que des sonneries (`isRingJoinOnly`) reçoit
+ * l'annulation, car son appareil A a rejoint la room mais son appareil B,
+ * réveillé par la seule push VoIP, sonne encore ; A l'ignore par garde FSM.
+ * Une ligne sans marqueur (ancien client, décroché) garde le sens d'avant,
+ * sauf celle de l'appelé qui REFUSE (#25502, `calleeWhoRefused`) : son
+ * compte reçoit l'annulation marquée « refusé ailleurs » (#25563).
+ * JAMAIS en type voip : chaque push VoIP exige un
  * reportNewIncomingCall (sinon kill) — c'est précisément pourquoi la
  * cancellation passe par une push standard silencieuse. Best-effort : aucun
  * échec ne doit casser le chemin terminal. Les personnes INVITÉES non membres
@@ -82,7 +122,7 @@ export async function sendNeverJoinedCancellationPushes(
     readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant'>;
     readonly pushService: Pick<PushNotificationService, 'sendToUser'>;
   },
-  call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string }
+  call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string; readonly reason?: string }
 ): Promise<void> {
   const { callId, conversationId } = call;
   try {
@@ -93,14 +133,18 @@ export async function sendNeverJoinedCancellationPushes(
       }),
       deps.prisma.callParticipant.findMany({
         where: { callSessionId: callId },
-        select: { participant: { select: { userId: true } } },
+        select: { role: true, ringJoinedAt: true, answeredAt: true, participant: { select: { userId: true } } },
       }),
     ]);
 
+    const refuser = calleeWhoRefused(joined, call);
     const excluded = new Set<string>(
-      joined.map((p) => p.participant?.userId).filter((uid): uid is string => !!uid)
+      joined
+        .filter((line) => lineKeepsHolderOut(line, refuser))
+        .map((line) => line.participant?.userId)
+        .filter((uid): uid is string => !!uid)
     );
-    if (call.endedBy) excluded.add(call.endedBy);
+    if (call.endedBy && call.endedBy !== refuser) excluded.add(call.endedBy);
 
     const targets = members
       .map((m) => m.userId)
@@ -111,7 +155,7 @@ export async function sendNeverJoinedCancellationPushes(
     // laissait un Android backgrounded (socket mort) sonner dans le vide.
     await Promise.all(
       targets.map((uid) =>
-        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId })).catch((error) => {
+        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId, ...(uid === refuser ? { reason: 'declined_elsewhere' as const } : {}) })).catch((error) => {
           logger.error('call_cancel push failed', { callId, userId: uid, error });
         })
       )

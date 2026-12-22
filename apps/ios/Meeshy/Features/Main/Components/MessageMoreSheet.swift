@@ -34,7 +34,6 @@ struct MessageMoreSheet: View {
     var onDeleteMessage: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onCopy: (() -> Void)? = nil
-    var onShare: (() -> Void)? = nil
     /// « Imager » (#8692) — ouvre l'atelier « Imagine » une fois la feuille fermée.
     var onImagine: (() -> Void)? = nil
     /// Ajout d'une réaction depuis la vue « Réactions » de « Plus… » (voir + ajouter).
@@ -130,10 +129,7 @@ struct MessageMoreSheet: View {
                 }
             }
             if allMoreItems.contains(.forward) {
-                Button(MessageActionVerb.forward.label) {
-                    onForward?()
-                    dismiss()
-                }
+                Button(MessageActionVerb.forward.label) { handleMoreItemTap(.forward) }
             }
             // #9906 — un LOT sans pièce visée ne désigne rien : l'entrée
             // n'existe pas plutôt que d'effacer la première pièce.
@@ -285,11 +281,12 @@ struct MessageMoreSheet: View {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedItem = (selectedItem == item) ? nil : item
             }
-        } else if item == .imager {
-            // L'atelier se présente APRÈS la fermeture de cette feuille : présenté
-            // pendant, il serait emporté avec elle (`MessageCardExportPresenter`
-            // attend la fin d'une fermeture en cours).
-            let open = onImagine
+        } else if item == .imager || item == .forward {
+            // L'atelier et la feuille d'envoi (#25346) se présentent APRÈS la
+            // fermeture de cette feuille : présentés pendant, ils seraient emportés
+            // avec elle (`MessageCardExportPresenter` attend la fin d'une fermeture
+            // en cours ; deux feuilles ne se présentent pas à la fois).
+            let open = item == .imager ? onImagine : onForward
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open?() }
         } else if item == .media {
@@ -299,7 +296,6 @@ struct MessageMoreSheet: View {
         } else {
             switch item {
             case .reply: onReply?()
-            case .forward: onForward?()
             case .thread: onThread?()
             case .pin, .unpin: onPin?()
             case .star, .unstar: onToggleStar?()
@@ -307,7 +303,6 @@ struct MessageMoreSheet: View {
             case .delete: onDeleteMessage?()
             case .edit: onEdit?()
             case .copy: onCopy?()
-            case .share: onShare?()
             default: break
             }
             dismiss()
@@ -382,7 +377,7 @@ struct MessageMoreSheet: View {
         // `pinSticker`/`unpinSticker` FONT et ferment, comme leurs voisins :
         // épingler une décoration n'ouvre rien à explorer.
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .share, .imager: return false
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager: return false
         case .views, .reactions, .language, .transcription, .sentiment, .history, .report: return true
         }
     }
@@ -402,7 +397,6 @@ struct MessageMoreSheet: View {
         case .delete: return MeeshyColors.error
         case .edit: return MeeshyColors.indigo500
         case .copy: return MeeshyColors.indigo400
-        case .share: return MeeshyColors.info
         case .imager: return MeeshyColors.indigo500
         case .language: return MeeshyColors.info
         case .views: return MeeshyColors.success
@@ -478,7 +472,7 @@ struct MessageMoreSheet: View {
         case .report:
             MessageReportDetailView(onReport: { onReport?($0, $1); dismiss() }, onDismiss: { dismiss() })
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .share, .imager:
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager:
             EmptyView()
         }
     }

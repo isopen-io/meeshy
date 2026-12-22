@@ -45,9 +45,6 @@ struct SettingsView: View {
     @State private var lentilleListEnabled: Bool = LentilleFeatureFlag.isLentilleListEnabled
     @State private var readingModesEnabled: Bool = LentilleFeatureFlag.isReadingModesEnabled
     @State private var riviereModeEnabled: Bool = LentilleFeatureFlag.isRiviereModeEnabled
-    /// Miroir de la bêta des gestes des messages (#25116), écrit par
-    /// `MessageGestureBetaFlag.setEnabled` : le drapeau reste la seule source.
-    @State private var messageGesturesEnabled: Bool = MessageGestureBetaFlag.isOn
 
     private let accentColor = MeeshyColors.brandPrimaryHex
 
@@ -168,7 +165,7 @@ struct SettingsView: View {
         isAnnexUnfolded = SettingsLayout.annexUnfolded(current: isAnnexUnfolded, reaching: focus.destination)
         let reduce = reduceMotion
         Task { await DelayedUI.perform(after: MeeshyMotion.pushSettle) {
-            meeshyWithAnimation(MeeshyAnimation.springDefault, reduceMotion: reduce) { proxy.scrollTo(anchor, anchor: .center) }
+            meeshyWithMotion(.travel, reduceMotion: reduce) { proxy.scrollTo(anchor, anchor: .center) }
         } }
     }
 
@@ -228,7 +225,6 @@ struct SettingsView: View {
         case .lentilleList: lentilleListRow
         case .readingModes: readingModesRow
         case .riviereMode: riviereModeRow
-        case .messageGestures: messageGesturesRow
         case .switchAccount: SettingsSwitchAccountButton(isDisabled: isLoggingOut) { open(.switchAccount) }
         case .logout: SettingsLogoutButton(isDisabled: isLoggingOut) { open(.logout) }
         case .deleteAccount: SettingsDeleteAccountButton(isDisabled: isLoggingOut) { open(.deleteAccount) }
@@ -298,13 +294,23 @@ struct SettingsView: View {
     // MARK: - Appearance
 
     private var themeRow: some View {
-        settingsRow(icon: theme.preference.icon, title: String(localized: "settings.theme", bundle: .main), color: theme.preference.tintColor) {
+        VStack(alignment: .leading, spacing: 0) {
+            settingsRow(icon: Self.themeTileIcon, title: String(localized: "settings.theme", bundle: .main), color: MeeshyColors.indigo400Hex) {
+                EmptyView()
+            }
             SettingsThemePicker(selection: theme.preference, onSelect: selectTheme)
+                .padding(.horizontal, MeeshySpacing.md + 2)
+                .padding(.bottom, MeeshySpacing.sm + 2)
         }
     }
 
+    /// La tuile de la rangée Thème est FIXE et hors des trois glyphes du
+    /// sélecteur : reprendre celui de la préférence redisait le segment choisi
+    /// juste dessous (et `circle.lefthalf.filled` est celui d'Auto).
+    static let themeTileIcon = "paintpalette.fill"
+
     private func selectTheme(_ pref: ThemePreference) {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             theme.preference = pref
             theme.syncWithSystem(colorScheme)
         }
@@ -386,35 +392,7 @@ struct SettingsView: View {
             SettingsRowSentence(text: readingModesEnabled ? SettingsOrientation.riviereMode : SettingsOrientation.riviereUnavailable)
                 .contentTransition(.opacity)
         }
-        .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: readingModesEnabled)
-    }
-
-    // MARK: - Bêta
-
-    /// La bêta des gestes des messages (#25116, D5) : visible dans tous les
-    /// builds, allumée par défaut en Debug seulement. L'éteindre rend les
-    /// gestes d'avant à la prochaine ouverture d'une conversation.
-    private var messageGesturesRow: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            settingsRow(icon: "hand.tap.fill", title: messageGesturesTitle, color: MeeshyColors.indigo600Hex) {
-                Toggle("", isOn: Binding(
-                    get: { messageGesturesEnabled },
-                    set: { value in
-                        messageGesturesEnabled = value
-                        MessageGestureBetaFlag.setEnabled(value)
-                    }
-                ))
-                .labelsHidden()
-                .tint(Color(hex: accentColor))
-                .accessibilityLabel(messageGesturesTitle)
-                .accessibilityValue(messageGesturesEnabled ? String(localized: "settings.value.active", bundle: .main) : String(localized: "settings.value.disabled", bundle: .main))
-            }
-            SettingsRowSentence(text: SettingsOrientation.messageGestures)
-        }
-    }
-
-    private var messageGesturesTitle: String {
-        String(localized: "settings.beta.message_gestures", defaultValue: "Nouveaux gestes des messages", bundle: .main)
+        .meeshyMotion(.rise, value: readingModesEnabled)
     }
 
     private func featureToggle(_ flag: LentilleFeatureFlag, title: String, isOn: Binding<Bool>) -> some View {

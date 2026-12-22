@@ -13,13 +13,13 @@ struct FriendsToolbar: View {
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button(action: onOpenCircles) {
-                MeeshyGlassButtonFace(systemImage: "circle.circle.fill", size: .s40, glyphTint: MeeshyColors.indigo500)
+                MeeshyGlassButtonFace(systemImage: "circle.circle.fill", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(FriendsToolbarCopy.circles)
             .accessibilityIdentifier("friends.toolbar.circles")
             Button { onOpen(.contacts) } label: {
-                MeeshyGlassButtonFace(systemImage: "book.closed.fill", size: .s40, glyphTint: MeeshyColors.indigo500)
+                MeeshyGlassButtonFace(systemImage: "book.closed.fill", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(FriendsToolbarCopy.phonebook)
@@ -36,7 +36,7 @@ struct FriendsToolbar: View {
                 Label(String(localized: "friends.toolbar.blocked", defaultValue: "Personnes bloquées", bundle: .main), systemImage: "hand.raised.fill")
             }
         } label: {
-            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
         }
         .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
         .accessibilityIdentifier("friends.toolbar.more")
@@ -96,20 +96,15 @@ struct FriendsPanelSheet: View {
 
 // MARK: - Le carnet
 
-/// Le carnet de la vue Amis : l'invitation par e-mail, puis le répertoire — les contacts déjà sur Meeshy
-/// d'abord (« Lui écrire »), ceux à inviter ensuite (« Inviter », par SMS).
+/// Le carnet de la vue Amis : le répertoire — les contacts déjà sur Meeshy d'abord (« Lui écrire »), ceux à
+/// inviter ensuite (« Inviter », par SMS), et en fin de liste l'invitation par e-mail, qui se déplie sur demande.
 struct FriendsContactsScreen: View {
     @ObservedObject var discoverViewModel: DiscoverViewModel
     @StateObject private var phonebook = PhonebookViewModel()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            InviteByEmailCard(viewModel: discoverViewModel)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.top, MeeshySpacing.sm)
-            PhonebookListView(viewModel: phonebook, onOpenConversation: { dismiss() })
-        }
+        PhonebookListView(viewModel: phonebook, onOpenConversation: { dismiss() }, emailInvitation: discoverViewModel)
     }
 }
 

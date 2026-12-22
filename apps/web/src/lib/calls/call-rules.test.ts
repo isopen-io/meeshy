@@ -145,7 +145,8 @@ describe('ce que l’écran dit', () => {
   });
 
   test('Réessayer après un échec passager, jamais après un raccroché ni en entrant', () => {
-    expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason: 'busy', detail: null } })).toBe(true);
+    for (const reason of ['failed', 'connectionLost'] as const) expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason, detail: null } })).toBe(true);
+    for (const reason of ['missed', 'busy', 'rejected', 'remote'] as const) expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason, detail: null } })).toBe(false);
     expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason: 'local', detail: null } })).toBe(false);
     expect(canRetry({ direction: 'incoming', phase: { kind: 'ended', reason: 'failed', detail: null } })).toBe(false);
   });

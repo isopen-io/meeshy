@@ -116,8 +116,9 @@ final class SettingsFocusRequest: ObservableObject {
     }
 }
 
-/// La surbrillance d'un réglage désigné : un contour à l'accent qui s'éteint
-/// après deux secondes. Réduire les animations ⇒ contour posé sans pulsation.
+/// La surbrillance d'un réglage désigné : un contour à l'accent qui s'allume
+/// sous le ressort `morph` et s'éteint en `rise` après deux secondes. Réduire
+/// les animations ⇒ contour posé, puis le fondu court de K26.
 struct SettingsFocusHighlight: ViewModifier {
     let isActive: Bool
     @State private var lit = false
@@ -141,9 +142,9 @@ struct SettingsFocusHighlight: ViewModifier {
 
     private func light() {
         let reduce = reduceMotion
-        meeshyWithAnimation(.easeInOut(duration: 0.35).repeatCount(3, autoreverses: true), reduceMotion: reduce) { lit = true }
+        meeshyWithMotion(.morph, reduceMotion: reduce) { lit = true }
         Task { await DelayedUI.perform(after: .milliseconds(2200)) {
-            meeshyWithAnimation(.easeOut(duration: 0.4), reduceMotion: reduce) { lit = false }
+            meeshyWithMotion(.rise, reduceMotion: reduce) { lit = false }
         } }
     }
 }

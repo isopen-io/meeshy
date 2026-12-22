@@ -22,8 +22,8 @@ final class MyStoriesCreateStoryGuardTests: XCTestCase {
             "MyStoriesView doit exposer un callback onCreateStory délégué au parent (même pattern que onOpen)."
         )
         XCTAssertTrue(
-            viewSource.contains("onCreateStory()"),
-            "Le bouton + de la toolbar doit appeler onCreateStory()."
+            viewSource.contains("onCreateStory()") || viewSource.contains("action: onCreateStory)"),
+            "Le bouton + de la toolbar doit appeler onCreateStory() (#25565 : passé en action du bouton de verre du kit)."
         )
     }
 

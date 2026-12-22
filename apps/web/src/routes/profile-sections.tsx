@@ -7,7 +7,7 @@ import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors'
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
-import { AvatarRing, ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
+import { ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -38,6 +38,7 @@ import { MeeshyFigure, MeeshyFigureBand } from '@/components/kit/meeshy-figures'
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { FLOATING_CORRIDOR_BOTTOM } from '@/lib/view/floating-corridor';
 
 /**
  * **LES SECTIONS DU PROFIL** (#6289) — miroir de `ProfileView.swift`, section
@@ -53,9 +54,9 @@ import { MeeshyButton } from '@/components/kit/meeshy-button';
  *    dans la feuille l'enregistre (deux gestes, dimension 7). iOS demande
  *    d'ouvrir l'édition d'abord, puis d'enregistrer : quatre gestes pour ce
  *    que le produit tient pour son réglage le plus important ;
- *  - le bouton de la bannière se pose en HAUT à droite, pas en bas : les deux
- *    disques flottants occupent le couloir 126 → 178 px (`floating-corridor.ts`),
- *    exactement la hauteur du bas de la bannière.
+ *  - le bouton de la bannière se pose en HAUT à droite, pas en bas. Depuis
+ *    #21919 la bannière commence SOUS le couloir 126 → 178 px des deux disques
+ *    flottants (`PROFILE_TOP_RESERVE`) : ses trophées n'y passent plus dessous.
  *
  * Les textes à l'encre lisible (`BRAND_INK`) reprennent la classe de la cloche
  * (`routes/notifications.tsx`), mesurée AA dans les deux schémas — la même
@@ -63,6 +64,9 @@ import { MeeshyButton } from '@/components/kit/meeshy-button';
  */
 
 export const PROFILE_HEADER_HEIGHT = 64;
+
+/** Au repos, la bannière et ses trophées commencent sous le couloir des disques flottants (`floating-corridor.ts`, #21919). */
+export const PROFILE_TOP_RESERVE = FLOATING_CORRIDOR_BOTTOM - PROFILE_HEADER_HEIGHT;
 
 const INK = SECTION_INK;
 const INK_2 = SECTION_INK_2;
@@ -317,6 +321,7 @@ export function ProfileHero({
       name={name}
       {...(avatar === null ? {} : { src: avatar })}
       {...(shownMood === undefined ? {} : { mood: shownMood })}
+      {...(decor.ring === null ? {} : { ring: decor.ring, ringOutset: true, ringRoom: decorSpill })}
     />
   );
   return (
@@ -364,15 +369,13 @@ export function ProfileHero({
       </div>
       <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
         <span className="block rounded-chip" style={{ padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
-          <AvatarRing ring={decor.ring} size={90} room={decorSpill}>
-            {viewable('avatar') ? (
-              <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
-                {avatarImage}
-              </ProfileImageButton>
-            ) : (
-              avatarImage
-            )}
-          </AvatarRing>
+          {viewable('avatar') ? (
+            <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
+              {avatarImage}
+            </ProfileImageButton>
+          ) : (
+            avatarImage
+          )}
         </span>
         {/* Sa cible est posée ICI, à côté du bouton de la photo : un bouton dans
             un bouton n'est pas du HTML valide. `inset` = le liseré de 4 px. */}

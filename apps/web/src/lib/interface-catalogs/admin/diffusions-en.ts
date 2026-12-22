@@ -2,13 +2,9 @@ import type { AdminCatalogFragment } from './fragment';
 import type fr from './diffusions-fr';
 
 const f = {
-  'admin.broadcast.list.subtitle': 'To every account or to some of them.',
   'admin.broadcast.list.caption': 'Broadcast list',
   'admin.broadcast.list.search': 'Search by name or subject',
-  'admin.broadcast.list.count': '{count} broadcasts',
-  'admin.broadcast.list.countOne': '1 broadcast',
   'admin.broadcast.list.empty': 'No broadcasts',
-  'admin.broadcast.list.emptyAction': 'Write a broadcast',
   'admin.broadcast.list.filteredEmpty': 'No broadcast for these filters',
   'admin.broadcast.filter.status': 'Status',
   'admin.broadcast.col.name': 'Name',
@@ -72,7 +68,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Loading the broadcast',
   'admin.broadcast.fiche.notFound': 'This broadcast no longer exists',
-  'admin.broadcast.fiche.back': 'Back to broadcasts',
   'admin.broadcast.fiche.created': 'Created {when}',
   'admin.broadcast.fiche.createdBy': 'Created {when} by {author}',
   'admin.broadcast.stat.recipients': 'Recipients',

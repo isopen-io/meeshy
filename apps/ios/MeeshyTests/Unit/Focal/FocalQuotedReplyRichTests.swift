@@ -56,7 +56,10 @@ final class FocalQuotedReplyRichTests: XCTestCase {
         ".simultaneousGesture(",
         ".highPriorityGesture(",
         ".onLongPressGesture",
-        "onTap:"
+        "onTap:",
+        "CardFrankTap(",
+        "OpensCard(",
+        "CardBounceButton("
     ]
 
     private func source(_ path: String) throws -> String {

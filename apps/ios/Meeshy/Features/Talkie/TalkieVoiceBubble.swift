@@ -62,7 +62,7 @@ struct TalkieVoiceBubble: View {
     var body: some View {
         let side = Self.frameSide(for: geometry)
         let reduced = reduceMotion
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? AudioSpectrumLaw.reducedMotionFrameInterval : nil)) { _ in
             let bands = Self.bands(stage: stage, userId: userId, direction: direction,
                                    now: TalkieVoiceStage.hostNow() - TalkieVoiceStage.readLag)
             let geometry = geometry
@@ -162,7 +162,7 @@ struct TalkieVoiceRibbon: View {
 
     var body: some View {
         let reduced = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-        TimelineView(.animation(minimumInterval: reduced ? 0.1 : nil)) { _ in
+        TimelineView(.animation(minimumInterval: reduced ? AudioSpectrumLaw.reducedMotionFrameInterval : nil)) { _ in
             let bands = TalkieVoiceBubble.bands(stage: stage, userId: userId, direction: direction,
                                                 now: TalkieVoiceStage.hostNow() - TalkieVoiceStage.readLag)
             Canvas { graphics, size in
@@ -255,7 +255,7 @@ private struct TalkieVoiceClockFace: View {
     }
 }
 
-/// Le point rouge du compteur : une demi-seconde qui s'éteint, une demi-seconde qui revient, en boucle, sans horloge
+/// Le point rouge du compteur : il s'éteint et revient en boucle, au jeton `pulse` du kit, sans horloge
 /// d'images ; immobile sous « réduire les animations ».
 private struct TalkieClockDot: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -269,6 +269,7 @@ private struct TalkieClockDot: View {
             .fill(MeeshyColors.error)
             .frame(width: 8, height: 8)
             .opacity(reduceMotion || !dimmed ? 1 : 0.3)
+            .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: dimmed, reduce: reduceMotion), value: dimmed)
             .onAppear { blink(reduceMotion: reduceMotion) }
             .onDisappear { dimmed = false }
             .adaptiveOnChange(of: reduceMotion) { _, reduce in blink(reduceMotion: reduce) }
@@ -279,7 +280,7 @@ private struct TalkieClockDot: View {
             dimmed = false
             return
         }
-        withAnimation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true)) { dimmed = true }
+        dimmed = true
     }
 }
 

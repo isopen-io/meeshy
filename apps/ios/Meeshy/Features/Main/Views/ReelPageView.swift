@@ -36,6 +36,16 @@ struct ReelPageView: View {
     /// vidéo ne se télécharge pas d'elle-même (le `TabView` d'iOS 16 monte
     /// toutes les pages d'un coup).
     var isWithinPreloadWindow: Bool = true
+    /// La zone sûre haute de l'hôte (#25461) : l'indicateur de médias se pose
+    /// sous la barre haute, par `ReelChromeGeometry`, comme elle.
+    var safeAreaTop: CGFloat = 0
+    /// L'avatar ouvre la story de l'auteur (sinon son profil) : son nom
+    /// accessible suit sa destination (#25461).
+    var avatarOpensStory: Bool = false
+
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @State var descriptionExpanded = false
     @State private var audioFullscreen: AudioFullscreenSource?
@@ -167,18 +177,13 @@ struct ReelPageView: View {
             // **Le seul chemin vers les AUTRES médias d'un réel mixte** (#4927),
             // en points depuis #16321 : un réel dont le carrousel dessine déjà
             // ses points n'en reçoit pas une seconde rangée, ni de compteur.
+            // Sous la barre haute, au bord du ⋯ (#25461) : la place des points
+            // du carrousel aussi.
             if case let .galleryDots(total, currentIndex) = mediaIndicator {
-                VStack {
-                    HStack {
-                        Spacer()
-                        ReelMediaGalleryDots(total: total, currentIndex: currentIndex) {
-                            showMediaGallery = true
-                        }
-                    }
-                    Spacer()
+                ReelMediaGalleryDots(total: total, currentIndex: currentIndex) {
+                    showMediaGallery = true
                 }
-                .padding(.top, MeeshySpacing.sm)
-                .padding(.trailing, MeeshySpacing.sm)
+                .modifier(ReelMediaIndicatorPlacement(safeAreaTop: safeAreaTop))
                 .fullscreenChromeVisibility(!chromeHidden)
             }
 
@@ -194,6 +199,7 @@ struct ReelPageView: View {
                         media: audioMedia,
                         selectedLanguage: $selectedLanguage,
                         player: audioPlayer,
+                        accentColor: accentColor,
                         onFullscreen: {
                             audioFullscreen = .fromFeed(
                                 media: audioMedia,
@@ -429,7 +435,8 @@ struct ReelPageView: View {
     /// Long-press confirmed → hide all chrome for distraction-free viewing.
     private func enterImmersive() {
         guard !chromeHidden else { return }
-        withAnimation(.easeInOut(duration: 0.25)) { setChromeHidden(true) }
+        // `.fullscreenChromeVisibility` porte le mouvement (`.rise`, #25461).
+        setChromeHidden(true)
     }
 
     /// A tap on the content zone. The FIRST tap while immersed only restores the
@@ -437,7 +444,7 @@ struct ReelPageView: View {
     /// semantics). Otherwise it's the normal play/pause toggle (video only).
     private func handleContentTap() {
         if chromeHidden {
-            withAnimation(.easeInOut(duration: 0.25)) { setChromeHidden(false) }
+            setChromeHidden(false)
             return
         }
         if isSceneReel { scenePaused.toggle() }
@@ -459,7 +466,7 @@ struct ReelPageView: View {
                               revealCompleted: revealCompleted,
                               mayDownload: isActive || isWithinPreloadWindow, reelId: reel.id)
             case .image:
-                ReelImageView(reel: reel) { visibleCarouselMediaId = $0 }
+                ReelImageView(reel: reel, safeAreaTop: safeAreaTop) { visibleCarouselMediaId = $0 }
             case .audio:
                 ReelAudioView(media: media, accentColor: accentColor, selectedLanguage: $selectedLanguage, player: audioPlayer)
             default:
@@ -487,10 +494,6 @@ struct ReelPageView: View {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
         return me == reel.authorId
     }
-
-    /// Username, then (AUTHOR ONLY) impressions then views, middle-dot separated:
-    /// "@pseudo · 📊 1.2k · 👁 3.4k". Mirrors the feed reel card.
-    @ViewBuilder
 
     // MARK: Action rail
 

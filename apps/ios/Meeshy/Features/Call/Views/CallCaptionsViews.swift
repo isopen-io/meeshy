@@ -210,8 +210,8 @@ struct CallCaptionRow: View {
         }
     }
 
-    private var fade: Animation {
-        .easeInOut(duration: reduceMotion ? 0.12 : 0.22)
+    private var fade: Animation? {
+        MeeshyMotion.animation(.rise, reduce: reduceMotion)
     }
 
     private var unfoldTransition: AnyTransition {
@@ -341,8 +341,8 @@ struct CallCaptionsBand: View {
         }
     }
 
-    private var fade: Animation {
-        .easeInOut(duration: reduceMotion ? 0.12 : 0.22)
+    private var fade: Animation? {
+        MeeshyMotion.animation(.rise, reduce: reduceMotion)
     }
 
     private func journalButton(_ action: @escaping () -> Void) -> some View {
@@ -447,7 +447,7 @@ struct CallJournalList: View {
                         follow = follow.lineArrived()
                         return
                     }
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.travel, reduce: false)) {
                         proxy.scrollTo(Self.liveEdge, anchor: .bottom)
                     }
                 }
@@ -455,7 +455,7 @@ struct CallJournalList: View {
                     if follow.showsReturnToLive {
                         returnToLive {
                             follow = .live
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                            withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.travel, reduce: false)) {
                                 proxy.scrollTo(Self.liveEdge, anchor: .bottom)
                             }
                         }
@@ -503,8 +503,7 @@ struct CallJournalList: View {
             .foregroundStyle(.white)
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .frame(minHeight: 44)
-            .background(Capsule().fill(Color.black.opacity(MeeshyOpacity.heavy)))
-            .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.hairline))
+            .meeshyGlass(in: Capsule(), tone: .deep, isInteractive: true)
             .contentShape(Capsule())
         }
         .buttonStyle(CallPressButtonStyle())
@@ -615,7 +614,7 @@ struct CallJournalPanel: View {
         }
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.top, MeeshySpacing.xs)
-        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.22), value: note)
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: note)
     }
 }
 

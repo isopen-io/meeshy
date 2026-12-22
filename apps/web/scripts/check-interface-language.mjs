@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 
 import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
@@ -42,6 +43,8 @@ const CAPTURES = process.env.CAPTURE_DIR;
    repliait TOUT sur `index.html`, y compris un `/assets/*.js` dont la lecture
    échouait — le navigateur rendait alors « Failed to fetch dynamically imported
    module » pour une panne transitoire, sans aucune trace au journal. */
+/* Le catalogue chargé se reconnaît à son nom, lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
+const manifest = readChunkManifest(DIST);
 const served = await startDistServer(DIST, { serviceWorker: false });
 const BASE = served.base;
 if (CAPTURES) await mkdir(CAPTURES, { recursive: true });
@@ -159,7 +162,7 @@ async function measure({ name, locale, stored, want }, viewport, scheme) {
   page.on('pageerror', (error) => errors.push(String(error)));
   const catalogs = [];
   page.on('request', (request) => {
-    const match = /\/assets\/catalog-([a-z]{2})-/.exec(request.url());
+    const match = /\/assets\/catalog-([a-z]{2})-/.exec(manifest.designateUrl(request.url()));
     if (match) catalogs.push(match[1]);
   });
 

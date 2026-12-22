@@ -135,6 +135,18 @@ describe('StoriesMineView — la carte ouvre ce qu’iOS ouvre', () => {
     await menuOf(host, 'st-mienne');
     const keys = [...host.querySelectorAll('li[data-my-story="st-mienne"] [data-viewer-menu-item]')].map((el) => el.getAttribute('data-viewer-menu-item'));
     expect(keys.filter((key) => key !== 'save')).toEqual(['share', 'edit', 'delete']);
+    expect(host.querySelector('li[data-my-story="st-mienne"] [data-viewer-menu-item="share"]')?.textContent).toContain('Envoyer');
+  });
+});
+
+describe('StoriesMineView — la bande compte comme le lecteur (#21852)', () => {
+  test('« Ma story à moi » montre sous sa bulle les commentaires que le lecteur compte', async () => {
+    const host = await mountScreen();
+    for (let tour = 0; tour < 50 && host.querySelector('li[data-my-story="st-mienne"] [data-my-story-comments] span') === null; tour++) {
+      await mounter.settle();
+    }
+    expect(host.querySelector('li[data-my-story="st-mienne"] [data-my-story-comments] span')?.textContent).toBe('2');
+    expect(host.querySelector('li[data-my-story="st-mienne"] [data-my-story-reactions] span')?.textContent).toBe('4');
   });
 });
 

@@ -20,12 +20,9 @@ struct StorySaveProgressRing: View {
     /// même, sinon les rendus divergeraient au premier ajustement.
     var isCancellable: Bool = true
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Phase du balayage indéterminé. Monotone (jamais remise à zéro), même
-    /// patron que `SyncPill.dotPhase` : un `@State` déjà à sa valeur finale ne
-    /// relancerait aucune animation à la réapparition suivante.
-    @State private var sweepPhase: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     // MARK: - Rendu résolu (pur)
 
@@ -90,33 +87,14 @@ struct StorySaveProgressRing: View {
 
     private var clamped: Double { Self.clamp(progress) }
 
+    /// Le rendu est l'anneau du kit (K09, #25565) : la piste, l'arc, le
+    /// pourcentage au centre et le balayage indéterminé viennent de lui ; cette
+    /// vue ne garde que la LOI propre à l'enregistrement (accent ⇄ inerte).
     var body: some View {
         let appearance = Self.appearance(isCancellable: isCancellable, reduceMotion: reduceMotion)
-        ZStack {
-            Circle().stroke(Color.secondary.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.strong)
-            Circle()
-                .trim(from: 0, to: clamped)
-                .stroke(appearance.arcColor(accent: tint), style: StrokeStyle(lineWidth: MeeshyBorder.strong, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 0.2), value: clamped)
-            if appearance.showsIndeterminateSweep {
-                // Court arc qui tourne sans fin par-dessus l'arc figé : l'export
-                // continue (deux passes AVFoundation muettes), il n'est
-                // simplement plus interruptible.
-                Circle()
-                    .trim(from: 0, to: 0.18)
-                    .stroke(tint, style: StrokeStyle(lineWidth: MeeshyBorder.strong, lineCap: .round))
-                    .rotationEffect(.degrees(sweepPhase * 360 - 90))
-                    .animation(.linear(duration: 1.1).repeatForever(autoreverses: false), value: sweepPhase)
-                    .onAppear { sweepPhase += 1 }
-            }
-            Text("\(Self.percent(progress))")
-                .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .foregroundStyle(Color.secondary)
-        }
-        .frame(width: diameter, height: diameter)
+        MeeshyProgressRing(progress: clamped, label: nil, diameter: diameter,
+                           tint: .solid(appearance.arcColor(accent: tint)),
+                           sweeps: appearance.showsIndeterminateSweep)
     }
 }
 

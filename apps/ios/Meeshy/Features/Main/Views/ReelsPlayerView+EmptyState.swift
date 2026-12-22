@@ -49,34 +49,38 @@ extension ReelsPlayerView {
         .accessibilityElement(children: .combine)
     }
 
-    /// Une panne DIT qu'elle en est une, et propose d'en sortir. Le fond du
-    /// pager est noir plein écran : la palette est donc celle du viewer (blanc
-    /// sur noir), pas celle du thème clair/sombre de l'app.
+    /// Une panne DIT qu'elle en est une, et propose d'en sortir.
     private func loadFailureState(message: String) -> some View {
-        VStack(spacing: MeeshySpacing.mdPlus) {
-            Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
-                .font(MeeshyFont.relative(MeeshyIconSize.hero))
-                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                .accessibilityHidden(true)
-            Text(message)
-                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.mediaChromeForeground)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, MeeshySpacing.xxxl)
-            Button {
-                Task { await viewModel.retryLoad() }
-            } label: {
-                Text(String(localized: "common.retry"))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(Color.black)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-                    .padding(.vertical, MeeshySpacing.smPlus)
-                    .background(Capsule().fill(Color.white))
-            }
-            // Cible 44 pt (HIG) : le libellé seul ne les atteint pas en
-            // Dynamic Type minimal.
-            .frame(minHeight: MeeshyControlSize.tapTarget)
+        ReelsLoadFailureState(message: message) { await viewModel.retryLoad() }
+    }
+}
+
+/// La panne du pager, par le bloc d'état du kit (K38, #25461) : la même forme
+/// que l'échec d'ouverture d'un réel (`ReelOpenFailureView`). « Réessayer »
+/// passe en attente pendant la relance : deux appuis n'en lancent qu'une. Le
+/// fond du pager est noir plein écran : le bloc prend le schéma sombre.
+struct ReelsLoadFailureState: View {
+    let message: String
+    let onRetry: @MainActor () async -> Void
+
+    @State private var isRetrying = false
+
+    var body: some View {
+        MeeshyStateBlock(
+            kind: .error,
+            title: message,
+            primary: MeeshyStateBlockAction(title: String(localized: "common.retry"), isPending: isRetrying) { retry() },
+            art: .none
+        )
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func retry() {
+        guard !isRetrying else { return }
+        Task {
+            isRetrying = true
+            await onRetry()
+            isRetrying = false
         }
-        .accessibilityElement(children: .contain)
     }
 }

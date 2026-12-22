@@ -19,6 +19,15 @@ const invitation = (): PendingCallInvitation => ({
 
 const DIRECT = '64b7f0c2a1b2c3d4e5f6071b';
 
+type AccountSocket = { readonly id: string; readonly rooms: ReadonlySet<string> };
+
+const LEA_RINGING = 'socket-lea-ringing';
+const LEA_IDLE = 'socket-lea-idle';
+const leaSockets: readonly AccountSocket[] = [
+  { id: LEA_RINGING, rooms: new Set([LEA_RINGING, `user:${LEA}`, `call:${CALL}`]) },
+  { id: LEA_IDLE, rooms: new Set([LEA_IDLE, `user:${LEA}`]) },
+];
+
 const harness = (options: { status?: string; joined?: readonly string[]; invited?: readonly string[]; member?: boolean; direct?: string | null } = {}) => {
   const state = { status: options.status ?? 'active', joined: [...(options.joined ?? [])] };
   const emitted: Emission[] = [];
@@ -55,7 +64,12 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
       (handle as { cancelled: boolean }).cancelled = true;
     },
   });
-  const io = { to: (room: string) => ({ emit: (event: string, payload: unknown) => void emitted.push({ room, event, payload }) }) } as never;
+  const io = {
+    to: (room: string | readonly string[]) => ({
+      emit: (event: string, payload: unknown) => void emitted.push({ room: typeof room === 'string' ? room : room.join(','), event, payload }),
+    }),
+    in: (room: string) => ({ fetchSockets: async () => (room === `user:${LEA}` ? leaSockets : []) }),
+  } as never;
   const fire = async () => {
     const live = timers.filter((t) => !t.cancelled);
     live.forEach((t) => t.fn());
@@ -66,6 +80,9 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
 
 const cancelPushTo = (userId: string) =>
   expect.objectContaining({ userId, payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL } }) });
+
+const declinedElsewherePushTo = (userId: string) =>
+  expect.objectContaining({ userId, payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL, reason: 'declined_elsewhere' } }) });
 
 describe('une invitation d’appel se résout toujours : décroché, refusé ou sans réponse (#8470, #8467)', () => {
   it('arme UN minuteur à la durée de la sonnerie d’un appel', () => {
@@ -103,7 +120,7 @@ describe('une invitation d’appel se résout toujours : décroché, refusé ou 
     expect(h.missed).toEqual([]);
   });
 
-  it('refuser : l’appel apprend call:invite-declined, ses autres appareils se taisent, aucun appel manqué', async () => {
+  it('refuser : l’appel apprend call:invite-declined, ses appareils qui sonnent se taisent en disant « refusé ailleurs » (#25563), jamais toute sa room (#9223), aucun appel manqué', async () => {
     const h = harness();
     h.lifecycle.arm(h.io, invitation());
 
@@ -112,9 +129,9 @@ describe('une invitation d’appel se résout toujours : décroché, refusé ou 
 
     expect(h.emitted).toEqual([
       { room: `call:${CALL}`, event: SERVER_EVENTS.CALL_INVITE_DECLINED, payload: { callId: CALL, userId: LEA } },
-      { room: `user:${LEA}`, event: 'call:ended', payload: { callId: CALL, duration: 0, reason: 'rejected' } },
+      { room: LEA_RINGING, event: 'call:ended', payload: { callId: CALL, duration: 0, reason: 'rejected' } },
     ]);
-    expect(h.pushes).toEqual([cancelPushTo(LEA)]);
+    expect(h.pushes).toEqual([declinedElsewherePushTo(LEA)]);
     expect(h.missed).toEqual([]);
     expect(h.timers.every((t) => t.cancelled)).toBe(true);
   });

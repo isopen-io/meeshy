@@ -9,6 +9,12 @@ struct ProfileVoiceEditing {
     let onRecord: () -> Void
 }
 
+/// Ce que l'en-tête de « Ma voix » porte. En édition, l'interrupteur « Rendre mon échantillon public » dit déjà la
+/// visibilité : la pastille Publique / Privée ne la redit pas (planche `Moi-Edition`, #25583).
+nonisolated enum ProfileVoiceHeader {
+    static func showsVisibilityBadge(isEditing: Bool) -> Bool { !isEditing }
+}
+
 /// « Ma voix » sur la Vitrine (planche `Main`) : le titre, la pastille qui dit si l'échantillon est public, et le lecteur
 /// d'onde du kit (K35) qui LIT vraiment `voiceSampleUrl`. Le lecteur ne joue rien lui-même : cette vue tient le moteur
 /// (`AudioPlaybackManager`, inscrit au coordinateur pour qu'un seul son joue à la fois) et l'arrête en quittant l'écran.
@@ -23,8 +29,10 @@ struct ProfileVoiceSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             MeeshySectionHeader(title: ProfileVoiceCopy.title, lead: { EmptyView() }, accessory: {
-                MeeshyBadge(.label(isPublic ? ProfileVoiceCopy.publicBadge : ProfileVoiceCopy.privateBadge),
-                            leading: .systemImage(isPublic ? "globe" : "lock"))
+                if ProfileVoiceHeader.showsVisibilityBadge(isEditing: editing != nil) {
+                    MeeshyBadge(.label(isPublic ? ProfileVoiceCopy.publicBadge : ProfileVoiceCopy.privateBadge),
+                                leading: .systemImage(isPublic ? "globe" : "lock"))
+                }
             })
             MeeshyGroupCard(tint: Color(hex: accentColor), label: ProfileVoiceCopy.title) {
                 MeeshyWavePlayer(

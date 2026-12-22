@@ -415,4 +415,5 @@ private fun SyncPillGlyph.vector(): ImageVector? = when (this) {
     SyncPillGlyph.SLEEP -> MeeshyIcons.Brightness
     SyncPillGlyph.UNWELL -> MeeshyIcons.HeartFilled
     SyncPillGlyph.CALL_AVAILABILITY -> MeeshyIcons.Call
+    SyncPillGlyph.GAME -> MeeshyIcons.Trophy
 }

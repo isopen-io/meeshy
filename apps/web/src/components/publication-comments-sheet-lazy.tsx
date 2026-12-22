@@ -2,6 +2,7 @@ import { lazy, Suspense, type CSSProperties } from 'react';
 
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import type { CommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { appContentFirst, type ContentFirst } from '@/lib/view/content-first';
 import { DIALOG_MOTION_STYLE, SHEET_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
@@ -22,9 +23,28 @@ import { DIALOG_MOTION_STYLE, SHEET_MOTION_MS, layerMotion, useLayerPresence } f
  * chunk de CE module (partagé), et aucun des deux lecteurs ne la paie deux
  * fois.
  */
-export const LazyPublicationCommentsSheet = lazy(() =>
-  import('@/components/publication-comments-sheet').then((m) => ({ default: m.PublicationCommentsSheet })),
-);
+export function commentsSheetPreloader<T>(importer: () => Promise<T>): {
+  readonly load: () => Promise<T>;
+  readonly preload: (gate: ContentFirst) => void;
+} {
+  let pending: Promise<T> | null = null;
+  const load = (): Promise<T> => {
+    pending ??= importer();
+    return pending;
+  };
+  return { load, preload: (gate) => void gate.shown.then(load).catch(() => undefined) };
+}
+
+const sheetModule = commentsSheetPreloader(() => import('@/components/publication-comments-sheet'));
+
+/**
+ * **LA FEUILLE PRÊTE AVANT LE PREMIER TOUCHER** (#25789) — demandée au toucher, elle attendait son chunk : 0,7 à 1,3 s
+ * sur une story ouverte à froid, mesurées par `check-story-scene.mjs`. Le lecteur la demande quand il a montré son
+ * contenu (`content-first.ts`), jamais pendant son premier média ; le montage paresseux reprend la même promesse.
+ */
+export const preloadCommentsSheet = (gate: ContentFirst = appContentFirst): void => sheetModule.preload(gate);
+
+export const LazyPublicationCommentsSheet = lazy(() => sheetModule.load().then((m) => ({ default: m.PublicationCommentsSheet })));
 
 /**
  * LE MONTAGE, LUI AUSSI PARTAGÉ (#6484) — `routes/story.tsx` et

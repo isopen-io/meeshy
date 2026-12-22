@@ -127,4 +127,3 @@ describe('l’écho d’un refus de jointure', () => {
     expect(h.notices.getState().notice).toBeNull();
   });
 });
-

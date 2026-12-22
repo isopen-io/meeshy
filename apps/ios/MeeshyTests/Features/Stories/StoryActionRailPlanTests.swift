@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// Directive user 2026-07-10 : le set de boutons du rail d'actions du viewer
@@ -17,7 +18,6 @@ final class StoryActionRailPlanTests: XCTestCase {
         )
 
         XCTAssertTrue(plan.showsViews)
-        XCTAssertTrue(plan.showsExport)
         XCTAssertTrue(plan.showsForward)
         XCTAssertFalse(plan.showsReact)
         XCTAssertFalse(plan.showsReply)
@@ -69,7 +69,6 @@ final class StoryActionRailPlanTests: XCTestCase {
         XCTAssertTrue(plan.showsComments)
         XCTAssertTrue(plan.showsTranslations)
         XCTAssertFalse(plan.showsViews)
-        XCTAssertFalse(plan.showsExport)
     }
 
     /// D1 (arbitrage user 2026-08-19) — ce témoin exigeait l'INVERSE : le
@@ -92,7 +91,6 @@ final class StoryActionRailPlanTests: XCTestCase {
         XCTAssertTrue(plan.showsRepost)
         XCTAssertFalse(plan.showsReply)
         XCTAssertFalse(plan.showsViews)
-        XCTAssertFalse(plan.showsExport)
     }
 
     /// RG-18 (#13939) : une story de Sang ne se repartage pas — la loi d'audience n'offre rien, le bouton disparaît.
@@ -199,7 +197,7 @@ extension StoryActionRailPlanTests {
             source.contains("commentCount: currentStory?.commentCount"),
             "showsComments doit être calculé depuis le payload currentStory, jamais depuis storyCommentCount seul")
         XCTAssertTrue(
-            source.contains(#"label: "\(storyCommentCount)""#),
+            source.contains("count: storyCommentCount,"),
             "le label affiché sur le bouton doit rester le compteur vivant storyCommentCount, pas le payload figé")
     }
 }
@@ -300,13 +298,63 @@ extension StoryActionRailPlanTests {
         let plan = StoryActionRailPlan.resolve(
             isOwnStory: true, canReply: true, isPublicStory: true,
             hasAudibleSound: true, commentCount: 3, hasTranslatableContent: true,
-            canCompose: true, isRepublishable: true, isPending: true
+            isRepublishable: true, isPending: true
         )
 
         XCTAssertEqual(plan, StoryActionRailPlan(
             showsReact: false, showsReply: false, showsForward: false, showsRepost: false,
-            showsViews: false, showsExport: false, showsSound: true, showsComments: false,
-            showsTranslations: false, showsCompose: false
+            showsViews: false, showsSound: true, showsComments: false,
+            showsTranslations: false
         ))
+    }
+}
+
+// MARK: - #25565 — le verbe, le compteur, et le rebond du cœur
+
+/// **Le verbe et le compteur sont deux choses** : VoiceOver annonçait « 3,
+/// bouton » sur le bouton des commentaires, le verbe se perdait. Le compteur
+/// s'écrit sous le glyphe et se lit comme VALEUR ; le verbe reste le nom.
+final class StoryActionButtonFaceTests: XCTestCase {
+
+    private let french = Locale(identifier: "fr_FR")
+
+    func test_resolve_zeroCount_writesTheVerb_andSaysNoValue() {
+        let face = StoryActionButtonFace.resolve(label: "Commentaires", count: 0, locale: french)
+        XCTAssertEqual(face.caption, "Commentaires")
+        XCTAssertNil(face.accessibilityValue)
+    }
+
+    func test_resolve_positiveCount_writesTheCount_andSpeaksItExactly() {
+        let face = StoryActionButtonFace.resolve(label: "Commentaires", count: 1_234, locale: french)
+        XCTAssertNotEqual(face.caption, "Commentaires")
+        XCTAssertEqual(face.accessibilityValue, LocalizedNumber.exact(1_234, locale: french))
+        XCTAssertEqual(face.caption, CompactCountLabel.text(1_234, locale: french))
+    }
+
+    func test_theRail_neverNamesAButtonByItsCount() throws {
+        let rail = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift"))
+        for counter in ["storyShareCount", "storyRepostCount", "storyViewCount", "storyCommentCount"] {
+            XCTAssertFalse(rail.contains("label: \"\\(\(counter))\""), "\(counter) ne sert jamais de nom accessible")
+            XCTAssertFalse(rail.contains("label: \(counter) > 0"), "\(counter) ne remplace jamais le verbe")
+        }
+        let button = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+ActionButton.swift"))
+        XCTAssertTrue(button.contains("accessibilityValue: face.accessibilityValue"))
+        XCTAssertFalse(button.contains("desactiver"), "Plus d'indication française écrite en dur (#25565).")
+        XCTAssertFalse(button.contains("static func hint("))
+    }
+
+    /// Le pop du cœur passe par la recette `celebrate` de K26 : aucun ressort
+    /// local, aucune minuterie, et « Réduire les animations » le supprime.
+    func test_theHeartBounce_usesTheCelebrateRecipe_andNoLocalSpring() throws {
+        let rail = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift"))
+        XCTAssertTrue(rail.contains("MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)"))
+        XCTAssertFalse(rail.contains(".spring("))
+        XCTAssertFalse(rail.contains("asyncAfter"))
+        XCTAssertTrue(rail.contains("MeeshyMotion.followUpDelay(reduce: reduceMotion)"))
+        XCTAssertNil(MeeshyMotion.animation(named: .celebrate, reduce: true), "Sous réduction, le cœur ne bouge pas.")
+        XCTAssertGreaterThan(StoryHeartBounce.peak, 1)
     }
 }

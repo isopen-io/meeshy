@@ -14,8 +14,10 @@
     <string name="call_actions_the_call">La llamada</string>
     <string name="call_banner_answer_label">Responder la llamada</string>
     <string name="call_banner_decline_label">Rechazar la llamada</string>
+    <string name="call_banner_filter">Filtro</string>
     <string name="call_banner_stow">Guardar la llamada</string>
     <string name="call_banner_stow_hint">Desliza abajo para contestar a pantalla completa, arriba para ocultar la llamada</string>
+    <string name="call_banner_voice_isolation_on">Aislamiento de voz activado</string>
     <string name="call_captions_journal">Registro</string>
     <string name="call_capture_alert_recording">%1$s está grabando la pantalla</string>
     <string name="call_capture_alert_screenshot">%1$s hizo una captura de pantalla</string>
@@ -304,6 +306,9 @@
     <string name="call_transcript_show_translated">Mostrar la traducción</string>
     <string name="call_transcript_toggle_show_original">Ver el original</string>
     <string name="call_transcript_toggle_show_translation">Ver la traducción</string>
+    <string name="call_transcription_permission_accept">Transcribir</string>
+    <string name="call_transcription_permission_decline">Ahora no</string>
+    <string name="call_transcription_permission_peer">La otra persona está leyendo los subtítulos. ¿Transcribir tu voz?</string>
     <string name="call_unknown_peer">Desconocido</string>
     <string name="call_video_hold_blocked">Video no disponible mientras la llamada está en espera</string>
     <string name="call_video_permission_denied">Cámara: acceso denegado; toca para abrir Ajustes</string>

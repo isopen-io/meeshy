@@ -41,22 +41,20 @@ object CallSignalMapper {
             // `call:force-leave` joins them for the same reason: it is a
             // teardown of THIS call, and it must be gated on the active id
             // rather than blindly reducing whatever call the FSM holds.
-            "call:ended", "call:missed", "call:force-leave" -> null
+            // `call:already-answered` names the call another device of the account took: a cession of THAT
+            // call, never a teardown of the current one — decoded by [endedSignal] with its id (#25700).
+            "call:ended", "call:missed", "call:force-leave", "call:already-answered" -> null
             "call:media-toggled" -> {
                 json.decodeFromString<CallMediaTogglePayload>(rawJson)
                 null
             }
             "call:error" -> mapError(json.decodeFromString<CallErrorPayload>(rawJson))
-            "call:already-answered" -> {
-                json.decodeFromString<CallAlreadyAnsweredPayload>(rawJson)
-                CallEvent.RemoteHangUp
-            }
             // Group/UX side-channels — decoded by the dedicated parallel decodes
-            // ([participantLeft]/[qualityAlert]/[screenCaptureAlert]/[translatedSegment]),
+            // ([participantLeft]/[peerReconnecting]/[peerReconnected]/[qualityAlert]/[screenCaptureAlert]/[translatedSegment]),
             // inert to the 1:1 FSM: a participant leaving is not a teardown
             // (`call:ended` is), and quality/capture/caption frames never drive a
             // phase transition.
-            "call:participant-left", "call:quality-alert",
+            "call:participant-left", "call:peer-reconnecting", "call:peer-reconnected", "call:quality-alert",
             "call:screen-capture-alert", "call:translated-segment",
             -> null
             else -> null
@@ -103,12 +101,12 @@ object CallSignalMapper {
 
     /**
      * Decode an inbound teardown frame (`call:ended` / `call:missed` /
-     * `call:force-leave`) into the
+     * `call:force-leave`, and the `call:already-answered` cession) into the
      * identity-carrying [CallEndedSignal] — the ended call's id plus the
      * [CallEvent] the FSM reduces iff that id is the *active* call's — or `null`
      * when the frame is not a teardown, is malformed, or carries no (blank) id.
      *
-     * The FSM-facing [map] deliberately returns `null` for both frames; this
+     * The FSM-facing [map] deliberately returns `null` for these frames; this
      * parallel, total, side-effect-free decode is the **only** teardown path, so
      * the consumer can gate the FSM teardown on the active id (only the active
      * call's own end reduces it) while dismissing a call-waiting banner keyed by
@@ -136,6 +134,14 @@ object CallSignalMapper {
             "call:force-leave" -> {
                 val payload = json.decodeFromString<CallForceLeavePayload>(rawJson)
                 payload.callId.takeIf { it.isNotBlank() }?.let { CallEndedSignal(it, CallEvent.RemoteHangUp) }
+            }
+            // `call:already-answered` — another device of the account took the call. Carries the id of the call
+            // taken (iOS `callAlreadyAnswered`, web `engine.ts`): the consumer yields only when it is the call
+            // it rings or connects, and merely drops a waiting banner otherwise. Never a teardown of the active call.
+            "call:already-answered" -> {
+                val payload = json.decodeFromString<CallAlreadyAnsweredPayload>(rawJson)
+                payload.callId.takeIf { it.isNotBlank() }
+                    ?.let { CallEndedSignal(it, CallEvent.RemoteHangUp, answeredElsewhere = true) }
             }
             else -> null
         }
@@ -171,6 +177,20 @@ object CallSignalMapper {
      */
     fun participantLeft(rawJson: String): CallParticipantLeftPayload? = runCatching {
         json.decodeFromString<CallParticipantLeftPayload>(rawJson).takeIf { it.callId.isNotBlank() }
+    }.getOrNull()
+
+    /**
+     * Decode a `call:peer-reconnecting` frame (#24471). `null` on a malformed frame, a blank call id or a blank user
+     * id: the peer is found by user id (never by `participantId`, which is not the row id `call:participant-left`
+     * carries), so a frame that names nobody cannot mark anyone.
+     */
+    fun peerReconnecting(rawJson: String): CallPeerReconnectingPayload? = runCatching {
+        json.decodeFromString<CallPeerReconnectingPayload>(rawJson).takeIf { it.callId.isNotBlank() && !it.userId.isNullOrBlank() }
+    }.getOrNull()
+
+    /** Decode a `call:peer-reconnected` frame (#24471) — same identity law as [peerReconnecting]. */
+    fun peerReconnected(rawJson: String): CallPeerReconnectedPayload? = runCatching {
+        json.decodeFromString<CallPeerReconnectedPayload>(rawJson).takeIf { it.callId.isNotBlank() && !it.userId.isNullOrBlank() }
     }.getOrNull()
 
     /**

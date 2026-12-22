@@ -147,3 +147,241 @@ final class CardTapEffectTests: XCTestCase {
         XCTAssertTrue(effect.contains("bounce.run(onOpen)"))
     }
 }
+
+/// **#25231 — toute vignette de la conversation qu'on touche pour OUVRIR ou SÉLECTIONNER rebondit avant d'agir** :
+/// bulle (image, grille, affiche vidéo, GIF, document, citation), galerie (+) et Récents du composeur, Infos → Médias,
+/// rangée de miniatures du plein écran ; et le social et le Kernel : médias d'un post (fil et détail), carrousel,
+/// scène, cartes de repost, miniatures des commentaires, rangée des stories, vignettes « Mes stories », carte d'un
+/// réel, tuiles du Kernel et de ses sources. Une seule loi, celle de la carte (#25176) : `ElasticPress` pose le
+/// rebond, le toucher franc ou le bouton de la vignette lui confie son action.
+@MainActor
+final class ThumbnailBounceTests: XCTestCase {
+
+    // MARK: - La loi : agir à travers le rebond, ou aussitôt
+
+    func test_perform_withoutBounce_actsAtOnce() {
+        var acted = 0
+
+        CardBounceAction.perform({ acted += 1 }, through: nil)
+
+        XCTAssertEqual(acted, 1)
+    }
+
+    func test_perform_throughBounce_handsTheActionToTheBounce() {
+        var handed: (() -> Void)?
+        var acted = 0
+        let bounce = CardBounceAction { handed = $0 }
+
+        CardBounceAction.perform({ acted += 1 }, through: bounce)
+
+        XCTAssertEqual(acted, 0, "l'action attend le sommet du rebond")
+        handed?()
+        XCTAssertEqual(acted, 1)
+    }
+
+    /// Le bouton d'une vignette lit le rebond qui l'enveloppe ; il ne dessine ni n'anime rien lui-même.
+    func test_theTileButton_readsTheBounceOfItsTile() throws {
+        let effect = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Components/CardTapEffect.swift"))
+        let button = try XCTUnwrap(effect.range(of: "struct CardBounceButton"))
+        let body = String(effect[button.upperBound...])
+        XCTAssertTrue(body.contains("@Environment(\\.cardBounce)"))
+        XCTAssertTrue(body.contains("CardBounceAction.perform(action, through: bounce)"))
+        XCTAssertFalse(body.prefix(600).contains(".animation("))
+    }
+
+    // MARK: - Chaque surface de la conversation passe par la loi
+
+    func test_everyConversationThumbnail_bouncesThroughTheLaw() throws {
+        let surfaces: [(path: String, law: [String])] = [
+            ("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift",
+             ["CardFrankTap(onOpen: handleTap)", "CardFrankTap(onOpen: onReveal)", "CardBounceReader {",
+              ".modifier(ElasticPress())", "OpensCard(isEnabled: reply.reference.opensQuotedTarget)"]),
+            ("Meeshy/Features/Main/Views/Bubble/BubbleCarouselView.swift",
+             ["CardFrankTap(onOpen: { fullscreenAttachment = attachment }, isEnabled: presentation.opensFullscreen)",
+              "ElasticPress(isEnabled: presentation.opensFullscreen)"]),
+            ("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+TextBubble.swift",
+             ["OpensCard(isEnabled: reply.reference.opensQuotedTarget)"]),
+            ("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+EmojiReply.swift",
+             ["OpensCard(isEnabled: reply.reference.opensQuotedTarget)"]),
+            ("Meeshy/Features/Main/Views/ConversationMediaViews.swift",
+             ["OpensCard(isEnabled: ref.opensQuotedTarget)"]),
+            ("Meeshy/Features/Main/Views/Bubble/BubbleQuotedReply.swift",
+             ["CardFrankTap(onOpen: mediaGateTap)"]),
+            ("Meeshy/Features/Main/Views/Bubble/BubbleStoryCitationCard.swift",
+             ["OpensCard(onOpen: action)"]),
+            ("Meeshy/Features/Main/Views/Bubble/BubbleAttachmentView.swift",
+             ["openGate: { CardBounceAction.perform($0, through: bounce) }", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubView.swift",
+             ["CardBounceButton(action: { open(item) })", "openGate: { CardBounceAction.perform($0, through: bounce) }",
+              ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Views/ConversationMediaFilmstrip.swift",
+             ["CardBounceButton(action: onTap)", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Components/RecentMediaCell.swift",
+             ["CardBounceButton(action: onTap)", "CardBounceButton(action: onCircle)", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Components/ComposerRecentsPage.swift",
+             ["CardBounceButton(action: onTap)", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Focal/Row/FocalAttachmentBlock.swift",
+             ["CardFrankTap(onOpen: handleTap)", "CardBounceReader {", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Focal/Row/FocalQuotedReplyView.swift",
+             ["OpensCard(onOpen: jumpToOriginal)", "CardFrankTap(onOpen: activateQuotedMedia)"]),
+            ("Meeshy/Features/River/View/RiverBubbleView.swift",
+             ["OpensCard(onOpen: followQuote)", "CardFrankTap(onOpen: { openQuotedMedia(media.reference) })"]),
+        ]
+        try Self.assertLaw(surfaces)
+    }
+
+    // MARK: - Chaque surface du social et du Kernel passe par la loi
+
+    func test_everySocialAndKernelThumbnail_bouncesThroughTheLaw() throws {
+        let surfaces: [(path: String, law: [String])] = [
+            ("Meeshy/Features/Main/Views/FeedPostCard+Media.swift",
+             ["OpensCard { openFullscreen(media) }", "CardBounceAction.perform(onExpand, through: bounce)",
+              ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Views/FeedPostCardCarousel.swift", ["OpensCard { onOpen(item) }"]),
+            ("Meeshy/Features/Main/Views/FeedSceneAutoplay.swift",
+             ["OpensCard { (onTapScene ?? { onTapPost?(post) })() }", "OpensCard(isEnabled: onTap != nil) { onTap?() }"]),
+            ("Meeshy/Features/Main/Views/FeedRepostQuoteCard.swift", ["CardBounceButton(action:", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Views/ReelRepostEmbedCell.swift", ["CardBounceButton(action:", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Views/PostDetailView+RepostEmbed.swift",
+             ["CardBounceButton(action:", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Views/ReelFeedCard.swift", ["OpensCard { onTapMedia() }"]),
+            ("Meeshy/Features/Main/Views/PostDetailView+Canvas.swift", ["OpensCard(onOpen: onOpen)"]),
+            ("Meeshy/Features/Main/Views/PostDetailView+Media.swift",
+             ["OpensCard { openMediaFullscreen(media) }",
+              "DetailVideoMediaCell(", "CardBounceAction.perform(onExpand, through: bounce)", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Views/PostSceneMosaic.swift",
+             ["OpensCard(isEnabled: onTapScene != nil) { onTapScene?(tuile.sceneIndex) }"]),
+            ("Meeshy/Features/Main/Views/CommentMediaView.swift",
+             ["OpensCard { showFullscreen = true }", "CardBounceAction.perform({ showFullscreen = true }, through: bounce)",
+              ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Stories/Views/StoryTrayView+RingCell.swift", ["OpensCard(onOpen: openStory)"]),
+            ("Meeshy/Features/Stories/Views/StoryTrayView.swift",
+             ["CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)",
+              ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Stories/Views/MyStoryCard.swift", ["OpensCard(onOpen: onOpen)"]),
+            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", ["OpensCard { onTouch(entry) }"]),
+            ("Meeshy/Features/Kernel/SourcesScenes.swift",
+             ["CardBounceButton(action: { Task { await touch(media, key: key) } })", ".modifier(ElasticPress("]),
+            ("Meeshy/Features/Kernel/SourcesConversations.swift",
+             ["CardBounceButton(action: { Task { await touch(item, key: key) } })", ".modifier(ElasticPress("]),
+        ]
+        try Self.assertLaw(surfaces)
+    }
+
+    /// La carte d'une story repartagée ne s'enfonce qu'une fois : par la surface qui l'ouvre, jamais aussi par
+    /// la cellule qu'elle enveloppe.
+    func test_theStoryRepostCell_leavesItsBounceToTheSurfaceThatOpensIt() throws {
+        let cell = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryRepostEmbedCell.swift"))
+        XCTAssertFalse(cell.contains("ElasticPress"))
+    }
+
+    private static func assertLaw(_ surfaces: [(path: String, law: [String])]) throws {
+        for surface in surfaces {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(surface.path))
+            for law in surface.law {
+                XCTAssertTrue(source.contains(law), "\(surface.path) : \(law)")
+            }
+        }
+    }
+
+    // MARK: - Aucun toucher nu n'ouvre une vignette
+
+    /// Ce qu'un toucher d'ouverture APPELLE : le plein écran d'une pièce, la cible d'une citation, le média cité, la
+    /// révélation d'une pièce cachée, l'ouverture ou le choix d'une tuile. Un `.onTapGesture` qui appelle l'un d'eux
+    /// ouvre une vignette sans la loi.
+    private static let openingSinks = [
+        "fullscreenAttachment", "openFullscreen", "openQuotedTarget", "onReplyTap", "onStoryReplyTap",
+        "mediaGateTap", "onQuotedMediaTap", "handleTap", "onReveal", "action()", "onOpen", "open(", "pick(",
+        "onSelect", "onTap(", "onTap?(", "jumpToOriginal", "activateQuotedMedia", "followQuote", "openQuotedMedia",
+        "openMediaFullscreen", "openSceneFullscreen", "onTapScene", "onTapMedia", "showFullscreen", "openStory",
+        "onViewStory", "onTouch(",
+    ]
+
+    /// Une exemption dit pourquoi le toucher nu reste : `fichier → raison`.
+    private static let exemptions: [String: String] = [:]
+
+    /// Les surfaces, par famille : la bulle et les deux autres peaux du fil (Focal, Rivière), Infos → Médias, la
+    /// galerie plein écran et sa rangée, la galerie (+) et les Récents du composeur ; puis le social — le fil, le
+    /// détail d'un post, ses scènes, les réels, les commentaires, la rangée des stories, « Mes stories », la story
+    /// repartagée — et le Kernel entier.
+    private static func perimeter() -> [URL] {
+        let features = AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features")
+        let main = features.appendingPathComponent("Main")
+        let folders = ["Main/Views/Bubble", "Main/Components/MediaHub", "Focal/Row", "River/View", "Kernel"]
+            .map { features.appendingPathComponent($0) }
+        let families = ["ConversationMedia", "RecentMedia", "ComposerRecents",
+                        "FeedPost", "FeedRepost", "FeedScene", "FeedComments", "FeedView", "PostDetail", "PostScene",
+                        "Reel", "Comment"]
+        let storyFamilies = ["StoryTray", "MyStor", "StoryRepost"]
+        let inFolders = folders.flatMap(swiftFiles(in:))
+        let byFamily = ["Views", "Components"].flatMap { swiftFiles(in: main.appendingPathComponent($0)) }
+            .filter { url in families.contains { url.lastPathComponent.hasPrefix($0) } }
+        let stories = swiftFiles(in: features.appendingPathComponent("Stories/Views"))
+            .filter { url in storyFamilies.contains { url.lastPathComponent.hasPrefix($0) } }
+        return inFolders + byFamily + stories
+    }
+
+    private static func swiftFiles(in folder: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasSuffix(".swift") }.sorted().map { folder.appendingPathComponent($0) }
+    }
+
+    private static func bareOpeningTaps(in source: String) -> [String] {
+        let lines = AppSourceGuard.stripComments(source).components(separatedBy: "\n")
+        return lines.indices.compactMap { index in
+            let line = lines[index]
+            guard line.contains(".onTapGesture"), !line.contains("count:") else { return nil }
+            let span = lines[index..<min(index + 4, lines.count)].joined(separator: " ")
+            return openingSinks.contains { span.contains($0) } ? line.trimmingCharacters(in: .whitespaces) : nil
+        }
+    }
+
+    func test_thePerimeter_isNotEmpty() {
+        let files = Self.perimeter().map(\.lastPathComponent)
+        XCTAssertGreaterThan(files.count, 40)
+        XCTAssertTrue(files.contains("BubbleStandardLayout+Media.swift"))
+        XCTAssertTrue(files.contains("ConversationMediaHubView.swift"))
+        XCTAssertTrue(files.contains("RecentMediaCell.swift"))
+        XCTAssertTrue(files.contains("FeedPostCard+Media.swift"))
+        XCTAssertTrue(files.contains("PostDetailView+Media.swift"))
+        XCTAssertTrue(files.contains("StoryTrayView+RingCell.swift"))
+        XCTAssertTrue(files.contains("KernelBrowseViews.swift"))
+    }
+
+    func test_theDetector_seesABareOpeningTap_andIgnoresADoubleTap() {
+        XCTAssertEqual(Self.bareOpeningTaps(in: ".onTapGesture(perform: handleTap)").count, 1)
+        XCTAssertEqual(Self.bareOpeningTaps(in: ".onTapGesture {\n    fullscreenAttachment = a\n}").count, 1)
+        XCTAssertTrue(Self.bareOpeningTaps(in: ".onTapGesture(count: 2) { openQuotedTarget(r) }").isEmpty)
+        XCTAssertTrue(Self.bareOpeningTaps(in: ".onTapGesture { close() }").isEmpty)
+    }
+
+    func test_noThumbnail_opensThroughABareTap() throws {
+        let offenders = try Self.perimeter().flatMap { url -> [String] in
+            guard Self.exemptions[url.lastPathComponent] == nil else { return [] }
+            return Self.bareOpeningTaps(in: try String(contentsOf: url, encoding: .utf8))
+                .map { "\(url.lastPathComponent) : \($0)" }
+        }
+        XCTAssertEqual(offenders, [], "une vignette ouvre par la loi (`OpensCard`, `CardFrankTap`, `CardBounceButton`)")
+    }
+
+    /// Un bouton au style élastique agit au relâché, PENDANT que la carte remonte : son action passe avant le
+    /// rebond. Une vignette du périmètre agit par `CardBounceButton` sous `ElasticPress`.
+    func test_noThumbnailButton_actsBeforeItsBounce() throws {
+        let offenders = try Self.perimeter().filter { url in
+            AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+                .contains("ElasticPressButtonStyle(")
+        }.map(\.lastPathComponent)
+        XCTAssertEqual(offenders, [])
+    }
+
+    func test_everyExemption_stillGuardsABareTap() throws {
+        for (file, reason) in Self.exemptions {
+            XCTAssertFalse(reason.isEmpty, file)
+            let url = try XCTUnwrap(Self.perimeter().first { $0.lastPathComponent == file }, file)
+            XCTAssertFalse(Self.bareOpeningTaps(in: try String(contentsOf: url, encoding: .utf8)).isEmpty,
+                           "\(file) : l'exemption est morte")
+        }
+    }
+}

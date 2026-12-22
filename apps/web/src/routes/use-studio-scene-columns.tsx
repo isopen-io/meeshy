@@ -28,11 +28,12 @@ import {
 } from '@/lib/stories/studio-scene-columns';
 import { pageTransitionsOf, withPageTransitions } from '@/lib/stories/studio-scene-edit';
 import { studioBackgroundMenuActions, type StudioBackgroundMenuAction } from '@/lib/stories/studio-scene-menu';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import { FrameMark, RedoMark, UndoMark } from '@/routes/story-compose-chrome';
 import type { StudioObjectAction } from '@/routes/story-compose-object-menu';
 import { TimeMark } from '@/routes/story-compose-parts';
 import { StudioTrailingColumn, type StudioColumnTile } from '@/routes/story-compose-scene-rails';
-import { CropMark, DescribeMark, EffectMark, InlineSectionMark, ObjectActionMark, SoundMark, TrimMark, VisualEffectMark } from '@/routes/story-compose-scene-marks';
+import { CropMark, DescribeMark, EffectMark, InlineSectionMark, ObjectActionMark, SoundMark, TrimMark } from '@/routes/story-compose-scene-marks';
 import type { StudioSceneObjectAction } from '@/routes/use-studio-objects';
 import { useStudioRehearsal } from '@/routes/use-studio-rehearsal';
 
@@ -51,7 +52,6 @@ const BACKGROUND_LABELS = {
 
 const SECTION_LABELS = {
   frame: 'story.studio.tile.frame',
-  filter: 'story.studio.editor.filter',
   describe: 'story.studio.background.tools.describe',
   trim: 'story.studio.background.tools.trim',
   sound: 'story.studio.background.tools.sound',
@@ -60,7 +60,6 @@ const SECTION_LABELS = {
 
 const SECTION_GLYPHS: Record<StudioBackgroundSection, () => ReactNode> = {
   frame: () => <FrameMark size={20} />,
-  filter: () => <VisualEffectMark size={20} />,
   describe: () => <DescribeMark size={20} />,
   trim: () => <TrimMark size={20} />,
   sound: () => <SoundMark size={20} />,
@@ -143,6 +142,7 @@ export function useStudioSceneColumns({
   const [touched, setTouched] = useState<string | null>(null);
   const [openEffect, setOpenEffect] = useState<StudioSceneEffect | null>(null);
   const [menuAt, setMenuAt] = useState<Point | null>(null);
+  const menuLayer = useLayerPresence(menuAt);
   const rehearse = useStudioRehearsal(stageRef);
 
   const toolOpen = timeline.open;
@@ -335,14 +335,15 @@ export function useStudioSceneColumns({
   }));
 
   const backgroundMenu =
-    menuAt === null || page.background === null ? null : (
+    menuLayer.value === null || page.background === null ? null : (
       <Suspense fallback={null}>
         <StudioObjectMenu
           label={translate(lang, 'story.studio.background.menu.title')}
           title={translate(lang, 'story.studio.background.menu.title')}
-          point={menuAt}
+          point={menuLayer.value}
           actions={backgroundActions}
           onClose={() => setMenuAt(null)}
+          leaving={menuLayer.leaving}
         />
       </Suspense>
     );

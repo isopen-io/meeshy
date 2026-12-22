@@ -3,7 +3,6 @@ import type { GameConceptCatalog } from '@/lib/i18n-game-catalog';
 /** LES CONCEPTS DE « PROGRESSION » (#9542, #9563) — ce que disent la première page et les fiches (`game.concept.*`, `game.fiche.*`, `game.fact.*`). Chargé avec les routes de Progression, jamais avec le bandeau ni le carnet des règles. Mêmes clés et mêmes paramètres que le français. */
 const en = {
   'game.progression.title': 'My Legend',
-  'game.concept.why_label': 'What it’s for',
   'game.concept.how_label': 'How it works',
   'game.fiche.what': 'What is it?',
   'game.fiche.where': 'Where I am',
@@ -113,7 +112,8 @@ const en = {
   'game.concept.chip.chest.claimed': 'Offering opened',
   'game.concept.chip.can_mint': 'Ready to mint',
   'game.concept.chip.mint_covered': 'Enough to mint a Meesh',
-  'game.concept.chip.week': 'Week {week}',
+  'game.concept.chip.week': 'Week {week} / {total}',
+  'game.concept.section.act': 'Your move',
   'game.concept.chip.no_elan': 'No momentum right now',
   'game.concept.chip.factor': 'Sparks ×{factor}',
   'game.concept.chip.seen_by': 'Seen by: {who}',
@@ -263,7 +263,6 @@ const en = {
   'game.notebook.legacy_quarantine': 'An old Chronicle on this device belongs to no known account: it is shown to no one.',
   'game.notebook.legacy_delete': 'Delete the old Chronicle',
   'game.notebook.device_only': 'Your photos live on this device.',
-  'game.notebook.device_q': 'Where do my photos live?',
   'game.notebook.intro': 'The Chronicle keeps in photos the moments when your ancestors show themselves.',
   'game.succes.intro': 'A great deed rewards a first or a feat.',
   'game.defis.intro': 'Each challenge is a tier to reach within a family of moves.',
@@ -274,7 +273,6 @@ const en = {
   'game.constellation.next.other': '{count} star fragments to the next star',
   'game.constellation.how': 'Ten fragments light a star and offer a profile adornment, with no game advantage.',
   'game.constellation.visibility': 'Your sky and its adornments are shown according to your trophies setting.',
-  'game.concept.what_label': 'What it is',
   'game.fiche.use': 'How I use it',
   'game.concept.fact.held': 'Your light',
   'game.concept.fact.convertible': 'Sparks',

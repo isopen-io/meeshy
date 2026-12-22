@@ -96,12 +96,13 @@ struct ReelRepostEmbedCell: View {
             }
 
             if let repost = post.repost {
-                Button {
+                CardBounceButton(action: {
                     onTap?()
-                } label: {
+                }) {
                     reelCard(repost)
                 }
-                .buttonStyle(ElasticPressButtonStyle())
+                .buttonStyle(.plain)
+                .modifier(ElasticPress())
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Self.reelCardAccessibilityLabel(for: repost))
                 .accessibilityHint(String(localized: "feed.reel.repost.hint", defaultValue: "Appuyez deux fois pour ouvrir le réel", bundle: .main))
@@ -156,7 +157,8 @@ struct ReelRepostEmbedCell: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
             mediaStrip(repost)
 
-            // Original author
+            // Original author — son @pseudo est déjà dans l'en-tête
+            // « Repartagé depuis @… » : la carte ne le redit pas (#25461).
             HStack(spacing: MeeshySpacing.sm) {
                 LivePresence { MeeshyAvatar(
                     name: repost.author,
@@ -166,10 +168,6 @@ struct ReelRepostEmbedCell: View {
                     presenceState: PresenceManager.shared.knownPresenceState(for: repost.authorId),
                     ring: repost.authorRing
                 ) }
-                Text("@\(repost.authorUsername ?? repost.author)")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundColor(theme.accentText(repost.authorColor))
-                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
 
@@ -205,12 +203,25 @@ struct ReelRepostEmbedCell: View {
 
     /// Short full-width banner: poster (video/image) or tinted music backdrop
     /// (audio/media-less), with the reel badge top-right and a center play
-    /// glyph for video reels. Cropped to a fixed short height so the card stays
+    /// glyph for a video reel at rest. Cropped to a fixed short height so the card stays
     /// compact instead of a full 9:16 portrait.
     private func mediaStrip(_ repost: RepostContent) -> some View {
-        ZStack {
+        let showsPlayBadge = ReelRepostPlayBadgeRule.shows(
+            isVideo: repost.primaryReelMedia?.type == .video,
+            isActive: isActive,
+            isEngineOwned: isEngineOwned
+        )
+        return ZStack {
             poster(repost)
-            centerPlayButton(repost)
+            // Le mouvement ne vise que le ▶ : la surface vidéo qui prend le
+            // relais sous lui ne s'anime pas.
+            ZStack {
+                if showsPlayBadge {
+                    centerPlayBadge
+                        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                }
+            }
+            .meeshyMotion(.rise, value: showsPlayBadge)
             reelBadge
         }
         .frame(maxWidth: .infinity)
@@ -253,19 +264,12 @@ struct ReelRepostEmbedCell: View {
         }
     }
 
-    /// Center play affordance — shown for video reels only (poster is a still).
-    @ViewBuilder
-    private func centerPlayButton(_ repost: RepostContent) -> some View {
-        if repost.primaryReelMedia?.type == .video {
-            Image(systemName: "play.fill")
-                // doctrine 86i — affordance décorative bornée par la bande média de hauteur fixe (stripHeight)
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.white)
-                .padding(MeeshySpacing.md)
-                .background(Circle().fill(.ultraThinMaterial))
-                .overlay(Circle().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 4, y: 1)
-        }
+    /// Le ▶ central d'une vidéo AU REPOS : déchargé dès que la vidéo joue en
+    /// ligne (`ReelRepostPlayBadgeRule`, #25461) — sur une image qui bouge, il
+    /// mentait. Sa face est la pastille de lecture du kit (#21859), la même que
+    /// celle des vignettes vidéo du fil et du détail.
+    private var centerPlayBadge: some View {
+        MeeshyPlayBadge()
     }
 
     /// Reel badge (top-right) — the "logo Réel". Visual only; the whole card is
@@ -279,9 +283,7 @@ struct ReelRepostEmbedCell: View {
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Color.white)
                     .padding(MeeshySpacing.xsPlus)
-                    .background(Circle().fill(.ultraThinMaterial))
-                    .overlay(Circle().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                    .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3, y: 1)
+                    .meeshyGlass(in: Circle())
                     .padding(MeeshySpacing.sm)
             }
             Spacer()
@@ -313,6 +315,16 @@ struct ReelRepostEmbedCell: View {
     /// own URL falling back to its thumbnail.
     private func posterURL(_ media: FeedMedia) -> String? {
         media.type == .image ? (media.url ?? media.thumbnailUrl) : media.thumbnailUrl
+    }
+}
+
+// MARK: - Le ▶ d'une vidéo au repos (#25461)
+
+/// Le ▶ central dit « cette vidéo se lit » : il n'a de sens que tant qu'elle
+/// ne joue pas. Élue ET moteur pris = elle joue en ligne : il est déchargé.
+nonisolated enum ReelRepostPlayBadgeRule {
+    static func shows(isVideo: Bool, isActive: Bool, isEngineOwned: Bool) -> Bool {
+        isVideo && !(isActive && isEngineOwned)
     }
 }
 

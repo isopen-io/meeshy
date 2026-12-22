@@ -1,18 +1,23 @@
+import '@/styles/discover-rows.css';
 import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useStore } from 'zustand/react';
 
-import { LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
+import { CommunitySearchRow, CommunitySearchStatus, LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
 import { Glyph } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
+import { RevalidatingPill } from '@/components/revalidating-pill';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { forgetRecentSearch, readRecentSearches, rememberRecentSearch, writeRecentSearches } from '@/lib/search/recent-searches';
 import { layerMotion } from '@/lib/view/dialog-exit';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { impact } from '@/lib/view/haptics';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
-import { useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
+import { useEverywhereCommunities, useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
+import { useMinute } from '@/lib/view/use-minute';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 /**
@@ -20,21 +25,22 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
  * (iOS), PRÉSENTÉE PAR-DESSUS LA LISTE comme sur iOS : `/chats?search=<q>`
  * l'ouvre (`GlobalSearchOverlay`, `list-message-search.tsx`), le retour la
  * ferme. Pas d'adresse à elle : la table des routes est dans la première
- * peinture, et chaque route y paie sa carte de préchargement. Un champ, trois onglets — MESSAGES (toutes les
+ * peinture, et chaque route y paie sa carte de préchargement. Un champ, quatre onglets — MESSAGES (toutes les
  * conversations du lecteur), POSTS (posts, réels et stories que la loi
  * d'audience du fil lui laisse voir ; l'onglet « Conversations » d'autrefois
  * est remplacé, la liste filtrant déjà les conversations par leur nom) et
- * PERSONNES. On y arrive par « Recherche globale », au bout de la barre de recherche de la liste, et `?tab=`
+ * PERSONNES, puis COMMUNAUTÉS en dernier comme sur iOS (#25788 : les miennes
+ * depuis le cache, puis les publiques servies). On y arrive par « Recherche globale », au bout de la barre de recherche de la liste, et `?tab=`
  * choisit l'onglet ouvert.
  *
  * Chaque onglet ne lit que lorsqu'il est visible ; une requête déjà faite se
  * repeint depuis le cache, sans attendre le réseau.
  */
 
-export const SEARCH_TABS = ['messages', 'posts', 'people'] as const;
+export const SEARCH_TABS = ['messages', 'posts', 'people', 'communities'] as const;
 export type SearchTab = (typeof SEARCH_TABS)[number];
 
-const TAB_KEY: Readonly<Record<SearchTab, GlobalSearchCatalogKey>> = { messages: 'tab.messages', posts: 'tab.posts', people: 'tab.people' };
+const TAB_KEY: Readonly<Record<SearchTab, GlobalSearchCatalogKey>> = { messages: 'tab.messages', posts: 'tab.posts', people: 'tab.people', communities: 'tab.communities' };
 
 export const searchTabOf = (raw: string | null): SearchTab => (SEARCH_TABS as readonly string[]).includes(raw ?? '') ? (raw as SearchTab) : 'messages';
 
@@ -42,45 +48,114 @@ function MessagesTab({ language, query }: { readonly language: InterfaceLanguage
   const search = useEverywhereMessages(query);
   const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
   return (
-    <>
-      <ul className="grid gap-0.5">
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
+      <ul data-discover-rise className="grid gap-0.5">
         {rows.map((model) => (
-          <MessageSearchRow key={model.messageId} model={model} language={language} />
+          <MessageSearchRow key={model.messageId} model={model} language={language} query={search.query ?? ''} />
         ))}
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={rows.length === 0} emptyKey="messages.empty" onRetry={search.retry} />
       {search.hasMore ? <LoadMore language={language} busy={search.busy} onMore={search.more} /> : null}
-    </>
+    </div>
   );
 }
 
 function PostsTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
   const search = useEverywherePosts(query);
   const { languages } = useReaderLanguages();
+  const minute = useMinute();
+  const now = useMemo(() => new Date(), [minute]);
   return (
-    <>
-      <ul className="grid gap-0.5">
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
+      <ul data-discover-rise className="grid gap-0.5">
         {search.posts.map((post) => (
-          <PostSearchRow key={post.id} post={post} language={language} preferredLanguages={languages} />
+          <PostSearchRow key={post.id} post={post} language={language} preferredLanguages={languages} query={search.query ?? ''} now={now} />
         ))}
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={search.posts.length === 0} emptyKey="posts.empty" onRetry={search.retry} />
       {search.hasMore ? <LoadMore language={language} busy={search.busy} onMore={search.more} /> : null}
-    </>
+    </div>
   );
 }
 
 function PeopleTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
   const search = useEverywherePeople(query);
   return (
-    <>
-      <ul className="grid gap-0.5">
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
+      <ul data-discover-rise className="grid gap-0.5">
         {search.people.map((person) => (
           <PersonSearchRow key={person.id} person={person} />
         ))}
       </ul>
       <SearchStatus language={language} state={search.state} isEmpty={search.people.length === 0} emptyKey="people.empty" onRetry={search.retry} />
-    </>
+    </div>
+  );
+}
+
+function CommunitiesTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
+  const search = useEverywhereCommunities(query);
+  return (
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
+      <ul data-discover-rise className="grid gap-0.5">
+        {search.communities.map((result) => (
+          <CommunitySearchRow key={result.id} result={result} language={language} />
+        ))}
+      </ul>
+      <CommunitySearchStatus language={language} state={search.state} isEmpty={search.communities.length === 0} onRetry={search.retry} />
+    </div>
+  );
+}
+
+type TabPanelProps = { readonly language: InterfaceLanguage; readonly query: string };
+
+const TAB_PANEL: Readonly<Record<SearchTab, (props: TabPanelProps) => ReturnType<typeof MessagesTab>>> = {
+  messages: MessagesTab,
+  posts: PostsTab,
+  people: PeopleTab,
+  communities: CommunitiesTab,
+};
+
+function RecentEntry({
+  language,
+  entry,
+  onPick,
+  onForget,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly entry: string;
+  readonly onPick: (query: string) => void;
+  readonly onForget: (query: string) => void;
+}) {
+  const rowRef = useRef<HTMLLIElement | null>(null);
+  useExitMotion(rowRef);
+  return (
+    <li ref={rowRef} className="flex items-center gap-1">
+      <button
+        type="button"
+        data-search-recent-query
+        onClick={() => onPick(entry)}
+        className="btn-press flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-chip px-2 text-start text-body focus-visible:outline-2"
+        style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--color-ios-ink-2)' }}>
+          <Glyph name="clock" size={16} />
+        </span>
+        <span className="truncate">{entry}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onForget(entry)}
+        aria-label={`${globalSearchText(language, 'search.recent.remove')}, ${entry}`}
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+        style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="x" size={12} />
+      </button>
+    </li>
   );
 }
 
@@ -97,8 +172,10 @@ function RecentSearches({
   readonly onForget: (query: string) => void;
   readonly onClear: () => void;
 }) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  useExitMotion(sectionRef);
   return (
-    <section data-search-recent aria-labelledby="global-search-recent-title" className="grid gap-1 px-3 py-2">
+    <section ref={sectionRef} data-search-recent aria-labelledby="global-search-recent-title" className="grid gap-1 px-3 py-2">
       <div className="flex items-center justify-between gap-2 px-1">
         <h2 id="global-search-recent-title" className="text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
           {globalSearchText(language, 'search.recent')}
@@ -114,31 +191,11 @@ function RecentSearches({
         </button>
       </div>
       <ul className="grid">
-        {recent.map((entry) => (
-          <li key={entry} className="flex items-center gap-1">
-            <button
-              type="button"
-              data-search-recent-query
-              onClick={() => onPick(entry)}
-              className="btn-press flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-chip px-2 text-start text-body focus-visible:outline-2"
-              style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
-            >
-              <span aria-hidden="true" className="grid shrink-0 place-items-center" style={{ color: 'var(--color-ios-ink-2)' }}>
-                <Glyph name="clock" size={16} />
-              </span>
-              <span className="truncate">{entry}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onForget(entry)}
-              aria-label={`${globalSearchText(language, 'search.recent.remove')}, ${entry}`}
-              className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-              style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
-            >
-              <Glyph name="x" size={12} />
-            </button>
-          </li>
-        ))}
+        <ExitPresence scope="recent">
+          {recent.map((entry) => (
+            <RecentEntry key={entry} language={language} entry={entry} onPick={onPick} onForget={onForget} />
+          ))}
+        </ExitPresence>
       </ul>
     </section>
   );
@@ -164,6 +221,7 @@ export default function GlobalSearchScreen({
   const input = useRef<HTMLInputElement | null>(null);
   const panelId = useId();
   const short = query.trim().length < 2;
+  const TabPanel = TAB_PANEL[tab];
   const clearQuery = () => {
     setQuery('');
     input.current?.focus();
@@ -171,6 +229,14 @@ export default function GlobalSearchScreen({
   const keep = (next: readonly string[]) => {
     setRecent(next);
     writeRecentSearches(viewerId, next);
+  };
+  const forget = (entry: string) => {
+    impact('light');
+    keep(forgetRecentSearch(recent, entry));
+  };
+  const clearRecent = () => {
+    impact('light');
+    keep([]);
   };
   const remember = () => keep(rememberRecentSearch(recent, query));
   const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {
@@ -199,7 +265,7 @@ export default function GlobalSearchScreen({
           data={{ 'data-global-search-close': '' }}
         />
         <label
-          className="glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
+          className="field-box glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
           style={{ outlineColor: 'var(--color-ios-brand)' }}
         >
           <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
@@ -228,32 +294,35 @@ export default function GlobalSearchScreen({
           ) : null}
         </label>
       </header>
-      <MeeshySegmented
-        role="tabs"
-        label={globalSearchText(language, 'search.title')}
-        value={tab}
-        onChange={setTab}
-        className="mx-3 mb-2 shrink-0"
-        options={SEARCH_TABS.map((id) => ({
-          id,
-          title: globalSearchText(language, TAB_KEY[id]),
-          controls: panelId,
-          marker: { name: 'data-search-tab', value: id },
-        }))}
-      />
+      <div className="shrink-0 px-3 pb-2">
+        <MeeshySegmented
+          role="tabs"
+          tone="theme"
+          label={globalSearchText(language, 'search.title')}
+          value={tab}
+          onChange={setTab}
+          options={SEARCH_TABS.map((id) => ({
+            id,
+            title: globalSearchText(language, TAB_KEY[id]),
+            controls: panelId,
+            marker: { name: 'data-search-tab', value: id },
+          }))}
+        />
+      </div>
       <div id={panelId} role="tabpanel" onClickCapture={rememberOnOpen} className="scrollbar-none flex flex-1 flex-col gap-2 overflow-y-auto pb-safe">
-        {short && recent.length > 0 ? (
-          <RecentSearches language={language} recent={recent} onPick={setQuery} onForget={(entry) => keep(forgetRecentSearch(recent, entry))} onClear={() => keep([])} />
-        ) : short ? (
-          <p data-search-state="hint" className="px-6 py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-            {globalSearchText(language, 'search.hint')}
-          </p>
-        ) : tab === 'messages' ? (
-          <MessagesTab language={language} query={query} />
-        ) : tab === 'posts' ? (
-          <PostsTab language={language} query={query} />
+        {short ? (
+          <ExitPresence
+            scope="recent-section"
+            fallback={
+              <p data-search-state="hint" className="px-6 py-8 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {globalSearchText(language, 'search.hint')}
+              </p>
+            }
+          >
+            {recent.length > 0 ? <RecentSearches key="recent" language={language} recent={recent} onPick={setQuery} onForget={forget} onClear={clearRecent} /> : null}
+          </ExitPresence>
         ) : (
-          <PeopleTab language={language} query={query} />
+          <TabPanel language={language} query={query} />
         )}
       </div>
     </div>

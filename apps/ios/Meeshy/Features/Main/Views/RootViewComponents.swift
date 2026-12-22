@@ -11,6 +11,9 @@ struct ThemedFeedOverlay: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.colorScheme) private var colorScheme
     private var isDark: Bool { colorScheme == .dark }
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @StateObject var viewModel = FeedViewModel()
     /// Élit le réel le plus centré dans le viewport et pilote sa lecture muette
     /// (source UNIQUE de "quel réel joue"). Call-aware via son init par défaut.
@@ -290,9 +293,6 @@ struct ThemedFeedOverlay: View {
             },
             onQuote: { postId in
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
-            },
-            onShare: { postId in
-                sendPost(postId: postId)
             },
             onBookmark: { postId in
                 togglePostBookmark(postId: postId)
@@ -634,7 +634,7 @@ extension ThemedFeedOverlay {
         }
         viewModel.posts = FeedFocus.placing(post, in: viewModel.posts)
         await Task.yield()
-        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(postId, anchor: .top) }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(postId, anchor: .top) }
     }
 
     /// La porte du composeur. Sortie de `body` pour qu'il reste lisible. Une

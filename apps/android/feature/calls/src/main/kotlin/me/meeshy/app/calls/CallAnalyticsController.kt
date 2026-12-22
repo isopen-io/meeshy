@@ -64,6 +64,15 @@ class CallAnalyticsController @Inject constructor(
         quality.begin()
     }
 
+    /**
+     * L'appel cédé à un autre appareil du compte (`call:already-answered`, #25700) ne se rapporte pas : il continue
+     * là-bas, dont la ligne `call:analytics` ne doit pas être écrasée par un appel de zéro seconde. Le résumé local
+     * reste écrit à la fin. Miroir de iOS `endCallInternal(reportsAnalytics: false)`.
+     */
+    fun forgo() {
+        analytics = null
+    }
+
     /** One live stats tick, folded into the averages and the quality distribution. */
     fun onSample(sample: CallQualitySample) {
         analytics = analytics?.plusSample(sample)

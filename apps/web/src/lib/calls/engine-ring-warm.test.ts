@@ -43,13 +43,6 @@ describe('à la sonnerie : la salle est rejointe', () => {
     expect(h.call()?.phase.kind).toBe('incoming');
   });
 
-  test('un appel de groupe ne rejoint rien avant le décroché', async () => {
-    const h = warm();
-    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('audio', { isGroup: true, conversationTitle: 'Équipe' }));
-    await flush();
-    expect(joins(h)).toEqual([]);
-  });
-
   test('l’appelé qui n’a pas la sonnerie chaude (ringWarmup coupé) garde le chemin d’avant', async () => {
     const h = harness();
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED());
@@ -286,6 +279,21 @@ describe('au décroché : réponse immédiate', () => {
     expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_TOGGLE_AUDIO);
   });
 
+  test('masqué sans relais (#25358) : l’échec se dit au décroché, et le décroché ne rejoint pas la salle qu’il vient de quitter', async () => {
+    const h = warm();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    await flush();
+    const link = h.links[0] as FakeLink;
+    Object.assign(link, { answer: async () => link.deps.onRelayMissing?.() });
+    expect(h.call()?.phase.kind).toBe('incoming');
+    await h.engine.accept();
+    await flush();
+    expect(h.call()?.phase).toMatchObject({ kind: 'ended', reason: 'failed', detail: 'RELAY_REQUIRED' });
+    expect(h.names(h.requested).filter((event) => event === CLIENT_EVENTS.CALL_END)).toHaveLength(1);
+    expect(joins(h)).toEqual([{ callId: 'call-9', onRing: true, settings: { audioEnabled: true, videoEnabled: false } }]);
+  });
+
   test('décrocher avant l’accusé du join de sonnerie : une seule réponse, aucun départ', async () => {
     let release: (value: unknown) => void = () => undefined;
     const slow = new Promise((resolve) => (release = resolve));
@@ -372,5 +380,144 @@ describe('le lien d’aperçu reste distinct', () => {
     expect(h.links).toHaveLength(2);
     expect((h.links[0] as FakeLink).deps.receiveOnly).toBe(true);
     expect((h.links[1] as FakeLink).deps.holdAnswer).toBe(true);
+  });
+});
+
+const GROUP = () => INITIATED('audio', { isGroup: true, conversationTitle: 'Équipe' });
+const B = 'u-b';
+const offerFrom = (from: string) => ({ callId: 'call-9', signal: { type: 'offer', from, to: ME, sdp: 'v=0', negotiationId: 1 } });
+const joinedPayload = (userId: string) => ({ callId: 'call-9', participant: { id: `p-${userId}`, userId, username: userId, displayName: userId, isAudioEnabled: true, isVideoEnabled: false } });
+
+describe('un appel de groupe sonne comme un appel direct (#25357)', () => {
+  test('call:join part à la sonnerie avec onRing, sans attendre aucun média', async () => {
+    const h = warm();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    await flush();
+    expect(joins(h)).toEqual([{ callId: 'call-9', onRing: true, settings: { audioEnabled: true, videoEnabled: false } }]);
+    expect(h.call()?.phase.kind).toBe('incoming');
+  });
+
+  test('deux membres présents : chaque offre est retenue, sans réponse ni candidat, puis le décroché répond à chacune', async () => {
+    const h = warm({ ...granted, acquireMedia: async () => stream([track('audio')]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, offerFrom(B));
+    await flush();
+    expect(h.links).toHaveLength(2);
+    for (const link of h.links) expect(link.deps.holdAnswer).toBe(true);
+    expect(h.links.map((link) => link.received)).toEqual([['offer'], ['offer']]);
+    expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_SIGNAL);
+    await h.engine.accept();
+    await flush();
+    expect(h.links.map((link) => link.received.filter((entry) => entry === 'answer-released').length)).toEqual([1, 1]);
+    expect(joins(h)).toHaveLength(2);
+    expect('onRing' in (joins(h)[1] ?? {})).toBe(false);
+    expect(h.links).toHaveLength(2);
+  });
+
+  test('un membre qui part pendant la sonnerie : son lien est fermé, son flux oublié, le décroché ne répond qu’aux autres', async () => {
+    const h = warm({ ...granted, acquireMedia: async () => stream([track('audio')]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, offerFrom(B));
+    await flush();
+    const [first, second] = h.links as [FakeLink, FakeLink];
+    second.deps.onRemoteStream(stream([track('audio')]));
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_LEFT, { callId: 'call-9', userId: B, participantId: 'p-b' });
+    expect(second.closed).toBe(true);
+    expect(h.call()?.phase.kind).toBe('incoming');
+    await h.engine.accept();
+    await flush();
+    expect(first.received).toContain('answer-released');
+    expect(second.received).not.toContain('answer-released');
+    expect(Object.keys(h.call()?.remoteStreams ?? {})).not.toContain(B);
+  });
+
+  test('décrocher avant l’accusé du join de sonnerie : une seule réponse par lien, aucun départ', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    const slow = new Promise((resolve) => (release = resolve));
+    const h = warm({ acks: { [CLIENT_EVENTS.CALL_JOIN]: slow } });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, offerFrom(B));
+    await flush();
+    const accepted = h.engine.accept();
+    await flush();
+    release({ success: true, data: { callSession: { participants: [] }, iceServers: [] } });
+    await accepted;
+    await flush();
+    expect(h.requested.filter(([event]) => event === CLIENT_EVENTS.CALL_END)).toEqual([]);
+    expect(h.links.map((link) => link.received.filter((entry) => entry === 'answer-released').length)).toEqual([1, 1]);
+  });
+
+  test('la jointure de sonnerie refusée ne finit pas l’appel : le décroché rejoint comme avant', async () => {
+    const h = warm({ acks: { [CLIENT_EVENTS.CALL_JOIN]: { success: false, error: { code: 'VALIDATION_ERROR', message: 'no' } } } });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    await flush();
+    expect(h.call()?.phase.kind).toBe('incoming');
+    await h.engine.accept();
+    expect(joins(h)).toHaveLength(2);
+    expect('onRing' in (joins(h)[1] ?? {})).toBe(false);
+  });
+
+  test('un membre qui rejoint pendant la sonnerie reçoit l’offre du décroché, pas avant', async () => {
+    const h = warm({ ...granted, acquireMedia: async () => stream([track('audio')]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, joinedPayload(B));
+    expect(h.links).toHaveLength(1);
+    await h.engine.accept();
+    await flush();
+    expect(h.links).toHaveLength(2);
+    expect((h.links[1] as FakeLink).offers).toBe(1);
+    expect((h.links[1] as FakeLink).deps.holdAnswer).toBeUndefined();
+  });
+
+  test('un membre qui rejoint pendant que le décroché ouvre le micro reçoit l’offre une fois le micro là', async () => {
+    let grant: (value: MediaStream) => void = () => undefined;
+    const microphone = stream([track('audio')]);
+    const h = warm({ acquireMedia: () => new Promise<MediaStream>((resolve) => (grant = resolve)) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    await flush();
+    const accepted = h.engine.accept();
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, joinedPayload(B));
+    grant(microphone);
+    await accepted;
+    await flush();
+    const arrived = h.links.find((link) => link.deps.remoteUserId === B);
+    expect(arrived?.offers).toBe(1);
+    expect(arrived?.deps.localStream).toBe(microphone);
+  });
+
+  test('décroché aussitôt, micro pas encore accordé : les offres arrivées pendant son ouverture sont gardées puis répondues', async () => {
+    let grant: (value: MediaStream) => void = () => undefined;
+    const microphone = stream([track('audio')]);
+    const h = warm({ acquireMedia: () => new Promise<MediaStream>((resolve) => (grant = resolve)) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    const accepted = h.engine.accept();
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, offerFrom(B));
+    await flush();
+    expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_SIGNAL);
+    grant(microphone);
+    await accepted;
+    await flush();
+    expect(h.links.map((link) => link.received.filter((entry) => entry === 'answer-released').length)).toEqual([1, 1]);
+    for (const link of h.links) expect(link.deps.localStream.getTracks()).toEqual(microphone.getTracks());
+  });
+
+  test('le membre arrivé pendant la sonnerie puis parti n’est jamais appelé', async () => {
+    const h = warm({ ...granted, acquireMedia: async () => stream([track('audio')]) });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, GROUP());
+    await flush();
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, joinedPayload(B));
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_LEFT, { callId: 'call-9', userId: B });
+    await h.engine.accept();
+    await flush();
+    expect(h.links).toHaveLength(0);
   });
 });

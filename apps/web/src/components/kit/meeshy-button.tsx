@@ -33,6 +33,7 @@ const CLOCK_GLYPH = (
 
 export type MeeshyButtonProps = {
   readonly title: string;
+  readonly accessibilityLabel?: string | undefined;
   readonly onPress?: (() => void) | undefined;
   readonly glyph?: ReactNode;
   readonly trailing?: ReactNode;
@@ -73,6 +74,7 @@ const describedBy = (ids: readonly (string | null)[]): string | undefined => {
 
 export function MeeshyButton({
   title,
+  accessibilityLabel,
   onPress,
   glyph,
   trailing,
@@ -100,10 +102,11 @@ export function MeeshyButton({
   const host = useMeeshyGlassHost();
   const hold = useHold(onHoldChange);
   const isHold = shape === 'hold';
-  const recipe = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive });
+  const isTinted = tint !== undefined;
+  const recipe = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive, isTinted });
   const glass =
     recipe.kind === 'glass'
-      ? meeshyGlassRecipe({ tone: host.tone, tint: null, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })
+      ? meeshyGlassRecipe({ tone: host.tone, tint: null, isTinted, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })
       : null;
   const reasonId = disabled && disabledReason !== undefined ? `${identity}-reason` : null;
   const busyId = isPending && pendingLabel !== undefined ? `${identity}-busy` : null;
@@ -173,11 +176,12 @@ export function MeeshyButton({
       data-shape={recipe.shape}
       data-size={recipe.shape === 'capsule' ? String(size ?? 50) : recipe.shape}
       data-width={width}
+      {...(glass !== null && isTinted ? { 'data-kit-button-tinted': '' } : {})}
       {...(isPressed && recipe.isActionEnabled ? { 'data-pressed': '' } : {})}
       {...(holdState === undefined ? {} : { 'data-hold-state': holdState })}
       aria-busy={isPending ? 'true' : undefined}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-label={isNamedByLabel ? title : undefined}
+      aria-label={accessibilityLabel ?? (isNamedByLabel ? title : undefined)}
       aria-describedby={describedBy([reasonId, busyId, deferredId])}
       aria-keyshortcuts={shortcut}
       aria-pressed={isHold ? heldNow : undefined}

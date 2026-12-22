@@ -42,6 +42,15 @@ extension ConversationMediaGalleryView {
         if oldID != newID { trackImageOpen(leaving: oldID, entering: newID) }
 
         prefetchNeighbors(around: newIndex)
+        syncPlayPauseFade()
+    }
+
+    /// Le bouton central suit la lecture de la page OUVERTE — la commande de la
+    /// galerie pour une scène, le player partagé pour une vidéo (#21858).
+    func syncPlayPauseFade() {
+        playPauseFade = GalleryPlayPauseDriver.resynced(playPauseFade, currentIsScene: currentScene != nil,
+                                                        scenePlaying: scenePlaying,
+                                                        videoIsPlaying: videoManagerIsPlaying)
     }
 
     func dismissGallery() {

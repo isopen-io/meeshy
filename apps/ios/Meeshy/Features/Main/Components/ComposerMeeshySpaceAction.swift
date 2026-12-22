@@ -106,7 +106,7 @@ struct MeeshySpaceSearchRow<Field: View>: View {
             HStack(spacing: MeeshySpacing.sm) {
                 if showsField { field() } else { Spacer(minLength: 0) }
                 if let action, let actions {
-                    MeeshyGlassButton(systemImage: action.symbol, label: action.label, size: .s36, tint: tint) {
+                    MeeshyGlassButton(systemImage: action.symbol, label: action.label, size: .s36, tone: .theme, tint: tint) {
                         closePanel?()
                         actions.perform(action)
                     }

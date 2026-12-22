@@ -174,6 +174,14 @@ public struct ReplyReference: Codable, Equatable, Sendable {
     /// chargée, la MÊME piste que le vocal d'origine (Prisme audio). Jamais
     /// posée pour un média protégé : le fichier EST le secret.
     public var quotedAudioTracks: QuotedAudioTracks?
+    /// **La NATURE d'un audio cité** (vocal, talkie, fichier son, messagerie), sur le fil, pour que la citation
+    /// prenne la FORME de son original (#21694) : onde, spectre ou capsule. Gardée en chaîne et relue par
+    /// `quotedAudioKind` : une nature inconnue d'un client plus ancien se lit `nil` (une onde) au lieu de faire
+    /// échouer le décodage du blob `replyToJson`, et le message entier avec lui. Jamais posée pour un média protégé.
+    public var quotedAudioKindWire: String?
+
+    /// La nature de l'audio cité, `nil` quand elle est inconnue ou retenue.
+    public var quotedAudioKind: AudioKind? { AudioKind(wire: quotedAudioKindWire) }
     /// **Combien de TUILES (photos, vidéos) porte le message cité**,
     /// quand la citation vise le message ENTIER — la face montre la première,
     /// « +N » dit qu'il y en a d'autres. `nil` quand la citation NOMME une

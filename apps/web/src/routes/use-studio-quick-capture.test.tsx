@@ -96,6 +96,27 @@ describe('useStudioQuickCapture — le flux demandé au geste (#10307)', () => {
     expect(journal).toEqual(['open:environment', 'release']);
   });
 
+  test('quittée, la caméra sort en fondu avant de disparaître, et rouverte aussitôt elle repart vivante', async () => {
+    const { engine } = fakeEngine();
+    const opener: Opener = { current: null };
+    await mounter.mount(<Probe engine={engine} opener={opener} />);
+    act(() => opener.current?.());
+    await settle();
+    const layer = () => document.querySelector('[data-story-camera]');
+    expect(layer()?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(layer()?.hasAttribute('data-leaving')).toBe(false);
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-close]')?.click());
+    expect(layer()?.hasAttribute('data-leaving')).toBe(true);
+    act(() => opener.current?.());
+    await settle();
+    expect(document.querySelector('[data-story-camera="live"]')?.hasAttribute('data-leaving')).toBe(false);
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-close]')?.click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(layer()).toBeNull();
+  });
+
   test('l’écran disparu avant d’avoir repris le flux : il est relâché quand même', async () => {
     const { engine, journal } = fakeEngine();
     const opener: Opener = { current: null };

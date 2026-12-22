@@ -206,59 +206,30 @@ public struct UnifiedShopView: View {
     }
 
     private var domainChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(domains, id: \.self) { domain in
-                    chip(domain)
-                }
-            }
-        }
+        MeeshyChipRow(Self.domainChips(domains), selection: [selected],
+                      label: String(localized: "shop.domain.label", defaultValue: "Type de pack", bundle: .module),
+                      surface: .theme,
+                      onChange: { _, tapped in
+                          selected = tapped
+                          store.dismissFailure()
+                      })
     }
 
-    private func chip(_ domain: PackDomain) -> some View {
-        let isSelected = domain == selected
-        return Button {
-            selected = domain
-            store.dismissFailure()
-        } label: {
-            Text(Self.title(of: domain))
-                .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background {
-                    if isSelected {
-                        Capsule().fill(MeeshyColors.brandGradient)
-                    } else {
-                        Capsule().fill(Color.primary.opacity(0.08))
-                    }
-                }
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    /// Une puce par domaine offert, nommée comme les réglages le nomment.
+    public static func domainChips(_ domains: [PackDomain]) -> [MeeshyChip<PackDomain>] {
+        domains.map { MeeshyChip(id: $0, title: title(of: $0)) }
     }
 
     @ViewBuilder
     private var shelf: some View {
         if store.loadFailed {
-            VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-                Text(String(localized: "shop.error.load", defaultValue: "La boutique n’a pas pu se charger.", bundle: .module))
-                    .font(MeeshyFont.relative(13, weight: .medium))
-                    .foregroundStyle(MeeshyColors.error)
-                Button {
-                    Task { await store.load(domains: readDomains) }
-                } label: {
-                    Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module))
-                        .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 44)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.bordered)
+            MeeshyStateBlock(kind: .error,
+                             title: String(localized: "shop.error.load", defaultValue: "La boutique n’a pas pu se charger.", bundle: .module),
+                             primary: MeeshyStateBlockAction(title: String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module),
+                                                             systemImage: "arrow.clockwise",
+                                                             perform: { Task { await store.load(domains: readDomains) } }),
+                             art: .none, size: .compact)
                 .accessibilityIdentifier("shop.retry")
-            }
         } else if let packs = store.state.packs(in: selected), packs.isEmpty {
             Text(String(localized: "shop.empty", defaultValue: "Rien à découvrir ici pour l’instant.", bundle: .module))
                 .font(MeeshyFont.relative(13))

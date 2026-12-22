@@ -84,6 +84,7 @@ export function useLocalAdminList<Row, F extends string>(params: {
         const filters = value === null || value === '' ? others : { ...others, [key]: value };
         return { ...current, filters, offset: 0 };
       }),
+    filterId: () => undefined,
     page: (next) =>
       setState((current) =>
         next.limit !== undefined && params.pageSizes.includes(next.limit)

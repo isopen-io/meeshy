@@ -5,16 +5,14 @@ import type fr from './audit-reglages-fr';
    traduction du lot « audit-reglages ». Les clés sont celles du fragment français, ni plus ni moins. */
 const f = {
   // ── Audit log: the screen ──────────────────────────────────────────────────
-  'admin.audit.subtitle': 'Cada gesto de administración y cada lectura de contenido privado deja una huella.',
   'admin.audit.list.caption': 'Registro de auditoría',
-  'admin.audit.list.count': '{count} entradas',
   'admin.audit.list.empty': 'Todavía ninguna huella',
   'admin.audit.list.filteredEmpty': 'Ninguna huella coincide con estos filtros',
   'admin.audit.list.onAdmin': 'Acciones de {name}',
   'admin.audit.list.onAdminGeneric': 'Acciones de un único administrador',
   'admin.audit.list.onSubject': 'Acciones que afectan a {name}',
   'admin.audit.list.onSubjectGeneric': 'Acciones que afectan a un único miembro',
-  'admin.audit.list.onReset': 'Ver todo el rastro',
+  'admin.audit.list.onRemove': 'Quitar',
   'admin.audit.filter.family': 'Familia de acción',
   'admin.audit.filter.entity': 'Elemento afectado',
   'admin.audit.filter.period': 'Período',

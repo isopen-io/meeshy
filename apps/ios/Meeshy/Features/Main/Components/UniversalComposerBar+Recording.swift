@@ -27,21 +27,17 @@ extension UniversalComposerBar {
         let borderFocused: [Color] = protection.map { [$0.tint.opacity(0.8), $0.tint.opacity(0.6)] }
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
-        // La ligne décide (#24353) : le micro puis la baguette au début du champ, au palier court (#24651).
+        // La ligne décide (#24353) : la baguette au début du champ, au palier court ; le micro en est sorti (#25386).
         let placement = linePlacement
         return HStack(alignment: .bottom, spacing: 0) {
-            // Sa cible de 44 pt déborde du champ sans le grandir, comme celle du (@).
-            // Le premier disque s'écarte du bord du champ (#24699).
-            if placement.mic || placement.wand == .field {
-                HStack(spacing: 0) {
-                    if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording).meeshyPopTransition() }
-                    if placement.wand == .field { wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition() }
-                }
-                .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
+            // Sa cible de 44 pt déborde du champ sans le grandir, et s'écarte du bord du champ (#24699).
+            if placement.wand == .field {
+                wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition()
+                    .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
             }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
-            fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)
+            fieldTextArea(leadingDoor: placement.wand == .field)
                 .overlay {
                     if showAttachOptions {
                         Color.clear

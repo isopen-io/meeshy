@@ -59,6 +59,15 @@ describe('AdminIdentityHeader — le VRAI nom', () => {
     expectNoRawIdentifiers(host);
   });
 
+  test('sous le h1 de la page, la carte ne redit pas le nom : pas de h2, l’avatar garde son nom accessible', async () => {
+    const host = await mount(
+      <AdminIdentityHeader language="fr" name="Awa Diop" secondary="@awa" avatar={{ initials: 'AD', color: 'var(--color-ios-brand)' }} />,
+    );
+    expect(host.querySelector('h2')).toBeNull();
+    expect(host.querySelector('[data-admin-identity]')?.textContent).not.toContain('Awa Diop');
+    expect(host.querySelector('[data-admin-identity] [aria-label="Awa Diop"], [data-admin-identity] [title="Awa Diop"], [data-admin-identity] img[alt="Awa Diop"]')).not.toBeNull();
+  });
+
   test('sans avatar, le glyphe du genre tient lieu de visuel', async () => {
     const host = await mount(<AdminIdentityHeader language="fr" title="Signalement · Harcèlement" glyph="flag" />);
     expect(host.querySelector('[data-admin-identity] svg')).not.toBeNull();
@@ -240,6 +249,30 @@ describe('AdminConfirmSheet — tout geste sensible passe par ici', () => {
     expect(confirmer(host)?.disabled).toBe(false);
   });
 
+  test('un motif BORNÉ ne se saisit pas au-delà de sa borne, et le compteur le dit (#25549)', async () => {
+    const { host, reponses } = await ouvrir({ motive: { label: 'Raison', minLength: 0, required: false, kind: 'note', maxLength: 10 } });
+    expect(motif(host)?.maxLength).toBe(10);
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('0 sur 10 caractères');
+
+    const champ = motif(host);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(champ, 'abcdefghijKLMNOP');
+      champ?.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(motif(host)?.value).toBe('abcdefghij');
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('10 sur 10 caractères');
+    expect(host.querySelector('[data-admin-motive-count]')?.getAttribute('data-admin-motive-full')).toBe('true');
+    await act(async () => confirmer(host)?.click());
+    expect(reponses.confirmations).toEqual(['abcdefghij']);
+  });
+
+  test('un motif borné ET minimal dit le minimum tant qu’il n’est pas atteint, puis la borne (#25549)', async () => {
+    const { host } = await ouvrir({ motive: { label: 'Motif', minLength: 3, required: true, maxLength: 20 } });
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('0 sur 3 caractères minimum');
+    mounter.type(host, '[data-admin-motive]', 'assez long');
+    expect(host.querySelector('[data-admin-motive-count]')?.textContent).toBe('10 sur 20 caractères');
+  });
+
   test('annuler appelle onCancel', async () => {
     const { host, reponses } = await ouvrir();
     await act(async () => annuler(host)?.click());
@@ -259,9 +292,12 @@ describe('AdminConfirmSheet — tout geste sensible passe par ici', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Le lien est déjà fermé.');
   });
 
-  test('le ton danger porte la couleur de danger, le ton primary celle de la marque — en jetons', async () => {
+  test('le ton danger pose l’aplat du danger (le dessin d’avant #25402, au contraste éprouvé), le ton primary l’aplat de la marque', async () => {
     const danger = await ouvrir();
     expect(confirmer(danger.host)?.style.backgroundColor).toBe('var(--color-danger)');
+    expect(confirmer(danger.host)?.className).toContain('text-ios-on-brand');
+    expect(confirmer(danger.host)?.className.split(' ')).toContain('btn-press');
+    expect(annuler(danger.host)?.className.split(' ')).toContain('btn-press');
     mounter.unmountAll();
     const primaire = await ouvrir({ tone: 'primary' });
     expect(confirmer(primaire.host)?.style.backgroundColor).toBe('var(--color-ios-brand)');
@@ -292,6 +328,15 @@ describe('AdminConfirmSheet — le rang souverain n’écrit pas de motif (spec 
     });
     return { host, confirmations };
   }
+
+  test('le geste irréversible se distingue d’« Annuler » : un aplat du danger, texte clair (#25402)', async () => {
+    const { host } = await ouvrirEnTantQue(BIGBOSS, true);
+    const bouton = host.querySelector<HTMLButtonElement>('[data-admin-action="confirm"]');
+    const annuler = host.querySelector<HTMLButtonElement>('[data-admin-action="cancel"]');
+    expect(bouton?.style.backgroundColor).toBe('var(--color-danger)');
+    expect(bouton?.className).toContain('text-ios-on-brand');
+    expect(annuler?.style.backgroundColor).not.toBe('var(--color-danger)');
+  });
 
   test('souverain : aucun champ, confirmation directe, le geste part SANS motif (null)', async () => {
     const { host, confirmations } = await ouvrirEnTantQue(BIGBOSS, true);

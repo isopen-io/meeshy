@@ -226,7 +226,7 @@ describe('placeSignupFailure — les textes suivent la langue d’interface (102
   });
 });
 
-describe('placeLoginFailure — quatre textes DISTINCTS, jamais vides', () => {
+describe('placeLoginFailure — trois textes DISTINCTS, jamais vides, aucun ne confirme un compte', () => {
   const invalid = placeLoginFailure(failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'Identifiants invalides' }), 'fr');
   const locked = placeLoginFailure(failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }), 'fr');
   const throttled = placeLoginFailure(failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }), 'fr');
@@ -238,15 +238,43 @@ describe('placeLoginFailure — quatre textes DISTINCTS, jamais vides', () => {
     }
   });
 
-  test('les quatre messages sont DISTINCTS', () => {
-    const set = new Set([invalid.message, locked.message, throttled.message, offline.message]);
-    expect(set.size).toBe(4);
+  test('un compte verrouillé se dit comme un excès de tentatives : trois messages distincts', () => {
+    expect(locked.message).toBe(throttled.message);
+    const set = new Set([invalid.message, throttled.message, offline.message]);
+    expect(set.size).toBe(3);
   });
 
   test('aucun ne reproduit le texte technique brut du serveur', () => {
     expect(locked.message).not.toContain('User Locked Error');
     expect(throttled.message).not.toContain('RATE_LIMIT_EXCEEDED');
   });
+});
+
+describe('placeLoginFailure — aucun refus ne révèle qu’un compte existe', () => {
+  const languages = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ar'] as const;
+  const accountWords = /compte|account|cuenta|konto|conta|حساب/i;
+
+  beforeAll(async () => {
+    await Promise.all(languages.map((language) => loadInterfaceCatalog(language)));
+  });
+
+  for (const language of languages) {
+    test(`« ${language} » : 401, 423 et 429 ne nomment aucun compte`, () => {
+      const statuses = [
+        failure({ status: 401, code: 'INVALID_CREDENTIALS', error: 'x' }),
+        failure({ status: 423, code: 'USER_LOCKED', error: 'User Locked Error' }),
+        failure({ status: 429, error: 'RATE_LIMIT_EXCEEDED' }),
+      ];
+      for (const f of statuses) {
+        expect(placeLoginFailure(f, language).message).not.toMatch(accountWords);
+      }
+    });
+
+    test(`« ${language} » : un numéro déjà pris ne nomme aucun compte`, () => {
+      const conflict: PhoneConflict = { kind: 'phone-conflict' };
+      expect(placeSignupFailure(conflict, language).fieldErrors.phoneNumber).not.toMatch(accountWords);
+    });
+  }
 });
 
 /**

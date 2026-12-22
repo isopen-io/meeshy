@@ -34,8 +34,9 @@ private fun <T> travelSpring(): SpringSpec<T> = MeeshyMotionRecipe.resolve(Meesh
 
 /**
  * Le pied de la liste : emplacement amarré pour la pastille de synchro (au
- * plancher, au-dessus de la barre), bande des communautés (au focus, requête
- * vide, communautés non vides) puis la barre. Le masquage glisse de 150 dp et
+ * plancher, au-dessus de la barre), puis la barre. La bande des communautés (au
+ * focus, requête vide, communautés non vides) est remise à la barre comme son
+ * PANNEAU : elle paraît dans la même plaque, au-dessus du champ (#25393). Le masquage glisse de 150 dp et
  * s'estompe sur le ressort `travel` de la table de mouvement, ou par le fondu
  * court sous « Réduire les animations ».
  */
@@ -51,7 +52,7 @@ internal fun ConversationSearchDock(
     modifier: Modifier = Modifier,
     syncPill: @Composable () -> Unit = {},
     communitiesBand: @Composable () -> Unit = {},
-    bar: @Composable () -> Unit,
+    bar: @Composable (panel: @Composable () -> Unit) -> Unit,
 ) {
     val slidePx = with(LocalDensity.current) { HIDE_SLIDE_DP.dp.roundToPx() }
     val bandShown = isFocused && ConversationSearchCommunitiesBandLaw.drawsBand(communityCount, query.isEmpty())
@@ -64,14 +65,15 @@ internal fun ConversationSearchDock(
     ) {
         Column(modifier = Modifier.syncPillDock(SEARCH_DOCK_CLAIM_ID)) {
             Column(modifier = Modifier.testTag(SEARCH_DOCK_SYNC_TAG)) { syncPill() }
-            AnimatedVisibility(
-                visible = bandShown,
-                enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
-                exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springDefault()) + fadeOut(MeeshyMotion.springDefault())),
-            ) {
-                Column(modifier = Modifier.testTag(SEARCH_DOCK_BAND_TAG)) { communitiesBand() }
+            bar {
+                AnimatedVisibility(
+                    visible = bandShown,
+                    enter = meeshyEnter(reduce, expandVertically(MeeshyMotion.springDefault()) + fadeIn(MeeshyMotion.springDefault())),
+                    exit = meeshyExit(reduce, shrinkVertically(MeeshyMotion.springDefault()) + fadeOut(MeeshyMotion.springDefault())),
+                ) {
+                    Column(modifier = Modifier.testTag(SEARCH_DOCK_BAND_TAG)) { communitiesBand() }
+                }
             }
-            bar()
         }
     }
 }

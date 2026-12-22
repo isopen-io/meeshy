@@ -20,6 +20,7 @@ struct ComposerCharacterCounter: View {
             Text(compte).font(.system(.caption2, design: .monospaced)).fontWeight(.semibold)
                 .foregroundColor(budget.blocksSend ? MeeshyColors.error : mutedColor)
                 .accessibilityLabel(budget.spoken() ?? compte)
+                .modifier(ComposerFloatingGlass(outset: MeeshySpacing.xs))
                 .transition(.opacity)
         }
     }

@@ -253,6 +253,7 @@
     <string name="focal_call_audio_failed">Audio call interrupted</string>
     <string name="focal_call_audio_missed">Missed voice call</string>
     <string name="focal_call_audio_ongoing">Voice call in progress</string>
+    <string name="focal_call_back_action">Back to the call</string>
     <string name="focal_call_callback_action">Call back</string>
     <string name="focal_call_cancelled">Call cancelled</string>
     <string name="focal_call_details_action">Call details</string>
@@ -266,6 +267,8 @@
     <string name="focal_call_outgoing_suffix">outgoing</string>
     <string name="focal_call_rejected_received">Call rejected</string>
     <string name="focal_call_rejected_sent">Call declined</string>
+    <string name="focal_call_ringing_here">Ringing…</string>
+    <string name="focal_call_self_in">You\'re in the call</string>
     <string name="focal_call_video">Video call</string>
     <string name="focal_call_video_failed">Video call interrupted</string>
     <string name="focal_call_video_missed">Missed video call</string>

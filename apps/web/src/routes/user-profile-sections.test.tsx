@@ -245,11 +245,15 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect(el.querySelector('[data-profile-action="add"]')).toBeNull();
   });
 
-  test('« Se connecter » est le bouton de verre du kit, nommé, jamais désactivé', () => {
+  test('« Se connecter » se LIT en toutes lettres : une capsule de verre du kit, la clé en tête, jamais désactivée (#21914)', () => {
     const el = parse(renderToStaticMarkup(<ProfileSignInButton language="fr" onSignIn={noop} />));
     const button = el.querySelector('button[data-profile-signin-cta]');
-    expect(button?.getAttribute('aria-label')).toBe('Se connecter');
-    expect(button?.className).toContain('kit-btn');
+    expect(button?.getAttribute('data-kit-button')).toBe('');
+    expect(button?.getAttribute('data-kind')).toBe('glass');
+    expect(button?.querySelector('.kit-button__glyph svg')).not.toBeNull();
+    const shown = button?.cloneNode(true) as HTMLElement | undefined;
+    shown?.querySelectorAll('.sr-only, [aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    expect(shown?.textContent?.trim()).toBe('Se connecter');
     expect(button?.hasAttribute('disabled')).toBe(false);
   });
 

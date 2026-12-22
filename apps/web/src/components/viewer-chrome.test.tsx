@@ -7,7 +7,6 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import {
-  VIEWER_GLASS,
   ViewerActionRail,
   ViewerBottomBar,
   ViewerTopBar,
@@ -133,11 +132,21 @@ describe('ViewerActionRail', () => {
     expect(comments?.querySelector('[data-viewer-count]')).toBeNull();
   });
 
-  test('le disque est le VERRE sombre commun, dans une cible de 44', async () => {
-    const view = await mount(<ViewerActionRail label="Actions" actions={[{ action: 'share', label: 'Partager', glyph: glyph('share'), onPress: () => undefined }]} />);
-    const button = view.querySelector<HTMLElement>('[data-viewer-action="share"]');
-    expect(button?.className).toContain('min-w-11');
-    expect(button?.querySelector('[data-viewer-disc]')?.className).toContain(VIEWER_GLASS);
+  test('chaque disque est la face de verre du kit, 40 dans une cible de 44, enfant direct de son bouton : il répond au toucher comme le kit (#21548, #21632)', async () => {
+    const view = await mount(
+      <>
+        <ViewerTopBar exit={{ kind: 'close', label: 'Fermer', onExit: () => undefined }} trailing={<ViewerMenu label="Plus" items={[{ key: 'save', label: 'Enregistrer', glyph: glyph('save'), onSelect: () => undefined }]} />} />
+        <ViewerActionRail label="Actions" actions={[{ action: 'share', label: 'Partager', glyph: glyph('share'), onPress: () => undefined }]} />
+      </>,
+    );
+    const buttons = ['[data-viewer-action="share"]', '[data-viewer-exit]', '[data-viewer-menu-button]'].map((selector) => view.querySelector<HTMLElement>(selector));
+    expect(buttons[0]?.className).toContain('min-w-11');
+    for (const button of buttons) {
+      const disc = button?.querySelector<HTMLElement>(':scope > [data-viewer-disc]');
+      expect(disc?.classList.contains('kit-btn')).toBe(true);
+      expect(disc?.style.getPropertyValue('--kit-btn-d')).toBe('40px');
+      expect(disc?.style.getPropertyValue('--kit-btn-slack')).toBe('2px');
+    }
   });
 
   test('toucher une action ne remonte JAMAIS au plateau (qui changerait de page ou de story)', async () => {

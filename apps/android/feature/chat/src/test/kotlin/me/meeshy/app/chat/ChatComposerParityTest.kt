@@ -14,10 +14,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
@@ -28,12 +30,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -314,6 +318,15 @@ class ChatComposerParityTest {
     }
 
     @Test
+    fun `selecting inside the draft is not typing, the host hears only what changes the text`() {
+        val drafts = mutableListOf<String>()
+        compose.setContent { Composer(draft = "Bonjour à tous", onDraftChange = { drafts += it }) }
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetSelection) { it(0, 7, true) }
+        compose.waitForIdle()
+        assertThat(drafts).isEmpty()
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp")
     fun `the camera door keeps a 44 dp target like iOS`() {
         compose.setContent { Composer() }
@@ -353,7 +366,7 @@ class ChatComposerParityTest {
     fun `#24429 on a 360 dp phone the text keeps room to type and every door keeps its target, at rest and focused`() {
         compose.setContent { Composer(offersMentions = true) }
         assertLineFits(LINE_DOORS)
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
         assertLineFits(LINE_DOORS)
@@ -374,14 +387,19 @@ class ChatComposerParityTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun `#24429 G5 on a 360 dp phone the photo door yields, and at rest the Camera chip of the Gallery opens the camera`() {
+    fun `#24429 G5 #25394 on a 360 dp phone the camera stays beside the field at rest, and the Camera chip of the Gallery opens the camera`() {
         compose.setContent { Composer(offersMentions = true) }
-        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed().performClick()
+        // La porte caméra posée à côté du champ porte le même nom que la puce : on vise la puce du panneau.
+        compose.onNode(hasContentDescription(string(UiR.string.composer_attach_camera_tile)) and !hasAnyAncestor(hasTestTag(COMPOSER_BESIDE_TAG)))
+            .assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNode(isDialog()).assertExists()
+        // Le viseur s'ouvre en fenêtre, puis demande la permission Caméra dans un LaunchedEffect : sa feuille d'explication
+        // est une SECONDE fenêtre, présente ou non au moment de l'assertion (#24952). « Exactement une » rendait le
+        // témoin vert une fois sur deux ; ce qu'il garde est qu'au moins une fenêtre de caméra s'ouvre.
+        assertThat(compose.onAllNodes(isDialog()).fetchSemanticsNodes()).isNotEmpty()
     }
 
     @Test
@@ -675,5 +693,45 @@ class ChatComposerParityTest {
         compose.setContent { Composer(draft = "a".repeat(1_950), configuration = ComposerConfiguration.COMMENT) }
         compose.onNodeWithTag(COMPOSER_CHARACTER_COUNTER_TAG).assertExists()
         compose.onNodeWithText("50").assertExists()
+    }
+
+    // #25712 — la barre est transparente au repos comme au focus ; la plaque porte ce qui s'ouvre avec la ligne.
+
+    private fun assertPlate(shown: Boolean) {
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(COMPOSER_PLATE_TAG).assertCountEquals(if (shown) 1 else 0)
+    }
+
+    @Test
+    fun `at rest, focused and with typed text, the bar has no glass plate`() {
+        compose.setContent { Composer(draft = "zzz") }
+        assertPlate(shown = false)
+        compose.onNodeWithTag(COMPOSER_FIELD_TAG).performClick()
+        assertPlate(shown = false)
+    }
+
+    @Test
+    fun `a reply brings the plate, and cancelling it takes both away`() {
+        var banner by mutableStateOf<ComposerReplyBanner?>(null)
+        compose.setContent { Composer(replyBanner = banner) }
+        assertPlate(shown = false)
+        banner = ComposerReplyBanner(ReplyBannerAuthor.Me, "Citation", ReplyBannerKind.Text)
+        assertPlate(shown = true)
+        banner = null
+        assertPlate(shown = false)
+        compose.onAllNodesWithContentDescription(string(R.string.chat_cancel_reply)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a word that calls the emoji rail brings the plate with it`() {
+        compose.setContent { Composer(draft = "Bonjour") }
+        assertPlate(shown = true)
+    }
+
+    @Test
+    fun `the effects menu brings the plate`() {
+        compose.setContent { Composer() }
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
+        assertPlate(shown = true)
     }
 }

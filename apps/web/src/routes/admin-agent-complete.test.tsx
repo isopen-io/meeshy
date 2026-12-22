@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { translateAdmin } from '@/lib/i18n-admin-catalog';
 import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { openOverflow } from '@/test-support/admin-overflow';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { routedTransport, pathOf, type RoutedReply } from '@/test-support/routed-transport';
 import { servedPagination } from '@/test-support/served-pagination';
@@ -101,6 +102,12 @@ async function monter(identity = ADMIN, ...extra: readonly RoutedReply[]) {
 
 const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const confirmer = () => mounter.click($('[data-admin-confirm] [data-admin-action="confirm"]'));
+/** Le destructif et le rare d'une ligne vivent derrière son ⋯ (#25447) : au repos, ils ne sont pas dessinés. */
+const parPlus = async (anchor: string, item: string) => {
+  expect($(item)).toBeNull();
+  await mounter.click($(`[data-admin-overflow="${anchor}"]`));
+  await mounter.click($(item));
+};
 const ecritures = (calls: () => readonly HttpRequest[]) => calls().filter((call) => call.method !== 'GET');
 const annonce = () => [...document.querySelectorAll('[data-admin-announcement]')].map((node) => node.textContent ?? '').join(' | ');
 const soumettre = async (selector: string) => {
@@ -112,6 +119,10 @@ const soumettre = async (selector: string) => {
   await mounter.settle();
 };
 const ouvrir = (carte: string) => mounter.click($(`[data-admin-summary="${carte}"] [data-admin-summary-open]`));
+const ouvrirRemises = async () => {
+  const actions = await openOverflow(document, '[data-admin-page-header]');
+  await mounter.click(actions.find((button) => button.getAttribute('data-admin-action') === 'agent-reset') ?? null);
+};
 
 describe('la vue d’ensemble', () => {
   test('mots publiés et confiance moyenne sont des cartes ; aucune modale ne lit avant d’être ouverte', async () => {
@@ -211,16 +222,25 @@ describe('le modèle et la configuration globale', () => {
 });
 
 describe('les remises à zéro', () => {
+  test('elles ne sont pas une carte de la grille : elles vivent derrière le ⋯ de l’en-tête, en geste destructif (#25402)', async () => {
+    await monter(ADMIN);
+    expect($('[data-admin-summary="reset"]')).toBeNull();
+    const actions = await openOverflow(document, '[data-admin-page-header]');
+    const item = actions.find((button) => button.getAttribute('data-admin-action') === 'agent-reset');
+    expect(item?.textContent).toContain(translateAdmin('fr', 'admin.agentPanel.card.reset'));
+    expect(item?.style.color).toBe('var(--color-danger)');
+  });
+
   test('« Tout remettre à zéro » n’est pas peint pour un administrateur', async () => {
     await monter(ADMIN);
-    await ouvrir('reset');
+    await ouvrirRemises();
     expect($('[data-admin-detail="agent-reset"]')).not.toBeNull();
     expect($('[data-agent-reset-all]')).toBeNull();
   });
 
   test('le souverain confirme une feuille qui dit TOUT ce qui est effacé ; le DELETE porte `{}`', async () => {
     const { calls } = await monter(BIGBOSS);
-    await ouvrir('reset');
+    await ouvrirRemises();
     await mounter.click($('[data-agent-reset-all]'));
     expect($('[data-admin-confirm]')?.textContent).toContain(translateAdmin('fr', 'admin.agentPanel.reset.allBody'));
     expect(ecritures(calls)).toEqual([]);
@@ -334,7 +354,7 @@ describe('la fiche de l’agent sur une conversation suivie', () => {
     await mounter.click($(`[data-agent-role-assign="${U}"]`));
     await mounter.click($(`[data-agent-role-unlock="${U}"]`));
     await confirmer();
-    await mounter.click($(`[data-agent-role-reset="${U}"]`));
+    await parPlus(`agent-role-${U}`, `[data-agent-role-reset="${U}"]`);
     expect($('[data-admin-confirm]')?.textContent).toContain('TOUTES les conversations');
     await confirmer();
     expect(ecritures(calls)).toEqual([
@@ -363,7 +383,7 @@ describe('la file de livraison', () => {
     await mounter.click($('[data-agent-queue-edit="q1"]'));
     mounter.type(document, '[data-agent-queue-text="q1"]', 'Bonsoir');
     await mounter.click($('[data-agent-queue-save="q1"]'));
-    await mounter.click($('[data-agent-queue-cancel="q1"]'));
+    await parPlus('agent-queue-q1', '[data-agent-queue-cancel="q1"]');
     await confirmer();
     expect(ecritures(calls)).toEqual([
       { method: 'PATCH', path: '/api/v1/admin/agent/delivery-queue/q1', body: { content: 'Bonsoir' } },
@@ -453,9 +473,9 @@ describe('les sujets', () => {
   test('désactiver et supprimer se confirment : DELETE, puis DELETE ?hard=true', async () => {
     const { calls } = await monter();
     await ouvrir('topics');
-    await mounter.click($('[data-agent-topic-deactivate="t1"]'));
+    await parPlus('agent-topic-t1', '[data-agent-topic-deactivate="t1"]');
     await confirmer();
-    await mounter.click($('[data-agent-topic-delete="t1"]'));
+    await parPlus('agent-topic-t1', '[data-agent-topic-delete="t1"]');
     expect($('[data-admin-confirm]')?.textContent).toContain('sans retour possible');
     await confirmer();
     expect(ecritures(calls).map((call) => `${call.method} ${call.path}`)).toEqual([

@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { AdminGlyph } from '@/components/admin/admin-glyph';
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminPager } from '@/components/admin/pager';
+import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { BRAND, EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
 import { interpretEnum } from '@/lib/admin/interpret/enums';
 import type { AdminTone } from '@/lib/admin/interpret/types';
@@ -116,6 +117,7 @@ export function AdminUserPublicationsSection({
       return result.data;
     },
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   const rows = page.data?.publications ?? [];
@@ -165,13 +167,17 @@ export function AdminUserPublicationsSection({
       {page.isPending ? (
         <AdminSkeleton rows={4} />
       ) : page.data === undefined ? (
-        <p className="text-caption" style={{ color: INK2 }} data-admin-absence>
-          {translateAdmin(language, online ? 'admin.convList.unavailable' : 'admin.offline')}
-        </p>
+        <div data-admin-absence="">
+          {online ? (
+            <AdminErrorState language={language} message={translateAdmin(language, 'admin.convList.unavailable')} retrying={page.isFetching} onRetry={() => void page.refetch()} />
+          ) : (
+            <p className="text-caption" style={{ color: INK2 }}>
+              {translateAdmin(language, 'admin.offline')}
+            </p>
+          )}
+        </div>
       ) : rows.length === 0 ? (
-        <p className="text-caption" style={{ color: INK2 }}>
-          {translateAdmin(language, 'admin.people.publications.empty')}
-        </p>
+        <AdminEmptyState title={translateAdmin(language, 'admin.people.publications.empty')} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3" data-admin-publications-toolbar>
@@ -201,19 +207,21 @@ export function AdminUserPublicationsSection({
               {translateAdmin(language, 'admin.people.publications.batchMax', { max: String(ADMIN_PUBLICATIONS_BATCH_MAX) })}
             </p>
           ) : null}
-          <ul className="grid gap-2">
+          <ul className="grid gap-2" aria-busy={page.isPlaceholderData} style={{ opacity: page.isPlaceholderData ? 0.6 : 1 }}>
             {rows.map((publication) => (
               <PublicationRow key={publication.id} publication={publication} language={language} checked={selected.has(publication.id)} onToggle={() => toggle(publication.id)} />
             ))}
           </ul>
-          <div className="flex justify-between gap-2 pt-2">
-            <AdminButton disabled={offset === 0} onClick={() => turnPage(Math.max(0, offset - ADMIN_PUBLICATIONS_PAGE_SIZE))}>
-              {translateAdmin(language, 'admin.users.previous')}
-            </AdminButton>
-            <AdminButton disabled={!page.data.hasMore} onClick={() => turnPage(offset + ADMIN_PUBLICATIONS_PAGE_SIZE)}>
-              {translateAdmin(language, 'admin.users.next')}
-            </AdminButton>
-          </div>
+          <AdminPager
+            language={language}
+            offset={offset}
+            limit={ADMIN_PUBLICATIONS_PAGE_SIZE}
+            count={page.data.publications.length}
+            total={page.data.total}
+            hasMore={page.data.hasMore}
+            pageSizes={[ADMIN_PUBLICATIONS_PAGE_SIZE]}
+            onPage={(next) => (next.offset === undefined ? undefined : turnPage(Math.max(0, next.offset)))}
+          />
         </>
       )}
       {pending === null ? null : (

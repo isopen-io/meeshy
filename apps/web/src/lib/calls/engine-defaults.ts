@@ -22,11 +22,14 @@ import { createCallJournalStore } from './call-network-journal-store';
 import { shapeOpusSdp, type OpusShape } from './call-opus-sdp';
 import { shapeVideoSdp, videoShapeFor } from './call-video-sdp';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
+import { callPreviewConsents } from './call-preview-consent';
 import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
+import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { browserMediaGranted } from './media-granted';
 import { createPeerLink } from './peer-link';
@@ -117,7 +120,8 @@ function lazyCaptions(ctx: CaptionsContext): CaptionsPort {
  * tout passe tout de suite, comme `lazyCaptions`. `react` rend `false` tant qu'il
  * manque (geste d'appel établi, que le débit refuse de toute façon). Un chunk qui
  * ne charge pas ne fige rien : ce qui attendait se résout sans effet, et le geste
- * suivant retente le chargement.
+ * suivant retente le chargement — sauf la piste d'un périphérique choisi, rendue
+ * aussitôt pour qu'aucun micro ni aucune caméra ne reste ouvert.
  */
 type ExtrasModule = { readonly createEngineExtras: (deps: EngineExtrasDeps) => EngineExtras };
 
@@ -134,24 +138,18 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
     react: (emoji) => ready?.react(emoji) ?? false,
     receive: (event, payload) => via((port) => port.receive(event, payload)),
     reset: () => via((port) => port.reset()),
-    onPeerAlert: (event, payload) => via((port) => port.onPeerAlert(event, payload)),
-    onRecordingNote: (event, payload) => via((port) => port.onRecordingNote(event, payload)),
-    onPeerMedia: (payload) => via((port) => port.onPeerMedia(payload)),
     toggleCamera: () => via((port) => port.toggleCamera()),
     switchCamera: () => via((port) => port.switchCamera()),
     selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),
     toggleScreen: () => via((port) => port.toggleScreen()),
     releaseShareCamera: () => ready?.releaseShareCamera(),
-    /* Un chunk qui ne charge pas REND la piste choisie : sans cela, le micro ouvert pour elle le resterait. */
-    replaceInput: (kind, track) => {
+    replaceInput: async (kind, track) => {
       let taken = false;
-      const take = (port: EngineExtras): Promise<void> => {
+      await via((port) => {
         taken = true;
         return port.replaceInput(kind, track);
-      };
-      return via(take).then(() => {
-        if (!taken) track.stop();
       });
+      if (!taken) track.stop();
     },
   };
 }
@@ -164,6 +162,69 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
 export function lazyQuality(ctx: EngineQualityDeps, load: () => Promise<{ readonly createEngineQuality: (deps: EngineQualityDeps) => EngineQuality }> = () => import('./engine-quality')): EngineQuality {
   const loading = load().then((module) => module.createEngineQuality(ctx));
   return { start: () => void loading.then((port) => port.start(), () => undefined) };
+}
+
+/**
+ * Le guet de « Connexion… » (#24459) est un chunk à part (`budgets.json` › `call_connect_watch`),
+ * chargé dès que le moteur se construit : le moteur n'avait plus de marge sous son plafond. Un
+ * armement demandé avant lui passe à son arrivée, un arrêt l'annule ; un chunk qui ne charge pas
+ * ne fige rien, et l'armement suivant retente.
+ */
+type ConnectWatchModule = { readonly createEngineConnectWatch: (deps: EngineConnectWatchDeps) => EngineConnectWatch };
+
+export function lazyConnectWatch(ctx: EngineConnectWatchDeps, load: () => Promise<ConnectWatchModule> = () => import('./engine-connect-watch')): EngineConnectWatch {
+  let ready: EngineConnectWatch | null = null;
+  let wanted = false;
+  let loading: Promise<void> | null = null;
+  const ensure = (): void => {
+    loading ??= load().then(
+      (module) => {
+        ready = module.createEngineConnectWatch(ctx);
+        if (wanted) ready.start();
+      },
+      () => void (loading = null),
+    );
+  };
+  ensure();
+  return {
+    start: () => {
+      wanted = true;
+      if (ready === null) ensure();
+      else ready.start();
+    },
+    stop: () => {
+      wanted = false;
+      ready?.stop();
+    },
+  };
+}
+
+/**
+ * L'aperçu avant décroché (#8796, `engine-preview.ts`) est un chunk à part
+ * (`budgets.json` › `call_engine_preview`), chargé dès que le moteur se construit :
+ * le moteur n'avait plus de marge sous son plafond (#25318). Ce qui arrive avant lui
+ * attend, dans l'ordre (la fermeture comprise), puis passe tout de suite ; un chunk
+ * qui ne charge pas ne fige rien — l'appel continue sans aperçu, et le geste suivant retente.
+ */
+type PreviewModule = { readonly createEnginePreview: (deps: EnginePreviewDeps) => EnginePreview };
+
+export function lazyPreview(ctx: EnginePreviewDeps, load: () => Promise<PreviewModule> = () => import('./engine-preview')): EnginePreview {
+  let ready: EnginePreview | null = null;
+  let loading: Promise<EnginePreview> | null = null;
+  const forget = (): void => void (loading = null);
+  const via = (use: (port: EnginePreview) => void): void =>
+    ready === null ? void (loading ??= load().then((module) => (ready = module.createEnginePreview(ctx)))).then(use, forget) : use(ready);
+  via(() => undefined);
+  return {
+    ringing: () => via((port) => port.ringing()),
+    receive: (event, payload) => via((port) => port.receive(event, payload)),
+    setVideoTrack: (track) => via((port) => port.setVideoTrack(track)),
+    hear: (audible) => via((port) => port.hear(audible)),
+    begin: () => via((port) => port.begin()),
+    setAudio: (sends) => via((port) => port.setAudio(sends)),
+    setVideo: (sends) => via((port) => port.setVideo(sends)),
+    close: () => via((port) => port.close()),
+  };
 }
 
 /**
@@ -216,6 +277,9 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     reports,
     createCaptions: lazyCaptions,
     createExtras: lazyExtras,
+    createConnectWatch: lazyConnectWatch,
+    createPreview: lazyPreview,
+    previewConsents: callPreviewConsents,
     onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }

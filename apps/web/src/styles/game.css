@@ -319,8 +319,8 @@
   --game-spring-duration: 460ms;
   --game-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --game-pop-from: 0.6;
-  --game-enter-shift: 10px;
-  --game-enter-stagger: 35ms;
+  --game-enter-shift: 14px;
+  --game-enter-stagger: 40ms;
 }
 
 @supports (transition-timing-function: linear(0, 1)) {
@@ -355,11 +355,25 @@
     animation: gamePop var(--game-spring-duration) var(--game-spring) both;
   }
 
+  /* LE REBOND QUI CONFIRME UN GESTE (#25400) : coffre ouvert, étape réclamée, Sceau pris, gel acheté. */
+  [data-game-pop] {
+    animation: gamePop var(--game-spring-duration) var(--game-spring) both;
+  }
+
+  [data-game-rise] {
+    animation: gameEnter var(--motion-rise-duration, 360ms) var(--motion-rise, ease-out) both;
+  }
+
+  /* La mission qui en remplace une autre entre d'un fondu glissé. */
+  [data-game-mission-arrival] {
+    animation: gameEnter var(--motion-rise-duration, 360ms) var(--motion-rise, ease-out) both;
+  }
+
   /* L'ENTRÉE EN SCÈNE d'une carte, une seule fois par visite (`data-game-enter`
      n'est posé qu'au premier rendu) : elle monte de quelques points, l'une
      après l'autre. */
   [data-game-enter] {
-    animation: gameEnter 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: gameEnter var(--game-spring-duration) var(--game-spring) both;
     animation-delay: calc(var(--game-enter-index, 0) * var(--game-enter-stagger));
   }
 
@@ -386,7 +400,8 @@
     opacity: 0.6;
   }
 
-  .game-pop {
+  .game-pop,
+  [data-game-rise] {
     animation: gameFade 160ms linear both;
   }
 }
@@ -420,7 +435,7 @@
 
 @keyframes gameEnter {
   from {
-    opacity: 0;
+    opacity: 0.35;
     transform: translateY(var(--game-enter-shift));
   }
   to {

@@ -125,7 +125,7 @@ describe('le retour matériel ferme la couche du DESSUS, jamais le studio', () =
     expect(el.querySelector('[data-story-studio]') !== null).toBe(true);
   });
 
-  test('frise ouverte : le retour la referme, la scène garde son texte', async () => {
+  test('frise ouverte : le retour la referme, la scène garde son texte et reste animée (#25401)', async () => {
     const el = mount(harness({}).deps);
     typeText(el, 'Bonjour');
     click(el.querySelector('[data-story-animated]'));
@@ -133,7 +133,7 @@ describe('le retour matériel ferme la couche du DESSUS, jamais le studio', () =
     back();
     await flush(() => el.querySelector('[data-story-timeline]') === null);
     expect(el.querySelector('[data-story-timeline]') === null).toBe(true);
-    expect(el.querySelector('[data-story-animated]')?.getAttribute('data-story-animated')).toBe('off');
+    expect(el.querySelector('[data-story-animated]')?.getAttribute('data-story-animated')).toBe('on');
   });
 
   test('texte du post ouvert : le retour le ferme', async () => {

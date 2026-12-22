@@ -1,19 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminLink } from '@/components/admin/entity-chip';
-import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminNoted } from '@/components/admin/admin-glyph';
+import { AdminFiche, AdminFicheSection, AdminIdentityHeader } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
-import { interpretInvitationStatus } from '@/lib/admin/interpret/enums';
+import { AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
 import { invitationLabel } from '@/lib/admin/interpret/labels';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { invitationStatusExplain } from '@/lib/admin/invitation-model';
 import type { AdminDeps } from '@/lib/api/admin';
 import { adminInvitationKey, loadAdminInvitation } from '@/lib/api/admin-invitations';
-import { ApiError, unwrap } from '@/lib/api/client';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
@@ -57,45 +57,23 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
     refetchOnWindowFocus: false,
   });
   const invitation = query.data;
-  const listTarget = { kind: 'section', section: 'invitations' } as const;
-
   if (invitation === undefined) {
-    if (query.isPending) {
-      return (
-        <div aria-busy="true" aria-label={translateAdmin(language, 'admin.invitation.fiche.loading')} data-admin-invitation-loading>
-          <AdminSkeleton rows={4} />
-        </div>
-      );
-    }
-    const status = query.error instanceof ApiError ? query.error.status : 0;
-    if (status === 403) return <AdminDeniedInline language={language} />;
-    if (status === 404) {
-      return (
-        <AdminEmptyState
-          glyph="handshake"
-          title={translateAdmin(language, 'admin.invitation.fiche.notFound')}
-          action={
-            <AdminLink
-              target={listTarget}
-              anchor="back-to-list"
-              className="inline-flex items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.invitation.fiche.back')}
-            </AdminLink>
-          }
-        />
-      );
-    }
-    return <AdminErrorState language={language} onRetry={() => void query.refetch()} />;
+    return (
+      <AdminFicheState
+        language={language}
+        section="invitations"
+        status={adminFicheStatusOf(query)}
+        notFound={translateAdmin(language, 'admin.invitation.fiche.notFound')}
+        loading={{ anchor: 'invitation-loading', label: translateAdmin(language, 'admin.invitation.fiche.loading') }}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const clock = now();
   const title = invitationLabel({ sender: invitation.sender, recipient: invitation.receiver }, language);
   const sent = adminMomentOf(invitation.createdAt, clock, language);
   const updated = adminMomentOf(invitation.updatedAt, clock, language);
-  const status = interpretInvitationStatus(invitation.status, language);
-  const hasMessage = invitation.message !== null;
 
   return (
     <div className="grid gap-6" data-admin-invitation-fiche>
@@ -110,34 +88,19 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
         header={
           <AdminIdentityHeader
             language={language}
-            title={title}
+            name={title}
             secondary={translateAdmin(language, 'admin.invitation.fiche.secondary', { when: sent?.relative ?? '—' })}
             glyph="handshake"
-            badges={<InvitationStatusBadge language={language} status={invitation.status} />}
+            badges={
+              <AdminNoted inline question={translateAdmin(language, 'admin.invitation.meta.status')} text={invitationStatusExplain(invitation.status, language) ?? undefined}>
+                <InvitationStatusBadge language={language} status={invitation.status} />
+              </AdminNoted>
+            }
             actions={<InvitationGestures language={language} invitation={invitation} deps={deps} online={online} announce={announcer.announce} />}
-          />
-        }
-        stats={
-          <AdminStatStrip
-            items={[
-              { id: 'sent', label: translateAdmin(language, 'admin.invitation.strip.sent'), value: sent?.relative ?? '—' },
-              { id: 'updated', label: translateAdmin(language, 'admin.invitation.strip.updated'), value: updated?.relative ?? '—' },
-              {
-                id: 'message',
-                label: translateAdmin(language, 'admin.invitation.strip.message'),
-                value: translateAdmin(language, hasMessage ? 'admin.invitation.message.yes' : 'admin.invitation.message.no'),
-              },
-            ]}
           />
         }
         aside={
           <AdminMetaPanel title={translateAdmin(language, 'admin.kit.meta.title')}>
-            <AdminMetaRow
-              anchor="status"
-              label={translateAdmin(language, 'admin.invitation.meta.status')}
-              value={<AdminInterpretedBadge value={status} />}
-              explain={invitationStatusExplain(invitation.status, language)}
-            />
             <AdminMetaRow anchor="sent" label={translateAdmin(language, 'admin.invitation.meta.sent')} value={<AdminMomentText moment={sent} variant="both" />} />
             <AdminMetaRow
               anchor="updated"
@@ -185,7 +148,7 @@ export function AdminInvitationPanel({ language, invitationId, deps = apiDeps, n
           )}
         </AdminFicheSection>
       </AdminFiche>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

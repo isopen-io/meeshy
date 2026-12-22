@@ -280,6 +280,7 @@ public struct ConversationScrollControlsView: View {
             // aperçu pièce jointe) — toutes les infos restent visibles.
             .meeshyGlass(
                 in: shape,
+                tone: .theme,
                 tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85),
                 isInteractive: true
             )
@@ -524,7 +525,9 @@ public struct ConversationScrollControlsView: View {
     private var unreadAttachmentColumn: some View {
         VStack(spacing: MeeshySpacing.xxs) {
             unreadAttachmentPreview
-            if let detail = unreadAttachmentDetail, !detail.isEmpty {
+            // Un VOCAL porte son détail SUR son bouton de lecture (règle 9,
+            // #25407) ; une vignette, qui n'est pas un contrôle, le garde dessous.
+            if !unreadAttachmentIsAudio, let detail = unreadAttachmentDetail, !detail.isEmpty {
                 Text(detail)
                     .meeshyScaledFont(MeeshyFont.microSize, weight: .regular)
                     .lineLimit(1)
@@ -536,16 +539,23 @@ public struct ConversationScrollControlsView: View {
     @ViewBuilder
     private var unreadAttachmentPreview: some View {
         if unreadAttachmentIsAudio {
-            Image(systemName: isAudioPlaying ? "pause.fill" : "play.fill")
-                .font(.system(size: MeeshyIconSize.sm, weight: .bold))
-                .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                .background(Circle().fill(Color.white.opacity(isAudioPlaying ? 0.4 : 0.25)))
-                .contentShape(Circle())
-                .highPriorityGesture(
-                    TapGesture().onEnded {
-                        onPlayAudio()
-                    }
-                )
+            // Le contrôle média du kit (#25407) : ▶ / ⏸ et « 0:34 · 410 Ko »
+            // sur le même bouton. Le geste prioritaire le sert à l'intérieur
+            // de la pastille, qui est elle-même un bouton.
+            MeeshyMediaTransferControl(
+                state: .ready,
+                isPlayable: true,
+                isPlaying: isAudioPlaying,
+                caption: unreadAttachmentDetail,
+                size: .s32,
+                tone: .deep,
+                onPlay: onPlayAudio
+            )
+            .highPriorityGesture(
+                TapGesture().onEnded {
+                    onPlayAudio()
+                }
+            )
         } else if unreadAttachmentThumbHash != nil || unreadAttachmentThumbnailUrl != nil || unreadAttachmentFullUrl != nil {
             ProgressiveCachedImage(
                 thumbHash: unreadAttachmentThumbHash,
@@ -621,7 +631,7 @@ public struct ConversationScrollControlsView: View {
             accentColor: accentColor,
             avatarURL: face.avatarURL
         )
-        .overlay(Circle().strokeBorder(Color(hex: accentColor), lineWidth: MeeshyBorder.emphasis))
+        .avatarCutout(Color(hex: accentColor), width: MeeshyBorder.emphasis)
         .offset(x: offsetX)
     }
 

@@ -42,6 +42,7 @@ import { openWriteOf, ProfileSignInButton, ProfileTalkButton } from '@/routes/us
 import { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { ProfileCall } from '@/routes/user-profile-call';
+import { ProfileBlockedSharedRow } from '@/routes/user-profile-blocked-shared';
 import { ProfileConversationsSection } from '@/routes/user-profile-conversations';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
@@ -315,17 +316,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
             />
             {relation.kind === 'blocked' ? (
               <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
-                {(shared.data?.length ?? 0) > 0 ? (
-                  <ProfileConversationsSection
-                    language={language}
-                    conversations={shared.data ?? []}
-                    viewerId={rowViewerId}
-                    loading={false}
-                    failed={false}
-                    retrying={false}
-                    onRetry={() => undefined}
-                  />
-                ) : null}
+                <ProfileBlockedSharedRow language={language} conversations={shared.data ?? []} viewerId={rowViewerId} />
               </ProfileBlockedCard>
             ) : (
               <>

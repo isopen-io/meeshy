@@ -256,7 +256,9 @@ private struct CommentReactionChip: View {
     let entry: CommentReactionTally.Entry
     let look: CommentReactionBar.Look
     let onReact: (String) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Chaque toucher fait rebondir le glyphe une fois — l'effet de symbole se tait seul sous « Réduire les animations ».
     @State private var taps = 0
 
@@ -311,6 +313,6 @@ private struct CommentReactionChip: View {
 
     private func react() {
         taps += 1
-        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6)) { onReact(entry.emoji) }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { onReact(entry.emoji) }
     }
 }

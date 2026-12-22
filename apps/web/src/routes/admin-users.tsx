@@ -11,7 +11,6 @@ import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminOfflineNotice } from '@/components/admin/states';
 import { accountStateOf, interpretPresence, interpretRole } from '@/lib/admin/interpret/enums';
-import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { useAdminList } from '@/lib/admin/use-admin-list';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
@@ -27,7 +26,7 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserCreateSheet } from './admin-user-create-sheet';
-import { AdminUserRowActions } from './admin-user-row-actions';
+import { AdminUserRowActions, rowGesturesOf, type RowGestureId } from './admin-user-row-actions';
 import { href, navigate } from './route-table';
 
 /**
@@ -126,6 +125,12 @@ export function AdminUsersPanel({
   const { state } = list;
   const moment = now();
   const announcer = useLiveAnnouncer();
+  const [inFlight, setInFlight] = useState<Readonly<Record<string, RowGestureId>>>({});
+  const onRunning = (id: string, gesture: RowGestureId | null) =>
+    setInFlight((current) => {
+      const rest = Object.fromEntries(Object.entries(current).filter(([key]) => key !== id));
+      return gesture === null ? rest : { ...rest, [id]: gesture };
+    });
   const all = { value: '', label: translateAdmin(language, 'admin.list.all') };
   const yesNo = [
     all,
@@ -157,6 +162,9 @@ export function AdminUsersPanel({
       ],
       onChange: filterOf('isActive'),
     },
+  ];
+
+  const secondary: readonly AdminToolbarFilter[] = [
     { id: 'emailVerified', label: translateAdmin(language, 'admin.filter.emailVerified'), value: state.filters.emailVerified ?? '', options: yesNo, onChange: filterOf('emailVerified') },
     { id: 'phoneVerified', label: translateAdmin(language, 'admin.people.filter.phoneVerified'), value: state.filters.phoneVerified ?? '', options: yesNo, onChange: filterOf('phoneVerified') },
     { id: 'twoFactorEnabled', label: translateAdmin(language, 'admin.filter.twoFactor'), value: state.filters.twoFactorEnabled ?? '', options: yesNo, onChange: filterOf('twoFactorEnabled') },
@@ -175,7 +183,6 @@ export function AdminUsersPanel({
     },
   ];
 
-  const total = list.query.data?.total;
   const hidden = interpretPresence('unknown', language);
 
   const columns: readonly AdminColumn<AdminUserRow>[] = [
@@ -234,7 +241,18 @@ export function AdminUsersPanel({
             id: 'actions',
             header: translateAdmin(language, 'admin.people.col.actions'),
             priority: 1 as const,
-            cell: (row: AdminUserRow) => <AdminUserRowActions row={row} language={language} onAnnounce={announcer.announce} deps={deps} now={now} />,
+            cell: (row: AdminUserRow) =>
+              rowGesturesOf(row, now()).length === 0 && inFlight[row.id] === undefined ? null : (
+                <AdminUserRowActions
+                  row={row}
+                  language={language}
+                  onAnnounce={announcer.announce}
+                  running={inFlight[row.id] ?? null}
+                  onRunning={onRunning}
+                  deps={deps}
+                  now={now}
+                />
+              ),
           },
         ]
       : []),
@@ -256,8 +274,8 @@ export function AdminUsersPanel({
             language={language}
             search={{ label: translateAdmin(language, 'admin.users.search'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
+            secondary={secondary}
             onReset={list.reset}
-            trailing={total === undefined ? undefined : translateAdmin(language, 'admin.users.count', { count: formatCount(total, language) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.people.list.empty') }}
@@ -268,7 +286,7 @@ export function AdminUsersPanel({
           { value: 'lastName', label: translateAdmin(language, SORT_LABELS.lastName) },
         ]}
       />
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }
@@ -291,7 +309,6 @@ export default function AdminUsersScreen() {
           <AdminPageHeader
             language={language}
             title={title}
-            subtitle={translateAdmin(language, 'admin.nav.users.hint')}
             place={{ section: 'users' }}
             actions={
               /* CRÉER UN COMPTE (#8217) — en haut à droite de l'en-tête (#8289) ; le compte créé
@@ -315,7 +332,7 @@ export default function AdminUsersScreen() {
               }}
             />
           ) : null}
-          <AdminAnnouncement text={announcer.text} />
+          <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
         </div>
       )}
     </AdminSectionScreen>

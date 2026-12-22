@@ -65,6 +65,46 @@ final class IncomingCallViewTests: XCTestCase {
         )
     }
 
+    // MARK: - L'onde de sonnerie (#25705)
+
+    func test_opacity_atRest_isTheBase() {
+        XCTAssertEqual(CallRingWave.opacity(scale: CallRingWave.restScale, base: 0.6), 0.6, accuracy: 0.0001)
+    }
+
+    func test_opacity_atPeak_hasFadedOut() {
+        XCTAssertEqual(CallRingWave.opacity(scale: CallRingWave.peakScale, base: 0.6), 0, accuracy: 0.0001)
+    }
+
+    func test_opacity_halfway_isHalfTheBase() {
+        let half = (CallRingWave.restScale + CallRingWave.peakScale) / 2
+        XCTAssertEqual(CallRingWave.opacity(scale: half, base: 0.8), 0.4, accuracy: 0.0001)
+    }
+
+    func test_opacity_outsideTheWave_isClamped() {
+        XCTAssertEqual(CallRingWave.opacity(scale: 0.5, base: 0.6), 0.6, accuracy: 0.0001)
+        XCTAssertEqual(CallRingWave.opacity(scale: 3, base: 0.6), 0, accuracy: 0.0001)
+        XCTAssertEqual(CallRingWave.opacity(scale: 1, base: -0.2), 0, accuracy: 0.0001)
+    }
+
+    func test_ringLoops_useThePulseToken_neverALocalRepeatForever() throws {
+        let incoming = AppSourceGuard.stripComments(try incomingCallViewSource())
+        let states = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+States.swift"))
+        let call = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView.swift"))
+        for (name, code) in [("IncomingCallView", incoming), ("CallView+States", states), ("CallView", call)] {
+            XCTAssertFalse(code.contains(".repeatForever("), "\(name) redéclare une boucle locale")
+        }
+        XCTAssertTrue(incoming.contains("MeeshyMotion.loopAnimation(.pulse"))
+        XCTAssertTrue(incoming.contains("MeeshyMotion.loopAnimation(.float"), "l'avatar respire, il ne saute pas")
+        XCTAssertTrue(states.contains("MeeshyMotion.loopAnimation(.pulse"))
+        XCTAssertTrue(incoming.contains("CallRingWave.opacity(") && states.contains("CallRingWave.opacity("))
+    }
+
+    func test_audioHeader_saysTheTypeOnce() throws {
+        let source = AppSourceGuard.stripComments(try incomingCallViewSource())
+        XCTAssertFalse(source.contains("callTypeBadge"), "« Appel audio entrant » dit déjà le type : pas de badge « Audio »")
+        XCTAssertTrue(source.contains("call.incoming.audioLine"))
+    }
+
     // MARK: - Reduce Motion support
 
     func test_incomingCallView_readsReduceMotionEnvironment() throws {
@@ -79,7 +119,7 @@ final class IncomingCallViewTests: XCTestCase {
     func test_incomingCallView_ringAnimation_isStaticWhenReduceMotion() throws {
         let source = try incomingCallViewSource()
         XCTAssertTrue(
-            source.contains("reduceMotion ? nil"),
+            source.contains("reduce: reduceMotion"),
             "Ring pulse animations must be nil when reduceMotion is enabled — " +
             "repeating scale animations can trigger vestibular discomfort."
         )

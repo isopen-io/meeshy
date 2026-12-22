@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lot: appel-entrant-plein-ecran-autorise (#25753) — l'invitation, faite une seule fois, à rétablir le plein écran des appels (Android 14+). -->
+<resources>
+    <string name="call_full_screen_invite_title">Mostra le chiamate sulla schermata di blocco</string>
+    <string name="call_full_screen_invite_body">Consenti le chiamate a schermo intero per aprire le chiamate in arrivo anche a telefono bloccato. Tocca per consentire.</string>
+</resources>

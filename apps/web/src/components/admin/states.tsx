@@ -6,6 +6,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { useOnline } from '@/lib/net/online';
 import { Link } from '@/routes/route-table';
 
+import { AdminButton } from './button';
 import { AdminGlyph, type AdminGlyphName } from './admin-glyph';
 import { BRAND, EDGE, INK, INK2, SURFACE, TONE_COLOR, toneBackground } from './tone';
 
@@ -17,7 +18,6 @@ const CARD = { backgroundColor: SURFACE, border: `1px solid ${EDGE}` } as const;
  * classe neuve entre dans la feuille de la première peinture, tenue au plafond (`budgets.json`).
  */
 const STATE_CARD = { ...CARD, padding: 'clamp(1.5rem, 6%, 2rem) clamp(0.75rem, 6%, 2rem)' } as const;
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /**
  * **L'ÉTAT DE CHARGEMENT, ANNONCÉ** (#8876) — un squelette est un dessin : sans texte, rien
@@ -104,8 +104,8 @@ export function AdminDeniedScreen({ language }: { readonly language: AdminLangua
         </p>
         <Link
           to="list"
-          className="mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-          style={{ backgroundColor: BRAND, minHeight: 44 }}
+          className="btn-press mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ backgroundColor: BRAND, minHeight: 44, outlineColor: BRAND }}
         >
           {translate(language, 'pending.back')}
         </Link>
@@ -151,15 +151,34 @@ export function AdminEmptyState({
   );
 }
 
+export function AdminRetryButton({
+  language,
+  retrying = false,
+  onRetry,
+}: {
+  readonly language: AdminLanguage;
+  readonly retrying?: boolean;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <AdminButton tone="secondary" wrap busy={retrying} data={{ 'data-admin-retry': '' }} onClick={onRetry}>
+      {retrying ? null : <AdminGlyph name="arrowClockwise" size={16} />}
+      {translateAdmin(language, 'admin.kit.retry')}
+    </AdminButton>
+  );
+}
+
 /** L'ERREUR avec son « Réessayer » : jamais un écran qui échoue sans issue. */
 export function AdminErrorState({
   language,
   message,
   onRetry,
+  retrying = false,
 }: {
   readonly language: AdminLanguage;
   readonly message?: string;
   readonly onRetry: () => void;
+  readonly retrying?: boolean;
 }) {
   return (
     <div role="alert" data-admin-error className="grid justify-items-center gap-3 rounded-card text-center" style={STATE_CARD}>
@@ -169,16 +188,10 @@ export function AdminErrorState({
       <p className="text-body font-semibold" style={{ color: INK }}>
         {message ?? translateAdmin(language, 'admin.kit.error')}
       </p>
-      <button
-        type="button"
-        data-admin-retry
-        onClick={onRetry}
-        className={`inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-chip text-body font-semibold text-ios-on-brand ${FOCUS}`}
-        style={{ minHeight: 44, paddingInline: 'clamp(0.75rem, 3vw, 1.25rem)', backgroundColor: BRAND, outlineColor: BRAND }}
-      >
-        <AdminGlyph name="arrowClockwise" size={16} />
+      <AdminButton tone="primary" wrap busy={retrying} data={{ 'data-admin-retry': '' }} onClick={onRetry}>
+        {retrying ? null : <AdminGlyph name="arrowClockwise" size={16} />}
         {translateAdmin(language, 'admin.kit.retry')}
-      </button>
+      </AdminButton>
     </div>
   );
 }

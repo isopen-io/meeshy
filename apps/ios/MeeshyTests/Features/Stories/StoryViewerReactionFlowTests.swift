@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshyUI
 @testable import Meeshy
 
 /// Tests-de-spec pour `triggerStoryReaction` et le vol de réaction qui a
@@ -332,5 +333,96 @@ final class StoryViewerReactionFlowTests: XCTestCase {
             atom.contains(".accessibilityAddTraits(.isButton)"),
             "le chemin gesture-world de l'atome doit annoncer le trait bouton à VoiceOver"
         )
+    }
+}
+
+// MARK: - #25565 — le lecteur bouge par les jetons de K26
+
+final class StoryReactionFlightScheduleTests: XCTestCase {
+
+    func test_resolve_full_travelsForTheTravelTokensDuration() {
+        let schedule = StoryReactionFlightSchedule.resolve(reduce: false)
+        XCTAssertTrue(schedule.travels)
+        XCTAssertEqual(schedule.arrivalMilliseconds,
+                       MeeshyMotionRecipe.resolve(token: .travel).effectiveDurationMilliseconds)
+        XCTAssertGreaterThan(schedule.lingerMilliseconds, 0)
+    }
+
+    func test_resolve_reduced_fadesInPlace_atTheShortFade() {
+        let schedule = StoryReactionFlightSchedule.resolve(reduce: true)
+        XCTAssertFalse(schedule.travels, "Sous réduction, l'émoji ne traverse plus l'écran")
+        XCTAssertEqual(schedule.arrivalMilliseconds, MeeshyMotionRecipe.reducedFadeMilliseconds)
+        XCTAssertEqual(schedule.lingerMilliseconds, 0)
+    }
+
+    func test_theFlight_hasNoHardCodedTimer() throws {
+        let view = MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryReactionFlightView.swift"))
+        XCTAssertFalse(view.contains("asyncAfter"))
+        XCTAssertFalse(view.contains(".easeInOut("))
+        XCTAssertTrue(view.contains("MeeshyMotion.animation(.travel, reduce: reduceMotion)"))
+    }
+}
+
+/// **Une garde de source** : le lecteur de stories ne déclare plus de ressort ni
+/// de courbe à littéraux. Exclues : les entrées d'ouverture choisies par
+/// l'auteur (`StoryOpeningEntrance`, `StoryGroupIntroPolicy`), gardées par choix
+/// utilisateur (StoryGroupIntroRevealOverlapTests).
+final class StoryReaderMotionTokenGuardTests: XCTestCase {
+
+    private static let excluded: Set<String> = ["StoryOpeningEntrance.swift", "StoryGroupIntroPolicy.swift"]
+    private static let literalCurves = [
+        #"\.spring\(\s*response:\s*[0-9.]"#,
+        #"\.easeInOut\(\s*duration:\s*[0-9.]"#,
+        #"\.easeIn\(\s*duration:\s*[0-9.]"#,
+        #"\.easeOut\(\s*duration:\s*[0-9.]"#,
+    ]
+
+    func test_theReader_declaresNoLiteralSpringOrCurve() throws {
+        let folder = MyStoriesSourceCorpus.appRoot().appendingPathComponent("Meeshy/Features/Stories/Views")
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0.hasSuffix(".swift") && !Self.excluded.contains($0) }
+        XCTAssertGreaterThan(files.count, 50, "la garde doit lire le dossier entier")
+        var offenders: [String] = []
+        for file in files {
+            let source = MyStoriesSourceCorpus.strippingComments(
+                try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8))
+            for pattern in Self.literalCurves where source.range(of: pattern, options: .regularExpression) != nil {
+                offenders.append("\(file) : \(pattern)")
+            }
+        }
+        XCTAssertEqual(offenders, [], "Un geste du lecteur passe par un jeton de MeeshyMotion (#25565).")
+    }
+
+    func test_theExcludedOpenings_stillExist() {
+        let folder = MyStoriesSourceCorpus.appRoot().appendingPathComponent("Meeshy/Features/Stories/Views")
+        for file in Self.excluded {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path),
+                          "\(file) a disparu : retirer son exclusion")
+        }
+    }
+
+    /// stories-29 : la bulle du composeur replié est un bouton de verre du kit,
+    /// sa pastille posée par `.glassBadge`, et il se replie par le jeton `.morph`.
+    func test_theFoldedComposerBubble_isAKitGlassButton() throws {
+        let layer = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerLayer.swift"))
+        XCTAssertTrue(layer.contains("MeeshyGlassButton("))
+        XCTAssertTrue(layer.contains(".glassBadge { unfoldBadge(badge) }"))
+        XCTAssertFalse(layer.contains("Button(action: unfoldComposer)"))
+        XCTAssertTrue(layer.contains(".animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: isFolded)"))
+    }
+
+    /// stories-33 : la barre de progression s'épaissit au scrub par `.rise`.
+    func test_theProgressBars_thickenByTheRiseToken() throws {
+        let bars = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Stories/Views/StoryProgressBarsView.swift"))
+        XCTAssertTrue(bars.contains(".meeshyMotion(.rise, value: isScrubbing)"))
+    }
+
+    @MainActor
+    func test_theCubeSettle_isCriticallyDamped_onTheTravelResponse() {
+        XCTAssertNotNil(StoryGroupCube.settleAnimation(reduce: false))
+        XCTAssertNotNil(StoryGroupCube.settleAnimation(reduce: true), "sous réduction, le fondu court")
     }
 }

@@ -8,7 +8,7 @@ import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 
 import { AdminShareLinksPanel } from './admin-share-links';
@@ -97,6 +97,12 @@ const rowText = (host: ParentNode, id: string) => host.querySelector(`[data-admi
 const listPaths = (paths: readonly string[]) => paths.filter((path) => path.startsWith(`${adminEndpoints.shareLinks}?`));
 
 describe('la liste — nommée, jamais par clé de jointure', () => {
+  test('l’en-tête de liste se réduit à son titre, comme les autres listes (#25402)', async () => {
+    const { deps } = scripted(() => page(ROWS));
+    const host = await open(deps);
+    expectListHeaderBare(host);
+  });
+
   test('chaque lien dit son nom, sa conversation, son créateur, son usage, ses invités et son état', async () => {
     const { deps } = scripted(() => page(ROWS));
     const host = await open(deps);
@@ -212,11 +218,12 @@ describe('recherche, filtre et pagination — dans l’adresse, jamais au-delà 
     expect(window.location.search).toContain('offset=20');
   });
 
-  test('le compteur dit le total servi', async () => {
+  test('le total se dit une fois, au pied de la liste (#25443)', async () => {
     const { deps } = scripted(() => page(ROWS, 57, true));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('57 liens');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
   });
 });
 

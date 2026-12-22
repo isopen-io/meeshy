@@ -1,9 +1,7 @@
 package me.meeshy.app.community
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +77,7 @@ import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
+import me.meeshy.ui.component.avatar.avatarCutout
 
 /**
  * La liste des communautés (iOS `CommunityListScreen`) : en-tête avec retour et création, recherche,
@@ -343,7 +342,7 @@ private fun CommunityCard(
                     imageUrl = community.avatar,
                     modifier = Modifier
                         .graphicsLayer { rotationZ = avatarTilt }
-                        .border(BorderStroke(2.dp, Color.White.copy(alpha = 0.85f)), CircleShape),
+                        .avatarCutout(2.dp, Color.White.copy(alpha = 0.85f)),
                 )
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomStart) {

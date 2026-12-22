@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useId, type ReactNode } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { MeeshyFigure, MeeshyFigureBand, type MeeshyFigureProps } from '@/components/kit/meeshy-figures';
@@ -140,8 +140,10 @@ export function ProfileBlockedCard({
   readonly onAction: (kind: ProfileActionKind) => void;
   readonly onCopied: (message: string, tone: 'neutral' | 'error') => void;
   readonly pending?: ProfileActionKind | null;
+  /** La rangée de synthèse des conversations en commun, posée dans le verre de « Copier son lien » (#21913). */
   readonly children?: ReactNode;
 }) {
+  const remainsId = useId();
   return (
     <div data-profile-blocked="" className="grid gap-6">
       <MeeshyStateBlock
@@ -151,23 +153,27 @@ export function ProfileBlockedCard({
         message={translate(language, 'userProfile.blocked.body')}
         primary={{
           title: actionText(language, 'unblock'),
+          kind: 'outline',
           isPending: pending === 'unblock',
           disabled: busy || !online,
           data: { 'data-profile-action': 'unblock' },
           perform: () => onAction('unblock'),
         }}
         secondary={{
-          title: actionText(language, 'report'),
+          title: translate(language, 'userProfile.blocked.reportToo'),
+          glyph: <GlyphSvg glyph={PROFILE_GLYPHS.flag} size={16} />,
+          isDestructive: true,
           disabled: busy || !online,
           data: { 'data-profile-action': 'report' },
           perform: () => onAction('report'),
         }}
         announces={false}
       />
-      <section data-profile-blocked-remains="" className="grid gap-2" aria-label={translate(language, 'userProfile.blocked.remains')}>
-        <MeeshySectionHeader title={translate(language, 'userProfile.blocked.remains')} level={2} />
-        <ProfileCopyLinkRow language={language} username={username} onCopied={onCopied} />
-        {children}
+      <section data-profile-blocked-remains="" className="grid gap-2" aria-labelledby={remainsId}>
+        <div id={remainsId}>
+          <MeeshySectionHeader title={translate(language, 'userProfile.blocked.remains')} level={2} />
+        </div>
+        <ProfileCopyLinkRow language={language} username={username} onCopied={onCopied} before={children} />
       </section>
     </div>
   );

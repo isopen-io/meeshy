@@ -6,9 +6,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import me.meeshy.sdk.call.CallCameraEvent
 import me.meeshy.sdk.call.CallQualityStatsFeed
 import me.meeshy.sdk.call.CallStatsCollector
 import me.meeshy.sdk.call.WebRtcEngine
@@ -132,6 +134,14 @@ class WebRtcCallCoordinator @Inject constructor(
 
     /** Le pair a raccroché in-band (`bye`) : coupure immédiate, le `call:ended` qui suit est dédupliqué. */
     var onRemoteBye: ((reason: String?) -> Unit)? = null
+
+    /** L'offre du pair est posée : l'appelé qui décrochait sans elle n'attend plus (borne de 30 s, libellé d'attente). */
+    var onRemoteOfferApplied: (() -> Unit)?
+        get() = negotiator.onRemoteOfferApplied
+        set(value) { negotiator.onRemoteOfferApplied = value }
+
+    /** `true` quand l'offre du pair attend déjà, retenue par le préchauffage de la sonnerie : le décroché n'a rien à attendre. */
+    fun hasBufferedOffer(callId: String): Boolean = hasWarmPair(callId) && negotiator.hasBufferedOffer
 
     /** L'installation du pair a échoué (fabrique sans pair) : message précis, l'appel est abandonné. */
     var onSetupFailed: ((message: String) -> Unit)? = null
@@ -455,6 +465,22 @@ class WebRtcCallCoordinator @Inject constructor(
         val sends = !userMuted && !interrupted
         engine.setAudioEnabled(sends)
         mesh.setSendsAudio(sends)
+    }
+
+    /** Écoute la vie du capteur d'appel (retiré, en erreur, gelé, première image) dans [scope] ; [onEvent] y est rappelé. */
+    fun watchCamera(scope: CoroutineScope, onEvent: (CallCameraEvent) -> Unit) {
+        scope.launch { engine.cameraEvents.collect(onEvent) }
+    }
+
+    /** La caméra de l'appel est-elle libre de nouveau ? La reprise après une perte l'attend (iOS : fin d'interruption). */
+    fun cameraAvailability(): Flow<Boolean> = engine.cameraAvailability()
+
+    /** Relance le capteur après une perte et rend sa vidéo aux pairs ; `false` quand il refuse (l'appel reste en audio). */
+    fun resumeCamera(): Boolean {
+        if (!engine.resumeCamera()) return false
+        mesh.setSendsVideo(true)
+        videoEncoding.setUserWantsVideo(true)
+        return true
     }
 
     fun setCameraEnabled(enabled: Boolean) {

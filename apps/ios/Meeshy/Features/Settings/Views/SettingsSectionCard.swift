@@ -14,24 +14,7 @@ struct SettingsSectionCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: icon)
-                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    .foregroundStyle(Color(hex: color))
-                    /* L'ICÔNE EST DÉCORATIVE — relevé en revue
-                       d'accessibilité : sans ce masque, VoiceOver
-                       annonce le NOM DU SYMBOLE avant le titre, « waveform and
-                       mic, PROFIL VOCAL », « externaldrive fill, DONNÉES ».
-                       Une `Image(systemName:)` sans libellé prend le nom de
-                       l'asset comme libellé par défaut ; le titre à côté dit
-                       déjà tout ce que l'icône illustre. */
-                    .accessibilityHidden(true)
-                Text(title.uppercased())
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(hex: color))
-                    .tracking(1.2)
-            }
-            .padding(.leading, MeeshySpacing.xs)
+            SettingsSectionHeader(title: title, icon: icon, color: color)
 
             if let sentence {
                 SettingsSentence(text: sentence)
@@ -161,12 +144,8 @@ enum SettingsOrientation {
         String(localized: "settings.interface.reading_modes.orientation", defaultValue: "Lisez une conversation en Bulles, Script, Résumé, Focal ou Rivière.", bundle: .main)
     }
 
-    static var messageGestures: String {
-        String(localized: "settings.beta.message_gestures.hint", defaultValue: "Tenir un message pour y répondre, toucher deux fois pour ouvrir ses actions.", bundle: .main)
-    }
-
     static var all: [String] {
-        [voice, transcription, packs, progression, affiliate, lentilleList, readingModes, riviereMode, riviereUnavailable, encryption, messageGestures]
+        [voice, transcription, packs, progression, affiliate, lentilleList, readingModes, riviereMode, riviereUnavailable, encryption]
     }
 }
 

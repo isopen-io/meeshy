@@ -18,14 +18,22 @@ nonisolated enum ProfileCardMode: String, Hashable, Identifiable, CaseIterable {
     }
 }
 
+/// Ce que ma carte montre une fois, jamais deux (#25583, règle 3 de #21517).
+nonisolated enum ProfileCardOnce {
+    /// « Montrer mon QR » redit l'onglet QR du segmenté : il n'est la sortie que de l'état indisponible, où le bloc
+    /// d'état l'appelle (planche `Etat-Erreur`).
+    static func showsShowMyQR(contactlessUnavailable: Bool) -> Bool { contactlessUnavailable }
+}
+
 /// Ma carte de profil en plein écran (#18871, planches `Carte-Profil` et `Sans-Contact`) : sans sélecteur de faces
-/// (loi 5). Le QR (K31) suit l'inclinaison du téléphone et pousse la luminosité ; l'adresse se lit dessous en texte,
-/// jamais seulement dans le code. « Ce QR montre » (K47, #19487) choisit sa charge : ma vitrine publique, ou une
+/// (loi 5). Le QR (K31) suit l'inclinaison du téléphone et pousse la luminosité ; l'adresse se lit en légende de la
+/// carte, en texte, jamais seulement dans le code — et une seule fois. « Ce QR montre » (K47, #19487) choisit sa charge : ma vitrine publique, ou une
 /// invitation dont le jeton bref fait partir une demande d'ami au scan. « Mettre en story » sème la carte dans le composer.
 ///
 /// Le sans contact (#19484) : les deux téléphones se trouvent de proche en proche (`ContactlessExchangeSection`),
 /// chacun choisit ce qu'il donne, et le jeton bref de la passerelle porte le choix. Sous le parcours, « Sans la puce »
-/// garde le QR : on montre le sien, ou on scanne celui de l'autre — le même geste. Un téléphone qui ne peut pas le dit
+/// garde le QR : on montre le sien, ou on scanne celui de l'autre par « Scanner » de la barre du haut, à la même place
+/// dans les deux modes. Un téléphone qui ne peut pas le dit
 /// en bloc d'état, et le QR reste.
 struct ProfileCardView: View {
     let user: MeeshyUser?
@@ -74,7 +82,7 @@ struct ProfileCardView: View {
 
     private var topBar: some View {
         HStack(spacing: MeeshySpacing.md) {
-            MeeshyGlassButton(systemImage: "xmark", label: ProfileLinksCopy.close, size: .s44, action: { dismiss() })
+            MeeshyGlassButton(systemImage: "xmark", label: ProfileLinksCopy.close, size: .s44, tone: .theme, action: { dismiss() })
             Text(ProfileLinksCopy.cardTitle)
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .heavy, design: .rounded))
                 .foregroundStyle(theme.textPrimary)
@@ -91,7 +99,6 @@ struct ProfileCardView: View {
     private var qrContent: some View {
         VStack(spacing: MeeshySpacing.lg) {
             codeCard(size: .large)
-            MeeshyNote(link.displayText, lead: .systemImage("link"), tint: accent)
             MeeshyNote(ProfileLinksCopy.tiltHint, lead: .systemImage("iphone.radiowaves.left.and.right"))
             actions
             qrShowsChoice
@@ -204,12 +211,11 @@ struct ProfileCardView: View {
             codeCard(size: .compact)
                 .frame(maxWidth: .infinity)
             MeeshyNote(ProfileLinksCopy.anyCamera, lead: .systemImage("camera"))
-            MeeshyButton(ProfileLinksCopy.showMyQR, systemImage: "qrcode", kind: .primary, width: .fill, tint: accent,
-                         action: { mode = .qr })
-                .accessibilityIdentifier("profile.card.contactless.showQR")
-            MeeshySectionHeader(title: ProfileLinksCopy.orScan)
-            MeeshyButton(ProfileLinksCopy.scan, systemImage: "qrcode.viewfinder", kind: .outline, width: .fill,
-                         tint: accent, action: { scannerShown = true })
+            if ProfileCardOnce.showsShowMyQR(contactlessUnavailable: contactlessUnavailable) {
+                MeeshyButton(ProfileLinksCopy.showMyQR, systemImage: "qrcode", kind: .primary, width: .fill, tint: accent,
+                             action: { mode = .qr })
+                    .accessibilityIdentifier("profile.card.contactless.showQR")
+            }
         }
     }
 

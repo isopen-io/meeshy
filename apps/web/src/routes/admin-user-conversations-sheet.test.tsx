@@ -293,12 +293,14 @@ describe('une absence s’explique, elle ne se confond pas avec un vide', () => 
     const host = await monterAvec(transportQuiEchoue());
     expect(host.querySelector('[data-admin-absence]')).not.toBe(null);
     expect(host.textContent ?? '').not.toContain(translateAdmin('fr', 'admin.conv.empty'));
+    expect(host.querySelector('[data-admin-absence] [data-admin-error] [data-admin-retry]')).not.toBe(null);
   });
 
   test('CONTRASTE — une liste VRAIMENT vide dit bien qu’elle est vide', async () => {
     const host = await monterAvec(transportVide());
     expect(host.querySelector('[data-admin-absence]')).toBe(null);
     expect(host.textContent ?? '').toContain(translateAdmin('fr', 'admin.conv.empty'));
+    expect(host.querySelector('[data-admin-empty]')?.textContent).toContain(translateAdmin('fr', 'admin.conv.empty'));
   });
 });
 
@@ -342,12 +344,30 @@ describe('les MÉDIAS aussi : un échec n’est pas « rien publié »', () => {
     const host = await monterMedias(transportRefus());
     expect(host.querySelector('[data-admin-absence]')).not.toBe(null);
     expect(host.textContent ?? '').not.toContain(translateAdmin('fr', 'admin.media.empty'));
+    expect(host.querySelector('[data-admin-absence] [data-admin-error] [data-admin-retry]')).not.toBe(null);
+  });
+
+  test('tourner la page garde la page lue à l’écran, atténuée, jusqu’à la suivante (#25402)', async () => {
+    const transport = (async () => ({ ok: false, status: 0, error: 'jamais appelé' })) as unknown as HttpTransport;
+    transport.request = (async (req: HttpRequest): Promise<ApiResult<unknown>> =>
+      req.path.includes('offset=0')
+        ? { ok: true, status: 200, data: [{ id: 'media-1', originalName: 'photo.jpg', mimeType: 'image/jpeg', fileSize: 10 }], pagination: { total: 40, offset: 0, limit: 20, hasMore: true } }
+        : new Promise(() => undefined)) as HttpTransport['request'];
+    const host = await monterMedias(transport);
+    expect(host.querySelector('[data-admin-media="media-1"]')).not.toBe(null);
+
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-list-next]'));
+    await mounter.settle();
+    expect(host.querySelector('[data-admin-media="media-1"]')).not.toBe(null);
+    expect(host.querySelector('[data-admin-media="media-1"]')?.closest('[aria-busy="true"]')).not.toBe(null);
+    expect(host.querySelector('[data-admin-loading]')).toBe(null);
   });
 
   test('CONTRASTE — une galerie VRAIMENT vide le dit', async () => {
     const host = await monterMedias(transportVideMedia());
     expect(host.querySelector('[data-admin-absence]')).toBe(null);
     expect(host.textContent ?? '').toContain(translateAdmin('fr', 'admin.media.empty'));
+    expect(host.querySelector('[data-admin-empty]')?.textContent).toContain(translateAdmin('fr', 'admin.media.empty'));
   });
 });
 

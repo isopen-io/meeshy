@@ -463,3 +463,52 @@ final class StoryReaderChromeLawTests: XCTestCase {
         XCTAssertFalse(block.contains("onLongPressFreeze"))
     }
 }
+
+// MARK: - #25565 — le lecteur se pilote au clavier (iPad, clavier physique)
+
+final class StoryReaderKeyboardTests: XCTestCase {
+
+    func test_command_escape_inFullscreen_exitsTheSessionOnly() {
+        XCTAssertEqual(StoryReaderKeyboard.command(for: .escape, isFullscreenSession: true, isRightToLeft: false),
+                       .exitFullscreen)
+    }
+
+    func test_command_escape_outsideFullscreen_closesTheReader() {
+        XCTAssertEqual(StoryReaderKeyboard.command(for: .escape, isFullscreenSession: false, isRightToLeft: false),
+                       .close)
+    }
+
+    func test_command_arrows_leftToRight_followTheReadingDirection() {
+        XCTAssertEqual(StoryReaderKeyboard.command(for: .rightArrow, isFullscreenSession: false, isRightToLeft: false), .next)
+        XCTAssertEqual(StoryReaderKeyboard.command(for: .leftArrow, isFullscreenSession: true, isRightToLeft: false), .previous)
+    }
+
+    func test_command_arrows_rightToLeft_areMirrored() {
+        XCTAssertEqual(StoryReaderKeyboard.command(for: .leftArrow, isFullscreenSession: false, isRightToLeft: true), .next)
+        XCTAssertEqual(StoryReaderKeyboard.command(for: .rightArrow, isFullscreenSession: false, isRightToLeft: true), .previous)
+    }
+
+    /// Pendant la frappe d'un commentaire, les flèches déplacent le curseur et
+    /// Échap appartient au champ : aucune touche ne change de story ni ne ferme.
+    func test_command_whileTyping_answersNothing() {
+        for key in StoryReaderKeyboard.Key.allCases {
+            for isFullscreenSession in [false, true] {
+                XCTAssertNil(StoryReaderKeyboard.command(for: key, isFullscreenSession: isFullscreenSession,
+                                                         isRightToLeft: false, isTyping: true))
+                XCTAssertNotNil(StoryReaderKeyboard.command(for: key, isFullscreenSession: isFullscreenSession,
+                                                            isRightToLeft: false, isTyping: false))
+            }
+        }
+    }
+
+    func test_theCanvas_mountsTheShortcuts_besideTheAccessibilityActions() throws {
+        let canvas = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Stories/Views/StoryViewerView+Canvas.swift"))
+        XCTAssertEqual(canvas.components(separatedBy: ".modifier(StoryReaderKeyboardShortcuts(").count - 1, 1)
+        XCTAssertTrue(canvas.contains("isTyping: isComposerEngaged"), "la frappe d'un commentaire garde ses touches")
+        let hold = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Stories/Views/StoryViewerView+PlaybackHold.swift"))
+        XCTAssertTrue(hold.contains(".keyboardShortcut(key.equivalent, modifiers: [])"))
+        XCTAssertTrue(hold.contains(".accessibilityHidden(true)"), "les raccourcis ne doublent pas les actions VoiceOver")
+    }
+}

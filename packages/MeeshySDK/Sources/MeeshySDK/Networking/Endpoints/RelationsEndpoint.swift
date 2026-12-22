@@ -15,6 +15,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case activity
     case battery
     case batteryAsksByAskIdAnswer(askId: String)
+    case bloodBundle
     case byUserId(userId: String)
     case byUserIdActivitySettings(userId: String)
     case byUserIdBattery(userId: String)
@@ -65,6 +66,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .activity: return "/api/v1/relations/activity"
         case .battery: return "/api/v1/relations/battery"
         case .batteryAsksByAskIdAnswer(let askId): return "/api/v1/relations/battery/asks/\(askId)/answer"
+        case .bloodBundle: return "/api/v1/relations/blood-bundle"
         case .byUserId(let userId): return "/api/v1/relations/\(userId)"
         case .byUserIdActivitySettings(let userId): return "/api/v1/relations/\(userId)/activity/settings"
         case .byUserIdBattery(let userId): return "/api/v1/relations/\(userId)/battery"

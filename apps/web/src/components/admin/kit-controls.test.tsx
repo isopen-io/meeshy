@@ -74,12 +74,35 @@ describe('AdminListToolbar — ne dessine que ce que la passerelle sert', () => 
 
     const recherche = await mount(<AdminListToolbar language="fr" search={{ label: 'r', value: 'awa', onChange: () => undefined }} onReset={() => undefined} />);
     expect(recherche.querySelector('[data-admin-list-reset]')?.textContent).toContain('Réinitialiser');
+    expect(recherche.querySelector<HTMLElement>('[data-admin-list-reset]')?.className.split(' ')).toContain('btn-press');
   });
 
   test('le compteur de fin de barre, et tout passe à la ligne (375 px sans défilement horizontal)', async () => {
     const host = await mount(<AdminListToolbar language="fr" trailing="1 204 comptes" />);
     expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('1 204 comptes');
     expect(host.querySelector('[data-admin-toolbar]')?.className).toContain('flex-wrap');
+  });
+});
+
+describe('AdminListToolbar — les filtres rares derrière « Filtres » (#25402)', () => {
+  const rare = (value: string) => ({ id: 'period', label: 'Période', value, options: [{ value: '', label: 'Toutes' }, { value: '7d', label: '7 jours' }], onChange: () => undefined });
+  const status = { id: 'status', label: 'Statut', value: '', options: [{ value: '', label: 'Tous' }], onChange: () => undefined };
+
+  test('au repos, seuls les filtres courants sont posés ; un bouton « Filtres » ouvre les autres', async () => {
+    const host = await mount(<AdminListToolbar language="fr" filters={[status]} secondary={[rare('')]} onReset={() => undefined} />);
+    expect(host.querySelector('[data-admin-filter="status"]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-filter="period"]')).toBeNull();
+    const more = host.querySelector<HTMLButtonElement>('[data-admin-filters-more]');
+    expect(more?.textContent).toBe('Filtres');
+    expect(more?.getAttribute('aria-haspopup')).toBe('dialog');
+    await mounter.click(more);
+    expect(document.querySelector('[data-admin-filters-sheet] [data-admin-filter="period"]')).not.toBeNull();
+  });
+
+  test('un filtre rare posé se compte sur le bouton, et fait apparaître « Réinitialiser » dans la barre', async () => {
+    const host = await mount(<AdminListToolbar language="fr" filters={[status]} secondary={[rare('7d')]} onReset={() => undefined} />);
+    expect(host.querySelector('[data-admin-filters-more]')?.textContent).toBe('Filtres · 1');
+    expect(host.querySelector('[data-admin-toolbar] > [data-admin-list-reset]')).not.toBeNull();
   });
 });
 
@@ -162,6 +185,21 @@ describe('AdminSortControl — le tri des cartes', () => {
   });
 });
 
+describe('AdminPager — le total se lit formaté', () => {
+  test('les grands nombres portent le séparateur de milliers de la langue', async () => {
+    const host = await mount(<AdminPager language="fr" offset={1000} limit={20} count={20} total={12408} hasMore pageSizes={[20]} onPage={() => undefined} />);
+    expect((host.querySelector('[data-admin-list-range]')?.textContent ?? '').replace(/[\u202f\u00a0]/g, ' ')).toBe('1 001–1 020 sur 12 408');
+  });
+});
+
+describe('AdminPager — une seule taille de page ne se choisit pas', () => {
+  test('sans second choix, aucune liste déroulante : un contrôle qui ne change rien n’est pas dessiné', async () => {
+    const host = await mount(<AdminPager language="fr" offset={0} limit={20} count={20} total={57} hasMore pageSizes={[20]} onPage={() => undefined} />);
+    expect(host.querySelector('[data-admin-page-size]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-next]')).not.toBeNull();
+  });
+});
+
 describe('AdminPager — tient dans 375 px', () => {
   test('le groupe de contrôles passe à la ligne, et chaque contrôle fait 44 px', async () => {
     const host = await mount(
@@ -173,6 +211,18 @@ describe('AdminPager — tient dans 375 px', () => {
     expect(host.querySelector<HTMLSelectElement>('[data-admin-page-size]')?.style.minHeight).toBe('44px');
     expect(host.querySelector<HTMLButtonElement>('[data-admin-list-prev]')?.style.minHeight).toBe('44px');
     expect(host.querySelector<HTMLButtonElement>('[data-admin-list-next]')?.style.minHeight).toBe('44px');
+  });
+
+  test('Précédents et Suivants vivent dans leur propre groupe, sans la taille de page : c’est le groupe qui passe à la ligne, jamais l’un sans l’autre (#25626)', async () => {
+    const host = await mount(
+      <AdminPager language="fr" offset={20} limit={20} count={20} total={57} hasMore pageSizes={[20, 50, 100]} onPage={() => undefined} />,
+    );
+    const pair = host.querySelector('[data-admin-list-prev]')?.parentElement;
+
+    expect(pair?.hasAttribute('data-admin-list-pair')).toBe(true);
+    expect(pair?.querySelector('[data-admin-list-next]')).not.toBeNull();
+    expect(pair?.querySelector('[data-admin-page-size]')).toBeNull();
+    expect(pair?.parentElement?.querySelector(':scope > label [data-admin-page-size]')).not.toBeNull();
   });
 });
 
@@ -188,6 +238,7 @@ describe('AdminFilterChips', () => {
     expect(attente?.querySelector('svg')).not.toBeNull();
     expect(attente?.textContent).toContain('12');
     expect(attente?.style.minHeight).toBe('44px');
+    expect(attente?.className.split(' ')).toContain('btn-press');
   });
 
   test('toucher une puce la choisit', async () => {

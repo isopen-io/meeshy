@@ -100,10 +100,8 @@ nonisolated enum ComposerOneLineLayout {
         case absent
     }
 
-    /// Ce que porte la fin du champ.
+    /// Ce que porte la fin du champ : la langue, au focus. La caméra en est sortie (#25386).
     enum FieldEnd: Equatable, Sendable {
-        /// Sans focus : toucher ouvre la caméra, l'appui long la photothèque (A2).
-        case photo
         /// Avec le focus, jusqu'à dix mots (A3, A4).
         case language
         case none
@@ -116,11 +114,15 @@ nonisolated enum ComposerOneLineLayout {
     }
 
     struct Placement: Equatable, Sendable {
+        /// Le micro, bouton rond À CÔTÉ du champ, hors de son verre (#25386).
         let mic: Bool
+        /// La caméra, bouton rond à côté du champ, au repos comme au focus (#25386) : toucher ouvre la caméra,
+        /// l'appui long la photothèque (A2) ; pendant une prise, la photothèque (I5).
+        let camera: Bool
         let wand: Spot
         let mention: Spot
         let fieldEnd: FieldEnd
-        /// L'emoji du champ est devenu le sticker à droite du champ (B2, C1).
+        /// Le sticker à droite du champ, au repos comme au focus (#25386 ; était le palier B2, C1).
         let stickerOnRight: Bool
 
         /// La colonne au-dessus de (+), dans l'ordre où elle se lit du haut vers le bas (B3).
@@ -130,8 +132,11 @@ nonisolated enum ComposerOneLineLayout {
 
         /// Le champ ne porte plus que du texte (B3).
         var fieldHasNoIcon: Bool {
-            !mic && wand != .field && mention != .field && fieldEnd == .none
+            wand != .field && mention != .field && fieldEnd == .none
         }
+
+        /// Les boutons ronds posés à côté du champ.
+        var besideDoors: Int { (camera ? 1 : 0) + (mic ? 1 : 0) }
     }
 
     static func placement(_ context: Context) -> Placement {
@@ -141,12 +146,13 @@ nonisolated enum ComposerOneLineLayout {
         let focused = context.fieldFocused && !context.recording
         let risen = focused ? focusedAboveAdd(context) : []
         return Placement(
-            mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
+            mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
+            camera: offer.camera,
             wand: offer.effects ? spot(.wand, focused: focused, risen: risen, resting: short ? .field : .aboveAdd) : .absent,
             mention: offer.mentions ? spot(.mention, focused: focused, risen: risen, resting: veryLong ? .aboveAdd : .field) : .absent,
             // Très long, le champ n'a plus d'icône — sauf la langue d'un message qu'on modifie (H2).
             fieldEnd: veryLong && !(context.editing && context.fieldFocused) ? .none : fieldEnd(context),
-            stickerOnRight: offer.emoji && !short)
+            stickerOnRight: offer.emoji)
     }
 
     private static func spot(_ item: AboveAdd, focused: Bool, risen: [AboveAdd], resting: Spot) -> Spot {
@@ -168,7 +174,7 @@ nonisolated enum ComposerOneLineLayout {
 
     private static func fieldEnd(_ context: Context) -> FieldEnd {
         let offer = context.offer
-        guard context.fieldFocused, !context.recording else { return offer.camera ? .photo : .none }
+        guard context.fieldFocused, !context.recording else { return .none }
         let languageOpen = context.editing || context.wordCount <= languageWordLimit
         return offer.language && languageOpen ? .language : .none
     }

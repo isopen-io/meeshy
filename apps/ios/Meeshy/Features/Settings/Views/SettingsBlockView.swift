@@ -27,17 +27,36 @@ struct SettingsBlockView<Row: View>: View {
 /// **Une rangée qui ouvre une feuille** : le libellé de `SettingsRowContent`
 /// et un chevron. Le toucher rend la main à l'écran, qui présente la feuille.
 struct SettingsNavigationRow: View {
-    let content: SettingsRowContent
+    let icon: String
+    let title: String
+    let color: String
+    let accessibilityLabel: String
+    let hint: String
     let action: () -> Void
+
+    init(icon: String, title: String, color: String, accessibilityLabel: String? = nil, hint: String = "",
+         action: @escaping () -> Void) {
+        self.icon = icon
+        self.title = title
+        self.color = color
+        self.accessibilityLabel = accessibilityLabel ?? title
+        self.hint = hint
+        self.action = action
+    }
+
+    init(content: SettingsRowContent, action: @escaping () -> Void) {
+        self.init(icon: content.icon, title: content.title, color: content.color,
+                  accessibilityLabel: content.accessibilityLabel, hint: content.hint, action: action)
+    }
 
     var body: some View {
         Button {
             action()
         } label: {
-            SettingsRowLabel(icon: content.icon, title: content.title, color: content.color, trailing: SettingsRowChevron())
+            SettingsRowLabel(icon: icon, title: title, color: color, trailing: SettingsRowChevron())
         }
-        .accessibilityLabel(content.accessibilityLabel)
-        .accessibilityHint(content.hint)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(hint)
     }
 }
 

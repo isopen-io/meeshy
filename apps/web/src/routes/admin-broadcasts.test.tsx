@@ -8,7 +8,7 @@ import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
 import { typeInto } from '@/test-support/act-mount';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectListHeaderBare } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -99,6 +99,12 @@ const waitForSearch = () =>
   });
 
 describe('la liste — nommée, jamais par identifiant', () => {
+  test('l’en-tête de liste se réduit à son titre, comme les autres listes (#25402)', async () => {
+    const { deps } = scripted({ list: () => page(ROWS) });
+    const host = await open(deps);
+    expectListHeaderBare(host);
+  });
+
   test('chaque diffusion dit son nom, son objet, son statut et où en est sa livraison', async () => {
     const { deps } = scripted({ list: () => page(ROWS) });
     const host = await open(deps);
@@ -220,29 +226,24 @@ describe('filtre, recherche et pagination', () => {
     expect(host.querySelector('[data-admin-list-range]')?.textContent).toMatch(/21/);
   });
 
-  test('le nombre de diffusions se lit dans la barre', async () => {
+  test('le nombre de diffusions se dit une fois, au pied de la liste (#25444)', async () => {
     const { deps } = scripted({ list: () => page(ROWS, 41, true) });
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toMatch(/41 diffusions/);
-  });
-
-  test('une seule diffusion se dit au singulier', async () => {
-    const { deps } = scripted({ list: () => page([ROWS[0]], 1) });
-    const host = await open(deps);
-
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('1 diffusion');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('41');
   });
 });
 
 describe('les états', () => {
-  test('aucune diffusion : l’état vide dit quoi faire', async () => {
+  test('aucune diffusion : l’état vide le dit, et « Nouvelle diffusion » reste la seule porte, dans l’en-tête (#25402)', async () => {
     const { deps } = scripted({ list: () => page([]) });
     const host = await open(deps);
 
     const empty = host.querySelector('[data-admin-empty]');
     expect(empty?.querySelector('p')?.textContent).toBe('Aucune diffusion');
-    expect(empty?.querySelector('[data-admin-action="new-empty"]')?.textContent).toContain('Écrire une diffusion');
+    expect(empty?.querySelector('button')).toBeNull();
+    expect(host.querySelectorAll('[data-admin-action="new"]')).toHaveLength(1);
   });
 
   test('aucun résultat pour un filtre : l’état vide filtré et « Réinitialiser »', async () => {
@@ -305,6 +306,8 @@ describe('les états', () => {
 describe('« Nouvelle diffusion » — la feuille de composition', () => {
   const openComposer = async (deps: AdminDeps, url = '/admin/broadcasts') => {
     const host = await open(deps, url);
+    expect(host.querySelector('[data-admin-action="new"]')?.className.split(' ')).toContain('btn-press');
+    expect(host.querySelector('[data-admin-action="new"]')?.className).not.toContain('active:scale');
     await mounter.click(host.querySelector<HTMLElement>('[data-admin-action="new"]'));
     return host;
   };
@@ -440,6 +443,8 @@ describe('« Nouvelle diffusion » — la feuille de composition', () => {
 
     const remove = host.querySelector<HTMLElement>('[data-admin-choice="languages"] [data-admin-choice-remove="es"]');
     expect(remove?.getAttribute('aria-label')).toBe('Retirer Espagnol');
+    expect(remove?.className.split(' ')).toContain('btn-press');
+    expect(remove?.style.minHeight).toBe('44px');
     await mounter.click(remove);
 
     expect(host.querySelector('[data-admin-choice="languages"] [data-admin-choice-remove]')).toBeNull();

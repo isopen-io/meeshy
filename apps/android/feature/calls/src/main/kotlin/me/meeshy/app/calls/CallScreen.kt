@@ -114,15 +114,14 @@ fun CallScreen(
     // Auto-dismiss a settled call after a short beat so the "Call ended" screen does
     // not linger (parity with iOS's 1.5 s settle → full-screen cover close). The
     // manual close button on the ended view remains for an immediate back-out.
-    // A RETRYABLE failure keeps the screen up: the user must have time to tap
-    // « Réessayer » (parity web retry-on-failure) — auto-dismiss would yank it.
+    // When « Réessayer » is offered (state.canRetry) the screen holds 12 s (iOS canRetryCall ?
+    // callEndRetryableSettleSeconds, web ENDED_RETRY_SCREEN_MS), then closes like any other.
     val endedOffer = rememberCallVoicemailOffer(state, viewModel, config)
     val voicemailOffer = rememberShownVoicemailOffer(endedOffer)
     val voicemailRelay: CallVoicemailViewModel = hiltViewModel()
     LaunchedEffect(state.isEnded, state.canRetry, endedOffer) {
-        val settle = if (state.isEnded) CallVoicemailOfferLaw.endedPanelMillis(state.endReason, endedOffer) else null
-        if (settle != null) {
-            delay(settle)
+        if (state.isEnded) {
+            delay(CallVoicemailOfferLaw.endedPanelMillis(state.canRetry, endedOffer))
             viewModel.dismiss()
             onClose()
         }
@@ -465,11 +464,14 @@ fun CallScreen(
                     onDismiss = chrome::backToMenu,
                 )
             }
-
-            CallToastHost(
-                toasts = extensions.toasts.toasts,
-                modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding(),
-            )
+            // #24220 : ce que l'appel annonce ou demande ne vit plus en haut de l'écran : c'est LA PLAQUE, dans la pilule
+            // (CallControlsPill). #25690 : avant l'établissement, sans pilule, l'annonce se montre sous l'en-tête, comme iOS.
+            if (showsEarlyAnnouncement(state.status, state.showsConnectedLayout, state.isEnded)) {
+                CallEarlyAnnouncement(
+                    toasts = extensions.toasts,
+                    modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding(),
+                )
+            }
         }
         }
     }

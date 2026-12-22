@@ -2,7 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - « Transférer » : l'écran de partage unique et ses portes (#9039, #10947)
+// MARK: - « Envoyer » : l'écran de partage unique et ses portes (#9039, #10947, #25346)
 
 extension ConversationView {
 
@@ -35,7 +35,7 @@ extension ConversationView {
                 onImageDiscussion: MessageCardDiscussion.offers(messages: viewModel.messages, endingAt: msgToForward.id)
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
                 onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
-                onShareOut: shareOutMedia(of: msgToForward, piece: pieceId)
+                onShareOut: shareOut(of: msgToForward, piece: pieceId), sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
             ),
             onDismiss: {
                 composerState.forwardMessage = nil
@@ -52,15 +52,13 @@ extension ConversationView {
         if MessageExitTransport.save(message, piece: pieceId, through: mediaSaveCoordinator) { HapticFeedback.light() }
     }
 
-    /// « Partager » depuis l'écran de partage (#25184) : quand ce qui part est
-    /// UN message porteur d'un média qui peut sortir, la feuille système reçoit
-    /// le fichier et sa légende ; sinon l'écran garde son partage de texte.
-    private func shareOutMedia(of message: Message, piece pieceId: String?) -> (@MainActor () async -> [Any]?)? {
-        guard composerState.forwardAdditionalMessages.isEmpty,
-              let payload = MessageExitTransport.shareOutPayload(
-                  for: message, caption: pieceId == nil ? MessageExitTransport.displayedText(message, in: viewModel) : "",
-                  piece: pieceId),
-              case .media = payload else { return nil }
+    /// « Partager » depuis l'écran de partage (#25184, #25346) : quand ce qui
+    /// part est UN message, la feuille système reçoit ce que la bulle affiche —
+    /// son texte servi par le Prisme, ou le fichier et sa légende affichée.
+    private func shareOut(of message: Message, piece pieceId: String?) -> (@MainActor () async -> [Any]?)? {
+        guard let payload = MessageExitTransport.sendSheetShareOut(
+            for: message, displayedText: MessageExitTransport.displayedText(message, in: viewModel),
+            piece: pieceId, sharesAlone: composerState.forwardAdditionalMessages.isEmpty) else { return nil }
         let coordinator = mediaSaveCoordinator
         return { await MessageExitTransport.shareOutItems(payload, of: message, through: coordinator) }
     }

@@ -88,8 +88,8 @@ export function StudioSoundControls({ lang, asset, onPage }: { readonly lang: In
       style={{
         minHeight: 44,
         outlineColor: 'var(--color-ios-brand)',
-        color: muted ? '#111' : 'var(--color-ios-ink)',
-        backgroundColor: muted ? '#fff' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+        color: muted ? 'var(--color-media-backdrop)' : 'var(--color-ios-ink)',
+        backgroundColor: muted ? 'var(--color-on-media)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
       }}
     >
       {translate(lang, 'story.studio.sound.mute')}
@@ -132,8 +132,8 @@ export function StudioCropControls({ lang, asset, onPage }: { readonly lang: Int
               style={{
                 minHeight: 44,
                 outlineColor: 'var(--color-ios-brand)',
-                color: on ? '#111' : 'var(--color-ios-ink)',
-                backgroundColor: on ? '#fff' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
+                color: on ? 'var(--color-media-backdrop)' : 'var(--color-ios-ink)',
+                backgroundColor: on ? 'var(--color-on-media)' : 'color-mix(in srgb, var(--color-ios-ink) 10%, transparent)',
               }}
             >
               {ratioLabel(lang, ratio)}

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.title",
+          "androidName": "settings_sync_pill_title",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.typingDirect",
+          "androidName": "settings_sync_pill_typing_direct",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.typingGroups",
+          "androidName": "settings_sync_pill_typing_groups",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.typingCommunities",
+          "androidName": "settings_sync_pill_typing_communities",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.connection",
+          "androidName": "settings_sync_pill_connection",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.outbox",
+          "androidName": "settings_sync_pill_outbox",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.closeOnes",
+          "androidName": "settings_sync_pill_close_ones",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "settings.syncPill.game",
+          "androidName": "settings_sync_pill_game",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

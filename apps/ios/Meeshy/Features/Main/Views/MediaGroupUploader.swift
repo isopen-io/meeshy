@@ -137,6 +137,11 @@ struct TusMediaGroupUploader: MediaGroupUploading {
         if item.isImage, let preview = DiskCacheStore.cachedImage(for: item.fileURL.absoluteString) {
             DiskCacheStore.cacheImageForPreview(preview, key: renderKey)
         }
+        // #25459 — le ratio d'affichage mesuré sur la vidéo locale suit l'adresse servie : la bulle qui
+        // change d'URL à l'accusé garde la forme qu'elle a déjà, sans remesurer l'asset.
+        if let ratio = VideoDisplayAspectCache.memorized(for: item.fileURL.absoluteString) {
+            VideoDisplayAspectCache.memorize(ratio, for: result.fileUrl)
+        }
         guard !item.isAudio,
               let thumbUrl = result.thumbnailUrl,
               let thumbImage = thumbnails[item.attachmentId],

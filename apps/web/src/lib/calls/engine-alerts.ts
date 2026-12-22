@@ -1,3 +1,5 @@
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
 import { patchMember, type ActiveCall } from './call-store';
 import { decodeMediaToggled } from './call-decode';
 import { recordingNote, withJournalNote } from './call-journal-notes';
@@ -23,10 +25,7 @@ export type EngineAlertsDeps = {
 };
 
 export type EngineAlerts = {
-  readonly onPeerAlert: (event: string, payload: unknown) => void;
-  readonly onRecordingNote: (event: string, payload: unknown) => void;
-  /** Un pair coupe ou rouvre son micro, sa caméra, son partage d'écran : sa tuile le dit. */
-  readonly onPeerMedia: (payload: unknown) => void;
+  readonly receive: (event: string, payload: unknown) => void;
 };
 
 export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
@@ -35,22 +34,29 @@ export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
     if (handle !== null && handle !== undefined) ctx.cancel(handle);
   };
 
+  /** Un pair coupe ou rouvre son micro, sa caméra, son partage d'écran : sa tuile le dit. */
+  const onPeerMedia = (payload: unknown): void => {
+    const toggled = decodeMediaToggled(payload);
+    if (toggled === null || read()?.callId !== toggled.callId) return;
+    const userId = ctx.userOf(toggled.userId, toggled.participantId);
+    if (userId === null) return;
+    const patch = toggled.mediaType === 'audio' ? { micMuted: !toggled.enabled } : toggled.mediaType === 'screen' ? { screenSharing: toggled.enabled } : { cameraOn: toggled.enabled };
+    update((current) => patchMember(current, userId, patch));
+  };
+
   const onPeerAlert = (event: string, payload: unknown): void => {
-    const session = ctx.session();
     const alert = peerAlert(event, payload, ctx.userOf);
     if (alert === null || read()?.callId !== alert.callId) return;
+    const session = ctx.session();
     const at = ctx.now();
     const note = alert.capture === null ? null : { id: `capture:${alert.userId}:${alert.capture}:${at}`, kind: alert.capture, userId: alert.userId, name: null, at };
     update((current) => (note === null ? patchMember(current, alert.userId, alert.patch) : withJournalNote(patchMember(current, alert.userId, alert.patch), note)));
     const timer = `${alert.userId}:${Object.keys(alert.reset).join()}`;
-    if (alert.recording !== null) {
-      if (alert.recording) session.recordingPeers.add(alert.userId);
-      else session.recordingPeers.delete(alert.userId);
-      stop(session.alertTimers.get(timer));
-      session.alertTimers.delete(timer);
-    }
-    if (alert.clearAfterMs === null || session.recordingPeers.has(alert.userId)) return;
+    if (alert.recording === true) session.recordingPeers.add(alert.userId);
+    if (alert.recording === false) session.recordingPeers.delete(alert.userId);
     stop(session.alertTimers.get(timer));
+    session.alertTimers.delete(timer);
+    if (alert.clearAfterMs === null || (alert.reset.capturing !== undefined && session.recordingPeers.has(alert.userId))) return;
     session.alertTimers.set(
       timer,
       ctx.schedule(() => {
@@ -65,14 +71,11 @@ export function createEngineAlerts(ctx: EngineAlertsDeps): EngineAlerts {
     if (moment !== null && read()?.callId === moment.callId) update((current) => withJournalNote(current, moment.note));
   };
 
-  const onPeerMedia = (payload: unknown): void => {
-    const toggled = decodeMediaToggled(payload);
-    if (toggled === null || read()?.callId !== toggled.callId) return;
-    const userId = ctx.userOf(toggled.userId, toggled.participantId);
-    if (userId === null) return;
-    const patch = toggled.mediaType === 'audio' ? { micMuted: !toggled.enabled } : toggled.mediaType === 'screen' ? { screenSharing: toggled.enabled } : { cameraOn: toggled.enabled };
-    update((current) => patchMember(current, userId, patch));
+  const receive = (event: string, payload: unknown): void => {
+    if (event === SERVER_EVENTS.CALL_MEDIA_TOGGLED) return onPeerMedia(payload);
+    onPeerAlert(event, payload);
+    onRecordingNote(event, payload);
   };
 
-  return { onPeerAlert, onRecordingNote, onPeerMedia };
+  return { receive };
 }

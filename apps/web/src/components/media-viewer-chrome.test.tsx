@@ -124,6 +124,14 @@ async function mount(params: {
   return document.body.querySelector<HTMLElement>('[data-media-viewer]')!;
 }
 
+const until = async (check: () => boolean): Promise<void> => {
+  for (let tries = 0; tries < 100 && !check(); tries += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+};
+
 /** `a` vient-il AVANT `b` dans le document — donc dans l'ordre de tabulation et de lecture ? */
 const precedes = (a: Element, b: Element): boolean => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
@@ -225,11 +233,21 @@ describe('MediaViewer — la colonne flotte sur la scène, la barre colle sous e
     }
   });
 
-  test('un vocal garde sa colonne dans le couloir : posée sur la scène, elle couvrirait ses commandes et sa transcription', async () => {
+  test('un vocal pose sa colonne sur la scène, et sa page lui réserve sa marge de fin : à 360 px, rien ne se coupe (#21668)', async () => {
     const voice = { ...photo('s'), fileName: 's.m4a', originalName: 's.m4a', mimeType: 'audio/mp4', fileUrl: '/uploads/s.m4a', duration: 12_000 } as unknown as Attachment;
     const dialog = await mount({ offers: ALL, items: [voice] });
+    await until(() => dialog.querySelector('[data-viewer-audio]') !== null);
+    expect(dialog.querySelector('[data-viewer-stage] [data-viewer-stage-rail] [data-viewer-rail]')).not.toBeNull();
+    expect(dialog.querySelector('[data-viewer-bottom-bar] [data-viewer-rail]')).toBeNull();
+    expect(dialog.querySelector('[data-viewer-audio]')?.hasAttribute('data-viewer-audio-clears-rail')).toBe(true);
+  });
+
+  test('un vocal sans action ne réserve aucune marge de fin (#21668)', async () => {
+    const voice = { ...photo('s'), fileName: 's.m4a', originalName: 's.m4a', mimeType: 'audio/mp4', fileUrl: '/uploads/s.m4a', duration: 12_000 } as unknown as Attachment;
+    const dialog = await mount({ offers: NO_MEDIA_OFFERS, items: [voice] });
+    await until(() => dialog.querySelector('[data-viewer-audio]') !== null);
     expect(dialog.querySelector('[data-viewer-stage-rail]')).toBeNull();
-    expect(dialog.querySelector('[data-viewer-bottom-bar] [data-viewer-rail]')).not.toBeNull();
+    expect(dialog.querySelector('[data-viewer-audio]')?.hasAttribute('data-viewer-audio-clears-rail')).toBe(false);
   });
 
   test('une photo sans vidéo garde sa colonne sur la scène, et une page sans action n’en a aucune', async () => {
