@@ -16,6 +16,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { budgetCap, budgetCapPath, buildTarget } from './lib/budget-cap.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,10 @@ const dist = join(ROOT, valueOf('--dist', 'dist'));
 const asJson = args.includes('--json');
 
 const BUDGETS_PATH = join(ROOT, 'budgets.json');
+
+/** La cible mesurée : le web, ou la coque Capacitor dont un plafond peut être propre (`capacitor: { value }`, #25751). */
+const target = buildTarget(process.env);
+const capPath = (path, entry) => budgetCapPath(path, entry, target);
 
 if (!existsSync(dist)) {
   console.error(`Rien a mesurer : ${dist} n'existe pas. Lancer d'abord \`bun run build\`.`);
@@ -269,13 +274,15 @@ for (const [name, spec] of onDemandChunkEntries) {
   const matches = allAssets.filter((a) => pattern.test(named(a.file)));
   const gzip = matches.reduce((s, a) => s + a.gzip, 0);
   onDemandChunks[name] = { pattern: spec.pattern, files: matches.map((m) => named(m.file)), gzip_9_bytes: gzip, kb: kb(gzip) };
-  const cap = spec.kb?.value;
+  const cap = budgetCap(spec.kb, target);
   if (matches.length === 0) {
     onDemandChunkFailures.push(`  AUCUN FICHIER : « ${name} » (motif ${spec.pattern}) — le lazy() est-il cassé ?`);
   } else if (typeof cap === 'number' && onDemandChunks[name].kb > cap) {
-    onDemandChunkFailures.push(`  DEPASSEMENT : « ${name} » ${onDemandChunks[name].kb} Ko > plafond ${cap} Ko`);
+    onDemandChunkFailures.push(
+      `  DEPASSEMENT : « ${name} » ${onDemandChunks[name].kb} Ko > plafond ${cap} Ko (budgets.json › ${capPath(`on_demand_chunks.${name}.kb`, spec.kb)})`,
+    );
   }
-  const preloadCap = spec.preload_entries?.value;
+  const preloadCap = budgetCap(spec.preload_entries, target);
   if (typeof preloadCap === 'number' && matches.length > 0) {
     const counts = matches.map((m) => preloadEntriesOf(m.file));
     onDemandChunks[name].preload_entries = counts.includes(null) ? null : counts.reduce((s, n) => s + n, 0);
@@ -284,14 +291,14 @@ for (const [name, spec] of onDemandChunkEntries) {
     } else if (onDemandChunks[name].preload_entries > preloadCap) {
       onDemandChunkFailures.push(
         `  LISTE DE PRECHARGEMENT : « ${name} » ${onDemandChunks[name].preload_entries} entrees > plafond ${preloadCap}` +
-          ` (budgets.json › on_demand_chunks.${name}.preload_entries) — un import() de ce chunk vise un module qui atteint du code partage : le faire passer par un relais`,
+          ` (budgets.json › ${capPath(`on_demand_chunks.${name}.preload_entries`, spec.preload_entries)}) — un import() de ce chunk vise un module qui atteint du code partage : le faire passer par un relais`,
       );
     }
   }
   /** `static_chunks` (#25632) — le nombre de chunks que ce chunk fait charger AVANT de s'exécuter : sa fermeture par
    * imports STATIQUES, lui compris, hors ceux de la première peinture (déjà là). C'est la CASCADE, pas le poids, qui
    * bornait le premier média d'une story : 215 chunks pour 450 fichiers avant lui. */
-  const staticChunksCap = spec.static_chunks?.value;
+  const staticChunksCap = budgetCap(spec.static_chunks, target);
   if (typeof staticChunksCap === 'number' && matches.length > 0) {
     const reached = new Set();
     const queue = matches.map((m) => m.file);
@@ -305,7 +312,7 @@ for (const [name, spec] of onDemandChunkEntries) {
     if (reached.size > staticChunksCap) {
       onDemandChunkFailures.push(
         `  CASCADE : « ${name} » fait charger ${reached.size} chunks statiques > plafond ${staticChunksCap}` +
-          ` (budgets.json › on_demand_chunks.${name}.static_chunks) — ce qui ne se peint pas au premier rendu passe par un import()`,
+          ` (budgets.json › ${capPath(`on_demand_chunks.${name}.static_chunks`, spec.static_chunks)}) — ce qui ne se peint pas au premier rendu passe par un import()`,
       );
     }
   }
@@ -324,7 +331,7 @@ for (const [name, spec] of onDemandChunkEntries) {
 }
 
 const measure = {
-  target: process.env.MEESHY_TARGET === 'capacitor' ? 'capacitor' : 'web',
+  target,
   document_gzip_9_bytes: documentGzip,
   critical_js_gzip_9_bytes: criticalJs,
   critical_css_gzip_9_bytes: criticalCss,
@@ -365,13 +372,13 @@ if (asJson) {
   );
 }
 
-const cap = budgets.first_paint?.kb?.value;
+const cap = budgetCap(budgets.first_paint?.kb, target);
 let rc = 0;
 if (typeof cap === 'number') {
   if (measure.first_paint_kb > cap) {
     console.error(
       `\n  DEPASSEMENT : ${measure.first_paint_kb} Ko > plafond ${cap} Ko` +
-        ` (budgets.json › first_paint.kb)\n`,
+        ` (budgets.json › ${capPath('first_paint.kb', budgets.first_paint?.kb)})\n`,
     );
     rc = 1;
   }

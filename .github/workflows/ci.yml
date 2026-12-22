@@ -1671,7 +1671,11 @@ jobs:
           cd apps/web
           node scripts/check-phone-frame.mjs
 
-      - name: Gate dist de la coque Capacitor (variante B)
+      # #25751 — ce pas porte aussi la mesure de POIDS de la coque :
+      # `check-shell-dist` passe son `dist-capacitor` à `measure-weight.mjs`
+      # (MEESHY_TARGET=capacitor), sans seconde construction. Le
+      # `measure-weight` du job `quality` ne mesure que le web.
+      - name: Gate dist de la coque Capacitor (variante B, plafonds de poids)
         if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
