@@ -114,8 +114,11 @@ const sourcesOfTree = () =>
  * fusionné avec dev (fdeefe95d66).
  * Les boutons de l'appel au verre du kit (#21990) : `CallButton` écrit son enfoncement en littéral, ses deux
  * `<button>` sont reconnus : 578 et 10 sur l'arbre fusionné avec dev (9f638f442de).
+ * Les gestes du kit d'administration (#25594) : le pager et l'inversion du tri passent sur AdminButton, l'en-tête
+ * triable, l'onglet, « Ouvrir » d'une carte de synthèse et la valeur d'un champ sur place s'enfoncent à l'appui : 571
+ * et 10 sur l'arbre fusionné avec dev (5b8aefceebb).
  */
-const PLAFOND = { mute: 578, durations: 10 } as const;
+const PLAFOND = { mute: 571, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

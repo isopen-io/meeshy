@@ -50,7 +50,7 @@ export function SortableTh({
         data-admin-sort={column}
         onClick={onSort}
         aria-label={translateAdmin(language, 'admin.list.sortBy', { column: label })}
-        className="flex items-center gap-1 rounded-chip px-2 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press-fade flex items-center gap-1 rounded-chip px-2 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ minHeight: 44, color: actif ? BRAND : INK2, outlineColor: BRAND }}
       >
         <span>{label}</span>
