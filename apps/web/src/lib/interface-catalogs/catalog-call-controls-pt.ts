@@ -73,6 +73,8 @@ const pt = {
   'callControls.journal.view': 'Versão do diário',
   'callControls.camera.denied': 'O acesso à câmara foi recusado',
   'callControls.camera.failed': 'Não foi possível abrir a câmara',
+  'callControls.camera.lost': 'Câmara perdida: foi desligada',
+  'callControls.microphone.lost': 'Microfone perdido: está silenciado',
   'callControls.camera.settings': 'Ajustes',
   'callControls.transcription.permission.peer': 'A outra pessoa está lendo as legendas. Transcrever sua voz?',
   'callControls.transcription.permission.accept': 'Transcrever',
