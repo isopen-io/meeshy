@@ -69,9 +69,10 @@ struct ChestStage: View {
         return (1 - GameTimeline.rewardRise(index, at: seconds)) * 22
     }
 
-    /// La pastille du kit (K41), teinte ambre du coffre : aucune capsule redessinée.
+    /// La pastille du kit (K41), PLEINE dans l'ambre du coffre : son encre est sombre dans les deux thèmes. La
+    /// variante tonale écrirait l'ambre sur un voile d'ambre, illisible en thème clair.
     private func chip(_ text: String) -> some View {
-        MeeshyBadge(.label(text), surface: .tonal, kind: .warn, lineLimit: nil)
+        MeeshyBadge(.label(text), surface: .solid, kind: .warn, lineLimit: nil)
     }
 }
 

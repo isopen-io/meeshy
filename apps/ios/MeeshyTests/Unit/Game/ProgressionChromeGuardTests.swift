@@ -293,6 +293,17 @@ final class ProgressionChromeGuardTests: XCTestCase {
         }
     }
 
+    /// Une pastille ambre du jeu est PLEINE (encre sombre) : la variante tonale écrit l'ambre sur un voile d'ambre,
+    /// illisible en thème clair (#25750). Le coffre en porte une par récompense.
+    func test_theGameAmberBadges_areSolid_soTheirInkStaysDark() throws {
+        let sources = try gameSources()
+        let chest = try XCTUnwrap(sources.first { $0.name == "ChestStage.swift" }?.code)
+        XCTAssertTrue(chest.contains("MeeshyBadge(.label(text), surface: .solid, kind: .warn"), "la récompense du coffre est la pastille pleine")
+        for file in sources {
+            XCTAssertFalse(file.code.contains("surface: .tonal, kind: .warn"), "\(file.name) : ambre sur voile d'ambre, illisible en clair")
+        }
+    }
+
     /// Le déroulé photo : ses gestes sont les boutons du kit, et l'avis « plus de place » ne redouble pas
     /// « Enregistrer » d'un second bouton vers le même enregistrement (#25750).
     func test_thePhotoFlow_usesTheKitButtons_andSaysSaveOnce() throws {
