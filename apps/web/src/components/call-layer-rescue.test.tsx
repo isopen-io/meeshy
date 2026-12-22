@@ -1,6 +1,6 @@
 import { act, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
 import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-store';
@@ -63,6 +63,20 @@ const callIn = (phase: ActiveCall['phase']['kind']): ActiveCall =>
 const waitingCall = { callId: 'call-waiting', conversationId: 'c-2', media: 'audio', title: 'Amina', callerName: 'Amina', callerAvatar: null, isGroup: false } as unknown as WaitingCall;
 
 const Screen = () => <p data-overlay-screen="">écran</p>;
+
+type Pressed = 'decline' | 'hangup' | 'declineWaiting';
+
+/** Remplace les actions touchées par des compteurs ; `restore` les rend. */
+const recordingActions = () => {
+  const names: Pressed[] = ['decline', 'hangup', 'declineWaiting'];
+  const originals = names.map((name) => callActions[name]);
+  const counts: Record<Pressed, number> = { decline: 0, hangup: 0, declineWaiting: 0 };
+  for (const name of names) callActions[name] = () => void (counts[name] += 1);
+  return {
+    counts: () => [counts.decline, counts.hangup, counts.declineWaiting],
+    restore: () => names.forEach((name, index) => (callActions[name] = originals[index] as () => void)),
+  };
+};
 
 const failing = () => retryableView(() => Promise.reject(new Error('chunk indisponible')));
 
@@ -181,7 +195,7 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
         attempts.push('import');
         return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Screen });
       });
-      const hangup = spyOn(callActions, 'hangup').mockImplementation(() => {});
+      const actions = recordingActions();
       callStore.setState({ call: callIn('outgoing'), waiting: null });
       const slot = await mounted(<CallOverlaySlot overlay={overlay} retryMs={80} />);
       expect(slot.rescue()).not.toBeNull();
@@ -191,16 +205,14 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       expect(attempts).toEqual(['import', 'import']);
       expect(slot.screen()).not.toBeNull();
       expect(slot.rescue()).toBeNull();
-      expect(hangup).not.toHaveBeenCalled();
-      hangup.mockRestore();
+      expect(actions.counts()).toEqual([0, 0, 0]);
+      actions.restore();
       await slot.unmount();
     }));
 
   test('toucher le secours : refuse une sonnerie, raccroche un appel vivant, refuse un appel en attente', () =>
     silencingChunkErrors(async () => {
-      const decline = spyOn(callActions, 'decline').mockImplementation(() => {});
-      const hangup = spyOn(callActions, 'hangup').mockImplementation(() => {});
-      const declineWaiting = spyOn(callActions, 'declineWaiting').mockImplementation(() => {});
+      const actions = recordingActions();
       const press = async (slot: Awaited<ReturnType<typeof mounted>>) => {
         await act(async () => {
           (slot.rescue() as HTMLButtonElement).click();
@@ -210,18 +222,18 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       callStore.setState({ call: callIn('incoming'), waiting: null });
       const slot = await mounted(<CallOverlaySlot overlay={failing()} retryMs={100000} />);
       await press(slot);
-      expect([decline.mock.calls.length, hangup.mock.calls.length, declineWaiting.mock.calls.length]).toEqual([1, 0, 0]);
+      expect(actions.counts()).toEqual([1, 0, 0]);
       await act(async () => {
         callStore.setState({ call: callIn('connected') });
       });
       await press(slot);
-      expect([decline.mock.calls.length, hangup.mock.calls.length, declineWaiting.mock.calls.length]).toEqual([1, 1, 0]);
+      expect(actions.counts()).toEqual([1, 1, 0]);
       await act(async () => {
         callStore.setState({ call: null, waiting: waitingCall });
       });
       await press(slot);
-      expect([decline.mock.calls.length, hangup.mock.calls.length, declineWaiting.mock.calls.length]).toEqual([1, 1, 1]);
-      for (const spy of [decline, hangup, declineWaiting]) spy.mockRestore();
+      expect(actions.counts()).toEqual([1, 1, 1]);
+      actions.restore();
       await slot.unmount();
     }));
 });
