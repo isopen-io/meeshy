@@ -708,8 +708,8 @@
       "dynamic_only": true,
       "kb": {
         "value": 2,
-        "status": "CIBLE -- PROVISOIRE #24219, A MESURER",
-        "source": "La plaque de la pilule (`components/call-plaque-row.tsx`) : annonce de 4 s, demande avec deux reponses, attente annulable, fondu des mots. Chunk a part charge a la premiere plaque posee, hors de la premiere peinture et hors du moteur ; il n importe rien de `call_overlay` hors le catalogue des controles."
+        "status": "CIBLE -- MESUREE PAR #24219, NON ARBITREE",
+        "source": "Mesure de measure-weight.mjs le 2026-12-22 : 0,9 Ko. La plaque de la pilule (`components/call-plaque-row.tsx`) : annonce de 4 s, demande avec deux reponses, attente annulable, fondu des mots. Chunk a part charge a la premiere plaque posee, hors de la premiere peinture et hors du moteur ; il n importe rien de `call_overlay` hors le catalogue des controles."
       }
     },
     "call_control_feedback": {
