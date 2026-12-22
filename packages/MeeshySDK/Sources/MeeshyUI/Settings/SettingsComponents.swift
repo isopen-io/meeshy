@@ -46,24 +46,6 @@ public enum SettingsRowMetrics {
     }
 }
 
-// MARK: - Fiche d'information
-
-/// Contenu d'une fiche « (i) ».
-///
-/// `id` est la clé de la LIGNE, pas son titre : deux écrans peuvent
-/// légitimement afficher « Analytics » sans parler de la même chose.
-public struct SettingsInfo: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let title: String
-    public let message: String
-
-    public init(id: String, title: String, message: String) {
-        self.id = id
-        self.title = title
-        self.message = message
-    }
-}
-
 // MARK: - En-tête de section
 
 public struct SettingsSectionHeader: View {
@@ -146,15 +128,13 @@ public struct SettingsSeparator: View {
 // MARK: - Ligne
 
 /// Une ligne de réglage : pastille d'icône teintée, titre, sous-titre
-/// optionnel, bouton (i) optionnel, contenu de fin libre (valeur, chevron,
+/// optionnel, note (i) optionnelle, contenu de fin libre (valeur, chevron,
 /// interrupteur).
 public struct SettingsRow<Trailing: View>: View {
     private let icon: String
     private let title: String
     private let subtitle: String?
     private let color: String
-    private let info: SettingsInfo?
-    private let onInfo: ((SettingsInfo) -> Void)?
     /// L'épure (#17584) : la note dépliée SOUS la rangée, derrière un (i) dont le
     /// nom accessible est la question. `openNoteID` tient la note ouverte de
     /// l'écran (une seule à la fois).
@@ -169,8 +149,6 @@ public struct SettingsRow<Trailing: View>: View {
         title: String,
         subtitle: String? = nil,
         color: String,
-        info: SettingsInfo? = nil,
-        onInfo: ((SettingsInfo) -> Void)? = nil,
         note: MeeshyInfoNote? = nil,
         openNoteID: Binding<String?>? = nil,
         @ViewBuilder trailing: () -> Trailing
@@ -179,8 +157,6 @@ public struct SettingsRow<Trailing: View>: View {
         self.title = title
         self.subtitle = subtitle
         self.color = color
-        self.info = info
-        self.onInfo = onInfo
         self.note = note
         self.openNoteID = openNoteID
         self.trailing = trailing()
@@ -196,9 +172,6 @@ public struct SettingsRow<Trailing: View>: View {
                         .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .medium))
                         .foregroundStyle(theme.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let info, let onInfo {
-                        SettingsInfoButton(info: info, color: color, action: onInfo)
-                    }
                     if let note, let openNoteID {
                         MeeshyInfoNoteButton(
                             note: note,
@@ -244,140 +217,5 @@ public struct SettingsRow<Trailing: View>: View {
                     .fill(Color(hex: color).opacity(MeeshyOpacity.light))
             )
             .accessibilityHidden(true)
-    }
-}
-
-// MARK: - Bouton (i)
-
-/// Petit `info.circle` accolé au titre. Élément d'accessibilité DISTINCT de la
-/// ligne : fusionné avec elle, VoiceOver n'offrirait aucun moyen de l'atteindre
-/// et l'explication serait inaccessible.
-public struct SettingsInfoButton: View {
-    private let info: SettingsInfo
-    private let color: String
-    private let action: (SettingsInfo) -> Void
-
-    public init(info: SettingsInfo, color: String, action: @escaping (SettingsInfo) -> Void) {
-        self.info = info
-        self.color = color
-        self.action = action
-    }
-
-    public var body: some View {
-        Button {
-            action(info)
-        } label: {
-            Image(systemName: "info.circle")
-                .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .regular))
-                .foregroundStyle(Color(hex: color).opacity(MeeshyOpacity.intense))
-                // La cible tactile atteint 44 pt sans que l'icône grossisse.
-                .frame(width: SettingsRowMetrics.minimumHeight,
-                       height: SettingsRowMetrics.minimumHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Format et non interpolation dans `defaultValue` : une valeur par
-        // défaut interpolée ne laisse aucun emplacement au traducteur, et
-        // l'ordre des mots n'est pas le même dans toutes les langues.
-        .accessibilityLabel(String(
-            format: String(
-                localized: "settings.info.button.label",
-                defaultValue: "En savoir plus sur %@",
-                bundle: .module
-            ),
-            info.title
-        ))
-    }
-}
-
-// MARK: - Fiche d'info en verre
-
-extension View {
-    /// Présente la fiche d'information en surimpression, sur un fond assombri.
-    ///
-    /// Surimpression et non `.sheet` : une feuille modale monte depuis le bas,
-    /// occupe la moitié de l'écran et fait perdre le contexte de la ligne qu'on
-    /// interrogeait. La fiche, elle, se pose PAR-DESSUS la ligne, en verre, et
-    /// se referme d'un tap n'importe où.
-    public func settingsInfoOverlay(_ info: Binding<SettingsInfo?>) -> some View {
-        modifier(SettingsInfoOverlay(info: info))
-    }
-}
-
-private struct SettingsInfoOverlay: ViewModifier {
-    @Binding var info: SettingsInfo?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var theme: ThemeManager { ThemeManager.shared }
-
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                if let presented = info {
-                    ZStack {
-                        Color.black.opacity(MeeshyOpacity.strong)
-                            .ignoresSafeArea()
-                            .contentShape(Rectangle())
-                            .onTapGesture { dismiss() }
-                            .accessibilityLabel(String(
-                                localized: "common.close",
-                                defaultValue: "Fermer",
-                                bundle: .module
-                            ))
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { dismiss() }
-
-                        card(presented)
-                            .padding(.horizontal, MeeshySpacing.xxl)
-                    }
-                    .transition(reduceMotion
-                                ? .opacity
-                                : .opacity.combined(with: .scale(scale: 0.96)))
-                    .zIndex(1000)
-                }
-            }
-            .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86),
-                       value: info)
-    }
-
-    private func card(_ presented: SettingsInfo) -> some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            Text(presented.title)
-                .font(MeeshyFont.relative(MeeshyFont.subtitleSize, weight: .bold))
-                .foregroundStyle(theme.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(presented.message)
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .regular))
-                .foregroundStyle(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Button {
-                dismiss()
-            } label: {
-                Text(String(localized: "common.close", defaultValue: "Fermer", bundle: .module))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(MeeshyColors.brandPrimary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.md)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(MeeshySpacing.xl)
-        .frame(maxWidth: 420)
-        // Verre iOS 26 quand il existe, `.ultraThinMaterial` sinon — la
-        // bascule est portée par `AdaptiveGlass`, pas dupliquée ici.
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
-                .stroke(MeeshyColors.glassBorderGradient(isDark: true), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 24, y: 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-    }
-
-    private func dismiss() {
-        info = nil
     }
 }
