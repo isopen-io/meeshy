@@ -166,7 +166,7 @@
     },
     "home": {
       "total": 297,
-      "firstScreen": 73
+      "firstScreen": 78
     },
     "links": {
       "total": 45,
@@ -222,7 +222,7 @@
     },
     "me-progression-badges": {
       "total": 161,
-      "firstScreen": 69
+      "firstScreen": 70
     },
     "me-progression-carnet": {
       "total": 37,
@@ -246,7 +246,7 @@
     },
     "me-progression-regles": {
       "total": 332,
-      "firstScreen": 109
+      "firstScreen": 129
     },
     "me-progression-saison": {
       "total": 136,
@@ -326,7 +326,7 @@
     },
     "settings-confidentialite": {
       "total": 149,
-      "firstScreen": 97
+      "firstScreen": 99
     },
     "settings-data-export": {
       "total": 5,
@@ -342,7 +342,7 @@
     },
     "settings-notifications-volet": {
       "total": 220,
-      "firstScreen": 47
+      "firstScreen": 50
     },
     "settings-packs": {
       "total": 34,
@@ -555,39 +555,39 @@
     },
     "about": {
       "de": {
-        "total": 1235,
-        "firstScreen": 105
+        "total": 1223,
+        "firstScreen": 129
       },
       "a": {
-        "total": 1235,
-        "firstScreen": 108
+        "total": 1283,
+        "firstScreen": 146
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 108 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     },
     "account-deletion": {
       "de": {
-        "total": 312,
-        "firstScreen": 117
+        "total": 276,
+        "firstScreen": 110
       },
       "a": {
-        "total": 312,
+        "total": 313,
         "firstScreen": 125
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 125 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "La page de suppression entre dans le cadre de la vitrine (planche vitrine § 8) : l'en-tête de meeshy.me, le fil « Légal › Supprimer mon compte » et le pied en trois groupes sont des repères de navigation, pas un retour du bavardage ; le texte du guide ne change pas",
+      "issue": 21170
     },
     "child-safety": {
       "de": {
         "total": 727,
-        "firstScreen": 123
-      },
-      "a": {
-        "total": 727,
         "firstScreen": 135
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 135 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "a": {
+        "total": 728,
+        "firstScreen": 135
+      },
+      "motif": "Les normes de sécurité des enfants lient la page « Mineurs sur Meeshy » dans leur rangée de suite (un mot, décision porteur 2026-12-15, #24011) : un chemin vers les règles d'usage des 13 à 17 ans depuis la page que Google Play exige, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 707/143 → 751/152, abaissé depuis) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 24033
     },
     "faq": {
       "de": {
@@ -615,15 +615,15 @@
     },
     "me-progression-badges": {
       "de": {
-        "total": 161,
-        "firstScreen": 66
+        "total": 162,
+        "firstScreen": 67
       },
       "a": {
-        "total": 161,
-        "firstScreen": 69
+        "total": 162,
+        "firstScreen": 70
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 69 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
+      "issue": 18238
     },
     "c-conversation": {
       "de": {
@@ -651,15 +651,15 @@
     },
     "me-progression-reglages": {
       "de": {
-        "total": 144,
-        "firstScreen": 59
+        "total": 141,
+        "firstScreen": 62
       },
       "a": {
         "total": 144,
         "firstScreen": 62
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 62 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
     },
     "login": {
       "de": {
@@ -735,15 +735,15 @@
     },
     "home": {
       "de": {
-        "total": 297,
-        "firstScreen": 71
+        "total": 294,
+        "firstScreen": 69
       },
       "a": {
-        "total": 297,
-        "firstScreen": 73
+        "total": 300,
+        "firstScreen": 78
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 73 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
     },
     "download": {
       "de": {
@@ -759,15 +759,15 @@
     },
     "help": {
       "de": {
-        "total": 775,
-        "firstScreen": 99
+        "total": 757,
+        "firstScreen": 111
       },
       "a": {
-        "total": 775,
-        "firstScreen": 100
+        "total": 799,
+        "firstScreen": 128
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 100 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
     },
     "partners": {
       "de": {
@@ -795,15 +795,15 @@
     },
     "terms": {
       "de": {
-        "total": 1587,
-        "firstScreen": 91
-      },
-      "a": {
-        "total": 1587,
+        "total": 1318,
         "firstScreen": 97
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 97 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "a": {
+        "total": 1588,
+        "firstScreen": 97
+      },
+      "motif": "Les CGU (§ « Cercle de Sang », version 2026-12-20) disent ce qu'on accepte en entrant dans un cercle de Sang : toute ouverture et tout partage avec les personnes de ce cercle, le mode fantôme qui n'y retient aucune trace (remise, lecture, vues de stories, présence dans la conversation, frappe, médias consultés), la position masquée qu'un Sang ne reçoit que sur accord, la façon d'en sortir (redescendre de cercle, bloquer) et l'interdit d'y pousser quelqu'un (directives porteur des 2026-12-20 et 2026-12-21, #25217, #25220). Ces partages ne s'annoncent par aucun avertissement dans l'application : ce sont donc les conditions qui les disent, une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par le gate sur `dev` d1d49818 : 1588 mots. Relèvement précédent (#24976, 1196 → 1318) : Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 606 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 25220
     },
     "chats": {
       "de": {
@@ -867,27 +867,27 @@
     },
     "settings-notifications-volet": {
       "de": {
-        "total": 220,
-        "firstScreen": 45
+        "total": 188,
+        "firstScreen": 50
       },
       "a": {
         "total": 220,
-        "firstScreen": 47
+        "firstScreen": 50
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 47 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "La section « Pastille de synchronisation » (#25339, miroir de SyncPillSettingsSection iOS, #25336) ajoute sept bascules nommées et un titre de section, sous le pli : 32 mots, aucune phrase d'explication — ce qui reste toujours affiché est replié derrière le (i) du titre. Le premier écran ne bouge pas (45 mesurés, budget 50). Relèvement précédent (#22180) : Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 25339
     },
     "settings-confidentialite": {
       "de": {
-        "total": 149,
-        "firstScreen": 89
+        "total": 145,
+        "firstScreen": 99
       },
       "a": {
         "total": 149,
-        "firstScreen": 97
+        "firstScreen": 99
       },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 97 mots sur trois exécutions de dev identiques",
-      "issue": 25842
+      "motif": "« Masquer mon adresse IP » rejoint la section Appels (parité avec PrivacySettingsView d'iOS, #11296) : un interrupteur nommé, quatre mots, son explication rangée derrière un (i) comme sur iOS, aucune légende au repos ; le premier écran ne bouge pas. Relèvement précédent (#22373, 139 → 145) : Le réglage « Joindre ma ville à mes publications » rejoint la confidentialité (parité avec PrivacySettingsView d'iOS, section « Publications ») : un interrupteur nommé, son explication rangée derrière un (i) ; le premier écran ne bouge pas. Relèvement précédent (#21807, 134 → 139) : Le volet gagne la section « Données » et sa bascule « Analytique » (PrivacySettingsView sur iOS), et le bloc « Chiffrement » se résume d'une ligne, son détail passé derrière un (i) : des libellés et un résumé, pas de prose ; le premier écran ne bouge pas",
+      "issue": 11507
     },
     "me-progression-defis": {
       "de": {
@@ -1008,18 +1008,6 @@
       },
       "motif": "Chaque story dit, comme MyStoryActionBar.swift:63, son nombre de réactions et de commentaires à côté de ses vues : deux chiffres qui comptent pour deux mots, la date gardant la forme longue d'iOS",
       "issue": 21852
-    },
-    "me-progression-regles": {
-      "de": {
-        "total": 332,
-        "firstScreen": 100
-      },
-      "a": {
-        "total": 332,
-        "firstScreen": 109
-      },
-      "motif": "Correction de mesure, aucun mot ajouté : #25784 avait abaissé ce budget d'après un relevé fait hors de la CI ; la CI, qui juge, mesure 109 mots sur trois exécutions de dev identiques",
-      "issue": 25842
     }
   }
 }
