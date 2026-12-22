@@ -105,7 +105,7 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
     private var searchBar: some View {
         let placeholder = String(localized: "community.list.search.placeholder", defaultValue: "Rechercher...", bundle: .module)
         return MeeshyField(placeholder, text: viewModel.searchText, input: .search, prompt: placeholder,
-                           leading: .icon(systemImage: "magnifyingglass"),
+                           leading: .icon(systemImage: "magnifyingglass"), tone: .theme,
                            onChange: { viewModel.searchText = $0 })
             .meeshyMotion(.morph, value: viewModel.searchText.isEmpty)
             .padding(.horizontal, MeeshySpacing.lg)

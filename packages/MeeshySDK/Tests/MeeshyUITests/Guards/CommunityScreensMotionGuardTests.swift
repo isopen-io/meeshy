@@ -66,6 +66,10 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
         let source = Self.source("CommunityListScreen.swift")
         XCTAssertTrue(source.contains("MeeshyGlassButton("), "« + » est un disque de verre du kit")
         XCTAssertTrue(source.contains("MeeshyField(placeholder, text: viewModel.searchText, input: .search"))
+        let searchBar = source.components(separatedBy: "private var searchBar").dropFirst().first?
+            .components(separatedBy: "\n    private ").first ?? ""
+        XCTAssertTrue(searchBar.contains("tone: .theme"),
+                      "sans ton, le champ hérite de `.deep` et écrit blanc sur le fond clair du thème")
         XCTAssertFalse(source.contains("\"plus.circle.fill\""), "aucun « + » en dégradé posé à la main")
     }
 

@@ -77,6 +77,19 @@ final class ContactsGesturePassGuardTests: XCTestCase {
         XCTAssertTrue(source.contains("contacts.hub.title"))
     }
 
+    func test_searchField_whenRead_inksOnTheTheme() {
+        let source = Self.source("Contacts/ContactsShared.swift")
+        XCTAssertTrue(source.contains("MeeshyField("), "la recherche de l'annuaire est le champ du kit")
+        XCTAssertTrue(source.contains("tone: .theme"),
+                      "sans ton, le champ hérite du ton par défaut `.deep` et écrit blanc sur le fond clair du thème")
+    }
+
+    func test_phonebookSections_whenRead_countOnlyWhatNoChipCounts() {
+        let source = Self.source("Contacts/PhonebookListView.swift")
+        XCTAssertTrue(source.contains("count: scope == PhonebookLetters.toInviteScope"),
+                      "« À inviter » ne se compte nulle part ailleurs ; seul « Sur Meeshy » est compté par sa puce")
+    }
+
     func test_optimisticRemovals_whenConfirmed_doNotToastSuccess() {
         for path in ["Contacts/RequestsViewModel.swift", "Contacts/BlockedViewModel.swift"] {
             XCTAssertFalse(Self.source(path).contains("showSuccess"),

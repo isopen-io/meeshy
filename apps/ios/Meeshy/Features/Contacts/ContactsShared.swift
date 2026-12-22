@@ -263,6 +263,7 @@ struct ContactsSearchField: View {
             input: .search,
             prompt: placeholder,
             leading: .icon(systemImage: "magnifyingglass"),
+            tone: .theme,
             onChange: { query = $0 }
         )
     }
