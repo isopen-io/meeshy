@@ -122,8 +122,8 @@ de chacun est dans `EXEMPT_PATHS` : `lib/api/fixtures*` (utilisateurs fictifs), 
 `lib/calls/face-effects*`, `lib/calls/call-recording-compositor` (canvas), `lib/calls/call-speaker-color`
 (identité dérivée), `lib/effects-playback`, `lib/view/effects-runner` (effet choisi par
 l'expéditeur), `lib/export/` (modèles choisis par l'utilisateur), `lib/accent.ts` (accent dérivé),
-`lib/languages.ts` (couleur d'une langue). **Hors périmètre** (autre milestone) : `story-compose-*`,
-`use-studio-*`, `publication-compose*`, `composer*`, `status-compose*`, les tests, `test-support/`.
+`lib/languages.ts` (couleur d'une langue). **Hors périmètre** (autre milestone, #8936) : `story-compose-*`,
+`composer*`, les tests, `test-support/`.
 
 **Une ligne de tiers dans un fichier de chrome** se déclare en commentaire, sur la ligne ou la
 précédente — la raison est obligatoire :

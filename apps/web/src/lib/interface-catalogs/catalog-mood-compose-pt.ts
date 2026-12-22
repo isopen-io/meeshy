@@ -2,6 +2,7 @@ import type { MoodComposeCatalog } from '../i18n-mood-compose-catalog';
 
 /** LA CRÉATION D'UNE HUMEUR, PORTUGAIS (#10527) — les clés du français. */
 const pt = {
+  'status.composer.mood.question': 'Como você está se sentindo?',
   'status.compose.more': 'Mais emojis',
   'status.compose.bare.ask': 'Publicar seu humor sem uma palavrinha?',
   'status.compose.bare.add': 'Adicionar uma palavra',
