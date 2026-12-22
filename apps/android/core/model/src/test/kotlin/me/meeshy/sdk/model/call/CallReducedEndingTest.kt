@@ -48,7 +48,7 @@ class CallReducedEndingTest {
 
     @Test
     fun `TalkBack lit le motif puis la durée quand l'appel s'était connecté`() {
-        assertThat(CallReducedEnding.spoken("Appel terminé", "01:28")).isEqualTo("Appel terminé, 01:28")
+        assertThat(CallReducedEnding.spoken("Appel terminé", "1 minute 28 secondes")).isEqualTo("Appel terminé, 1 minute 28 secondes")
         assertThat(CallReducedEnding.spoken("Appel terminé", null)).isEqualTo("Appel terminé")
         assertThat(CallReducedEnding.spoken("Appel terminé", "")).isEqualTo("Appel terminé")
     }

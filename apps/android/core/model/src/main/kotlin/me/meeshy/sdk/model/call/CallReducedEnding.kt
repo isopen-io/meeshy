@@ -32,6 +32,6 @@ object CallReducedEnding {
 
     fun exitScale(reduceMotion: Boolean): Float = if (reduceMotion) 1f else EXIT_SCALE
 
-    /** Ce que TalkBack lit : le motif, puis la durée quand l'appel s'était connecté (« motif, 01:28 »). */
+    /** Ce que TalkBack lit : le motif, puis la durée DITE quand l'appel s'était connecté (« motif, 1 minute 28 secondes »). */
     fun spoken(title: String, duration: String?): String = if (duration.isNullOrBlank()) title else "$title, $duration"
 }

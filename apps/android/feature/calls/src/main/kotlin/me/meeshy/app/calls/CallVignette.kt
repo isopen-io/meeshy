@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -189,6 +190,8 @@ fun CallVignetteLayer(
  * caméra en incrustation quand elle tourne et seulement alors, une icône pour un état anormal, et l'icône de MON partage
  * d'écran, dont le toucher propose « Arrêter le partage ». Ni nom, ni durée ; TalkBack lit la personne, l'état et ce que
  * disent les icônes. Un toucher ailleurs rouvre l'appel.
+ * #24395 — une seule exception, l'adieu ([farewell]) : l'appel terminé, elle dit « Appel terminé » et la durée, ne se
+ * rouvre plus et ne se règle plus, puis se résorbe ([callVignetteResorbs]).
  */
 @Composable
 fun CallVignette(
@@ -229,7 +232,10 @@ fun CallVignette(
     val abnormalSpeech = frame.abnormal?.let { callStateIconSpeech(it, state.reconnectAttempt, state.peerReconnectingName) }
     val sharingSpeech = stringResource(R.string.call_reduced_sharing_a11y).takeIf { frame.showsShareBadge }
     val farewellTitle = farewell?.let { endedMotiveLabel(CallReducedEnding.motive(it.reason)) }
-    val spoken = farewellTitle?.let { CallReducedEnding.spoken(it, farewell?.duration) }
+    val resources = LocalContext.current.resources
+    // La durée se DIT (« 1 minute 28 secondes »), comme la carte de fin du plein écran (iOS `spokenDuration`).
+    val farewellSpokenDuration = farewell?.duration?.let { CallSpokenDuration.spoken(resources, state.durationSeconds) }
+    val spoken = farewellTitle?.let { CallReducedEnding.spoken(it, farewellSpokenDuration) }
         ?: listOfNotNull(ongoing, abnormalSpeech, sharingSpeech).joinToString(", ")
     val reopenLabel = stringResource(R.string.call_pill_reopen)
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
@@ -245,9 +251,12 @@ fun CallVignette(
                 .then(if (farewell == null) Modifier.clickable(onClickLabel = reopenLabel, onClick = onClick) else Modifier)
                 .semantics {
                     contentDescription = spoken
-                    if (farewell != null) liveRegion = LiveRegionMode.Polite
-                    sizeLabel?.let { stateDescription = it }
-                    if (sizeActions.isNotEmpty()) customActions = sizeActions
+                    if (farewell != null) {
+                        liveRegion = LiveRegionMode.Polite
+                    } else {
+                        sizeLabel?.let { stateDescription = it }
+                        if (sizeActions.isNotEmpty()) customActions = sizeActions
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {

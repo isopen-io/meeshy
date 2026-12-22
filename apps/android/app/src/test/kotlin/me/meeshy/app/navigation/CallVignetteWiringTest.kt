@@ -87,6 +87,8 @@ class CallVignetteWiringTest {
         assertThat(farewell).contains("CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended)")
         assertThat(farewell).contains("delay(CallReducedEnding.HOLD_MILLIS)")
         assertThat(farewell).contains("CallReducedEnding.exitMillis(reduceMotion)")
+        assertWithMessage("la remise à zéro de l'appel réduit lit la tenue de ENDED que la loi d'adieu respecte, pas une copie")
+            .that(farewell).contains("CALL_ENDED_MINIMISED_SETTLE_MS: Long = CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS")
         assertThat(host).contains("farewell = farewell?.let { CallVignetteFarewell(callState.endReason, callState.durationLabel, it.leaving) }")
         assertThat(vignette).contains("CallReducedEnding.motive(it.reason)")
         assertThat(vignette).contains("callVignetteResorbs(")

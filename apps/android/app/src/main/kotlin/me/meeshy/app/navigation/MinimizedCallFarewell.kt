@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.sdk.model.call.CallReducedEnding
+import me.meeshy.sdk.model.call.CallStatusLabelLaw
 import me.meeshy.sdk.model.call.CallVignetteTier
 
 /**
@@ -81,5 +82,8 @@ internal fun SettleEndedMinimisedCall(callStatus: CallStatus, onCallScreen: Bool
     }
 }
 
-/** Parity with [CallScreen]'s CALL_ENDED_AUTO_DISMISS_MS : au moins [CallReducedEnding.HOLD_MILLIS] + sa résorption. */
-internal const val CALL_ENDED_MINIMISED_SETTLE_MS = 1500L
+/**
+ * La tenue de `ENDED` du plein écran ([CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS]), la MÊME valeur : la loi d'adieu
+ * ([CallReducedEnding]) est prouvée contre elle, donc l'adieu finit avant la remise à zéro.
+ */
+internal const val CALL_ENDED_MINIMISED_SETTLE_MS: Long = CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS

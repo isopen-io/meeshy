@@ -1,6 +1,8 @@
 package me.meeshy.app.calls
 
 import android.content.Context
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -31,6 +33,9 @@ class CallVignetteFarewellTest {
     private fun ended(reason: CallEndReason, elapsed: Long) =
         CallPresenter.present(CallState.Ended(reason), config, CallMedia(), elapsedSeconds = elapsed)
 
+    private fun spokenDuration(seconds: Long): String =
+        CallSpokenDuration.spoken(ApplicationProvider.getApplicationContext<Context>().resources, seconds)
+
     @Test
     fun `l'autre raccroche, la vignette dit le motif et la duree, et ne rouvre plus l'appel`() {
         var opened = 0
@@ -44,7 +49,8 @@ class CallVignetteFarewellTest {
                 )
             }
         }
-        val node = rule.onNodeWithContentDescription("${text(R.string.call_ended_remote)}, 01:28")
+        // TalkBack entend la durée dite (« 1 minute 28 secondes »), jamais « 01:28 » lu comme une heure (iOS `spokenDuration`).
+        val node = rule.onNodeWithContentDescription("${text(R.string.call_ended_remote)}, ${spokenDuration(88)}")
         node.performClick()
         assertThat(opened).isEqualTo(0)
         val live = node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
@@ -64,5 +70,25 @@ class CallVignetteFarewellTest {
             }
         }
         rule.onNodeWithContentDescription(text(R.string.call_ended_missed)).assertExists()
+    }
+
+    @Test
+    fun `la vignette qui s'en va ne propose plus de changer de taille`() {
+        val frozen = ended(CallEndReason.Remote, elapsed = 88)
+        rule.setContent {
+            MeeshyTheme {
+                CallVignette(
+                    state = frozen,
+                    onClick = {},
+                    sizeLabel = "Petite",
+                    sizeActions = listOf(CustomAccessibilityAction("Agrandir") { true }),
+                    farewell = CallVignetteFarewell(CallEndReason.Remote, frozen.durationLabel, leaving = false),
+                )
+            }
+        }
+        val config = rule.onNodeWithContentDescription("${text(R.string.call_ended_remote)}, ${spokenDuration(88)}")
+            .fetchSemanticsNode().config
+        assertThat(config.getOrNull(SemanticsActions.CustomActions)).isNull()
+        assertThat(config.getOrNull(SemanticsProperties.StateDescription)).isNull()
     }
 }
