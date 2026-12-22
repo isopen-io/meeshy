@@ -8,8 +8,8 @@ import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-s
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { CallOverlaySlot, CallPeerAudioSlot, retryableView } from './call-layer';
-import { CallPeerAudio } from './call-peer-audio';
+import { CallOverlayRescue, RetriedChunk, retryableView, type RetryableView } from './call-layer';
+import CallPeerAudio from './call-peer-audio';
 
 /**
  * L'ÉCRAN D'APPEL DONT LE CHUNK NE VIENT PAS (#25499) — le moteur vit (sonnerie, micro d'un appel sortant) : la coquille
@@ -79,6 +79,11 @@ const recordingActions = () => {
     restore: () => names.forEach((name, index) => (callActions[name] = originals[index] as () => void)),
   };
 };
+
+/** L'écran d'appel tel que la couche le monte (`StagedLayers`), sa vue et ses délais injectés. */
+const CallOverlaySlot = ({ overlay, lateAfterMs = 1000, retryMs }: { readonly overlay: RetryableView; readonly lateAfterMs?: number; readonly retryMs?: number }) => (
+  <RetriedChunk view={overlay} lateAfterMs={lateAfterMs} {...(retryMs === undefined ? {} : { retryMs })} rescue={<CallOverlayRescue />} />
+);
 
 const failing = () => retryableView(() => Promise.reject(new Error('chunk indisponible')));
 
@@ -212,7 +217,7 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       await slot.unmount();
     }));
 
-  test('toucher le secours : refuse une sonnerie, raccroche un appel vivant, refuse un appel en attente', () =>
+  test('toucher le secours : raccroche une sonnerie (que le moteur refuse) et un appel vivant, refuse un appel en attente', () =>
     silencingChunkErrors(async () => {
       const actions = recordingActions();
       const press = async (slot: Awaited<ReturnType<typeof mounted>>) => {
@@ -224,38 +229,18 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       callStore.setState({ call: callIn('incoming'), waiting: null });
       const slot = await mounted(<CallOverlaySlot overlay={failing()} retryMs={100000} />);
       await press(slot);
-      expect(actions.counts()).toEqual([1, 0, 0]);
+      expect(actions.counts()).toEqual([0, 1, 0]);
       await act(async () => {
         callStore.setState({ call: callIn('connected') });
       });
       await press(slot);
-      expect(actions.counts()).toEqual([1, 1, 0]);
+      expect(actions.counts()).toEqual([0, 2, 0]);
       await act(async () => {
         callStore.setState({ call: null, waiting: waitingCall });
       });
       await press(slot);
-      expect(actions.counts()).toEqual([1, 1, 1]);
+      expect(actions.counts()).toEqual([0, 2, 1]);
       actions.restore();
-      await slot.unmount();
-    }));
-
-  test("le retour du réseau retente aussitôt, sans attendre l'intervalle", () =>
-    silencingChunkErrors(async () => {
-      const attempts: string[] = [];
-      const overlay = retryableView(() => {
-        attempts.push('import');
-        return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Screen });
-      });
-      callStore.setState({ call: callIn('outgoing'), waiting: null });
-      const slot = await mounted(<CallOverlaySlot overlay={overlay} retryMs={100000} />);
-      expect(slot.rescue()).not.toBeNull();
-      await act(async () => {
-        window.dispatchEvent(new Event('online'));
-      });
-      await settle();
-      expect(attempts).toEqual(['import', 'import']);
-      expect(slot.screen()).not.toBeNull();
-      expect(slot.rescue()).toBeNull();
       await slot.unmount();
     }));
 
@@ -312,7 +297,7 @@ describe("le son des pairs ne dépend pas de l'écran d'appel (#25559)", () => {
       document.body.append(host);
       const root = createRoot(host);
       await act(async () => {
-        root.render(<CallPeerAudioSlot view={audio} retryMs={60} />);
+        root.render(<RetriedChunk view={audio} retryMs={60} />);
       });
       await settle();
       expect(host.querySelector('audio')).toBeNull();

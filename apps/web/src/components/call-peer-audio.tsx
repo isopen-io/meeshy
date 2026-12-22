@@ -8,7 +8,7 @@ import { callStore } from '@/lib/calls/call-store';
  * le chunk de l'écran : si l'écran tarde ou ne vient pas, le secours garde un appel qu'on ENTEND. Quel que soit
  * l'affichage (plein écran, pastille, bulle), le son continue.
  */
-export function CallPeerAudio() {
+export default function CallPeerAudio() {
   const remoteStreams = useStore(callStore, (state) => state.call?.remoteStreams);
   return (
     <>
