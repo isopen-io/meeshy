@@ -118,4 +118,36 @@ final class ReelRepostEmbedCellTests: XCTestCase {
         XCTAssertFalse(label.contains(". ."),
                        "A blank caption must not leave a dangling '. .' separator")
     }
+
+    // MARK: - #25461 (reels-17, 18) — le ▶ quitte la vidéo qui joue, les marques sont du verre du kit
+
+    func test_playBadge_videoAtRest_isShown() {
+        XCTAssertTrue(ReelRepostPlayBadgeRule.shows(isVideo: true, isActive: false, isEngineOwned: false))
+    }
+
+    func test_playBadge_electedButEngineNotYetOwned_staysShown() {
+        XCTAssertTrue(ReelRepostPlayBadgeRule.shows(isVideo: true, isActive: true, isEngineOwned: false))
+    }
+
+    func test_playBadge_videoPlayingInline_isUnloaded() {
+        XCTAssertFalse(ReelRepostPlayBadgeRule.shows(isVideo: true, isActive: true, isEngineOwned: true))
+    }
+
+    func test_playBadge_nonVideo_isNeverShown() {
+        XCTAssertFalse(ReelRepostPlayBadgeRule.shows(isVideo: false, isActive: false, isEngineOwned: false))
+    }
+
+    func test_cell_drawsItsMarksWithKitGlass_andNamesTheAuthorOnce() throws {
+        let cell = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelRepostEmbedCell.swift"))
+        XCTAssertFalse(cell.contains(".ultraThinMaterial"), "les marques de la bande sont du verre du kit")
+        XCTAssertEqual(cell.components(separatedBy: ".meeshyGlass(in: Circle())").count - 1, 1,
+                       "le badge « réel » est du verre du kit")
+        XCTAssertTrue(cell.contains("MeeshyPlayBadge()"), "le ▶ est la pastille de lecture du kit (#21859)")
+        XCTAssertFalse(cell.contains("Image(systemName: \"play.fill\")"), "aucun ▶ redessiné à la main")
+        XCTAssertTrue(cell.contains("ReelRepostPlayBadgeRule.shows("))
+        XCTAssertTrue(cell.contains(".meeshyMotion(.rise, value: showsPlayBadge"))
+        XCTAssertEqual(cell.components(separatedBy: "repost.authorUsername ?? repost.author").count - 1, 1,
+                       "le @pseudo de l'auteur n'est écrit qu'une fois sur la carte (règle 3)")
+    }
 }

@@ -2,12 +2,12 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - « Envoyer » et « Partager » un réel (#14310, #14311)
+// MARK: - « Envoyer » un réel (#14310, #21306)
 //
-// Deux gestes, deux feuilles, un vocabulaire commun à la story, au réel et au
-// post : « Envoyer » (rail) reste DANS Meeshy — la feuille de partage unique,
-// qui crée le lien de l'utilisateur dès son ouverture ; « Partager » (menu
-// « … ») en SORT — la feuille du système, avec ce même lien.
+// Un geste, une feuille, un vocabulaire commun à la story, au réel et au
+// post : « Envoyer » (rail et ⋯) ouvre la vue d'envoi Meeshy, qui crée le lien
+// de l'utilisateur dès son ouverture. « Partager » hors de Meeshy vit DANS
+// cette vue (`ShareSheetView`, outil `shareOut`), à côté d'« Enregistrer ».
 
 /// La carte qu'« Envoyer » remet à la feuille Meeshy.
 @MainActor
@@ -24,9 +24,8 @@ enum ReelSend {
     }
 }
 
-/// Les deux feuilles du lecteur de réels, présentées par sa racine stable.
+/// La vue d'envoi du lecteur de réels, présentée par sa racine stable.
 struct ReelShareSheets: ViewModifier {
-    @Binding var outgoing: ShareableLink?
     @Binding var sent: SharedContentWrapper?
     let onClose: () -> Void
     /// « Enregistrer » le réel depuis la vue d'envoi (#21306).
@@ -35,9 +34,6 @@ struct ReelShareSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $outgoing) { link in
-                ShareSheet(activityItems: link.activityItems)
-            }
             .sheet(item: $sent) { wrapper in
                 ShareSheetView(
                     subject: wrapper.subject,
