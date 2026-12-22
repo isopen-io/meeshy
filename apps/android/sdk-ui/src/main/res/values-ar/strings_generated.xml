@@ -265,7 +265,7 @@
     <string name="focal_call_audio_failed">انقطعت المكالمة الصوتية</string>
     <string name="focal_call_audio_missed">مكالمة صوتية فائتة</string>
     <string name="focal_call_audio_ongoing">مكالمة صوتية جارية</string>
-    <string name="focal_call_back_action">انقر مرتين للعودة إلى المكالمة</string>
+    <string name="focal_call_back_action">العودة إلى المكالمة</string>
     <string name="focal_call_callback_action">معاودة الاتصال</string>
     <string name="focal_call_cancelled">مكالمة ملغاة</string>
     <string name="focal_call_details_action">تفاصيل المكالمة</string>

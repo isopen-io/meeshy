@@ -71,6 +71,7 @@ const deCall = {
   'call.bubble.join': 'Beitreten',
   'call.live.self.in': 'Du bist im Anruf',
   'call.list.inside': 'Drin',
+  'call.list.enter': 'Beitreten',
   'call.card.participants.you': 'du',
   'call.callBack.named': '{name} zurückrufen',
   'call.you': 'Du',

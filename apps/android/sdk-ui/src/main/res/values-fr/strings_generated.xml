@@ -256,7 +256,7 @@
     <string name="focal_call_audio_failed">Appel audio interrompu</string>
     <string name="focal_call_audio_missed">Appel audio manqué</string>
     <string name="focal_call_audio_ongoing">Appel audio en cours</string>
-    <string name="focal_call_back_action">Touchez deux fois pour revenir à l\'appel</string>
+    <string name="focal_call_back_action">Retour à l\'appel</string>
     <string name="focal_call_callback_action">Rappeler</string>
     <string name="focal_call_cancelled">Appel annulé</string>
     <string name="focal_call_details_action">Détails de l\'appel</string>

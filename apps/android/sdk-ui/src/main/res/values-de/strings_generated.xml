@@ -253,7 +253,7 @@
     <string name="focal_call_audio_failed">Audioanruf unterbrochen</string>
     <string name="focal_call_audio_missed">Verpasster Sprachanruf</string>
     <string name="focal_call_audio_ongoing">Laufender Sprachanruf</string>
-    <string name="focal_call_back_action">Doppeltippen, um zum Anruf zurückzukehren</string>
+    <string name="focal_call_back_action">Zurück zum Anruf</string>
     <string name="focal_call_callback_action">Zurückrufen</string>
     <string name="focal_call_cancelled">Anruf abgebrochen</string>
     <string name="focal_call_details_action">Anrufdetails</string>
