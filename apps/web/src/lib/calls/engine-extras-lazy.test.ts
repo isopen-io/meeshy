@@ -12,7 +12,8 @@ const context = (options: { readonly callId?: string | null } = {}) => {
   const noted: string[] = [];
   const callId = options.callId === undefined ? 'c1' : options.callId;
   const ctx = {
-    read: () => (callId === null ? null : { callId }),
+    read: () => (callId === null ? null : { callId, phase: { kind: 'connected' }, members: {} }),
+    userOf: () => null,
     stream: () => null,
     update: (fn: (call: unknown) => unknown) => {
       const next = fn({ captions: [], journalNotes: [], members: {} }) as { journalNotes: readonly { id: string }[] };
@@ -42,12 +43,12 @@ describe('lazyExtras — les gestes d\'un appel établi, chargés à la demande 
   test('un événement arrivé avant le chargement attend, puis passe dans l\'ordre', async () => {
     const { ctx, noted } = context();
     const extras = lazyExtras(ctx);
-    extras.onRecordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r1'));
-    extras.onRecordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r2'));
+    extras.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r1'));
+    extras.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r2'));
     expect(noted).toEqual([]);
     await settle();
     expect(noted).toEqual(['rec-start:r1', 'rec-start:r2']);
-    extras.onRecordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r3'));
+    extras.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r3'));
     expect(noted).toEqual(['rec-start:r1', 'rec-start:r2', 'rec-start:r3']);
   });
 
@@ -55,7 +56,7 @@ describe('lazyExtras — les gestes d\'un appel établi, chargés à la demande 
     const { ctx, noted } = context();
     const { load, pending } = heldLoad();
     const extras = lazyExtras(ctx, load);
-    extras.onRecordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r1'));
+    extras.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r1'));
     extras.reset();
     pending[0]?.resolve();
     await settle();
@@ -80,12 +81,12 @@ describe('lazyExtras — les gestes d\'un appel établi, chargés à la demande 
     const extras = lazyExtras(ctx, load);
     let done = false;
     void extras.toggleScreen().then(() => (done = true));
-    extras.onRecordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r1'));
+    extras.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r1'));
     pending[0]?.reject();
     await settle();
     expect(done).toBe(true);
     expect(noted).toEqual([]);
-    extras.onRecordingNote(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r2'));
+    extras.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started('r2'));
     expect(pending).toHaveLength(2);
     pending[1]?.resolve();
     await settle();

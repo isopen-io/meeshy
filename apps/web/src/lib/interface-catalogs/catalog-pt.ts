@@ -305,6 +305,8 @@ const pt = {
   'notifications.empty.all': 'Nenhuma notificação',
   'notifications.empty.unread': 'Nenhuma notificação não lida',
   'notifications.empty.category': 'Nenhuma notificação em “{category}”',
+  'notifications.empty.showAll': 'Ver tudo',
+  'notifications.empty.refresh': 'Atualizar',
   'notifications.loading': 'Carregando notificações',
   'notifications.error.title': 'Não foi possível carregar as notificações',
   'notifications.error.body': 'Tente novamente em instantes.',

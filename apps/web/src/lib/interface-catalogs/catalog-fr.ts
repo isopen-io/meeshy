@@ -291,6 +291,8 @@ const fr = {
   'notifications.empty.all': 'Aucune notification',
   'notifications.empty.unread': 'Aucune notification non lue',
   'notifications.empty.category': 'Aucune notification dans « {category} »',
+  'notifications.empty.showAll': 'Tout voir',
+  'notifications.empty.refresh': 'Actualiser',
   'notifications.loading': 'Chargement des notifications',
   'notifications.error.title': 'Impossible de charger les notifications',
   'notifications.error.body': 'Réessayez dans un instant.',

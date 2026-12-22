@@ -148,7 +148,7 @@ class ContentLinkCardFaceOverlayTest {
 
         val actions = compose.onNodeWithContentDescription("Post by Béa", substring = true)
             .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
-        assertThat(actions.map { it.label }).containsExactly("View profile", "Send").inOrder()
+        assertThat(actions.map { it.label }).containsExactly("View profile", "Forward").inOrder()
     }
 
     @Test
@@ -159,7 +159,7 @@ class ContentLinkCardFaceOverlayTest {
         assertThat(events).containsExactly("viewers")
         val actions = compose.onNodeWithContentDescription("Post by Béa", substring = true)
             .fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
-        assertThat(actions.map { it.label }).containsExactly("View profile", "Send", "Views").inOrder()
+        assertThat(actions.map { it.label }).containsExactly("View profile", "Forward", "Views").inOrder()
     }
 
     @Test
@@ -182,7 +182,7 @@ class ContentLinkCardFaceOverlayTest {
         show(card(photo))
 
         val like = compose.onNodeWithContentDescription("Like").fetchSemanticsNode().boundsInRoot
-        val send = compose.onNodeWithContentDescription("Send").fetchSemanticsNode()
+        val send = compose.onNodeWithContentDescription("Forward").fetchSemanticsNode()
         val favorite = compose.onNodeWithContentDescription("Favorite").fetchSemanticsNode().boundsInRoot
         assertThat(send.boundsInRoot.left).isGreaterThan(like.right - 1f)
         assertThat(send.boundsInRoot.right).isLessThan(favorite.left + 1f)
@@ -190,7 +190,7 @@ class ContentLinkCardFaceOverlayTest {
         assertThat(send.size.width / density).isAtLeast(48f)
         assertThat(send.size.height / density).isAtLeast(48f)
 
-        compose.onNodeWithContentDescription("Send").performClick()
+        compose.onNodeWithContentDescription("Forward").performClick()
         assertThat(events).containsExactly("send")
     }
 
@@ -203,7 +203,7 @@ class ContentLinkCardFaceOverlayTest {
         show(card(photo), viewers = true)
 
         val density = compose.density.density
-        val targets = listOf("Like", "Send", "Favorite").map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().size } +
+        val targets = listOf("Like", "Forward", "Favorite").map { compose.onNodeWithContentDescription(it).fetchSemanticsNode().size } +
             compose.onNodeWithTag(ViewsTag, useUnmergedTree = true).fetchSemanticsNode().size
         targets.forEach { size ->
             assertThat(size.width / density).isAtLeast(48f)

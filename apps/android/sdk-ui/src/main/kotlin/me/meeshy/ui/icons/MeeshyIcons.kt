@@ -185,7 +185,6 @@ import androidx.compose.material.icons.filled.Search as FiSearch
 import androidx.compose.material.icons.filled.Security as FiSecurity
 import androidx.compose.material.icons.filled.SelectAll as FiSelectAll
 import androidx.compose.material.icons.filled.Sensors as FiSensors
-import androidx.compose.material.icons.filled.SentimentVerySatisfied as FiSentimentVerySatisfied
 import androidx.compose.material.icons.filled.Settings as FiSettings
 import androidx.compose.material.icons.filled.Shield as FiShield
 import androidx.compose.material.icons.filled.ShoppingBag as FiShoppingBag
@@ -286,6 +285,7 @@ import androidx.compose.material.icons.outlined.Visibility as OuVisibility
 import androidx.compose.material.icons.outlined.VisibilityOff as OuVisibilityOff
 import androidx.compose.material.icons.outlined.Warning as OuWarning
 import androidx.compose.material.icons.outlined.AddPhotoAlternate as OuAddPhotoAlternate
+import androidx.compose.material.icons.outlined.AddReaction as OuAddReaction
 import androidx.compose.material.icons.filled.Archive as FiArchive
 import androidx.compose.material.icons.outlined.AttachFile as OuAttachFile
 import androidx.compose.material.icons.filled.Badge as FiBadge
@@ -446,6 +446,7 @@ public object MeeshyIcons {
     public val Edit: ImageVector get() = Icons.Outlined.OuEdit
     public val EditFilled: ImageVector get() = Icons.Filled.FiEdit
     public val Emoji: ImageVector get() = Icons.Outlined.OuEmojiEmotions
+    public val AddReaction: ImageVector get() = Icons.Outlined.OuAddReaction
     public val EmojiFilled: ImageVector get() = Icons.Filled.FiEmojiEmotions
     public val Sticker: ImageVector get() = Icons.Filled.FiStyle
     public val Error: ImageVector get() = Icons.Outlined.OuErrorOutline
@@ -563,7 +564,6 @@ public object MeeshyIcons {
     public val SelectAll: ImageVector get() = Icons.Filled.FiSelectAll
     public val Sensors: ImageVector get() = Icons.Filled.FiSensors
     /** Le rire d'une réaction de commentaire (🤣, #24746). */
-    public val LaughFilled: ImageVector get() = Icons.Filled.FiSentimentVerySatisfied
     public val SettingsFilled: ImageVector get() = Icons.Filled.FiSettings
     public val Share: ImageVector get() = Icons.Filled.FiIosShare
     public val Shield: ImageVector get() = Icons.Outlined.OuShield
