@@ -896,7 +896,7 @@ final class CallViewGlassGuardTests: XCTestCase {
     func test_selectedChip_hasOneRecipe_sharedByTheBannerAndTheMoods() throws {
         for path in ["Meeshy/Features/Call/Views/CallInAppBannerView.swift", "Meeshy/Features/Call/Views/CallFrameMoodChips.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
-            XCTAssertTrue(source.contains(".callSelectableChip(isSelected: isSelected"), "\(path) appelle la recette")
+            XCTAssertTrue(source.contains(".modifier(CallSelectableChip(isSelected: isSelected"), "\(path) appelle la recette")
             XCTAssertFalse(source.contains("Capsule().fill(isSelected ? Color.white : Color.clear)"), "\(path) ne redessine pas la puce choisie")
         }
     }

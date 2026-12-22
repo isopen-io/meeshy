@@ -93,15 +93,6 @@ extension View {
         adaptiveLiquidGlass(in: Capsule(), tint: isActive ? tint.opacity(MeeshyOpacity.strong) : nil, interactive: true)
     }
 
-    /// #25705 — LA puce qu'on choisit pendant un appel (ambiances du cadre, effets et micro du
-    /// bandeau) : choisie, un disque blanc à l'encre indigo ; sinon, du verre. Une recette, deux hôtes.
-    func callSelectableChip(isSelected: Bool, isPressed: Bool = false) -> some View {
-        foregroundStyle(isSelected ? MeeshyColors.indigo950 : Color.white)
-            .background(Capsule().fill(CallButtonFill.pressedHighlight(isPressed: isPressed)))
-            .background(Capsule().fill(isSelected ? Color.white : Color.clear))
-            .callChipGlass(isActive: isSelected, tint: .white)
-    }
-
     /// Prominent red Liquid Glass circle for the hang-up button.
     func endCallGlass(diameter: CGFloat) -> some View {
         self
@@ -353,4 +344,19 @@ private struct CallSelfTilePlace: Equatable {
     let position: CGPoint
     let isLandscape: Bool
     let clearance: CGFloat
+}
+
+/// #25705 — LA puce qu'on choisit pendant un appel (ambiances du cadre, effets et micro du
+/// bandeau) : choisie, un disque blanc à l'encre indigo ; sinon, du verre. Une recette, deux hôtes.
+struct CallSelectableChip: ViewModifier {
+    let isSelected: Bool
+    var isPressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isSelected ? MeeshyColors.indigo950 : Color.white)
+            .background(Capsule().fill(CallButtonFill.pressedHighlight(isPressed: isPressed)))
+            .background(Capsule().fill(isSelected ? Color.white : Color.clear))
+            .callChipGlass(isActive: isSelected, tint: .white)
+    }
 }

@@ -224,7 +224,7 @@ private struct CallFrameMoodChipLabel: View {
             .fixedSize()
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .frame(minWidth: Self.minimumTarget, minHeight: Self.capsuleHeight)
-            .callSelectableChip(isSelected: isSelected, isPressed: isPressed)
+            .modifier(CallSelectableChip(isSelected: isSelected, isPressed: isPressed))
             .padding(.vertical, (Self.minimumTarget - Self.capsuleHeight) / 2)
             .contentShape(Rectangle())
     }

@@ -318,7 +318,7 @@ struct CallInAppBannerView: View {
                 .lineLimit(1)
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .frame(minHeight: CallInAppBannerMetrics.tapTarget)
-                .callSelectableChip(isSelected: isSelected)
+                .modifier(CallSelectableChip(isSelected: isSelected))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
