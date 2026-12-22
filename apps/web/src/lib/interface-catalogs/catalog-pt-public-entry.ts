@@ -27,6 +27,7 @@ const ptPublicEntry = {
   'login.submit': 'Entrar',
   'login.submit.busy': 'Entrando…',
   'login.continue': 'Entrar na minha conta',
+  'login.sendEmailLink': 'Enviar um link de acesso por e-mail',
   'login.password.requiredOrEmail': 'Digite sua senha, ou seu e-mail para receber um código.',
   'login.forgotPassword': 'Esqueceu a senha?',
   'login.forgotPassword.label': 'Esqueci a senha',

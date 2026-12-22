@@ -577,9 +577,8 @@ final class ComposerMoodSurfaceTests: XCTestCase {
                 + "sous le mood (`ComposerChromeOwnership.socleZones(for: .mood)` est vide)."
         )
         XCTAssertTrue(
-            entete.contains(".adaptiveGlass(in: Circle())"),
-            "La croix devient un vrai bouton de verre — LiquidGlass sur iOS 26+, repli translucide avant, "
-                + "par le wrapper partagé plutôt qu'un `if #available` réécrit ici."
+            entete.contains("MeeshyGlassButton(systemImage: \"xmark\""),
+            "La croix est le bouton rond de verre du kit, jamais un disque redessiné ici."
         )
     }
 

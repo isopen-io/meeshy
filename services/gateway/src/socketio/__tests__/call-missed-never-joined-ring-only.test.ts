@@ -2,11 +2,12 @@ import { sendNeverJoinedCancellationPushes } from '../call-missed-notifications'
 
 type Line = { role?: string; ringJoinedAt?: Date | null; answeredAt?: Date | null; participant: { userId: string } };
 
-const fanOut = async (lines: Line[], endedBy = 'caller', reason?: string) => {
+const fanOut = async (lines: Line[], endedBy = 'caller', reason?: string, answeredAt: Date | null = null) => {
   const sendToUser = jest.fn().mockResolvedValue(undefined);
   const prisma = {
     participant: { findMany: jest.fn().mockResolvedValue(['caller', 'callee', 'other'].map((userId) => ({ userId }))) },
     callParticipant: { findMany: jest.fn().mockResolvedValue(lines) },
+    callSession: { findUnique: jest.fn().mockResolvedValue({ answeredAt }) },
   };
   await sendNeverJoinedCancellationPushes(
     { prisma: prisma as never, pushService: { sendToUser } as never },
@@ -15,8 +16,8 @@ const fanOut = async (lines: Line[], endedBy = 'caller', reason?: string) => {
   return sendToUser.mock.calls.map(([push]) => push as { userId: string; payload: { data: Record<string, string> } });
 };
 
-const run = async (lines: Line[], endedBy = 'caller', reason?: string) =>
-  (await fanOut(lines, endedBy, reason)).map((push) => push.userId).sort();
+const run = async (lines: Line[], endedBy = 'caller', reason?: string, answeredAt: Date | null = null) =>
+  (await fanOut(lines, endedBy, reason, answeredAt)).map((push) => push.userId).sort();
 
 const cancelReasons = async (lines: Line[], endedBy: string, reason?: string) =>
   Object.fromEntries((await fanOut(lines, endedBy, reason)).map((push) => [push.userId, push.payload.data.reason ?? null]));
@@ -89,5 +90,29 @@ describe('call_cancel après un appel manqué', () => {
 
   it('un appel manqué ne dit aucun refus (#25563)', async () => {
     expect(await cancelReasons([callerLine], 'caller', 'missed')).toEqual({ callee: null, other: null });
+  });
+});
+
+describe('call_cancel après un décroché qui échoue (#25890)', () => {
+  const calleeRing: Line = { ringJoinedAt: ring, participant: { userId: 'callee' } };
+
+  it('une fin failed avant réponse éteint les autres appareils de l\'appelé qui échoue et les membres jamais joints', async () => {
+    expect(await run([callerLine, calleeRing], 'callee', 'failed')).toEqual(['callee', 'other']);
+  });
+
+  it('la push de l\'échec ne dit pas « refusé ailleurs »', async () => {
+    expect(await cancelReasons([callerLine, calleeRing], 'callee', 'failed')).toEqual({ callee: null, other: null });
+  });
+
+  it('une fin failed APRÈS réponse n\'envoie rien', async () => {
+    expect(await run([callerLine, calleeRing], 'callee', 'failed', ring)).toEqual([]);
+  });
+
+  it('un failed de l\'initiateur n\'avertit pas l\'initiateur', async () => {
+    expect(await run([callerLine], 'caller', 'failed')).toEqual(['callee', 'other']);
+  });
+
+  it('missed et rejected ne consultent pas la session (inchangés)', async () => {
+    expect(await run([callerLine], 'caller', 'missed', ring)).toEqual(['callee', 'other']);
   });
 });

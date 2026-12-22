@@ -110,7 +110,7 @@ struct DrawingEditToolOptions: View {
                     Button {
                         applyColor(hex)
                     } label: {
-                        colorDot(hex: hex, selected: isSel, size: 32)
+                        StoryColorDot(hex: hex, selected: isSel, size: 32)
                     }
                     .buttonStyle(.plain)
                 }
@@ -173,16 +173,6 @@ struct DrawingEditToolOptions: View {
     }
 
     // MARK: - Shared
-
-    private func colorDot(hex: String, selected: Bool, size: CGFloat) -> some View {
-        Circle()
-            .fill(Color(hex: hex))
-            .frame(width: size, height: size)
-            .overlay(Circle().stroke(Color.white, lineWidth: selected ? 3 : 0).padding(1))
-            .overlay(Circle().stroke(Color.black.opacity(0.15), lineWidth: 0.5))
-            .scaleEffect(selected ? 1.1 : 1.0)
-            .animation(.spring(response: 0.2), value: selected)
-    }
 
     static func symbol(for tool: StrokeTool) -> String {
         switch tool {

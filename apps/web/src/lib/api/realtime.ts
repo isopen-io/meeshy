@@ -1,7 +1,9 @@
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { bridgeCallEvents } from '@/lib/calls/call-socket-bridge';
-import { setCallEngineWake } from '@/lib/calls/call-transport';
+import { callEngineFailureStore, forgetCallEngineFailure } from '@/lib/calls/call-engine-failure-store';
+import { createIncomingWake } from '@/lib/calls/call-incoming-wake';
+import { forgetPendingRings, pendingCallMayRing, setCallEngineWake } from '@/lib/calls/call-transport';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { conversationStore } from '@/lib/conversation-store';
 import { endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
@@ -317,6 +319,22 @@ setAttachmentReactionEmitter((request) => sendAttachmentReaction(connection?.soc
 /**
  * UN APPEL REÇU CHARGE LE MOTEUR (#6382) — le port d'appel garde en file tout
  * `call:*` arrivé avant lui et appelle ceci ; le moteur (WebRTC, écrans) n'est
- * donc jamais payé par qui ne reçoit ni ne passe d'appel.
+ * donc jamais payé par qui ne reçoit ni ne passe d'appel. Un chargement raté se
+ * retente, puis se dit pendant la sonnerie (#25894, `call-incoming-wake.ts`).
  */
-setCallEngineWake(() => void import('@/lib/calls/call-actions').then((module) => module.loadCallEngine()).catch(() => undefined));
+setCallEngineWake(
+  createIncomingWake({
+    load: () => import('@/lib/calls/call-actions').then((module) => module.loadCallEngine()),
+    mayRing: pendingCallMayRing,
+    fail: (retry) => callEngineFailureStore.setState({ retry }),
+    recovered: forgetCallEngineFailure,
+    expire: forgetPendingRings,
+    now: Date.now,
+    later: (run, ms) => void setTimeout(run, ms),
+    online: (run) => {
+      if (typeof window === 'undefined') return () => undefined;
+      window.addEventListener('online', run);
+      return () => window.removeEventListener('online', run);
+    },
+  }),
+);

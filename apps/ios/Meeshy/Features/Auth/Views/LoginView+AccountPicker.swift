@@ -168,7 +168,7 @@ extension LoginView {
             errorRow
 
             // Login button
-            loginButton(action: attemptAccountLogin, disabled: accountPassword.isEmpty)
+            loginButton(action: attemptAccountLogin, disabled: !LoginDoor.acceptsPassword(accountPassword))
         }
     }
 }

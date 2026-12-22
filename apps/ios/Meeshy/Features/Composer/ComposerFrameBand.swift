@@ -25,8 +25,7 @@ struct ComposerFrameBand: View {
         }
         .accessibilityElement(children: .contain)
         .padding(MeeshySpacing.smPlus)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.lgPlus, tint: plateauTint.opacity(0.55)))
         .padding(.horizontal, ComposerRailGeometry.outerMargin)
     }
 

@@ -49,7 +49,7 @@ const enSignup = {
   'signup.legal': 'By continuing, you agree to the {terms} and the {privacy}.',
   'signup.legal.terms': 'terms of use',
   'signup.legal.privacy': 'privacy policy',
-  'signup.haveAccount': 'I already have an account',
+  'signup.haveAccount': 'Sign in to my account',
   'signup.country.title': 'Country',
   'signup.country.search': 'Search for a country',
   'signup.country.none': 'No country matches “{query}”.',
