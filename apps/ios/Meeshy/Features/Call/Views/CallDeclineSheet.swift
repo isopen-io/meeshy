@@ -38,46 +38,31 @@ struct CallDeclineSheet: View {
     }
 
     private func quickReplyButton(_ reply: CallDeclineQuickReply) -> some View {
-        Button {
+        MeeshyButton(reply.text, kind: .tinted, size: .s44, width: .fill) {
             decline(with: reply.text, language: CallDeclineQuickReply.interfaceLanguage)
-        } label: {
-            Text(reply.text)
-                .font(.body)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .background(Color.primary.opacity(MeeshyOpacity.subtle), in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
         .accessibilityHint(String(localized: "call.decline.reply.hint", defaultValue: "Refuse l'appel et envoie ce message", bundle: .main))
     }
 
     private var customField: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            TextField(
-                String(localized: "call.decline.custom.placeholder", defaultValue: "Écrire un message…", bundle: .main),
-                text: $draft
+            MeeshyField(
+                String(localized: "call.decline.custom.label", defaultValue: "Votre message", bundle: .main),
+                text: draft,
+                prompt: String(localized: "call.decline.custom.placeholder", defaultValue: "Écrire un message…", bundle: .main),
+                limit: CallDeclineReplyRule.maxLength,
+                tone: .theme,
+                onChange: { draft = String($0.prefix(CallDeclineReplyRule.maxLength)) },
+                onSubmit: { _ in sendDraft() }
             )
-            .submitLabel(.send)
-            .onSubmit(sendDraft)
-            .adaptiveOnChange(of: draft) { _, value in
-                guard value.count > CallDeclineReplyRule.maxLength else { return }
-                draft = String(value.prefix(CallDeclineReplyRule.maxLength))
-            }
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .frame(minHeight: 44)
-            .background(Color.primary.opacity(MeeshyOpacity.subtle), in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
-            .accessibilityLabel(String(localized: "call.decline.custom.label", defaultValue: "Votre message", bundle: .main))
 
-            Button(action: sendDraft) {
-                Text(String(localized: "call.decline.custom.send", defaultValue: "Envoyer et refuser", bundle: .main))
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .background(MeeshyColors.error, in: Capsule())
-            .opacity(trimmedDraft.isEmpty ? 0.4 : 1)
+            MeeshyButton(
+                String(localized: "call.decline.custom.send", defaultValue: "Envoyer et refuser", bundle: .main),
+                kind: .danger,
+                size: .s44,
+                width: .fill,
+                action: sendDraft
+            )
             .disabled(trimmedDraft.isEmpty)
         }
     }

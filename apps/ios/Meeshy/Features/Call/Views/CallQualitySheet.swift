@@ -55,16 +55,14 @@ struct CallQualitySheet: View {
                     .background(Capsule().fill(overall.tint.opacity(MeeshyOpacity.light)))
             }
             Spacer()
-            Button {
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "call.quality.close", defaultValue: "Fermer le détail de la qualité", bundle: .main),
+                size: .s32,
+                tone: .theme
+            ) {
                 dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .accessibilityLabel(String(localized: "call.quality.close", defaultValue: "Fermer le détail de la qualité", bundle: .main))
         }
     }
 }

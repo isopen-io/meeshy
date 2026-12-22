@@ -259,7 +259,9 @@ final class CallPillMotionTests: XCTestCase {
     func test_reduceMotion_isAShortFade_neverASnap_norASlide() throws {
         let feedback = try unit("CallFeedbackCard.swift")
         XCTAssertFalse(feedback.contains("reduceMotion ? nil"))
-        XCTAssertTrue(feedback.contains(".transition(AnyTransition.opacity.animation(.easeInOut(duration: CallPillMotion.reducedDuration)))"), "les motifs entrent en fondu")
+        XCTAssertTrue(feedback.contains(".transition(AnyTransition.opacity.animation(Self.issuesFade))"), "les motifs entrent en fondu")
+        XCTAssertTrue(feedback.contains("static let issuesFade = MeeshyMotion.animation(.rise, reduce: true)"), "le fondu court du kit")
+        XCTAssertTrue(feedback.contains("reduceMotion ? Animation?.none : MeeshyMotion.animation(.rise, reduce: false)"), "la carte prend sa taille d'un coup sous réduction")
         let liveFrame = try unit("CallView+LiveFrame.swift")
         XCTAssertTrue(liveFrame.contains(".transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))"), "la carte du cadre ne glisse plus sous réduction")
         let cameraRail = try unit("CallView+CameraRail.swift")
