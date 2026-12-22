@@ -106,8 +106,6 @@ const de = {
   'stories.self.addStory': 'Story hinzufügen',
   'stories.self.mood.add': 'Stimmung setzen',
   'stories.self.mood.change': 'Meine Stimmung ändern, {emoji}',
-
-  'status.compose.title': 'Meine Stimmung',
   'status.compose.pick': 'Stimmung wählen',
   'status.compose.note': 'Ein Wort, wenn du magst',
   'status.compose.publish': 'Veröffentlichen',
@@ -303,6 +301,8 @@ const de = {
   'notifications.empty.all': 'Keine Mitteilungen',
   'notifications.empty.unread': 'Keine ungelesenen Mitteilungen',
   'notifications.empty.category': 'Keine Mitteilungen in „{category}“',
+  'notifications.empty.showAll': 'Alle anzeigen',
+  'notifications.empty.refresh': 'Aktualisieren',
   'notifications.loading': 'Mitteilungen werden geladen',
   'notifications.error.title': 'Mitteilungen konnten nicht geladen werden',
   'notifications.error.body': 'Versuche es gleich noch einmal.',

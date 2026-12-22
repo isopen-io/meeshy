@@ -702,23 +702,113 @@ button.thread-scroll-to-bottom:active {
   }
 }
 
-[data-reaction-new] {
-  animation: reaction-land var(--motion-morph-duration) var(--motion-morph) backwards;
+[data-reaction-impact='land'] {
+  animation: reaction-land 620ms backwards;
+}
+[data-reaction-impact='hit-a'] {
+  animation: reaction-hit-a 620ms;
+}
+[data-reaction-impact='hit-b'] {
+  animation: reaction-hit-b 620ms;
 }
 
+/* L'IMPACT (miroir iOS `CometPillModifier`) — la pastille tombe à 2,6 fois sa
+   taille, s'écrase à 200 ms, puis tremble (9°, 3 px) en s'amortissant. Posée
+   déjà, elle gonfle d'un quart au lieu de tomber. Les deux `hit` sont le même
+   geste sous deux noms : `lib/view/fresh-reactions.ts` alterne pour rejouer. */
 @keyframes reaction-land {
-  from {
+  0% {
     opacity: 0;
-    transform: scale(2.6) translateY(-18px);
+    transform: translateY(-18px) scale(2.6);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
   }
-  to {
+  12% {
     opacity: 1;
+  }
+  32% {
+    transform: scale(0.82);
+  }
+  42% {
+    transform: translateX(-3px) rotate(-9deg) scale(1.14);
+  }
+  52% {
+    transform: translateX(3px) rotate(8deg) scale(1.08);
+  }
+  64% {
+    transform: translateX(-2px) rotate(-5deg) scale(1.04);
+  }
+  76% {
+    transform: translateX(1px) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes reaction-hit-a {
+  0% {
+    transform: none;
+  }
+  16% {
+    transform: scale(1.28);
+  }
+  32% {
+    transform: scale(0.9);
+  }
+  42% {
+    transform: translateX(-3px) rotate(-9deg) scale(1.1);
+  }
+  52% {
+    transform: translateX(3px) rotate(8deg) scale(1.06);
+  }
+  64% {
+    transform: translateX(-2px) rotate(-5deg);
+  }
+  76% {
+    transform: translateX(1px) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes reaction-hit-b {
+  0% {
+    transform: none;
+  }
+  16% {
+    transform: scale(1.28);
+  }
+  32% {
+    transform: scale(0.9);
+  }
+  42% {
+    transform: translateX(-3px) rotate(-9deg) scale(1.1);
+  }
+  52% {
+    transform: translateX(3px) rotate(8deg) scale(1.06);
+  }
+  64% {
+    transform: translateX(-2px) rotate(-5deg);
+  }
+  76% {
+    transform: translateX(1px) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-1deg);
+  }
+  100% {
     transform: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-reaction-new] {
+  [data-reaction-impact] {
     animation: none;
   }
 }

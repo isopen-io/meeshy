@@ -49,7 +49,7 @@ export type QualityLoopDeps = {
   readonly sharingScreen?: () => boolean;
   /** #24463 — le pair a déclaré micro ET caméra coupés : son silence n'est pas une panne. */
   readonly peerSilent?: (userId: string) => boolean;
-  /** #24463 — le soin d'un lien muet : une relance ICE de CE lien (`PeerLink.restartIce`). */
+  /** #24463 — le soin d'un lien muet : des identifiants TURN frais puis une relance ICE de CE lien (iOS `attemptReconnection`). */
   readonly heal?: (userId: string) => void;
 };
 
@@ -58,9 +58,9 @@ const SCREEN_ENCODING: TierEncoding = { active: true, maxBitrate: 3_000_000, sca
 type VideoPlan = { readonly key: string; readonly encoding: TierEncoding; readonly preference: RTCDegradationPreference };
 
 const videoPlan = (tier: VideoTier, profile: DataProfile, sharing: boolean): VideoPlan =>
-  sharing && tier !== 'suspended' && tier !== 'frozen'
+  sharing && tier !== 'frozen'
     ? { key: 'screen', encoding: SCREEN_ENCODING, preference: 'maintain-resolution' }
-    : { key: `${tier}:${profile}`, encoding: profiledEncoding(TIER_ENCODING[tier], profile), preference: DATA_PROFILES[profile].degradationPreference };
+    : { key: `${tier}:${profile}`, encoding: profiledEncoding(TIER_ENCODING[tier], profile), preference: tier === 'frozen' ? 'maintain-resolution' : DATA_PROFILES[profile].degradationPreference };
 
 export type QualityLoop = { readonly tick: () => Promise<QualityTick | null> };
 

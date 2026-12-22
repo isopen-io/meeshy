@@ -458,17 +458,10 @@ struct ParticipantProfileSheet: View {
             // Le masque seul ne se lit ni par VoiceOver ni par quelqu'un qui
             // ignore la convention : la mention l'accompagne toujours.
             if profile.isAnonymous {
-                Text(String(
-                    localized: "participantProfile.noAccount",
-                    defaultValue: "sans compte",
-                    bundle: .main
-                ))
-                .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                .foregroundColor(.purple)
-                .padding(.horizontal, MeeshySpacing.sm)
-                .padding(.vertical, MeeshySpacing.xxs)
-                .background(Capsule().fill(Color.purple.opacity(theme.mode.isDark ? 0.22 : 0.12)))
-                .accessibilityIdentifier("participant-profile-no-account")
+                MeeshyBadge(.label(String(localized: "participantProfile.noAccount", defaultValue: "sans compte",
+                                          bundle: .main)),
+                            leading: .systemImage("theatermasks"), tint: .purple, size: .s22)
+                    .accessibilityIdentifier("participant-profile-no-account")
             }
         }
     }

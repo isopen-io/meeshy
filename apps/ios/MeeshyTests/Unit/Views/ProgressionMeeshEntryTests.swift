@@ -412,4 +412,16 @@ final class ProgressionMeeshEntryTests: XCTestCase {
             "La pièce doit être montée au bouton ET à l'en-tête du détail."
         )
     }
+
+    // MARK: - « Réessayer » est le bouton du kit (#25583)
+
+    func test_theNoticeRetry_isTheKitTextButton_whoseTargetReaches44() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Meeshy/Features/Profile/Views/ProgressionComponents.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(source.contains("kind: .text, size: .s36, tint: tint, action: retry)"))
+    }
 }

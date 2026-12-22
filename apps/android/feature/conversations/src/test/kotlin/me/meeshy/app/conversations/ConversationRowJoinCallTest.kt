@@ -30,14 +30,6 @@ class ConversationRowJoinCallTest {
     }
 
     @Test
-    fun `signals only know a call that was served`() {
-        val signals = ConversationRowSignals(callInProgress = setOf("c1"))
-
-        assertThat(signals.hasCallInProgress("c1")).isTrue()
-        assertThat(signals.hasCallInProgress("c2")).isFalse()
-    }
-
-    @Test
     fun `the chip stays while the device is not in the call or already in it`() {
         listOf(ActiveCallIdentity.Presence.NotIn, ActiveCallIdentity.Presence.InTheCall).forEach {
             assertThat(ConversationRowJoinCall.isVisible(true, isLocked = false, isTyping = false, presence = it)).isTrue()

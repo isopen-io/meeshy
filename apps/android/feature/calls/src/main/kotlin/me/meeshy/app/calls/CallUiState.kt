@@ -144,8 +144,9 @@ data class CallUiState(
     /**
      * #25359 — `true` while another participant lost their network and comes back (`call:peer-reconnecting`, relayed by
      * the gateway since #24471): the one who stayed reads « X se reconnecte… » instead of waiting in silence. Distinct
-     * from [CallStatus.RECONNECTING], which is MY link. Lifts at `call:peer-reconnected`, at their departure, at the
-     * end of the call, or by itself at the end of the server's grace ([CallPeerReconnectionGrace]). Media phases only.
+     * from [CallStatus.RECONNECTING], which is MY link. Lifts at `call:peer-reconnected`, at their return through a
+     * fresh join (`call:participant-joined`), at their departure, at the end of the call, or by itself at the end of the
+     * server's grace ([CallPeerReconnectionGrace]). Media phases only.
      */
     val isPeerReconnecting: Boolean = false,
     /** #25359 — who comes back: their roster name, the call's peer name when unknown. */
@@ -221,6 +222,8 @@ data class CallUiState(
      * tête-à-tête et quand la sonnerie n'a servi aucun titre : l'écran entrant est alors exactement celui d'avant.
      */
     val groupName: String? = null,
+    /** Le sens de l'appel : « Réessayer » ne rappelle que ce qu'on a COMPOSÉ, jamais un appel reçu qui échoue (#25575). */
+    val isOutgoing: Boolean = false,
 ) {
     /** Le chrono tourne : connecté, ou en reconnexion avec un média déjà établi. */
     val hasLiveClock: Boolean
@@ -273,10 +276,11 @@ data class CallUiState(
      * True when the ended call failed transiently (Failed/ConnectionLost) and a
      * « Réessayer » is worth offering — parité web retry-on-failure. Uses the
      * shared [CallRetryPolicy] so the failure set stays one rule across
-     * platforms.
+     * platforms. Only an OUTGOING call offers it: `retry()` replays the last dialed
+     * configuration, so on a failed incoming call the button would do nothing (#25575).
      */
     val canRetry: Boolean
-        get() = status == CallStatus.ENDED && CallRetryPolicy.isRetryable(endReason)
+        get() = status == CallStatus.ENDED && isOutgoing && CallRetryPolicy.isRetryable(endReason)
 }
 
 /**
@@ -339,6 +343,7 @@ object CallPresenter {
             durationSeconds = elapsedSeconds.coerceAtLeast(0),
             groupName = groupNameOf(config),
             isPeerRinging = state is CallState.Offering,
+            isOutgoing = config.isOutgoing,
         )
     }
 

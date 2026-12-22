@@ -277,4 +277,36 @@ final class VoicemailOfferTests: XCTestCase {
         XCTAssertTrue(source.contains("call.action.close"))
         XCTAssertFalse(source.contains("defaultValue: \"Raccrocher\""), "un appel fini se FERME, il ne se raccroche plus")
     }
+
+    // MARK: - #25705 — l'envoi se lit SUR « Envoyer », la rangée reste
+
+    func test_sendRow_recorded_offersSendAndDiscard() {
+        let row = CallVoicemailSendRule.row(for: .recorded)
+        XCTAssertEqual(row, CallVoicemailSendRule.Row(sendsAgain: false, isSending: false))
+        XCTAssertEqual(row?.discardEnabled, true)
+    }
+
+    func test_sendRow_sending_keepsTheRow_sendWaitsOnItself_discardDisabled() {
+        let row = CallVoicemailSendRule.row(for: .sending)
+        XCTAssertEqual(row?.isSending, true)
+        XCTAssertEqual(row?.discardEnabled, false)
+    }
+
+    func test_sendRow_failed_keepsRetryOnTheButton() {
+        let row = CallVoicemailSendRule.row(for: .failed)
+        XCTAssertEqual(row, CallVoicemailSendRule.Row(sendsAgain: true, isSending: false))
+    }
+
+    func test_sendRow_beforeTheTake_isAbsent() {
+        XCTAssertNil(CallVoicemailSendRule.row(for: .offered))
+        XCTAssertNil(CallVoicemailSendRule.row(for: .recording))
+    }
+
+    func test_panel_neverSwapsTheRowForASpinnerLine() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallVoicemailPanel.swift"))
+        XCTAssertFalse(source.contains("sendingRow"), "pendant l'envoi, la rangée Jeter · Envoyer reste")
+        XCTAssertTrue(source.contains("CallVoicemailSendRule.row(for: recorder.phase)"))
+        XCTAssertTrue(source.contains("isPending: row.isSending"), "Envoyer montre son attente sur lui-même")
+    }
 }
+

@@ -867,12 +867,12 @@ function LensRowImpl({
           </span>
         </Link>
         </div>
-        {/* « REJOINDRE » (H4) — frère du lien, jamais dedans : voir `LensJoinCallButton`. */}
+        {/* « JOINDRE » (H4, le mot d'iOS #25693) — frère du lien, jamais dedans : voir `LensJoinCallButton`. */}
         {liveCall === null || !callsAvailable() ? null : (
           <LensJoinCallButton
             request={{ conversationId: conversation.id, callId: liveCall.id, media: liveCall.kind === 'video' ? 'video' : 'audio', title, avatar: photo ?? null, isGroup: group, peerKey: callPeerKey }}
             label={translate(currentInterfaceLanguage(), 'callJoin.named', { name: title })}
-            text={translate(currentInterfaceLanguage(), 'callJoin.action')}
+            text={translate(currentInterfaceLanguage(), 'call.list.enter')}
             inside={{ text: translate(currentInterfaceLanguage(), 'call.list.inside'), label: translate(currentInterfaceLanguage(), 'call.live.self.in'), hint: translate(currentInterfaceLanguage(), 'call.action.return') }}
             onJoin={callActions.join}
             onReturn={callActions.expand}

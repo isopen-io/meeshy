@@ -7,6 +7,8 @@ import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { StoryActionRail } from '@/components/story-action-rail';
 import { ViewerExitButton } from '@/components/viewer-chrome';
+import { GLYPHS } from '@/components/glyphs';
+import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import { parseCanvasDocument } from '@/lib/canvas/document';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
@@ -291,7 +293,7 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(el.querySelector('[role="menu"]:not([data-leaving])')).toBeNull();
   });
 
-  test('le menu « … » offre « Envoyer » (#21307) et « Imager » à tout lecteur, entre Enregistrer et Retirer (#13881)', () => {
+  test('le menu « … » offre « Envoyer » (#21307) et « Imager » à tout lecteur, dans l’ordre d’iOS : Envoyer, Enregistrer, Imager (#13881, #25787)', () => {
     const calls: string[] = [];
     const el = mount(topBar({
       onSave: () => calls.push('save'),
@@ -301,7 +303,7 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     }));
     click(el.querySelector('[data-story-options]'));
     const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
-    expect(keys).toEqual(['save', 'share', 'imager', 'remove']);
+    expect(keys).toEqual(['share', 'save', 'imager', 'remove']);
     const share = el.querySelector('[role="menuitem"][data-viewer-menu-item="share"]');
     expect(share?.textContent).toContain('Envoyer');
     click(share);
@@ -321,7 +323,7 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     }));
     click(el.querySelector('[data-story-options]'));
     const order = Array.from(el.querySelector('[role="menu"]')?.children ?? []).map((node) => node.getAttribute('data-viewer-menu-item') ?? (node.hasAttribute('data-viewer-menu-separator') ? '—' : '?'));
-    expect(order).toEqual(['fullscreen', '—', 'save', 'share', '—', 'report']);
+    expect(order).toEqual(['fullscreen', '—', 'share', 'save', '—', 'report']);
   });
 
   test('« Plein écran » ouvre le menu, et son libellé dit le retour quand la session est en plein écran', () => {
@@ -347,11 +349,38 @@ describe('la barre haute de la story est la barre commune des plein écrans', ()
     expect(el.querySelector('[data-viewer-menu-item="makePrivate"]')?.textContent).toContain('Rendre privée');
   });
 
-  test('sur SA story, « Enregistrer » vit au rail seul : le menu ne le répète pas, comme iOS', () => {
+  test('sur SA story, « Enregistrer » vit au menu, comme pour tout lecteur : le rail n’en montre que l’anneau (#25787)', () => {
     const el = mount(topBar({ ownStory: true, onSave: () => undefined, onShare: () => undefined }));
     click(el.querySelector('[data-story-options]'));
     const keys = Array.from(el.querySelectorAll('[role="menuitem"]')).map((item) => item.getAttribute('data-viewer-menu-item'));
-    expect(keys).toEqual(['share']);
+    expect(keys).toEqual(['share', 'save']);
+  });
+
+  test('« Enregistrer » du menu porte le tracé « télécharger », pas « archiver » (revue #7116)', () => {
+    const el = mount(topBar({ onSave: () => undefined }));
+    click(el.querySelector('[data-story-options]'));
+    const trace = el.querySelector('[data-viewer-menu-item="save"] svg path')?.getAttribute('d');
+    expect(trace).toBe(/d="([^"]+)"/.exec(GLYPHS.downloadSimple.body)?.[1]);
+    expect(trace).not.toBe(/d="([^"]+)"/.exec(GLYPHS.archive.body)?.[1]);
+  });
+
+  test('« Composer » vit au menu, dans la fabrication, après Envoyer et avant Enregistrer et Imager, comme iOS (#25787)', () => {
+    const calls: string[] = [];
+    const el = mount(topBar({
+      onShare: () => calls.push('share'),
+      onCompose: () => calls.push('compose'),
+      onSave: () => calls.push('save'),
+      onImager: () => calls.push('imager'),
+      onReport: () => undefined,
+    }));
+    click(el.querySelector('[data-story-options]'));
+    const order = Array.from(el.querySelector('[role="menu"]')?.children ?? []).map((node) => node.getAttribute('data-viewer-menu-item') ?? (node.hasAttribute('data-viewer-menu-separator') ? '—' : '?'));
+    expect(order).toEqual(['share', 'compose', 'save', 'imager', '—', 'report']);
+    const compose = el.querySelector('[role="menuitem"][data-viewer-menu-item="compose"]');
+    expect(compose?.textContent).toContain('Créer avec ce média');
+    expect(compose?.querySelector('svg path')?.getAttribute('d')).toBe(/d="([^"]+)"/.exec(THREAD_MENU_GLYPHS.notePencil.body)?.[1]);
+    click(compose);
+    expect(calls).toEqual(['compose']);
   });
 
   test('la story d’AUTRUI se signale depuis le menu, avant le retrait de la modération', () => {

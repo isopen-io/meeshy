@@ -6,7 +6,7 @@ import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
-import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
+import { CommentsSheetPortal, preloadCommentsSheet } from '@/components/publication-comments-sheet-lazy';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
 import { StoryActionRail } from '@/components/story-action-rail';
 import { ViewerExitButton } from '@/components/viewer-chrome';
@@ -69,7 +69,7 @@ import { withCaptionVeil } from '@/lib/view/caption-veil';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useStoryMediaClaim } from '@/lib/view/story-media-claim';
 import { useProfilePeekOpen } from '@/lib/view/profile-peek';
-import { useStoryActionRail } from '@/lib/view/use-story-action-rail';
+import { useStoryActionRail, useStoryFocusKeeper } from '@/lib/view/use-story-action-rail';
 import { useStoryBookmark } from '@/lib/view/use-story-bookmark';
 import { useStoryGestures } from '@/lib/view/use-story-gestures';
 import { useInterruptionsFreezeStory } from '@/lib/view/use-interruptions-freeze-story';
@@ -546,7 +546,8 @@ export default function StoryScreen() {
   /* « ENVOYER » (#8884) : la feuille d'envoi commune, ouverte avec la story
      regardée ; la story boucle dessous (`engaged` plus bas, #9821). */
   /* « Partager » vit DANS la feuille d'envoi (#21307) : le fichier composé de MA story y passe. */
-  const { share: ownerShareOut, ...ownerRailHandlers } = ownerRail.handlers;
+  /* « Enregistrer » vit au menu « … » seul, comme iOS (#25787) : le rail n'en montre que l'anneau. */
+  const { share: ownerShareOut, save: ownerSave, ...ownerRailHandlers } = ownerRail.handlers;
   const storySend = useStorySend(currentStory, { shareOut: ownerShareOut });
   /* L'ANNEAU DU CŒUR SUR CHAQUE GESTE DÉJÀ FAIT (directive porteur
      2026-10-01) : la réaction vient de la story servie (`currentUserReactions`,
@@ -681,10 +682,11 @@ export default function StoryScreen() {
      `use-story-action-rail.ts` (§ budget, #7114) ; ce lecteur BRANCHE ce
      qu'il sait FAIRE, comme `commentsHost`/`ownerRail` ci-dessus.
      `translations.available` = `language.offersTranslations`. */
-  const composeHandlers = useMemo(() => {
-    const compose = storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
-    return compose === undefined ? {} : { compose: () => void compose() };
-  }, [currentStory, announce, interfaceLanguage]);
+  /* « Créer avec ce média » (#9953) : au menu « … » seul, sur la story d'autrui, comme iOS (#25787). */
+  const onCompose = useMemo(() => {
+    const compose = group?.isMine === true ? undefined : storyComposeDoor({ story: currentStory, announce: (key) => announce(translate(interfaceLanguage, key)) });
+    return compose === undefined ? undefined : () => void compose();
+  }, [currentStory, group?.isMine, announce, interfaceLanguage]);
   const bookmarkHandlers = useStoryBookmark({ story: currentStory, language: interfaceLanguage, announce });
   const rail = useStoryActionRail({
     story: currentStory,
@@ -698,7 +700,6 @@ export default function StoryScreen() {
     ownerHandlers: ownerRailHandlers,
     forwardHandlers: storySend.handlers,
     repostHandlers: storyRepost.handlers,
-    composeHandlers,
     bookmarkHandlers,
     translations: { available: language.offersTranslations, onOpen: language.openBar },
   });
@@ -779,13 +780,18 @@ export default function StoryScreen() {
   const refusalView = refused ? refusalViewOf({ visitor }) : null;
   const visitorRefused = refusalView === 'invitation';
   useContentShown(contentReady || notFound || playablePosition === 'close');
+  useEffect(() => preloadCommentsSheet(), []);
   const invitation = useVisitorInvitation({ kind: 'story', state: currentStory !== undefined ? 'served' : visitorRefused ? 'refused' : 'pending' });
 
   /* L'IDENTITÉ DE L'AUTEUR (photo, nom, heure, profil, crédit) — extraite dans `story-identity.ts`. */
   const identity = storyViewerIdentity({ group, story: currentStory, language: interfaceLanguage });
+  /* La story passe, le focus reste dans le lecteur (#25828). */
+  const focusKeeper = useStoryFocusKeeper();
 
   return (
     <div
+      ref={focusKeeper}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={translate(interfaceLanguage, 'stories.title')}
@@ -912,7 +918,8 @@ export default function StoryScreen() {
             hidden={chromeYielded}
             language={interfaceLanguage}
             onClose={dismissByUser}
-            onSave={ownerRail.handlers.save}
+            onSave={ownerSave}
+            onCompose={onCompose}
             onShare={rail.shown && rail.handlers.forward !== undefined ? undefined : storySend.handlers.forward}
             onImager={rail.shown && rail.handlers.imager !== undefined ? undefined : ownerRail.imager}
             onToggleComments={commentSettings.onToggle}

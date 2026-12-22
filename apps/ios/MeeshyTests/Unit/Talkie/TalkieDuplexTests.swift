@@ -58,6 +58,25 @@ final class TalkieDuplexTests: XCTestCase {
         XCTAssertTrue(source.contains("onMute: { center.mute(speaker.talkieId) }"))
     }
 
+    /// #25705 — le bandeau est fait du verre du kit : « Parler » en verre teinté, « Couper » en bouton de verre,
+    /// l'anneau du décompte est celui du kit, et aucune boucle ni ressort n'est redéclaré.
+    func test_theTalkieSurfaces_areMadeOfTheKit() throws {
+        let banner = try String(contentsOf: Self.repoFile("apps/ios/Meeshy/Features/Talkie/TalkieIndicator.swift"), encoding: .utf8)
+        XCTAssertFalse(banner.contains(".ultraThinMaterial"), "le fond du bandeau est le verre du kit")
+        XCTAssertTrue(banner.contains("Color.clear.meeshyGlass(in: shape, tone: .theme)"))
+        XCTAssertTrue(banner.contains("MeeshyGlassButton("), "« Couper » est un bouton de verre du kit")
+        XCTAssertTrue(banner.contains(".accessibilityIdentifier(\"talkie.incoming.mute\")"))
+        XCTAssertTrue(banner.contains("accessibilityInputLabels"))
+        XCTAssertFalse(banner.contains("Capsule().stroke("), "« Parler » n'est plus une capsule redessinée")
+        let row = try String(contentsOf: Self.repoFile("apps/ios/Meeshy/Features/Talkie/ProfileTalkieRow.swift"), encoding: .utf8)
+        XCTAssertTrue(row.contains("MeeshyProgressRing("), "l'anneau du décompte est celui du kit")
+        XCTAssertFalse(row.contains(".trim(from: 0"), "aucun anneau redessiné à la main")
+        let bubble = try String(contentsOf: Self.repoFile("apps/ios/Meeshy/Features/Talkie/TalkieVoiceBubble.swift"), encoding: .utf8)
+        XCTAssertFalse(bubble.contains(".repeatForever("), "le point clignote au jeton pulse")
+        let hold = try String(contentsOf: Self.repoFile("apps/ios/Meeshy/Features/Talkie/TalkieHoldGesture.swift"), encoding: .utf8)
+        XCTAssertFalse(hold.contains(".spring(response:"), "l'enfoncement suit le jeton rise")
+    }
+
     // MARK: - La session audio partagée par le micro et la voix reçue
 
     func test_theMicStopping_alongsideAVoiceThatSounds_handsTheSessionBackToThatVoice() {

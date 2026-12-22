@@ -49,7 +49,7 @@ async function servedRoutes(): Promise<ReadonlyArray<ServedRoute>> {
   return Promise.all(entries.map(async ([key, route]) => ({ key, pattern: route.pattern, screen: (await route.screen()).default })));
 }
 
-const isAdminAddress = (pattern: string): boolean => pattern.startsWith('/adm');
+const isAdminAddress = (pattern: string): boolean => /^\/adm(?:in)?(?:\/|$)/.test(pattern);
 
 const isPrivateToVisitors = (routeKey: string): boolean =>
   (['anonymous', 'guest'] as const).every(

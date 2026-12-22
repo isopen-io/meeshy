@@ -19,7 +19,17 @@ const en = {
   'soundsMine.remove.body.other': '{count} posts still use it and will keep playing it. It will disappear from your library and can no longer be added to a new post.',
   'soundsMine.remove.success': 'Sound removed from your library',
   'soundsMine.remove.failure': 'The sound couldn’t be removed. Try again.',
-  'soundsMine.offline': 'Offline — you can remove it once you’re back online.',
+  'soundsMine.offline': 'Offline — you can remove or rename once you’re back online.',
+  'soundsMine.preview.play': 'Play',
+  'soundsMine.preview.stop': 'Stop',
+  'soundsMine.preview.preparing': 'Preparing…',
+  'soundsMine.preview.failure': 'This sound can’t be played.',
+  'soundsMine.action.rename': 'Rename',
+  'soundsMine.rename.field': 'Sound title',
+  'soundsMine.rename.public': 'Visible to everyone',
+  'soundsMine.rename.failure': 'The sound couldn’t be renamed. Try again.',
+  'soundsMine.plays.one': '{count} play',
+  'soundsMine.plays.other': '{count} plays',
 } satisfies SoundsMineCatalog;
 
 export default en;

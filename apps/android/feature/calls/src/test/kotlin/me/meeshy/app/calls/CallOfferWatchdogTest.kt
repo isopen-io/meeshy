@@ -30,6 +30,7 @@ class CallOfferWatchdogTest {
         override val callId = "call-1"
         override val selfId = "me"
         override val elapsedSeconds = 0L
+        override var isResumingCall = false
         val events = mutableListOf<CallEvent>()
         val wireEnds = mutableListOf<String?>()
         var mediaEnds = 0
@@ -51,11 +52,22 @@ class CallOfferWatchdogTest {
         }
     }
 
+    /** Les fenêtres de liaison demandées, une entrée par armement : `true` pour une reprise. */
+    private val connectingWindows = mutableListOf<Boolean>()
+
+    private val recordingConnectingWatchdog = object : CallConnectingWatchdog {
+        override fun countdown(): Flow<Unit> = countdown(isResuming = false)
+        override fun countdown(isResuming: Boolean): Flow<Unit> {
+            connectingWindows += isResuming
+            return emptyFlow()
+        }
+    }
+
     private fun controller(watchdog: CallOfferWatchdog = thirtySeconds) = CallWatchdogsController(
         signals,
         object : CallHeartbeatTicker { override val beats: Flow<Unit> = emptyFlow() },
         object : CallReconnectBudget { override fun countdown(): Flow<Unit> = emptyFlow() },
-        object : CallConnectingWatchdog { override fun countdown(): Flow<Unit> = emptyFlow() },
+        recordingConnectingWatchdog,
         CallRestartBackoff.None,
         watchdog,
     )
@@ -166,6 +178,31 @@ class CallOfferWatchdogTest {
         controller.armOfferWatchdog()
 
         assertThat(controller.isAwaitingOffer).isFalse()
+    }
+
+    @Test
+    fun `a resumed call arms no offer timer - its only bound is the resume window (iOS rejoinActiveCall)`() = runTest {
+        val host = Host(backgroundScope).also { it.isResumingCall = true }
+        val controller = controller().also { it.attach(host) }
+
+        controller.armOfferWatchdog()
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        assertThat(controller.isAwaitingOffer).isFalse()
+        assertThat(host.events).isEmpty()
+        assertThat(host.wireEnds).isEmpty()
+    }
+
+    @Test
+    fun `the connect window of a resumed call is the resume window, an ordinary one stays ordinary`() = runTest {
+        val resumed = Host(backgroundScope).also { it.isResumingCall = true }
+        controller().also { it.attach(resumed) }.onTransition(CallState.Connecting)
+        val fresh = Host(backgroundScope)
+        controller().also { it.attach(fresh) }.onTransition(CallState.Connecting)
+        runCurrent()
+
+        assertThat(connectingWindows).containsExactly(true, false).inOrder()
     }
 
     @Test

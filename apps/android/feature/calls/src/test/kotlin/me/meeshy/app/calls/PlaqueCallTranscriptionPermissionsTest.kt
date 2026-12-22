@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallPlaqueKind
 import me.meeshy.sdk.model.call.TranscriptionPermissionRoute
+import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.speech.TranscriptionPermission
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +30,8 @@ class PlaqueCallTranscriptionPermissionsTest {
         override fun elapsedMs(): Long = 10_000L
     }
     private val bus = CallToastBus(clock)
-    private val permissions = PlaqueCallTranscriptionPermissions(context, bus)
+    private val door = CallMicrophoneDoor()
+    private val permissions = PlaqueCallTranscriptionPermissions(context, bus, door)
 
     @Test
     fun `the request lands on the plaque with the words of iOS, and the answer reaches whoever asked`() {
@@ -74,5 +76,38 @@ class PlaqueCallTranscriptionPermissionsTest {
 
         application.grantPermissions(Manifest.permission.RECORD_AUDIO)
         assertThat(permissions.read()).isEqualTo(TranscriptionPermission.AUTHORIZED)
+    }
+
+    @Test
+    fun `the system request opens the microphone door of the call screen, then reads what it left`() = runTest {
+        val application = shadowOf(RuntimeEnvironment.getApplication())
+        application.denyPermissions(Manifest.permission.RECORD_AUDIO)
+        var opened = 0
+        door.lend {
+            opened++
+            application.grantPermissions(Manifest.permission.RECORD_AUDIO)
+            true
+        }
+
+        assertThat(permissions.requestSystem()).isEqualTo(TranscriptionPermission.AUTHORIZED)
+        assertThat(opened).isEqualTo(1)
+    }
+
+    @Test
+    fun `a door closed without the microphone leaves the permission where it was`() = runTest {
+        shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        door.lend { false }
+
+        assertThat(permissions.requestSystem()).isEqualTo(TranscriptionPermission.NOT_DETERMINED)
+    }
+
+    @Test
+    fun `a microphone already granted opens no door`() = runTest {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        var opened = 0
+        door.lend { opened++; true }
+
+        assertThat(permissions.requestSystem()).isEqualTo(TranscriptionPermission.AUTHORIZED)
+        assertThat(opened).isEqualTo(0)
     }
 }

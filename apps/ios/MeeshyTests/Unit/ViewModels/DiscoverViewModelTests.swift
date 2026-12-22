@@ -114,6 +114,37 @@ final class DiscoverViewModelTests: XCTestCase {
         XCTAssertFalse(sut.isSendingInvite)
     }
 
+    func test_sendEmailInvitation_success_confirmsBesideTheSendButton() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationResult = .success(())
+        sut.emailText = "friend@example.com"
+
+        await sut.sendEmailInvitation()
+
+        XCTAssertEqual(sut.invitedEmail, "friend@example.com")
+    }
+
+    func test_invitedEmail_whenTheNextAddressIsTyped_isCleared() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationResult = .success(())
+        sut.emailText = "friend@example.com"
+        await sut.sendEmailInvitation()
+
+        sut.emailText = "o"
+
+        XCTAssertNil(sut.invitedEmail)
+    }
+
+    func test_sendEmailInvitation_refused_confirmsNothing() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationResult = .failure(Self.gatewayRefusal(409, code: "USER_ALREADY_EXISTS"))
+        sut.emailText = "friend@example.com"
+
+        await sut.sendEmailInvitation()
+
+        XCTAssertNil(sut.invitedEmail)
+    }
+
     func test_sendEmailInvitation_emptyEmail_doesNotSend() async {
         let (sut, friendService, _) = makeSUT()
         sut.emailText = "   "

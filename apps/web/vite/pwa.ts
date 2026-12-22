@@ -53,7 +53,7 @@ import { precacheSocle } from './precache-socle.js';
  *    adresse ; la coque Android reçoit le même partage par un intent, pas par
  *    ce worker.
  */
-export const SERVICE_WORKER_SCRIPTS = ['sw-institutional.js', 'sw-legacy-purge.js', 'sw-retired-caches.js', 'sw-push.js', 'sw-push-talkie.js', 'sw-push-circle-signal.js', 'sw-share-target.js', 'sw-recent-media.js'] as const;
+export const SERVICE_WORKER_SCRIPTS = ['sw-institutional.js', 'sw-legacy-purge.js', 'sw-retired-caches.js', 'sw-push.js', 'sw-push-talkie.js', 'sw-push-circle-signal.js', 'sw-push-call-recording.js', 'sw-share-target.js', 'sw-recent-media.js'] as const;
 
 /**
  * LE SEUL SCRIPT QUE LA COQUE GARDE (#11326) : `sw-recent-media.js` resert
@@ -280,21 +280,22 @@ export function meeshyPwa(outcome: BuildOutcome): PluginOption {
         'sw-push.js',
         'sw-push-talkie.js',
         'sw-push-circle-signal.js',
+        'sw-push-call-recording.js',
         'sw-share-target.js',
         'sw-recent-media.js',
         'assets/*.woff2',
         /* Le flou d'arrière-plan par segmentation (#8471) : MediaPipe
            et son chargeur WebAssembly ne se téléchargent qu'au premier
-           flou que la caméra ne fait pas — jamais à l'installation. */
+           flou que la caméra ne fait pas — jamais à l'installation. Ce
+           motif ne voit que les fichiers du WORKER, qui gardent leur nom ;
+           le chunk de l'application et LES NOMS DE RECHERCHE DES EMOJIS
+           (#10531) ne portent plus que leur empreinte (#25747) et sont
+           écartés par leur nom de chunk (`NEVER_PRECACHED_CHUNKS`,
+           `vite/precache-socle.ts`). La table des emojis, elle, reste
+           précachée (la feuille s'ouvre hors ligne ; seule sa recherche
+           demande le réseau la première fois). */
         'assets/video-effects-segmentation-*.js',
         'assets/vision_wasm_*',
-        /* LES NOMS DE RECHERCHE DES EMOJIS (#10531) — sept langues,
-           une trentaine de Ko chacune, dont un lecteur ne lit qu'une
-           et seulement s'il CHERCHE un emoji : jamais à
-           l'installation. La table des emojis, elle, reste précachée
-           (la feuille s'ouvre hors ligne ; seule sa recherche demande
-           le réseau la première fois). */
-        'assets/emoji-names-*.js',
       ],
       /**
        * Chargés EN TÊTE du service worker généré, donc leurs écouteurs

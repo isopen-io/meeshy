@@ -68,3 +68,28 @@ export async function urlTarget(reference: UrlReference, resolveId: ResolveFn): 
   if (resolved !== null || !reference.specifier.startsWith('.')) return resolved;
   return resolve(dirname(reference.importer.split('?')[0] ?? reference.importer), reference.specifier);
 }
+
+const CSS_FILE = /\.(?:css|pcss|postcss)$/;
+const CSS_REFERENCE = /@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1|url\(\s*(['"]?)([^'")]+?)\3\s*\)/g;
+const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
+const IMAGE_SET = /(?:-webkit-)?image-set\(((?:[^()]|\([^()]*\))*)\)/g;
+const QUOTED = /(['"])([^'"]+)\1/g;
+
+/** Les chaînes nues d'un `image-set(…)` (#25732) : Vite les traite comme `url(…)`. `type("image/avif")` n'en désigne aucune. */
+const imageSetSpecifiers = (css: string): readonly string[] =>
+  [...css.matchAll(IMAGE_SET)].flatMap((match) => [...(match[1] ?? '').replace(/\b(?:type|url)\([^()]*\)/g, '').matchAll(QUOTED)].map((quoted) => quoted[2] ?? ''));
+
+/**
+ * Ce qu'une FEUILLE désigne par `@import`, `url(…)` ou `image-set("…")` (#25664, troisième et quatrième audits de #25662) : Vite
+ * en inline le contenu (`@import`, actif sous `assetsInlineLimit`) ou en émet l'actif, sans arête dans le graphe
+ * des modules. Un chemin nu (`url(shot.png)`) est relatif à la feuille, comme pour le navigateur ; une adresse
+ * externe, une ancre ou un `data:` ne désignent aucun fichier du dépôt.
+ */
+export function cssSpecifiers(code: string, id: string): readonly string[] {
+  if (!CSS_FILE.test(id.split('?')[0] ?? id)) return [];
+  const withoutComments = code.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...[...withoutComments.matchAll(CSS_REFERENCE)].map((match) => match[2] ?? match[4] ?? ''), ...imageSetSpecifiers(withoutComments)]
+    .map((specifier) => specifier.trim())
+    .filter((specifier) => specifier.length > 0 && !EXTERNAL.test(specifier))
+    .map((specifier) => (/^[./@~]/.test(specifier) ? specifier : `./${specifier}`));
+}

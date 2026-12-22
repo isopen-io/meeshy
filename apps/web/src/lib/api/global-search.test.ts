@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { searchEverywhereMessages, searchEverywherePosts, postSearchTarget } from './global-search';
+import { searchEverywhereMessages, searchEverywherePosts, searchPublicCommunities, postSearchTarget } from './global-search';
 import type { HttpTransport, HttpRequest } from './http';
 
 /**
@@ -99,5 +99,29 @@ describe('postSearchTarget — un résultat ouvre son écran', () => {
     expect(postSearchTarget({ id: 'a', type: 'POST' })).toEqual({ to: 'post', params: { post: 'a' } });
     expect(postSearchTarget({ id: 'b', type: 'REEL' })).toEqual({ to: 'reel', params: { post: 'b' } });
     expect(postSearchTarget({ id: 'c', type: 'STORY' })).toEqual({ to: 'story', params: { post: 'c' } });
+  });
+});
+
+describe('searchPublicCommunities — #25788', () => {
+  test('interroge la recherche publique avec la requête rognée et rend les communautés servies', async () => {
+    const seen: Seen = {};
+    const result = await searchPublicCommunities({
+      source: 'gateway',
+      transport: transportRendant([{ id: 'c-pub', name: 'Plage', identifier: 'plage', isPrivate: false, memberCount: 12 }, { id: 42 }], { hasMore: false }, seen),
+      query: '  plage ',
+    });
+    expect(seen.path).toBe('/api/v1/communities/search?q=plage&offset=0&limit=20');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.data.map((c) => [c.id, c.name, c.memberCount])).toEqual([['c-pub', 'Plage', 12]]);
+  });
+
+  test('rien ne part à côté : une privée servie, ou sans visibilité dite, est écartée', async () => {
+    const result = await searchPublicCommunities({
+      source: 'gateway',
+      transport: transportRendant([{ id: 'c-priv', name: 'Secret', isPrivate: true }, { id: 'c-tue', name: 'Muette' }, { id: 'c-pub', name: 'Ouverte', isPrivate: false }], {}),
+      query: 'e',
+    });
+    expect(result.ok && result.data.map((c) => c.id)).toEqual(['c-pub']);
   });
 });

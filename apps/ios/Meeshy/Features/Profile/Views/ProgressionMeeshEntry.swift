@@ -181,38 +181,7 @@ struct ProgressionMeeshDetail: View {
             .padding(.top, MeeshySpacing.xs)
 
             if meesh.canMint {
-                // Le bouton RESTE pendant la frappe, avec son état dit : le
-                // faire disparaître au moment du tap donnerait l'impression que
-                // l'action a échoué, alors qu'elle est en cours.
-                //
-                // **Et il MONTRE qu'il travaille** (#6467): une opacité seule, sur un aller-retour court, ne
-                // se voyait pas. L'indicateur d'activité tourne à côté du mot, et
-                // l'identifiant change avec l'état pour que le témoin le lise.
-                Button {
-                    onMint()
-                } label: {
-                    HStack(spacing: MeeshySpacing.sm) {
-                        if isMinting {
-                            ProgressView()
-                                .tint(theme.backgroundPrimary)
-                        }
-                        Text(
-                            isMinting
-                                ? String(localized: "progression.meesh.minting", defaultValue: "Frappe en cours…", bundle: .main)
-                                : ProgressionCopy.meeshMintAction(meesh.mintCost)
-                        )
-                        .multilineTextAlignment(.center)
-                    }
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    .foregroundColor(theme.backgroundPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(tint))
-                }
-                .buttonStyle(.plain)
-                .disabled(isMinting)
-                .opacity(isMinting ? 0.8 : 1)
-                .accessibilityIdentifier(isMinting ? "progression.meesh.minting" : "progression.meesh.mint")
-                .padding(.top, MeeshySpacing.xs)
+                mintButton
 
                 // L'ÉCHEC se lit ICI, sous l'action qu'on peut retenter — et non
                 // en haut de l'écran, sous le détail qui le cache.
@@ -238,6 +207,39 @@ struct ProgressionMeeshDetail: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("progression.meesh.detail")
+    }
+
+    /// La frappe reste un bouton dessiné ici tant que le bouton du kit ne porte qu'une ligne : son libellé
+    /// (« Convertir N étincelles en une Meesh ») doit pouvoir passer à la ligne.
+    private var mintButton: some View {
+        // Le bouton RESTE pendant la frappe, avec son état dit : le faire disparaître au moment du tap donnerait
+        // l'impression que l'action a échoué. Il MONTRE qu'il travaille (#6467) : l'indicateur d'activité tourne
+        // à côté du mot, et l'identifiant change avec l'état pour que le témoin le lise.
+        Button {
+            onMint()
+        } label: {
+            HStack(spacing: MeeshySpacing.sm) {
+                if isMinting {
+                    ProgressView()
+                        .tint(theme.backgroundPrimary)
+                }
+                Text(
+                    isMinting
+                        ? String(localized: "progression.meesh.minting", defaultValue: "Frappe en cours…", bundle: .main)
+                        : ProgressionCopy.meeshMintAction(meesh.mintCost)
+                )
+                .multilineTextAlignment(.center)
+            }
+            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
+            .foregroundStyle(theme.backgroundPrimary)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(tint))
+        }
+        .buttonStyle(.plain)
+        .disabled(isMinting)
+        .opacity(isMinting ? 0.8 : 1)
+        .accessibilityIdentifier(isMinting ? "progression.meesh.minting" : "progression.meesh.mint")
+        .padding(.top, MeeshySpacing.xs)
     }
 
     /// Les deux BORNES du registre de frappe.

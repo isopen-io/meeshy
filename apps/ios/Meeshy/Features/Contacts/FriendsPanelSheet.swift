@@ -96,20 +96,15 @@ struct FriendsPanelSheet: View {
 
 // MARK: - Le carnet
 
-/// Le carnet de la vue Amis : l'invitation par e-mail, puis le répertoire — les contacts déjà sur Meeshy
-/// d'abord (« Lui écrire »), ceux à inviter ensuite (« Inviter », par SMS).
+/// Le carnet de la vue Amis : le répertoire — les contacts déjà sur Meeshy d'abord (« Lui écrire »), ceux à
+/// inviter ensuite (« Inviter », par SMS), et en fin de liste l'invitation par e-mail, qui se déplie sur demande.
 struct FriendsContactsScreen: View {
     @ObservedObject var discoverViewModel: DiscoverViewModel
     @StateObject private var phonebook = PhonebookViewModel()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            InviteByEmailCard(viewModel: discoverViewModel)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.top, MeeshySpacing.sm)
-            PhonebookListView(viewModel: phonebook, onOpenConversation: { dismiss() })
-        }
+        PhonebookListView(viewModel: phonebook, onOpenConversation: { dismiss() }, emailInvitation: discoverViewModel)
     }
 }
 

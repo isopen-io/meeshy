@@ -3,7 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { sessionStore } from '@/lib/api/session';
 import type { AdminScreenName } from '@/routes/admin-screens';
-import { loadInterfaceCatalog, suspendForInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import type { GameScreen } from '@/lib/i18n-game-catalog';
@@ -763,33 +763,11 @@ export const KIT_ROUTES = {
 } as const;
 
 /**
- * L'ÉCRAN D'ADRESSE INCONNUE (#6341) — ses deux textes viennent du catalogue
- * d'interface, comme le reste de l'application. Contrairement à un écran
- * routé, aucune route n'a fait passer une adresse inconnue par
- * `screenPrerequisite` : `suspendForInterfaceCatalog` rejoue la même attente
- * pour ce seul cas, sous la même limite Suspense (`router.tsx`). Le libellé
- * de retour REND `pending.back`, déjà porté par le catalogue — un second
- * texte identique aurait divergé au premier lot qui n'aurait modifié que l'un
- * des deux.
+ * L'ÉCRAN D'ADRESSE INCONNUE (#6341) — chargé À LA DEMANDE (#25761) : il est
+ * le bloc d'état du kit, et le kit n'a rien à faire avant le premier pixel
+ * d'une adresse connue. Le routeur le rend sous sa limite Suspense.
  */
-export function NotFound() {
-  const langue = currentInterfaceLanguage();
-  suspendForInterfaceCatalog(langue);
-  return (
-    <div className="grid min-h-dvh place-items-center p-6 pt-safe text-center">
-      <div className="grid gap-3">
-        <p className="text-screen font-bold">{translate(langue, 'notFound.title')}</p>
-        <a
-          href="/"
-          className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-          style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-        >
-          {translate(langue, 'pending.back')}
-        </a>
-      </div>
-    </div>
-  );
-}
+const NotFound = lazy(() => import('@/routes/not-found'));
 
 /* LE CADRE CÔTE À CÔTE, CHARGÉ À LA DEMANDE (#10086, après #10073 / D-185).
    Le cadre n'est utile qu'à partir de 1024 px : un téléphone ne doit pas le

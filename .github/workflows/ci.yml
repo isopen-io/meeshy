@@ -849,6 +849,11 @@ jobs:
       - name: Staging deploy verdict self-test
         run: node infrastructure/scripts/staging-deploy-verdict.mjs --self-test
 
+      # #19249, #12235 — la lecture de la paire élue d'un appel forcé en relais
+      # (le verdict de la recette TURN de staging) : logique pure, sans navigateur.
+      - name: TURN relay call probe witnesses
+        run: node --test infrastructure/scripts/turn-relay-call/pair.test.mjs infrastructure/scripts/turn-relay-call/probe.test.mjs
+
       # #9668 — la sauvegarde nocturne publie son verdict (etat.json) en succès
       # ET en échec, y compris hors de tout `|| fail` ; la dernière réussite
       # survit à un échec ; ni chemin d'hôte ni secret. `docker`, `df`, `flock`
@@ -1671,7 +1676,11 @@ jobs:
           cd apps/web
           node scripts/check-phone-frame.mjs
 
-      - name: Gate dist de la coque Capacitor (variante B)
+      # #25751 — ce pas porte aussi la mesure de POIDS de la coque :
+      # `check-shell-dist` passe son `dist-capacitor` à `measure-weight.mjs`
+      # (MEESHY_TARGET=capacitor), sans seconde construction. Le
+      # `measure-weight` du job `quality` ne mesure que le web.
+      - name: Gate dist de la coque Capacitor (variante B, plafonds de poids)
         if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web

@@ -9,7 +9,7 @@ import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { NotificationCategoryRail, NotificationsError, NotificationsHeader, NotificationsSkeleton } from './notifications';
+import { NotificationCategoryRail, NotificationsEmpty, NotificationsError, NotificationsHeader, NotificationsSkeleton } from './notifications';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
@@ -73,6 +73,22 @@ describe('le rail des catégories confirme la bascule', () => {
       expect(pill.style.getPropertyValue('--list-chip-rank')).toBe(String(rank));
     });
     expect(host.querySelector('[data-category="all"]')?.classList.contains('chip-rise')).toBe(false);
+  });
+});
+
+describe('une cloche vide a sa sortie (#25786)', () => {
+  test('« Tout voir » depuis un filtre vide sort du vide', async () => {
+    const exits: string[] = [];
+    const host = await mounter.mount(<NotificationsEmpty language="fr" category="calls" onExit={() => exits.push('exit')} />);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-notifications-empty-exit="showAll"]')?.click());
+    expect(exits).toEqual(['exit']);
+  });
+
+  test('« Actualiser » depuis « Toutes » vide relance la liste', async () => {
+    const exits: string[] = [];
+    const host = await mounter.mount(<NotificationsEmpty language="fr" category="all" onExit={() => exits.push('exit')} />);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-notifications-empty-exit="refresh"]')?.click());
+    expect(exits).toEqual(['exit']);
   });
 });
 

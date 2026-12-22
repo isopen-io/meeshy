@@ -1,3 +1,5 @@
+import { climb, holderReadsOnlyPatterns, isReference, locate, referenceIndex, routeReadsOnlyPattern } from './route-pattern-reads.js';
+
 /**
  * CE QUE CHAQUE ROUTE DE LA TABLE ATTEINT (#25657) — lu sur l'ARBRE SYNTAXIQUE
  * du module tel que le bundler le reçoit (TypeScript et JSX déjà retirés),
@@ -26,7 +28,11 @@ export type Reach = { readonly specifiers: readonly string[]; readonly unresolve
 
 export type RouteReach = { readonly key: string; readonly pattern: string | null; readonly reach: Reach };
 
-export type TableReach = { readonly moduleLevel: Reach; readonly routes: readonly RouteReach[] };
+/** Un porteur de routes EXPORTÉ (`ROUTES`) : ce qu'un autre module peut y lire, route par route. */
+export type RouteHolder = { readonly name: string; readonly routes: ReadonlyArray<{ readonly key: string; readonly pattern: string | null }> };
+
+/** `holderEscapes` : chaque porteur nommé EN ENTIER au niveau module, avec l'instruction qui le nomme (#25732). */
+export type TableReach = { readonly moduleLevel: Reach; readonly routes: readonly RouteReach[]; readonly holders: readonly RouteHolder[]; readonly holderEscapes: readonly string[] };
 
 type Mode = 'route' | 'module';
 
@@ -41,6 +47,11 @@ type Walk = {
   readonly unresolved: Set<string>;
   readonly followed: Set<string>;
   readonly claimed: Set<number>;
+  readonly router: { depth: number };
+  readonly addressOnly: ReadonlySet<AstNode>;
+  readonly escapes: Set<string>;
+  readonly origin: { node: AstNode | null };
+  readonly statements: readonly AstNode[];
 };
 
 const isNode = (value: unknown): value is AstNode =>
@@ -129,6 +140,34 @@ const hoistedVars = (node: AstNode): readonly string[] => {
 
 const isLocal = (scopes: readonly ReadonlySet<string>[], name: string): boolean => scopes.some((scope) => scope.has(name));
 
+const ROUTER_MODULE = /(^|\/)router(\.[cm]?[jt]sx?)?$/;
+
+/** `createRouter` importé du routeur : le seul consommateur des chargeurs qui les reçoit en bloc (`preload` par clé, D-268). */
+const isRouterFactory = (walk: Walk, name: string): boolean => {
+  const binding = walk.bindings.get(name);
+  return binding !== undefined && binding.kind === 'import' && ROUTER_MODULE.test(binding.source) && name === 'createRouter';
+};
+
+/**
+ * Un porteur de routes nommé EN ENTIER au niveau module, hors de l'appel au routeur (`Object.values(ROUTES)`,
+ * `{ ...ROUTES }` exporté, `const ALL = ROUTES`) laisse un autre module en appeler n'importe quel chargeur : toutes
+ * ses routes rejoignent le socle. `ROUTES.x` ne livre que la route `x` (`visitRouteHolderAccess`).
+ */
+function escapedHolder(walk: Walk, name: string): void {
+  const binding = walk.bindings.get(name);
+  if (binding === undefined || binding.kind !== 'local' || binding.routes.size === 0) return;
+  walk.escapes.add(`${name} lu en entier par « ${statementText(walk)} »`);
+  binding.routes.forEach((entry) => visit(walk, entry, [], 'route', true));
+}
+
+/** L'instruction de premier niveau qui porte la racine en cours, sur une ligne. */
+const statementText = (walk: Walk): string => {
+  const at = walk.origin.node?.start ?? -1;
+  const statement = walk.statements.find((s) => s.start <= at && at < s.end);
+  const text = statement === undefined ? '?' : walk.source.slice(statement.start, statement.end).replace(/\s+/g, ' ').trim();
+  return text.length > 160 ? `${text.slice(0, 159)}…` : text;
+};
+
 function follow(walk: Walk, name: string, mode: Mode): void {
   const binding = walk.bindings.get(name);
   if (binding === undefined) return;
@@ -166,6 +205,10 @@ function visitRouteHolderAccess(walk: Walk, node: AstNode, scopes: readonly Read
   if (object === null || object.type !== 'Identifier' || isLocal(scopes, String(object['name']))) return false;
   const binding = walk.bindings.get(String(object['name']));
   if (binding === undefined || binding.kind !== 'local' || binding.routes.size === 0) return false;
+  if (walk.addressOnly.has(object)) {
+    if (node['computed'] === true) visit(walk, child(node, 'property') as AstNode, scopes, 'module', false);
+    return true;
+  }
   const name = node['computed'] === true ? null : String((child(node, 'property') as AstNode)['name']);
   const entries = name === null ? [...binding.routes.values()] : [binding.routes.get(name)].filter(isNode);
   entries.forEach((entry) => visit(walk, entry, [], 'route', true));
@@ -178,7 +221,18 @@ function visit(walk: Walk, node: AstNode, scopes: readonly ReadonlySet<string>[]
   switch (node.type) {
     case 'Identifier': {
       const name = String(node['name']);
-      if (!isLocal(scopes, name)) follow(walk, name, mode);
+      if (isLocal(scopes, name)) return;
+      if (mode === 'module' && walk.router.depth === 0 && !walk.addressOnly.has(node)) escapedHolder(walk, name);
+      follow(walk, name, mode);
+      return;
+    }
+    case 'CallExpression': {
+      const callee = child(node, 'callee');
+      const toRouter = callee !== null && callee.type === 'Identifier' && !isLocal(scopes, String(callee['name'])) && isRouterFactory(walk, String(callee['name']));
+      if (callee !== null) visit(walk, callee, scopes, mode, false);
+      walk.router.depth += toRouter ? 1 : 0;
+      childList(node, 'arguments').forEach((argument) => visit(walk, argument, scopes, mode, false));
+      walk.router.depth -= toRouter ? 1 : 0;
       return;
     }
     case 'ImportExpression': {
@@ -323,11 +377,40 @@ const importExpressions = (node: AstNode): readonly AstNode[] => [
 
 type Roots = { readonly nodes: readonly AstNode[]; readonly names: readonly string[] };
 
-const collect = (bindings: ReadonlyMap<string, Binding>, source: string, roots: Roots, mode: Mode, claimed: Set<number>): Reach => {
-  const walk: Walk = { bindings, source, specifiers: new Set(), unresolved: new Set(), followed: new Set(), claimed };
-  roots.nodes.forEach((node) => visit(walk, node, [], mode, mode === 'route'));
-  roots.names.forEach((name) => follow(walk, name, mode));
-  return { specifiers: [...walk.specifiers].sort(), unresolved: [...walk.unresolved].sort() };
+type Context = { readonly bindings: ReadonlyMap<string, Binding>; readonly source: string; readonly claimed: Set<number>; readonly addressOnly: ReadonlySet<AstNode>; readonly statements: readonly AstNode[] };
+
+const collect = (context: Context, roots: Roots, mode: Mode): { readonly reach: Reach; readonly escapes: readonly string[] } => {
+  const walk: Walk = { ...context, specifiers: new Set(), unresolved: new Set(), followed: new Set(), router: { depth: 0 }, escapes: new Set(), origin: { node: null } };
+  roots.nodes.forEach((node) => {
+    walk.origin.node = node;
+    visit(walk, node, [], mode, mode === 'route');
+  });
+  roots.names.forEach((name) => {
+    const binding = context.bindings.get(name);
+    walk.origin.node = binding !== undefined && binding.kind === 'local' ? (binding.nodes[0] ?? null) : null;
+    follow(walk, name, mode);
+  });
+  return { reach: { specifiers: [...walk.specifiers].sort(), unresolved: [...walk.unresolved].sort() }, escapes: [...walk.escapes].sort() };
+};
+
+/**
+ * Les noms d'un porteur dont l'usage ne lit que les adresses (#25732) : `ROUTES.x.pattern` sous toute écriture,
+ * `Object.values(ROUTES).map((r) => r.pattern)`, `Object.keys(ROUTES)`. Ils ne versent aucune route au socle.
+ */
+const addressOnlyReads = (program: AstNode, bindings: ReadonlyMap<string, Binding>): ReadonlySet<AstNode> => {
+  const located = locate(program);
+  const all = referenceIndex(located);
+  const holders = new Set([...bindings].flatMap(([name, binding]) => (binding.kind === 'local' && binding.routes.size > 0 ? [name] : [])));
+  return new Set(
+    located
+      .filter(({ node, ancestors }) => node.type === 'Identifier' && holders.has(String(node['name'])) && isReference(node, ancestors[ancestors.length - 1]))
+      .filter(({ node, ancestors }) => {
+        const { node: seen, parent, above } = climb(node, ancestors);
+        if (parent !== null && parent.type === 'MemberExpression' && parent['object'] === seen) return routeReadsOnlyPattern(parent, above, all);
+        return holderReadsOnlyPatterns(node, ancestors, all);
+      })
+      .map(({ node }) => node),
+  );
 };
 
 /** Un `import()` qu'aucune route, ni le niveau module, ni une liaison exportée ne revendique est imputé au socle. */
@@ -347,14 +430,20 @@ const withOrphans = (reach: Reach, orphans: readonly AstNode[], source: string):
 export function tableReach(program: AstNode, source: string): TableReach {
   const statements = childList(program, 'body');
   const bindings = topLevelBindings(statements);
-  const claimed = new Set<number>();
+  const context: Context = { bindings, source, claimed: new Set<number>(), addressOnly: addressOnlyReads(program, bindings), statements };
   const routes = routeEntries(program, '<anonyme>').map(({ key, node }) => ({
     key,
     pattern: routePattern(node)?.pattern ?? null,
-    reach: collect(bindings, source, { nodes: [node], names: [] }, 'route', claimed),
+    reach: collect(context, { nodes: [node], names: [] }, 'route').reach,
   }));
   const socle = { nodes: [...moduleLevelRoots(statements), ...exportedDefaults(statements)], names: exportedNames(statements) };
-  const moduleLevel = collect(bindings, source, socle, 'module', claimed);
-  const orphans = importExpressions(program).filter((node) => !claimed.has(node.start));
-  return { moduleLevel: withOrphans(moduleLevel, orphans, source), routes };
+  const { reach: moduleLevel, escapes } = collect(context, socle, 'module');
+  const orphans = importExpressions(program).filter((node) => !context.claimed.has(node.start));
+  const holders = exportedNames(statements).flatMap((name): readonly RouteHolder[] => {
+    const binding = bindings.get(name);
+    return binding === undefined || binding.kind !== 'local' || binding.routes.size === 0
+      ? []
+      : [{ name, routes: [...binding.routes].map(([key, node]) => ({ key, pattern: routePattern(node)?.pattern ?? null })) }];
+  });
+  return { moduleLevel: withOrphans(moduleLevel, orphans, source), routes, holders, holderEscapes: escapes };
 }

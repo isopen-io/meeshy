@@ -106,8 +106,6 @@ const it = {
   'stories.self.addStory': 'Aggiungi una storia',
   'stories.self.mood.add': 'Imposta un umore',
   'stories.self.mood.change': 'Cambia il mio umore, {emoji}',
-
-  'status.compose.title': 'Il mio umore',
   'status.compose.pick': 'Scegli un umore',
   'status.compose.note': 'Una parola, se vuoi',
   'status.compose.publish': 'Pubblica',
@@ -303,6 +301,8 @@ const it = {
   'notifications.empty.all': 'Nessuna notifica',
   'notifications.empty.unread': 'Nessuna notifica non letta',
   'notifications.empty.category': 'Nessuna notifica in «{category}»',
+  'notifications.empty.showAll': 'Vedi tutto',
+  'notifications.empty.refresh': 'Aggiorna',
   'notifications.loading': 'Caricamento delle notifiche',
   'notifications.error.title': 'Impossibile caricare le notifiche',
   'notifications.error.body': 'Riprova tra un momento.',

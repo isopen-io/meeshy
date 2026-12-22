@@ -73,6 +73,11 @@ describe('la capsule « + » sous le dernier message reçu (#10583)', () => {
     expect(document.body.querySelector(BAR)).toBeNull();
   });
 
+  test('son icône est un emoji avec un « + » en haut', async () => {
+    const { capsule } = await monte();
+    expect(capsule.querySelector('path[d="M200,24V80M172,52H228"]')).not.toBeNull();
+  });
+
   test('un toucher ouvre la barre rapide : les emojis du rail du menu, puis « ＋ »', async () => {
     const { capsule, bar } = await ouvre();
     expect(capsule.getAttribute('aria-expanded')).toBe('true');

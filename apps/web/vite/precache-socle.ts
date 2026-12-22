@@ -60,18 +60,29 @@ export type SocleSelection = {
 /**
  * LE CODE D'ADMINISTRATION, par module source : le critère du graphe construit
  * (`isAdminModule`, `vite/admin-modules.ts`), ÉLARGI aux feuilles des écrans
- * d'administration, aux clients de l'API d'administration et au chargeur de
- * leur catalogue — le précache se télécharge sans qu'aucune route ne soit
- * visitée, il ne doit emporter aucun de ces modules. `lib/api/admin.ts` n'en
- * est pas : il lit le rôle du LECTEUR (`GET /me` et ses permissions), et la
- * ligne de liste l'importe pour tout membre. `lib/admin/*` non plus, en bloc :
- * l'entrée du document y lit `admin-route-key.ts` et les réglages
- * `sections.ts` (la porte « Administration » d'un compte qui y a droit) —
- * trier ce dossier module par module est la ligne 2 de #25664.
+ * d'administration et à TOUS les clients de l'API d'administration — le
+ * précache se télécharge sans qu'aucune route ne soit visitée, il ne doit
+ * emporter aucun de ces modules, pas même un client qu'un écran public charge
+ * à la demande. `lib/api/admin.ts` n'en est pas : il lit le rôle du LECTEUR
+ * (`GET /me` et ses permissions), et la ligne de liste l'importe pour tout
+ * membre. Les voisins de `lib/admin` que l'entrée et les réglages lisent sont
+ * ouverts par `PUBLIC_ADMIN_NEIGHBOURS`.
  */
 const PRECACHE_ADMIN_CODE = [/^src\/routes\/admin[^/]*$/, /^src\/lib\/api\/admin-[^/]+$/, /^src\/lib\/i18n-admin[^/]*$/];
 
 export const isAdminCode = (module: string): boolean => isAdminModule(module) || PRECACHE_ADMIN_CODE.some((pattern) => pattern.test(module));
+
+/**
+ * JAMAIS À L'INSTALLATION, même atteints statiquement par le socle : le flou
+ * d'arrière-plan par segmentation (#8471 — MediaPipe, au premier flou que la
+ * caméra ne fait pas) et les noms de recherche des emojis (#10531 — sept
+ * langues, lus seulement par qui CHERCHE un emoji). Ils sont désignés par le
+ * NOM de leur chunk : leur URL n'en porte plus que l'empreinte (#25747), et
+ * un motif `globIgnores` sur le nom ne les verrait plus.
+ */
+export const NEVER_PRECACHED_CHUNKS: readonly RegExp[] = [/^video-effects-segmentation$/, /^emoji-names-[a-z]{2}$/];
+
+const neverPrecached = (chunk: BuiltChunk | undefined): boolean => chunk !== undefined && NEVER_PRECACHED_CHUNKS.some((pattern) => pattern.test(chunk.name));
 
 /** Les fichiers du socle : l'entrée du document et les écrans nommés, avec leur fermeture statique et leurs feuilles. */
 export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonly string[] = SOCLE_MODULES): SocleSelection {
@@ -94,7 +105,7 @@ export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonl
   const admin = [...reached].flatMap((file) =>
     (byFile.get(file)?.modules ?? []).filter(isAdminCode).map((module) => `${module} (${file})`),
   );
-  return { files: new Set([...reached, ...css]), missing, admin };
+  return { files: new Set([...reached, ...css].filter((file) => !neverPrecached(byFile.get(file)))), missing, admin };
 }
 
 /** Un script ou une feuille du bundle : la seule famille d'entrées que ce filtre tranche. */

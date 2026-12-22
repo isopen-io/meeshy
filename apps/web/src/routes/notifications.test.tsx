@@ -50,22 +50,18 @@ const row = (notification: NotificationRecord) =>
   );
 
 describe('l’en-tête', () => {
-  test('le titre, un retour NOMMÉ vers la liste, et le compte de non-lues', () => {
+  test('le retour NOMMÉ vers la liste, le titre et « Tout lire » — le compte n’y paraît plus, il vit sur la puce (#25786)', () => {
     const html = renderToStaticMarkup(<NotificationsHeader language="fr" unread={3} onMarkAllRead={noop} />);
     expect(html).toContain('Notifications');
     expect(html).toContain('aria-label="Revenir aux conversations"');
-    expect(html).toContain('3 non lues');
     expect(html).toContain('Tout lire');
+    expect(html).not.toContain('non lue');
+    expect(html).not.toContain('data-unread-count');
   });
 
-  test('un seul non-lu se dit au singulier', () => {
-    expect(renderToStaticMarkup(<NotificationsHeader language="fr" unread={1} onMarkAllRead={noop} />)).toContain('1 non lue');
-  });
-
-  test('à zéro, ni compte ni « Tout lire » — un bouton sans effet ne s’affiche pas', () => {
+  test('à zéro, pas de « Tout lire » — un bouton sans effet ne s’affiche pas', () => {
     const html = renderToStaticMarkup(<NotificationsHeader language="fr" unread={0} onMarkAllRead={noop} />);
     expect(html).not.toContain('Tout lire');
-    expect(html).not.toContain('non lue');
   });
 });
 
@@ -88,17 +84,58 @@ describe('le rail des catégories', () => {
     expect(html).toContain('color:var(--color-ios-ink)');
     expect(html).not.toContain('color:#F8B500');
   });
+
+  /** Miroir de `NotificationListRecipe.chipCount` (#25399) : le compte se lit
+   * UNE fois à l'écran, sur la puce « Non lues », badge du kit. */
+  test('la puce « Non lues » porte le compte, badge du kit, et le dit : « 3 non lues »', () => {
+    const html = renderToStaticMarkup(<NotificationCategoryRail language="fr" selected="all" unread={3} onSelect={noop} />);
+    expect(html.match(/data-kit-badge=""/g)?.length).toBe(1);
+    expect(html.match(/data-unread-count/g)?.length).toBe(1);
+    expect(html).toMatch(/data-category="unread"[^>]*aria-label="3 non lues"/);
+    expect(html).toContain('data-content="count"');
+  });
+
+  test('une seule non lue se dit au singulier', () => {
+    expect(renderToStaticMarkup(<NotificationCategoryRail language="fr" selected="all" unread={1} onSelect={noop} />)).toContain('aria-label="1 non lue"');
+  });
+
+  test('à zéro, aucune puce ne porte de compte', () => {
+    const html = renderToStaticMarkup(<NotificationCategoryRail language="fr" selected="all" unread={0} onSelect={noop} />);
+    expect(html).not.toContain('data-kit-badge');
+    expect(html).not.toContain('non lue"');
+  });
 });
 
 describe('les états', () => {
   test('vide sous « Toutes », sous « Non lues », et sous une famille nommée', () => {
-    expect(renderToStaticMarkup(<NotificationsEmpty language="fr" category="all" />)).toContain('Aucune notification');
-    expect(renderToStaticMarkup(<NotificationsEmpty language="fr" category="unread" />)).toContain('Aucune notification non lue');
-    const calls = renderToStaticMarkup(<NotificationsEmpty language="fr" category="calls" />);
+    expect(renderToStaticMarkup(<NotificationsEmpty language="fr" category="all" onExit={noop} />)).toContain('Aucune notification');
+    expect(renderToStaticMarkup(<NotificationsEmpty language="fr" category="unread" onExit={noop} />)).toContain('Aucune notification non lue');
+    const calls = renderToStaticMarkup(<NotificationsEmpty language="fr" category="calls" onExit={noop} />);
     /* Espaces INSÉCABLES dans les guillemets : à 320 px, le « » » fermant
        tombait seul sur sa ligne (capture de recette). */
     expect(calls).toContain('Aucune notification dans « Appels »');
     expect(calls).not.toContain('apparaîtront ici');
+  });
+
+  /** Miroir de `NotificationListRecipe.emptyExit` (#25399) : un vide a sa sortie. */
+  test('le vide est un bloc d’état du kit, au glyphe de sa catégorie', () => {
+    const html = renderToStaticMarkup(<NotificationsEmpty language="fr" category="calls" onExit={noop} />);
+    expect(html).toContain('data-kit-state-block=""');
+    expect(html).toContain('data-kind="empty"');
+    expect(html).toContain('data-kit-state-art-glyph=""');
+  });
+
+  test('un filtre vide sort par « Tout voir »', () => {
+    const html = renderToStaticMarkup(<NotificationsEmpty language="fr" category="calls" onExit={noop} />);
+    expect(html).toContain('Tout voir');
+    expect(html).toContain('data-notifications-empty-exit="showAll"');
+  });
+
+  test('« Toutes » vide sort par « Actualiser », qui se montre en cours', () => {
+    const idle = renderToStaticMarkup(<NotificationsEmpty language="fr" category="all" onExit={noop} />);
+    expect(idle).toContain('Actualiser');
+    expect(idle).toContain('data-notifications-empty-exit="refresh"');
+    expect(renderToStaticMarkup(<NotificationsEmpty language="fr" category="all" refreshing onExit={noop} />)).toContain('aria-busy="true"');
   });
 
   test('erreur en ligne : le motif, et « Réessayer » du kit (cible de 50)', () => {

@@ -34,7 +34,7 @@ import org.junit.Test
 
 /**
  * #24458 — l'appelé qui décroche avant l'offre (iOS `scheduleSdpOfferTimeout`) : l'écran le sait, l'offre appliquée l'efface,
- * une offre déjà retenue par le préchauffage n'arme rien, et sans offre l'appel finit à la borne avec « Réessayer ».
+ * une offre déjà retenue par le préchauffage n'arme rien, et sans offre l'appel finit à la borne, sans « Réessayer » : on ne rappelle pas un appel reçu (#25575).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallViewModelOfferWatchdogTest {
@@ -181,14 +181,14 @@ class CallViewModelOfferWatchdogTest {
     }
 
     @Test
-    fun `an offer that never comes ends the call with a retry, and the wire learns it once`() {
+    fun `an offer that never comes ends the incoming call without a retry, and the wire learns it once`() {
         val vm = answered()
         acks.removeFirst().complete(joined)
 
         check(offerWindow.tryEmit(Unit))
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
-        assertThat(vm.state.value.canRetry).isTrue()
+        assertThat(vm.state.value.canRetry).isFalse()
         assertThat(vm.state.value.isAwaitingPeerOffer).isFalse()
         verify(exactly = 1) { signalManager.emitEndAcked("in-1", null, any()) }
         verify(exactly = 0) { signalManager.emitEnd(any(), any()) }

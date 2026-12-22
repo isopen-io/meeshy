@@ -7,7 +7,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import type { FeedPost } from '@/lib/api/feed-pages';
 import type { MessageSearchRowModel } from '@/lib/view/message-search-row';
 
-import { LoadMore, MessageSearchRow, PostSearchRow, SearchStatus } from './global-search-results';
+import { CommunitySearchStatus, LoadMore, MessageSearchRow, PostSearchRow, SearchStatus } from './global-search-results';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
@@ -142,5 +142,29 @@ describe('toucher un résultat se voit avant la navigation', () => {
     );
     host.querySelectorAll('a').forEach((link) => expect(link.className).toContain('btn-press'));
     expect(host.querySelectorAll('a').length).toBe(2);
+  });
+});
+
+describe('#25788 — une panne de l’onglet Communautés passe par le bloc d’état du kit', () => {
+  test('rien à montrer et la passerelle en panne : le bloc dit l’échec et « Réessayer » relance', async () => {
+    let retried = 0;
+    const host = await mounter.mount(<CommunitySearchStatus language="fr" state="error" isEmpty onRetry={() => (retried += 1)} />);
+    const block = host.querySelector('[data-search-state="error"] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('error');
+    expect(block?.textContent).toContain('La recherche n’a pas abouti');
+    await mounter.click(block?.querySelector<HTMLButtonElement>('button') ?? null);
+    expect(retried).toBe(1);
+  });
+
+  test('hors ligne, le bloc le dit', async () => {
+    const host = await mounter.mount(<CommunitySearchStatus language="fr" state="offline" isEmpty onRetry={noop} />);
+    expect(host.querySelector('[data-search-state="offline"] [data-kit-state-block]')?.getAttribute('data-kind')).toBe('offline');
+  });
+
+  test('mes communautés restent affichées : la panne se dit en bandeau, sans les effacer', async () => {
+    const host = await mounter.mount(<CommunitySearchStatus language="fr" state="error" isEmpty={false} onRetry={noop} />);
+    const strip = host.querySelector('[data-search-state="error"]');
+    expect(strip?.getAttribute('role')).toBe('alert');
+    expect(strip?.querySelector('[data-kit-state-block]')).toBeNull();
   });
 });

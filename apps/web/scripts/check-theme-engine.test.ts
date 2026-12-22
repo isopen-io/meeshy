@@ -79,6 +79,17 @@ describe('scanSource — ce que le gate laisse passer à dessein', () => {
   });
 });
 
+describe('scanSource — un commentaire blanchi ne rend pas le balayage cubique', () => {
+  test('une source au long commentaire se balaie en quelques millisecondes, sur tous les runtimes', () => {
+    const comment = `/*\n${' * Une ligne de documentation assez longue pour peser.\n'.repeat(12)} */`;
+    const source = `${comment}\nconst on = el.classList.contains('dark');\n${comment}\nmatchMedia('(prefers-color-scheme: dark)');\n`;
+    const started = performance.now();
+    const found = kinds(source);
+    expect(found).toEqual(['system-query']);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
 describe('auditSources — le périmètre', () => {
   test('les deux fichiers du moteur sont les seuls autorisés', () => {
     expect([...ENGINE_FILES]).toEqual(['lib/scheme.ts', 'lib/inline-scheme-bootstrap.js']);
