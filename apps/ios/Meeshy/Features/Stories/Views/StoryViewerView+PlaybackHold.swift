@@ -249,6 +249,77 @@ struct StoryFullscreenExitAction: ViewModifier {
     }
 }
 
+/// **Le lecteur se pilote au clavier** (#25565) : sur iPad, un clavier physique
+/// avance, recule et sort sans toucher l'écran. Échap quitte le plein écran
+/// pendant la session, ferme le lecteur hors d'elle ; les flèches suivent le
+/// sens de lecture (reflétées en droite à gauche).
+nonisolated enum StoryReaderKeyboard {
+
+    enum Key: CaseIterable, Equatable {
+        case escape
+        case leftArrow
+        case rightArrow
+
+        var equivalent: KeyEquivalent {
+            switch self {
+            case .escape: return .escape
+            case .leftArrow: return .leftArrow
+            case .rightArrow: return .rightArrow
+            }
+        }
+    }
+
+    enum Command: Equatable {
+        case next
+        case previous
+        case exitFullscreen
+        case close
+    }
+
+    static func command(for key: Key, isFullscreenSession: Bool, isRightToLeft: Bool) -> Command {
+        switch key {
+        case .escape: return isFullscreenSession ? .exitFullscreen : .close
+        case .rightArrow: return isRightToLeft ? .previous : .next
+        case .leftArrow: return isRightToLeft ? .next : .previous
+        }
+    }
+}
+
+/// Monte les raccourcis sur des boutons invisibles, cachés à VoiceOver qui a
+/// déjà ses propres actions (suivante, précédente, quitter le plein écran).
+struct StoryReaderKeyboardShortcuts: ViewModifier {
+    let isFullscreenSession: Bool
+    let next: () -> Void
+    let previous: () -> Void
+    let close: () -> Void
+    let exitFullscreen: () -> Void
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    private func perform(_ command: StoryReaderKeyboard.Command) {
+        switch command {
+        case .next: next()
+        case .previous: previous()
+        case .close: close()
+        case .exitFullscreen: exitFullscreen()
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.background {
+            ForEach(StoryReaderKeyboard.Key.allCases, id: \.self) { key in
+                Button("") {
+                    perform(StoryReaderKeyboard.command(for: key, isFullscreenSession: isFullscreenSession,
+                                                        isRightToLeft: layoutDirection == .rightToLeft))
+                }
+                .keyboardShortcut(key.equivalent, modifiers: [])
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
 extension View {
     func storyLoopRestart(pass: Int, scrubber: ScenePlaybackScrubber) -> some View {
         modifier(StoryLoopRestart(pass: pass, scrubber: scrubber))

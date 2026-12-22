@@ -601,10 +601,7 @@ struct StoryCardView: View {
                         preferredLanguages: resolvedViewerLanguageChain,
                         voiceTranscript: currentVoiceCaption,
                         stickerDescriptions: (story.storyEffects?.stickerObjects ?? []).map { StoryStickerAccessibility.description(for: $0) }))
-                    .accessibilityAction(named: String(
-                        localized: "story.viewer.a11y.next",
-                        defaultValue: "Story suivante"
-                    )) {
+                    .accessibilityAction(named: String(localized: "story.viewer.a11y.next", defaultValue: "Story suivante")) {
                         goToNext()
                     }
                     .accessibilityAction(named: String(
@@ -617,6 +614,9 @@ struct StoryCardView: View {
                     .modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) {
                         isFullscreenStorySession = false
                     })
+                    .modifier(StoryReaderKeyboardShortcuts(
+                        isFullscreenSession: isFullscreenStorySession, next: goToNext, previous: goToPrevious,
+                        close: dismissViewer) { isFullscreenStorySession = false })
                     // Strict 9:16-fit (parité avec UnifiedPostComposer:324).
                     // Sans contrainte, `geometry.size.height` étirait le canvas
                     // hors ratio design et décalait visuellement le contenu.
