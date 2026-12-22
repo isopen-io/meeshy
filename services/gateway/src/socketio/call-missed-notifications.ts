@@ -72,11 +72,16 @@ type CancellationLine = {
   readonly participant?: { readonly userId?: string | null } | null;
 };
 
-/** Raisons de fin qui peuvent n'avoir jamais joint l'appel : le manque, le refus, et le décroché qui échoue (#25890). */
-const NEVER_JOINED_END_REASONS: ReadonlySet<string> = new Set(['missed', 'rejected', 'failed']);
+/**
+ * Raisons de fin qui PEUVENT clore un appel jamais décroché : le manque, le
+ * refus, et le décroché qui échoue (#25890). `failed` vit aussi après la
+ * réponse : `sendNeverJoinedCancellationPushes` le départage sur
+ * `CallSession.answeredAt`.
+ */
+const PRE_PICKUP_END_REASONS: ReadonlySet<string> = new Set(['missed', 'rejected', 'failed']);
 
-export const endsWithoutPickup = (reason: string | undefined): boolean =>
-  reason !== undefined && NEVER_JOINED_END_REASONS.has(reason);
+export const mayEndBeforePickup = (reason: string | undefined): boolean =>
+  reason !== undefined && PRE_PICKUP_END_REASONS.has(reason);
 
 /** L'appelé qui s'efface lui-même de l'appel : il refuse, ou son décroché échoue. */
 const isCalleeEndReason = (reason: string | undefined): boolean => reason === 'rejected' || reason === 'failed';
@@ -97,7 +102,9 @@ const failedAfterAnswer = async (
 /**
  * L'appelé qui REFUSE sur l'appareil A est `endedBy` : l'exclure laissait son
  * appareil B, réveillé par la seule push et sans socket, sonner jusqu'à son
- * délai (#25502). Seul l'INITIATEUR qui raccroche reste exclu. L'initiateur se
+ * délai (#25502). Il en va de même de l'appelé dont le DÉCROCHÉ ÉCHOUE sur A
+ * (`failed`, #25890) — mais lui n'a rien refusé : son annulation ne porte pas
+ * « refusé ailleurs ». Seul l'INITIATEUR qui raccroche reste exclu. L'initiateur se
  * lit sur le rôle de sa ligne, la source que `reporterIsCallInitiator` consulte
  * déjà pour graver `rejected` ; inconnu ⇒ doute ⇒ `endedBy` reste exclu.
  */
@@ -124,7 +131,8 @@ const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined)
  * pas un appelé dont le socket n'est JAMAIS monté (réseau pauvre : la push
  * VoIP passe par APNs mais le WebSocket ne s'établit pas ; le freshness
  * check REST a déjà validé l'appel au moment du push). Quand l'appel se
- * termine SANS avoir été décroché (missed/rejected), on envoie aux membres
+ * termine SANS avoir été décroché (missed/rejected, ou failed avant toute
+ * réponse — #25890), on envoie aux membres
  * n'ayant jamais rejoint la call room une push **background** `call_cancel`
  * qui coupe CallKit. Rejoindre pour SONNER n'est pas rejoindre (#24486) : un
  * compte dont les lignes ne sont que des sonneries (`isRingJoinOnly`) reçoit
