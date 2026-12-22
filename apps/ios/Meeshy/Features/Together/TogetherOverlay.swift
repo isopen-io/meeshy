@@ -165,10 +165,6 @@ enum TogetherWording {
         String(localized: "together.unavailable", defaultValue: "Ce média ne se lit pas sur cet appareil.", bundle: .main)
     }
 
-    static var play: String { String(localized: "together.play", defaultValue: "Lire", bundle: .main) }
-
-    static var pause: String { String(localized: "together.pause", defaultValue: "Pause", bundle: .main) }
-
     static var position: String { String(localized: "together.position", defaultValue: "Position de lecture", bundle: .main) }
 
     static func notice(_ notice: TogetherNotice) -> String {

@@ -86,7 +86,7 @@ final class CartePassGuardTests: XCTestCase {
                      "Meeshy/Features/SharedLocation/Map/PersonLocationCard.swift"] {
             let source = try code(path)
             XCTAssertTrue(source.contains("TalkieTapHint.note(heldAt: talkieHeldAt"), path)
-            XCTAssertTrue(source.contains(".anchoredOutcomeNote($talkieNote)"), path)
+            XCTAssertTrue(source.contains(".modifier(AnchoredOutcomeNoteModifier(note: $talkieNote))"), path)
             XCTAssertFalse(source.contains("showNotice(ProfileTalkieWording.hold)"), path)
         }
     }
@@ -114,8 +114,8 @@ final class CartePassGuardTests: XCTestCase {
 
     func test_outcomes_stayNextToTheirGesture_insteadOfAGlobalToast() throws {
         let cases: [(String, String)] = [
-            ("Meeshy/Features/UnifiedMap/UnifiedMapSelfCard.swift", ".anchoredOutcomeNote($ghostNote)"),
-            ("Meeshy/Features/UnifiedMap/UnifiedMapKnownCard.swift", ".anchoredOutcomeNote($askNote, alignment: .leading)"),
+            ("Meeshy/Features/UnifiedMap/UnifiedMapSelfCard.swift", ".modifier(AnchoredOutcomeNoteModifier(note: $ghostNote))"),
+            ("Meeshy/Features/UnifiedMap/UnifiedMapKnownCard.swift", ".modifier(AnchoredOutcomeNoteModifier(note: $askNote, alignment: .leading))"),
             ("Meeshy/Features/Together/ProfileSendContentSheet.swift", "InlineOutcomeNote(note: $sendNote)"),
             ("Meeshy/Features/Together/ProfileTogetherRow.swift", "InlineOutcomeNote(note: $inviteNote)"),
             ("Meeshy/Features/SharedLocation/Map/BloodLocationSheet.swift", "InlineOutcomeNote(note: $pullNote)"),

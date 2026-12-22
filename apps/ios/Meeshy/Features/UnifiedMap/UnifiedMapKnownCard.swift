@@ -68,7 +68,7 @@ struct UnifiedMapKnownCard: View {
                 UnifiedMapCompactAction(title: LocationAskWording.action, systemImage: "location.magnifyingglass",
                                         tint: tint, action: { ask() })
                     .disabled(asking)
-                    .anchoredOutcomeNote($askNote, alignment: .leading)
+                    .modifier(AnchoredOutcomeNoteModifier(note: $askNote, alignment: .leading))
                     .accessibilityIdentifier("unifiedMap.known.ask")
                 if let onWrite {
                     UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,

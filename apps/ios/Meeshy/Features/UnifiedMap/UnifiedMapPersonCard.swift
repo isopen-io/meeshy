@@ -261,7 +261,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                                     tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
                 .modifier(TalkieLongHoldModifier(sender: talkie, userId: model.id, displayName: model.name,
                                                  onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
-                .anchoredOutcomeNote($talkieNote)
+                .modifier(AnchoredOutcomeNoteModifier(note: $talkieNote))
                 .accessibilityIdentifier("unifiedMap.card.talkie")
         case .bring:
             ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true,

@@ -80,8 +80,7 @@ struct InlineOutcomeNote: View {
 
     private func fade() async {
         guard let shown = note else { return }
-        try? await Task.sleep(nanoseconds: UInt64(shown.visibleSeconds * 1_000_000_000))
-        guard !Task.isCancelled, note == shown else { return }
+        guard await cancellableSleep(for: .seconds(shown.visibleSeconds)), !Task.isCancelled, note == shown else { return }
         note = nil
     }
 }
@@ -115,17 +114,8 @@ struct AnchoredOutcomeNoteModifier: ViewModifier {
 
     private func fade() async {
         guard let shown = note else { return }
-        try? await Task.sleep(nanoseconds: UInt64(shown.visibleSeconds * 1_000_000_000))
-        guard !Task.isCancelled, note == shown else { return }
+        guard await cancellableSleep(for: .seconds(shown.visibleSeconds)), !Task.isCancelled, note == shown else { return }
         note = nil
-    }
-}
-
-extension View {
-    /// Pose l'issue d'un geste au-dessus de lui (`AnchoredOutcomeNoteModifier`).
-    func anchoredOutcomeNote(_ note: Binding<AnchoredOutcomeNote?>,
-                             alignment: HorizontalAlignment = .center) -> some View {
-        modifier(AnchoredOutcomeNoteModifier(note: note, alignment: alignment))
     }
 }
 

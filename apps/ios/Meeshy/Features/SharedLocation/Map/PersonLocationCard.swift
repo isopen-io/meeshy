@@ -119,7 +119,7 @@ struct PersonLocationCard: View {
                                     action: { talkieTapped() })
                     .modifier(TalkieLongHoldModifier(sender: talkie, userId: pin.id, displayName: pin.name,
                                                      onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
-                    .anchoredOutcomeNote($talkieNote)
+                    .modifier(AnchoredOutcomeNoteModifier(note: $talkieNote))
                     .accessibilityIdentifier("locationMap.person.talkie")
             }
             ProfileBringAction(viewModel: bring, displayName: pin.name, tint: tint)

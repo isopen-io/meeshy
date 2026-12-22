@@ -457,7 +457,7 @@ struct UnifiedMapSelfCard: View {
                 value: ToggleStateLabel.text(isActive: model.isGhost), hint: ProfileActionsCopy.ghostSubtitle,
                 action: { toggleGhost() })
                 .disabled(isGhostBusy)
-                .anchoredOutcomeNote($ghostNote)
+                .modifier(AnchoredOutcomeNoteModifier(note: $ghostNote))
                 .accessibilityIdentifier("unifiedMap.self.ghost")
             if let onNewConversation = handlers.onNewConversation {
                 UnifiedMapCompactAction(title: UnifiedMapSelfCopy.conversation, systemImage: "square.and.pencil",
