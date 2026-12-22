@@ -557,8 +557,12 @@ async function runScheme(colorScheme) {
        clavier, sur un vrai navigateur, avec un vrai focus. */
     await page.focus('[data-story-action="comments"]');
     await page.keyboard.press(' ');
-    await page.waitForTimeout(350);
-    const openedBySpace = (await page.$('[data-story-comments-sheet]')) !== null;
+    /* Un FAIT attendu, jamais un délai (#25789) : la feuille paresseuse arrivait après les 350 ms d'avant, le rail
+       passait `inert` sous elle, et le clic de repli attendait trente secondes un bouton que la feuille couvrait. */
+    const openedBySpace = await page
+      .waitForSelector('[data-story-comments-sheet]', { timeout: 3000 })
+      .then(() => true)
+      .catch(() => false);
     check(
       openedBySpace,
       `${tag} st-amie-2 : ESPACE sur un bouton du rail qui a le focus doit l'ACTIVER — le raccourci de pause ne prend pas la touche d'un contrôle`,
@@ -570,7 +574,7 @@ async function runScheme(colorScheme) {
        témoin vert, et c'est le compte d'invariants qui l'aurait dit tout bas. */
     if (!openedBySpace) {
       await page.click('[data-story-action="comments"]');
-      await page.waitForTimeout(350);
+      await page.waitForSelector('[data-story-comments-sheet]', { timeout: 3000 }).catch(() => {});
     }
     await page.click('[data-comment-field]');
     await page.keyboard.type('a b c');

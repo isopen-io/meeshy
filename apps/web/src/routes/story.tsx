@@ -6,7 +6,7 @@ import type { SceneScrubPainter } from '@/components/scene-scrub-bar';
 import { PublicationLanguageBarLazy } from '@/components/publication-language-bar-lazy';
 import { PlaybackStallIndicator } from '@/components/playback-stall-indicator';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
-import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
+import { CommentsSheetPortal, preloadCommentsSheet } from '@/components/publication-comments-sheet-lazy';
 import { PublicationViewersSheetPortal } from '@/components/publication-viewers-sheet-lazy';
 import { StoryActionRail } from '@/components/story-action-rail';
 import { ViewerExitButton } from '@/components/viewer-chrome';
@@ -779,6 +779,7 @@ export default function StoryScreen() {
   const refusalView = refused ? refusalViewOf({ visitor }) : null;
   const visitorRefused = refusalView === 'invitation';
   useContentShown(contentReady || notFound || playablePosition === 'close');
+  useEffect(() => preloadCommentsSheet(), []);
   const invitation = useVisitorInvitation({ kind: 'story', state: currentStory !== undefined ? 'served' : visitorRefused ? 'refused' : 'pending' });
 
   /* L'IDENTITÉ DE L'AUTEUR (photo, nom, heure, profil, crédit) — extraite dans `story-identity.ts`. */
