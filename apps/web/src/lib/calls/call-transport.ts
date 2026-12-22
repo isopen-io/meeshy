@@ -63,18 +63,30 @@ export function setCallEngineWake(next: (() => void) | null): void {
 }
 
 const callIdOf = (payload: unknown): string | null =>
-  typeof payload === 'object' && payload !== null && typeof (payload as { callId?: unknown }).callId === 'string' ? (payload as { callId: string }).callId : null;
+  typeof payload === 'object' && payload !== null && 'callId' in payload && typeof payload.callId === 'string' ? payload.callId : null;
+
+/* Ce qui fait taire une sonnerie : l'appel a fini, a été manqué, ou un autre appareil du compte l'a décroché. */
+const RING_ENDS: ReadonlySet<string> = new Set(['call:ended', 'call:missed', 'call:already-answered']);
 
 /**
- * La file garde-t-elle un appel qui peut encore sonner ? Un `call:initiated` sans `call:ended` / `call:missed` plus
+ * La file garde-t-elle un appel qui peut encore sonner ? Un `call:initiated` sans fin de sonnerie (`RING_ENDS`) plus
  * tard pour le même appel : c'est ce qui borne la retente du moteur (`call-incoming-wake.ts`).
  */
 export function pendingCallMayRing(): boolean {
   return pending.some(
     ([event, payload], index) =>
       event === 'call:initiated' &&
-      !pending.slice(index + 1).some(([later, laterPayload]) => (later === 'call:ended' || later === 'call:missed') && callIdOf(laterPayload) === callIdOf(payload)),
+      !pending.slice(index + 1).some(([later, laterPayload]) => RING_ENDS.has(later) && callIdOf(laterPayload) === callIdOf(payload)),
   );
+}
+
+/**
+ * La sonnerie de la passerelle est passée sans que le moteur vienne : les `call:initiated` en file ne sonneront plus. Un
+ * moteur venu plus tard ne fait donc pas sonner un appel mort ; un appel qui vit encore, la passerelle le rejoue à la
+ * prochaine authentification (`call:check-active`, `call-socket-bridge.ts`).
+ */
+export function forgetPendingRings(): void {
+  pending = pending.filter(([event]) => event !== 'call:initiated');
 }
 
 /**
