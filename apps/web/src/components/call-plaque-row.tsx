@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect } from 'react';
 
 import { plaqueAutoDismissMs, type CallPlaque } from '@/lib/calls/call-plaque';
@@ -20,8 +21,8 @@ const KEYFRAMES = '@keyframes call-plaque-in{from{opacity:0}to{opacity:1}}[data-
 
 type Props = {
   readonly plaque: CallPlaque;
-  /** Croît à chaque pose : une annonce reposée repart pour ses 4 s. */
-  readonly seq: number;
+  /** La pose qui a mis CETTE plaque là : reposée, une annonce repart pour ses 4 s ; une autre posée derrière ne la relance pas. */
+  readonly posted: number;
   readonly language: InterfaceLanguage;
   readonly onAnswer: (accepted: boolean) => void;
   readonly onDismiss: () => void;
@@ -29,19 +30,19 @@ type Props = {
 
 function Chip({ title, accent, onPress, data }: { readonly title: string; readonly accent: boolean; readonly onPress: () => void; readonly data: string }) {
   return (
-    <button type="button" onClick={onPress} className="grid min-h-11 place-items-center" data-call-plaque-action={data}>
+    <button type="button" onClick={onPress} className="call-button-press grid min-h-11 place-items-center" data-call-plaque-action={data}>
       <span className={`${accent ? 'bg-white text-neutral-950' : 'glass-call-disc text-on-media'} rounded-full px-3 py-1 text-mini font-semibold`}>{title}</span>
     </button>
   );
 }
 
-export function CallPlaqueRow({ plaque, seq, language, onAnswer, onDismiss }: Props) {
+export function CallPlaqueRow({ plaque, posted, language, onAnswer, onDismiss }: Props) {
   const delay = plaqueAutoDismissMs(plaque);
   useEffect(() => {
     if (delay === null) return undefined;
     const timer = setTimeout(onDismiss, delay);
     return () => clearTimeout(timer);
-  }, [plaque.id, plaque.text, seq, delay]);
+  }, [plaque.id, plaque.text, posted, delay]);
   const { what } = plaque;
   return (
     <div className="flex flex-col items-end ps-4 pe-2 py-1.5" role="group" aria-label={what.kind === 'announcement' ? undefined : plaque.text} data-call-plaque={plaque.id} data-call-plaque-kind={what.kind}>
@@ -53,7 +54,7 @@ export function CallPlaqueRow({ plaque, seq, language, onAnswer, onDismiss }: Pr
         </p>
         {what.kind === 'waiting' ? <Chip title={what.cancel} accent={false} onPress={() => onAnswer(false)} data="cancel" /> : null}
         {what.kind === 'announcement' ? (
-          <button type="button" onClick={onDismiss} aria-label={t(language, 'callControls.close')} className="grid size-11 shrink-0 place-items-center rounded-full text-on-media" data-call-plaque-action="close">
+          <button type="button" onClick={onDismiss} aria-label={t(language, 'callControls.close')} className="call-button-press grid size-11 shrink-0 place-items-center rounded-full text-on-media" data-call-plaque-action="close">
             <span aria-hidden="true">×</span>
           </button>
         ) : null}

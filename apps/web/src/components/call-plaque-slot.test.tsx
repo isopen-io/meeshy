@@ -103,6 +103,19 @@ describe('la plaque dans la pilule', () => {
     view.done();
   });
 
+  test('une plaque posée derrière l’annonce montrée ne relance pas ses 4 s (`.task(id: plaque)` d’iOS)', async () => {
+    jest.useFakeTimers();
+    const view = await mount();
+    await act(async () => postPlaque(announcement('a', 'Un')));
+    act(() => jest.advanceTimersByTime(ANNOUNCEMENT_MS - 1_000));
+    await act(async () => postPlaque(request('r', 'Autoriser ?')));
+    await act(async () => postPlaque(announcement('b', 'Deux')));
+    expect(view.words()).toBe('Un');
+    act(() => jest.advanceTimersByTime(1_000));
+    expect(view.words()).toBe('Autoriser ?');
+    view.done();
+  });
+
   test('une demande attend sa réponse : refuser répond faux, accepter vrai, et la plaque se ferme', async () => {
     jest.useFakeTimers();
     const view = await mount();
@@ -159,6 +172,20 @@ describe('la plaque dans la pilule', () => {
     expect(Object.values(names).every((name) => name !== '' && !name.startsWith('callControls.'))).toBe(true);
     expect(names.fr).toBe('Fermer');
     expect(new Set(Object.values(names)).size).toBeGreaterThan(5);
+  });
+
+  test('chaque action de la plaque s’enfonce sous le doigt, comme les puces d’iOS (`CallPressButtonStyle`, #21935)', async () => {
+    const view = await mount();
+    const pressed = () => [...view.host.querySelectorAll('[data-call-plaque-action]')].map((node) => node.classList.contains('call-button-press'));
+    await act(async () => postPlaque(announcement('a', 'Un')));
+    expect(pressed()).toEqual([true]);
+    act(() => clearPlaques());
+    await act(async () => postPlaque(request('r', 'Autoriser ?')));
+    expect(pressed()).toEqual([true, true]);
+    act(() => clearPlaques());
+    await act(async () => postPlaque(waiting('w', 'En attente…')));
+    expect(pressed()).toEqual([true]);
+    view.done();
   });
 
   test('le magasin vide, la pilule ne garde rien', async () => {

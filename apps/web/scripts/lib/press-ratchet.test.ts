@@ -110,8 +110,8 @@ const sourcesOfTree = () =>
  * diffusion passent sur AdminButton : 582 et 10 sur l'arbre fusionné avec dev.
  * Publications et lens (#25450) : « retirer le filtre d'auteur » passe sur AdminButton : 581 et 10 sur l'arbre
  * fusionné avec dev.
- * Plaque unique de l'appel (#24219) : le mot d'un contrôle et l'avis d'enregistrement quittent leurs boutons muets pour
- * les puces de la plaque : 580 et 10.
+ * Plaque unique de l'appel (#24219) : le mot d'un contrôle quitte son bouton « Réglages » muet pour les actions de la
+ * plaque, qui s'enfoncent (`call-button-press`) : 580 et 10.
  */
 const PLAFOND = { mute: 580, durations: 10 } as const;
 

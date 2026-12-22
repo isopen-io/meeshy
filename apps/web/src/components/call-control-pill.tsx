@@ -10,7 +10,7 @@ import { callActions } from '@/lib/calls/call-actions';
 import { callOutputButtonTone } from '@/lib/calls/call-button-glass';
 import { callOutputRouting, callOutputStore } from '@/lib/calls/call-output';
 import { callPlaqueStore } from '@/lib/calls/call-plaque-store';
-import { PILL_TEXT_WIDTH_CLASS, pillTakesBound, type CallPillText } from '@/lib/calls/call-pill-text';
+import { PILL_TEXT_WIDTH_CLASS, pillHasBaseRow, pillTakesBound, type CallPillText } from '@/lib/calls/call-pill-text';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
 import { useGlassTone, usePillGlass } from '@/lib/calls/use-pill-motion';
 import type { CallPanels } from '@/lib/calls/call-screen-layer';
@@ -152,7 +152,8 @@ type PillProps = {
 
 export function CallControlPill({ call, language, rows, expanded, grown, onToggle, prominent, text, captions, panels, kit, panel, stowed = false }: PillProps) {
   const [devicesOpen, setDevicesOpen] = useState(false);
-  const plaqueShown = useStore(callPlaqueStore, (state) => state.queue.length > 0);
+  const baseRow = pillHasBaseRow(text);
+  const plaqueShown = useStore(callPlaqueStore, (state) => state.queue.length > 0) && baseRow;
   const output = useOutputFace(language, call.media === 'video');
   const box = useRef<HTMLDivElement>(null);
   const skin = useRef<HTMLSpanElement>(null);
@@ -171,13 +172,13 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
         data-call-chrome-keep=""
       >
         <span ref={skin} aria-hidden="true" className={`${prominent ? 'glass-call-prominent' : 'glass-call'} absolute inset-0 -z-10 rounded-sheet`} data-call-pill-skin="" />
-        <CallPlaqueSlot language={language} />
         {captions}
         {grown ? (
           <Suspense fallback={null}>
             <Deck call={call} language={language} rows={rows} panels={panels} kit={kit} panel={panel} text={text} box={box} away={away} compact={compact} />
           </Suspense>
         ) : null}
+        <CallPlaqueSlot language={language} shown={baseRow} />
         <div className="flex items-center justify-center gap-2" {...away}>
           <CallButton
             label={translate(language, expanded ? 'call.more.hide' : 'call.more.show')}

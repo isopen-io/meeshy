@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { CallPlaque } from './call-plaque';
-import { answerPlaque, clearPlaques, createCallPlaqueStore, dismissPlaque, postPlaque, shownPlaque } from './call-plaque-store';
+import { answerPlaque, clearPlaques, createCallPlaqueStore, dismissPlaque, postPlaque, shownPlaque, shownPlaquePosted } from './call-plaque-store';
 
 const announcement = (id: string, text = 'Info'): CallPlaque => ({ id, text, what: { kind: 'announcement' } });
 const request = (id: string): CallPlaque => ({ id, text: 'Autoriser ?', what: { kind: 'request', accept: 'Autoriser', decline: 'Refuser' } });
@@ -16,13 +16,26 @@ describe('le magasin de la plaque', () => {
     expect(shownPlaque(store.getState())?.id).toBe('b');
   });
 
-  test('reposer une annonce fait croître `seq` : sa minuterie repart', () => {
+  test('reposer l’annonce montrée renouvelle SA pose (sa minuterie repart) ; une autre posée derrière ne la touche pas', () => {
     const store = createCallPlaqueStore();
     postPlaque(announcement('a', 'Un'), undefined, store);
-    const first = store.getState().seq;
+    const first = shownPlaquePosted(store.getState());
+    postPlaque(request('r'), undefined, store);
+    expect(shownPlaquePosted(store.getState())).toBe(first);
     postPlaque(announcement('a', 'Un'), undefined, store);
-    expect(store.getState().seq).toBeGreaterThan(first);
-    expect(store.getState().queue).toHaveLength(1);
+    expect(shownPlaquePosted(store.getState())).toBeGreaterThan(first);
+    expect(store.getState().queue).toHaveLength(2);
+  });
+
+  test('les réponses vivent avec leur magasin : en vider un n’oublie pas celles d’un autre', () => {
+    const first = createCallPlaqueStore();
+    const second = createCallPlaqueStore();
+    const answers: string[] = [];
+    postPlaque(request('r'), () => answers.push('first'), first);
+    postPlaque(request('r'), () => answers.push('second'), second);
+    clearPlaques(first);
+    answerPlaque('r', true, second);
+    expect(answers).toEqual(['second']);
   });
 
   test('répondre à une demande lance SA réponse une fois et ferme la plaque', () => {
