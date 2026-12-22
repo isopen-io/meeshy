@@ -20,7 +20,7 @@
  * produire — la même que l'application, donc les mêmes jetons, sans seconde
  * table de style.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +44,7 @@ import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
 import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '../src/lib/i18n-account-deletion-guide';
 import { accountDeletionDocumentFile, deletionGuideDocument } from '../src/institutional/deletion-guide-document';
 import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -102,18 +103,19 @@ const ORIGIN = process.env.MEESHY_PUBLIC_ORIGIN ?? 'https://meeshy.me';
  * fois et jamais mis en cache.
  *
  * L'échec est BRUYANT si le fichier manque : une feuille silencieusement
- * absente rendrait sept pages de texte brut, servies en 200.
+ * absente rendrait sept pages de texte brut, servies en 200. Son nom se lit
+ * dans le manifeste de construction : l'URL n'en porte plus que l'empreinte
+ * (#25747).
  */
 function producedSheet(): string {
-  const assets = join(DIST, 'assets');
-  const css = readdirSync(assets).filter((f) => f.startsWith('institutional-') && f.endsWith('.css'));
+  const css = readChunkManifest(DIST).filesDesignatedBy(/^assets\/institutional-[^/]+\.css$/);
   if (css.length !== 1) {
     throw new Error(
       `Attendu UNE feuille \`institutional-*.css\` dans dist/assets, trouvé ${css.length}. ` +
         'Lancer `vite build` d’abord, et vérifier l’entrée CSS de vite.config.ts.',
     );
   }
-  return readFileSync(join(assets, css[0]!), 'utf8');
+  return readFileSync(join(DIST, css[0]!), 'utf8');
 }
 
 const escape = (s: string): string =>

@@ -14,7 +14,9 @@
  * `dist/sw.js` tient sous les plafonds de `budgets.json › precache` (entrées,
  * Ko gzip -9 de ce que le worker télécharge), et il ne contient AUCUN écran
  * d'administration — ceux qu'importe à la demande le relais
- * `admin-screens-*.js`, la seule porte de la table vers l'administration. Un
+ * `admin-screens-*.js` (son nom lu dans le manifeste de construction : l'URL
+ * n'en porte plus que l'empreinte, #25747), la seule porte de la table vers
+ * l'administration. Un
  * relais sans cible rend le témoin aveugle : c'est un échec, pas un zéro. Le
  * greffon de construction (`vite/precache-socle.ts`) refuse déjà, par module
  * source, tout code d'administration dans le socle ; ce gate relit le worker
@@ -30,9 +32,11 @@
  * worker rejoignent le seau `meeshy-code` (`src/lib/net/code-cache-warmup.ts`).
  */
 import { createServer } from 'node:http';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { gzipSync } from 'node:zlib';
+
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const DIST = join(ROOT, 'dist');
@@ -49,10 +53,16 @@ const precached = [...worker.matchAll(/\{url:"([^"]+)",revision:(?:"[^"]*"|null)
 const gzipBytes = precached.reduce((sum, url) => sum + gzipSync(readFileSync(join(DIST, url)), { level: 9 }).length, 0);
 const gzipKb = Math.ceil(gzipBytes / 1024);
 
-const assets = join(DIST, 'assets');
-const relay = existsSync(assets) ? readdirSync(assets).filter((file) => /^admin-screens-[A-Za-z0-9_-]{7}\.js$/.test(file)) : [];
+let manifest;
+try {
+  manifest = readChunkManifest(DIST);
+} catch (error) {
+  console.error(`check-precache : ${error.message}`);
+  process.exit(1);
+}
+const relay = manifest.filesDesignatedBy(/^assets\/admin-screens-[A-Za-z0-9_-]{7}\.js$/);
 const adminScreens = relay.flatMap((file) =>
-  [...readFileSync(join(assets, file), 'utf8').matchAll(/import\(["`]\.\/([^"`]+\.js)["`]\)/g)].map((m) => `assets/${m[1]}`),
+  [...readFileSync(join(DIST, file), 'utf8').matchAll(/import\(["`]\.\/([^"`]+\.js)["`]\)/g)].map((m) => `assets/${m[1]}`),
 );
 const adminPrecached = adminScreens.filter((file) => precached.includes(file));
 
@@ -61,7 +71,7 @@ const failures = [
   ...(precached.length > budgets.entries.value ? [`${precached.length} entrées précachées > plafond ${budgets.entries.value}`] : []),
   ...(gzipKb > budgets.gzip_kb.value ? [`${gzipKb} Ko gzip -9 précachés > plafond ${budgets.gzip_kb.value} Ko`] : []),
   ...(adminScreens.length === 0 ? ["le relais admin-screens n'importe aucun écran : le témoin d'administration est aveugle"] : []),
-  ...adminPrecached.map((file) => `écran d'administration précaché : ${file}`),
+  ...adminPrecached.map((file) => `écran d'administration précaché : ${manifest.designationOf(file)}`),
 ];
 
 console.log(
@@ -114,7 +124,7 @@ async function browserPhase() {
     const adminServed = served.filter(({ path }) => adminScreens.includes(path.slice(1)));
     const kb = (served.reduce((sum, { bytes }) => sum + bytes, 0) / 1024).toFixed(1);
     console.log(`premier visiteur de / jusqu'au contrôle du worker : ${served.length} requêtes, ${kb} Ko bruts, ${adminServed.length} écran(s) d'administration`);
-    problems.push(...adminServed.map(({ path }) => `le premier visiteur de / a téléchargé ${path}`));
+    problems.push(...adminServed.map(({ path }) => `le premier visiteur de / a téléchargé ${manifest.designateUrl(path)}`));
     await page.goto(`${base}/chats`);
     const href = await page.locator('[data-row] a[href^="/c/"]').first().getAttribute('href', { timeout: 30_000 });
     await visitor.close();

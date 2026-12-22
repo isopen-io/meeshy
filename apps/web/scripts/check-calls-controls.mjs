@@ -67,6 +67,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 
@@ -540,8 +541,11 @@ const dragThrough = async (page, cdp, selector, meanwhile, steps = 14) => {
   return { room: Math.round(room), arrived, atArrival: middle, moved: read.replaced ? null : read.moved, ...(read.replaced ? { replaced: true } : {}) };
 };
 
-/* L'atelier des cadres, chunk chargé par `import()` à l'ouverture du Montage (`call-screen-relay.ts`). */
-const FRAME_STUDIO_CHUNK = /\/assets\/frame-studio-[^/]*\.js(\?|$)/;
+/* L'atelier des cadres, chunk chargé par `import()` à l'ouverture du Montage (`call-screen-relay.ts`) — reconnu par son nom,
+   lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
+const FRAME_STUDIO_NAME = /\/assets\/frame-studio-[^/]*\.js(\?|$)/;
+const manifest = readChunkManifest(DIST);
+const FRAME_STUDIO_CHUNK = (url) => FRAME_STUDIO_NAME.test(manifest.designateUrl(String(url)));
 
 const browser = await launchChromium({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 try {

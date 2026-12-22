@@ -16,6 +16,8 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 
@@ -33,6 +35,22 @@ if (!existsSync(dist)) {
   console.error(`Rien a mesurer : ${dist} n'existe pas. Lancer d'abord \`bun run build\`.`);
   process.exit(1);
 }
+
+/**
+ * LE NOM D'UN CHUNK SE LIT DANS LE MANIFESTE (#25747) — l'URL n'en porte plus
+ * que l'empreinte. Chaque motif de `budgets.json` se lit sur la DÉSIGNATION
+ * du fichier (le chemin qu'il aurait porté avec son nom), et chaque fichier
+ * se rapporte sous elle : le gate désigne toujours un coupable par son nom.
+ * Un manifeste absent ou périmé fait échouer la mesure, jamais la rassurer.
+ */
+let manifest;
+try {
+  manifest = readChunkManifest(dist);
+} catch (error) {
+  console.error(`measure-weight : ${error.message}`);
+  process.exit(1);
+}
+const named = (file) => manifest.designationOf(file);
 
 const gz = (path) => gzipSync(readFileSync(path), { level: 9 }).length;
 const kb = (bytes) => Math.round((bytes / 1024) * 100) / 100;
@@ -103,7 +121,7 @@ const AUDIO_PLAYER_LITERAL = 'data-voice-card';
 const audioPlayerLeaks = critical
   .filter((c) => c.file.endsWith('.js'))
   .filter((c) => readFileSync(join(dist, c.file), 'utf8').includes(AUDIO_PLAYER_LITERAL))
-  .map((c) => c.file);
+  .map((c) => named(c.file));
 
 const criticalJs = critical.filter((c) => c.file.endsWith('.js')).reduce((s, c) => s + c.gzip, 0);
 const criticalCss = critical.filter((c) => c.file.endsWith('.css')).reduce((s, c) => s + c.gzip, 0);
@@ -132,7 +150,7 @@ const seconds = (bytes) => Math.round(((bytes * 8) / profile.download_bps) * 100
 const fontsSpec = budgets.story_fonts ?? {};
 const fontPattern = new RegExp(fontsSpec.pattern ?? '^$');
 
-const storyFonts = fontFiles.filter((f) => fontPattern.test(f.file));
+const storyFonts = fontFiles.filter((f) => fontPattern.test(named(f.file)));
 const storyFontsBytes = storyFonts.reduce((s, f) => s + f.bytes, 0);
 const fontFailures = [];
 
@@ -160,7 +178,7 @@ if (typeof declaredBytes === 'number' && storyFontsBytes !== declaredBytes) {
  */
 const gloryFontsSpec = budgets.glory_fonts ?? {};
 const gloryFontPattern = new RegExp(gloryFontsSpec.pattern ?? '^$');
-const gloryFonts = fontFiles.filter((f) => gloryFontPattern.test(f.file));
+const gloryFonts = fontFiles.filter((f) => gloryFontPattern.test(named(f.file)));
 const gloryFontsBytes = gloryFonts.reduce((s, f) => s + f.bytes, 0);
 if (gloryFonts.length > 0 && typeof gloryFontsSpec.files?.value === 'number' && gloryFonts.length !== gloryFontsSpec.files.value) {
   fontFailures.push(
@@ -178,7 +196,7 @@ if (gloryFonts.length > 0 && typeof gloryFontsSpec.bytes?.value === 'number' && 
 const criticalFontFaces = critical
   .filter((c) => c.file.endsWith('.css'))
   .filter((c) => readFileSync(join(dist, c.file), 'utf8').includes('@font-face'))
-  .map((c) => c.file);
+  .map((c) => named(c.file));
 
 /**
  * ET LE PRECACHE, qui est la facon la plus chere de se tromper : `globPatterns`
@@ -194,8 +212,8 @@ const precachedFonts = existsSync(swPath)
 
 /**
  * LES CHUNKS À LA DEMANDE, PAR NOM (#5695) — chaque entrée de
- * `budgets.json › on_demand_chunks` borne un `pattern` (préfixe du fichier
- * produit par Vite) : un `lazy()` cassé INLINE le module dans un chunk
+ * `budgets.json › on_demand_chunks` borne un `pattern` (préfixe de la
+ * DÉSIGNATION du fichier produit par Vite, lue dans le manifeste — #25747) : un `lazy()` cassé INLINE le module dans un chunk
  * voisin plutôt que d'échouer bruyamment — le chunk nommé disparaît SANS
  * ERREUR ailleurs. C'est pour ça que l'ABSENCE de fichier correspondant est
  * un échec au même titre qu'un dépassement.
@@ -227,7 +245,7 @@ const staticImportEdges = new Map(
     ]),
 );
 const staticImportersOf = (file) =>
-  [...staticImportEdges.entries()].filter(([, targets]) => targets.includes(file)).map(([importer]) => importer);
+  [...staticImportEdges.entries()].filter(([, targets]) => targets.includes(file)).map(([importer]) => named(importer));
 
 /**
  * LA LISTE DE PRÉCHARGEMENT D'UN CHUNK (#24828) — chaque `import()` laisse
@@ -248,9 +266,9 @@ const onDemandChunks = {};
 const onDemandChunkFailures = [];
 for (const [name, spec] of onDemandChunkEntries) {
   const pattern = new RegExp(spec.pattern);
-  const matches = allAssets.filter((a) => pattern.test(a.file));
+  const matches = allAssets.filter((a) => pattern.test(named(a.file)));
   const gzip = matches.reduce((s, a) => s + a.gzip, 0);
-  onDemandChunks[name] = { pattern: spec.pattern, files: matches.map((m) => m.file), gzip_9_bytes: gzip, kb: kb(gzip) };
+  onDemandChunks[name] = { pattern: spec.pattern, files: matches.map((m) => named(m.file)), gzip_9_bytes: gzip, kb: kb(gzip) };
   const cap = spec.kb?.value;
   if (matches.length === 0) {
     onDemandChunkFailures.push(`  AUCUN FICHIER : « ${name} » (motif ${spec.pattern}) — le lazy() est-il cassé ?`);
@@ -315,13 +333,13 @@ const measure = {
   requests_before_first_pixel: 1 + critical.length,
   download_3g_s: seconds(firstPaint),
   on_demand_gzip_9_bytes: onDemand.reduce((s, a) => s + a.gzip, 0),
-  critical_detail: Object.fromEntries(critical.map((c) => [c.file, c.gzip])),
+  critical_detail: Object.fromEntries(critical.map((c) => [named(c.file), c.gzip])),
   on_demand_detail: onDemandChunks,
   /** En octets BRUTS : un WOFF2 est deja compresse, le regzipper l'alourdit. */
   story_fonts_bytes: storyFontsBytes,
   story_fonts_files: storyFonts.length,
   story_fonts_precached: precachedFonts.length,
-  story_fonts_detail: Object.fromEntries(storyFonts.map((f) => [f.file, f.bytes])),
+  story_fonts_detail: Object.fromEntries(storyFonts.map((f) => [named(f.file), f.bytes])),
   glory_fonts_bytes: gloryFontsBytes,
   glory_fonts_files: gloryFonts.length,
 };
@@ -330,7 +348,7 @@ if (asJson) {
   console.log(JSON.stringify(measure, null, 2));
 } else {
   console.log(`\n  cible ${measure.target}\n`);
-  for (const c of critical) console.log(`  ${String(kb(c.gzip)).padStart(8)} Ko  ${c.file}`);
+  for (const c of critical) console.log(`  ${String(kb(c.gzip)).padStart(8)} Ko  ${named(c.file)}`);
   console.log(`  ${String(kb(documentGzip)).padStart(8)} Ko  index.html`);
   console.log(`  ${'-'.repeat(48)}`);
   console.log(`  ${String(measure.first_paint_kb).padStart(8)} Ko  AVANT LE PREMIER PIXEL`);
