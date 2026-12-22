@@ -194,4 +194,15 @@ final class SangScreensPassGuardTests: XCTestCase {
         XCTAssertFalse(source.contains(".shadow("), "le verre du kit porte sa propre profondeur")
         XCTAssertTrue(source.contains(".meeshyGlass(in: Capsule(), tone: .theme)"))
     }
+
+    func test_liveGlyphsAndHeaderLines_animateTheirChange_notTheirFirstAppearance() {
+        for path in ["FallDetection/FallViews.swift", "InactivityCheck/InactivityAlertViews.swift",
+                     "Battery/BatteryGlyph.swift", "Sleep/SleepViews.swift", "Motion/MotionViews.swift",
+                     "BloodDistance/BloodDistanceViews.swift"] {
+            let source = Self.source(path)
+            XCTAssertTrue(source.contains("guard !isFirst else { state = next; isFirst = false; continue }"),
+                          "\(path) : le cache paraît sans animer toute la liste au défilement")
+            XCTAssertTrue(source.contains("meeshyWithMotion("), "\(path) : le changement d'état bouge par K26")
+        }
+    }
 }

@@ -76,18 +76,24 @@ struct BatteryLiveGlyph: View {
     let userId: String?
     let avatarSize: CGFloat
     @State private var state: BatteryReaderState?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         Group {
             if let state {
                 BatteryGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize)).equatable()
+                    .meeshyPopTransition()
             }
         }
         .task(id: userId) {
             state = nil
             guard let userId, !userId.isEmpty else { return }
+            var isFirst = true
             for await next in BatteryLiveState.stream(of: userId).values {
-                state = next
+                guard !isFirst else { state = next; isFirst = false; continue }
+                let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                meeshyWithMotion(.morph, reduceMotion: reduce) { state = next }
             }
         }
     }

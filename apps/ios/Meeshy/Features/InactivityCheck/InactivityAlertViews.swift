@@ -62,17 +62,23 @@ private struct InactivityLiveGlyph: View {
     let userId: String
     let avatarSize: CGFloat
     @State private var state: InactivityAlertState?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         Group {
             if let state {
                 InactivityAlertGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize)).equatable()
+                    .meeshyPopTransition()
             }
         }
         .task(id: userId) {
             state = nil
+            var isFirst = true
             for await next in InactivityAlertLiveState.stream(of: userId).values {
-                state = next
+                guard !isFirst else { state = next; isFirst = false; continue }
+                let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                meeshyWithMotion(.morph, reduceMotion: reduce) { state = next }
             }
         }
     }
