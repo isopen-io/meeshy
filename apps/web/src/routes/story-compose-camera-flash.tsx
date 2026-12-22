@@ -7,6 +7,9 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { FLASH_INTENSITY_MIN, flashIntensityOf } from '@/lib/stories/studio-capture-gestures';
 import { useRiseRebound } from '@/routes/studio-rebound';
 
+// harmony-exempt: miroir de Color.yellow (ComposerSceneCameraBar.swift, ComposerFlashIntensitySlider.swift), à remonter dans le SDK (#8879)
+const FLASH_ON_INK = '#FACC15';
+
 /**
  * **LE FLASH ET SON CURSEUR DE VERRE** (#8672, jumelle de #8671) — le bouton
  * flash du kit, et, quand le sol blanc éclaire, le curseur dans sa propre
@@ -48,7 +51,7 @@ export function StudioCameraFlash({
         size={44}
         tone="deep"
         activation={{ toggle: flash }}
-        glyphTint={flash ? '#FACC15' : undefined}
+        glyphTint={flash ? FLASH_ON_INK : undefined}
         className={`btn-press ${rebound}`.trim()}
         data={{ 'data-story-camera-flash': '' }}
       />
@@ -78,7 +81,7 @@ export function StudioCameraFlash({
           onKeyUp={end}
           onBlur={end}
           className="h-11 w-[140px] shrink-0 cursor-pointer"
-          style={{ accentColor: '#FACC15', touchAction: 'none' }}
+          style={{ accentColor: FLASH_ON_INK, touchAction: 'none' }}
         />
       </MeeshyGlass>
     </div>

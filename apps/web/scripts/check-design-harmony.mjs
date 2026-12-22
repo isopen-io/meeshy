@@ -40,14 +40,6 @@ import { fileURLToPath } from 'node:url';
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
 /**
- * LE CHANTIER D'UN AUTRE MILESTONE — le studio de story et le composeur. Ils
- * bougent sous un autre pilotage ; le gate ne les lit pas plutôt que de les
- * exempter ligne à ligne (#8936). La composition d'une humeur, celle d'une
- * publication et les crochets du studio sont lus : aucune couleur en dur.
- */
-const OUT_OF_SCOPE_BASENAME = /^(story-compose[-.]|composer)/;
-
-/**
  * LES CHEMINS DONT TOUTES LES COULEURS SONT CELLES D'UN TIERS. Un préfixe
  * n'entre ici que si AUCUNE de ses couleurs n'est du chrome ; un fichier qui
  * mêle les deux garde ses lignes de tiers MARQUÉES, une par une.
@@ -126,9 +118,7 @@ export const EXEMPT_PATHS = [
 export const isInScope = (path) => {
   if (!/\.(ts|tsx)$/.test(path)) return false;
   if (/\.test\.tsx?$/.test(path) || /\.d\.ts$/.test(path)) return false;
-  if (path.startsWith('test-support/')) return false;
-  const basename = path.split('/').at(-1) ?? path;
-  return !OUT_OF_SCOPE_BASENAME.test(basename);
+  return !path.startsWith('test-support/');
 };
 
 export const exemptionOf = (path) => EXEMPT_PATHS.find((entry) => path.startsWith(entry.prefix))?.reason ?? null;

@@ -59,6 +59,7 @@ export function StudioFilterSection({
       {STORY_FILTERS.map((id) => (
         <StudioChip key={id} label={translate(lang, STUDIO_FILTER_KEYS[id])} pressed={filter === id} onPress={() => onFilter(id)} probe={`filter:${id}`}>
           <span aria-hidden="true" className="flex items-center gap-1.5">
+            {/* harmony-exempt: échantillon qui figure le MÉDIA de l'auteur sous le filtre (iPad.dc.html, .sw), jamais un rôle de chrome */}
             <span className="block size-3.5 rounded-full" style={{ background: 'linear-gradient(135deg, #fb923c, #4f46e5)', filter: storyFilterCss(id) }} />
             {translate(lang, STUDIO_FILTER_KEYS[id])}
           </span>
