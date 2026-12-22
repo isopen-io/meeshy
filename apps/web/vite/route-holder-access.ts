@@ -33,6 +33,11 @@ import type { AstNode } from './route-table-reach.js';
  * ROUTES.x` ou `Object.values(ROUTES).map((r) => r.pattern)` ne prennent que l'adresse (`route-pattern-reads.ts`).
  * Un alias (`const r = ROUTES`), la table chargée par `import()` littéral et le porteur pris EN ENTIER (parcouru,
  * passé à une fonction) sont relevés comme le reste.
+ *
+ * Ce qui SORT du module se prend en entier (#25746) : un porteur ou l'espace de noms dont une liaison est exportée
+ * (`export const R = ROUTES`, `export { ROUTES }`, `export default ROUTES`, `export const T = t`) ou lisible sans
+ * être nommée (`eval` direct), et la table réexportée (`export { ROUTES } from …`, `export * from …`). Ses usages
+ * dans les autres modules ne se lisent pas ici : comme `export default ROUTES`, l'export est une lecture entière.
  */
 export type HolderAccess = { readonly importer: string; readonly holder: string; readonly key: string | null };
 
@@ -157,6 +162,20 @@ function namespaceUse(located: Located): readonly Read[] {
   return [{ holder: ANY_HOLDER, key: null, pattern: false }];
 }
 
+/** Un porteur ou l'espace de noms dont une liaison sort du module (exportée, ou lisible par `eval`) : pris en entier. */
+const escapingLocals = (locals: readonly Local[], all: References): readonly Read[] =>
+  locals.filter(({ name }) => all.of(name) === null).map(({ holder }) => ({ holder: holder ?? ANY_HOLDER, key: null, pattern: false }));
+
+/** La table réexportée : `export { ROUTES as R } from …` rend ce porteur, `export * from …` et `export * as T from …` tous. */
+const reexportReads = (statement: AstNode): readonly Read[] => {
+  if (statement.type === 'ExportAllDeclaration') return [{ holder: ANY_HOLDER, key: null, pattern: false }];
+  const specifiers = Array.isArray(statement['specifiers']) ? (statement['specifiers'] as readonly unknown[]).filter(isNode) : [];
+  return specifiers.flatMap((specifier): readonly Read[] => {
+    const holder = name(specifier['local']);
+    return holder === null ? [] : [{ holder, key: null, pattern: false }];
+  });
+};
+
 function reads(located: readonly Located[], locals: readonly Local[], all: References): readonly Read[] {
   return located.flatMap((entry): readonly Read[] => {
     const { node, ancestors } = entry;
@@ -190,6 +209,11 @@ export async function holderAccesses(code: string, id: string, tableId: string, 
   };
   const statements = (Array.isArray(program['body']) ? (program['body'] as readonly unknown[]) : []).filter(isNode);
   const imports = await Promise.all(statements.filter((s) => s.type === 'ImportDeclaration').map(async (s) => ((await fromTable(s['source'])) ? s : null)));
+  const reexported = await Promise.all(
+    statements
+      .filter((s) => s.type === 'ExportAllDeclaration' || (s.type === 'ExportNamedDeclaration' && isNode(s['source'])))
+      .map(async (s) => ((await fromTable(s['source'])) ? reexportReads(s) : [])),
+  );
   const specifiers = imports.filter(isNode).flatMap((statement) => (Array.isArray(statement['specifiers']) ? (statement['specifiers'] as readonly unknown[]).filter(isNode) : []));
   const located = locate(program);
   const dynamic = await Promise.all(located.filter(({ node }) => node.type === 'ImportExpression').map(async (entry) => ((await fromTable(entry.node['source'])) ? entry : null)));
@@ -198,11 +222,14 @@ export async function holderAccesses(code: string, id: string, tableId: string, 
     if (s.type === 'ImportSpecifier') return [{ name: name(s['local']) ?? '', holder: name(s['imported']) ?? '', scope: null }];
     return s.type === 'ImportNamespaceSpecifier' ? [{ name: name(s['local']) ?? '', holder: null, scope: null }] : [];
   });
-  const opaque: readonly Read[] = dynamicBindings.some(({ locals }) => locals === null) ? [{ holder: ANY_HOLDER, key: null, pattern: false }] : [];
+  const opaque: readonly Read[] = [
+    ...(dynamicBindings.some(({ locals }) => locals === null) ? [{ holder: ANY_HOLDER, key: null, pattern: false }] : []),
+    ...reexported.flat(),
+  ];
   const bound = [...statics, ...dynamicBindings.flatMap(({ locals }) => locals ?? [])];
-  if (bound.length === 0) return opaque.map(({ holder, key }) => ({ holder, key }));
-  const locals = withAliases(bound, located);
-  return [...opaque, ...reads(located, locals, referenceIndex(located))]
-    .filter(({ pattern }) => !pattern)
-    .map(({ holder, key }) => ({ holder, key }));
+  const locals = bound.length === 0 ? [] : withAliases(bound, located);
+  const all = referenceIndex(located);
+  const found = bound.length === 0 ? opaque : [...opaque, ...escapingLocals(locals, all), ...reads(located, locals, all)];
+  const taken = found.filter(({ pattern }) => !pattern).map(({ holder, key }) => ({ holder, key }));
+  return [...new Map(taken.map((read) => [JSON.stringify([read.holder, read.key]), read])).values()];
 }

@@ -141,6 +141,11 @@ export function fixtureStories(): readonly FixtureStory[] {
   return fixturePosts;
 }
 
+/** Rend le registre vide : un témoin qui publie en fixtures ne laisse rien au fichier suivant. */
+export function resetFixtureStories(): void {
+  fixturePosts.length = 0;
+}
+
 export async function publishStory(params: PublishStoryParams): Promise<ApiResult<PublishStoryResult>> {
   const unclaimed = unclaimedStoryMediaIds(params.storyEffects, params.mediaIds);
   if (unclaimed.length > 0) {
