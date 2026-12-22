@@ -14,10 +14,6 @@ enum ProfileEditImageCopy {
         String(localized: "profile.avatar.edit", defaultValue: "Modifier la photo de profil", bundle: .main)
     }
 
-    static var photo: String {
-        String(localized: "profile.edit.photo", defaultValue: "Photo", bundle: .main)
-    }
-
     static var retouch: String {
         String(localized: "profile.edit.retouch", defaultValue: "Retoucher", bundle: .main)
     }
@@ -80,43 +76,29 @@ enum ProfileEditRetouch {
     }
 }
 
-// MARK: - Photo · Retoucher · Décor
+// MARK: - Retoucher
 
-/// La rangée des trois commandes sous mon avatar, en édition : les boutons libellés du kit (K40). En grand texte,
-/// elle passe en colonne plutôt que de tronquer un libellé.
-struct ProfileEditImageCommands: View {
+/// La seule commande libellée sous mon avatar, en édition (K40). « Photo » et « Décor » n'y figurent plus : le bouton
+/// de verre de l'avatar ouvre déjà le sélecteur de ma photo, et chaque vignette de la section Décor ouvre déjà sa
+/// feuille (une action, un chemin visible, #25583). « Retoucher » reste un bouton libellé : il dit pourquoi il se
+/// refuse et qu'il charge, ce que le bouton de verre ne porte pas.
+struct ProfileEditRetouchCommand: View {
     let retouchDisabledReason: String?
     let isRetouchLoading: Bool
-    let onPhoto: () -> Void
     let onRetouch: () -> Void
-    let onDecor: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: MeeshySpacing.sm) { commands }
-            VStack(alignment: .leading, spacing: MeeshySpacing.sm) { commands }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private var commands: some View {
-        MeeshyButton(ProfileEditImageCopy.photo, systemImage: "camera", kind: .outline, size: .s44,
-                     action: onPhoto)
-            .accessibilityIdentifier("profile.edit.photo")
         MeeshyButton(ProfileEditImageCopy.retouch, systemImage: "wand.and.stars", kind: .outline, size: .s44,
                      isPending: isRetouchLoading, disabledReason: retouchDisabledReason, action: onRetouch)
             .accessibilityIdentifier("profile.edit.retouch")
-        MeeshyButton(ProfileEditImageCopy.decor, systemImage: "paintpalette", kind: .outline, size: .s44,
-                     action: onDecor)
-            .accessibilityIdentifier("profile.edit.decor")
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 // MARK: - Ce que les commandes présentent
 
-/// Ce que les commandes d'image de l'édition présentent : le sélecteur de ma photo (l'appareil photo et « Photo »),
-/// celui de ma bannière, et la feuille du décor (« Décor » et ses vignettes). Une image choisie suit le chemin de
+/// Ce que les commandes d'image de l'édition présentent : le sélecteur de ma photo (l'appareil photo de l'avatar),
+/// celui de ma bannière, et la feuille du décor (ses vignettes). Une image choisie suit le chemin de
 /// toujours : la retouche, puis l'envoi.
 struct ProfileEditImagePresentations: ViewModifier {
     @Binding var avatarPickerShown: Bool

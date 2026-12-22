@@ -92,24 +92,37 @@ final class ProfileEditImageControlsTests: XCTestCase {
         XCTAssertTrue(profile.contains("MeeshyButton(ProfileEditImageCopy.changeBanner"), "« Changer la bannière » est K40")
         XCTAssertTrue(profile.contains("MeeshyGlassButton(systemImage: \"camera.fill\""), "l'appareil photo est K02")
         XCTAssertTrue(profile.contains("size: .s32"), "la pastille d'action de coin est la petite taille de K02")
-        XCTAssertTrue(profile.contains("ProfileEditImageCommands("), "« Photo · Retoucher · Décor » sous l'avatar")
+        XCTAssertTrue(profile.contains("ProfileEditRetouchCommand("), "« Retoucher » sous l'avatar")
         XCTAssertTrue(profile.contains("ProfileEditDecorSection("), "le décor se règle en édition")
         let controls = try code("Meeshy/Features/Profile/Views/ProfileEditImageControls.swift")
         XCTAssertTrue(controls.contains("MeeshyTileStrip("), "les vignettes du décor sont K19")
         XCTAssertTrue(controls.contains("MeeshySectionHeader(title: ProfileEditImageCopy.decor"), "l'en-tête « Décor » est K44")
     }
 
+    /// Une action, un chemin visible (#25583, règle 3) : l'appareil photo de l'avatar ouvre déjà le sélecteur, et
+    /// chaque vignette du décor ouvre déjà sa feuille. La rangée sous l'avatar ne les redit pas.
+    func test_editRow_carriesOnlyRetouch_whenPhotoAndDecorAlreadyHaveTheirOwnPath() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        let controls = try code("Meeshy/Features/Profile/Views/ProfileEditImageControls.swift")
+        XCTAssertFalse(profile.contains("ProfileEditImageCommands("), "plus de rangée Photo · Retoucher · Décor")
+        XCTAssertFalse(controls.contains("\"profile.edit.photo\""), "« Photo » ne double plus l'appareil photo")
+        XCTAssertFalse(controls.contains("accessibilityIdentifier(\"profile.edit.decor\")"),
+                       "« Décor » ne double plus les vignettes")
+        XCTAssertTrue(profile.contains("accessibilityIdentifier(\"profile.edit.avatar\")"),
+                      "l'appareil photo de l'avatar garde son identifiant")
+    }
+
     func test_retouch_opensTheRetouchOnTheCurrentPhoto_andDecorOpensTheDecorSheet() throws {
         let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
         XCTAssertTrue(profile.contains("onRetouch: retouchCurrentPhoto"))
         XCTAssertTrue(profile.contains("avatarImageForEditor = image"), "la photo actuelle entre dans EntityImageRetouch")
-        XCTAssertTrue(profile.contains("onDecor: { decorShown = true }"))
+        XCTAssertTrue(profile.contains("onOpenDecor: { decorShown = true }"), "les vignettes du décor ouvrent sa feuille")
         XCTAssertTrue(profile.contains("decorShown: $decorShown"))
         let controls = try code("Meeshy/Features/Profile/Views/ProfileEditImageControls.swift")
         XCTAssertTrue(controls.contains("ProfileDecorSheetPresentation(isPresented: $decorShown"),
                       "la même feuille du décor que depuis « Mon activité »")
         XCTAssertTrue(controls.contains("photosPicker(isPresented: $avatarPickerShown, selection: $avatarItem"),
-                      "l'appareil photo et « Photo » ouvrent le sélecteur de ma photo, qui passe par la retouche")
+                      "l'appareil photo de l'avatar ouvre le sélecteur de ma photo, qui passe par la retouche")
         XCTAssertTrue(profile.contains("onOpenMyPacks: { open(.myPacks) }"), "« Mes packs » ouvre mes packs")
     }
 }

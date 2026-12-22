@@ -509,12 +509,10 @@ struct ProfileView: View {
     @ViewBuilder
     private var vitrineFace: some View {
         if isEditing {
-            ProfileEditImageCommands(
+            ProfileEditRetouchCommand(
                 retouchDisabledReason: ProfileEditRetouch.disabledReason(avatar: user?.avatar),
                 isRetouchLoading: isLoadingRetouch,
-                onPhoto: { avatarPickerShown = true },
-                onRetouch: retouchCurrentPhoto,
-                onDecor: { decorShown = true }
+                onRetouch: retouchCurrentPhoto
             )
             .transition(.opacity)
         }
