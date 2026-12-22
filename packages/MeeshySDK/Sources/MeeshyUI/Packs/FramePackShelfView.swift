@@ -6,7 +6,7 @@ import MeeshySDK
 /// **Ce que la barre d'une Boutique propose** — la Boutique d'abord, puis un
 /// onglet par pack INSTALLÉ, dans l'ordre du serveur. Installer ajoute
 /// l'onglet ; retirer l'enlève.
-public enum PackShopPage: Hashable, Identifiable, Sendable {
+public nonisolated enum PackShopPage: Hashable, Identifiable, Sendable {
     case shop
     case pack(String)
 
