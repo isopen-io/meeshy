@@ -43,12 +43,13 @@ class CallVoicemailOfferLawTest {
     }
 
     @Test
-    fun `l'offre tient le panneau dix secondes, un echec a reessayer reste comme aujourd'hui`() {
+    fun `l'offre tient le panneau dix secondes, un echec a reessayer douze, la plus longue l'emporte`() {
         val offer = CallVoicemailOffer("conv-1", "call-1")
         assertThat(CallVoicemailOfferLaw.endedPanelMillis(CallEndReason.Missed, offer)).isEqualTo(10_000L)
         assertThat(CallVoicemailOfferLaw.endedPanelMillis(CallEndReason.Missed, null))
             .isEqualTo(CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS)
-        assertThat(CallVoicemailOfferLaw.endedPanelMillis(CallEndReason.Failed("x"), offer)).isNull()
+        assertThat(CallVoicemailOfferLaw.endedPanelMillis(CallEndReason.Failed("x"), offer)).isEqualTo(12_000L)
+        assertThat(CallVoicemailOfferLaw.endedPanelMillis(CallEndReason.Failed("x"), null)).isEqualTo(12_000L)
     }
 
     @Test
