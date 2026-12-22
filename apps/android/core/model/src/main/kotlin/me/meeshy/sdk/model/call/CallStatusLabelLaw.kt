@@ -46,7 +46,11 @@ object CallStatusLabelLaw {
         is CallEndReason.Failed -> CallEndMotive.Failed
     }
 
-    /** Le panneau de fin se ferme seul après cette durée : 12 s quand un « Réessayer » est offert, 1,5 s sinon. */
-    fun autoDismissMillis(reason: CallEndReason?): Long =
-        if (CallRetryPolicy.isRetryable(reason)) ENDED_RETRYABLE_DISMISS_MILLIS else ENDED_AUTO_DISMISS_MILLIS
+    /**
+     * Le panneau de fin se ferme seul après cette durée : 12 s quand l'écran OFFRE « Réessayer », 1,5 s sinon (iOS
+     * `scheduleEndedSettle`, `canRetryCall ? callEndRetryableSettleSeconds : callEndSettleSeconds`). Le prédicat est
+     * celui qui montre le bouton, jamais une seconde lecture du motif : la tenue suit ce que l'écran propose.
+     */
+    fun autoDismissMillis(retryOffered: Boolean): Long =
+        if (retryOffered) ENDED_RETRYABLE_DISMISS_MILLIS else ENDED_AUTO_DISMISS_MILLIS
 }

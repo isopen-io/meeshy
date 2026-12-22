@@ -114,14 +114,14 @@ fun CallScreen(
     // Auto-dismiss a settled call after a short beat so the "Call ended" screen does
     // not linger (parity with iOS's 1.5 s settle → full-screen cover close). The
     // manual close button on the ended view remains for an immediate back-out.
-    // A RETRYABLE failure keeps the screen up 12 s (iOS callEndRetryableSettleSeconds, web
-    // ENDED_RETRY_SCREEN_MS) so the user can tap « Réessayer », then it closes like any other.
+    // When « Réessayer » is offered (state.canRetry) the screen holds 12 s (iOS canRetryCall ?
+    // callEndRetryableSettleSeconds, web ENDED_RETRY_SCREEN_MS), then closes like any other.
     val endedOffer = rememberCallVoicemailOffer(state, viewModel, config)
     val voicemailOffer = rememberShownVoicemailOffer(endedOffer)
     val voicemailRelay: CallVoicemailViewModel = hiltViewModel()
     LaunchedEffect(state.isEnded, state.canRetry, endedOffer) {
         if (state.isEnded) {
-            delay(CallVoicemailOfferLaw.endedPanelMillis(state.endReason, endedOffer))
+            delay(CallVoicemailOfferLaw.endedPanelMillis(state.canRetry, endedOffer))
             viewModel.dismiss()
             onClose()
         }
