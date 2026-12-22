@@ -3,7 +3,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import { createCaptions, type SpeechSource } from './call-captions-controller';
 import { createCallStore, type ActiveCall } from './call-store';
-import type { TranscriptionPermission } from './call-transcription-permission';
+import { browserTranscriptionConsent, type TranscriptionPermission } from './call-transcription-permission';
 
 /** #24380 — la demande de transcrire MA voix, route par route, contre le vrai contrôleur. */
 
@@ -18,7 +18,7 @@ const call = (overrides: Partial<ActiveCall> = {}): ActiveCall =>
     transcription: 'idle', initiatorId: null, invitedBy: null, quality: null, ...overrides,
   }) as ActiveCall;
 
-function harness(options: { readonly permission: TranscriptionPermission; readonly grant?: boolean | TranscriptionPermission; readonly speech?: boolean; readonly known?: Promise<unknown> }) {
+function harness(options: { readonly permission: TranscriptionPermission; readonly grant?: boolean | TranscriptionPermission; readonly speech?: boolean; readonly known?: Promise<unknown>; readonly consent?: ReturnType<typeof browserTranscriptionConsent> }) {
   const store = createCallStore();
   store.setState({ call: call() });
   let permission = options.permission;
@@ -30,8 +30,10 @@ function harness(options: { readonly permission: TranscriptionPermission; readon
     { callId: 'call-1', read: () => store.getState().call, update: (fn) => { const c = store.getState().call; if (c !== null) store.setState({ call: fn(c) }); }, emit: () => undefined, viewerId: () => 'u-me', now: () => 1, repeat: () => 0, stopRepeat: () => undefined, shown: () => undefined, bye: () => undefined },
     {
       speech, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w', elapsed: () => 0, serverMayHearCaptions: () => true,
-      permission: () => permission,
-      requestPermission: async () => { requests.push('system'); permission = options.grant === false ? 'denied' : options.grant === undefined || options.grant === true ? 'authorized' : options.grant; return permission; },
+      permission: () => options.consent?.read() ?? permission,
+      requestPermission: async () => {
+        if (options.consent !== undefined) { requests.push('consent'); return options.consent.request(); }
+ requests.push('system'); permission = options.grant === false ? 'denied' : options.grant === undefined || options.grant === true ? 'authorized' : options.grant; return permission; },
       ask: (answer) => void asks.push(answer),
       ...(options.known === undefined ? {} : { permissionKnown: options.known }),
     },
@@ -201,5 +203,44 @@ describe('ce que le navigateur dit de la permission arrive APRÈS le premier bes
     await h.settle();
     expect(h.asks).toHaveLength(0);
     expect(h.captures).toEqual([]);
+  });
+});
+
+describe('l’accord retenu par l’utilisateur sur le web (D-270)', () => {
+  const storage = () => {
+    const map = new Map<string, string>();
+    return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) };
+  };
+  const consent = (held = storage()) => browserTranscriptionConsent({ storage: held, scope: 'u-me' });
+
+  test('micro accordé, accord absent, l’autre lit : la plaque est posée et rien ne part avant « Transcrire »', async () => {
+    const h = harness({ permission: 'authorized', consent: consent() });
+    h.peerListens();
+    expect(h.asks).toHaveLength(1);
+    expect(h.captures).toEqual([]);
+    h.asks[0]?.(true);
+    await h.settle();
+    expect(h.captures).toEqual(['fr']);
+    expect(h.state()).toBe('listening');
+  });
+
+  test('« Pas maintenant » : aucun segment ne part, l’accord reste absent', async () => {
+    const held = storage();
+    const h = harness({ permission: 'authorized', consent: consent(held) });
+    h.peerListens();
+    h.asks[0]?.(false);
+    await h.settle();
+    expect(h.captures).toEqual([]);
+    expect(consent(held).read()).toBe('notDetermined');
+  });
+
+  test('accord déjà donné : la capture démarre sans plaque ni nouvelle demande', () => {
+    const held = storage();
+    held.setItem('meeshy.call.transcription-consent.u-me', '1');
+    const h = harness({ permission: 'notDetermined', consent: consent(held) });
+    h.peerListens();
+    expect(h.asks).toHaveLength(0);
+    expect(h.requests).toEqual([]);
+    expect(h.captures).toEqual(['fr']);
   });
 });

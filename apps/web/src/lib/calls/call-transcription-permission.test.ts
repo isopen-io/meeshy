@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { browserMicrophonePermission, transcriptionPermissionRoute, type TranscriptionPermission, type TranscriptionPermissionRoute } from './call-transcription-permission';
+import { browserTranscriptionConsent, transcriptionConsentKey, transcriptionPermissionRoute, type TranscriptionPermission, type TranscriptionPermissionRoute } from './call-transcription-permission';
 
 /** `TranscriptionPermissionRoute` d'iOS (#24364), une ligne par route. */
 const route = (permission: TranscriptionPermission, localPanelOpen: boolean, supported = true): TranscriptionPermissionRoute => transcriptionPermissionRoute({ permission, localPanelOpen, supported });
@@ -28,64 +28,48 @@ describe('qui demande l’autorisation de transcrire ma voix (#24380)', () => {
   });
 });
 
-describe('la permission du micro du navigateur', () => {
-  const stream = () => {
-    const stopped: boolean[] = [];
-    return { stopped, media: { getTracks: () => [{ stop: () => void stopped.push(true) }] } };
+describe('l’accord de transcrire ma voix, retenu par l’utilisateur (D-270)', () => {
+  const memory = () => {
+    const map = new Map<string, string>();
+    return { map, storage: { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) } };
   };
 
-  test('sans API de permissions : jamais demandée ; accordée par la demande, qui relâche le flux', async () => {
-    const { stopped, media } = stream();
-    const microphone = browserMicrophonePermission({ navigator: { mediaDevices: { getUserMedia: async () => media } } });
-    expect(microphone.read()).toBe('notDetermined');
-    expect(await microphone.request()).toBe('authorized');
-    expect(microphone.read()).toBe('authorized');
-    expect(stopped).toEqual([true]);
+  test('aucun accord : jamais demandée, quel que soit ce que dit le navigateur du micro', async () => {
+    const consent = browserTranscriptionConsent({ storage: memory().storage, scope: 'u1' });
+    await consent.known;
+    expect(consent.read()).toBe('notDetermined');
   });
 
-  test('un refus de la demande se retient', async () => {
-    const refusal = Object.assign(new Error('refused'), { name: 'NotAllowedError' });
-    const microphone = browserMicrophonePermission({ navigator: { mediaDevices: { getUserMedia: async () => Promise.reject(refusal) } } });
-    expect(await microphone.request()).toBe('denied');
-    expect(microphone.read()).toBe('denied');
+  test('« Transcrire » retient l’accord, sans jamais rouvrir le micro', async () => {
+    const { map, storage } = memory();
+    const consent = browserTranscriptionConsent({ storage, scope: 'u1' });
+    expect(await consent.request()).toBe('authorized');
+    expect(consent.read()).toBe('authorized');
+    expect(map.get(transcriptionConsentKey('u1'))).toBe('1');
   });
 
-  test('l’état du navigateur est lu, et suit ses changements', async () => {
-    const status = { state: 'granted', onchange: null as (() => void) | null };
-    const microphone = browserMicrophonePermission({ navigator: { permissions: { query: async () => status } } });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(microphone.read()).toBe('authorized');
-    status.state = 'denied';
-    status.onchange?.();
-    expect(microphone.read()).toBe('denied');
+  test('l’accord survit à l’appel : un nouveau lecteur du même compte le retrouve', async () => {
+    const { storage } = memory();
+    await browserTranscriptionConsent({ storage, scope: 'u1' }).request();
+    expect(browserTranscriptionConsent({ storage, scope: 'u1' }).read()).toBe('authorized');
   });
 
-  test('`known` se résout quand le navigateur a répondu — l’état est alors lu', async () => {
-    const status = { state: 'granted', onchange: null as (() => void) | null };
-    const microphone = browserMicrophonePermission({ navigator: { permissions: { query: async () => status } } });
-    expect(microphone.read()).toBe('notDetermined');
-    await microphone.known;
-    expect(microphone.read()).toBe('authorized');
+  test('l’accord d’un compte n’est pas celui d’un autre sur le même appareil', async () => {
+    const { storage } = memory();
+    await browserTranscriptionConsent({ storage, scope: 'u1' }).request();
+    expect(browserTranscriptionConsent({ storage, scope: 'u2' }).read()).toBe('notDetermined');
   });
 
-  test('`known` se résout aussi quand le navigateur ne sait pas répondre (Firefox : « microphone » inconnu)', async () => {
-    const microphone = browserMicrophonePermission({ navigator: { permissions: { query: async () => Promise.reject(new TypeError('microphone')) } } });
-    await microphone.known;
-    expect(microphone.read()).toBe('notDetermined');
+  test('stockage indisponible : l’accord vaut pour l’appel en cours, rien ne casse', async () => {
+    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('quota'); } };
+    const consent = browserTranscriptionConsent({ storage: broken, scope: 'u1' });
+    expect(consent.read()).toBe('notDetermined');
+    expect(await consent.request()).toBe('authorized');
+    expect(consent.read()).toBe('authorized');
   });
 
-  test('un échec qui n’est pas un refus (micro introuvable, occupé) ne se retient pas comme un refus', async () => {
-    const failure = Object.assign(new Error('busy'), { name: 'NotReadableError' });
-    const microphone = browserMicrophonePermission({ navigator: { mediaDevices: { getUserMedia: async () => Promise.reject(failure) } } });
-    expect(await microphone.request()).toBe('notDetermined');
-    expect(microphone.read()).toBe('notDetermined');
-  });
-
-  test('hors navigateur : jamais demandée', async () => {
-    const microphone = browserMicrophonePermission(null);
-    await microphone.known;
-    expect(microphone.read()).toBe('notDetermined');
-    expect(await microphone.request()).toBe('notDetermined');
+  test('sans stockage : jamais accordée d’avance', async () => {
+    const consent = browserTranscriptionConsent({ storage: null, scope: 'u1' });
+    expect(consent.read()).toBe('notDetermined');
   });
 });
