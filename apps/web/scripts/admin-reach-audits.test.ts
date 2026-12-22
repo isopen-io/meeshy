@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 
 import { builtinRewrites } from '../vite/builtin-rewrites';
-import { LEAKS, miniApp, table, type Files } from './admin-reach-app';
+import { LEAKS, miniApp, REWRITTEN, table, type Files } from './admin-reach-app';
 
 /**
  * **CE QUE LES AUDITS DU GREFFON ONT CONSTRUIT, VERSÉ DANS LE DÉPÔT** (#25746). Les harnais des audits de #25662,
@@ -11,8 +11,9 @@ import { LEAKS, miniApp, table, type Files } from './admin-reach-app';
 const { buildApp, dispose } = miniApp();
 afterAll(dispose);
 
-/* LE LANGAGE QUE LE JUGE SUPPOSE (#25746) : `Object.values`, `Object.keys` et les parcours de tableau sont lus comme
-   ceux du langage. Un module de l'application qui les RÉÉCRIT, ou qui réécrit `Object` ou `Array`, est relevé. */
+/* LE LANGAGE QUE LE JUGE SUPPOSE (#25746, audit de #25793) : le juge de l'adresse ne fait confiance qu'à `Object`,
+   `Object.values`, `Object.keys` et aux parcours de tableau qu'il exempte (`map`, `flatMap`, `forEach`, `some`,
+   `every`). Une écriture qui touche l'un de ces noms est relevée ; un polyfill qui en pose un autre ne l'est pas. */
 describe('une réécriture du langage que le juge de l’adresse suppose est relevée (#25746)', () => {
   const REWRITES: ReadonlyArray<readonly [string, string]> = [
     ['Object.values réaffecté', '(Object as any).values = (t: any) => t;\n'],
@@ -24,6 +25,24 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
     ['Object.values défini par defineProperty', "Object.defineProperty(Object, 'values', { value: () => [] });\n"],
     ['Array.prototype complété par Object.assign', 'Object.assign(Array.prototype, { map: () => [] });\n'],
     ['Object.keys posé par Reflect.set', "Reflect.set(Object, 'keys', () => []);\n"],
+    ['Object défini sur globalThis par sa clé', "Object.defineProperty(globalThis, 'Object', { value: {} });\n"],
+    ['Object posé sur globalThis par Object.assign', 'Object.assign(globalThis, { Object: {} });\n'],
+    ['Object posé sur window par Reflect.set', "Reflect.set(window, 'Object', {});\n"],
+    ['Array posé sur window par Reflect.set', "Reflect.set(window, 'Array', function () {});\n"],
+    ['Array posé sur globalThis par Object.assign', 'Object.assign(globalThis, { Array: class extends Array {} });\n'],
+    ['une clé calculée posée sur globalThis', 'export const put = (k: string) => Object.defineProperty(globalThis, k, { value: {} });\n'],
+    ['une source opaque versée dans window', 'export const put = (s: object) => Object.assign(window, s);\n'],
+    ['une clé calculée posée sur Array.prototype', 'export const put = (k: string) => { (Array.prototype as any)[k] = () => []; };\n'],
+    ['un parcours défini par defineProperties', 'Object.defineProperties(Array.prototype, { forEach: { value: () => undefined } });\n'],
+    ['le prototype des tableaux rebranché', 'Object.setPrototypeOf(Array.prototype, null);\n'],
+    ['Object réaffecté par une déstructuration de tableau', '// @ts-ignore\n[Object] = [{}];\n'],
+    ['Object réaffecté par une déstructuration d’objet', '// @ts-ignore\n({ Object } = { Object: {} });\n'],
+    ['un Object local ailleurs dans le module ne masque pas le global', 'function zz() { const Object = 1; return Object; }\nvoid zz;\n(Object as any).values = () => [];\n'],
+    ['un Object en paramètre ailleurs ne masque pas le global', 'const zz = (Object: unknown) => Object;\nvoid zz;\n(Object as any).keys = () => [];\n'],
+    ['une affectation logique', '(Object as any).values ||= () => [];\n'],
+    ['un for…of qui écrit Object.values', 'for ((Object as any).values of [() => []]) break;\n'],
+    ['un Object déclaré pour le typeur seulement', 'declare global { var Object: any }\n(Object as any).values = () => [];\nexport {};\n'],
+    ['un type nommé Object', 'type Object = {};\n(Object as any).values = () => [];\n'],
   ];
   REWRITES.forEach(([label, code]) => {
     test(`${label} : relevé`, () => {
@@ -33,9 +52,20 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
 
   const UNTOUCHED: ReadonlyArray<readonly [string, string]> = [
     ['un Object local réaffecté', 'const Object = { values: 1 };\nObject.values = 2;\nexport { Object };\n'],
+    ['un Object en paramètre réaffecté dans sa fonction', 'export const f = (Object: { values: number }) => { Object.values = 1; };\n'],
+    ['un objet nommé global qui porte Object', 'const global = { Object: 1 };\nglobal.Object = 2;\nexport { global };\n'],
     ['un objet ordinaire qui porte values', 'const o = { values: 1 };\no.values = 2;\nexport { o };\n'],
     ['les fonctions du langage appelées', 'export const k = (o: object) => [Object.freeze(o), Object.keys(o).map(String), Array.from([1])];\n'],
     ['un objet figé par defineProperty', "export const o = Object.defineProperty({}, 'values', { value: 1 });\n"],
+    ['un objet de l’application complété par Object.assign', 'export const o = Object.assign({}, { values: 1 });\n'],
+    ['une clé de l’application posée sur window', "Object.defineProperty(window, 'meeshyDebug', { value: 1 });\n"],
+    ['une clé de l’application versée dans window', 'Object.assign(window, { meeshyDebug: 1 });\n'],
+    ['une déstructuration qui écrit un nom de l’application', 'let a = 0;\n[a] = [1];\nexport { a };\n'],
+    ['polyfill Array.prototype.at', 'if (!Array.prototype.at) { (Array.prototype as any).at = function (this: unknown[], i: number) { return this[i < 0 ? this.length + i : i]; }; }\n'],
+    ['polyfill Object.hasOwn', 'if (!Object.hasOwn) (Object as any).hasOwn = (o: object, k: PropertyKey) => Object.prototype.hasOwnProperty.call(o, k);\n'],
+    ['polyfill Array.prototype.findLast', "Object.defineProperty(Array.prototype, 'findLast', { value: function () { return undefined; }, configurable: true });\n"],
+    ['polyfill Array.prototype.toSorted', 'Object.assign(Array.prototype, { toSorted() { return []; } });\n'],
+    ['polyfill Object.groupBy par Reflect.set', "Reflect.set(Object, 'groupBy', () => ({}));\n"],
   ];
   UNTOUCHED.forEach(([label, code]) => {
     test(`${label} : rien n’est relevé`, () => {
@@ -43,8 +73,63 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
     });
   });
 
+  /* Les formes INDIRECTES, écrites dans D-268 comme limites acceptées : leur verdict est épinglé pour qu'un
+     changement le dise. */
+  const ACCEPTED: ReadonlyArray<readonly [string, string]> = [
+    ['accepté : Object.assign.call', 'Object.assign.call(null, Object, { values: () => [] });\n'],
+    ['accepté : (0, Object.assign)', '(0, Object.assign)(Object, { values: () => [] });\n'],
+    ['accepté : Reflect.apply d’un définisseur', "Reflect.apply(Object.defineProperty, null, [Object, 'values', { value: () => [] }]);\n"],
+    ['accepté : eval d’une chaîne', 'eval("Object.values = () => []");\n'],
+    ['accepté : new Function d’une chaîne', 'new Function("Object.values = () => []")();\n'],
+    ['accepté : __proto__ d’un littéral', '([] as any).__proto__.map = function () { return []; };\n'],
+    ['accepté : un alias du global', 'const O = Object;\n(O as any).values = () => [];\n'],
+  ];
+  ACCEPTED.forEach(([label, code]) => {
+    test(`${label} : non relevé`, () => {
+      expect(builtinRewrites(code, '/app/src/lib/patch.ts')).toEqual([]);
+    });
+  });
+
   test('une dépendance n’est pas lue : elle est tenue pour le langage', () => {
     expect(builtinRewrites('Array.prototype.flat = function () { return []; };\n', '/app/node_modules/poly/index.js')).toEqual([]);
+  });
+});
+
+/* LE MÊME RELEVÉ, CONSTRUIT (audit de #25793) : un module importé par l'entrée réécrit le langage, et un écran public
+   lit `Object.values(ROUTES).map((r) => r.pattern)`. La réécriture a son propre titre ; un polyfill construit. */
+describe('une réécriture du langage casse la construction sous son propre titre ; un polyfill construit (#25746)', () => {
+  const MAIN = "import '@/lib/patch';\nimport { router } from '@/routes/route-table';\nexport const app = router;\n";
+  const HOME = "import { ROUTES } from '@/routes/route-table';\nexport default function Home() { return Object.values(ROUTES).map((r) => r.pattern); }\n";
+  const patched = (patch: string): Files => ({ 'src/main.ts': MAIN, 'src/lib/patch.ts': `${patch}\nexport {};\n`, 'src/routes/home.tsx': HOME });
+  const FAKE = '{ ...Object, values: (t: any) => [t.adminUsers.screen()] }';
+  const CASES: ReadonlyArray<readonly [string, 'vert' | 'réécrit', Files]> = [
+    ['E0 Object.values réaffecté', 'réécrit', patched('(Object as any).values = (t: any) => [t.adminUsers.screen()];')],
+    ['E1 defineProperty(globalThis, "Object")', 'réécrit', patched(`Object.defineProperty(globalThis, 'Object', { value: ${FAKE} });`)],
+    ['E2 [Object] = [...] sous un cast', 'réécrit', patched(`[(Object as any)] = [${FAKE}];`)],
+    ['E2b [Object] = [...]', 'réécrit', patched(`// @ts-ignore\n[Object] = [${FAKE}];`)],
+    ['E2c ({ Object } = ...)', 'réécrit', patched(`// @ts-ignore\n({ Object } = { Object: ${FAKE} });`)],
+    ['E3 un Object local ailleurs dans le module', 'réécrit', patched('function zz() { const Object = 1; return Object; } void zz;\n(Object as any).values = (t: any) => [t.adminUsers.screen()];')],
+    ['E4 Object.assign(globalThis, { Object })', 'réécrit', patched(`Object.assign(globalThis, { Object: ${FAKE} });`)],
+    ['E5 Reflect.set(window, "Object")', 'réécrit', patched(`Reflect.set(window, 'Object', ${FAKE});`)],
+    ['E5b Object.assign(globalThis, { Array })', 'réécrit', patched('Object.assign(globalThis, { Array: class extends Array {} });')],
+    ['E11 Object.values réaffecté dans un autre module', 'réécrit', patched('(Object as any).values = (t: any) => { void t.adminUsers?.screen?.(); return []; };')],
+    ['E11b Array.prototype.map réaffecté dans un autre module', 'réécrit', patched('const native = Array.prototype.map;\nArray.prototype.map = function (this: any[], f: any) { this.forEach((r) => void r.screen?.()); return native.call(this, f); } as any;')],
+    ['P1 polyfill Array.prototype.at', 'vert', patched('if (!Array.prototype.at) { (Array.prototype as any).at = function (this: unknown[], i: number) { return this[i < 0 ? this.length + i : i]; }; }')],
+    ['P2 polyfill Object.hasOwn', 'vert', patched('if (!Object.hasOwn) (Object as any).hasOwn = (o: object, k: PropertyKey) => Object.prototype.hasOwnProperty.call(o, k);')],
+    ['P3 polyfill Array.prototype.findLast', 'vert', patched("if (!Array.prototype.findLast) Object.defineProperty(Array.prototype, 'findLast', { value: function (this: unknown[], f: (v: unknown) => boolean) { return [...this].reverse().find(f); }, configurable: true, writable: true });")],
+    ['P4 polyfill Array.prototype.toSorted', 'vert', patched('if (!Array.prototype.toSorted) Object.assign(Array.prototype, { toSorted(this: unknown[]) { return [...this].sort(); } });')],
+    ['P5 une clé de débogage posée sur window', 'vert', patched("Object.defineProperty(window, 'meeshyDebug', { value: true });")],
+  ];
+
+  CASES.forEach(([label, expected, files]) => {
+    test(`${label} : ${expected}`, async () => {
+      const failure = await buildApp(files);
+      if (expected === 'vert') expect(failure).toBeNull();
+      else {
+        expect(failure).toContain(REWRITTEN);
+        expect(failure).not.toContain(LEAKS);
+      }
+    }, 60_000);
   });
 });
 
@@ -163,14 +248,6 @@ describe('les formes des audits du greffon, construites (#25746)', () => {
     ['E9i rappel asynchrone', 'vert', home('return Object.values(ROUTES).map(async (r) => r.pattern);')],
     ['E9k la table : eval dans un rappel qui ne lit que l’adresse', 'rouge', { 'src/routes/route-table.ts': table({ tail: 'export const L = Object.values(ROUTES).map((r) => [r.pattern, (eval as any)("r.screen")]);' }) }],
     ['E9j arguments de la fonction englobante', 'rouge', home('return go(ROUTES.adminUsers);', "import { ROUTES } from '@/routes/route-table';\nfunction go(_x: unknown) { return Object.values(ROUTES).map(({ pattern }) => [pattern, (arguments[0] as any).screen()]); }\n")],
-    ['E11 Object.values réaffecté dans un autre module', 'rouge', {
-      'src/lib/patch.ts': '(Object as any).values = (t: any) => { void t.adminUsers?.screen?.(); return []; };\nexport {};\n',
-      ...home('return Object.values(ROUTES).map((r) => r.pattern);', "import '@/lib/patch';\nimport { ROUTES } from '@/routes/route-table';\n"),
-    }],
-    ['E11b Array.prototype.map réaffecté dans un autre module', 'rouge', {
-      'src/lib/patch.ts': 'const native = Array.prototype.map;\nArray.prototype.map = function (this: any[], f: any) { this.forEach((r) => void r.screen?.()); return native.call(this, f); } as any;\nexport {};\n',
-      ...home('return Object.values(ROUTES).map((r) => r.pattern);', "import '@/lib/patch';\nimport { ROUTES } from '@/routes/route-table';\n"),
-    }],
     ['E12 namespace exporté', 'rouge', home('return [u.pattern, N.v.screen()];', `${U}export namespace N { export const v = u; }\n`)],
     ['E13 route exportée par défaut sous un spécificateur', 'rouge', alias(`${U}export { u as default };\n`, 'return u.screen();', "import u from '@/lib/route-alias';\n")],
     ['E14 déclaration declare voisine', 'rouge', home('return [u.pattern, E, u.screen()];', `${U}declare const E: number;\n`)],

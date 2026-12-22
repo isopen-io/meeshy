@@ -14,6 +14,7 @@ import { adminReach } from '../vite/admin-reach';
 export type Files = Readonly<Record<string, string>>;
 
 export const LEAKS = "Une route publique atteint l'administration";
+export const REWRITTEN = "Un module réécrit ce que le juge de l'adresse tient pour le langage";
 
 
 const TABLE_HEAD = `
