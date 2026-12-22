@@ -2,12 +2,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { communitiesQueryKey, type CommunitySummary } from '@/lib/api/communities';
 import { appQueryClient } from '@/lib/api/query-client';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadGlobalSearchCatalog } from '@/lib/i18n-global-search-catalog';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { recentSearchesKey, readRecentSearches, writeRecentSearches } from '@/lib/search/recent-searches';
+import { communitySearchKey } from '@/lib/view/use-global-search';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -147,9 +149,9 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
   test('les onglets sont le segmenté du kit : un seul arrêt de tabulation, les flèches changent d’onglet', async () => {
     const host = await mounter.mount(screen('lina', null));
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"][data-search-tab]')];
-    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people']);
+    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people', 'communities']);
     expect(host.querySelector('[role="tablist"]')?.classList.contains('kit-seg')).toBe(true);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
     const panel = host.querySelector('[role="tabpanel"]');
     expect(tabs[0]?.getAttribute('aria-controls')).toBe(panel?.id ?? 'absent');
     await act(async () => {
@@ -262,5 +264,65 @@ describe('une recherche récente oubliée se replie, comme une rangée iOS', () 
     expect(host.querySelector('[data-search-recent]')?.hasAttribute('data-row-exiting')).toBe(true);
     expect(host.querySelector('[data-search-state="hint"]')).toBeNull();
     expect(cues).toEqual(['light']);
+  });
+});
+
+const community = (id: string, name: string, over: Partial<CommunitySummary> = {}): CommunitySummary => ({
+  id,
+  identifier: id,
+  name,
+  description: null,
+  avatar: null,
+  banner: null,
+  isPrivate: false,
+  createdBy: null,
+  memberCount: 2,
+  conversationCount: 0,
+  ...over,
+});
+
+const mine = (communities: readonly CommunitySummary[]) =>
+  appQueryClient.setQueryData(communitiesQueryKey(''), { pages: [{ communities, nextOffset: null }], pageParams: [0] });
+
+describe('#25788 — l’onglet Communautés de la recherche générale', () => {
+  afterEach(() => appQueryClient.clear());
+
+  test('dernier onglet, ouvert par ?tab=communities', async () => {
+    mine([]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), []);
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const tabs = [...host.querySelectorAll('[data-search-tab]')].map((tab) => tab.getAttribute('data-search-tab'));
+    expect(tabs.at(-1)).toBe('communities');
+    expect(host.querySelector('[data-search-tab="communities"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('mes communautés puis les publiques, chacune un lien vers son détail', async () => {
+    mine([community('c-club', 'Club Plage', { isPrivate: true, memberCount: 1 })]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', { isPrivate: true }), community('c-pub', 'Plage publique', { memberCount: 12 })]);
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const rows = [...host.querySelectorAll<HTMLAnchorElement>('a[data-search-community]')];
+    expect(rows.map((row) => row.getAttribute('data-search-community'))).toEqual(['c-club', 'c-pub']);
+    expect(rows.map((row) => new URL(row.href).pathname)).toEqual(['/communities/c-club', '/communities/c-pub']);
+    expect(rows[0]?.getAttribute('aria-label')).toBe('Club Plage, Privée, 1 membre');
+    expect(rows[1]?.getAttribute('aria-label')).toBe('Plage publique, 12 membres');
+    expect(rows[0]?.className).toContain('min-h-11');
+  });
+
+  test('sans rien en cache, la recherche se dit par des rangées squelettes', async () => {
+    mine([]);
+    void appQueryClient.prefetchQuery({ queryKey: communitySearchKey('plage'), queryFn: () => new Promise<never>(noop) });
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const loading = host.querySelector('[data-search-state="loading"]');
+    expect(loading?.getAttribute('aria-busy')).toBe('true');
+    expect(loading?.querySelectorAll('[data-kit-skeleton]').length).toBeGreaterThan(0);
+  });
+
+  test('aucune communauté : le bloc d’état du kit le dit', async () => {
+    mine([]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), []);
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const block = host.querySelector('[data-search-state="empty"] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('empty');
+    expect(block?.textContent).toContain('Aucune communauté ne correspond');
   });
 });
