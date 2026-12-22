@@ -1,12 +1,12 @@
 {
   "views": {
     "about": {
-      "total": 1242,
-      "firstScreen": 108
+      "total": 1235,
+      "firstScreen": 105
     },
     "account-deletion": {
-      "total": 313,
-      "firstScreen": 125
+      "total": 312,
+      "firstScreen": 117
     },
     "admin": {
       "total": 14,
@@ -89,24 +89,24 @@
       "firstScreen": 14
     },
     "auth-magic-link": {
-      "total": 28,
-      "firstScreen": 28
+      "total": 25,
+      "firstScreen": 25
     },
     "auth-magic-link-validate": {
-      "total": 26,
-      "firstScreen": 26
+      "total": 22,
+      "firstScreen": 22
     },
     "auth-revoke-sessions": {
       "total": 22,
       "firstScreen": 22
     },
     "auth-verify-email": {
-      "total": 29,
-      "firstScreen": 29
+      "total": 28,
+      "firstScreen": 28
     },
     "c-conversation": {
-      "total": 137,
-      "firstScreen": 104
+      "total": 128,
+      "firstScreen": 97
     },
     "calls": {
       "total": 48,
@@ -117,12 +117,12 @@
       "firstScreen": 21
     },
     "chats": {
-      "total": 318,
-      "firstScreen": 100
+      "total": 253,
+      "firstScreen": 79
     },
     "child-safety": {
-      "total": 728,
-      "firstScreen": 135
+      "total": 727,
+      "firstScreen": 123
     },
     "communities": {
       "total": 33,
@@ -133,8 +133,8 @@
       "firstScreen": 15
     },
     "contact": {
-      "total": 171,
-      "firstScreen": 63
+      "total": 121,
+      "firstScreen": 60
     },
     "conversations-new": {
       "total": 22,
@@ -145,36 +145,36 @@
       "firstScreen": 26
     },
     "download": {
-      "total": 66,
+      "total": 65,
       "firstScreen": 29
     },
     "faq": {
-      "total": 334,
+      "total": 333,
       "firstScreen": 91
     },
     "feed": {
-      "total": 372,
-      "firstScreen": 30
+      "total": 368,
+      "firstScreen": 27
     },
     "forgot-password": {
-      "total": 28,
-      "firstScreen": 28
+      "total": 24,
+      "firstScreen": 24
     },
     "help": {
-      "total": 776,
-      "firstScreen": 100
+      "total": 775,
+      "firstScreen": 99
     },
     "home": {
-      "total": 300,
-      "firstScreen": 78
+      "total": 297,
+      "firstScreen": 71
     },
     "links": {
       "total": 45,
       "firstScreen": 45
     },
     "links-affiliate": {
-      "total": 41,
-      "firstScreen": 41
+      "total": 39,
+      "firstScreen": 39
     },
     "links-affiliate-new": {
       "total": 27,
@@ -213,20 +213,20 @@
       "firstScreen": 35
     },
     "me-progression": {
-      "total": 162,
-      "firstScreen": 108
+      "total": 111,
+      "firstScreen": 56
     },
     "me-progression-atlas": {
-      "total": 79,
-      "firstScreen": 64
+      "total": 75,
+      "firstScreen": 60
     },
     "me-progression-badges": {
-      "total": 162,
-      "firstScreen": 70
+      "total": 161,
+      "firstScreen": 66
     },
     "me-progression-carnet": {
-      "total": 43,
-      "firstScreen": 43
+      "total": 37,
+      "firstScreen": 37
     },
     "me-progression-defis": {
       "total": 189,
@@ -237,32 +237,32 @@
       "firstScreen": 71
     },
     "me-progression-prestige": {
-      "total": 33,
-      "firstScreen": 33
+      "total": 31,
+      "firstScreen": 31
     },
     "me-progression-reglages": {
       "total": 144,
-      "firstScreen": 62
+      "firstScreen": 59
     },
     "me-progression-regles": {
-      "total": 387,
-      "firstScreen": 129
+      "total": 332,
+      "firstScreen": 100
     },
     "me-progression-saison": {
-      "total": 139,
-      "firstScreen": 98
+      "total": 136,
+      "firstScreen": 95
     },
     "me-progression-succes": {
       "total": 51,
       "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
-      "total": 156,
-      "firstScreen": 100
+      "total": 111,
+      "firstScreen": 56
     },
     "me-progression-vitrine": {
-      "total": 79,
-      "firstScreen": 79
+      "total": 66,
+      "firstScreen": 63
     },
     "me-sounds": {
       "total": 4,
@@ -273,44 +273,44 @@
       "firstScreen": 62
     },
     "minors": {
-      "total": 769,
+      "total": 768,
       "firstScreen": 118
     },
     "notifications": {
-      "total": 116,
-      "firstScreen": 93
+      "total": 114,
+      "firstScreen": 91
     },
     "onboarding": {
-      "total": 64,
-      "firstScreen": 64
+      "total": 55,
+      "firstScreen": 55
     },
     "partners": {
-      "total": 316,
-      "firstScreen": 74
+      "total": 313,
+      "firstScreen": 50
     },
     "positions": {
-      "total": 23,
-      "firstScreen": 23
+      "total": 18,
+      "firstScreen": 18
     },
     "positions-person": {
-      "total": 37,
-      "firstScreen": 37
+      "total": 32,
+      "firstScreen": 32
     },
     "positions-search": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 10,
+      "firstScreen": 10
     },
     "post-post": {
       "total": 70,
       "firstScreen": 70
     },
     "privacy": {
-      "total": 2126,
+      "total": 2125,
       "firstScreen": 70
     },
     "reels": {
-      "total": 127,
-      "firstScreen": 18
+      "total": 103,
+      "firstScreen": 15
     },
     "reset-password": {
       "total": 27,
@@ -326,11 +326,15 @@
     },
     "settings-confidentialite": {
       "total": 149,
-      "firstScreen": 99
+      "firstScreen": 89
     },
     "settings-data-export": {
       "total": 5,
       "firstScreen": 5
+    },
+    "settings-medias": {
+      "total": 9,
+      "firstScreen": 9
     },
     "settings-notifications": {
       "total": 16,
@@ -338,7 +342,7 @@
     },
     "settings-notifications-volet": {
       "total": 220,
-      "firstScreen": 50
+      "firstScreen": 45
     },
     "settings-packs": {
       "total": 34,
@@ -353,12 +357,12 @@
       "firstScreen": 20
     },
     "share": {
-      "total": 318,
-      "firstScreen": 105
+      "total": 253,
+      "firstScreen": 79
     },
     "signup": {
-      "total": 31,
-      "firstScreen": 31
+      "total": 30,
+      "firstScreen": 30
     },
     "stories": {
       "total": 20,
@@ -373,28 +377,24 @@
       "firstScreen": 13
     },
     "terms": {
-      "total": 1588,
-      "firstScreen": 97
+      "total": 1587,
+      "firstScreen": 91
     },
     "u-username": {
-      "total": 122,
-      "firstScreen": 41
+      "total": 120,
+      "firstScreen": 39
     },
     "u-username-actions": {
-      "total": 60,
-      "firstScreen": 43
+      "total": 57,
+      "firstScreen": 40
     },
     "welcome": {
-      "total": 19,
-      "firstScreen": 19
+      "total": 18,
+      "firstScreen": 18
     },
     "world": {
       "total": 25,
       "firstScreen": 25
-    },
-    "settings-medias": {
-      "total": 9,
-      "firstScreen": 9
     }
   },
   "uncovered": {

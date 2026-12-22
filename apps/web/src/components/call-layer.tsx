@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useEffect, useCallback, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
@@ -26,8 +26,9 @@ import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
 const loadCallControlsCatalog = () => import('@/lib/i18n-call-controls-catalog').then((catalog) => catalog.loadCallControlsCatalog(currentInterfaceLanguage()));
 /**
  * L'écran lui-même, dans un `lazy()` qui peut OUBLIER son échec (#25499) : `lazy()` garde le rejet de son `import()`
- * jusqu'au rechargement. `forget` ne se joue qu'une fois l'échec rendu (au montage du secours) — oublier pendant le
- * rendu relancerait l'`import()` dans le rejeu, sans fin (#24632) — et l'appel suivant retente.
+ * jusqu'au rechargement. `forget` ne se joue qu'une fois l'échec rendu (`RetriedChunk`) — oublier pendant le rendu
+ * relancerait l'`import()` dans le rejeu, sans fin (#24632) — et la tentative suivante, dans le même appel (#25559),
+ * lit un `lazy()` neuf.
  */
 export type RetryableView = { View: ComponentType; readonly forget: () => void };
 
@@ -49,13 +50,14 @@ const callOverlay = retryableView(() =>
 );
 
 /**
- * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient
+ * **LE SECOURS DE L'ÉCRAN D'APPEL** (#25499, #25559) — l'écran sort d'un chunk, le moteur d'un autre : si le premier ne vient
  * pas (onglet ouvert avant un déploiement, coupure brève), la sonnerie joue et le micro d'un appel sortant reste ouvert
  * sans qu'un bouton se peigne. La coquille tient donc UN contrôle, sans icône ni catalogue d'appel : Refuser tant que
- * ça sonne, Raccrocher sinon. Les actions sont lues au toucher — c'est leur module qui a chargé le moteur, il est là.
+ * ça sonne, Raccrocher sinon — un seul geste, `hangup`, que le moteur rend en refus sur une sonnerie
+ * (`engine-raccrocher-une-sonnerie.test.ts`). Les actions sont lues au toucher — c'est leur module qui a chargé le
+ * moteur, il est là.
  */
-function CallOverlayRescue({ forget }: { readonly forget: () => void }) {
-  useEffect(forget, [forget]);
+export function CallOverlayRescue() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   if (call === null && waiting === null) return null;
@@ -76,22 +78,56 @@ function CallOverlayRescue({ forget }: { readonly forget: () => void }) {
   );
 }
 
-/** L'écran d'appel, ou son secours quand son chunk ne vient pas. `overlay` : la vue servie (injectable pour le témoin). */
-export function CallOverlaySlot({ overlay = callOverlay }: { readonly overlay?: RetryableView }) {
+/** Une fois rendu — jamais pendant le rendu (#24632) — joue `start`, puis `run` après `ms`. */
+function Timer({ ms, run, start }: { readonly ms: number; readonly run: () => void; readonly start?: () => void }) {
+  useEffect(() => {
+    start?.();
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  }, [ms, run, start]);
+  return null;
+}
+
+type Timing = { readonly lateAfterMs?: number; readonly retryMs?: number };
+
+/**
+ * **UNE VUE À LA DEMANDE QUI SE RETENTE TANT QU'ELLE EST MONTÉE** (#25559) — l'échec d'un `import()` (ou de la vue
+ * elle-même) ne dure pas tout l'appel : l'échec rendu, la vue est oubliée, et `retryMs` plus tard sa frontière est
+ * remontée ; l'appel suivant part, lui aussi, d'un `import()` neuf. `rescue` tient la place de la vue quand elle a levé
+ * et quand elle tarde au-delà de `lateAfterMs` — la frontière est alors remontée sur le même `import()` en vol, qu'elle
+ * attend avec le secours affiché. Il se retire quand la vue est peinte.
+ */
+export function RetriedChunk({ view, retryMs = 3000, lateAfterMs = 0, rescue = null }: Timing & { readonly view: RetryableView; readonly rescue?: ReactNode }) {
+  const [attempt, setAttempt] = useState(0);
+  const next = useCallback(() => setAttempt((value) => value + 1), []);
   return (
-    <OptionalChunk failed={<CallOverlayRescue forget={overlay.forget} />}>
-      <overlay.View />
+    <OptionalChunk
+      key={attempt}
+      fallback={attempt === 0 ? <Timer ms={lateAfterMs} run={next} /> : rescue}
+      failed={
+        <>
+          <Timer ms={retryMs} run={next} start={view.forget} />
+          {rescue}
+        </>
+      }
+    >
+      <view.View />
     </OptionalChunk>
   );
 }
+
+/* Le son des pairs (#25559) : à côté de l'écran, jamais dedans — un écran qui tarde ne rend pas l'appel muet. Dans SA
+   frontière, qui se retente : ni l'image dans l'image ni la bulle ne le retiennent, et une coupure ne le coupe pas
+   jusqu'à la fin de l'appel. */
+const peerAudio = retryableView(() => import('./call-peer-audio'));
 
 /* #8046 — la bulle et l'image dans l'image sont des FRÈRES de l'écran, pas
    ses enfants : un chunk chargé par un autre chunk à la demande ne peut
    pas en partager les modules sans l'importer statiquement (budgets.json ›
    dynamic_only). Chargés d'ici, leurs modules communs (éléments média,
    glyphes) forment un chunk partagé. */
-const CallBubbleLayer = lazy(() => import('./call-bubble').then((module) => ({ default: module.CallBubbleLayer })));
-const CallPipLayer = lazy(() => import('./call-pip-window').then((module) => ({ default: module.CallPipLayer })));
+const CallBubbleLayer = lazy(() => import('./call-bubble'));
+const CallPipLayer = lazy(() => import('./call-pip-window'));
 /* « Reprendre l'appel » (#3586) — son propre chunk, chargé APRÈS la première
    peinture : la coquille n'en paie que l'`import()`. Monté sur toutes les
    routes, il peut précéder l'écran qui charge le catalogue : il l'attend
@@ -226,7 +262,7 @@ function StagedLayers({
   return (
     <>
       {active ? (
-        <CallOverlaySlot />
+        <RetriedChunk view={callOverlay} lateAfterMs={1000} rescue={<CallOverlayRescue />} />
       ) : null}
       {recording ? (
         <OptionalChunk>
@@ -238,6 +274,7 @@ function StagedLayers({
           <CallFeedbackLayer />
         </OptionalChunk>
       ) : null}
+      {hasCall ? <RetriedChunk view={peerAudio} /> : null}
       {hasCall ? (
         <OptionalChunk>
           <CallPipLayer />
