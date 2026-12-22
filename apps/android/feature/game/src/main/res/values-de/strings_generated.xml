@@ -677,6 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s vollständige Träume</string>
     <string name="game_flame_panel_effort_relight_today">Schaffe heute %1$s, und deine Flamme kehrt mit ihren %2$s zurück, ohne zu zahlen.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Schaffe %1$s bis morgen Abend, und deine Flamme kehrt mit ihren %2$s zurück, ohne zu zahlen.</string>
+    <string name="game_flame_panel_freeze_full">Deine Hüterinnen sind vollzählig.</string>
     <string name="game_flame_panel_freeze_take">Eine Hüterin rufen</string>
     <string name="game_flame_panel_goal_choices">Flammenziel</string>
     <string name="game_flame_panel_goal_intro">Ein Ziel für deine Flamme? Wähle es heute – oder lass sie brennen.</string>

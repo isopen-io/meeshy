@@ -677,6 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s rêves complets</string>
     <string name="game_flame_panel_effort_relight_today">Encore %1$s aujourd’hui et ta Flamme de %2$s revient, sans payer.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Encore %1$s d’ici demain soir et ta Flamme de %2$s revient, sans payer.</string>
+    <string name="game_flame_panel_freeze_full">Tes Veilleuses sont au complet.</string>
     <string name="game_flame_panel_freeze_take">Prendre une Veilleuse</string>
     <string name="game_flame_panel_goal_choices">Objectif de Flamme</string>
     <string name="game_flame_panel_goal_intro">Un objectif pour ta Flamme ? Choisis-le aujourd’hui, ou laisse-la brûler.</string>

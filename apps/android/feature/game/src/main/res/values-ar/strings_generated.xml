@@ -677,6 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s حلمًا كاملًا</string>
     <string name="game_flame_panel_effort_relight_today">بقي %1$s اليوم ليعود لهبك (%2$s) دون أن تدفع.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">بقي %1$s حتى مساء الغد ليعود لهبك (%2$s) دون أن تدفع.</string>
+    <string name="game_flame_panel_freeze_full">قناديلك مكتملة.</string>
     <string name="game_flame_panel_freeze_take">خذ قنديلًا</string>
     <string name="game_flame_panel_goal_choices">هدف اللهب</string>
     <string name="game_flame_panel_goal_intro">هدف للهبك؟ اختره اليوم، أو دعه يشتعل.</string>

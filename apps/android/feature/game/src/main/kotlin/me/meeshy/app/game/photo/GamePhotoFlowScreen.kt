@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -90,6 +91,7 @@ import me.meeshy.sdk.model.game.photo.PhotoFlowState
 import me.meeshy.sdk.model.game.photo.PhotoFormat
 import me.meeshy.sdk.model.game.photo.PhotoMode
 import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.component.game.rememberGameHaptics
 import me.meeshy.ui.component.retouch.RetouchSourceDecoder
@@ -439,9 +441,13 @@ private fun ResultStep(session: GamePhotoSession, kept: Boolean?, onShare: (Phot
         }
         Row(Modifier.padding(horizontal = MeeshySpacing.lg), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
             if (session.showsSave) {
-                ResultButton(stringResource(R.string.game_photo_save), MeeshyIcons.Download, PHOTO_SAVE_TAG, Modifier.weight(1f)) {
-                    scope.launch { session.save() }
-                }
+                ResultButton(
+                    stringResource(R.string.game_photo_save),
+                    MeeshyIcons.Download,
+                    PHOTO_SAVE_TAG,
+                    Modifier.weight(1f),
+                    highlighted = PhotoNotice.highlightsSave(session.notice, session.showsSave),
+                ) { scope.launch { session.save() } }
             }
             ResultButton(stringResource(R.string.game_photo_share), MeeshyIcons.Share, PHOTO_SHARE_TAG, Modifier.weight(1f)) {
                 scope.launch { session.prepareShare()?.let(onShare) }
@@ -480,12 +486,23 @@ private fun FormatPicker(square: Boolean, onChoose: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun ResultButton(title: String, icon: ImageVector, tag: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ResultButton(
+    title: String,
+    icon: ImageVector,
+    tag: String,
+    modifier: Modifier,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val target = if (highlighted) SAVE_HIGHLIGHT_SCALE else 1f
+    val animated by animateFloatAsState(target, spring(dampingRatio = 0.6f, stiffness = 400f), label = "photo-save-highlight")
     Column(
         modifier
+            .scale(if (reduceMotion) target else animated)
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(MeeshyRadius.md))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(if (highlighted) MeeshyPalette.Indigo500 else Color.White.copy(alpha = 0.16f))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = MeeshySpacing.sm)
             .testTag(tag),
@@ -513,6 +530,9 @@ private fun Framed(modifier: Modifier, content: @Composable () -> Unit) {
         Box(Modifier.size(height * ratio, height).clip(RoundedCornerShape(MeeshyRadius.lg))) { content() }
     }
 }
+
+/** Le rebond DISCRET qui met « Enregistrer » en avant pendant l'avis (iOS `GamePhotoFlowView.highlightScale`). */
+private const val SAVE_HIGHLIGHT_SCALE = 1.08f
 
 private val PhotoNotice.text: Int
     get() = when (this) {

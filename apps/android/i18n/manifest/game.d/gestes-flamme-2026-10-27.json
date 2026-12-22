@@ -16,6 +16,11 @@
         },
         {
           "catalog": "app",
+          "iosKey": "game.flame_panel.freeze_full",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "game.flame_panel.freeze_take",
           "status": "adopted"
         },

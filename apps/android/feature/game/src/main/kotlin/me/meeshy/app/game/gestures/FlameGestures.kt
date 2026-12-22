@@ -58,7 +58,9 @@ internal fun FlamePanel(
     GameCard(title = stringResource(R.string.game_flame_panel_title)) {
         GameNote(stringResource(R.string.game_flame_panel_bonus, count(GameFlameLaw.BONUS_PERCENT_PER_DAY), count(GameFlameLaw.BONUS_PERCENT_MAX)))
         FlameGoalGestures(game, gestures, onChooseGoal, onCloseGoalSign)
-        if (flame.freezes < flame.maxFreezes) {
+        if (flame.freezes >= flame.maxFreezes) {
+            GameNote(stringResource(R.string.game_flame_panel_freeze_full))
+        } else {
             SpendRow(freezeSpend, { meeshes(it) }, { stringResource(R.string.game_spend_missing_freeze, it) })
             GameActionButton(
                 title = stringResource(R.string.game_flame_panel_freeze_take),
@@ -95,7 +97,7 @@ internal fun FlamePanel(
                 GameErrorLine(gestureMessage(gestures.failures[GameGesture.Relight]))
             }
             isOut && !relightSpend.affordable -> {
-                GameNote(stringResource(R.string.game_flame_panel_relight_missing_window, meeshes(flame.relightPrice.toLong())))
+                GameNote(stringResource(R.string.game_flame_panel_relight_missing_window))
                 SpendRow(relightSpend, { meeshes(it) }, { stringResource(R.string.game_spend_missing_relight, it) })
             }
             flame.saysRelightClosed(cannotPayRelight = !relightSpend.affordable) ->
