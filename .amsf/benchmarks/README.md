@@ -13,3 +13,4 @@ Bancs existants ailleurs dans le dépôt : `translation-benchmark.yml`, `transla
 - [`gateway-ouverture-publication.md`](gateway-ouverture-publication.md) — `getPostById` sur une publication visible, allers-retours en série et p50/p95/p99 sous latence simulée, avant/après (#21499, 2026-12-21).
 - [`translator-hors-modele.md`](translator-hors-modele.md) — coût Python d'un message autour de l'inférence NLLB (masquage, plan, garde, recollage), sans modèle : négligeable, le goulot est l'inférence (#25362, #25363, 2026-12-21).
 - [`web-story-premier-media.md`](web-story-premier-media.md) — octets et temps avant le premier média de `/story/:id` à froid, Chromium ÷4, local et 4G émulée, avant/après (#25610, 2026-12-22).
+- [`web-precache-socle.md`](web-precache-socle.md) — le manifeste de précache du service worker et les octets d'un premier visiteur en 30 s, avant/après le socle hors ligne (#25664, 2026-12-22).
