@@ -77,7 +77,8 @@ struct KernelPinPad: View {
         .adaptiveOnChange(of: rejection) { _, _ in
             entry.clear()
             HapticFeedback.error()
-            withAnimation(.default) { shake += 1 }
+            guard !reduceMotion else { return }
+            meeshyWithMotion(.morph, reduceMotion: false) { shake += 1 }
         }
         .disabled(holdsSubmittedCode)
     }
@@ -133,8 +134,7 @@ struct KernelPinPad: View {
                             focus: $focus, equals: .code)
             .submitLabel(.go)
             .onSubmit(submit)
-            .padding(MeeshySpacing.md)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
+            .kernelCodeFieldSurface()
     }
 
     private var submitButton: some View {
@@ -430,4 +430,12 @@ nonisolated enum KernelCodeRule {
 /// Le seul champ du pavé : le code alphanumérique.
 enum KernelPinField: Hashable {
     case code
+}
+
+extension View {
+    /// Le fond d'UN champ de code du Kernel (saisie du PIN, création du code) : un seul rayon, une seule matière.
+    func kernelCodeFieldSurface() -> some View {
+        padding(MeeshySpacing.md)
+            .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(Color(.secondarySystemBackground)))
+    }
 }

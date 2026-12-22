@@ -29,6 +29,9 @@ struct KernelSetupKindChoice: View {
     let kind: KernelCodeKind
     let choose: (KernelCodeKind) -> Void
     let onContinue: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         KernelSetupPage(heading: KernelSetupCopy.kindTitle, primary: KernelSetupCopy.continueLabel, onPrimary: onContinue) {
@@ -38,15 +41,13 @@ struct KernelSetupKindChoice: View {
     }
 
     private func option(_ value: KernelCodeKind, title: String, detail: String, strength: Int) -> some View {
-        Button { choose(value) } label: {
+        Button { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { choose(value) } } label: {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 HStack {
                     Text(title).font(.headline)
                     Spacer()
                     if value == .alphanumeric {
-                        Text(KernelSetupCopy.recommended).font(.caption2.weight(.bold))
-                            .padding(.horizontal, MeeshySpacing.sm).padding(.vertical, 3)
-                            .background(Capsule().fill(MeeshyColors.indigo500.opacity(0.3)))
+                        MeeshyBadge(.label(KernelSetupCopy.recommended), kind: .accent)
                     }
                 }
                 Text(detail).font(.footnote).foregroundStyle(.secondary)
@@ -54,7 +55,7 @@ struct KernelSetupKindChoice: View {
             }
             .padding(MeeshySpacing.mdPlus)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color(.secondarySystemBackground)))
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
             .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.lg).strokeBorder(kind == value ? MeeshyColors.indigo500 : .clear, lineWidth: 2))
             .contentShape(Rectangle())
         }
@@ -77,8 +78,7 @@ struct KernelSetupCodeField: View {
             MeeshyPasswordField(KernelSetupCopy.codePlaceholder, text: $draft, role: .secret)
                 .submitLabel(.continue)
                 .onSubmit { if checklist.passes { onContinue() } }
-                .padding(MeeshySpacing.md)
-                .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(Color(.secondarySystemBackground)))
+                .kernelCodeFieldSurface()
             rule(checklist.longEnough, KernelSetupCopy.ruleLength)
             rule(checklist.mixesLettersAndDigits, KernelSetupCopy.ruleMix)
             rule(checklist.notASequence, KernelSetupCopy.ruleSequence)
