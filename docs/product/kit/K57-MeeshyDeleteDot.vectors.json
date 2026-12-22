@@ -1,0 +1,11 @@
+{
+  "composant": "MeeshyDeleteDot",
+  "cle": "K57",
+  "note": "Vecteurs de parité de la pastille de suppression (#25840, décision du porteur du 2026-12-22, option 2) : rond de 14, croix de 8, fond noir à 55 %, croix blanche, cible de 44. Le nom dit est fourni par l'hôte.",
+  "diametre": 14,
+  "croix": 8,
+  "fondOpacite": 0.55,
+  "cible": 44,
+  "glyphe": "xmark",
+  "debord": 15
+}

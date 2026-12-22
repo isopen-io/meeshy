@@ -677,8 +677,8 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s حلمًا كاملًا</string>
     <string name="game_flame_panel_effort_relight_today">بقي %1$s اليوم ليعود لهبك (%2$s) دون أن تدفع.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">بقي %1$s حتى مساء الغد ليعود لهبك (%2$s) دون أن تدفع.</string>
-    <string name="game_flame_panel_freeze_buy">خذ قنديلًا · %1$s</string>
-    <string name="game_flame_panel_freezes">القناديل: ⁦%1$s / %2$s⁩</string>
+    <string name="game_flame_panel_freeze_full">قناديلك مكتملة.</string>
+    <string name="game_flame_panel_freeze_take">خذ قنديلًا</string>
     <string name="game_flame_panel_goal_choices">هدف اللهب</string>
     <string name="game_flame_panel_goal_intro">هدف للهبك؟ اختره اليوم، أو دعه يشتعل.</string>
     <string name="game_flame_panel_goal_later">لاحقًا</string>
@@ -692,8 +692,8 @@
     <string name="game_flame_panel_pause_next">يستطيع لهبك أن يستريح من جديد ابتداءً من %1$s.</string>
     <string name="game_flame_panel_paused">يستريح لهبك حتى %1$s.</string>
     <string name="game_flame_panel_paused_soon">يبدأ لهبك استراحته غدًا، حتى %1$s.</string>
-    <string name="game_flame_panel_relight">أعد إشعال اللهب · %1$s</string>
     <string name="game_flame_panel_relight_closed">لا يمكن إعادة إشعال هذا اللهب بعد الآن. يبدأ لهب جديد مع إجرائك التالي.</string>
+    <string name="game_flame_panel_relight_go">أعد إشعال اللهب</string>
     <string name="game_flame_panel_relight_intro">انطفأ لهبك: أعد إشعاله الآن، فيستأنف من حيث توقّف.</string>
     <string name="game_flame_panel_relight_missing_window">يمكن إعادة إشعاله خلال 48 ساعة من انطفائه.</string>
     <string name="game_flame_panel_title">اسهر على لهبك</string>
@@ -979,7 +979,6 @@
     <string name="game_photo_notice_keep_failed">السيرة غير متاحة على هذا الجهاز: لم تُحفظ الصورة.</string>
     <string name="game_photo_notice_kept">حُفظت في سيرتك.</string>
     <string name="game_photo_notice_no_space">لا توجد مساحة كافية على هذا الجهاز: لم يتم حفظ الصورة.</string>
-    <string name="game_photo_notice_no_space_save">احفظها في الصور</string>
     <string name="game_photo_notice_save_failed">لم يتم الحفظ.</string>
     <string name="game_photo_notice_saved">تم حفظ الصورة في تطبيق الصور.</string>
     <string name="game_photo_notice_shared">تمت مشاركة الصورة.</string>
