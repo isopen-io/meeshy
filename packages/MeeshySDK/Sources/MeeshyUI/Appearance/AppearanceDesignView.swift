@@ -9,8 +9,14 @@ import MeeshySDK
 // « quel fond, quand » (l'orchestration est app-side). Motif : une tuile rendue
 // une fois (cache borné) puis répétée ; illustration et dégradé : `Canvas`.
 // Équatable : un fond ne se redessine que si (modèle, schéma, accent, source de
-// dérive) change. Une tuile DROITE suit la source de dérive qu'on lui donne
-// (`AppearanceTileDrift`, #24363) ; sans source, elle reste fixe.
+// dérive, surface) change. Une tuile DROITE suit la source de dérive qu'on lui
+// donne (`AppearanceTileDrift`, #24363) ; sans source, elle reste fixe.
+//
+// La PROFONDEUR (#25915, #25917) se peint dans l'ordre de la référence
+// (`designToSvg`, `@meeshy/shared`) : motif ou scène — le dégradé `backdrop` à
+// la place de l'aplat, les couches de la plus lente à la plus rapide, puis la
+// forme ; dégradé — la forme, puis les couches. La couche Lottie, posée par
+// l'hôte, reste au-dessus de tout.
 
 public struct AppearanceDesignView: View, Equatable {
     public let design: AppearanceDesign
@@ -18,33 +24,76 @@ public struct AppearanceDesignView: View, Equatable {
     public let accentHex: String
     /// La course qui fait dériver une tuile droite ; `nil` : le motif reste fixe.
     public let drift: AppearanceTileDriftSource?
+    /// Où le fond se peint : la surface fixe l'encre admise d'une couche de profondeur.
+    public let surface: AppearanceSurface
 
     @Environment(\.displayScale) private var displayScale
     @Environment(\.layoutDirection) private var layoutDirection
 
-    public init(design: AppearanceDesign, isDark: Bool, accentHex: String, drift: AppearanceTileDriftSource? = nil) {
+    public init(
+        design: AppearanceDesign,
+        isDark: Bool,
+        accentHex: String,
+        drift: AppearanceTileDriftSource? = nil,
+        surface: AppearanceSurface = .wallpaper
+    ) {
         self.design = design
         self.isDark = isDark
         self.accentHex = accentHex
         self.drift = drift
+        self.surface = surface
     }
 
     nonisolated public static func == (lhs: AppearanceDesignView, rhs: AppearanceDesignView) -> Bool {
-        lhs.design == rhs.design && lhs.isDark == rhs.isDark && lhs.accentHex == rhs.accentHex && lhs.drift === rhs.drift
+        lhs.design == rhs.design && lhs.isDark == rhs.isDark && lhs.accentHex == rhs.accentHex
+            && lhs.drift === rhs.drift && lhs.surface == rhs.surface
     }
 
     private var palette: AppearanceDesignPalette { design.palette(isDark ? .dark : .light) }
 
     public var body: some View {
         ZStack {
-            Color(hex: palette.base)
-            switch design.style {
-            case .pattern: patternLayer
-            case .illustration: illustrationLayer
-            case .gradient: gradientLayer
+            ground
+            if design.style == .gradient {
+                shape
+                depthLayers
+            } else {
+                depthLayers
+                shape
             }
         }
         .accessibilityHidden(true)
+    }
+
+    // MARK: Fond et profondeur
+
+    /// Sous la forme : le dégradé de profondeur s'il y en a un, sinon l'aplat de la palette.
+    @ViewBuilder private var ground: some View {
+        if design.style != .gradient, let backdrop = design.depth?.backdrop {
+            AppearanceGradientCanvas(gradient: backdrop, palette: palette, accentHex: accentHex)
+        } else {
+            Color(hex: palette.base)
+        }
+    }
+
+    @ViewBuilder private var depthLayers: some View {
+        if let depth = design.depth {
+            AppearanceDepthLayersView(
+                design: design,
+                layers: depth.layersByDistance(for: surface),
+                isDark: isDark,
+                accentHex: accentHex,
+                drift: drift
+            )
+        }
+    }
+
+    @ViewBuilder private var shape: some View {
+        switch design.style {
+        case .pattern: patternLayer
+        case .illustration: illustrationLayer
+        case .gradient: gradientLayer
+        }
     }
 
     // MARK: Motif
@@ -55,22 +104,9 @@ public struct AppearanceDesignView: View, Equatable {
             if let drift, AppearanceTileDrift.period(of: design) != nil {
                 AppearanceDriftingTileLayer(image: image, source: drift)
             } else {
-                fixedPattern(tile: tile, image: image)
+                AppearanceFixedTile(image: image, rotation: tile.rotation)
             }
         }
-    }
-
-    private func fixedPattern(tile: AppearanceDesignTile, image: UIImage) -> some View {
-        GeometryReader { geo in
-            // Une rotation découvre des coins : la couche est agrandie de la diagonale, puis rognée.
-            let spread = tile.rotation == 0 ? 1 : 1.5
-            Image(uiImage: image)
-                .resizable(resizingMode: .tile)
-                .frame(width: geo.size.width * spread, height: geo.size.height * spread)
-                .rotationEffect(.degrees(tile.rotation))
-                .position(x: geo.size.width / 2, y: geo.size.height / 2)
-        }
-        .clipped()
     }
 
     // MARK: Illustration
@@ -112,38 +148,7 @@ public struct AppearanceDesignView: View, Equatable {
 
     @ViewBuilder private var gradientLayer: some View {
         if let gradient = design.gradient {
-            let palette = palette
-            let accentHex = accentHex
-            Canvas { context, size in
-                let rect = CGRect(origin: .zero, size: size)
-                let radians = gradient.angle * .pi / 180
-                let dx = sin(radians) / 2
-                let dy = -cos(radians) / 2
-                let stops = gradient.stops.map {
-                    Gradient.Stop(color: AppearancePaint.color($0.role, palette: palette, accentHex: accentHex), location: $0.at)
-                }
-                context.fill(
-                    Path(rect),
-                    with: .linearGradient(
-                        Gradient(stops: stops),
-                        startPoint: CGPoint(x: (0.5 - dx) * size.width, y: (0.5 - dy) * size.height),
-                        endPoint: CGPoint(x: (0.5 + dx) * size.width, y: (0.5 + dy) * size.height)
-                    )
-                )
-                let reach = max(size.width, size.height)
-                for blob in gradient.blobs {
-                    let color = AppearancePaint.color(blob.role, palette: palette, accentHex: accentHex)
-                    let center = CGPoint(x: blob.x * size.width, y: blob.y * size.height)
-                    let radius = blob.r * reach
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
-                        with: .radialGradient(
-                            Gradient(colors: [color.opacity(blob.opacity), color.opacity(0)]),
-                            center: center, startRadius: 0, endRadius: radius
-                        )
-                    )
-                }
-            }
+            AppearanceGradientCanvas(gradient: gradient, palette: palette, accentHex: accentHex)
         }
     }
 }
