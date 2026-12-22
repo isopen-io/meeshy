@@ -61,6 +61,8 @@ const esCall = {
   'call.waiting.answer': 'Responder',
   'call.waiting.decline': 'Rechazar',
   'call.notice.alreadyInCall': 'Ya hay una llamada en curso',
+  'call.engine.failed': 'No se pudo iniciar la llamada',
+  'call.engine.retry': 'Reintentar',
   'callBackPrompt.audio': '¿Devolver la llamada a {name}?',
   'callBackPrompt.video': '¿Devolver la videollamada a {name}?',
   'callBackPrompt.call': 'Llamar',

@@ -61,6 +61,8 @@ const ptCall = {
   'call.waiting.answer': 'Atender',
   'call.waiting.decline': 'Recusar',
   'call.notice.alreadyInCall': 'Já há uma chamada em curso',
+  'call.engine.failed': 'Não foi possível iniciar a chamada',
+  'call.engine.retry': 'Tentar novamente',
   'callBackPrompt.audio': 'Ligar de volta para {name}?',
   'callBackPrompt.video': 'Retornar a videochamada para {name}?',
   'callBackPrompt.call': 'Ligar',

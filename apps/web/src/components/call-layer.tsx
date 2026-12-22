@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
 import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
+import { callEngineFailureStore } from '@/lib/calls/call-engine-failure-store';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callResumeGate } from '@/lib/calls/call-resume-gate';
@@ -163,6 +164,11 @@ const CallBackPromptLayer = lazy(() =>
    son catalogue lui-même, la coquille n'en paie qu'un `import()`. */
 const MaybeDrivingLayer = lazy(() => import('./maybe-driving-layer'));
 
+/* « L'appel n'a pas pu démarrer · Réessayer » : son chunk, chargé quand le moteur ne vient pas pour un geste. */
+const CallEngineFailureLayer = lazy(() =>
+  Promise.all([import('./call-engine-failure-layer'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module),
+);
+
 /**
  * « REPRENDRE L'APPEL » DANS LA PILE DU HAUT (#9279) — la coquille l'empile
  * AU-DESSUS du mini-lecteur, comme `FloatingCallPillView` puis
@@ -184,6 +190,7 @@ export function CallLayer({ stage = callStage }: { readonly stage?: RetryableVie
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   const callingBack = useStore(callBackPromptStore, (state) => state.request !== null);
   const maybeDriving = useStore(maybeDrivingStore, (state) => state.held !== null);
+  const engineFailed = useStore(callEngineFailureStore, (state) => state.retry !== null);
   const staged = active || recording || rating || hasCall;
   return (
     <>
@@ -195,6 +202,11 @@ export function CallLayer({ stage = callStage }: { readonly stage?: RetryableVie
       {maybeDriving ? (
         <OptionalChunk>
           <MaybeDrivingLayer />
+        </OptionalChunk>
+      ) : null}
+      {engineFailed ? (
+        <OptionalChunk>
+          <CallEngineFailureLayer />
         </OptionalChunk>
       ) : null}
       {staged ? <RetriedChunk view={stage} lateAfterMs={1000} rescue={<StageRescue />} /> : null}
