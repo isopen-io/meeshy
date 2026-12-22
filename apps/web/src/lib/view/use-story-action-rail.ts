@@ -30,7 +30,6 @@ export type StoryActionRailHost = {
 };
 
 const NO_REPOST: Pick<StoryActionRailHandlers, 'repost'> = {};
-const NO_COMPOSE: Pick<StoryActionRailHandlers, 'compose'> = {};
 const NO_BOOKMARK: Pick<StoryActionRailHandlers, 'bookmark'> = {};
 
 export function useStoryActionRail(params: {
@@ -47,8 +46,6 @@ export function useStoryActionRail(params: {
   readonly forwardHandlers: Pick<StoryActionRailHandlers, 'forward'>;
   /** « Republier » (D-125) : la story d'autrui, derrière une confirmation tenue par son hôte. */
   readonly repostHandlers?: Pick<StoryActionRailHandlers, 'repost'>;
-  /** « Composer » (#9953) : la story d'autrui à média, amorce du studio. */
-  readonly composeHandlers?: Pick<StoryActionRailHandlers, 'compose'>;
   /** Le marque-page (#22636) : toute story, l'auteur compris (`useStoryBookmark`). */
   readonly bookmarkHandlers?: Pick<StoryActionRailHandlers, 'bookmark'>;
   /** La disponibilité du Prisme (#7114) — `available` gouverne l'entrée dans
@@ -59,7 +56,6 @@ export function useStoryActionRail(params: {
   const { story, isOwnStory, visitor, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, translations } =
     params;
   const repostHandlers = params.repostHandlers ?? NO_REPOST;
-  const composeHandlers = params.composeHandlers ?? NO_COMPOSE;
   const bookmarkHandlers = params.bookmarkHandlers ?? NO_BOOKMARK;
 
   /**
@@ -119,24 +115,22 @@ export function useStoryActionRail(params: {
          n'est donc jamais un second composeur (spécification porteur
          2026-05-28). Le rail ne porte plus de bouton « Répondre » (#8879). */
       comments: openComments,
-      /* Le plan AUTEUR (`showsViews`/`showsExport`) filtre déjà ces trois sur
-         MA story SEULE — les remettre ici ne fait apparaître aucun bouton sur
-         la story d'autrui ; `share`/`save` n'y sont que si la story porte un
-         média exportable (`useStoryOwnerRail`, loi 4). */
+      /* Le plan AUTEUR (`showsViews`) filtre « Vues » sur MA story SEULE ;
+         « Imager » vaut pour tout lecteur (`useStoryOwnerRail`, loi 4).
+         « Composer » et « Enregistrer » vivent au menu « … » (#25787). */
       ...ownerHandlers,
       /* « Envoyer » (`showsForward`, toute story) : la loi le déclarait sans
          qu'aucun hôte ne remette de gestionnaire (#8884). */
       ...forwardHandlers,
       ...bookmarkHandlers,
       ...(isOwnStory ? {} : repostHandlers),
-      ...(isOwnStory ? {} : composeHandlers),
       /* Garde 2 (§ loi 4) : un bouton n'existe que si la loi le dit ET
          qu'un gestionnaire l'atteint — ici structurellement la MÊME
          condition que le gel (`translations.available`), mais la tranche 2
          (hors ligne, `canRequestTranslation`) les dissociera. */
       ...(translations.available ? { translations: translations.onOpen } : {}),
     };
-  }, [story, isOwnStory, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, bookmarkHandlers, repostHandlers, composeHandlers, translations.available, translations.onOpen]);
+  }, [story, isOwnStory, showsSound, toggleSound, announce, language, openComments, ownerHandlers, forwardHandlers, bookmarkHandlers, repostHandlers, translations.available, translations.onOpen]);
 
   /* LE RAIL EST-IL PEINT ? Une seule réponse, lue par le rail ET par la
      légende qui doit lui laisser la place. */

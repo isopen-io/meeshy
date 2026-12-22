@@ -7,6 +7,7 @@
     <string name="call_stage_peer_network">Réseau faible (contact)</string>
     <string name="call_stage_peer_reconnecting">%1$s se reconnecte…</string>
     <string name="call_stage_signaling">Serveur déconnecté</string>
+    <string name="call_stage_network_lost">Réseau perdu</string>
     <string name="call_stage_tile_swap">Permuter les vidéos</string>
     <string name="call_stage_tile_swap_hint">Touchez pour échanger la petite et la grande vidéo ; faites glisser pour déplacer</string>
     <string name="call_stage_tile_small">Petite vignette</string>

@@ -4,7 +4,7 @@ import type { GlobalSearchCatalog } from '../i18n-global-search-catalog';
 const ar = {
   'section.messages': 'الرسائل',
   'search.title': 'بحث',
-  'search.placeholder': 'رسائل، منشورات، أشخاص',
+  'search.placeholder': 'ابحث في كل مكان…',
   'search.label': 'البحث في كل مكان',
   'search.clear': 'مسح البحث',
   'search.hint': 'اكتب حرفين على الأقل',
