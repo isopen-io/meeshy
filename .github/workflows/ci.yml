@@ -511,6 +511,10 @@ jobs:
           # le disque » était annoncée par `vite.config.ts` sans être appliquée
           # par `dist/sw.js`. Lit `dist/sw.js`, donc après le build ci-dessus.
           node scripts/check-sw-api-cache.mjs
+          # #25664 — le précache ne porte que le socle hors ligne, sous les
+          # plafonds de `budgets.json › precache`, et aucun écran
+          # d'administration. Lit `dist/sw.js`, donc après le build ci-dessus.
+          node scripts/check-precache.mjs
           # #18986 — les condensats de la politique de sécurité du contenu
           # (`nginx.conf`) sont EXACTEMENT ceux des scripts en ligne des
           # documents construits : un script changé sans eux casserait la page
@@ -1259,6 +1263,18 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-calls-captions.mjs
+
+      # #25672 — un appel en cours ne remonte pas son étage quand la coquille se
+      # repeint, sur le build Preact : le chunk de l'étage retenu, la coquille
+      # le monte avec son secours ; libéré, l'appel se connecte et ses commandes
+      # se rangent ; deux navigations repeignent la coquille, et c'est le même
+      # <dialog data-call-stage>, un seul jamais inséré, commandes toujours
+      # rangées. Horloge en pause, clair et sombre, 390 × 844.
+      - name: Gate étage d'appel (identité conservée quand la coquille se repeint)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-stage-identity.mjs
 
       # #6363 / #6321 — découvrir des personnes : trois onglets (Découvrir,
       # Demandes, Bloqués), chaque relation par son geste, accepter/refuser
