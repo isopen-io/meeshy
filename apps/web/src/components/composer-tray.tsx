@@ -30,6 +30,7 @@ import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { CompactAudioPlayer } from './compact-audio-player';
 import { confirmSendGesture } from './composer-send-rebound';
 import { impact, warning } from '@/lib/view/haptics';
+import { MeeshyButton } from './kit/meeshy-button';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 
 /**
@@ -628,19 +629,19 @@ function NoticeBanner({ notice }: { readonly notice: ComposerNotice }) {
         {notice.message}
       </span>
       {notice.onRetry !== undefined ? (
-        <button
-          type="button"
-          onClick={notice.onRetry}
-          className="tap-target-32 h-8 shrink-0 rounded-chip px-2 text-title font-semibold"
-          style={{ color: 'var(--accent)' }}
-        >
-          {notice.retryLabel ?? translate(currentInterfaceLanguage(), 'common.retry')}
-        </button>
+        <MeeshyButton
+          title={notice.retryLabel ?? translate(currentInterfaceLanguage(), 'common.retry')}
+          kind="text"
+          size={36}
+          tint="var(--accent)"
+          onPress={notice.onRetry}
+          data={{ 'data-composer-notice-retry': '' }}
+        />
       ) : null}
       <button
         type="button"
         onClick={notice.onDismiss}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(currentInterfaceLanguage(), 'composer.notice.dismiss')}
       >
         <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
@@ -689,7 +690,7 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
           impact('light');
           onRemove();
         }}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(language, 'composer.location.remove')}
       >
         <span
