@@ -5,7 +5,7 @@ import { controlNoticeText, noticeRole } from '@/lib/calls/call-control-text';
 import { callNoticeStore, callReactionStore, dismissNotice, REACTION_LIFETIME_MS, type CallNoticeState, type CallReactionBurst } from '@/lib/calls/call-control-state';
 import type { PostPlaque } from '@/lib/calls/call-plaque-store';
 import { callTranscriptionAskStore, takeTranscriptionAsk } from '@/lib/calls/call-transcription-ask';
-import { TRANSCRIPTION_PERMISSION_PLAQUE_ID } from '@/lib/calls/call-transcription-permission';
+import { TRANSCRIPTION_PERMISSION_PLAQUE_ID, TRANSCRIPTION_PERMISSION_SYMBOL } from '@/lib/calls/call-transcription-permission';
 import { callLiveFrameStore, type LiveFramePeerRelease } from '@/lib/calls/call-live-frame-store';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -105,6 +105,7 @@ export function CallTranscriptionAsk({ language, live, post }: { readonly langua
         {
           id: TRANSCRIPTION_PERMISSION_PLAQUE_ID,
           text: t(lang, 'callControls.transcription.permission.peer'),
+          symbol: TRANSCRIPTION_PERMISSION_SYMBOL,
           what: { kind: 'request', accept: t(lang, 'callControls.transcription.permission.accept'), decline: t(lang, 'callControls.transcription.permission.decline') },
         },
         ask.answer,
