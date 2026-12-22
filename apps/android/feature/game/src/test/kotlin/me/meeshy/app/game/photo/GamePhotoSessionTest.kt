@@ -142,6 +142,14 @@ class GamePhotoSessionTest {
     }
 
     @Test
+    fun `l avis plus de place met en avant le seul Enregistrer de la rangee, et rien d autre`() {
+        assertThat(PhotoNotice.highlightsSave(PhotoNotice.NoSpace, showsSave = true)).isTrue()
+        assertThat(PhotoNotice.highlightsSave(PhotoNotice.NoSpace, showsSave = false)).isFalse()
+        assertThat(PhotoNotice.highlightsSave(PhotoNotice.Kept, showsSave = true)).isFalse()
+        assertThat(PhotoNotice.highlightsSave(null, showsSave = true)).isFalse()
+    }
+
+    @Test
     fun `une galerie refusee rend Enregistrer`() = runTest {
         val s = session(gallery = FakeGallery(succeeds = false))
         s.chooseSelfie()

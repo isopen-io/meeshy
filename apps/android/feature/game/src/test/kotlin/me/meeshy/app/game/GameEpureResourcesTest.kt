@@ -68,7 +68,14 @@ class GameEpureResourcesTest {
     ) + listOf("level", "points", "meesh", "glory", "flame", "missions", "league", "season", "prestige")
         .map { "game_rules_concept_${it}_body" }
 
-    private val retiredByEpure2 = listOf("game_flame_panel_freeze_full", "game2_settings_visibility_body")
+    private val retiredByEpure2 = listOf("game2_settings_visibility_body")
+
+    private val retiredByIosEpure25750 = listOf(
+        "game_flame_panel_freezes",
+        "game_flame_panel_freeze_buy",
+        "game_flame_panel_relight",
+        "game_photo_notice_no_space_save",
+    )
 
     private val retiredLanguages = listOf("values", "values-fr", "values-es", "values-pt", "values-de", "values-it", "values-ar")
 
@@ -88,10 +95,25 @@ class GameEpureResourcesTest {
     }
 
     @Test
-    fun `la jauge de Veilleuses et les quatre selecteurs ne sont plus doubles par une phrase`() {
+    fun `les quatre selecteurs ne sont plus doubles par une phrase`() {
         retiredLanguages.forEach { folder -> assertThat(declaredNames(folder).intersect(retiredByEpure2.toSet())).isEmpty() }
         val fields = Class.forName("me.meeshy.feature.game.R\$string").fields.map { it.name }.toSet()
         assertThat(fields.intersect(retiredByEpure2.toSet())).isEmpty()
+    }
+
+    @Test
+    fun `le prix et le nombre de Veilleuses se disent une fois, et un seul Enregistrer, comme iOS`() {
+        retiredLanguages.forEach { folder -> assertThat(declaredNames(folder).intersect(retiredByIosEpure25750.toSet())).isEmpty() }
+        val fields = Class.forName("me.meeshy.feature.game.R\$string").fields.map { it.name }.toSet()
+        assertThat(fields.intersect(retiredByIosEpure25750.toSet())).isEmpty()
+        assertThat(text(R.string.game_flame_panel_freeze_take)).isEqualTo("Prendre une Veilleuse")
+        assertThat(text(R.string.game_flame_panel_relight_go)).isEqualTo("Rallumer la Flamme")
+        assertThat(text(R.string.game_flame_panel_freeze_full)).isEqualTo("Tes Veilleuses sont au complet.")
+        retiredLanguages.forEach { folder ->
+            listOf("game_flame_panel_freeze_take", "game_flame_panel_relight_go", "game_flame_panel_freeze_full").forEach { name ->
+                assertThat(valueIn(folder, name)).isNotEmpty()
+            }
+        }
     }
 
     @Test
