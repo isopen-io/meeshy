@@ -130,6 +130,8 @@ struct ConversationGroupChallengeSection: View {
     var body: some View {
         if asks {
             content
+                // Le choix qui devient le défi retenu se transforme en place : le ressort `morph` du kit.
+                .meeshyMotion(.morph, value: model.view)
                 .task(id: model.conversationId) { await model.follow(liveSignals) }
                 .onReceive(NetworkMonitor.shared.$isOffline.receive(on: DispatchQueue.main)) { online = !$0 }
         }
@@ -149,7 +151,7 @@ struct ConversationGroupChallengeSection: View {
                     .foregroundStyle(ThemeManager.shared.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(proposals, id: \.key) { offer in
-                    GroupChallengeOfferButton(offer: offer, disabled: !online || model.busy) {
+                    GroupChallengeOfferButton(offer: offer, accentColor: accentColor, disabled: !online || model.busy) {
                         Task { await choose(offer.key) }
                     }
                 }
@@ -208,8 +210,11 @@ private struct GroupChallengeOfferLines: View {
     }
 }
 
+/// Une proposition sur DEUX lignes (nom, puis cibles) : `MeeshyButton` n'a qu'un titre d'une ligne. Le fond porte la
+/// couleur d'accent de la conversation, et le toucher rebondit comme tout ce qui se touche dans le jeu.
 private struct GroupChallengeOfferButton: View {
     let offer: GroupChallengeOffer
+    let accentColor: String
     let disabled: Bool
     let action: () -> Void
 
@@ -221,11 +226,11 @@ private struct GroupChallengeOfferButton: View {
                 .frame(minHeight: 44)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                        .fill(ThemeManager.shared.textPrimary.opacity(MeeshyOpacity.faint))
+                        .fill(Color(hex: accentColor).opacity(MeeshyOpacity.faint))
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(GameBounceButtonStyle())
         .disabled(disabled)
         .opacity(disabled ? 0.5 : 1)
         .accessibilityElement(children: .ignore)

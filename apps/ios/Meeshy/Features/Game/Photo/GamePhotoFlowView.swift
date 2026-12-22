@@ -17,6 +17,7 @@ struct GamePhotoFlowView: View {
     let onClose: () -> Void
 
     @State private var pickerItem: PhotosPickerItem?
+    @State private var showsGallery = false
     @State private var showsShare = false
     private var squareFormat: Bool { session.squareFormat }
 
@@ -57,19 +58,12 @@ struct GamePhotoFlowView: View {
         .retainsAgainstConversationOpening(.game)
     }
 
+    /// Le verre du kit, dessiné à 36 pt sur le plein écran noir ; sa cible est étendue par le kit.
     private var closeButton: some View {
-        Button {
-            session.close()
-        } label: {
-            Image(systemName: "xmark")
-                .font(MeeshyFont.relative(16, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(Color.white.opacity(0.18)))
-        }
-        .padding(MeeshySpacing.md)
-        .accessibilityLabel(String(localized: "game.photo.close", defaultValue: "Fermer", bundle: .main))
-        .accessibilityIdentifier("game.photo.close")
+        MeeshyGlassButton(systemImage: "xmark", label: String(localized: "game.photo.close", defaultValue: "Fermer", bundle: .main),
+                          size: .s36, tone: .deep) { session.close() }
+            .accessibilityIdentifier("game.photo.close")
+            .padding(MeeshySpacing.md)
     }
 
     @ViewBuilder
@@ -130,18 +124,10 @@ struct GamePhotoFlowView: View {
         }
     }
 
+    /// Les propositions : le bouton du kit — la principale pleine, les autres en verre — sans capsule redessinée.
     private func bigButton(_ title: String, _ symbol: String, primary: Bool, id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Label(title, systemImage: symbol)
-                .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                .foregroundStyle(primary ? MeeshyColors.indigo950 : Color.white)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Capsule().fill(primary ? Color.white : Color.white.opacity(0.16)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
+        MeeshyButton(title, systemImage: symbol, kind: primary ? .primary : .glass, size: .s50, width: .fill, action: action)
+            .accessibilityIdentifier(id)
     }
 
     // MARK: - 2. La caméra
@@ -183,37 +169,24 @@ struct GamePhotoFlowView: View {
                 failureNote(failure)
             }
             HStack(alignment: .top, spacing: MeeshySpacing.xl) {
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Image(systemName: "photo.on.rectangle")
-                        .font(MeeshyFont.relative(20, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 52, height: 52)
-                        .background(Circle().fill(Color.white.opacity(0.16)))
-                }
-                .frame(height: ComposerLookStripRule.cellSize.height)
-                .accessibilityLabel(String(localized: "game.photo.gallery", defaultValue: "Choisir une photo dans la galerie", bundle: .main))
-                .accessibilityIdentifier("game.photo.gallery")
+                // La galerie s'ouvre par le sélecteur système (hors processus, aucune permission) depuis le verre du kit.
+                sideButton("photo.on.rectangle", String(localized: "game.photo.gallery", defaultValue: "Choisir une photo dans la galerie", bundle: .main),
+                           id: "game.photo.gallery") { showsGallery = true }
+                    .photosPicker(isPresented: $showsGallery, selection: $pickerItem, matching: .images)
 
                 frameTrigger(live: phase == .live)
 
-                Button {
-                    Task { await session.chooseCard() }
-                } label: {
-                    sideGlyph("rectangle.portrait")
-                }
-                .accessibilityLabel(String(localized: "game.photo.card_only", defaultValue: "Carte seule", bundle: .main))
-                .accessibilityIdentifier("game.photo.card_only")
+                sideButton("rectangle.portrait", String(localized: "game.photo.card_only", defaultValue: "Carte seule", bundle: .main),
+                           id: "game.photo.card_only") { Task { await session.chooseCard() } }
             }
             .padding(.bottom, MeeshySpacing.lg)
         }
     }
 
-    private func sideGlyph(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(MeeshyFont.relative(20, weight: .semibold))
-            .foregroundStyle(Color.white)
-            .frame(width: 52, height: 52)
-            .background(Circle().fill(Color.white.opacity(0.16)))
+    /// Un geste de côté de la bande de prise : le disque de verre du kit, centré sur la hauteur de la case du cadre.
+    private func sideButton(_ symbol: String, _ label: String, id: String, action: @escaping () -> Void) -> some View {
+        MeeshyGlassButton(systemImage: symbol, label: label, size: .s48, tone: .deep, action: action)
+            .accessibilityIdentifier(id)
             .frame(height: ComposerLookStripRule.cellSize.height)
     }
 
@@ -285,7 +258,9 @@ struct GamePhotoFlowView: View {
             framed { size in
                 ZStack {
                     overlay(size: size, background: strikeBackground, strike: session.strike)
-                        .animation(.spring(response: 0.45, dampingFraction: 0.55), value: session.strike)
+                        // Le « Tchak ! » se CÉLÈBRE : le rebond franc du kit, son fondu court sous réduction.
+                        .meeshyAnimation(MeeshyMotion.animation(named: .celebrate, reduce: false),
+                                         reduced: MeeshyMotion.reducedFade, value: session.strike)
                     Text(String(localized: "game.mint.tchak", defaultValue: "Tchak !", bundle: .main))
                         .font(MeeshyFont.relative(34, weight: .heavy, design: .rounded))
                         .foregroundStyle(MeeshyColors.warning)
@@ -317,80 +292,10 @@ struct GamePhotoFlowView: View {
                     .accessibilityLabel(String(localized: "game.photo.preview", defaultValue: "Aperçu : \(session.moment.title)", bundle: .main))
                     .overlay { referralQRMark(squareFormat ? .square : .story) }
                     .padding(.horizontal, MeeshySpacing.lg)
-                Picker("", selection: Binding(get: { session.squareFormat }, set: { session.chooseFormat(square: $0) })) {
-                    Text(String(localized: "game.photo.format.story", defaultValue: "9:16 · story", bundle: .main)).tag(false)
-                    Text(String(localized: "game.photo.format.square", defaultValue: "1:1 · profil", bundle: .main)).tag(true)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, MeeshySpacing.xl)
-                // Le lien d'invitation et la Flamme se retirent chacun d'un geste (conformité H-2) : l'utilisateur
-                // voit la carte telle qu'elle partira. Sans jeton, l'aperçu montre l'emplacement du lien en pointillé :
-                // « Partager » le crée, et la carte part avec le vrai lien. Sans rien de lisible, rien à régler.
-                if session.offersLinkChoice {
-                    Toggle(isOn: Binding(get: { session.linkOnCard }, set: { session.setLinkOnCard($0) })) {
-                        Text(String(localized: "game.referral.link_toggle", defaultValue: "Mon lien d'invitation sur la carte", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                            .foregroundStyle(Color.white)
-                    }
-                    .tint(MeeshyColors.brandPrimary)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .accessibilityIdentifier("game.photo.link_toggle")
-                }
-                if session.hasFlame, session.referral != nil {
-                    Toggle(isOn: Binding(get: { session.flameOnCard }, set: { session.setFlameOnCard($0) })) {
-                        Text(String(localized: "game.referral.flame_toggle", defaultValue: "Ma Flamme sur la carte", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                            .foregroundStyle(Color.white)
-                    }
-                    .tint(MeeshyColors.warning)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .accessibilityIdentifier("game.photo.flame_toggle")
-                }
+                resultSettings
             }
-            if let notice = session.notice {
-                Text(notice.text)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundStyle(notice.tone == .good ? MeeshyColors.success : MeeshyColors.errorSoft)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, MeeshySpacing.xl)
-                    .accessibilityIdentifier("game.photo.notice")
-                if notice.action == .saveToLibrary, session.showsSave {
-                    Button {
-                        Task { await session.save() }
-                    } label: {
-                        Text(String(localized: "game.photo.notice.no_space_save", defaultValue: "L’enregistrer dans Photos", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                            .foregroundStyle(Color.white)
-                            .frame(minHeight: 44)
-                            .padding(.horizontal, MeeshySpacing.lg)
-                            .background(Capsule().fill(MeeshyColors.brandPrimary))
-                    }
-                    .accessibilityIdentifier("game.photo.no_space_save")
-                }
-            }
-            HStack(spacing: MeeshySpacing.sm) {
-                // « Enregistrer » n'existe que s'il sert : une prise déjà dans Photos avec ce cadre ne le montre pas (#10284).
-                if session.showsSave {
-                    resultButton(String(localized: "game.photo.save", defaultValue: "Enregistrer", bundle: .main), "square.and.arrow.down", id: "game.photo.save") {
-                        Task { await session.save() }
-                    }
-                }
-                resultButton(String(localized: "game.photo.share", defaultValue: "Partager", bundle: .main), "square.and.arrow.up", id: "game.photo.share") {
-                    // Le jeton se crée AU TOUCHER, la carte est recomposée avec le vrai lien, puis la feuille s'ouvre.
-                    Task {
-                        await session.prepareShare()
-                        showsShare = true
-                    }
-                }
-                resultButton(kept == true
-                    ? String(localized: "game.photo.kept", defaultValue: "Gardée", bundle: .main)
-                    : String(localized: "game.photo.keep", defaultValue: "Garder", bundle: .main),
-                    kept == true ? "checkmark.circle.fill" : "book.closed", id: "game.photo.keep") {
-                    Task { await session.keep() }
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.bottom, MeeshySpacing.lg)
+            resultNotice
+            resultActions(kept: kept)
         }
         .sheet(isPresented: $showsShare) {
             if session.composed != nil {
@@ -402,21 +307,92 @@ struct GamePhotoFlowView: View {
         }
     }
 
-    private func resultButton(_ title: String, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            VStack(spacing: 4) {
-                Image(systemName: symbol).font(MeeshyFont.relative(18, weight: .semibold))
-                Text(title).font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(Color.white.opacity(0.16)))
+    /// Le format, puis le lien d'invitation et la Flamme, que l'utilisateur retire chacun d'un geste.
+    @ViewBuilder
+    private var resultSettings: some View {
+        Picker("", selection: Binding(get: { session.squareFormat }, set: { session.chooseFormat(square: $0) })) {
+            Text(String(localized: "game.photo.format.story", defaultValue: "9:16 · story", bundle: .main)).tag(false)
+            Text(String(localized: "game.photo.format.square", defaultValue: "1:1 · profil", bundle: .main)).tag(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
+        .pickerStyle(.segmented)
+        .padding(.horizontal, MeeshySpacing.xl)
+        // Le lien d'invitation et la Flamme se retirent chacun d'un geste (conformité H-2) : l'utilisateur
+        // voit la carte telle qu'elle partira. Sans jeton, l'aperçu montre l'emplacement du lien en pointillé :
+        // « Partager » le crée, et la carte part avec le vrai lien. Sans rien de lisible, rien à régler.
+        if session.offersLinkChoice {
+            Toggle(isOn: Binding(get: { session.linkOnCard }, set: { session.setLinkOnCard($0) })) {
+                Text(String(localized: "game.referral.link_toggle", defaultValue: "Mon lien d'invitation sur la carte", bundle: .main))
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                    .foregroundStyle(Color.white)
+            }
+            .tint(MeeshyColors.brandPrimary)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .accessibilityIdentifier("game.photo.link_toggle")
+        }
+        if session.hasFlame, session.referral != nil {
+            Toggle(isOn: Binding(get: { session.flameOnCard }, set: { session.setFlameOnCard($0) })) {
+                Text(String(localized: "game.referral.flame_toggle", defaultValue: "Ma Flamme sur la carte", bundle: .main))
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                    .foregroundStyle(Color.white)
+            }
+            .tint(MeeshyColors.warning)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .accessibilityIdentifier("game.photo.flame_toggle")
+        }
     }
+
+    /// L'avis reste du TEXTE : quand il propose Photos, c'est le « Enregistrer » de la rangée qui se met en avant.
+    @ViewBuilder
+    private var resultNotice: some View {
+        if let notice = session.notice {
+            Text(notice.text)
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                .foregroundStyle(notice.tone == .good ? MeeshyColors.success : MeeshyColors.errorSoft)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, MeeshySpacing.xl)
+                .accessibilityIdentifier("game.photo.notice")
+        }
+    }
+
+    /// Les trois gestes du résultat : les actions libellées du kit (K32) dans un groupe de verre.
+    private func resultActions(kept: Bool?) -> some View {
+        let highlightsSave = PhotoNotice.highlightsSave(session.notice, showsSave: session.showsSave)
+        return MeeshyGlassGroup {
+            HStack(spacing: MeeshySpacing.sm) {
+                // « Enregistrer » n'existe que s'il sert : une prise déjà dans Photos avec ce cadre ne le montre pas (#10284).
+                if session.showsSave {
+                    MeeshyLabeledAction(title: String(localized: "game.photo.save", defaultValue: "Enregistrer", bundle: .main),
+                                        systemImage: "square.and.arrow.down", kind: highlightsSave ? .active : .normal) {
+                        Task { await session.save() }
+                    }
+                    .scaleEffect(highlightsSave ? GamePhotoFlowView.highlightScale : 1)
+                    .accessibilityIdentifier("game.photo.save")
+                }
+                MeeshyLabeledAction(title: String(localized: "game.photo.share", defaultValue: "Partager", bundle: .main),
+                                    systemImage: "square.and.arrow.up") {
+                    // Le jeton se crée AU TOUCHER, la carte est recomposée avec le vrai lien, puis la feuille s'ouvre.
+                    Task {
+                        await session.prepareShare()
+                        showsShare = true
+                    }
+                }
+                .accessibilityIdentifier("game.photo.share")
+                MeeshyLabeledAction(title: kept == true
+                    ? String(localized: "game.photo.kept", defaultValue: "Gardée", bundle: .main)
+                    : String(localized: "game.photo.keep", defaultValue: "Garder", bundle: .main),
+                                    systemImage: kept == true ? "checkmark.circle.fill" : "book.closed") {
+                    Task { await session.keep() }
+                }
+                .accessibilityIdentifier("game.photo.keep")
+            }
+        }
+        .meeshyMotion(.morph, value: highlightsSave)
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.bottom, MeeshySpacing.lg)
+    }
+
+    /// Le rebond DISCRET qui met « Enregistrer » en avant pendant l'avis.
+    static let highlightScale: CGFloat = 1.08
 
     // MARK: - Briques
 

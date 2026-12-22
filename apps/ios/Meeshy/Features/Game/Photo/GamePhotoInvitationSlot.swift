@@ -206,10 +206,10 @@ struct GamePhotoInvitationSlot: View {
                 GamePhotoInvitationBanner(invitation: banner, onOpen: { sheet = banner }, onLater: later)
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.xs)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .meeshyTransition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: banner?.id)
+        .meeshyMotion(.rise, value: banner?.id)
         .onReceive(composerOpening.removeDuplicates()) { composerOpen = $0 }
         .task(id: reads ? userId : nil) { @MainActor in
             await feed.activate(userId: reads ? userId : nil)
@@ -262,7 +262,9 @@ private struct GamePhotoInvitationBanner: View {
     let onOpen: () -> Void
     let onLater: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -322,7 +324,9 @@ private struct GamePhotoInvitationSheet: View {
     let onLater: () -> Void
     let onNever: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -353,28 +357,12 @@ private struct GamePhotoInvitationSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("game.photo.alert.resume")
             }
-            HStack(spacing: MeeshySpacing.sm) {
-                Button {
-                    onStart()
-                } label: {
-                    Text(GamePhotoInvitationCopy.start)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(MeeshyColors.brandPrimary))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.photo.alert.start")
-                Button(action: onLater) {
-                    Text(GamePhotoInvitationCopy.later)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundStyle(theme.textMuted)
-                        .padding(.horizontal, MeeshySpacing.sm)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.photo.alert.sheet_later")
+            MeeshyButtonPair {
+                MeeshyButton(GamePhotoInvitationCopy.start, kind: .primary, size: .s44, width: .fill, action: onStart)
+                    .accessibilityIdentifier("game.photo.alert.start")
+            } secondary: {
+                MeeshyButton(GamePhotoInvitationCopy.later, kind: .text, size: .s44, width: .fill, action: onLater)
+                    .accessibilityIdentifier("game.photo.alert.sheet_later")
             }
             Button(action: onNever) {
                 Text(GamePhotoInvitationCopy.never)

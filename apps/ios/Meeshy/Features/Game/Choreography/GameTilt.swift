@@ -59,7 +59,9 @@ private struct GamePrismTiltModifier: ViewModifier {
     let active: Bool
     @StateObject private var source = GameTiltSource()
     @State private var visible = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     func body(content: Content) -> some View {
         content
