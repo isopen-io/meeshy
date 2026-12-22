@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.CallSummaryMetadata
+import me.meeshy.sdk.model.call.ActiveCallIdentity
+import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
 import me.meeshy.sdk.model.reading.focal.FocalCallJournalOffer
 import me.meeshy.sdk.model.reading.focal.FocalCallNotice
 import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
@@ -42,6 +44,7 @@ import me.meeshy.sdk.model.reading.focal.FocalCallTone
 import me.meeshy.sdk.model.reading.focal.FocalSpecialRow
 import me.meeshy.sdk.model.reading.focal.FocalSpecialRowRouting
 import me.meeshy.ui.R
+import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.FlatRowMetrics
@@ -184,7 +187,9 @@ private fun FocalCallNoticeCard(
     val title = notice.titleText()
     val direction = stringResource(if (notice.isOutgoing) R.string.focal_call_outgoing else R.string.focal_call_incoming)
     val participantsLine = rememberCallParticipantsLine(participants)
-    val label = listOfNotNull(title, participantsLine, direction, clock, notice.durationLabel, notice.dataLabel).joinToString(", ")
+    val livePrompt = rememberFocalCallLivePrompt(notice)
+    val liveLine = if (notice.isLive) livePromptText(livePrompt) else null
+    val label = listOfNotNull(title, participantsLine, direction, clock, notice.durationLabel, notice.dataLabel, liveLine.takeIf { livePrompt.returnsToCall }).joinToString(", ")
     val callAction = stringResource(if (notice.isLive) R.string.focal_call_join_action else R.string.focal_call_callback_action)
     val detailsAction = stringResource(R.string.focal_call_details_action)
     val shape = RoundedCornerShape(MeeshyRadius.lg)
@@ -226,10 +231,12 @@ private fun FocalCallNoticeCard(
                         )
                     }
                     if (notice.isLive) {
-                        Text(
-                            text = stringResource(R.string.focal_call_join_hint),
-                            fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tint, maxLines = 1,
-                        )
+                        if (liveLine != null) {
+                            Text(
+                                text = liveLine,
+                                fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tint, maxLines = 1,
+                            )
+                        }
                     } else {
                         CallMetrics(notice)
                     }
@@ -238,6 +245,24 @@ private fun FocalCallNoticeCard(
             if (clock != null) Text(text = clock, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = tokens.textMuted)
         }
     }
+}
+
+/** Ce que l'appareil est face à l'appel que la bulle annonce : lu une fois à la racine, jamais observé par la bulle (#24244). */
+@Composable
+private fun rememberFocalCallLivePrompt(notice: FocalCallNotice): FocalCallLivePrompt {
+    val identity = LocalActiveCallIdentity.current
+    return remember(identity, notice.callId, notice.isLive) {
+        val presence = notice.callId?.takeIf { notice.isLive }?.let(identity::presenceInCall) ?: ActiveCallIdentity.Presence.NotIn
+        FocalCallLivePrompt.of(presence)
+    }
+}
+
+@Composable
+private fun livePromptText(prompt: FocalCallLivePrompt): String? = when (prompt) {
+    FocalCallLivePrompt.JoinHint -> stringResource(R.string.focal_call_join_hint)
+    FocalCallLivePrompt.InTheCall -> stringResource(R.string.focal_call_self_in)
+    FocalCallLivePrompt.RingingHere -> stringResource(R.string.focal_call_ringing_here)
+    FocalCallLivePrompt.None -> null
 }
 
 @Composable

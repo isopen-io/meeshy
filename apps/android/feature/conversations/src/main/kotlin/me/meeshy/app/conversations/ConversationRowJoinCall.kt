@@ -17,10 +17,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.ui.motion.bounceOnAppear
 import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyPalette
@@ -34,14 +36,22 @@ internal object ConversationRowJoinCall {
      * masqué : on ne révèle pas qu'un appel y a lieu) ou si le pair est en train d'écrire (la rangée
      * dit déjà la frappe : un seul signal vivant à la fois).
      */
-    fun isVisible(callInProgress: Boolean, isLocked: Boolean, isTyping: Boolean): Boolean =
-        callInProgress && !isLocked && !isTyping
+    fun isVisible(
+        callInProgress: Boolean,
+        isLocked: Boolean,
+        isTyping: Boolean,
+        presence: ActiveCallIdentity.Presence = ActiveCallIdentity.Presence.NotIn,
+    ): Boolean = callInProgress && !isLocked && !isTyping && presence.showsListChip
+
+    /** L'appareil est déjà dans l'appel : la ligne le dit (VoiceOver/TalkBack) et le geste ramène l'écran d'appel (#24244). */
+    fun isInTheCall(presence: ActiveCallIdentity.Presence): Boolean = presence == ActiveCallIdentity.Presence.InTheCall
 }
 
 /** Le bouton « Rejoindre » à droite de la ligne du titre, à la place des non-lus (iOS `joinLiveCallButton`). */
 @Composable
-internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit) {
-    val description = stringResource(R.string.row_join_call_a11y)
+internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit, inTheCall: Boolean = false) {
+    val description = stringResource(if (inTheCall) R.string.row_in_call_a11y else R.string.row_join_call_a11y)
+    val backHint = stringResource(R.string.row_in_call_back_hint)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -53,6 +63,7 @@ internal fun ConversationRowJoinButton(accent: Color, onClick: () -> Unit) {
             .semantics {
                 role = Role.Button
                 contentDescription = description
+                if (inTheCall) stateDescription = backHint
             },
     ) {
         Text(

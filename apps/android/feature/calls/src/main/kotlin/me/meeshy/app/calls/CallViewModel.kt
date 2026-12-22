@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.group.GroupCallRoster
 import me.meeshy.sdk.model.call.CallEndedSignal
@@ -275,7 +276,8 @@ class CallViewModel @Inject constructor(
         reliability.observeNetworkEdges(analytics::onNetworkEdge)
         turnCredentials.attach(host)
         errors.attach(host)
-        ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline)
+        ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline,
+            callIds = { activeCallId to activeConfig.conversationId })
         viewModelScope.launch {
             signalManager.events.collect(::onRemoteEvent)
         }
@@ -713,6 +715,9 @@ class CallViewModel @Inject constructor(
 
     /** Le serveur-id de l'appel en cours (vide avant que l'ACK ne le donne) : la clé par appel des surfaces. */
     val activeCallId: String get() = callId
+
+    /** L'appel de cet appareil pour les surfaces qui l'annoncent (ligne de liste, bulle du fil) — #24244. */
+    val activeCallIdentity: StateFlow<ActiveCallIdentity> get() = ongoing.identity
 
     /** L'appel en cours (ou qui vient de finir) est un appel de groupe : aucune messagerie ne s'y laisse (#21180). */
     val isGroupCall: Boolean get() = coordinator.isGroupCall

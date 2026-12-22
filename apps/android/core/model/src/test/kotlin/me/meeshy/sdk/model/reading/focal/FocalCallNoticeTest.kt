@@ -20,6 +20,11 @@ class FocalCallNoticeTest {
         bytesTotal = bytes, bytesEstimated = false, networkQuality = null, isLive = live, endedByInitiator = endedByInitiator,
     )
 
+    @Test fun `la notice porte l appel qu elle annonce pour que l appareil dise s il y est`() {
+        val notice = FocalCallNoticePresenter.of(summary(live = true), isOutgoing = false, liveCallId = "c1")
+        assertThat(notice.callId).isEqualTo("c1")
+    }
+
     @Test fun `un appel video termine sortant porte son titre et sa duree`() {
         val notice = FocalCallNoticePresenter.of(summary(type = MediaType.VIDEO, bytes = 2048), isOutgoing = true, liveCallId = null)
         assertThat(notice.title).isEqualTo(FocalCallTitle.VideoOutgoing)

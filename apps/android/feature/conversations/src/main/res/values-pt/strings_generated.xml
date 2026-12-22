@@ -267,6 +267,8 @@
         <item quantity="many">%1$d mensagens não lidas</item>
         <item quantity="other">%1$d mensagens não lidas</item>
     </plurals>
+    <string name="row_in_call_a11y">Você está na chamada</string>
+    <string name="row_in_call_back_hint">Toque duas vezes para voltar à chamada</string>
     <string name="row_join_call">Reingressar</string>
     <string name="row_join_call_a11y">Chamada em andamento, toque para reingressar</string>
     <string name="row_menu_info">Informações da conversa</string>

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.ongoing.CallActivityCaption
 import me.meeshy.sdk.model.ongoing.CallActivityLaw
 import me.meeshy.sdk.model.ongoing.CallActivitySnapshot
@@ -54,6 +55,10 @@ class CallOngoingController @Inject constructor(
     private var commands: ActiveCallCommands? = null
     private var running: CallActivitySnapshot? = null
     private var connectedSince: Long? = null
+    private var callIds: () -> Pair<String, String> = { "" to "" }
+
+    /** L'appel de l'appareil pour les surfaces qui l'annoncent (ligne de liste, bulle du fil). */
+    val identity: StateFlow<ActiveCallIdentity> get() = holder.identity
 
     fun attach(
         scope: CoroutineScope,
@@ -62,8 +67,10 @@ class CallOngoingController @Inject constructor(
         onToggleMute: () -> Unit,
         onAnswer: () -> Unit = {},
         onDecline: () -> Unit = {},
+        callIds: () -> Pair<String, String> = { "" to "" },
     ) {
         detach()
+        this.callIds = callIds
         val bound = object : ActiveCallCommands {
             override fun hangUp() = onHangUp()
             override fun toggleMute() = onToggleMute()
@@ -84,6 +91,7 @@ class CallOngoingController @Inject constructor(
         running = null
         connectedSince = null
         holder.setMicrophoneMuted(false)
+        holder.publishIdentity(ActiveCallIdentity.NONE)
         if (last != null) {
             holder.publish(null)
             services.sync(null)
@@ -95,6 +103,14 @@ class CallOngoingController @Inject constructor(
 
     private suspend fun onState(ui: CallUiState) {
         holder.setMicrophoneMuted(ui.isMuted)
+        val (callId, conversationId) = callIds()
+        holder.publishIdentity(
+            ActiveCallIdentity(
+                callId = callId.takeIf { it.isNotBlank() },
+                conversationId = conversationId.takeIf { it.isNotBlank() },
+                phase = phaseOf(ui.status),
+            ),
+        )
         val input = inputOf(ui)
         val step = CallActivityLaw.step(running, input, wording.current())
         if (step.action is CallActivityLaw.Action.Update) delay(DEBOUNCE_MS)

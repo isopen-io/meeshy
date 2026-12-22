@@ -1,6 +1,7 @@
 package me.meeshy.app.conversations
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import org.junit.Test
 
 class ConversationRowJoinCallTest {
@@ -31,5 +32,25 @@ class ConversationRowJoinCallTest {
 
         assertThat(signals.hasCallInProgress("c1")).isTrue()
         assertThat(signals.hasCallInProgress("c2")).isFalse()
+    }
+
+    @Test
+    fun `the chip stays while the device is not in the call or already in it`() {
+        listOf(ActiveCallIdentity.Presence.NotIn, ActiveCallIdentity.Presence.InTheCall).forEach {
+            assertThat(ConversationRowJoinCall.isVisible(true, isLocked = false, isTyping = false, presence = it)).isTrue()
+        }
+    }
+
+    @Test
+    fun `no chip while the device rings for this call or has just ended it`() {
+        listOf(ActiveCallIdentity.Presence.RingingHere, ActiveCallIdentity.Presence.EndedHere).forEach {
+            assertThat(ConversationRowJoinCall.isVisible(true, isLocked = false, isTyping = false, presence = it)).isFalse()
+        }
+    }
+
+    @Test
+    fun `only the device in the call reads the row as being in the call`() {
+        assertThat(ConversationRowJoinCall.isInTheCall(ActiveCallIdentity.Presence.InTheCall)).isTrue()
+        assertThat(ConversationRowJoinCall.isInTheCall(ActiveCallIdentity.Presence.NotIn)).isFalse()
     }
 }
