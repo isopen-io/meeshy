@@ -75,7 +75,6 @@ const f = {
 
   'admin.conversation.members.title': 'Membres',
   'admin.conversation.members.caption': 'Participants de la conversation',
-  'admin.conversation.members.count': '{count} participant(s)',
   'admin.conversation.members.empty': 'Aucun participant',
   'admin.conversation.members.col.member': 'Membre',
   'admin.conversation.members.col.role': 'Rôle',
@@ -112,7 +111,6 @@ const f = {
 
   'admin.agentPanel.tracked.caption': 'Conversations suivies par l’agent',
   'admin.agentPanel.tracked.search': 'Rechercher une conversation',
-  'admin.agentPanel.tracked.count': '{count} conversation(s)',
   'admin.agentPanel.tracked.empty': 'Aucune conversation suivie',
   'admin.agentPanel.tracked.filteredEmpty': 'Aucune conversation pour cette recherche',
   'admin.agentPanel.tracked.col.conversation': 'Conversation',
@@ -127,7 +125,6 @@ const f = {
   'admin.agentPanel.lastResponse.never': 'Aucune réponse',
 
   'admin.agentPanel.logs.caption': 'Journal des scans de l’agent',
-  'admin.agentPanel.logs.count': '{count} scan(s)',
   'admin.agentPanel.logs.empty': 'Aucun scan enregistré',
   'admin.agentPanel.logs.filteredEmpty': 'Aucun scan pour ces filtres',
   'admin.agentPanel.logs.filter.outcome': 'Issue',
