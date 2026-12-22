@@ -560,6 +560,7 @@ export function CommentThread({
             online,
             hasMore: query.hasNextPage,
             loadingMore: query.isFetchingNextPage,
+            retrying: query.isFetching,
           }}
           language={language}
           preferredLanguages={reader.languages}
