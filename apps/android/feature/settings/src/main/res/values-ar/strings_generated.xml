@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">حذف آخر رقم</string>
     <string name="security_lock_dots_a11y">%1$d من %2$d</string>
     <string name="security_lock_error_pin_mismatch">رمزا PIN غير متطابقين</string>
-    <string name="security_lock_locks">أقفال</string>
     <string name="security_lock_master_pin">رمز PIN الرئيسي</string>
     <string name="security_lock_not_configured">غير مُهيّأ</string>
     <string name="security_lock_section">محادثات مقفلة</string>

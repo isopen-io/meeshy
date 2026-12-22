@@ -13,6 +13,7 @@ const context = (options: { readonly callId?: string | null } = {}) => {
   const callId = options.callId === undefined ? 'c1' : options.callId;
   const ctx = {
     read: () => (callId === null ? null : { callId }),
+    stream: () => null,
     update: (fn: (call: unknown) => unknown) => {
       const next = fn({ captions: [], journalNotes: [], members: {} }) as { journalNotes: readonly { id: string }[] };
       noted.push(...next.journalNotes.map((note) => note.id));
@@ -89,6 +90,31 @@ describe('lazyExtras — les gestes d\'un appel établi, chargés à la demande 
     pending[1]?.resolve();
     await settle();
     expect(noted).toEqual(['rec-start:r2']);
+  });
+
+  test('un périphérique choisi quand le chunk ne charge pas est relâché — jamais un micro ou une caméra tenus ouverts', async () => {
+    const { ctx } = context();
+    const { load, pending } = heldLoad();
+    const extras = lazyExtras(ctx, load);
+    let stopped = false;
+    const chosen = { stop: () => void (stopped = true) } as unknown as MediaStreamTrack;
+    const done = extras.replaceInput('microphone', chosen);
+    pending[0]?.reject();
+    await done;
+    expect(stopped).toBe(true);
+  });
+
+  test('un périphérique choisi avant le chargement attend le chunk, puis passe par lui', async () => {
+    const { ctx } = context({ callId: null });
+    const { load, pending } = heldLoad();
+    const extras = lazyExtras(ctx, load);
+    let stopped = false;
+    const stray = { stop: () => void (stopped = true) } as unknown as MediaStreamTrack;
+    const done = extras.replaceInput('camera', stray);
+    expect(stopped).toBe(false);
+    pending[0]?.resolve();
+    await done;
+    expect(stopped).toBe(true);
   });
 
   test('une réaction rend false tant que le chunk manque', () => {
