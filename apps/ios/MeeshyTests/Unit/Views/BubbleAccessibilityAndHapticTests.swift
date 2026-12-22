@@ -232,7 +232,7 @@ final class MessageRowOfferLawTests: XCTestCase {
             ("avis système", message(messageSource: .system), authority(), false, false, false),
             ("annonce, membre", message(), authority(isAnnouncementChannel: true), false, true, true),
             ("annonce, admin", message(), authority(conversationRole: "admin", isAnnouncementChannel: true), true, true, true),
-            ("E2EE", message(), authority(encryptionMode: "e2ee"), true, false, false)
+            ("E2EE (sort par Partager, #21305)", message(), authority(encryptionMode: "e2ee"), true, false, true)
         ]
         for c in cases {
             let offer = lawOffer(c.message, c.authority)
