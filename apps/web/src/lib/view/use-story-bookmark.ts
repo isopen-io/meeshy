@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 
 import { postGestureRefusalText } from '@/lib/api/feed-gestures';
-import { storyBookmarkAction } from '@/lib/api/query-stories';
+import { storyBookmarkAction } from '@/lib/api/query';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { storyReactionAction } from '@/lib/api/query-stories';
+import { storyReactionAction } from '@/lib/api/query';
 import { storyReactionAnnouncementText } from '@/lib/api/story-reactions';
 import {
   freezeStoryActionRail,

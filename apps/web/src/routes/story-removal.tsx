@@ -3,7 +3,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { ContentRemovalSheet, type ContentModerationGesture } from '@/components/content-removal-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
-import { deletePostAction } from '@/lib/api/query-stories';
+import { deletePostAction } from '@/lib/api/query';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moderatesPlatformContent } from '@/lib/view/content-removal';

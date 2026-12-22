@@ -14,7 +14,7 @@ import { RefusedContentBackdrop, RefusedContentNotice, refusalViewOf } from '@/c
 import { isContentRefusal, useVisitorInvitation } from '@/components/visitor-invitation';
 import { useViewerSwipe } from '@/components/viewer-chrome-gestures';
 import { apiDeps } from '@/lib/api/deps';
-import { markStoryViewedAction, useStatusMoods, useStoryFeed, useStoryPost } from '@/lib/api/query-stories';
+import { markStoryViewedAction, useStatusMoods, useStoryFeed, useStoryPost } from '@/lib/api/query';
 import { moodOfAuthor } from '@/lib/export/scene/scene-export-branding-author';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { sessionStore } from '@/lib/api/session';

@@ -150,11 +150,7 @@ if (__SHELL__) {
     loginHref: href('login'),
     authenticated: sessionStore.getState().session.status === 'authenticated',
   });
-  if (start !== null) {
-    navigate(start, true);
-    /* La coque repart ailleurs que sur l'adresse d'arrivée : aucun lecteur ne libérera la coquille (#25632). */
-    appContentFirst.release();
-  }
+  if (start !== null) navigate(start, true);
 }
 
 /* DANS LA COQUE, L'APPUI LONG ET LES BALAYAGES VIBRENT PAR LE PLUGIN HAPTICS
