@@ -188,6 +188,7 @@ export function StoryTopBar({
   language,
   onClose,
   onSave,
+  onCompose,
   onShare,
   onImager,
   onToggleComments,
@@ -212,8 +213,10 @@ export function StoryTopBar({
   readonly hidden: boolean;
   readonly language: InterfaceLanguage;
   readonly onClose: () => void;
-  /** « Enregistrer » du menu « … » — la sauvegarde du rail auteur, offerte à tout lecteur (#8823). */
+  /** « Enregistrer » du menu « … » — offert à tout lecteur, l'auteur compris : le rail n'en montre que l'anneau (#8823, #25787). */
   readonly onSave?: (() => void) | undefined;
+  /** « Créer avec ce média » — la story d'autrui amorce le studio ; au menu seul, comme iOS (#9953, #25787). */
+  readonly onCompose?: (() => void) | undefined;
   /** « Partager » — le FICHIER composé remis à la feuille du système (#13881), distinct d'« Envoyer » (la feuille Meeshy). */
   readonly onShare?: (() => void) | undefined;
   /** « Imager » — la même composition, longueur au choix au-delà d'une minute (#13881). */
@@ -229,7 +232,7 @@ export function StoryTopBar({
   /** La session plein écran, dont le menu dit l'entrée ou la sortie. */
   readonly fullscreen?: boolean;
   readonly onToggleFullscreen?: (() => void) | undefined;
-  /** La story regardée est celle du lecteur : « Enregistrer » reste au rail auteur, jamais répété au menu. */
+  /** La story regardée est celle du lecteur : « Supprimer » au lieu de « Signaler ». */
   readonly ownStory?: boolean;
   /** « Signaler » — la story d'autrui ; absent ⇒ aucune entrée. */
   readonly onReport?: (() => void) | undefined;
@@ -268,8 +271,9 @@ export function StoryTopBar({
                 glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
                 onSelect: onToggleFullscreen,
               },
-              { key: 'save', section: 'making', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: ownStory ? undefined : onSave },
               { key: 'share', section: 'making', label: translate(language, 'story.action.forward'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
+              { key: 'compose', section: 'making', label: translate(language, 'media.viewer.compose'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={18} />, onSelect: onCompose },
+              { key: 'save', section: 'making', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: onSave },
               { key: 'imager', section: 'making', label: translate(language, 'media.viewer.imager'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={18} />, onSelect: onImager },
               {
                 key: 'comments',
