@@ -254,6 +254,54 @@ final class GameProgressionRenderTests: XCTestCase {
                        "du jeu est monté sans le bloc : \(identifiants)")
     }
 
+    private func diagTree(_ v: UIView, _ d: Int = 0) -> String {
+        guard d < 14 else { return "" }
+        let me = "\(String(repeating: ".", count: d))\(type(of: v))[\(Int(v.frame.width))x\(Int(v.frame.height)) h\(v.isHidden ? 1 : 0) a\(v.alpha < 0.01 ? 0 : 1) ax\(v.accessibilityElementCount())]"
+        return ([me] + v.subviews.map { diagTree($0, d + 1) }).joined(separator: "\n")
+    }
+
+    private func diagReport(_ tag: String, _ rendu: RenderedScreen, _ vm: ProgressionViewModel?) {
+        let ids = rendu.identifiers
+        let labels = rendu.labels
+        XCTFail("DIAG[\(tag)] mint=\(rendu.frame(of: "progression.meesh.mint", borne: 6).map { "\($0)" } ?? "nil") ids=\(ids) labels=\(labels.prefix(60)) game=\(vm?.game != nil) canMint=\(vm?.progress?.meesh?.canMint ?? false) TREE\n\(diagTree(rendu.root))")
+    }
+
+    private func oldServerVM() async -> ProgressionViewModel {
+        await loadedViewModel(APIEngagementProgress(
+            counters: [], milestones: [], streak: .init(currentStreakDays: 0, longestStreakDays: 0),
+            level: .init(engagementScore: 36),
+            meesh: GameFixture.meesh(debitable: 50_000_000)
+        ))
+    }
+
+    func test_diagA_page() async {
+        let vm = await oldServerVM()
+        diagReport("A-page", monter(ProgressionConceptPage(concept: .meesh, viewModel: vm)), vm)
+    }
+
+    func test_diagB_contentOnly() async {
+        let vm = await oldServerVM()
+        let progress = vm.progress!
+        diagReport("B-content", monter(ScrollView { ProgressionConceptContent(concept: .meesh, viewModel: vm, photos: vm.photos, progress: progress, isDark: false, onOpenLink: { _ in }, onReveal: { _ in }) }), vm)
+    }
+
+    func test_diagC_detailInScaffold() async {
+        let vm = await oldServerVM()
+        let meesh = vm.progress!.meesh!
+        diagReport("C-scaffold", monter(GamePageScaffold(title: "x") { ProgressionMeeshDetail(meesh: meesh, isMinting: false, onMint: {}) }), vm)
+    }
+
+    func test_diagD_gesturesOnly() async {
+        let vm = await oldServerVM()
+        let progress = vm.progress!
+        diagReport("D-gestures", monter(VStack { ProgressionConceptGestures(concept: .meesh, viewModel: vm, progress: progress, game: nil, isDark: false, onOpenLink: { _ in }, onReveal: { _ in }) }), vm)
+    }
+
+    func test_diagE_levelPageNoGame() async {
+        let vm = await oldServerVM()
+        diagReport("E-level", monter(ProgressionConceptPage(concept: .level, viewModel: vm)), vm)
+    }
+
     // MARK: - Le tableau de bord a disparu (amendement n° 4)
 
     /// L'ancienne route a servi sa version de transition (liens déjà posés) : elle a quitté la navigation.
