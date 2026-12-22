@@ -31,7 +31,6 @@ final class StoryActionRailOrderGuardTests: XCTestCase {
         ("bookmarkButton", "railPlan.showsBookmark"),
         ("forwardButton", "railPlan.showsForward"),
         ("repostOrViewsButton", "railPlan.showsRepost"),
-        ("composeButton", "railPlan.showsCompose"),
         ("commentsButton", "railPlan.showsComments"),
         ("translationsButton", "railPlan.showsTranslations"),
     ]

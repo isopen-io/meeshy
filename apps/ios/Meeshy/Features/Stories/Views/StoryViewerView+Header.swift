@@ -36,10 +36,11 @@ import MeeshyUI
 /// « Republier » republie en story d'un tap. « Composer » est la republication
 /// qui passe par le composer — le type s'y choisit à l'envoi, statut compris.
 ///
-/// **« Partager » y revient, et lui seul** (porteur, #14311) : le
-/// vocabulaire est le même sur la story, le réel et le post — « Envoyer » au
-/// rail reste DANS Meeshy, « Partager » au menu en SORT, par la feuille du
-/// système et le lien suivi de l'utilisateur.
+/// **« Envoyer » n'y figure que si le rail ne l'offre pas** (#25565). Depuis
+/// #21306, l'entrée du menu ouvrait la même vue d'envoi Meeshy que l'avion en
+/// papier du rail : deux chemins visibles vers une même action. Quand le rail
+/// porte « Envoyer » (`StoryActionRailPlan.offersSend`), le menu se tait ;
+/// « Partager hors de Meeshy » vit dans la vue d'envoi.
 nonisolated enum StoryOptionsMenuEntry: Hashable {
     case fullscreen
     case transcript
@@ -86,7 +87,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         canRemove: Bool = false,
         isPending: Bool = false,
         canToggleComments: Bool = false,
-        offersKernel: Bool = false
+        offersKernel: Bool = false,
+        railOffersSend: Bool = false
     ) -> StoryOptionsMenuPlan {
         let reading: [StoryOptionsMenuEntry] = hasAudioTranscript ? [.fullscreen, .transcript] : [.fullscreen]
         guard hasStory else {
@@ -96,7 +98,8 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
             return StoryOptionsMenuPlan(sections: [reading, [.cancelSend], [.close]])
         }
         let saving: [StoryOptionsMenuEntry] = offersKernel ? [.save, .keepInKernel, .imager] : [.save, .imager]
-        let making: [StoryOptionsMenuEntry] = (canCompose ? [.share, .compose] : [.share]) + saving
+        let sending: [StoryOptionsMenuEntry] = railOffersSend ? [] : [.share]
+        let making: [StoryOptionsMenuEntry] = sending + (canCompose ? [.compose] : []) + saving
         let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete] : (canRemove ? [.report, .makePrivate, .remove] : [.report])
         let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + moderation
         return StoryOptionsMenuPlan(sections: [reading, making, acting, [.close]])
@@ -195,6 +198,9 @@ struct StoryHeaderView: View {
     /// L'humeur de la personne dont on ouvre le profil, et son toucher (#10529) —
     /// les résolveurs de la racine, hérités par la visionneuse et sa feuille.
     @Environment(\.meeshyMoodEmojiResolver) private var moodEmojiResolver
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
     /// Le menu « … » ouvert fait BOUCLER la story (#9821) : l'en-tête le dit au
     /// lecteur, qui seul survit aux ticks de la barre.
@@ -287,12 +293,12 @@ struct StoryHeaderView: View {
                             }
                             .onLongPressGesture(minimumDuration: 0.4) {
                                 HapticFeedback.medium()
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                                withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
                                     avatarLongPressGlow = false
                                 }
                                 selectedProfileUser = .from(storyGroup: group)
                             } onPressingChanged: { pressing in
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
                                     avatarLongPressGlow = pressing
                                 }
                             }
@@ -453,7 +459,8 @@ struct StoryHeaderView: View {
             canToggleComments: toggleComments != nil,
             offersKernel: storyKernelKeep != nil && !storyKernelRequests.isEmpty
                 && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
-                                                      isRegistered: KernelEntryAvailability.accountIsRegistered)
+                                                      isRegistered: KernelEntryAvailability.accountIsRegistered),
+            railOffersSend: StoryActionRailPlan.offersSend(isPending: StoryHeaderTime.showsPendingClock(for: currentStory))
         )
     }
 
@@ -625,7 +632,7 @@ struct StoryHeaderView: View {
     private var transcriptMenuContent: some View {
         if showAudioTranscript {
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = false }
+                withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = false }
             } label: {
                 Label(String(localized: "story.viewer.transcript.hide", defaultValue: "Masquer la transcription", bundle: .main),
                       systemImage: "captions.bubble.fill")
@@ -634,7 +641,7 @@ struct StoryHeaderView: View {
         if transcriptMenu.languages.isEmpty {
             if !showAudioTranscript {
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = true }
+                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = true }
                 } label: {
                     Label(String(localized: "story.viewer.transcript.show", defaultValue: "Afficher la transcription", bundle: .main),
                           systemImage: "captions.bubble")
@@ -648,7 +655,7 @@ struct StoryHeaderView: View {
                     if !StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
                         transcriptMenu.select(language.id)
                     }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = true }
+                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = true }
                 } label: {
                     if showAudioTranscript && StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
                         Label("\(language.flag) \(language.name)", systemImage: "checkmark")

@@ -81,6 +81,9 @@ struct StoryCommentRowView: View, Equatable {
     /// `StoryViewerView+Canvas.swift`) — suit la luminance du FOND de la story,
     /// pas le thème de l'app. Pilote `legibleOverlayColor` ci-dessous.
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.meeshyMoodEmojiResolver) private var moodEmojiResolver
     @Environment(\.meeshyStoryRingResolver) private var storyRingResolver
     @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
@@ -135,7 +138,7 @@ struct StoryCommentRowView: View, Equatable {
             CommentTranslationSheet(
                 comment: comment, readerLanguages: readerLanguages,
                 onSelect: { language in
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    meeshyWithMotion(.flip, reduceMotion: reduceMotion) {
                         chosenLanguage = language
                         showOriginal = false
                     }
@@ -279,7 +282,7 @@ struct StoryCommentRowView: View, Equatable {
             .tint(textColor)
             .lineLimit(Self.maxLines)
             .multilineTextAlignment(.leading)
-            .animation(.easeInOut(duration: 0.2), value: showOriginal)
+            .meeshyMotion(.flip, value: showOriginal)
             // Halo renforcé sur le corps du commentaire — c'est le texte le plus
             // long, donc le plus exposé à un fond clair/chargé. Le sens du halo
             // suit `colorScheme` : noir pour détacher un texte clair d'un fond
