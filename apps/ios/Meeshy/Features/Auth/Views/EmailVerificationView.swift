@@ -136,12 +136,20 @@ struct EmailVerificationView: View {
         MeeshyButton(resendTitle,
                      systemImage: viewModel.resendSuccess ? "checkmark.circle.fill" : "arrow.clockwise",
                      kind: .text, size: .s36,
-                     tint: viewModel.resendSuccess ? MeeshyColors.success : MeeshyColors.indigo400,
+                     tint: resendTint,
                      isPending: viewModel.isResending) {
             Task { await viewModel.resendCode() }
         }
         .disabled(viewModel.resendSuccess)
         .meeshyMotion(.morph, value: viewModel.resendSuccess)
+    }
+
+    /// Au repos, l'encre du kit (indigo lisible sur les deux thèmes) ; une
+    /// fois renvoyé, le vert en ENCRE AA sur le fond clair, le vert vif sur
+    /// le sombre (#25800) — `success` seul tombe à 1,9:1 sur le blanc.
+    private var resendTint: Color? {
+        guard viewModel.resendSuccess else { return nil }
+        return theme.mode.isDark ? MeeshyColors.success : MeeshyColors.successInk
     }
 
     private var resendTitle: String {
