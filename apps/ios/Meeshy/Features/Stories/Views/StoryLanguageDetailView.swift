@@ -438,11 +438,11 @@ nonisolated enum StoryLanguageRowState: Equatable {
     var spokenValue: String {
         switch self {
         case .translated:
-            return String(localized: "story.language.detail.state.translated", defaultValue: "Traduit", bundle: .main)
+            return String(localized: "story.language.detail.a11y.state.translated", defaultValue: "Traduit", bundle: .main)
         case .toTranslate:
-            return String(localized: "story.language.detail.state.toTranslate", defaultValue: "À traduire", bundle: .main)
+            return String(localized: "story.language.detail.a11y.state.toTranslate", defaultValue: "À traduire", bundle: .main)
         case .translating:
-            return String(localized: "story.language.detail.state.translating", defaultValue: "Traduction en cours", bundle: .main)
+            return String(localized: "story.language.detail.a11y.state.translating", defaultValue: "Traduction en cours", bundle: .main)
         }
     }
 }

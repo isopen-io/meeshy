@@ -428435,7 +428435,7 @@
         }
       }
     },
-    "story.language.detail.state.translated": {
+    "story.language.detail.a11y.state.translated": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -428482,7 +428482,7 @@
         }
       }
     },
-    "story.language.detail.state.toTranslate": {
+    "story.language.detail.a11y.state.toTranslate": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -428529,7 +428529,7 @@
         }
       }
     },
-    "story.language.detail.state.translating": {
+    "story.language.detail.a11y.state.translating": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
