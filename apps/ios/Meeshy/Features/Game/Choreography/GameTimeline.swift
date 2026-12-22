@@ -131,12 +131,15 @@ nonisolated enum GameTimeline {
         smooth(window(seconds, from: rewardStart(index), to: rewardStart(index) + 0.3))
     }
 
+    /// Les lignes que la durée de la planche laisse toutes sortir.
+    static let boardRewards = 3
+
     /// La durée du coffre selon son nombre de lignes : celle de la planche (1,4 s) pour trois récompenses au plus,
     /// prolongée pour que la quatrième et la cinquième (fragment, Veilleuse) sortent aussi, au lieu de rester au
     /// fond du coffre quand l'horloge s'arrête.
     static func chestDuration(rewards: Int) -> TimeInterval {
-        guard rewards > 0 else { return chestDuration }
-        return max(chestDuration, rewardStart(rewards - 1) + 0.3)
+        guard rewards > boardRewards else { return chestDuration }
+        return rewardStart(rewards - 1) + 0.3
     }
 
     /// Le dépassement d'une montée qui se célèbre : la valeur passe un peu AU-DELÀ de 1 puis s'y pose.

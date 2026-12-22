@@ -687,7 +687,10 @@ final class GameEpureTests: XCTestCase {
         let notebook = try code("Meeshy/Features/Game/GameNotebookView.swift")
         XCTAssertTrue(notebook.contains(".accessibilityLabel(GameCopy.photographLabel(moment))"),
                       "« Photographier » dit quel moment, sur chaque rangée du carnet")
-        XCTAssertEqual(notebook.components(separatedBy: "photographButton(moment:").count - 1, 2)
+        let photographUses = notebook.components(separatedBy: "photographButton(moment:").count - 1
+        let photographDeclarations = notebook.components(separatedBy: "func photographButton(moment:").count - 1
+        XCTAssertEqual(photographDeclarations, 1)
+        XCTAssertEqual(photographUses - photographDeclarations, 2, "les deux rangées du carnet passent par le même bouton")
         XCTAssertEqual(try Self.catalog()["game.missions.prism_day.question"]?.count, 7)
     }
 

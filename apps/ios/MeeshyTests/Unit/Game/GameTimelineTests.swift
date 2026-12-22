@@ -109,6 +109,9 @@ final class GameTimelineTests: XCTestCase {
     func test_chestDuration_keepsTheBoardForThreeRewards_andLetsAFifthOneOut() {
         XCTAssertEqual(GameTimeline.chestDuration(rewards: 3), GameTimeline.chestDuration)
         XCTAssertEqual(GameTimeline.chestDuration(rewards: 0), GameTimeline.chestDuration)
+        let four = GameTimeline.chestDuration(rewards: 4)
+        XCTAssertGreaterThan(four, GameTimeline.chestDuration)
+        XCTAssertEqual(GameTimeline.reward(3, at: four), 1, accuracy: 1e-9, "la quatrième ligne sort avant que l'horloge s'arrête")
         let five = GameTimeline.chestDuration(rewards: 5)
         XCTAssertEqual(GameTimeline.reward(4, at: five), 1, accuracy: 1e-9, "la cinquième ligne sort avant que l'horloge s'arrête")
     }
