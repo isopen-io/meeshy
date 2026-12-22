@@ -28,6 +28,9 @@ struct StoryLanguageDetailView: View {
     let onDismiss: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -102,7 +105,7 @@ struct StoryLanguageDetailView: View {
             .onEnded { value in
                 let dy = value.translation.height
                 let velocity = value.predictedEndTranslation.height
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                withAnimation(MeeshyMotion.animation(.morph, reduce: reduceMotion)) {
                     if dy > 100 || velocity > 300 {
                         if sheetHeight > minHeight + 50 { sheetHeight = minHeight }
                         else { onDismiss(); return }
@@ -204,13 +207,6 @@ struct StoryLanguageDetailView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(langColor)
                     Spacer()
-                    if !code.isEmpty {
-                        Text(code.uppercased())
-                            .font(.system(.caption2, design: .monospaced).weight(.bold))
-                            .foregroundStyle(langColor)
-                            .padding(.horizontal, MeeshySpacing.xsPlus).padding(.vertical, MeeshySpacing.xxs)
-                            .background(Capsule().fill(langColor.opacity(MeeshyOpacity.light)))
-                    }
                 }
                 Text(content)
                     .font(.subheadline)
@@ -341,7 +337,28 @@ struct StoryLanguageDetailView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(lang.name))
+        .accessibilityValue(Text(Self.rowState(hasTranslation: hasTranslation, isTranslating: isTranslating,
+                                               isRetranslating: isRetranslating).spokenValue))
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
+        // « Retraduire » est un bouton DANS le bouton de la ligne : VoiceOver ne
+        // l'atteignait pas. L'action nommée le rend joignable (#25565).
+        .accessibilityActions {
+            if let translated, !isRetranslating {
+                Button(String(localized: "story.language.detail.retranslate", defaultValue: "Retraduire", bundle: .main)) {
+                    retranslate(lang, from: translated)
+                }
+            }
+        }
+    }
+
+    private func retranslate(_ lang: LanguageDisplay, from translated: String) {
+        retranslateBaseline[lang.code] = translated
+        onTranslate(lang.code, true)
+        let code = lang.code
+        Task {
+            _ = await cancellableSleep(for: Self.retranslateTimeout)
+            retranslateBaseline[code] = nil
+        }
     }
 
     private func retranslateButton(
@@ -351,13 +368,7 @@ struct StoryLanguageDetailView: View {
         isRetranslating: Bool
     ) -> some View {
         Button {
-            retranslateBaseline[lang.code] = translated
-            onTranslate(lang.code, true)
-            let code = lang.code
-            Task {
-                _ = await cancellableSleep(for: Self.retranslateTimeout)
-                retranslateBaseline[code] = nil
-            }
+            retranslate(lang, from: translated)
         } label: {
             Group {
                 if isRetranslating {
@@ -393,6 +404,14 @@ struct StoryLanguageDetailView: View {
         return active
     }
 
+    /// **L'état d'une ligne se DIT** (#25565) : son nom ne disait que la langue,
+    /// et VoiceOver ne savait pas si elle était traduite, à traduire ou en cours.
+    nonisolated static func rowState(hasTranslation: Bool, isTranslating: Bool,
+                                     isRetranslating: Bool) -> StoryLanguageRowState {
+        if isTranslating || isRetranslating { return .translating }
+        return hasTranslation ? .translated : .toTranslate
+    }
+
     /// Une retraduction est en vol tant que le texte affiché n'a pas bougé
     /// depuis la demande. Pur, donc testable sans faire tourner la vue.
     nonisolated static func isRetranslating(baseline: String?, currentText: String?) -> Bool {
@@ -407,5 +426,23 @@ struct StoryLanguageDetailView: View {
             return String(localized: "story.language.detail.original", defaultValue: "Original", bundle: .main)
         }
         return LanguageDisplay.from(code: code)?.name ?? code.uppercased()
+    }
+}
+
+/// L'état d'une ligne de langue, tel que VoiceOver le lit en valeur.
+nonisolated enum StoryLanguageRowState: Equatable {
+    case translated
+    case toTranslate
+    case translating
+
+    var spokenValue: String {
+        switch self {
+        case .translated:
+            return String(localized: "story.language.detail.state.translated", defaultValue: "Traduit", bundle: .main)
+        case .toTranslate:
+            return String(localized: "story.language.detail.state.toTranslate", defaultValue: "À traduire", bundle: .main)
+        case .translating:
+            return String(localized: "story.language.detail.state.translating", defaultValue: "Traduction en cours", bundle: .main)
+        }
     }
 }
