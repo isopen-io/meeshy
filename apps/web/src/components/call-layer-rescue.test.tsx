@@ -6,7 +6,8 @@ import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-s
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { CallOverlaySlot, retryableView } from './call-layer';
+import { retryableView } from './call-layer';
+import { CallOverlaySlot } from './call-stage-layer';
 
 /**
  * L'ÉCRAN D'APPEL DONT LE CHUNK NE VIENT PAS (#25499) — le moteur vit (sonnerie, micro d'un appel sortant) : la coquille

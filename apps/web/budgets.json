@@ -409,6 +409,15 @@
         "source": "Mesure de measure-weight.mjs le 2026-09-29 (`bun run build` puis gzip -9) : 1,63 Ko -- « Qualite et reseau » dans la fiche d un appel (`components/call-network-journal-panel.tsx`, #8698) : le resume (qualite la plus basse, pires perte et latence, reconnexions, relais, reseau, fin) et la chronologie du journal reseau que CE telephone a garde de l appel, relu dans l espace du compte (`lib/calls/call-network-journal-store.ts`). Charge A LA DEMANDE par `routes/call-detail-parts.tsx` ; muet quand le journal est vide. Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge."
       }
     },
+    "call_stage_layer": {
+      "pattern": "^assets/call-stage-layer-[A-Za-z0-9_-]{7}\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 4,
+        "status": "2026-12-22 (#25590) : ENTREE NEUVE, un allegement de la premiere peinture.",
+        "source": "Mesure de measure-weight.mjs le 2026-12-22 (`bun run build` puis `node scripts/measure-weight.mjs`) : 3,24 Ko gzip -9 pour `assets/call-stage-layer-*.js` -- l'etage d'appel (`components/call-stage-layer.tsx` : le `<dialog>` non modal, `useCallPresentation` et la vue de conversation qu'elle lit, et les `import()` de l'ecran d'appel, de la bulle, de l'image dans l'image, de la note et de l'enregistrement). Il vivait dans `assets/index-*.js`, paye par chaque lecteur avant le premier pixel. Charge par `import()` seulement : `call-layer.tsx` le precharge des qu'une socket peut porter un appel (`warmCallStage`, appele par `bridgeCallEvents`), si bien qu'un appel entrant le trouve deja la. Arrondi au Ko superieur."
+      }
+    },
     "call_overlay": {
       "pattern": "^assets/call-overlay-[A-Za-z0-9_-]{7}\\.js$",
       "dynamic_only": true,

@@ -8,6 +8,7 @@ import type { SocketClient } from '@/lib/net/socket';
 import { CALL_RECORDING_SERVER_EVENT_NAMES } from './call-recording';
 import { callRecording } from './call-recording-live';
 import { watchCallSignaling } from './call-signaling';
+import { warmCallStage } from './call-stage-warm';
 import { bindCallTransport } from './call-transport';
 
 /**
@@ -71,6 +72,8 @@ const noDetach = (): void => undefined;
 export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => import('./call-live-frame-live'), queryClient }: BridgeOptions = {}): () => void {
   if (__SHELL__) void import('./shell-call-runtime').then(({ startShellCall }) => startShellCall());
   void import('./call-wake-lock').then(({ startCallWakeLock }) => startCallWakeLock());
+  /* L'étage d'appel de la coquille (#25590) : là avant le premier appel entrant. */
+  void warmCallStage();
   const binding = bindCallTransport({
     connected: () => socket.connected,
     emit: (event, payload) => socket.emit(event, payload),
