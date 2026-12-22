@@ -107,10 +107,13 @@ final class CallBannerContrastTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let sources = ["Meeshy/Features/Call/Views/IncomingCallView.swift", "Meeshy/Features/Call/Views/CallVoicemailPanel.swift"]
+        let sources = [
+            "Meeshy/Features/Call/Views/IncomingCallView.swift", "Meeshy/Features/Call/Views/CallVoicemailPanel.swift",
+            "Meeshy/Features/Call/Views/CallInAppBannerView.swift", "Meeshy/Features/Call/Views/CallWaitingBannerView.swift",
+        ]
         for relative in sources {
             let text = (try? String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)) ?? ""
-            XCTAssertTrue(text.contains("CallBannerContrast.glyphInk(onSolid: tint)"), "\(relative) : le glyphe doit suivre l'aplat")
+            XCTAssertTrue(text.contains("CallBannerContrast.glyphInk(onSolid:"), "\(relative) : le glyphe doit suivre l'aplat")
         }
     }
 }

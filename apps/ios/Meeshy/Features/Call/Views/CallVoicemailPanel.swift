@@ -59,7 +59,7 @@ struct CallEndedPill: View {
         Button(action: action) {
             Label(title, systemImage: icon)
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(CallBannerContrast.glyphInk(onSolid: tint))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, MeeshySpacing.lg)

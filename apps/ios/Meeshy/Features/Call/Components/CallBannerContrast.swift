@@ -25,6 +25,14 @@ enum CallBannerContrast {
     /// que 2.1:1 contre l'arrêt haut — `indigo200` passe 4.2:1/6.7:1.
     nonisolated static var speakerActiveTint: Color { MeeshyColors.indigo200 }
 
+    /// #25625 — l'encre d'un glyphe posé sur un aplat d'appel. Sur le vert
+    /// « confirmer » (Accepter, Répondre, Réessayer) le blanc ne tient que
+    /// 1,92:1 ; l'indigo le plus profond tient 8,3:1, la tenue `confirm` du
+    /// web (D-267). Ailleurs (rouge de Fin) le glyphe reste blanc.
+    nonisolated static func glyphInk(onSolid fill: Color) -> Color {
+        fill == MeeshyColors.success ? MeeshyColors.indigo950 : Color.white
+    }
+
     /// Ratio de contraste WCAG entre deux couleurs (formule sRGB relative
     /// luminance standard). Symétrique — l'ordre des arguments n'importe pas.
     nonisolated static func contrastRatio(_ a: Color, _ b: Color) -> Double {
