@@ -535,4 +535,17 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertFalse(view.contains(".pickerStyle(.segmented)"))
         XCTAssertFalse(view.contains("Capsule().fill(MeeshyColors.brandGradient)"))
     }
+
+    // MARK: - Appareils chiffrés
+
+    func test_encryptedDevices_buttonsAreKit_andTheCodeMorphsInPlaceOfTheButton() throws {
+        let sheet = try code(Self.views + "EncryptedDevices/EncryptedDeviceSheet.swift")
+        XCTAssertTrue(sheet.contains(".meeshyMotion(.morph, value: shown != nil)"))
+        XCTAssertTrue(sheet.contains("kind: prominent ? .primary : .tinted, width: .fill"))
+        XCTAssertFalse(sheet.contains(".easeInOut"))
+        let list = try code(Self.views + "EncryptedDevices/EncryptedDevicesView.swift")
+        XCTAssertTrue(list.contains("systemImage: \"qrcode.viewfinder\", kind: .primary, width: .fill"))
+        XCTAssertTrue(list.contains(".disabled(model.loadState == .offline)"))
+        XCTAssertTrue(list.contains("e2ee.devices.scan.hint"))
+    }
 }
