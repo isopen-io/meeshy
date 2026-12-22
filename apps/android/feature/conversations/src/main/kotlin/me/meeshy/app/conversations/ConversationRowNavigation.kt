@@ -20,6 +20,11 @@ data class ConversationRowNavigation(
      * inconnu) laisse l'hôte faire précéder l'appel de « peut-être au volant » (#21148).
      */
     val onCall: ((conversationId: String, peerName: String, peerUserId: String?) -> Unit)? = null,
+    /**
+     * « Rejoindre » l'appel en cours d'une ligne (#23770) : l'hôte ouvre l'écran d'appel sur l'appel serveur, répondu
+     * d'office ; `null` = la ligne ne propose rien.
+     */
+    val onJoinCall: ((ConversationRowJoinRequest) -> Unit)? = null,
     /** La fiche de la conversation HORS du fil (#15989), ouverte par son avatar ; `null` = l'avatar reste à la ligne. */
     val onViewConversationInfo: ((conversation: ApiConversation, readerId: String?) -> Unit)? = null,
     /** La story du pair d'un direct, ouverte par son anneau ; `null` = l'anneau ne s'ouvre pas. */

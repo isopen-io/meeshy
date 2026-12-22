@@ -132,7 +132,6 @@ const fr = {
      MINIMAL, comme la directive porteur le demande : un emoji, un mot, on
      publie. Le composeur d'humeur complet d'iOS (`ComposerMoodSurface.swift`)
      reste hors tranche. */
-  'status.compose.title': 'Mon humeur',
   'status.compose.pick': 'Choisir une humeur',
   'status.compose.note': 'Un mot, si vous voulez',
   'status.compose.publish': 'Publier',
@@ -292,6 +291,8 @@ const fr = {
   'notifications.empty.all': 'Aucune notification',
   'notifications.empty.unread': 'Aucune notification non lue',
   'notifications.empty.category': 'Aucune notification dans « {category} »',
+  'notifications.empty.showAll': 'Tout voir',
+  'notifications.empty.refresh': 'Actualiser',
   'notifications.loading': 'Chargement des notifications',
   'notifications.error.title': 'Impossible de charger les notifications',
   'notifications.error.body': 'Réessayez dans un instant.',

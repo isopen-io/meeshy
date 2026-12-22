@@ -55,6 +55,9 @@ struct EmailVerificationView: View {
 
                 successOverlay
             }
+            // L'insertion du voile de succès s'anime depuis son HÔTE (#25800) :
+            // posée sur la vue insérée, l'animation n'animait pas son arrivée.
+            .meeshyMotion(.rise, value: viewModel.verificationSuccess)
             // #8059 — la vérification réussie REFERME la feuille : l'hôte reçoit
             // de quoi ouvrir la session, la pose une fois la feuille partie.
             .task(id: viewModel.verificationSuccess) {
@@ -65,11 +68,16 @@ struct EmailVerificationView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Le ✕ « Fermer » des portes d'accès (#25800).
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "emailVerification.nav.close", defaultValue: "Fermer")) {
+                    Button {
                         dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(MeeshyFont.fixedGlyph(MeeshyFont.headlineSize, weight: .medium))
+                            .foregroundStyle(theme.textSecondary)
                     }
-                    .foregroundStyle(MeeshyColors.indigo400)
+                    .accessibilityLabel(String(localized: "emailVerification.nav.close", defaultValue: "Fermer"))
                 }
             }
         }
@@ -120,45 +128,34 @@ struct EmailVerificationView: View {
 
     // MARK: - Resend Section
 
+    /// « Renvoyer le code » est un bouton-texte du kit (#25800) : dessiné à
+    /// 36 pt, il garde une cible de 44 pt. Ses trois états vivent SUR lui —
+    /// repos, en cours (le kit garde le titre et dit « en cours »), confirmé
+    /// (« Code renvoyé ! », en vert, éteint).
     private var resendSection: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            Button {
-                Task { await viewModel.resendCode() }
-            } label: {
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    if viewModel.isResending {
-                        ProgressView()
-                            .controlSize(.small)
-                            .tint(MeeshyColors.indigo400)
-                    } else if viewModel.resendSuccess {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(MeeshyColors.success)
-                        Text(String(localized: "emailVerification.resendConfirmed", defaultValue: "Code renvoyé !"))
-                            .foregroundStyle(MeeshyColors.success)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                        Text(String(localized: "emailVerification.resendButton", defaultValue: "Renvoyer le code"))
-                    }
-                }
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(MeeshyColors.indigo400)
-            }
-            .disabled(viewModel.isResending || viewModel.resendSuccess)
-            // Idem : l'état « renvoi en cours » se réduit à un spinner. Label
-            // stable couvrant les trois états (repos / en cours / confirmé) et
-            // remplaçant la lecture des glyphes décoratifs internes.
-            .accessibilityLabel(resendButtonAccessibilityLabel)
+        MeeshyButton(resendTitle,
+                     systemImage: viewModel.resendSuccess ? "checkmark.circle.fill" : "arrow.clockwise",
+                     kind: .text, size: .s36,
+                     tint: resendTint,
+                     isPending: viewModel.isResending) {
+            Task { await viewModel.resendCode() }
         }
+        .disabled(viewModel.resendSuccess)
+        .meeshyMotion(.morph, value: viewModel.resendSuccess)
     }
 
-    private var resendButtonAccessibilityLabel: String {
-        if viewModel.isResending {
-            return String(localized: "emailVerification.resending.a11y", defaultValue: "Envoi du code en cours")
-        }
-        if viewModel.resendSuccess {
-            return String(localized: "emailVerification.resendConfirmed", defaultValue: "Code renvoyé !")
-        }
-        return String(localized: "emailVerification.resendButton", defaultValue: "Renvoyer le code")
+    /// Au repos, l'encre du kit (indigo lisible sur les deux thèmes) ; une
+    /// fois renvoyé, le vert en ENCRE AA sur le fond clair, le vert vif sur
+    /// le sombre (#25800) — `success` seul tombe à 1,9:1 sur le blanc.
+    private var resendTint: Color? {
+        guard viewModel.resendSuccess else { return nil }
+        return theme.mode.isDark ? MeeshyColors.success : MeeshyColors.successInk
+    }
+
+    private var resendTitle: String {
+        viewModel.resendSuccess
+            ? String(localized: "emailVerification.resendConfirmed", defaultValue: "Code renvoyé !")
+            : String(localized: "emailVerification.resendButton", defaultValue: "Renvoyer le code")
     }
 
     // MARK: - Success Overlay
@@ -185,7 +182,6 @@ struct EmailVerificationView: View {
                 .accessibilityElement(children: .combine)
             }
             .transition(.opacity)
-            .animation(.easeInOut(duration: 0.3), value: viewModel.verificationSuccess)
             // Overlay de succès plein écran : marqué modal pour que le focus
             // VoiceOver s'y déplace et que le contenu masqué en dessous soit ignoré.
             .accessibilityAddTraits(.isModal)

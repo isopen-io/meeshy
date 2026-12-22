@@ -58,7 +58,6 @@ const deCallQuality = {
   'callJournal.event.profile': 'Netzwerk: {profile} · Stimme {bitrate}',
   'callJournal.event.relay': 'Über den Server weitergeleitet',
   'callJournal.event.direct': 'Direkte Verbindung',
-  'call.video.frozen': 'Schwaches Netz: Ihr Video ist verlangsamt',
   'call.video.suspended': 'Schwaches Netz: Ihr Video ist pausiert, der Ton läuft weiter',
   'call.alert.weakNetwork': 'Die Verbindung von {name} ist instabil',
   'call.alert.peerReconnecting': '{name} stellt die Verbindung wieder her…',

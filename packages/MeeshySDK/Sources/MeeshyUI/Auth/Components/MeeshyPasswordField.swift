@@ -193,6 +193,7 @@ public struct MeeshyPasswordField<Field: Hashable>: View {
         Button(action: toggle) {
             Image(systemName: reveal.symbolName)
                 .foregroundStyle(eyeColor)
+                .meeshyMotion(.morph, value: reveal.isRevealed)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }

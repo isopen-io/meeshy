@@ -2,6 +2,7 @@ import { act, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { callEngineFailureStore } from '@/lib/calls/call-engine-failure-store';
 import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-store';
 import { warmCallStage } from '@/lib/calls/call-stage-warm';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -19,6 +20,7 @@ import { CallLayer, retryableView } from './call-layer';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 const callStateAvant = callStore.getState();
+const echecAvant = callEngineFailureStore.getState().retry;
 
 beforeAll(async () => {
   await loadInterfaceCatalog('fr');
@@ -29,6 +31,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await act(async () => {
     callStore.setState({ call: callStateAvant.call, waiting: callStateAvant.waiting, notice: callStateAvant.notice });
+    callEngineFailureStore.setState({ retry: echecAvant });
   });
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
@@ -122,6 +125,49 @@ describe("l'étage d'appel (#25590)", () => {
       expect(document.body.querySelector('[data-stage-under-test]')).not.toBeNull();
       expect(document.body.querySelector('[data-call-rescue]')).toBeNull();
       await act(async () => root.unmount());
+      host.remove();
+    }));
+});
+
+describe('« L’appel n’a pas pu démarrer » dans la couche d’appel (#25560)', () => {
+  test('réveillé avec l’étage, le toast paraît au premier rendu, même si le réseau vient de tomber', () =>
+    quietly(async () => {
+      await warmCallStage();
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      act(() => root.render(<CallLayer />));
+      act(() => callEngineFailureStore.setState({ retry: () => undefined }));
+      expect(document.body.querySelector('[data-call-engine-failure]')).not.toBeNull();
+      await act(async () => {
+        callEngineFailureStore.setState({ retry: null });
+        root.unmount();
+      });
+      host.remove();
+    }));
+
+  test('son chunk raté une fois ne le condamne pas : il se retente et le toast paraît', () =>
+    quietly(async () => {
+      let attempts = 0;
+      const Failure = () => <p data-failure-under-test="" />;
+      const engineFailure = retryableView(() => (++attempts === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Failure })));
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      await act(async () => root.render(<CallLayer engineFailure={engineFailure} />));
+      await act(async () => callEngineFailureStore.setState({ retry: () => undefined }));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3100));
+      });
+      expect(attempts).toBe(2);
+      expect(document.body.querySelector('[data-failure-under-test]')).not.toBeNull();
+      await act(async () => {
+        callEngineFailureStore.setState({ retry: null });
+        root.unmount();
+      });
       host.remove();
     }));
 });

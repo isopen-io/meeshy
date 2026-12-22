@@ -58,7 +58,7 @@ export function StudioInlinePanel({
       }}
     >
       <div className="flex shrink-0 items-center gap-2">
-        <h2 className="flex-1 truncate text-body font-bold">{title}</h2>
+        <h2 className="flex-1 truncate text-body font-semibold">{title}</h2>
         <StudioToolClose lang={lang} probe={probe} onClose={onClose} focusOnOpen={focusOnOpen} />
       </div>
       <div data-story-inline-panel-body className="flex min-h-0 flex-col gap-2 overflow-y-auto [&>*]:shrink-0">

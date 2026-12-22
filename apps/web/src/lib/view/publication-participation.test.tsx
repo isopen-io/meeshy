@@ -76,7 +76,6 @@ describe('ce que le rail de la story allume', () => {
       react: false,
       comments: false,
       forward: false,
-      share: false,
       repost: false,
     });
   });
@@ -86,7 +85,6 @@ describe('ce que le rail de la story allume', () => {
       react: true,
       comments: true,
       forward: true,
-      share: true,
       repost: false,
     });
   });

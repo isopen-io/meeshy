@@ -19,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.graphicsLayer
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.HeldPresence
 import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.motion.motionSpec
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -62,10 +63,13 @@ internal val ReactionsRestingOffset = ReactionStripLayout.RESTING_OFFSET_DP.dp
 /** Ce dont la cible de 40 dp du smiley déborde la bande de 22 dp, de chaque côté. */
 internal val AddHitOverflow = ((ReactionStripLayout.HIT_DIAMETER_DP - ReactionStripLayout.STRIP_HEIGHT_DP) / 2).dp
 
+/** Ce dont la cible de 40 dp du smiley déborde son disque visible de 24 dp, de chaque côté. */
+internal val AddHitInset = ((ReactionStripLayout.HIT_DIAMETER_DP - ReactionStripLayout.CHIP_DIAMETER_DP) / 2).dp
+
 /**
  * La bande de réactions, port d'iOS `BubbleReactionsOverlay` : posée HORS de la bulle, à cheval
- * sur son bord bas (l'hôte l'aligne et la décale). Au plus 4 pastilles de 22 dp, puis « +N », puis
- * — sur le dernier message reçu seulement — le smiley d'ajout. La pastille où le lecteur a réagi
+ * sur son bord bas (l'hôte l'aligne et la décale). Tout à gauche — sur le dernier message reçu
+ * seulement — le smiley d'ajout (#25759), puis au plus 4 pastilles de 22 dp, puis « +N ». La pastille où le lecteur a réagi
  * est chargée de l'accent (50 % clair / 70 % sombre, trait 2,5 dp, ombre) ; les autres restent
  * discrètes. Tap = bascule, appui long = détail des réactions.
  */
@@ -82,6 +86,7 @@ internal fun ReactionStrip(
     onOpenReactPicker: (() -> Unit)? = null,
     expandsAddHit: Boolean = false,
     animationGate: ReactionAnimationGate = ReactionAnimationGate.Shared,
+    addPresence: HeldPresence<Unit> = rememberAddButtonPresence(showsAddButton),
 ) {
     val layout = ReactionStripLayout.of(reactions.size, isOutgoing = false, isLastReceivedMessage = showsAddButton)
     val visible = reactions.take(layout.visibleCount)
@@ -91,6 +96,16 @@ internal fun ReactionStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
     ) {
+        AddButtonHandoff(addPresence, collapses = reactions.isNotEmpty()) {
+            if (onAddReaction != null) {
+                ReactionAddButton(
+                    accent = accent,
+                    onQuickReact = onAddReaction,
+                    onOpenPicker = onOpenReactPicker,
+                    expandsHit = expandsAddHit,
+                )
+            }
+        }
         visible.forEach { entry ->
             // Une pastille garde son état (le rebond) attaché à SON emoji : sans clé, une réaction
             // qui change de rang ferait rebondir la voisine qui prend sa place.
@@ -98,21 +113,13 @@ internal fun ReactionStrip(
                 ReactionChip(
                     entry = entry,
                     accent = accent,
-                    isNew = animationGate.shouldAnimate(messageId, entry.emoji),
+                    impact = animationGate.impact(messageId, entry.emoji),
                     onClick = onReactionClick?.let { { it(entry.emoji) } },
                     onLongClick = onReactionLongPress,
                 )
             }
         }
         if (overflow > 0) OverflowChip(count = overflow, accent = accent, onClick = onReactionLongPress)
-        if (showsAddButton && onAddReaction != null) {
-            ReactionAddButton(
-                accent = accent,
-                onQuickReact = onAddReaction,
-                onOpenPicker = onOpenReactPicker,
-                expandsHit = expandsAddHit,
-            )
-        }
     }
 }
 
@@ -121,7 +128,7 @@ internal fun ReactionStrip(
 private fun ReactionChip(
     entry: ReactionEntry,
     accent: Color,
-    isNew: Boolean,
+    impact: Long?,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
 ) {
@@ -143,7 +150,8 @@ private fun ReactionChip(
             firstFrame[0] = false
             return@LaunchedEffect
         }
-        if (reduceMotion) return@LaunchedEffect
+        // Un ajout gonfle et tremble par la comète : la pulsation ne reste que pour ce qui n'en est pas un.
+        if (reduceMotion || impact != null) return@LaunchedEffect
         pulse.snapTo(REACTION_PULSE_PEAK)
         pulse.animateTo(1f, motionSpec(reduceMotion, REACTION_PULSE_RESPONSE, REACTION_PULSE_DAMPING))
     }
@@ -159,7 +167,7 @@ private fun ReactionChip(
     }
     Row(
         modifier = Modifier
-            .reactionComet(isNew)
+            .reactionComet(impact)
             .graphicsLayer { scaleX = pulse.value; scaleY = pulse.value }
             .then(if (onClick == null && onLongClick == null) Modifier else Modifier.bounceOnTap())
             .height(22.dp)

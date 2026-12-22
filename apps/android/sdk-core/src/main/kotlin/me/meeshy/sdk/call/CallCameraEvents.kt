@@ -22,19 +22,24 @@ enum class CallCameraEvent {
  * [CameraVideoCapturer.CameraEventsHandler], appelés sur un fil de WebRTC, sous forme d'un flux typé. Il ne décide rien :
  * la loi est [me.meeshy.sdk.model.call.CallCameraInterruptionLaw], le moment est celui de l'appel.
  */
-internal class CallCameraEvents : CameraVideoCapturer.CameraEventsHandler {
+internal class CallCameraEvents(
+    private val faults: CallMediaFaultReporting = CallMediaFaultReporting.None,
+) : CameraVideoCapturer.CameraEventsHandler {
     private val mutableEvents = MutableSharedFlow<CallCameraEvent>(extraBufferCapacity = 16)
     val events: SharedFlow<CallCameraEvent> = mutableEvents.asSharedFlow()
 
     override fun onCameraError(errorDescription: String?) {
+        faults.report(CAMERA_STAGE, errorDescription ?: "error")
         mutableEvents.tryEmit(CallCameraEvent.Error)
     }
 
     override fun onCameraDisconnected() {
+        faults.report(CAMERA_STAGE, "disconnected")
         mutableEvents.tryEmit(CallCameraEvent.Disconnected)
     }
 
     override fun onCameraFreezed(errorDescription: String?) {
+        faults.report(CAMERA_STAGE, errorDescription ?: "freezed")
         mutableEvents.tryEmit(CallCameraEvent.Freezed)
     }
 
@@ -45,4 +50,8 @@ internal class CallCameraEvents : CameraVideoCapturer.CameraEventsHandler {
     }
 
     override fun onCameraClosed() = Unit
+
+    private companion object {
+        const val CAMERA_STAGE = "camera"
+    }
 }

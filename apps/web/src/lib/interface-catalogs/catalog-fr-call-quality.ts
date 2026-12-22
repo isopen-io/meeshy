@@ -58,7 +58,6 @@ const frCallQuality = {
   'callJournal.event.profile': 'Réseau : {profile} · voix {bitrate}',
   'callJournal.event.relay': 'Relayé par le serveur',
   'callJournal.event.direct': 'Connexion directe',
-  'call.video.frozen': 'Réseau faible : votre vidéo est ralentie',
   'call.video.suspended': 'Réseau faible : votre vidéo est en pause, l’audio continue',
   'call.alert.weakNetwork': 'La connexion de {name} est instable',
   'call.alert.peerReconnecting': '{name} se reconnecte…',

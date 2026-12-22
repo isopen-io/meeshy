@@ -105,14 +105,14 @@ describe('/story/st-amie-1 — la story d’autrui se manie comme sur iOS', () =
 });
 
 describe('/story/st-mienne — ma story se manie comme sur iOS', () => {
-  test('le menu « … » offre « Supprimer », jamais « Signaler » ni un second « Enregistrer »', async () => {
+  test('le menu « … » offre « Supprimer », jamais « Signaler » ; le rail ne porte aucun « Enregistrer » (#25787)', async () => {
     const host = await mountAt('/story/st-mienne');
     const rail = actions(host);
     expect(rail).not.toContain('repost');
+    expect(rail).not.toContain('save');
     const items = await openMenu(host);
     expect(items).toContain('delete');
     expect(items).not.toContain('report');
-    expect(items).not.toContain('save');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="delete"]')?.click());
     await waitFor(host, '[data-confirm-dialog="my-story-delete"]');
   });
@@ -240,19 +240,37 @@ describe('/story/:id — la session plein écran', () => {
   });
 });
 
-describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à média', () => {
-  test('le rail le pose juste après « Republier », le menu ne le répète pas', async () => {
+describe('/story/st-amie-2 — « Composer » au menu « … » de la story d’autrui à média, comme iOS (#25787)', () => {
+  test('le menu l’offre après « Envoyer » quand le rail porte Envoyer, le rail ne le porte plus', async () => {
     const host = await mountAt('/story/st-amie-2');
-    const rail = actions(host);
-    expect(rail.indexOf('compose')).toBe(rail.indexOf('repost') + 1);
+    expect(actions(host)).not.toContain('compose');
     const items = await openMenu(host);
-    expect(items).not.toContain('compose');
+    expect(items).toContain('compose');
+    if (items.includes('save')) expect(items.indexOf('save')).toBeGreaterThan(items.indexOf('compose'));
   });
 
-  test('ma story n’offre pas « Composer »', async () => {
+  test('ma story n’offre « Composer » ni au rail ni au menu', async () => {
     const host = await mountAt('/story/st-mienne');
     expect(actions(host)).not.toContain('compose');
+    expect(await openMenu(host)).not.toContain('compose');
   });
+});
+
+describe('/story/:id — aucune action n’est à la fois au rail et au menu « … » (#25787, règle 3 de #21517)', () => {
+  /* Les clés du menu dans le vocabulaire du rail : « share » y est « Envoyer » (`forward` au rail), et « comments »
+     y ferme ou rouvre les commentaires (`commentSettings` chez iOS), un AUTRE geste que les lire. */
+  const GESTURE_OF: Readonly<Record<string, string>> = { share: 'forward', comments: 'commentSettings' };
+  const sameGesture = (item: string): string => GESTURE_OF[item] ?? item;
+
+  for (const id of ['st-amie-1', 'st-amie-2', 'st-mienne']) {
+    test(`/story/${id}`, async () => {
+      const host = await mountAt(`/story/${id}`);
+      const rail = actions(host);
+      expect(rail.length).toBeGreaterThan(0);
+      const items = (await openMenu(host)).map(sameGesture);
+      expect(items.filter((item) => rail.includes(item))).toEqual([]);
+    });
+  }
 });
 
 describe('/story/:id — la légende tronquée se déplie', () => {

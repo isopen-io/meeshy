@@ -87,12 +87,8 @@ private struct FaceRampEntryButton: View {
     }
 
     private var badge: some View {
-        Text("\(entry.awaitingCount)")
-            .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .heavy))
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, MeeshySpacing.xs)
-            .frame(minWidth: 16, minHeight: 16)
-            .background(Capsule().fill(MeeshyColors.indigo500))
+        MeeshyBadge(.count(entry.awaitingCount), surface: .solid, kind: .accent, tint: MeeshyColors.indigo500, size: .s18)
             .overlay(Capsule().strokeBorder(isDark ? Color.black : Color.white, lineWidth: MeeshyBorder.emphasis))
+            .accessibilityHidden(true)
     }
 }

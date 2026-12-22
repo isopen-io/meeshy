@@ -2,7 +2,7 @@ import '@/styles/discover-rows.css';
 import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { useStore } from 'zustand/react';
 
-import { LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
+import { CommunitySearchRow, CommunitySearchStatus, LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
 import { Glyph } from '@/components/glyph';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
@@ -16,7 +16,7 @@ import { layerMotion } from '@/lib/view/dialog-exit';
 import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { impact } from '@/lib/view/haptics';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
-import { useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
+import { useEverywhereCommunities, useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
 import { useMinute } from '@/lib/view/use-minute';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
@@ -25,21 +25,22 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
  * (iOS), PRÉSENTÉE PAR-DESSUS LA LISTE comme sur iOS : `/chats?search=<q>`
  * l'ouvre (`GlobalSearchOverlay`, `list-message-search.tsx`), le retour la
  * ferme. Pas d'adresse à elle : la table des routes est dans la première
- * peinture, et chaque route y paie sa carte de préchargement. Un champ, trois onglets — MESSAGES (toutes les
+ * peinture, et chaque route y paie sa carte de préchargement. Un champ, quatre onglets — MESSAGES (toutes les
  * conversations du lecteur), POSTS (posts, réels et stories que la loi
  * d'audience du fil lui laisse voir ; l'onglet « Conversations » d'autrefois
  * est remplacé, la liste filtrant déjà les conversations par leur nom) et
- * PERSONNES. On y arrive par « Recherche globale », au bout de la barre de recherche de la liste, et `?tab=`
+ * PERSONNES, puis COMMUNAUTÉS en dernier comme sur iOS (#25788 : les miennes
+ * depuis le cache, puis les publiques servies). On y arrive par « Recherche globale », au bout de la barre de recherche de la liste, et `?tab=`
  * choisit l'onglet ouvert.
  *
  * Chaque onglet ne lit que lorsqu'il est visible ; une requête déjà faite se
  * repeint depuis le cache, sans attendre le réseau.
  */
 
-export const SEARCH_TABS = ['messages', 'posts', 'people'] as const;
+export const SEARCH_TABS = ['messages', 'posts', 'people', 'communities'] as const;
 export type SearchTab = (typeof SEARCH_TABS)[number];
 
-const TAB_KEY: Readonly<Record<SearchTab, GlobalSearchCatalogKey>> = { messages: 'tab.messages', posts: 'tab.posts', people: 'tab.people' };
+const TAB_KEY: Readonly<Record<SearchTab, GlobalSearchCatalogKey>> = { messages: 'tab.messages', posts: 'tab.posts', people: 'tab.people', communities: 'tab.communities' };
 
 export const searchTabOf = (raw: string | null): SearchTab => (SEARCH_TABS as readonly string[]).includes(raw ?? '') ? (raw as SearchTab) : 'messages';
 
@@ -93,6 +94,30 @@ function PeopleTab({ language, query }: { readonly language: InterfaceLanguage; 
     </div>
   );
 }
+
+function CommunitiesTab({ language, query }: { readonly language: InterfaceLanguage; readonly query: string }) {
+  const search = useEverywhereCommunities(query);
+  return (
+    <div className="relative">
+      <RevalidatingPill shown={search.revalidating} label={globalSearchText(language, 'search.loading')} />
+      <ul data-discover-rise className="grid gap-0.5">
+        {search.communities.map((result) => (
+          <CommunitySearchRow key={result.id} result={result} language={language} />
+        ))}
+      </ul>
+      <CommunitySearchStatus language={language} state={search.state} isEmpty={search.communities.length === 0} onRetry={search.retry} />
+    </div>
+  );
+}
+
+type TabPanelProps = { readonly language: InterfaceLanguage; readonly query: string };
+
+const TAB_PANEL: Readonly<Record<SearchTab, (props: TabPanelProps) => ReturnType<typeof MessagesTab>>> = {
+  messages: MessagesTab,
+  posts: PostsTab,
+  people: PeopleTab,
+  communities: CommunitiesTab,
+};
 
 function RecentEntry({
   language,
@@ -196,6 +221,7 @@ export default function GlobalSearchScreen({
   const input = useRef<HTMLInputElement | null>(null);
   const panelId = useId();
   const short = query.trim().length < 2;
+  const TabPanel = TAB_PANEL[tab];
   const clearQuery = () => {
     setQuery('');
     input.current?.focus();
@@ -295,12 +321,8 @@ export default function GlobalSearchScreen({
           >
             {recent.length > 0 ? <RecentSearches key="recent" language={language} recent={recent} onPick={setQuery} onForget={forget} onClear={clearRecent} /> : null}
           </ExitPresence>
-        ) : tab === 'messages' ? (
-          <MessagesTab language={language} query={query} />
-        ) : tab === 'posts' ? (
-          <PostsTab language={language} query={query} />
         ) : (
-          <PeopleTab language={language} query={query} />
+          <TabPanel language={language} query={query} />
         )}
       </div>
     </div>

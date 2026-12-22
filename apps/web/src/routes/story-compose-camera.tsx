@@ -639,7 +639,7 @@ export function StudioCamera({
       role="dialog"
       aria-modal="true"
       aria-label={translate(lang, 'story.studio.camera.title')}
-      className="fixed inset-0 z-50 overflow-hidden bg-black"
+      className="fixed inset-0 z-50 overflow-hidden bg-media-backdrop"
       {...layerMotion(leaving, { ...INFORM_FADE, touchAction: 'none' })}
       onPointerDown={onViewDown}
       onPointerMove={onViewMove}
@@ -647,7 +647,7 @@ export function StudioCamera({
       onPointerCancel={onViewEnd}
       onClick={onViewTap}
     >
-      {shutterFlashes > 0 ? <span key={shutterFlashes} aria-hidden="true" data-story-camera-shutter-veil className="studio-shutter-veil pointer-events-none absolute inset-0 z-20 bg-white" /> : null}
+      {shutterFlashes > 0 ? <span key={shutterFlashes} aria-hidden="true" data-story-camera-shutter-veil className="studio-shutter-veil pointer-events-none absolute inset-0 z-20 bg-on-media" /> : null}
       {/* LE SOL BLANC s'allume d'un coup, jamais en fondu : la lumière doit
           être pleine au moment où l'image est prise. */}
       {floor !== 'off' ? (
@@ -668,7 +668,7 @@ export function StudioCamera({
           aria-hidden="true"
           data-story-camera-edge={recording !== null ? 'recording' : 'idle'}
           className={`pointer-events-none absolute block${recording !== null ? ' motion-safe:animate-pulse' : ''}`}
-          style={{ ...edgeBox(floor), borderStyle: 'solid', borderWidth: EDGE_WIDTH, borderColor: recording !== null ? 'var(--color-error)' : 'rgba(255,255,255,0.35)' }}
+          style={{ ...edgeBox(floor), borderStyle: 'solid', borderWidth: EDGE_WIDTH, borderColor: recording !== null ? 'var(--color-error)' : 'color-mix(in srgb, var(--color-on-media) 35%, transparent)' }}
         />
       ) : null}
       {/* La FENÊTRE du viseur borne l'image : un zoom numérique agrandit la
@@ -692,7 +692,7 @@ export function StudioCamera({
       </div>
       {status === 'unavailable' ? (
         <div className="absolute inset-x-6 top-1/2 flex -translate-y-1/2 flex-col items-center gap-4">
-          <p data-story-camera-unavailable role="alert" className="text-center text-body" style={{ color: '#fff' }}>
+          <p data-story-camera-unavailable role="alert" className="text-center text-body" style={{ color: 'var(--color-on-media)' }}>
             {translate(lang, 'story.studio.camera.unavailable')}
           </p>
           {/* UN REFUS DÉFINITIF MÈNE AUX RÉGLAGES DE L'APP (#9032, comme le
@@ -813,7 +813,7 @@ export function StudioCamera({
                 data-story-camera-countdown
                 role="timer"
                 className="whitespace-nowrap rounded-full px-3 py-1 text-caption font-bold tabular-nums"
-                style={{ backgroundColor: 'var(--ios-warning)', color: '#111' }}
+                style={{ backgroundColor: 'var(--ios-warning)', color: 'var(--color-media-backdrop)' }}
               >
                 {translate(lang, 'composer.recording.remaining', { seconds: String(filmRemaining) })}
               </span>
@@ -842,7 +842,7 @@ export function StudioCamera({
           </Suspense>
         ) : null}
         {hintShown ? (
-          <p aria-hidden="true" data-story-camera-hint className="text-center text-caption" style={floor === 'off' ? { color: 'rgba(255,255,255,0.85)', textShadow: '0 1px 2px rgba(0,0,0,0.6)' } : { color: '#111' }}>
+          <p aria-hidden="true" data-story-camera-hint className="text-center text-caption" style={floor === 'off' ? { color: 'var(--color-on-media-2)', textShadow: '0 1px 2px color-mix(in srgb, var(--color-media-backdrop) 60%, transparent)' } : { color: 'var(--color-media-backdrop)' }}>
             {translate(lang, hintKey)}
           </p>
         ) : null}
@@ -882,7 +882,7 @@ export function StudioCamera({
             disabled={!live}
             aria-label={translate(lang, shutterLabel)}
             className="btn-press grid size-20 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{ border: `4px solid ${floor === 'off' ? '#fff' : '#111'}`, outlineColor: 'var(--color-ios-brand)', opacity: live ? 1 : 0.5, touchAction: 'none' }}
+            style={{ border: `4px solid ${floor === 'off' ? 'var(--color-on-media)' : 'var(--color-media-backdrop)'}`, outlineColor: 'var(--color-ios-brand)', opacity: live ? 1 : 0.5, touchAction: 'none' }}
             onPointerDown={(event) => {
               if (!live || event.button !== 0) return;
               const already = recordingRef.current !== null;
@@ -927,7 +927,7 @@ export function StudioCamera({
               <span
                 data-story-camera-shutter-core="disc"
                 className="absolute inset-0 rounded-full"
-                style={{ ...SHUTTER_CORE, backgroundColor: photoFirst ? '#fff' : 'var(--color-error)', opacity: recording === null ? 1 : 0, scale: recording === null ? '1' : '0.46' }}
+                style={{ ...SHUTTER_CORE, backgroundColor: photoFirst ? 'var(--color-on-media)' : 'var(--color-error)', opacity: recording === null ? 1 : 0, scale: recording === null ? '1' : '0.46' }}
               />
               <span
                 data-story-camera-shutter-core="stop"

@@ -113,6 +113,7 @@ class CallEndedPillsIsoIosTest {
 
         rule.mainClock.autoAdvance = false
         choices = listOf(CallEndedChoice.Retry, CallEndedChoice.Close)
+        rule.waitForIdle()
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.onNodeWithText("Leave a message").assertExists()
         rule.onNodeWithText("Retry").assertExists()

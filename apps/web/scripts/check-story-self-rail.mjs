@@ -277,11 +277,11 @@ async function runScheme({ colorScheme, locale, dir }) {
   check(true, `${tag} : le réseau revenu, Publier se rallume`);
 
   await page.click('[data-mood-publish]');
-  /* Une humeur SANS mot demande confirmation (#10527) : la question prend la
-     place du bouton Publier, et « Publier sans mot » la confirme. */
-  await page.waitForSelector('[data-mood-bare]', { timeout: 8000 });
+  /* Une humeur SANS mot demande confirmation (#10527) : la question s'ouvre
+     dans la feuille de confirmation (#25763), et « Publier quand même » la confirme. */
+  await page.waitForSelector('dialog[data-confirm-dialog="mood-bare"]', { timeout: 8000 });
   check(true, `${tag} : sans mot, la question de confirmation se pose avant de publier`);
-  await page.click('[data-mood-bare-publish]');
+  await page.click('dialog[data-confirm-dialog="mood-bare"] [data-confirm="confirm"]');
 
   await page.waitForSelector(`${MOOD}[data-mood]`, { timeout: 8000 });
   const apres = await page.evaluate(
@@ -337,21 +337,54 @@ async function runScheme({ colorScheme, locale, dir }) {
      `StoryTrayActionResolver.avatarTap` : `.createStory` quand ni
      `hasMyStory` ni `hasAnyStory`. Le rail lit le MÊME cache que le listing
      (`useStoryTray`) : revenir sur « / » après la suppression doit donc
-     montrer une cellule dont le centre n'est plus INERTE. */
-  await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
-  await page.waitForSelector(CELL, { timeout: 8000 });
-  const apresSuppression = await page.evaluate(
-    (cell) => ({
-      listing: document.querySelector(`${cell} [data-story-self-open]`)?.getAttribute('href') ?? null,
-      studio: document.querySelector(`${cell} [data-story-self-create]`)?.getAttribute('href') ?? null,
-    }),
-    CELL,
-  );
-  check(apresSuppression.listing === null, `${tag} : sans aucune story, ma pastille centrale ne lie plus « /stories/mine » — obtenu « ${apresSuppression.listing} »`);
-  check(
-    apresSuppression.studio === '/stories/new',
-    `${tag} : sans aucune story, ma pastille centrale doit lier le studio « /stories/new » — obtenu « ${apresSuppression.studio} »`,
-  );
+     montrer une cellule dont le centre n'est plus INERTE.
+
+     ON REVIENT DANS L'APPLICATION, ET ON LIT UNE FOIS LE PLATEAU SERVI
+     (#25851). Ce gate RECHARGEAIT la page. Mesuré le 2026-12-22 : le plateau
+     persisté était frais et sans ma story, mais le rechargement relançait une
+     relecture que les fixtures servent avec leur corpus littéral, sans
+     mémoire de la suppression. 13 à 393 ms après le montage, ma pastille
+     revenait à « /stories/mine ». Le vert tenait à une lecture faite avant
+     cette relecture ; sous charge, elle tombait après. Le retour se fait donc
+     par le geste de l'application (l'historique, comme le retour iOS du
+     listing), sans relecture : la pastille n'a pas bougé pendant 5 s, sur six
+     configurations. Et la lecture attend un FAIT, les tuiles des autres
+     auteurs, qui ne paraissent qu'une fois le plateau servi. */
+  const lirePastilleSansStory = async (passage) => {
+    await page.waitForSelector(`${CELL} ~ li[data-story-tile]`, { timeout: 8000 });
+    const pastille = await page.evaluate(
+      (cell) => ({
+        listing: document.querySelector(`${cell} [data-story-self-open]`)?.getAttribute('href') ?? null,
+        studio: document.querySelector(`${cell} [data-story-self-create]`)?.getAttribute('href') ?? null,
+      }),
+      CELL,
+    );
+    check(pastille.listing === null, `${tag} (${passage}) : sans aucune story, ma pastille centrale ne lie plus « /stories/mine » — obtenu « ${pastille.listing} »`);
+    check(
+      pastille.studio === '/stories/new',
+      `${tag} (${passage}) : sans aucune story, ma pastille centrale doit lier le studio « /stories/new » — obtenu « ${pastille.studio} »`,
+    );
+  };
+  await page.goBack();
+  await page.waitForFunction(() => location.pathname === '/chats', { timeout: 8000 });
+  await lirePastilleSansStory('retour par l’historique');
+
+  /* ── 8 bis. ET APRÈS UN RECHARGEMENT, MA STORY NE REVIENT PAS (#25872) ────
+     La mesure que #25851 avait dû retirer : les fixtures relisaient leur
+     corpus littéral, `st-mienne` comprise, et ressuscitaient la story. Le
+     registre des suppressions de l'onglet (`fixture-story-removals.ts`,
+     `sessionStorage`) survit au rechargement. Le cache persisté est vidé
+     AVANT les scripts de la page : le plateau ne peut venir que de la
+     relecture des fixtures, et ses tuiles (les autres auteurs) sont le FAIT
+     attendu, celui qui dit que la relecture est servie. Sans le registre, ma
+     story y revient avec elles et ce passage rougit. */
+  await page.addInitScript(() => {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('meeshy.query-cache'))
+      .forEach((key) => localStorage.removeItem(key));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await lirePastilleSansStory('après rechargement');
   const centre = await page.evaluate((cell) => {
     const box = document.querySelector(`${cell} [data-anneau]`)?.getBoundingClientRect();
     if (box === undefined) return null;
@@ -419,5 +452,5 @@ console.log(
     '💭 tant qu\'aucune humeur n\'est posée, le (+) ouvre le studio et la pastille la composition d\'humeur (vrais clics), ' +
     "Publier s'éteint quand le réseau tombe et se rallume à son retour, l'humeur choisie revient sur la pastille et y " +
     "respire — ma pastille centrale ouvre le listing « Mes stories » (#6149) où « Supprimer » retire réellement une rangée " +
-    'jusqu\'à l\'état vide — clair, sombre et RTL miroité.',
+    'jusqu\'à l\'état vide, qui tient au retour comme au rechargement — clair, sombre et RTL miroité.',
 );

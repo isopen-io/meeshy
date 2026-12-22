@@ -69,4 +69,15 @@ describe('« Qualité et réseau » (#8698)', () => {
     expect(renderToStaticMarkup(<CallNetworkJournalSection callId="call-1" viewerId="u-a" language="fr" storage={storage} />)).toContain('data-call-network-journal="call-1"');
     expect(renderToStaticMarkup(<CallNetworkJournalSection callId="call-1" viewerId="u-b" language="fr" storage={storage} />)).toBe('');
   });
+
+  /** #11513 — le moteur ne suspend plus la vidéo (le gel tient, comme iOS L6-1) ; un journal gardé avant se relit entier. */
+  test('un journal gardé quand la vidéo pouvait encore se suspendre garde sa ligne « en pause »', () => {
+    const items = new Map<string, string>();
+    const storage = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => void items.set(key, value), removeItem: (key: string) => void items.delete(key) };
+    const kept: readonly JournalEvent[] = [...events.slice(0, -1), { at: at(30), kind: 'survival', stage: 'suspended' }, events[events.length - 1] as JournalEvent];
+    createCallJournalStore({ storage, now: () => 0 }).append('u-a', 'call-1', kept);
+    const html = renderToStaticMarkup(<CallNetworkJournalSection callId="call-1" viewerId="u-a" language="en" storage={storage} />);
+    expect(html.match(/data-call-network-event=/g)?.length).toBe(kept.length);
+    expect(html).toContain('Video paused, audio continues');
+  });
 });

@@ -707,7 +707,9 @@ const PENDING_CLIENT_ENTRIES = {
 // commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
 // `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
 // `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
-const BASELINE_DEAD_ENTRIES = 265;
+// 265 -> 264 (2026-12-22) : une entrée a gagné son appelant hors test, mesuré par la CI de dev
+// (run 51088554298, job « Gardes du dépôt », « AMÉLIORATION NON ENREGISTRÉE »), confirmé en local sur l'arbre fusionné.
+const BASELINE_DEAD_ENTRIES = 264;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

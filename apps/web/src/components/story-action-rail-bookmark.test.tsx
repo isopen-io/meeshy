@@ -98,15 +98,16 @@ describe('le marque-page du lecteur de stories', () => {
     expect(bouton(host)?.querySelector<HTMLElement>('[data-viewer-contour]')?.style.boxShadow).toContain('rgb(1, 2, 3)');
   });
 
-  test('sur MA story, « Favori » et « Enregistrer » coexistent sous deux noms distincts', async () => {
+  test('sur MA story, « Favori » et l’anneau « Enregistrer » d’un export en cours coexistent sous deux noms distincts', async () => {
     const host = await monter({
       plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })),
       language: 'fr',
-      handlers: { bookmark: () => {}, save: () => {} },
+      handlers: { bookmark: () => {} },
+      saving: { progress: 0.4, cancellable: true },
+      onCancelSave: () => undefined,
     });
-    const noms = ['bookmark', 'save'].map((action) => host.querySelector(`[data-story-action="${action}"]`)?.getAttribute('aria-label'));
-    expect(noms[0]).toBe('Favori');
-    expect(noms[1]).toBe('Enregistrer');
+    expect(host.querySelector('[data-story-action="bookmark"]')?.getAttribute('aria-label')).toBe('Favori');
+    expect(host.querySelector('[data-story-save-ring]')?.getAttribute('aria-label')).toBe('Enregistrer');
   });
 
   test('le compte de favoris s’affiche au-dessus de zéro, et le toucher appelle le gestionnaire une fois', async () => {

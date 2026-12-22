@@ -16,7 +16,9 @@ import MeeshyUI
 struct GameRulesAtlasView: View {
     /// Le titre où le lecteur d'écran se pose, tenu par la page : la section « En images » s'ouvre sur sa première famille.
     var landing: AccessibilityFocusState<GameRulesLanding?>.Binding
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
     private var isDark: Bool { colorScheme == .dark }

@@ -241,4 +241,79 @@ final class ProgressionChromeGuardTests: XCTestCase {
         XCTAssertTrue(try source("Meeshy/Features/Profile/Views/ProgressionView.swift").contains("if !hidesTheGame {"),
                       "sous « Jeu masqué », l'en-tête ne montre ni blason ni compteur")
     }
+
+    // MARK: - Le mouvement du jeu passe par le kit (K26, #25750)
+
+    /// Les sources du jeu, côté app ET côté SDK (`MeeshyUI/Game`).
+    private func gameSources() throws -> [(name: String, code: String)] {
+        let app = try sources(under: "Meeshy/Features/Game")
+        let sdk = try sources(under: "../../packages/MeeshySDK/Sources/MeeshyUI/Game")
+        XCTAssertGreaterThan(app.count, 50, "les sources du jeu sont introuvables : la garde ne lirait rien")
+        XCTAssertGreaterThan(sdk.count, 5, "les sources du jeu dans MeeshyUI sont introuvables")
+        return app + sdk
+    }
+
+    /// Aucune courbe redéclarée : le ressort, la durée et le fondu réduit viennent de `MeeshyMotion`. Les seules
+    /// exceptions attendent un jeton que le kit n'a pas encore (vacillement en boucle, reflet ponctuel) ou sont une
+    /// durée de planche épinglée par un témoin (la sortie lente de la bannière).
+    func test_theGame_neverRedeclaresASpringOrACurve() throws {
+        let pending: Set<String> = ["FlameView.swift", "PlayerBannerHost.swift", "PlayerBannerCopy.swift"]
+        let curves = [".spring(response", ".easeInOut(duration", ".easeOut(duration", ".easeIn(duration", ".linear(duration"]
+        for file in try gameSources() where !pending.contains(file.name) {
+            for curve in curves {
+                XCTAssertFalse(file.code.contains(curve), "\(file.name) redéclare \(curve) : passer par MeeshyMotion (K26)")
+            }
+        }
+    }
+
+    /// « Réduire les animations » a deux interrupteurs : un site qui lit le réglage système lit aussi la préférence
+    /// de l'app (`MeeshyMotion.shouldReduce(system:userForced:)`).
+    func test_everyGameSiteThatReadsReduceMotion_readsBothHalves() throws {
+        for file in try gameSources() where file.code.contains("\\.accessibilityReduceMotion") {
+            XCTAssertTrue(file.code.contains("\\.meeshyForceReduceMotion"),
+                          "\(file.name) ne lit que le réglage système de « Réduire les animations »")
+        }
+    }
+
+    /// L'action principale indigo du jeu est le bouton du kit ; les paires « geste + Plus tard » sont la paire du kit.
+    func test_theGameBrandActions_andPairs_areTheKitButtons() throws {
+        let app = try sources(under: "Meeshy/Features/Game")
+        let surface = try XCTUnwrap(app.first { $0.name == "GameSurface.swift" }?.code)
+        XCTAssertTrue(surface.contains("MeeshyButton(title, kind: .primary, size: .s50, width: .fill, isPending: busy"))
+        for file in app {
+            for call in file.code.components(separatedBy: "GameActionButton(").dropFirst() {
+                let head = call.prefix(400)
+                XCTAssertFalse(head.contains("tint: MeeshyColors.brandPrimary"),
+                               "\(file.name) : une action indigo passe par style: .brand (le bouton du kit)")
+            }
+        }
+        for name in ["GameGuideCardView.swift", "GamePhotoOfferView.swift", "GamePhotoInvitationSlot.swift"] {
+            let code = try XCTUnwrap(app.first { $0.name == name }?.code, name)
+            XCTAssertTrue(code.contains("MeeshyButtonPair {"), "\(name) : la paire « geste + Plus tard » est celle du kit")
+        }
+    }
+
+    /// Une pastille ambre du jeu est PLEINE (encre sombre) : la variante tonale écrit l'ambre sur un voile d'ambre,
+    /// illisible en thème clair (#25750). Le coffre en porte une par récompense.
+    func test_theGameAmberBadges_areSolid_soTheirInkStaysDark() throws {
+        let sources = try gameSources()
+        let chest = try XCTUnwrap(sources.first { $0.name == "ChestStage.swift" }?.code)
+        XCTAssertTrue(chest.contains("MeeshyBadge(.label(text), surface: .solid, kind: .warn"), "la récompense du coffre est la pastille pleine")
+        for file in sources {
+            XCTAssertFalse(file.code.contains("surface: .tonal, kind: .warn"), "\(file.name) : ambre sur voile d'ambre, illisible en clair")
+        }
+    }
+
+    /// Le déroulé photo : ses gestes sont les boutons du kit, et l'avis « plus de place » ne redouble pas
+    /// « Enregistrer » d'un second bouton vers le même enregistrement (#25750).
+    func test_thePhotoFlow_usesTheKitButtons_andSaysSaveOnce() throws {
+        let app = try sources(under: "Meeshy/Features/Game/Photo")
+        let flow = try XCTUnwrap(app.first { $0.name == "GamePhotoFlowView.swift" }?.code)
+        XCTAssertFalse(flow.contains("game.photo.no_space_save"), "un seul bouton Enregistrer")
+        XCTAssertTrue(flow.contains("PhotoNotice.highlightsSave(session.notice"))
+        XCTAssertTrue(flow.contains("MeeshyLabeledAction("))
+        XCTAssertTrue(flow.contains("MeeshyGlassButton(systemImage: \"xmark\""))
+        XCTAssertFalse(flow.contains("Capsule().fill("), "plus de capsule redessinée")
+        XCTAssertFalse(flow.contains("PhotosPicker(selection:"), "la galerie s'ouvre depuis le verre du kit")
+    }
 }

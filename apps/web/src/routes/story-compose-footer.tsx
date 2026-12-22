@@ -1,6 +1,8 @@
 import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
 import type { ReactNode } from 'react';
 
+import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -229,16 +231,15 @@ export function StudioRetouchDoneRow({
           {translate(lang, 'story.studio.retouch.failed')}
         </p>
       ) : null}
-      <button
-        type="button"
-        data-story-retouch-done
-        disabled={finishing}
-        onClick={onDone}
-        className="btn-press h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
-      >
-        {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
-      </button>
+      <MeeshyButton
+        title={translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
+        glyph={<Glyph name="check" size={16} />}
+        kind="primary"
+        size={44}
+        isPending={finishing}
+        onPress={onDone}
+        data={{ 'data-story-retouch-done': '' }}
+      />
     </div>
   );
 }

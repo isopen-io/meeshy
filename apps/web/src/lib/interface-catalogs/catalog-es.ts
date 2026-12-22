@@ -106,8 +106,6 @@ const es = {
   'stories.self.addStory': 'Añadir una historia',
   'stories.self.mood.add': 'Poner un estado de ánimo',
   'stories.self.mood.change': 'Cambiar mi estado de ánimo, {emoji}',
-
-  'status.compose.title': 'Mi estado de ánimo',
   'status.compose.pick': 'Elegir un estado de ánimo',
   'status.compose.note': 'Una palabra, si quieres',
   'status.compose.publish': 'Publicar',
@@ -303,6 +301,8 @@ const es = {
   'notifications.empty.all': 'No hay notificaciones',
   'notifications.empty.unread': 'No hay notificaciones no leídas',
   'notifications.empty.category': 'No hay notificaciones en «{category}»',
+  'notifications.empty.showAll': 'Ver todo',
+  'notifications.empty.refresh': 'Actualizar',
   'notifications.loading': 'Cargando notificaciones',
   'notifications.error.title': 'No se pudieron cargar las notificaciones',
   'notifications.error.body': 'Inténtalo de nuevo en un momento.',

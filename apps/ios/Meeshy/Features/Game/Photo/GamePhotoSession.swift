@@ -18,6 +18,12 @@ struct PhotoNotice: Equatable {
     let tone: Tone
     let text: String
     var action: Action?
+
+    /// L'avis qui propose Photos ne porte AUCUN bouton : il met en avant le « Enregistrer » de la rangée, qui fait
+    /// déjà ce geste — deux boutons visibles vers le même enregistrement se redisaient (#25750).
+    static func highlightsSave(_ notice: PhotoNotice?, showsSave: Bool) -> Bool {
+        showsSave && notice?.action == .saveToLibrary
+    }
 }
 
 /// LE DÉROULÉ D'UNE PHOTO (#9382) — conception, partie VI :

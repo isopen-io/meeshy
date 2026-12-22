@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
+import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
@@ -22,6 +23,7 @@ import me.meeshy.sdk.model.call.CallRules
 import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
 import me.meeshy.sdk.model.call.CallSignalMapper
 import me.meeshy.sdk.model.call.CallState
+import me.meeshy.sdk.model.call.group.GroupCallArrival
 import me.meeshy.sdk.model.socket.SocketEventNames
 import me.meeshy.sdk.socket.CallSignalManager
 import org.junit.Test
@@ -55,6 +57,7 @@ class CallPeerReconnectionControllerTest {
         val reconnecting = MutableSharedFlow<CallPeerReconnectingPayload>(extraBufferCapacity = 16)
         val reconnected = MutableSharedFlow<CallPeerReconnectedPayload>(extraBufferCapacity = 16)
         val left = MutableSharedFlow<CallParticipantLeftPayload>(extraBufferCapacity = 16)
+        val returned = MutableSharedFlow<CallParticipantArrival>(extraBufferCapacity = 16)
         val host = FakeHost(scope.backgroundScope)
         val controller: CallPeerIndicatorsController
 
@@ -67,6 +70,7 @@ class CallPeerReconnectionControllerTest {
                 object : CallPeerReconnectionSignals {
                     override val reconnecting: Flow<CallPeerReconnectingPayload> = this@Rig.reconnecting
                     override val reconnected: Flow<CallPeerReconnectedPayload> = this@Rig.reconnected
+                    override val returned: Flow<CallParticipantArrival> = this@Rig.returned
                 }
             } else {
                 CallPeerReconnectionSignals.None
@@ -139,6 +143,48 @@ class CallPeerReconnectionControllerTest {
         r.left.emit(CallParticipantLeftPayload(callId = "call-9", participantId = "cp-9")); runCurrent()
 
         assertThat(r.isReconnecting).isTrue()
+    }
+
+    private fun arrival(user: String, callId: String = "call-9") =
+        CallParticipantArrival(callId = callId, arrival = GroupCallArrival(userId = user, displayName = "Awa"))
+
+    @Test
+    fun `the peer back through a fresh join, never followed by peer-reconnected, is lifted at once`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(10_000L); runCurrent()
+
+        r.returned.emit(arrival("u2")); runCurrent()
+
+        assertThat(r.isReconnecting).isFalse()
+    }
+
+    @Test
+    fun `a return disarms the grace, which never lifts the peer's next loss`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(10_000L); runCurrent()
+        r.returned.emit(arrival("u2")); runCurrent()
+        testScheduler.advanceTimeBy(90_000L); runCurrent()
+
+        r.reconnecting.emit(reconnecting()); runCurrent()
+        testScheduler.advanceTimeBy(30_000L); runCurrent()
+
+        assertThat(r.isReconnecting).isTrue()
+    }
+
+    @Test
+    fun `the arrival of someone else, or in another call, lifts nothing`() = runTest(StandardTestDispatcher()) {
+        val r = Rig(this)
+        runCurrent()
+        r.reconnecting.emit(reconnecting()); runCurrent()
+
+        r.returned.emit(arrival("u3")); runCurrent()
+        r.returned.emit(arrival("u2", callId = "call-77")); runCurrent()
+
+        assertThat(r.controller.indicators.peerReconnection.reconnecting).containsExactly("u2")
     }
 
     @Test

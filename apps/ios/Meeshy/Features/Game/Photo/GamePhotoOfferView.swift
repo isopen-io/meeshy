@@ -13,7 +13,9 @@ struct GamePhotoOfferView: View {
     let onStart: (PhotoMoment) -> Void
     let onLater: (PhotoMoment) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -34,30 +36,14 @@ struct GamePhotoOfferView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                HStack(spacing: MeeshySpacing.sm) {
-                    Button {
-                        onStart(moment)
-                    } label: {
-                        Text(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, MeeshySpacing.lg)
-                            .frame(minHeight: 44)
-                            .background(Capsule().fill(MeeshyColors.brandPrimary))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("game.photo.offer.start")
-                    Button {
-                        onLater(moment)
-                    } label: {
-                        Text(String(localized: "game.photo.later", defaultValue: "Plus tard", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                            .foregroundStyle(theme.textMuted)
-                            .padding(.horizontal, MeeshySpacing.sm)
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("game.photo.offer.later")
+                MeeshyButtonPair {
+                    MeeshyButton(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main),
+                                 kind: .primary, size: .s44, width: .fill) { onStart(moment) }
+                        .accessibilityIdentifier("game.photo.offer.start")
+                } secondary: {
+                    MeeshyButton(String(localized: "game.photo.later", defaultValue: "Plus tard", bundle: .main),
+                                 kind: .text, size: .s44, width: .fill) { onLater(moment) }
+                        .accessibilityIdentifier("game.photo.offer.later")
                 }
             }
         }

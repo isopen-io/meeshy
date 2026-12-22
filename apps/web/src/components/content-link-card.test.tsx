@@ -20,6 +20,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ContentLinkSlot } from './content-link-card';
+import { CONTENT_CARD_GLYPHS } from './glyphs-content-card';
 
 /**
  * **LA CARTE VIVANTE D'UN LIEN MEESHY VERS UN CONTENU (#19334, parapluie #19331).**
@@ -661,14 +662,15 @@ describe('la carte d’un contenu — la zone du bas, Envoyer et les gestes de l
     expect(host.querySelector('[data-content-card-body]')).toBeNull();
   });
 
-  test('Envoyer est dans la rangée des compteurs, juste avant le favori, et ouvre la vue d’envoi sans remonter à la bulle', async () => {
+  test('Transférer est dans la rangée des compteurs, juste avant le favori, et ouvre la vue d’envoi sans remonter à la bulle', async () => {
     let bubble = 0;
     const { host } = await mount({ candidates: [direct('REEL')], seed: seedPost(reel({ media: [video()] })), viewerId: 'u-kofi', onBubbleClick: () => (bubble += 1) });
     const band = host.querySelector('[data-band="stats"]');
     const order = [...(band?.querySelectorAll<HTMLElement>('[data-stat]') ?? [])].map((node) => node.getAttribute('data-stat'));
     expect(order).toEqual(['likes', 'send', 'favorites']);
     const send = host.querySelector<HTMLButtonElement>('button[data-content-card-send]');
-    expect(send?.getAttribute('aria-label')).toBe('Send');
+    expect(send?.getAttribute('aria-label')).toBe('Forward');
+    expect(send?.innerHTML).toContain(CONTENT_CARD_GLYPHS.arrowBendUpRightFill.body.slice(9, 60));
     await act(async () => {
       send?.click();
       await import('@/lib/view/publication-share');

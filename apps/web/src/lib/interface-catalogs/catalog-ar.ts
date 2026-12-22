@@ -106,8 +106,6 @@ const ar = {
   'stories.self.addStory': 'إضافة قصة',
   'stories.self.mood.add': 'تعيين مزاج',
   'stories.self.mood.change': 'تغيير مزاجي، {emoji}',
-
-  'status.compose.title': 'مزاجي',
   'status.compose.pick': 'اختر مزاجًا',
   'status.compose.note': 'كلمة، إن أردت',
   'status.compose.publish': 'نشر',
@@ -303,6 +301,8 @@ const ar = {
   'notifications.empty.all': 'لا توجد إشعارات',
   'notifications.empty.unread': 'لا توجد إشعارات غير مقروءة',
   'notifications.empty.category': 'لا توجد إشعارات في «{category}»',
+  'notifications.empty.showAll': 'عرض الكل',
+  'notifications.empty.refresh': 'تحديث',
   'notifications.loading': 'جارٍ تحميل الإشعارات',
   'notifications.error.title': 'تعذّر تحميل الإشعارات',
   'notifications.error.body': 'أعد المحاولة بعد لحظة.',

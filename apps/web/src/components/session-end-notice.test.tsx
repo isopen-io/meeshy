@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { act } from 'react';
 
+import { loadSessionsCatalog } from '@/lib/i18n-sessions-catalog';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -18,9 +19,12 @@ import { SessionEndNotice } from './session-end-notice';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll, click, settle } = createActMounter();
 
-beforeAll(() => {
+/* Le catalogue arrive par `import()` : le premier témoin du fichier le lisait après un seul tour de boucle, ce qu'une
+   suite chargée ne tient pas (#25826, #18644). Chargé ici, l'avis ne dépend plus que de sa promesse déjà résolue. */
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadSessionsCatalog('fr');
 });
 
 afterAll(async () => {

@@ -92,6 +92,7 @@ export async function deletePost(params: { readonly postId: string; readonly dep
 
   const result = outcome(await send(deps, 'DELETE', postsEndpoints.byPostId(postId), reason === undefined ? undefined : { body: { reason } }));
   if (result === 'done') {
+    if (__FIXTURES__ && deps.source === 'fixtures') (await import('./fixture-story-removals')).recordFixtureRemoval(postId);
     /* UNE RELECTURE PENDANT LE VOL (revue-correction #6149) — une autre
        suppression refusée, un `story:viewed`, un retour au premier plan :
        elle a pu rapporter la publication que le serveur n'avait pas encore

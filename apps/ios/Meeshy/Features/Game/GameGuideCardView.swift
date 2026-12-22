@@ -22,7 +22,9 @@ struct GameGuideCardView: View {
     var onPhoto: (() -> Void)?
 
     @State private var expanded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isShort: Bool { card.presentation == .short && !expanded }
@@ -137,32 +139,16 @@ struct GameGuideCardView: View {
 
     private var actions: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            HStack(spacing: MeeshySpacing.sm) {
-                Button {
-                    onAction()
-                } label: {
-                    Text(card.copy.action)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(MeeshyColors.brandPrimary))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.guide.action")
-                Button {
-                    onDismiss()
-                } label: {
-                    Text(card.step == nil
-                        ? String(localized: "game.guide.dismiss", defaultValue: "Plus tard", bundle: .main)
-                        : String(localized: "game.guide.skip", defaultValue: "Passer", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundStyle(theme.textMuted)
-                        .padding(.horizontal, MeeshySpacing.sm)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.guide.dismiss")
+            // La paire du kit : le geste et « Plus tard » sur une ligne, empilés aux grandes tailles de texte.
+            MeeshyButtonPair {
+                MeeshyButton(card.copy.action, kind: .primary, size: .s44, width: .fill, action: onAction)
+                    .accessibilityIdentifier("game.guide.action")
+            } secondary: {
+                MeeshyButton(card.step == nil
+                    ? String(localized: "game.guide.dismiss", defaultValue: "Plus tard", bundle: .main)
+                    : String(localized: "game.guide.skip", defaultValue: "Passer", bundle: .main),
+                             kind: .text, size: .s44, width: .fill, action: onDismiss)
+                    .accessibilityIdentifier("game.guide.dismiss")
             }
             if card.photo, let onPhoto {
                 Button {

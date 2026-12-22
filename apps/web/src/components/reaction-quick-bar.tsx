@@ -10,7 +10,8 @@ import { useRovingMenu } from '@/lib/view/roving-menu';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
-import { Glyph } from './glyph';
+import { GlyphSvg } from './glyph';
+import { THREAD_STATES_GLYPHS } from './glyphs-thread-states';
 import { meeshyGlassRecipe } from './kit/meeshy-glass-recipe';
 import { quickReactionEmojis, RAIL_ITEM_COUNT, ReactionRailTiles } from './reaction-rail';
 
@@ -106,7 +107,7 @@ export function ReactionAddCapsule({
         onClick={toggle}
         className="reaction-add-capsule grid place-items-center rounded-full"
       >
-        <Glyph name="smiley" size={14} />
+        <GlyphSvg glyph={THREAD_STATES_GLYPHS.smileyPlus} size={16} />
       </button>
       {roving.open && box !== null ? <QuickBarRail box={box} emojis={emojis} roving={roving} onReact={onReact} onExpand={onExpand} /> : null}
     </>

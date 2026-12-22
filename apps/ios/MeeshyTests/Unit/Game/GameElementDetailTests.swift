@@ -2,6 +2,7 @@ import XCTest
 import SwiftUI
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
 /// **Chaque famille d'élément a SES précisions** (#9564, amendement n° 2) — un modèle (`GameElementDetail`), une
 /// fonction pure par famille (`GameElementDetails`), lue dans le bloc `game` et la progression servie. Ces témoins
@@ -274,6 +275,19 @@ final class GameElementDetailTests: XCTestCase {
         XCTAssertEqual(GameMotion.animation(pressed: false, reduceMotion: false), GameMotion.release)
         XCTAssertEqual(GameStaggeredEntrance.delay(for: 0), 0)
         XCTAssertLessThanOrEqual(GameStaggeredEntrance.delay(for: 40), 0.4, "la dernière carte n'attend pas une seconde")
+    }
+
+    func test_theBounce_isTheKitMorphSpring_andTheKitFadeUnderReducedMotion() {
+        XCTAssertEqual(GameMotion.release, MeeshyMotion.animation(.morph, reduce: false),
+                       "le relâché est un geste usuel : le ressort morph du kit, jamais une courbe redéclarée")
+        XCTAssertEqual(GameMotion.press, MeeshyMotion.animation(.morph, reduce: false))
+        XCTAssertEqual(GameMotion.reduced, MeeshyMotion.animation(.morph, reduce: true))
+    }
+
+    func test_theStaggeredEntrance_followsTheKitCascade_cappedAtItsLastRank() {
+        XCTAssertEqual(GameStaggeredEntrance.delay(for: 1), MeeshyMotion.delay(index: 1))
+        XCTAssertEqual(GameStaggeredEntrance.delay(for: 40), MeeshyMotion.delay(index: MeeshyMotionRecipe.cascadeMaxRank))
+        XCTAssertEqual(GameStaggeredEntrance.delay(for: -1), 0)
     }
 
     // MARK: - La feuille : un badge obtenu, un badge verrouillé
@@ -598,6 +612,16 @@ final class GameElementDetailTests: XCTestCase {
         ecran = rendu
         XCTAssertEqual(rendu.node("game.hero.level.step")?.label, GameCopy.levelStepAccessibility(step))
         XCTAssertTrue(GameCopy.levelStepAccessibility(step).hasSuffix(GameCopy.levelStepDone))
+    }
+
+    /// Le niveau s'écrit dans l'anneau (et la paire NIVEAU dit le record) : aucun titre « Niveau N » ne le redit.
+    func test_theHero_writesTheLevelInItsRing_withoutATitleThatRepeatsIt() {
+        let game = GameFixture.game(score: GameLevels.threshold(of: 15))
+        let title = String(localized: "game.hero.level", defaultValue: "Niveau \(GameCopy.formatCount(15))", bundle: .main)
+        let rendu = RenderedScreen(GameHeroView(game: game, onOpenGuide: {}), size: CGSize(width: 402, height: 1400))
+        ecran = rendu
+        XCTAssertFalse(rendu.labels.contains(title), "le titre redit le chiffre de l'anneau. Vus : \(rendu.labels)")
+        XCTAssertNotNil(rendu.node("game.hero.level"), "l'anneau porte toujours le niveau")
     }
 
     func test_noStep_beyond100_orBeforeAServerThatServesThem() {

@@ -12,8 +12,12 @@ class CallCameraInterruptionLawTest {
         interrupted: Boolean = false,
     ) = CallCameraInterruptionLaw.onLost(video, cameraOn, hold, suspended, interrupted)
 
-    private fun recovery(hold: Boolean = false, interrupted: Boolean = true, restarted: Boolean = true) =
-        CallCameraInterruptionLaw.onRecovery(hold, interrupted, restarted)
+    private fun recovery(
+        hold: Boolean = false,
+        hidden: Boolean = false,
+        interrupted: Boolean = true,
+        restarted: Boolean = true,
+    ) = CallCameraInterruptionLaw.onRecovery(onHold = hold, hidden = hidden, interrupted = interrupted, restarted = restarted)
 
     @Test
     fun `a camera removed during a video call is suspended and announced`() {
@@ -59,6 +63,16 @@ class CallCameraInterruptionLawTest {
     @Test
     fun `a failed recovery on hold does not fall back to audio during the other call`() {
         assertThat(recovery(hold = true, restarted = false)).isEqualTo(CallCameraReaction.Defer)
+    }
+
+    @Test
+    fun `a recovery that ends while the call is hidden never announces an active camera and waits for its return`() {
+        assertThat(recovery(hidden = true)).isEqualTo(CallCameraReaction.Defer)
+    }
+
+    @Test
+    fun `a failed recovery while the call is hidden does not fall back to audio`() {
+        assertThat(recovery(hidden = true, restarted = false)).isEqualTo(CallCameraReaction.Defer)
     }
 
     @Test
