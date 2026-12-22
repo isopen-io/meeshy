@@ -13,6 +13,11 @@ struct DataExportView: View {
         PanelBackAction(isPresented: isPresented, dismiss: dismiss, panelDismiss: panelDismiss)
     }
     private var theme: ThemeManager { ThemeManager.shared }
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     @State private var selectedFormat: ExportFormat = .json
     @State private var includeMessages = true
@@ -92,85 +97,39 @@ struct DataExportView: View {
 
     private var formatSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            sectionHeader(title: String(localized: "settings.data.export.section.format", defaultValue: "FORMAT", bundle: .main), icon: "doc.fill", color: Color(hex: accentColor))
+            SettingsSectionHeader(title: String(localized: "settings.data.export.section.format", defaultValue: "FORMAT", bundle: .main), icon: "doc.fill", color: accentColor)
 
-            HStack(spacing: MeeshySpacing.md) {
-                ForEach(ExportFormat.allCases) { format in
-                    Button {
-                        selectedFormat = format
-                    } label: {
-                        VStack(spacing: MeeshySpacing.xsPlus) {
-                            Image(systemName: format.icon)
-                                .font(MeeshyFont.relative(MeeshyIconSize.xxl, weight: .semibold))
-                                .accessibilityHidden(true)
-                            Text(format.rawValue)
-                                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        }
-                        .foregroundColor(selectedFormat == format ? .white : Color(hex: accentColor))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, MeeshySpacing.lg)
-                        .background(
-                            RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                                .fill(
-                                    selectedFormat == format
-                                        ? Color(hex: accentColor)
-                                        : Color(hex: accentColor).opacity(0.12)
-                                )
-                        )
-                    }
-                    .accessibilityLabel(format.rawValue)
-                    .accessibilityAddTraits(selectedFormat == format ? .isSelected : [])
-                }
-            }
+            MeeshyChoiceTiles(
+                label: String(localized: "settings.data.export.section.format", defaultValue: "FORMAT", bundle: .main),
+                items: ExportFormat.allCases.map { MeeshyChoiceItem(id: $0.rawValue, title: $0.rawValue, systemImage: $0.icon) },
+                selection: .single(selectedFormat.rawValue),
+                content: .icon,
+                format: .compact,
+                tint: Color(hex: accentColor),
+                onSelect: { selectedFormat = ExportFormat(rawValue: $0) ?? selectedFormat }
+            )
         }
     }
 
     private var optionsSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            sectionHeader(title: String(localized: "settings.data.export.section.content", defaultValue: "Inclure", bundle: .main), icon: "checklist", color: MeeshyColors.communityAccent)
+            SettingsSectionHeader(title: String(localized: "settings.data.export.section.content", defaultValue: "Inclure", bundle: .main), icon: "checklist", tint: MeeshyColors.communityAccent)
 
-            VStack(spacing: 0) {
-                toggleRow(title: String(localized: "settings.data.export.content.messages", defaultValue: "Messages", bundle: .main), icon: "bubble.left.fill", color: MeeshyColors.error, isOn: $includeMessages)
-                toggleRow(title: String(localized: "settings.data.export.content.contacts", defaultValue: "Contacts", bundle: .main), icon: "person.2.fill", color: MeeshyColors.indigo500, isOn: $includeContacts)
+            SettingsCard(tint: MeeshyColors.communityAccentHex) {
+                toggleRow(title: String(localized: "settings.data.export.content.messages", defaultValue: "Messages", bundle: .main), icon: "bubble.left.fill", color: MeeshyColors.errorHex, isOn: $includeMessages)
+                SettingsSeparator(tint: MeeshyColors.communityAccentHex)
+                toggleRow(title: String(localized: "settings.data.export.content.contacts", defaultValue: "Contacts", bundle: .main), icon: "person.2.fill", color: MeeshyColors.brandPrimaryHex, isOn: $includeContacts)
             }
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                    .fill(theme.surfaceGradient(tint: MeeshyColors.communityAccent))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                            .stroke(theme.border(tint: MeeshyColors.communityAccent), lineWidth: 1)
-                    )
-            )
         }
     }
 
-    private func toggleRow(title: String, icon: String, color: Color, isOn: Binding<Bool>) -> some View {
-        HStack(spacing: MeeshySpacing.md) {
-            // Glyphe figé : badge de dimension fixe 28×28 (doctrine 74i/86i — le scaling
-            // Dynamic Type déborderait/tronquerait le glyphe hors du cadre fixe).
-            Image(systemName: icon)
-                .font(MeeshyFont.fixedGlyph(MeeshyIconSize.sm, weight: .medium))
-                .foregroundStyle(color)
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                        .fill(color.opacity(0.12))
-                )
-                .accessibilityHidden(true)
-
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
-
-            Spacer()
-
+    private func toggleRow(title: String, icon: String, color: String, isOn: Binding<Bool>) -> some View {
+        SettingsRow(icon: icon, title: title, color: color) {
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .tint(Color(hex: accentColor))
                 .accessibilityLabel(title)
         }
-        .padding(.horizontal, MeeshySpacing.mdPlus)
-        .padding(.vertical, MeeshySpacing.smPlus)
     }
 
     private func errorBanner(message: String) -> some View {
@@ -192,56 +151,20 @@ struct DataExportView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Le bouton du kit porte l'attente (isPending) et le résultat : terminé,
+    /// il dit « Export terminé » en vert, à la place où l'on a appuyé.
     private var exportButton: some View {
-        Button {
-            performExport()
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                if isExporting {
-                    ProgressView()
-                        .tint(.white)
-                        .scaleEffect(0.8)
-                } else if exportComplete {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
-                } else {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .semibold))
-                }
-                Text(exportComplete
-                    ? String(localized: "settings.data.export.button.done", defaultValue: "Export terminé", bundle: .main)
-                    : String(localized: "settings.data.export.button.start", defaultValue: "Exporter mes données", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-            }
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(exportComplete ? MeeshyColors.success : Color(hex: accentColor))
-            )
-        }
+        MeeshyButton(exportComplete
+                     ? String(localized: "settings.data.export.button.done", defaultValue: "Export terminé", bundle: .main)
+                     : String(localized: "settings.data.export.button.start", defaultValue: "Exporter mes données", bundle: .main),
+                     systemImage: exportComplete ? "checkmark.circle.fill" : "square.and.arrow.up",
+                     kind: .accent, width: .fill,
+                     tint: exportComplete ? MeeshyColors.success : Color(hex: accentColor),
+                     isPending: isExporting, action: performExport)
         .disabled(isExporting)
-        .accessibilityLabel(String(localized: "settings.data.export.button.start", defaultValue: "Exporter mes données", bundle: .main))
         .accessibilityHint(isExporting
             ? String(localized: "settings.data.export.hint.exporting", defaultValue: "Export en cours", bundle: .main)
             : String(localized: "settings.data.export.hint.start", defaultValue: "Lance l'export de vos données", bundle: .main))
-    }
-
-    private func sectionHeader(title: String, icon: String, color: Color) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(color)
-                .tracking(1.2)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .padding(.leading, MeeshySpacing.xs)
     }
 
     // MARK: - Export Logic
@@ -268,7 +191,11 @@ struct DataExportView: View {
                 await MainActor.run {
                     exportedData = jsonData
                     isExporting = false
-                    exportComplete = true
+                    meeshyWithAnimation(MeeshyMotion.animation(named: .celebrate, reduce: false),
+                                        reduced: MeeshyMotion.animation(.morph, reduce: true),
+                                        reduceMotion: reduceMotion) {
+                        exportComplete = true
+                    }
                     HapticFeedback.success()
                     showShareSheet = true
                 }
