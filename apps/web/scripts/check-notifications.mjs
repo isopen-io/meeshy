@@ -142,7 +142,8 @@ const discAndBadge = (page) =>
   });
 /** La pastille est au coin du disque, à l'échelle du disque (1,15 pendant le geste). */
 const atCorner = (m) => m !== null && Math.abs(m.dx - CORNER.x * (m.w / 52)) <= 1 && Math.abs(m.dy - CORNER.y * (m.w / 52)) <= 1;
-const countText = (page) => page.$eval('[data-unread-count]', (el) => el.textContent?.trim() ?? '').catch(() => null);
+/* Le compte vit sur la puce « Non lues », qui le DIT (#25786) : son nom, jamais un texte d'en-tête. */
+const countText = (page) => page.$eval('[data-category="unread"]', (el) => el.getAttribute('aria-label')).catch(() => null);
 const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
@@ -289,7 +290,11 @@ try {
       const all = await rowsOf(page);
       check(all.length === 8, `${label} : la cloche rend huit rangées — les quatre consommées n'y sont plus (${all.length})`);
       check(all.filter((r) => r.read === 'false').length === 3, `${label} : dont trois non lues`);
-      check((await countText(page)) === '3 non lues', `${label} : l'en-tête dit « 3 non lues » (« ${await countText(page)} »)`);
+      check((await countText(page)) === '3 non lues', `${label} : la puce « Non lues » dit « 3 non lues » (« ${await countText(page)} »)`);
+      check(
+        (await page.$$eval('[data-unread-count]', (els) => els.map((el) => el.closest('[data-category]')?.getAttribute('data-category') ?? null))).join() === 'unread',
+        `${label} : le compte ne paraît qu'une fois, sur la puce « Non lues » — l'en-tête n'en porte plus`,
+      );
 
       // ------------------------------------------------ 3. atteignabilité au repos
       const reach = await reachAtRest(page, REACH);
@@ -307,7 +312,7 @@ try {
         titre: await contrastOf(page, '[data-notification="fx-notif-mention"] [data-notification-title]'),
         corps: await contrastOf(page, '[data-notification="fx-notif-mention"] [data-notification-body]'),
         heure: await contrastOf(page, '[data-notification="fx-notif-mention"] [data-notification-time]'),
-        compte: await contrastOf(page, '[data-unread-count]'),
+        compte: await contrastOf(page, '[data-unread-count] [data-kit-badge-content]'),
         toutLire: await contrastOf(page, '[data-mark-all-read]'),
         puce: await withMore(page, () => contrastOf(page, '[data-category="social"] > span')),
         puceSelectionnee: await contrastOf(page, '[data-category="all"] > span'),
@@ -333,7 +338,7 @@ try {
       await choose(page, 'calls');
       await page.waitForSelector('[data-notifications-empty]');
       const empty = await page.evaluate(() => {
-        const el = document.querySelector('[data-notifications-empty] p');
+        const el = document.querySelector('[data-notifications-empty] .kit-state__title');
         const r = el?.getBoundingClientRect();
         if (el === null || r === undefined) return null;
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -344,6 +349,12 @@ try {
         `${label} : « Appels » dessine son état vide, lisible dans l'écran (${JSON.stringify(empty)})`,
       );
       await capture(page, `cloche-vide-${scheme}-${width}x${height}`);
+      await page.click('[data-notifications-empty-exit="showAll"]');
+      await page.waitForFunction(() => document.getElementById('contenu')?.dataset.notificationsCategory === 'all');
+      check(
+        (await page.getAttribute('[data-category="all"]', 'aria-pressed')) === 'true',
+        `${label} : « Tout voir » sort du filtre vide, la puce « Toutes » s'allume`,
+      );
 
       await page.click('[data-category="unread"]');
       await page.waitForFunction(() => document.getElementById('contenu')?.dataset.notificationsCategory === 'unread');
@@ -396,7 +407,7 @@ try {
       await page.click('[data-mark-all-read]');
       await page.waitForFunction(() => document.querySelector('.floating-menus [data-unread]') === null).catch(() => null);
       check((await badgeOf(page)) === null, `${label} : à zéro, la pastille DISPARAÎT`);
-      check((await countText(page)) === null, `${label} : à zéro, l'en-tête ne dit plus de compte`);
+      check((await countText(page)) === null, `${label} : à zéro, la puce « Non lues » ne dit plus de compte`);
       check((await page.$('[data-mark-all-read]')) === null, `${label} : « Tout lire » s'efface avec ce qu'il avait à lire`);
       const readRows = await rowsOf(page);
       check(readRows.every((r) => r.read === 'true'), `${label} : toutes les rangées sont lues (${JSON.stringify(readRows.filter((r) => r.read !== 'true'))})`);
