@@ -131,6 +131,14 @@ describe('la bulle', () => {
     expect(bubbleShows(call({ display: 'pill', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(false);
   });
 
+  test('#24394 — la fin se dit AUSSI au lecteur d’écran : seul le corps touchable est inerte, jamais la vignette qui porte « Appel terminé »', () => {
+    const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', endedDurationSec: 88, phase: { kind: 'ended', reason: 'remote', detail: null } })} />);
+    expect(html.match(/<div role="group"[^>]*>/)?.[0]).not.toContain('inert');
+    expect(html.match(/<button[^>]*>/)?.[0]).toContain('inert');
+    const live = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble' })} />);
+    expect(live.match(/<button[^>]*>/)?.[0]).not.toContain('inert');
+  });
+
   test('#24394 — sans durée (jamais décroché), seul le motif se lit', () => {
     const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', endedDurationSec: null, phase: { kind: 'ended', reason: 'missed', detail: null } })} />);
     expect(html).toContain('data-call-bubble-farewell=""');

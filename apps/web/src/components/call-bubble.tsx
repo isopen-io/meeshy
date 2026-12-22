@@ -339,8 +339,8 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           opacity: away || leaving ? exit.opacity : 1,
         }}
         aria-hidden={away ? true : undefined}
-        inert={away || farewell !== null}
-        onWheel={onWheel}
+        inert={away}
+        onWheel={farewell === null ? onWheel : undefined}
         data-call-bubble={placement.edge}
         data-call-bubble-size={tier}
       >
@@ -355,6 +355,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           onPointerCancel={onPointerUp}
           onClick={onClick}
           onKeyDown={onKeyDown}
+          inert={farewell !== null}
           className="relative grid min-h-0 flex-1 cursor-grab place-items-center"
           data-call-bubble-body=""
         >
