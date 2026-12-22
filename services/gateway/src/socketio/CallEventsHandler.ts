@@ -78,6 +78,7 @@ import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
+import { silenceDecliningAccountDevices } from './call-group-decline';
 import { sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
@@ -3340,10 +3341,9 @@ export class CallEventsHandler {
         // that here and stop: no call:ended broadcast, no summary post, no
         // missed-call notification, no signal/buffer teardown — none of
         // which are correct for a decline that left the session running for
-        // the other invitees. The decliner still gets a clean ack so their
-        // own UI dismisses the incoming-call sheet.
+        // the other invitees. Clean ack; the decliner's other devices go quiet (#25563).
         if (preJoinDecline && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
-          await this.callInvitations.decline(io, { callId: data.callId, userId });
+          (await this.callInvitations.decline(io, { callId: data.callId, userId })) || await silenceDecliningAccountDevices({ io, pushService: () => this.pushService }, { callId: data.callId, userId });
           ack?.({ success: true });
           logger.info('Pre-join decline acknowledged — group call continues for other invitees', {
             callId: data.callId, declinedBy: userId

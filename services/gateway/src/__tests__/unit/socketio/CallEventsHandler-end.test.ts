@@ -829,7 +829,8 @@ describe('CallEventsHandler — call:end handler', () => {
       handler.setupCallEvents(socket as any, io, () => CALLER_ID);
       await handlers[CALL_EVENTS.END](REJECT_DATA, ack);
 
-      expect(roomEmit).not.toHaveBeenCalled();
+      expect(io.to).not.toHaveBeenCalledWith(expect.stringContaining('call:'));
+      expect(io.to).not.toHaveBeenCalledWith(expect.stringContaining('conversation'));
       expect(mockCreateCallSummaryMessage).not.toHaveBeenCalled();
       expect(mockClearRingingTimeout).not.toHaveBeenCalled();
       expect(ack).toHaveBeenCalledWith({ success: true });
