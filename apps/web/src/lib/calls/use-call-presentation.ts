@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
 import { useConversationViewingSuspension } from '@/lib/view/use-conversation-viewing';
@@ -16,7 +16,8 @@ import { bannerShown, callStore, incomingFormOf, isCallLive } from './call-store
  *   couche se rouvre en modale : dernière de la couche supérieure, elle passe
  *   au-dessus et la feuille devient inerte le temps de l'appel ;
  * - réduite ou raccrochée ⇒ elle redevient NON modale (attribut `open`, sans
- *   voler le focus) : la feuille d'en dessous revit, intacte ;
+ *   voler le focus) : la feuille d'en dessous revit, intacte — et démontée
+ *   avec l'appel, elle se FERME d'abord, pour rendre le focus (#25914) ;
  * - la grande bannière d'un appel entrant (#23184) ne couvre rien et n'ôte pas la page de dessous ; elle ne se rouvre
  *   en modale que si une feuille modale la cacherait ;
  * - un élément étranger en plein écran (`requestFullscreen`) est quitté à
@@ -67,12 +68,18 @@ export function useCallPresentation(layer: RefObject<HTMLDialogElement | null>):
     }
   }, [shown, layer]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = layer.current;
     if (dialog === null) return;
     const keep = (event: Event) => event.preventDefault();
     dialog.addEventListener('cancel', keep);
-    return () => dialog.removeEventListener('cancel', keep);
+    return () => {
+      dialog.removeEventListener('cancel', keep);
+      /* L'étage se démonte avec l'appel : une modale RETIRÉE du document ne rend pas le focus qu'elle a pris, une
+         modale FERMÉE le rend — au champ de la recherche qu'elle couvrait (#25914). Avant le retrait, donc à la
+         mise en page : un effet passif se nettoie une fois l'étage parti. */
+      if (isModal(dialog)) dialog.close();
+    };
   }, [layer]);
 
   useEffect(() => {

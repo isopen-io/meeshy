@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { decodeMediaToggled, decodeMutedByModerator, decodeParticipantInvited, decodeParticipantJoined, decodeReactionReceived, decodeSignal } from '@/lib/calls/call-decode';
+import { decodeInitiated, decodeMediaToggled, decodeMutedByModerator, decodeParticipantInvited, decodeParticipantJoined, decodeReactionReceived, decodeSignal } from '@/lib/calls/call-decode';
 import { decodeChannelMessage, decodeTranscriptionActive, decodeTranslatedSegment } from '@/lib/calls/call-captions';
 import { peerAlert } from '@/lib/calls/call-peer-alerts';
 
@@ -170,6 +170,18 @@ describe('le pair des gates, et les contrôles d’un appel (#8433, #8438, #8439
     h.created.probe.react('🎉');
     expect(decodeMutedByModerator(h.fired[0]?.[1])).toEqual({ callId: 'call-1', byUserId: CALL_PEER_USER_ID });
     expect(decodeReactionReceived(h.fired[1]?.[1])).toEqual({ callId: 'call-1', userId: CALL_PEER_USER_ID, emoji: '🎉' });
+  });
+
+  test('sonne chez le lecteur : un appel ENTRANT, sous la forme que décode le moteur (#25914)', () => {
+    const h = peer();
+    h.created.probe.ring({ conversationId: 'conv-1', media: 'video' });
+    const [event, payload] = h.fired[0] ?? [];
+    expect(event).toBe(SERVER_EVENTS.CALL_INITIATED);
+    expect(decodeInitiated(payload)).toMatchObject({ conversationId: 'conv-1', media: 'video', initiator: { userId: CALL_PEER_USER_ID }, isGroup: false });
+    expect(h.created.probe.callId()).toBe(decodeInitiated(payload)?.callId ?? 'absent');
+
+    h.created.probe.ring({ conversationId: 'conv-1', media: 'audio' });
+    expect(decodeInitiated(h.fired[1]?.[1])?.callId).not.toBe(decodeInitiated(payload)?.callId);
   });
 
   test('une troisième personne rejoint l’appel, caméra coupée, sous la forme que décode le moteur (#8743)', () => {
