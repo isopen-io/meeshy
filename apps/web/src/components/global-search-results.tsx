@@ -175,9 +175,9 @@ export function MessageSearchRow({ model, language, query = '' }: { readonly mod
             {model.veiled ? <VeiledExcerpt length={model.veilLength} label={text(language, 'message.blurred')} /> : <SearchExcerpt text={model.excerpt} query={query} />}
           </span>
           {model.translated ? (
-            <span className="flex items-center gap-1 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
+            <span data-search-translated className="flex items-center text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
               <Glyph name="translate" size={12} />
-              {text(language, 'translated')}
+              <span className="sr-only">{text(language, 'translated')}</span>
             </span>
           ) : null}
         </span>

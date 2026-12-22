@@ -3,11 +3,14 @@ import { conversationAccentPalette } from '@meeshy/shared/utils/conversation-col
 import type { MessageSearchMediaKind } from '@meeshy/shared/types/global-search';
 
 import type { MessageSearchHit } from '@/lib/api/global-search';
+import { shortRelativeTime } from '@/lib/relative-time';
 
 /**
  * **UNE LIGNE DE LA RECHERCHE DE MESSAGES** (#14619) — même anatomie que la
  * ligne des messages favoris (`starred-row.ts`) : l'auteur, la date du
  * message, l'extrait, le nom de la conversation et la barre à son ACCENT.
+ * La date est COURTE et relative (« 2h », « 5 min »), comme
+ * `MessageSearchResultRow` sur iOS (`RelativeTimeFormatter.shortString`, #25825).
  *
  * **LE PRISME EST DÉJÀ DESCENDU PAR LA PASSERELLE** : `content` est le texte
  * servi au lecteur (`resolvePrismTranslation`), `servedLanguage` sa langue,
@@ -49,7 +52,7 @@ const MEDIA_GLYPH: Readonly<Record<MessageSearchMediaKind, MessageSearchMediaGly
   document: 'file',
 };
 
-export function messageSearchRowModel(hit: MessageSearchHit, context: { readonly locale: string }): MessageSearchRowModel {
+export function messageSearchRowModel(hit: MessageSearchHit, context: { readonly locale: string; readonly now: Date }): MessageSearchRowModel {
   const conversationName = hit.conversation.title.trim() || hit.conversation.identifier || hit.conversation.id;
   const transcript = hit.match === 'transcript' ? hit.transcript : null;
   const text = transcript?.text ?? hit.content;
@@ -60,7 +63,7 @@ export function messageSearchRowModel(hit: MessageSearchHit, context: { readonly
     conversationId: hit.conversationId,
     author: hit.sender?.displayName || hit.sender?.username || null,
     sentAt: hit.createdAt,
-    dateLabel: new Intl.DateTimeFormat(context.locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(hit.createdAt)),
+    dateLabel: shortRelativeTime(new Date(hit.createdAt), context.now, context.locale),
     excerpt: veiled ? '' : text,
     translated: !veiled && servedLanguage !== null,
     veiled,
