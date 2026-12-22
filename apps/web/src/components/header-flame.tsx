@@ -6,6 +6,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { compactCount } from '@/lib/view/compact-count';
 import { engagementPillModel, localDayOf } from '@/lib/view/engagement-pill';
 import { useLayerPresence } from '@/lib/view/dialog-exit';
+import { scheduleOnTimers, type VisitSchedule } from '@/lib/view/player-banner-visit';
 import { useMinute } from '@/lib/view/use-minute';
 
 import { Glyph } from './glyph';
@@ -56,6 +57,7 @@ export function HeaderFlame({
   language,
   now,
   releaseAfterMs = FLAME_VALUE_RELEASE_MS,
+  schedule = scheduleOnTimers,
 }: {
   readonly snapshot: ConversationEngagementSnapshot | undefined;
   readonly replay: number;
@@ -65,6 +67,8 @@ export function HeaderFlame({
   readonly now?: () => number;
   /** Délai avant que la nouvelle valeur paraisse — injectable pour les témoins. */
   readonly releaseAfterMs?: number;
+  /** Ce qui fait passer ce délai — `setTimeout` dans l'application, une horloge que le témoin avance (#25852). */
+  readonly schedule?: VisitSchedule;
 }) {
   const minute = useMinute();
   const interfaceLanguage = language ?? currentInterfaceLanguage();
@@ -81,9 +85,8 @@ export function HeaderFlame({
   useEffect(() => {
     if (replay <= 0) return undefined;
     setHeld((current) => current ?? latest.current);
-    const timer = setTimeout(() => setHeld(null), releaseAfterMs);
-    return () => clearTimeout(timer);
-  }, [replay, releaseAfterMs]);
+    return schedule(() => setHeld(null), releaseAfterMs);
+  }, [replay, releaseAfterMs, schedule]);
 
   if (model?.kind !== 'streak') return null;
   const shown = held ?? today;
