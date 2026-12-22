@@ -385,6 +385,10 @@ final class ProfileOnceTests: XCTestCase {
         XCTAssertFalse(profile.contains("ProgressView("), "plus d'indicateur redessiné")
         XCTAssertTrue(profile.contains("ProfileUploadFailureNote(slot: .banner)"))
         XCTAssertTrue(profile.contains("ProfileUploadFailureNote(slot: .avatar)"))
+        let cancel = try XCTUnwrap(profile.components(separatedBy: "private func cancelEditing() {").dropFirst().first)
+            .components(separatedBy: "\n    }").first ?? ""
+        XCTAssertTrue(cancel.contains("failedUpload = nil"),
+                      "annuler l'édition rend l'image retenue pour la reprise : rien ne part, rien ne reste en mémoire")
     }
 
     func test_saveFailure_sitsUnderTheModeHeader_andNeverFadesOnItsOwn() throws {

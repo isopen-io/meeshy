@@ -121,6 +121,14 @@ final class ProfileRelationOnceTests: XCTestCase {
         XCTAssertTrue(cards.contains("MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)"))
         XCTAssertFalse(cards.contains("MeeshyMotion.animation(.rise"), "le jeton discret ne célèbre pas")
         XCTAssertTrue(cards.contains("scaleEffect(hasArrived || reduceMotion ? 1 : 0.94)"), "sous réduction, l'échelle reste à 1")
+        XCTAssertTrue(cards.contains("?? MeeshyMotion.animation(.morph, reduce: true)"),
+                      "sous réduction, la recette se tait : la note paraît par le fondu de la table, jamais à plat (loi 7)")
+    }
+
+    /// La recette nommée rend `nil` sous réduction : sans repli, la note passerait de l'opacité 0 à 1 d'un coup.
+    func test_acceptedCard_reducedArrival_isAFade_notAFlatAppearance() {
+        XCTAssertNil(MeeshyMotion.animation(named: .celebrate, reduce: true))
+        XCTAssertNotNil(MeeshyMotion.animation(named: .celebrate, reduce: true) ?? MeeshyMotion.animation(.morph, reduce: true))
     }
 
     func test_closedCard_hasNoDeadButton() throws {

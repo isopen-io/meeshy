@@ -131,7 +131,8 @@ struct ProfileClosedRequestCard: View {
 /// Étape 4 — acceptée à l'instant : « Vous êtes amis », et « En ligne » quand sa présence servie le dit (la présence
 /// d'un Ami est binaire). Ni « Connectés » ni « Ami » ne redisent la note, et écrire vit au seul bouton « Parler » du
 /// sélecteur (#25583). L'acceptation est une réussite : la note monte avec la recette `celebrate` de K26 ; sous
-/// mouvement réduit, l'échelle reste à 1 et la recette rend son repli fixe.
+/// mouvement réduit, l'échelle reste à 1 et la note paraît par le fondu court de la table (loi 7 de la planche :
+/// « se réduit à un fondu », jamais une apparition à plat).
 struct ProfileAcceptedRequestCard: View {
     let isOnline: Bool
 
@@ -161,7 +162,8 @@ struct ProfileAcceptedRequestCard: View {
             }
         }
         .onAppear {
-            withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)) { hasArrived = true }
+            withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)
+                          ?? MeeshyMotion.animation(.morph, reduce: true)) { hasArrived = true }
         }
     }
 }

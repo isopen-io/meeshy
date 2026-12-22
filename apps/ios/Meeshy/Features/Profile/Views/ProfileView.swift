@@ -379,9 +379,11 @@ struct ProfileView: View {
         }
     }
 
-    /// Annuler l'édition : les champs reprennent ce que mon compte porte, rien ne part.
+    /// Annuler l'édition : les champs reprennent ce que mon compte porte, rien ne part — pas même la reprise d'un envoi
+    /// raté, dont l'image est rendue à la mémoire.
     private func cancelEditing() {
         showError(nil)
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { failedUpload = nil }
         setEditing(false)
         loadUserData()
     }

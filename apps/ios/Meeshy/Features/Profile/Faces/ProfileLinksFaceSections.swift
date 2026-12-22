@@ -9,14 +9,20 @@ import MeeshyUI
 nonisolated enum ProfileLinksHeaderRule {
     /// « Gérer mes adresses » : chaque billet et le billet « Ajouter » y mènent déjà. Il ne reste en tête que quand
     /// aucun billet ne se touche — le squelette du premier chargement, et l'échec sans rien à montrer.
+    /// Les `Phase` des deux modèles sont isolées à l'acteur principal (SE-0466) : leur `Equatable` aussi. La règle,
+    /// `nonisolated`, les lit par motif (`if case`), jamais par `==`.
     static func showsManageAddresses(phase: ProfileAddressesStore.Phase, isEmpty: Bool) -> Bool {
-        isEmpty && phase != .ready
+        guard isEmpty else { return false }
+        if case .ready = phase { return false }
+        return true
     }
 
     /// « + » (créer un lien) : le bloc « Ton premier lien t'attend » porte déjà « Créer un lien ». Pendant le
     /// chargement et après un échec, le « + » reste : créer ne dépend pas de la liste.
     static func showsCreateLink(phase: ProfileLinksFaceModel.Phase, isEmpty: Bool) -> Bool {
-        !(phase == .ready && isEmpty)
+        guard isEmpty else { return true }
+        if case .ready = phase { return false }
+        return true
     }
 }
 
