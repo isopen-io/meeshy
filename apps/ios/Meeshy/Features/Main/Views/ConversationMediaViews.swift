@@ -193,6 +193,8 @@ struct AudioMediaView: View, Equatable {
     @State private var showAudioFullscreen = false
     @State private var selectedAudioLangCode: String? = nil
     @StateObject private var downloader = AttachmentDownloader()
+    /// Celui de la bulle ou de la médiathèque : ses autres vocaux y sont, et le plein écran se referme sur celui qu'il montre.
+    @Environment(\.mediaZoomNamespace) private var surfaceNamespace
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -401,7 +403,7 @@ struct AudioMediaView: View, Equatable {
                 .padding(.top, MeeshySpacing.xsPlus)
             }
         }
-        .conversationCover(item: ZoomCoverFlag.binding($showAudioFullscreen), zoom: MediaZoomRoute(source: { _ in MediaZoomLaw.id(.audio, attachment.id) })) { _ in
+        .conversationCover(item: ZoomCoverFlag.binding($showAudioFullscreen), zoom: MediaZoomRoute(source: { _ in MediaZoomLaw.id(.audio, attachment.id) }, surface: .audio, sharesLot: { _, _ in false })) { _ in
             AudioFullscreenView(
                 // Cold-open (F1) : `fullscreenSource(for:)` câble
                 // conversationName / audioQueueTailProvider (nowPlayingContextName
@@ -418,7 +420,7 @@ struct AudioMediaView: View, Equatable {
             // Un vocal qui disparaît ne s'enregistre pas (#9573).
             .mediaExitGate(carriers: allAudioItems.map(\.message))
         }
-        .modifier(MediaZoomScope())
+        .modifier(MediaZoomScope(shared: surfaceNamespace))
         .adaptiveOnChange(of: activeAudioLanguageOverride) { _, newLang in
             // Le drapeau de la RANGÉE parle en « override de message »
             // (nil = résolution Prisme, code = bascule explicite, langue

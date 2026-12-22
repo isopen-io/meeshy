@@ -60,14 +60,14 @@ struct PostDetailSheetHost: ViewModifier {
 
     /// Le post montré se referme sur SA carte ; un autre post, sur aucune.
     private func aimAtCards() {
-        zoom.focus.begin(surface: .publication, sharesLot: { _ in false })
+        zoom.focus.begin(surface: .publication, in: zoomNamespace, sharesLot: { _ in false })
     }
 
     /// La carte d'où la feuille grandit, si elle est à l'écran.
     private var cardOfOpening: String? {
         MediaZoomLaw.opening(
             from: router.presentedPost.map { MediaZoomLaw.id(.publication, $0.postId) },
-            isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0) },
+            isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0, in: zoomNamespace) },
             reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
         )
     }

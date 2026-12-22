@@ -97,7 +97,6 @@ struct InlineOutcomeNote: View {
 /// ne capte aucun toucher — elle ne couvre donc pas les boutons voisins.
 struct AnchoredOutcomeNoteModifier: ViewModifier {
     @Binding var note: AnchoredOutcomeNote?
-    var alignment: HorizontalAlignment = .center
 
     /// Le cadre du geste, mesuré seulement pendant que la note se montre : la note ne sort pas de la fenêtre.
     @State private var anchorFrame: CGRect?
@@ -111,7 +110,7 @@ struct AnchoredOutcomeNoteModifier: ViewModifier {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { anchorFrame = $0 }
                 }
             }
-            .overlay(alignment: Alignment(horizontal: alignment, vertical: .top)) {
+            .overlay(alignment: .top) {
                 if let note {
                     MeeshyNote(note.text, kind: note.kind, lead: .systemImage(note.systemImage), announces: true)
                         .id(note)
@@ -119,8 +118,7 @@ struct AnchoredOutcomeNoteModifier: ViewModifier {
                         .padding(.horizontal, MeeshySpacing.md)
                         .padding(.vertical, MeeshySpacing.sm)
                         .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.md), tone: .theme)
-                        .frame(width: AnchoredOutcomeNote.maximumWidth,
-                               alignment: Alignment(horizontal: alignment, vertical: .bottom))
+                        .frame(width: AnchoredOutcomeNote.maximumWidth, alignment: .bottom)
                         .alignmentGuide(.top) { $0[.bottom] + MeeshySpacing.xs }
                         .offset(x: horizontalShift)
                         .allowsHitTesting(false)
@@ -135,16 +133,8 @@ struct AnchoredOutcomeNoteModifier: ViewModifier {
     private var horizontalShift: CGFloat {
         guard let anchorFrame else { return 0 }
         let window = SceneWindowSize.resolve(sceneWindowSize, fallback: DeviceLayout.windowSize)
-        return AnchoredOutcomeNote.shift(center: noteCenter(over: anchorFrame), width: AnchoredOutcomeNote.maximumWidth,
+        return AnchoredOutcomeNote.shift(center: anchorFrame.midX, width: AnchoredOutcomeNote.maximumWidth,
                                          windowWidth: window.width, margin: MeeshySpacing.md)
-    }
-
-    /// Le centre de la note avant tout décalage, selon son alignement sur le geste.
-    private func noteCenter(over anchor: CGRect) -> CGFloat {
-        let half = AnchoredOutcomeNote.maximumWidth / 2
-        if alignment == .leading { return anchor.minX + half }
-        if alignment == .trailing { return anchor.maxX - half }
-        return anchor.midX
     }
 
     private func fade() async {

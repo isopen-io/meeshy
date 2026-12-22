@@ -187,6 +187,7 @@ struct CommentMediaView: View {
     /// lue au TAP, jamais pendant le rendu de la ligne (cf.
     /// `CommentMediaGalleryContext`).
     @Environment(\.commentMediaGallery) private var gallery
+    @Environment(\.commentMediaZoomSpace) private var threadZoomSpace
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -206,7 +207,7 @@ struct CommentMediaView: View {
                 fullscreenViewer.environment(\.kernelKeep, .publication())
             })
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
-            .modifier(MediaZoomScope())
+            .modifier(MediaZoomScope(shared: threadZoomSpace))
     }
 
     @ViewBuilder

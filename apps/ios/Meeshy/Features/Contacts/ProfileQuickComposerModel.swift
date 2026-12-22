@@ -47,7 +47,8 @@ final class ProfileQuickComposerModel: ObservableObject {
     @Published var text = ""
     @Published private(set) var pieces: [ProfileQuickPiece] = []
     @Published private(set) var route: ProfileQuickRoute = .unknown
-    @Published private(set) var notice: ProfileQuickNotice?
+    /// La dernière issue ; elle se dit par `onOutcome`, aucune vue ne l'affiche.
+    private(set) var notice: ProfileQuickNotice?
     @Published private(set) var isSending = false
 
     let userId: String

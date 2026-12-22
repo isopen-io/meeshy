@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 
@@ -135,10 +136,10 @@ final class MediaZoomLawTests: XCTestCase {
     @MainActor
     func test_focus_suitLaPieceMontree_etSOublieALOuvertureSuivante() {
         let focus = MediaZoomFocus()
-        focus.begin(surface: .conversation, sharesLot: { _ in false })
+        focus.begin(surface: .conversation, in: nil, sharesLot: { _ in false })
         focus.show("b")
         XCTAssertEqual(focus.closing(opening: grid), MediaZoomLaw.nowhere, "aucune vignette n'est montée ici")
-        focus.begin(surface: .conversation, sharesLot: { _ in false })
+        focus.begin(surface: .conversation, in: nil, sharesLot: { _ in false })
         XCTAssertEqual(focus.closing(opening: grid), grid)
     }
 
@@ -153,12 +154,38 @@ final class MediaZoomLawTests: XCTestCase {
         let first = "test-recycle:1", second = "test-recycle:2"
 
         anchor.carry(first)
-        XCTAssertTrue(MediaZoomAnchors.shared.isOnScreen(first))
+        XCTAssertTrue(MediaZoomAnchors.shared.isOnScreen(first, in: nil))
         anchor.carry(second)
-        XCTAssertFalse(MediaZoomAnchors.shared.isOnScreen(first))
-        XCTAssertTrue(MediaZoomAnchors.shared.isOnScreen(second))
+        XCTAssertFalse(MediaZoomAnchors.shared.isOnScreen(first, in: nil))
+        XCTAssertTrue(MediaZoomAnchors.shared.isOnScreen(second, in: nil))
         anchor.removeFromSuperview()
-        XCTAssertFalse(MediaZoomAnchors.shared.isOnScreen(second), "une cellule en réserve n'est plus à l'écran")
+        XCTAssertFalse(MediaZoomAnchors.shared.isOnScreen(second, in: nil), "une cellule en réserve n'est plus à l'écran")
+        anchor.carry(nil)
+    }
+
+    /// Le même commentaire est montré par l'aperçu de la carte et par la feuille : l'un ne fait pas croire à l'autre
+    /// que sa vignette est là, sinon le plein écran viserait une source que le système ne trouve pas.
+    @MainActor
+    func test_registre_memePieceDansDeuxEspaces_nEstUneCibleQueDuSien() {
+        let host = UIViewController()
+        host.view.frame = viewport
+        let anchor = MediaZoomAnchorView(frame: CGRect(x: 10, y: 10, width: 100, height: 100))
+        host.view.addSubview(anchor)
+        let piece = MediaZoomLaw.id(.comment, "test-space"), other = MediaZoomLaw.id(.comment, "test-opening")
+        let preview = Namespace().wrappedValue, sheet = Namespace().wrappedValue
+
+        anchor.carry(piece, in: preview)
+        XCTAssertTrue(MediaZoomAnchors.shared.isOnScreen(piece, in: preview))
+        XCTAssertFalse(MediaZoomAnchors.shared.isOnScreen(piece, in: sheet))
+        XCTAssertTrue(MediaZoomAnchors.shared.isOnScreen(piece, in: nil), "une doublure la représente, où qu'elle soit")
+
+        let focus = MediaZoomFocus()
+        focus.begin(surface: .comment, in: sheet, sharesLot: { _ in false })
+        focus.show("test-space")
+        XCTAssertEqual(focus.closing(opening: other), MediaZoomLaw.nowhere)
+        focus.begin(surface: .comment, in: preview, sharesLot: { _ in false })
+        focus.show("test-space")
+        XCTAssertEqual(focus.closing(opening: other), piece, "la pièce feuilletée se referme sur SA vignette")
         anchor.carry(nil)
     }
 
@@ -174,6 +201,47 @@ final class MediaZoomLawTests: XCTestCase {
 
         XCTAssertNil(anchor.usableHost)
         XCTAssertNotNil(anchor.host(evenDimmed: true))
+    }
+
+    // MARK: - La carte garde le doigt
+
+    @MainActor
+    func test_carte_retientLesGestesPosesAuDessusDElle_saufLeBord() {
+        let screen = UIView(), map = UIView(), tiles = UIView()
+        screen.addSubview(map)
+        map.addSubview(tiles)
+        let hold = MapTouchHold()
+        map.addGestureRecognizer(hold)
+        func recognizer<R: UIGestureRecognizer>(_ recognizer: R, on view: UIView) -> R {
+            view.addGestureRecognizer(recognizer)
+            return recognizer
+        }
+
+        let swipeDown = recognizer(UIPanGestureRecognizer(), on: screen)
+        let pinchOut = recognizer(UIPinchGestureRecognizer(), on: screen)
+        for closing in [swipeDown, pinchOut] {
+            XCTAssertTrue(hold.shouldBeRequiredToFail(by: closing), "déplacer la carte ne la referme pas")
+            XCTAssertTrue(hold.canPrevent(closing))
+        }
+        for own in [recognizer(UIPanGestureRecognizer(), on: tiles), recognizer(UITapGestureRecognizer(), on: map)] {
+            XCTAssertFalse(hold.shouldBeRequiredToFail(by: own), "la carte se déplace et se touche")
+            XCTAssertFalse(hold.canPrevent(own))
+            XCTAssertFalse(hold.canBePrevented(by: own))
+        }
+        let edge = recognizer(UIScreenEdgePanGestureRecognizer(), on: screen)
+        XCTAssertFalse(hold.shouldBeRequiredToFail(by: edge), "le glissé du bord referme toujours")
+        XCTAssertFalse(hold.cancelsTouchesInView)
+    }
+
+    /// Seule la carte ouverte depuis un lieu garde le doigt : une carte posée dans une page laisse défiler la page.
+    func test_seuleLaCarteDUnLieuTouche_gardeLeDoigt() throws {
+        XCTAssertTrue(try source("UnifiedMap/UnifiedMapScreen.swift").contains("holdsTouches: opening.sharedPlace != nil"))
+        XCTAssertTrue(try source("SharedLocation/Map/LocationPlaceMapScreen.swift").contains("holdsTouches: true"))
+        for path in ["UnifiedMap/UnifiedMapCanvas.swift", "SharedLocation/Map/LocationMapCanvas.swift"] {
+            let canvas = try source(path)
+            XCTAssertTrue(canvas.contains("var holdsTouches = false"), path)
+            XCTAssertTrue(canvas.contains("if holdsTouches { map.addGestureRecognizer(MapTouchHold()) }"), path)
+        }
     }
 
     // MARK: - Le câblage
@@ -207,6 +275,16 @@ final class MediaZoomLawTests: XCTestCase {
         XCTAssertTrue(try source("Main/Views/ConversationMediaGalleryView+PageLifecycle.swift").contains("zoomFocus?.show(newID)"))
         XCTAssertTrue(try source("Main/Views/AudioFullscreenView.swift").contains("zoomFocus?.show("))
         XCTAssertTrue(try source("Main/Views/ReelsPlayerView.swift").contains("noteDisplayed(newId)"))
+    }
+
+    /// Le fil qui feuillette ses médias leur donne un espace commun ; les vocaux d'une bulle partagent celui de la bulle.
+    func test_ceQuiSeFeuilletteEnsemble_partageUnEspace() throws {
+        XCTAssertTrue(try source("Main/Views/CommentMediaGallery.swift").contains(".environment(\\.commentMediaZoomSpace, zoomSpace)"))
+        XCTAssertTrue(try source("Main/Views/CommentMediaView.swift").contains("MediaZoomScope(shared: threadZoomSpace)"))
+        let audio = try source("Main/Views/ConversationMediaViews.swift")
+        XCTAssertTrue(audio.contains("MediaZoomScope(shared: surfaceNamespace)"))
+        XCTAssertTrue(audio.contains("surface: .audio, sharesLot: { _, _ in false }"),
+                      "le vocal d'un autre message ne désigne jamais celui qu'on a touché")
     }
 
     func test_laSourceDOuverture_estFigeeALaNaissanceDuContenu() throws {

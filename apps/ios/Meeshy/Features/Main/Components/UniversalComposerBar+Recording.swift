@@ -97,10 +97,8 @@ extension UniversalComposerBar {
                 // Retour ENVOIE, à l'accent de la conversation (retour porteur 10), sauf devant du texte : là, il va à la ligne (#25938).
                 .submitLabel(.send)
                 .tint(servedAccent)
-                // Pour les versions qui l'honorent ; `submitOnReturn` couvre les autres, `handleSend` est idempotent.
-                .onSubmit { if ComposerReturnKey.sendsFromCaret(in: text, caret: ComposerCaretInsertion.caret(in: text, selection: formatSelectionStorage, selectedText: selectionText)) { handleSend() } }
-                // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne (iOS 17+, `onKeyPress` ;
-                // iOS 16 garde la règle du texte seule).
+                .onSubmit { if returnSends { handleSend() } else { insertAtCaret("\n"); isFocused = true } }
+                // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour passe à la ligne.
                 .modifier(HardwareReturnModifiers { literalNewlinePending = true })
                 .modifier(PublishesComposerSend(send: handleSend))
                 .accessibilityLabel(String(localized: "a11y.composer.textField", defaultValue: "Champ de message", bundle: .main))
@@ -112,14 +110,15 @@ extension UniversalComposerBar {
         .modifier(ComposerFieldLineBox(focused: lineFocused))
     }
 
+    /// Retour ANNONCÉ par le système, qui n'insère alors rien : devant du texte, le champ va à la ligne lui-même (#25938).
+    private var returnSends: Bool { !literalNewlinePending && ComposerReturnKey.sendsFromCaret(in: text, caret: fieldCaret) }
+
     /// La touche Retour d'un champ à axe vertical INSÈRE selon la version d'iOS : la règle lit le texte lui-même.
     private func submitOnReturn(previous oldValue: String, current newValue: String) {
-        // La règle refuse un collage multi-lignes, dont l'envoi serait irréversible.
         let literal = literalNewlinePending
         literalNewlinePending = false
-        guard ComposerReturnKey.submits(previous: oldValue, current: newValue, literalNewline: literal) else { return }
+        guard let sansRetour = ComposerReturnKey.textToSend(previous: oldValue, current: newValue, literalNewline: literal) else { return }
         // Poussé à l'hôte AVANT l'envoi : `onCustomSend` lit sa source tout de suite, la synchro est différée (#5961).
-        let sansRetour = ComposerReturnKey.stripped(newValue)
         text = sansRetour
         textBinding?.wrappedValue = sansRetour
         handleSend()

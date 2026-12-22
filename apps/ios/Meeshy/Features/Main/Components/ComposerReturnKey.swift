@@ -28,8 +28,12 @@ import SwiftUI
 /// > que des caractères blancs après lui ! Sinon il envoie le message ! »
 ///
 /// Un saut de ligne vient d'être tapé quand le texte a grandi d'EXACTEMENT un
-/// caractère et compte un saut de plus. Il ENVOIE si rien, ou seulement des
-/// blancs, ne le suit ; devant du texte, il reste un saut de ligne.
+/// caractère, et que ce caractère, juste avant la fin restée la même, est un
+/// saut. Il ENVOIE si rien, ou seulement des blancs, ne le suit ; devant du
+/// texte, il reste un saut de ligne.
+///
+/// C'est le saut TAPÉ qu'on juge, jamais le dernier du texte : un brouillon qui
+/// finit déjà par une ligne vide partirait sinon coupé en son milieu.
 ///
 /// La croissance d'un seul caractère protège le collage : un extrait d'e-mail à
 /// plusieurs lignes enverrait sinon le message sans que personne ne l'ait
@@ -49,13 +53,17 @@ import SwiftUI
 /// fenêtre « double retour rapide » retarderait CHAQUE envoi.
 nonisolated enum ComposerReturnKey {
 
-    /// **Ce changement de texte est-il un appui sur Retour qui ENVOIE ?** Pure :
-    /// elle s'éprouve sans monter de champ.
-    static func submits(previous: String, current: String, literalNewline: Bool = false) -> Bool {
+    /// **Le texte à envoyer si ce changement est un appui sur Retour qui ENVOIE**, sans le saut qu'il vient
+    /// d'insérer ; `nil` : rien ne part. Pure : elle s'éprouve sans monter de champ.
+    static func textToSend(previous: String, current: String, literalNewline: Bool = false) -> String? {
         // Clavier MATÉRIEL (iPad) : Maj+Retour / Option+Retour est un saut de ligne voulu, jamais un envoi.
-        guard !literalNewline, current.count == previous.count + 1,
-              newlines(in: current) == newlines(in: previous) + 1 else { return false }
-        return closingNewline(in: current) != nil
+        guard !literalNewline, current.count == previous.count + 1 else { return nil }
+        // La fin commune, et non le début : le clavier peut corriger le dernier mot en insérant le saut.
+        let kept = zip(previous.reversed(), current.reversed()).prefix(while: { $0 == $1 }).count
+        let rest = current.suffix(kept)
+        let typed = current.index(before: rest.startIndex)
+        guard current[typed] == "\n", rest.allSatisfy(\.isWhitespace) else { return nil }
+        return String(current[..<typed] + rest)
     }
 
     /// Même question quand le système annonce l'envoi (`onSubmit`) : il reste du texte après le curseur, donc rien
@@ -67,21 +75,6 @@ nonisolated enum ComposerReturnKey {
 
     /// Les modificateurs qui, sur un clavier matériel, font de Retour un saut de ligne.
     static func isLiteralNewline(shift: Bool, option: Bool) -> Bool { shift || option }
-
-    /// Le texte sans le saut de ligne que la touche vient d'insérer ; un saut suivi de texte appartient à l'auteur.
-    static func stripped(_ text: String) -> String {
-        guard let newline = closingNewline(in: text) else { return text }
-        return String(text[..<newline]) + String(text[text.index(after: newline)...])
-    }
-
-    /// Le dernier saut de ligne, si seuls des blancs le suivent.
-    private static func closingNewline(in text: String) -> String.Index? {
-        guard let last = text.lastIndex(of: "\n"),
-              text[text.index(after: last)...].allSatisfy(\.isWhitespace) else { return nil }
-        return last
-    }
-
-    private static func newlines(in text: String) -> Int { text.filter { $0 == "\n" }.count }
 }
 
 /// Note qu'un Retour MATÉRIEL porte Maj ou Option — le saut de ligne qu'il insère est voulu. iOS 17+ (`onKeyPress`) ;

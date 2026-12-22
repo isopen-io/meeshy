@@ -53,6 +53,11 @@ struct ZoomCover<Item: Identifiable, Cover: View>: ViewModifier {
 
     private var focus: MediaZoomFocus { box.focus }
 
+    private var namespace: Namespace.ID? { route.namespace ?? surfaceNamespace ?? rootNamespace }
+
+    /// Où chercher les vignettes : là où le système les trouvera, ou partout quand une doublure les représente.
+    private var searched: Namespace.ID? { route.standsIn ? nil : namespace }
+
     private var reduceMotion: Bool {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
@@ -64,7 +69,7 @@ struct ZoomCover<Item: Identifiable, Cover: View>: ViewModifier {
                 cover(latest(value))
                     .environment(\.mediaZoomFocus, focus)
                     .modifier(ZoomArrival(opening: opening(value), target: route.standsIn ? MediaZoomStandIn.sourceID : nil,
-                                          namespace: route.standsIn ? standInNamespace : route.namespace ?? surfaceNamespace ?? rootNamespace,
+                                          namespace: route.standsIn ? standInNamespace : namespace,
                                           focus: focus, fades: reduceMotion, isLeaving: isLeaving))
             }
             .adaptiveOnChange(of: item?.id, initial: true) { _, _ in follow() }
@@ -93,7 +98,7 @@ struct ZoomCover<Item: Identifiable, Cover: View>: ViewModifier {
     }
 
     private func opening(_ value: Item) -> String? {
-        MediaZoomLaw.opening(from: route.source(value), isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0) },
+        MediaZoomLaw.opening(from: route.source(value), isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0, in: searched) },
                              reduceMotion: reduceMotion)
     }
 
@@ -102,7 +107,7 @@ struct ZoomCover<Item: Identifiable, Cover: View>: ViewModifier {
         leave?.cancel()
         isLeaving = false
         standing = item
-        focus.begin(surface: route.surface, sharesLot: { [route] piece in route.sharesLot(item, piece) })
+        focus.begin(surface: route.surface, in: searched, sharesLot: { [route] piece in route.sharesLot(item, piece) })
         present(item)
     }
 

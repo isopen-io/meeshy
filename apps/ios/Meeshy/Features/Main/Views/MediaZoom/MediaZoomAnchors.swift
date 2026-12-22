@@ -27,7 +27,11 @@ final class MediaZoomAnchors {
         if table.allObjects.isEmpty { views[id] = nil }
     }
 
-    func isOnScreen(_ id: String) -> Bool { view(for: id) != nil }
+    /// La même pièce peut être montrée deux fois — l'aperçu d'un fil et sa feuille : seule compte la vignette de
+    /// l'espace de noms où le zoom ira la chercher. `space` nul : une doublure la représentera, où qu'elle soit.
+    func isOnScreen(_ id: String, in space: Namespace.ID?) -> Bool {
+        views[id]?.allObjects.contains { (space == nil || $0.space == space) && $0.usableHost != nil } ?? false
+    }
 
     /// La vignette utilisable pour cette pièce, s'il y en a une.
     func view(for id: String) -> MediaZoomAnchorView? {
@@ -46,6 +50,7 @@ final class MediaZoomAnchors {
 final class MediaZoomAnchorView: UIView {
     nonisolated deinit {}
     private(set) var zoomID: String?
+    private(set) var space: Namespace.ID?
     var cornerRadius: CGFloat = 0
 
     override init(frame: CGRect) {
@@ -57,7 +62,8 @@ final class MediaZoomAnchorView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    func carry(_ id: String?) {
+    func carry(_ id: String?, in space: Namespace.ID? = nil) {
+        self.space = space
         guard id != zoomID else { return }
         if let zoomID { MediaZoomAnchors.shared.withdraw(self, from: zoomID) }
         zoomID = id
@@ -88,6 +94,7 @@ final class MediaZoomAnchorView: UIView {
 private struct MediaZoomAnchorProbe: UIViewRepresentable {
     let id: String?
     let cornerRadius: CGFloat
+    let space: Namespace.ID?
 
     func makeUIView(context: Context) -> MediaZoomAnchorView {
         let view = MediaZoomAnchorView()
@@ -101,7 +108,7 @@ private struct MediaZoomAnchorProbe: UIViewRepresentable {
 
     private func update(_ view: MediaZoomAnchorView) {
         view.cornerRadius = cornerRadius
-        view.carry(id)
+        view.carry(id, in: space)
     }
 }
 
@@ -109,10 +116,12 @@ private struct MediaZoomAnchorProbe: UIViewRepresentable {
 struct MediaZoomAnchor: ViewModifier {
     let id: String?
     var cornerRadius: CGFloat = 0
+    /// Où cette vignette est une source du zoom ; `nil` : elle vit dans une cellule, sa doublure en tient lieu.
+    var space: Namespace.ID?
 
     func body(content: Content) -> some View {
         content.background {
-            MediaZoomAnchorProbe(id: id, cornerRadius: cornerRadius)
+            MediaZoomAnchorProbe(id: id, cornerRadius: cornerRadius, space: space)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

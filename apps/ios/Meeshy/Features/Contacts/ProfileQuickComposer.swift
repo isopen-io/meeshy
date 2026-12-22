@@ -7,9 +7,10 @@ import MeeshyUI
 // MARK: - Écrire et joindre sur la fiche d'un membre (#21921)
 //
 // **Ce fichier n'écrit AUCUN composer** : il héberge `UniversalComposerBar`, la barre de toute l'app, à la même forme
-// qu'ailleurs, sans repli. L'issue d'un envoi se dit dans la pilule du haut (#25932), jamais sous le champ. Ni vocal ni lieu (la fiche n'a ni la prise ni la feuille de consentement de la
-// conversation), ni flamme ni effet (le chemin de partage ne les porte pas) : un contrôle qui ne ferait rien ne se pose
-// pas (loi 4). Les pièces jointes ne s'offrent que vers notre directe ; une demande tient en 300 signes.
+// qu'ailleurs, sans repli. L'issue d'un envoi se dit dans la pilule du haut (#25932), jamais sous le champ. Ni vocal ni
+// lieu (la fiche n'a ni la prise ni la feuille de consentement de la conversation), ni flamme ni effet (le chemin de
+// partage ne les porte pas) : un contrôle qui ne ferait rien ne se pose pas (loi 4). Les pièces jointes ne s'offrent
+// que vers notre directe ; une demande tient en 300 signes.
 //
 // La MÊME zone sert les deux faces de la fiche d'un autre : sous les icônes d'appel de la face Actions, et dans « Faire
 // connaissance » sur la Vitrine d'un inconnu (#21940). Elle ne porte aucun espace autour d'elle : son hôte le donne.

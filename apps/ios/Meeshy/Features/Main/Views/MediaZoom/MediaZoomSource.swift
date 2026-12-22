@@ -33,11 +33,14 @@ final class MediaZoomFocus: ObservableObject {
     nonisolated deinit {}
     @Published private(set) var displayed: String?
     private var surface: MediaZoomLaw.Surface?
+    private var space: Namespace.ID?
     private var sharesLot: (String) -> Bool = { _ in true }
 
     /// `surface` nulle : l'ouverture ne se feuillette pas (un lieu, un réel).
-    func begin(surface: MediaZoomLaw.Surface?, sharesLot: @escaping (String) -> Bool) {
+    /// `space` : l'espace de noms de ce qui présente ; `nil` : une doublure y représente la vignette.
+    func begin(surface: MediaZoomLaw.Surface?, in space: Namespace.ID?, sharesLot: @escaping (String) -> Bool) {
         self.surface = surface
+        self.space = space
         self.sharesLot = sharesLot
         if displayed != nil { displayed = nil }
     }
@@ -53,7 +56,7 @@ final class MediaZoomFocus: ObservableObject {
             opening: opening,
             displayed: displayed.map { MediaZoomLaw.id(surface, $0) },
             sharesLot: displayed.map(sharesLot) ?? true,
-            isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0) }
+            isOnScreen: { MediaZoomAnchors.shared.isOnScreen($0, in: space) }
         )
     }
 }
@@ -68,10 +71,12 @@ final class MediaZoomFocusBox: ObservableObject {
 /// Donne à une surface son espace de noms. Posé tout autour des vignettes ET de
 /// ce qui présente leur plein écran.
 struct MediaZoomScope: ViewModifier {
-    @Namespace private var namespace
+    /// L'espace que cette surface partage avec ses voisines, pour se refermer sur l'une d'elles ; `nil` : le sien.
+    var shared: Namespace.ID?
+    @Namespace private var own
 
     func body(content: Content) -> some View {
-        content.environment(\.mediaZoomNamespace, namespace)
+        content.environment(\.mediaZoomNamespace, shared ?? own)
     }
 }
 
@@ -90,7 +95,7 @@ struct MediaZoomSource: ViewModifier {
         // Sans espace de noms, personne ne peut zoomer d'ici : le dire visible
         // promettrait une source que le système ne trouverait pas.
         content
-            .modifier(MediaZoomAnchor(id: namespace == nil ? nil : id, cornerRadius: cornerRadius))
+            .modifier(MediaZoomAnchor(id: namespace == nil ? nil : id, cornerRadius: cornerRadius, space: namespace))
             .zoomTransitionSource(id: id, in: namespace, cornerRadius: cornerRadius)
     }
 }

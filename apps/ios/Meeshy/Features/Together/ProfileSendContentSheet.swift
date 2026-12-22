@@ -64,17 +64,15 @@ struct ProfileSendContentSheet: View {
     }
 
     private var sendBar: some View {
-        VStack(spacing: 0) {
-            MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
-                         width: .fill, tint: tint, isPending: model.isSending,
-                         disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
-                         action: { send() })
-                .disabled(selected == nil)
-                .accessibilityIdentifier("profile.sendContent.send")
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
-        .background(.bar)
+        MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
+                     width: .fill, tint: tint, isPending: model.isSending,
+                     disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
+                     action: { send() })
+            .disabled(selected == nil)
+            .accessibilityIdentifier("profile.sendContent.send")
+            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.vertical, MeeshySpacing.sm)
+            .background(.bar)
     }
 
     private var widthReader: some View {
