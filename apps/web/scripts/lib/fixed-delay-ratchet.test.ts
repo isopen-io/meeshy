@@ -96,6 +96,13 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * par un fait — et alors il se grave plus bas dans le même commit. Il ne monte
  * jamais.
  *
+ * 97 → 94 au **#25828** : `check-story-scene.mjs` lisait trois verdicts derrière
+ * un délai, et la charge les faisait rougir sur un lecteur sain — la carte 260 ms
+ * après « prêt » (fondu du placeholder inachevé), la barre d'une story de 3 s à
+ * « 2 s » (déjà passée à la suivante), et la story 400 ms après une flèche (le
+ * cube n'avait pas atterri). Il attend désormais le fait jugé, et mesure la barre
+ * à son RYTHME sur l'horloge de la page.
+ *
  * 99 → 97 au **#25598** : `check-feed-media.mjs` lisait la story vidéo 800 ms
  * et la story image 600 ms après `load` ; sous charge la visionneuse montait à
  * ~1,7 s et le gate rendait trois rouges sur une story saine. Il attend
@@ -136,7 +143,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 97;
+const PLAFOND = 94;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {

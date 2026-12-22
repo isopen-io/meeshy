@@ -29,8 +29,9 @@
  *     second relance la boucle ; glisser vers le bas en sort, lecteur ouvert.
  *  4. `/story/st-scene-image-text` (verdict `imageOnly`, texte DANS l'image) —
  *     le moteur reste monté, rogné au rectangle de l'image : le texte se LIT
- *     (rang 2, `lang`). Épinglée à 3 s : à 2 s la barre dépasse 55 % — la loi
- *     du contenu (plancher 6 s) la tiendrait à 33 %.
+ *     (rang 2, `lang`), lu story figée par Espace. Épinglée à 3 s, la barre
+ *     avance d'au moins 27,5 %/s une fois relancée — la loi du contenu
+ *     (plancher 6 s) la tiendrait à 17 %/s.
  *  5. `/story/st-scene-image` (une image SEULE) — l'image à son rectangle 16:9
  *     centré, AUCUN `[data-scene-player]`, aucune bande, aucun bouton son.
  *  6. CONTRE-ÉPREUVE v1 — `/story/st-amie-2` ne monte aucune carte de scène.
@@ -73,6 +74,7 @@ import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
+import { awaitCondition } from './lib/await-fact.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /** Les captures de recette (#8643), quand `CAPTURE_DIR` le demande — jamais par défaut. */
@@ -218,8 +220,13 @@ async function runScheme(colorScheme) {
       check(false, `${tag} st-scene : aucune carte [data-story-scene-box]`);
     }
     releaseEngine();
-    await page.waitForSelector('[data-story-scene-box][data-story-ready]', { timeout: 8000 }).catch(() => {});
-    await page.waitForTimeout(260);
+    /* Un FAIT attendu, jamais un délai (#25828) : sous charge, le fondu du placeholder dépassait les 260 ms d'avant et
+       le témoin lisait une opacité de 0,0165 sur une carte saine. Son absence se conclut à l'échéance, même verdict. */
+    await awaitCondition(page, () => {
+      const el = document.querySelector('[data-story-scene-box][data-story-ready]');
+      const placeholder = el?.querySelector('[data-story-placeholder]');
+      return el !== null && (placeholder === null || placeholder === undefined || getComputedStyle(placeholder).opacity === '0');
+    });
     const apresPret = await page.evaluate(() => {
       const el = document.querySelector('[data-story-scene-box]');
       const placeholder = el?.querySelector('[data-story-placeholder]');
@@ -482,7 +489,13 @@ async function runScheme(colorScheme) {
     /* ── 4. l'image seule AVEC un texte dedans : le texte se lit ────────── */
     await page.goto(`${BASE}/story/st-scene-image-text`, { waitUntil: 'load' });
     await page.waitForSelector('[data-story-scene-box][data-story-ready] [data-scene-text]', { timeout: 8000 }).catch(() => {});
-    const debut = Date.now();
+    /* La story ne dure que TROIS secondes, et sous charge elle s'achevait avant les lectures (#25828, mesuré : « la
+       barre est à 1 % après 2 s (scène st-scene-image) »). Espace la FIGE — le raccourci de pause du lecteur, sans rien
+       changer à la scène — le temps de lire, puis la relance pour mesurer son RYTHME. */
+    await page.focus('[role="dialog"][aria-modal="true"]');
+    await page.keyboard.press(' ');
+    const figeeParEspace = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === 'true');
+    check(figeeParEspace, `${tag} st-scene-image-text : Espace sur le lecteur doit figer la story`);
     const imageTexte = await page.evaluate(() => {
       const card = document.querySelector('[data-story-scene-box]');
       const text = card?.querySelector('[data-story-image-only-clip] [data-scene-text]');
@@ -502,15 +515,43 @@ async function runScheme(colorScheme) {
       imageTexte.texte === 'Inside the picture' && imageTexte.lang === 'en',
       `${tag} st-scene-image-text : le texte posé DANS l'image doit se lire (rang 2, lang en) — ${JSON.stringify(imageTexte)}`,
     );
-    await page.waitForTimeout(Math.max(0, 2000 - (Date.now() - debut)));
-    const aDeuxSecondes = await page.evaluate(() => ({
-      scene: document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null,
-      barre: Number(document.querySelector('[aria-valuenow]')?.getAttribute('aria-valuenow') ?? '-1'),
-    }));
+    /* LE RYTHME, PAS UNE LECTURE À DATE FIXE : relancée, la barre est échantillonnée à chaque image jusqu'à 1,2 s, et sa
+       pente se lit sur l'horloge de la PAGE. Épinglée à 3 s, elle avance de 33 %/s ; la loi du contenu (plancher 6 s)
+       la tiendrait à 17 %/s. Le seuil est celui de l'ancienne lecture — 55 % en 2 s, soit 27,5 %/s. */
+    await page.keyboard.press(' ');
+    const rythme = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const lire = () => ({
+            t: performance.now(),
+            scene: document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null,
+            barre: Number(document.querySelector('[data-story-scene] [role="slider"]')?.getAttribute('aria-valuenow') ?? '-1'),
+          });
+          const premier = lire();
+          const suivi = { dernier: premier };
+          const suivre = () => {
+            const courant = lire();
+            if (courant.scene !== premier.scene || courant.t - premier.t > 1200) {
+              resolve({ premier, dernier: suivi.dernier });
+              return;
+            }
+            suivi.dernier = courant;
+            if (courant.barre >= 95) {
+              resolve({ premier, dernier: courant });
+              return;
+            }
+            requestAnimationFrame(suivre);
+          };
+          requestAnimationFrame(suivre);
+        }),
+    );
+    const fenetre = rythme.dernier.t - rythme.premier.t;
+    const pente = fenetre > 0 ? ((rythme.dernier.barre - rythme.premier.barre) / fenetre) * 1000 : 0;
     check(
-      aDeuxSecondes.scene === 'st-scene-image-text' && aDeuxSecondes.barre >= 55,
-      `${tag} st-scene-image-text : épinglée à 3 s, la barre est à ${aDeuxSecondes.barre} % après 2 s (scène ${aDeuxSecondes.scene}) — ` +
-        'la loi du contenu (plancher 6 s) la tiendrait vers 33 % : `timelineDuration` n\'est pas autoritaire.',
+      rythme.premier.scene === 'st-scene-image-text' && fenetre >= 400 && pente >= 27.5,
+      `${tag} st-scene-image-text : épinglée à 3 s, la barre avance de ${round(pente)} %/s sur ${round(fenetre)} ms (scène ${rythme.premier.scene}, ` +
+        `${rythme.premier.barre} → ${rythme.dernier.barre} %) — la loi du contenu (plancher 6 s) la tiendrait vers 17 %/s : ` +
+        '`timelineDuration` n\'est pas autoritaire.',
     );
 
     /* ── 5. une image SEULE : aucune scène montée ───────────────────────── */
@@ -857,6 +898,11 @@ async function runScheme(colorScheme) {
       chromeOuvert.opacite === '0' && chromeOuvert.inerte && chromeOuvert.rail && chromeOuvert.feuille,
       `${tag} st-amie-2 : feuille ouverte, l'en-tête et le rail doivent s'effacer, inertes, la feuille restant — ${JSON.stringify(chromeOuvert)}`,
     );
+    /* LA STORY BOUCLE SOUS LA FEUILLE (#9821) et reprend, à la fermeture, où la boucle en était : fermée à la fin d'un
+       tour, elle s'achevait pendant le fondu et le focus partait avec elle (#25828, mesuré une fois sur six :
+       st-amie-2 → st-vue-recente). On ferme donc au DÉBUT d'un tour — un fait lu sur le segment, jamais un délai — pour
+       que les témoins qui suivent tiennent dans la story qu'ils mesurent. */
+    await awaitCondition(page, () => Number(document.querySelector('[data-story-scene] [role="slider"][aria-valuenow]')?.getAttribute('aria-valuenow') ?? 100) <= 10);
     await page.click('[data-story-comments-close]');
     /* LA FEUILLE REND LE FOCUS PAR OÙ IL EST ENTRÉ — elle le PREND au montage
        (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
@@ -881,7 +927,9 @@ async function runScheme(colorScheme) {
     await page.focus('[data-story-action="react"]');
     const sceneBeforeArrow = await page.evaluate(() => document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null);
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(400);
+    /* Un FAIT attendu, jamais un délai (#25828) : la fin d'un auteur tourne le CUBE, qui n'atterrit qu'après son
+       animation — sous charge au-delà des 400 ms d'avant. Une flèche avalée reste rouge à l'échéance. */
+    await awaitCondition(page, (avant) => document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') !== avant, sceneBeforeArrow);
     const sceneAfterArrow = await page.evaluate(() => document.querySelector('[data-story-scene]')?.getAttribute('data-story-scene') ?? null);
     check(
       sceneBeforeArrow !== null && sceneAfterArrow !== sceneBeforeArrow,
