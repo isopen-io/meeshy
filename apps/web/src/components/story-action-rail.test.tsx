@@ -6,7 +6,6 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { resolveStoryActionRailPlan, type StoryActionRailInputs } from '@/lib/stories/action-rail';
-import { GLYPHS } from '@/components/glyphs';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 
@@ -49,8 +48,6 @@ const TOUS: StoryActionRailHandlers = {
   forward: () => {},
   repost: () => {},
   views: () => {},
-  share: () => {},
-  save: () => {},
   comments: () => {},
   translations: () => {},
 };
@@ -82,16 +79,10 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     expect(actions(host)).toEqual(['sound', 'react', 'reply', 'forward', 'repost', 'comments', 'translations']);
   });
 
-  test('« Composer » se pose au rail de la story d’autrui, juste après « Republier », avec le crayon de la visionneuse (#9953)', async () => {
-    const calls: string[] = [];
-    const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: { ...TOUS, compose: () => calls.push('compose') } });
-    const rendus = actions(host);
-    expect(rendus.indexOf('compose')).toBe(rendus.indexOf('repost') + 1);
-    const button = host.querySelector<HTMLButtonElement>('[data-story-action="compose"]');
-    expect(button?.getAttribute('aria-label')).toBe('Créer avec ce média');
-    expect(button?.querySelector('svg path')?.getAttribute('d')).toBe(/d="([^"]+)"/.exec(THREAD_MENU_GLYPHS.notePencil.body)?.[1]);
-    await act(async () => button?.click());
-    expect(calls).toEqual(['compose']);
+  test('« Composer » ne se pose plus au rail de la story d’autrui : il vit au menu « … », comme iOS (#25787)', async () => {
+    const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
+    expect(actions(host)).not.toContain('compose');
+    expect(host.querySelector('[data-story-action-rail] [aria-label="Créer avec ce média"]')).toBeNull();
   });
 
   test('chaque bouton du rail joue un retour haptique léger, comme iOS', async () => {
@@ -108,22 +99,13 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     }
   });
 
-  test('« Envoyer » et « Partager » ne portent pas le même dessin : sur MA story les deux sont là (#8884)', async () => {
-    const host = await monter({ plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })), language: 'fr', handlers: TOUS });
-    const drawing = (action: string): string => host.querySelector(`[data-story-action="${action}"] svg`)?.innerHTML ?? '';
-    expect(drawing('forward')).not.toBe('');
-    expect(drawing('share')).not.toBe('');
-    expect(drawing('forward')).not.toBe(drawing('share'));
-  });
-
-  test('sur MA story, « Envoyer » et « Partager » se disent de deux noms, dans les sept langues (#21854)', async () => {
+  test('sur MA story, « Envoyer » est le seul geste de sortie du rail : ni « Partager » ni « Enregistrer » ne le doublent (#21854, #25787)', async () => {
     for (const language of ['fr', 'en', 'es', 'pt', 'it', 'de', 'ar'] as const) {
       await loadInterfaceCatalog(language);
       const host = await monter({ plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })), language, handlers: TOUS });
       const name = (action: string): string => host.querySelector(`[data-story-action="${action}"]`)?.getAttribute('aria-label') ?? '';
       expect(name('forward')).not.toBe('');
-      expect(name('share')).not.toBe('');
-      expect(name('share')).not.toBe(name('forward'));
+      expect(actions(host).filter((action) => action === 'share' || action === 'save')).toEqual([]);
       act(() => root?.unmount());
       root = undefined;
       host.remove();
@@ -148,12 +130,12 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     expect(rendus).not.toContain('react');
     expect(rendus).not.toContain('reply');
     expect(rendus).not.toContain('repost');
-    /* … et ce qu'elle met à la place : l'export, en DEUX boutons qui vont
-       toujours ensemble (`StoryExportRailButtons`). Un `disabled`
-       annoncerait une action que le produit ne rend pas : on cherche
-       l'ABSENCE, pas l'inertie. */
-    expect(rendus).toContain('share');
-    expect(rendus).toContain('save');
+    /* … et l'export n'y entre plus : « Enregistrer » vit au menu « … » (#25787).
+       Un `disabled` annoncerait une action que le produit ne rend pas : on
+       cherche l'ABSENCE, pas l'inertie. */
+    expect(rendus).toContain('views');
+    expect(rendus).not.toContain('share');
+    expect(rendus).not.toContain('save');
     expect(host.querySelector('[data-story-action="react"]')).toBeNull();
   });
 
@@ -177,27 +159,6 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     expect(plan.showsViews).toBe(true);
     const host = await monter({ plan, language: 'fr', handlers: TOUS });
     expect(actions(host)).toContain('views');
-  });
-
-  test('« Enregistrer » porte le tracé « télécharger », pas « archiver » (revue #7116)', async () => {
-    /* Mesuré le 2026-09-24 : `downloadSimple` rejoint le socle (`glyphs.ts`,
-       déjà importé pour `archive`/`eye`/`translate`) SANS faire bouger
-       `story_reader` — GLYPHS y est une table PARTAGÉE (chunk `glyph-*.js`),
-       jamais dupliquée dans ce chunk (`node scripts/measure-weight.mjs` :
-       10,93 Ko avant et après, plafond 11 Ko inchangé). Le miroir de
-       `square.and.arrow.down.fill` (iOS, `StoryViewerView+Sidebar.swift:788-795`)
-       n'avait donc pas de coût à arbitrer — `archive` restait un FAUX AMI
-       sémantique (dimension 6) sans même la justification du poids. */
-    const host = await monter({
-      plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })),
-      language: 'fr',
-      handlers: TOUS,
-    });
-    const trace = host.querySelector('[data-story-action="save"] svg path')?.getAttribute('d');
-    const traceAttendu = /d="([^"]+)"/.exec(GLYPHS.downloadSimple.body)?.[1];
-    const traceArchive = /d="([^"]+)"/.exec(GLYPHS.archive.body)?.[1];
-    expect(trace).toBe(traceAttendu);
-    expect(trace).not.toBe(traceArchive);
   });
 
   test('un rail sans AUCUN bouton atteignable ne peint pas de barre vide', async () => {
@@ -382,21 +343,36 @@ describe('ce que chaque bouton ANNONCE et FAIT', () => {
 });
 
 /**
- * **L'ANNEAU D'EXPORT** (#7116) — `save` a une SECONDE forme quand `saving`
- * porte un job. `share` reste un bouton ORDINAIRE tout du long
- * (`StoryExportRailButtons.resolve`, iOS : « Partager reste au premier plan
- * tout du long »).
+ * **L'ANNEAU D'EXPORT** (#7116, #25787) — le rail ne porte plus de bouton
+ * « Enregistrer » (iOS `StoryExportRailButtons`, #25565) : il ne montre que
+ * l'anneau d'un export EN COURS, à la place qu'occupait le bouton, sur toute
+ * story — le menu « … » enregistre pour tout lecteur.
  */
-describe('l’anneau d’export remplace « Enregistrer », jamais « Partager »', () => {
+describe('le rail ne montre que l’anneau d’un export en cours', () => {
   const plan = () => resolveStoryActionRailPlan(inputs({ isOwnStory: true }));
 
-  test('`saving` absent ⇒ « Enregistrer » reste un bouton plein, comme avant ce lot', async () => {
+  test('`saving` absent ⇒ ni bouton « Enregistrer » ni anneau', async () => {
     const host = await monter({ plan: plan(), language: 'fr', handlers: TOUS });
-    expect(host.querySelector('[data-story-action="save"]')).not.toBeNull();
+    expect(host.querySelector('[data-story-action="save"]')).toBeNull();
     expect(host.querySelector('[data-story-save-ring]')).toBeNull();
   });
 
-  test('`saving: { progress: 0.4, cancellable: true }` ⇒ l’anneau REMPLACE « Enregistrer », dans un bouton ANNULABLE', async () => {
+  test('l’anneau se pose aussi sur la story d’AUTRUI, après Imager, avant Commentaires : le menu « … » l’a enregistrée (#13871)', async () => {
+    const host = await monter({
+      plan: resolveStoryActionRailPlan(inputs()),
+      language: 'fr',
+      handlers: { ...TOUS, imager: () => {} },
+      saving: { progress: 0.4, cancellable: true },
+      onCancelSave: () => undefined,
+    });
+    const ordre = [...(host.querySelector('[data-story-action-rail]')?.querySelectorAll('[data-story-action], [data-story-save-ring]') ?? [])].map(
+      (el) => el.getAttribute('data-story-action') ?? 'ring',
+    );
+    expect(ordre.indexOf('ring')).toBe(ordre.indexOf('imager') + 1);
+    expect(ordre.indexOf('comments')).toBe(ordre.indexOf('ring') + 1);
+  });
+
+  test('`saving: { progress: 0.4, cancellable: true }` ⇒ l’anneau, dans un bouton ANNULABLE', async () => {
     const cancels: string[] = [];
     const host = await monter({
       plan: plan(),
@@ -406,8 +382,7 @@ describe('l’anneau d’export remplace « Enregistrer », jamais « Partager �
       onCancelSave: () => cancels.push('cancel'),
     });
     expect(host.querySelector('[data-story-action="save"]')).toBeNull();
-    /* « Partager » reste un `<button>` ordinaire tout du long. */
-    expect(host.querySelector('[data-story-action="share"]')?.tagName).toBe('BUTTON');
+    expect(host.querySelector('[data-story-action="share"]')).toBeNull();
 
     const ring = host.querySelector('[data-story-save-ring]');
     expect(ring?.getAttribute('role')).toBe('progressbar');
@@ -547,13 +522,13 @@ describe('les effets du rail', () => {
 describe('#16333 — la baguette du rail IMAGE la story', () => {
   const traceOf = (body: string): string | undefined => /d="([^"]+)"/.exec(body)?.[1];
 
-  test('un gestionnaire « Imager » remis ⇒ un bouton « Imager » à la baguette, après Vues, avant Partager', async () => {
+  test('un gestionnaire « Imager » remis ⇒ un bouton « Imager » à la baguette, après Vues', async () => {
     const host = await monter({
       plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })),
       language: 'fr',
       handlers: { ...TOUS, imager: () => {} },
     });
-    expect(actions(host)).toEqual(['sound', 'forward', 'views', 'imager', 'share', 'save', 'comments', 'translations']);
+    expect(actions(host)).toEqual(['sound', 'forward', 'views', 'imager', 'comments', 'translations']);
     const bouton = host.querySelector('[data-story-action="imager"]');
     expect(bouton?.getAttribute('aria-label')).toBe('Imager');
     expect(bouton?.querySelector('svg path')?.getAttribute('d')).toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));
