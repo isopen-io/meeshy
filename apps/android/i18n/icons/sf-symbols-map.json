@@ -729,7 +729,10 @@
    "symbol": "face.smiling",
    "status": "mapped",
    "role": "Emoji",
-   "reason": "Icons.Outlined.EmojiEmotions"
+   "reason": "Icons.Outlined.EmojiEmotions; AddReaction = Icons.Outlined.AddReaction, le même emoji avec un « + » en haut, qui ajoute une réaction (#25759)",
+   "aliases": [
+    "AddReaction"
+   ]
   },
   {
    "symbol": "face.smiling.fill",
@@ -2472,6 +2475,10 @@
    "directional": false
   },
   "Emoji": {
+   "origin": "material",
+   "directional": false
+  },
+  "AddReaction": {
    "origin": "material",
    "directional": false
   },
