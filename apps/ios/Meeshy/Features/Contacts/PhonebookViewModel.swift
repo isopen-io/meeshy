@@ -9,15 +9,8 @@ import os
 // journal est écrit depuis `DirectoryPaging`, marqué `nonisolated`.
 private nonisolated let phonebookPagingLogger = MeeshyLog.logger(.phonebook)
 
-/// Répertoire — le carnet d'adresses de l'appareil, synchronisé et CONSERVÉ
-/// côté serveur, consultable sans re-scanner les contacts.
-///
-/// Cache-first : la liste s'affiche depuis le cache dès l'ouverture (même
-/// périmée), la revalidation réseau se fait en silence. La synchronisation
-/// (lecture du carnet + envoi) reste une action explicite de l'utilisateur —
-/// on ne lit pas son carnet d'adresses derrière son dos.
 /// Le bilan d'une synchronisation du carnet : combien de contacts, combien sur Meeshy.
-struct PhonebookSyncSummary: Equatable, Sendable {
+nonisolated struct PhonebookSyncSummary: Equatable, Sendable {
     let synced: Int
     let onMeeshy: Int
 
@@ -30,6 +23,13 @@ struct PhonebookSyncSummary: Equatable, Sendable {
     }
 }
 
+/// Répertoire — le carnet d'adresses de l'appareil, synchronisé et CONSERVÉ
+/// côté serveur, consultable sans re-scanner les contacts.
+///
+/// Cache-first : la liste s'affiche depuis le cache dès l'ouverture (même
+/// périmée), la revalidation réseau se fait en silence. La synchronisation
+/// (lecture du carnet + envoi) reste une action explicite de l'utilisateur —
+/// on ne lit pas son carnet d'adresses derrière son dos.
 @MainActor
 final class PhonebookViewModel: ObservableObject {
     @Published private(set) var contacts: [DirectoryContact] = [] { didSet { recomputeDerived() } }
@@ -210,16 +210,16 @@ final class PhonebookViewModel: ObservableObject {
 
     // MARK: - Sync
 
-    /// Lit le carnet de l'appareil et le synchronise. `replace` : le serveur
-    /// devient le miroir exact de l'appareil, contacts supprimés compris.
-    /// - Parameter silent: `true` pour le remplissage automatique de première
-    ///   ouverture — l'utilisateur n'a rien demandé, il ne doit pas recevoir de
-    ///   toast ni de retour haptique pour un geste qu'il n'a pas fait.
     /// Le bouton de synchronisation l'a dit : il rend son glyphe.
     func acknowledgeSync() {
         lastSync = nil
     }
 
+    /// Lit le carnet de l'appareil et le synchronise. `replace` : le serveur
+    /// devient le miroir exact de l'appareil, contacts supprimés compris.
+    /// - Parameter silent: `true` pour le remplissage automatique de première
+    ///   ouverture — l'utilisateur n'a rien demandé, il ne doit pas recevoir de
+    ///   toast ni de retour haptique pour un geste qu'il n'a pas fait.
     func synchronize(silent: Bool = false) async {
         guard !isSyncing else { return }
         lastSync = nil

@@ -236,7 +236,7 @@ extension ShareSheetView {
 }
 
 /// Une puce de la rangée « Publier » : une cible de publication, ou l'action « studio ».
-enum SharePublishChip: Hashable, Sendable {
+nonisolated enum SharePublishChip: Hashable, Sendable {
     case target(PublicationTarget)
     case studio
 }

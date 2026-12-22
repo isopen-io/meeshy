@@ -86,6 +86,7 @@ struct ContactsHubView: View {
                 .accessibilityHint(String(localized: "calls.clearAll.confirm.message", defaultValue: "Les autres participants gardent le leur.", bundle: .main))
             } label: {
                 MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, tone: .theme, glyphTint: MeeshyColors.indigo500)
+                    .contentShape(Rectangle().inset(by: -MeeshyGlassButtonSize.s40.hitSlack))
             }
             .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
             .accessibilityIdentifier("calls.more")

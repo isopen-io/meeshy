@@ -72,7 +72,7 @@ final class ContactsGesturePassGuardTests: XCTestCase {
 
     func test_hubHeader_whenRead_doesNotRepeatTheSelectedTab() {
         let source = Self.source("Contacts/ContactsHubView.swift")
-        XCTAssertFalse(source.contains("CollapsibleHeader(title: selectedTab.title"),
+        XCTAssertFalse(source.contains("title: selectedTab.title"),
                        "le titre redisait l'onglet sélectionné de la barre juste dessous")
         XCTAssertTrue(source.contains("contacts.hub.title"))
     }

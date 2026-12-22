@@ -10,12 +10,13 @@ import MeeshyUI
 /// journal, or erase everything at once from the hub's ⋯. Missed calls read in red.
 struct CallsTab: View {
     @ObservedObject var viewModel: CallsViewModel
+    /// « Tout effacer » vit au ⋯ de l'en-tête du hub, qui pose ce drapeau ; le journal garde la confirmation.
+    /// Déclaré avant `isActive` : l'initialiseur membre à membre suit cet ordre, celui de l'appel du hub.
+    @Binding var confirmsClearAll: Bool
     var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
 
     private var theme: ThemeManager { ThemeManager.shared }
-    /// « Tout effacer » vit au ⋯ de l'en-tête du hub, qui pose ce drapeau ; le journal garde la confirmation.
-    @Binding var confirmsClearAll: Bool
     @State private var selectedCall: APICallRecord?
 
     private static let searchDebounceDuration: Duration = .milliseconds(250)
@@ -62,7 +63,7 @@ struct CallsTab: View {
 
     /// « Tous » et « Manqués » se choisissent l'un ou l'autre ; « Vidéo » se pose par-dessus. Une seule rangée
     /// de puces du kit, que le journal pilote (la sélection vient du modèle).
-    private enum CallChip: Hashable, Sendable {
+    private nonisolated enum CallChip: Hashable, Sendable {
         case filter(CallHistoryFilter)
         case video
     }

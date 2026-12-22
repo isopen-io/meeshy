@@ -177,7 +177,9 @@ struct PhonebookListView: View {
     private func letterSection(_ groups: [AlphabetGroup<DirectoryContact>], title: String?, scope: String) -> some View {
         if !groups.isEmpty {
             if let title {
-                MeeshySectionHeader(title: title)
+                // « Sur Meeshy » se compte déjà sur sa puce de filtre ; « À inviter » ne se compte qu'ici.
+                MeeshySectionHeader(title: title,
+                                    count: scope == PhonebookLetters.toInviteScope ? groups.reduce(0) { $0 + $1.items.count } : nil)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.md)
             }
