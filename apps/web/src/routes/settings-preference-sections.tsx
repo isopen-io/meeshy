@@ -15,6 +15,7 @@ import type { EmailToggle } from '@/routes/settings-email-toggle';
 import { loadE2eeDevicesPanel } from '@/routes/settings-panel-modules';
 import { Chevron, IconOf, ROW_LINK, RowText, SECTION_ICON, SettingsRowsSkeleton, rowNote, type IconSpec, type RowNoteKeys, type SettingsKey } from '@/routes/settings-row-parts';
 import { CallAddressRow } from '@/routes/settings-call-address';
+import { CallTranscriptionConsentRow } from '@/routes/settings-call-transcription';
 import { SettingsSwitch } from '@/routes/settings-switch';
 import { impact, success } from '@/lib/view/haptics';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
@@ -303,6 +304,7 @@ export function PrivacySection({ language, view, disabled, onToggle, onRetry }: 
       <GroupedSection id="settings-privacy-calls" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.calls'))} icon={SECTION_ICON({ set: 'socle', name: 'phone' })}>
         {view.kind === 'error' ? null : <Toggles {...toggles} specs={PRIVACY_CALL_TOGGLES} />}
         <CallAddressRow language={language} />
+        <CallTranscriptionConsentRow language={language} />
       </GroupedSection>
       <GroupedSection id="settings-privacy-encryption" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.encryption'))} icon={SECTION_ICON({ set: 'ecran', name: 'shieldCheck' })}>
         <InfoNoted

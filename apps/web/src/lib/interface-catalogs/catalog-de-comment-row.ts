@@ -6,6 +6,7 @@ const deCommentRow = {
   'comments.action.unlike': 'Gefällt mir nicht mehr',
   'comments.reaction.laugh': 'Bringt mich zum Lachen',
   'comments.reaction.thumbs_up': 'Daumen hoch',
+  'comments.reaction.meh': 'Na ja',
   'comments.reaction.thumbs_down': 'Daumen runter',
   'comments.action.edit': 'Bearbeiten',
   'comments.action.delete': 'Löschen',
