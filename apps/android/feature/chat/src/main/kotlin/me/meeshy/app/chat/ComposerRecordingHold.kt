@@ -40,6 +40,7 @@ import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureEffect
 import me.meeshy.sdk.model.accessibility.ReadingDirection
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassNesting
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.recording.ComposerHoldCapsule
 import me.meeshy.ui.component.recording.ComposerVoiceBand
@@ -176,7 +177,8 @@ internal fun ComposerVoiceLine(
                 LiveVoiceBand(voice, mark = ComposerVoiceBandLaw.mark(fingerDown = track.isFingerDown, phase = track.phase))
             }
             formatBar()
-            row()
+            // La ligne flotte dans son propre verre, qu'une plaque soit derrière elle ou non (#25712).
+            ProvideMeeshyGlassNesting(nested = false, content = row)
         }
         AnimatedVisibility(
             visible = morphs,

@@ -151,10 +151,14 @@ internal fun ComposerInputRow(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    drawn.aboveAdd.forEach { item ->
-                        when (item) {
-                            ComposerOneLineLayout.AboveAdd.MENTION -> mention()
-                            ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                    if (drawn.aboveAdd.isNotEmpty()) {
+                        ComposerAboveAddGlass {
+                            drawn.aboveAdd.forEach { item ->
+                                when (item) {
+                                    ComposerOneLineLayout.AboveAdd.MENTION -> mention()
+                                    ComposerOneLineLayout.AboveAdd.WAND -> wand()
+                                }
+                            }
                         }
                     }
                     if (showsPlus) {
@@ -248,6 +252,18 @@ private fun ComposerBesideDoor(content: @Composable () -> Unit) {
         tone = MeeshyGlassTone.Theme,
     ) {
         Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+/** Les portes au-dessus de (+) n'ont pas de verre à elles : elles partagent une capsule, derrière elles (#25712). */
+@Composable
+private fun ComposerAboveAddGlass(content: @Composable () -> Unit) {
+    Box {
+        MeeshyGlass(modifier = Modifier.matchParentSize(), shape = CircleShape, tone = MeeshyGlassTone.Theme) {}
+        Column(
+            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { content() }
     }
 }
 
