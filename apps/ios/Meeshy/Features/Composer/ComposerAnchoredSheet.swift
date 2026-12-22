@@ -75,7 +75,7 @@ struct ComposerAnchoredSheet<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @State private var drag: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -130,7 +130,7 @@ struct ComposerAnchoredSheet<Content: View>: View {
                         predictedEnd: valeur.predictedEndTranslation.height,
                         height: height)
                     if ferme { onClose() }
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.9)) { drag = 0 }
+                    meeshyWithDisplacement(.rise, reduceMotion: reduceMotion) { drag = 0 }
                 }
         )
     }

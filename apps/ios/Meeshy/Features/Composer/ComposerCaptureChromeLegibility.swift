@@ -201,7 +201,7 @@ struct ComposerCaptureChromeRestWatch: ViewModifier {
     @ObservedObject var session: ComposerCaptureSession
     @ObservedObject var timer: ComposerCaptureSelfTimer
     @Binding var opacity: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var ticket = 0
 
@@ -235,6 +235,6 @@ struct ComposerCaptureChromeRestWatch: ViewModifier {
     private func rouse() {
         ticket += 1
         guard opacity < 1 else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { opacity = 1 }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { opacity = 1 }
     }
 }

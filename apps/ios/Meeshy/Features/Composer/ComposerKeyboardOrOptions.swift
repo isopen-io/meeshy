@@ -138,7 +138,7 @@ nonisolated struct ComposerSceneKeyboard: Equatable, Sendable {
     func liftAnimation(reduceMotion: Bool, now: Date) -> Animation? {
         guard !reduceMotion else { return nil }
         guard let timing, ComposerKeyboardMotion.drivesLift(timing, now: now) else {
-            return .spring(response: 0.32, dampingFraction: 0.88)
+            return ComposerSelectionChrome.propertiesAnimation(reduceMotion: reduceMotion)
         }
         return ComposerKeyboardMotion.animation(timing)
     }

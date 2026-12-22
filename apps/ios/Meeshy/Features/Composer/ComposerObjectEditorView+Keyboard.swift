@@ -40,6 +40,8 @@ struct ComposerObjectEditorKeyboardExclusion: ViewModifier {
     /// possède (ou non) le champ que le clavier sert.
     let section: ComposerObjectEditorSection
 
+    @MeeshyReduceMotion private var reduceMotion
+
     func body(content: Content) -> some View {
         content
             .observingKeyboardTransition($keyboardTransition)
@@ -62,7 +64,7 @@ struct ComposerObjectEditorKeyboardExclusion: ViewModifier {
                                                           section: section,
                                                           from: panel)
         guard suivant != panel else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             panel = suivant
         }
     }

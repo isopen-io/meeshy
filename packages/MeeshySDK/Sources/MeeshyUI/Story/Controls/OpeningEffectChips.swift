@@ -41,58 +41,44 @@ public struct OpeningEffectChips: View {
     /// nuit.
     public var onDarkSurface: Bool = false
 
+    /// Ce que la rangée NOMME au lecteur d'écran ; l'ouverture par défaut (la
+    /// même vue sert aussi l'effet de sortie).
+    let label: String?
+
     public init(selection: StoryTransitionEffect?,
                 onDarkSurface: Bool = false,
+                label: String? = nil,
                 onSelect: @escaping (StoryTransitionEffect?) -> Void) {
         self.selection = selection
         self.onDarkSurface = onDarkSurface
+        self.label = label
         self.onSelect = onSelect
     }
-    // Les chips s'affichent sur le band opaque (blanc@92% en clair) : sans
-    // adaptation, un label blanc y était invisible en light mode.
-    @Environment(\.colorScheme) private var colorScheme
 
+    /// `singleOrNone` parce que retoucher l'effet choisi doit REMONTER à
+    /// l'hôte : il rejoue la transition. La sélection reste celle qu'il rend.
     public var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                chip(nil)
-                ForEach(StoryTransitionEffect.allCases, id: \.self) { effect in
-                    chip(effect)
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.xxs)
-        }
+        MeeshyChipRow(
+            Self.choices.map {
+                MeeshyChip(id: $0, title: $0.map(Self.title(for:)) ?? Self.noneTitle)
+            },
+            selection: [selection],
+            label: label ?? Self.defaultLabel,
+            mode: .singleOrNone,
+            surface: onDarkSurface ? .onMedia : .theme,
+            inset: MeeshySpacing.xxs,
+            onChange: { _, effet in onSelect(effet) }
+        )
     }
 
-    private func chip(_ effect: StoryTransitionEffect?) -> some View {
-        let isSelected = selection == effect
-        let title = effect.map(Self.title(for:)) ?? String(
-            localized: "story.composer.openingNone",
-            defaultValue: "Aucune",
-            bundle: .module
-        )
-        let isDark = onDarkSurface || colorScheme == .dark
-        // Sélectionné : blanc sur brand (contrasté dans les deux thèmes).
-        // Non sélectionné : texte adaptatif sur remplissage subtil adaptatif.
-        let textColor: Color = isSelected ? .white : (isDark ? .white : MeeshyColors.indigo950)
-        let fillColor: Color = isSelected
-            ? MeeshyColors.brandPrimary.opacity(MeeshyOpacity.intense)
-            : (isDark ? Color.white.opacity(MeeshyOpacity.subtle) : MeeshyColors.indigo950.opacity(MeeshyOpacity.faint))
-        let strokeColor: Color = isSelected
-            ? MeeshyColors.brandPrimary.opacity(MeeshyOpacity.medium)
-            : (isDark ? Color.white.opacity(MeeshyOpacity.light) : MeeshyColors.indigo950.opacity(MeeshyOpacity.light))
-        return Button {
-            onSelect(effect)
-        } label: {
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isSelected ? .bold : .medium))
-                .foregroundStyle(textColor)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.sm)
-                .background(Capsule().fill(fillColor))
-                .overlay(Capsule().strokeBorder(strokeColor, lineWidth: 1))
-        }
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    static var choices: [StoryTransitionEffect?] { [nil] + StoryTransitionEffect.allCases }
+
+    private static var noneTitle: String {
+        String(localized: "story.composer.openingNone", defaultValue: "Aucune", bundle: .module)
+    }
+
+    private static var defaultLabel: String {
+        String(localized: "story.composer.openingEffect", defaultValue: "Effet d'ouverture", bundle: .module)
     }
 
     /// Titre localisé d'un effet — vit ici (MeeshyUI) et pas sur

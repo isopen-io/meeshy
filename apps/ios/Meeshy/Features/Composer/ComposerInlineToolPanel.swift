@@ -135,8 +135,7 @@ struct ComposerPropertiesSheetPlate<Content: View>: View {
         .scrollDismissesKeyboard(.never)
         .frame(height: ComposerPropertiesSheetLayout.height(
             content: contentHeight, windowHeight: WindowMetrics.activeWindowFrameInScreen?.height ?? 0))
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xlPlus, tint: plateauTint.opacity(0.55)))
         .padding(.horizontal, ComposerRailGeometry.outerMargin)
         .padding(.bottom, MeeshySpacing.xsPlus)
         .onPreferenceChange(ComposerInlinePanelHeightKey.self) { contentHeight = $0 }
@@ -160,7 +159,7 @@ struct ComposerTrailingOptionsPlate<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @State private var contentHeight: CGFloat = 0
 
     private var roomy: Bool { horizontalSizeClass == .regular }
@@ -191,8 +190,7 @@ struct ComposerTrailingOptionsPlate<Content: View>: View {
             .scrollDismissesKeyboard(.never)
             .frame(width: ComposerInlinePanelLayout.width(freeWidth: geo.size.width, roomy: roomy),
                    height: ComposerInlinePanelLayout.height(content: contentHeight, placement: place))
-            .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous),
-                           tint: plateauTint.opacity(0.55))
+            .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xlPlus, tint: plateauTint.opacity(0.55)))
             .padding(cote == .top ? .top : .bottom, ComposerRailGeometry.gutter)
             .padding(.trailing, ComposerRailGeometry.edgeMargin(roomy: roomy)
                                 + ComposerRailGeometry.railWidth + ComposerRailGeometry.gutter)

@@ -149,7 +149,7 @@ final class ComposerLimitCapsule: ObservableObject {
 /// VoiceOver (l'annonce est déjà faite), et elle ne prend aucun doigt.
 struct ComposerLimitCapsuleView: View {
     @ObservedObject var capsule: ComposerLimitCapsule
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
@@ -161,7 +161,7 @@ struct ComposerLimitCapsuleView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.sm)
-                    .adaptiveGlass(in: Capsule(), tint: Color.black.opacity(0.55))
+                    .meeshyGlass(in: Capsule(), tone: .deep, density: .dense)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     .accessibilityHidden(true)
                     .accessibilityIdentifier("composer.limit.capsule")
@@ -173,7 +173,7 @@ struct ComposerLimitCapsuleView: View {
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.bottom, MeeshySpacing.sm)
         .frame(maxWidth: .infinity)
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: capsule.message)
+        .meeshyMotion(.rise, value: capsule.message)
         .allowsHitTesting(false)
     }
 }

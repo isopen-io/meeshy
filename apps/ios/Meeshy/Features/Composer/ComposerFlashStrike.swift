@@ -156,7 +156,7 @@ struct ComposerFlashIconStrike: View {
     let flash: AVCaptureDevice.FlashMode
     let recording: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @State private var struckAt: Date?
 
     var body: some View {

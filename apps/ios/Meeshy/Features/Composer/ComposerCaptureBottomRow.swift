@@ -27,7 +27,7 @@ struct ComposerCaptureBottomRow: View {
     /// Le rail au repos retombe avec la rangée haute (CAM-8).
     var railOpacity: Double = 1
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     /// Les entrées de scène, posées par le composer seul (#17432).
     @Environment(\.composerViewfinderSceneEntry) private var sceneEntry
     /// Le cadenas qui se ferme, élastique, avant de partir (#9753).
@@ -71,7 +71,7 @@ struct ComposerCaptureBottomRow: View {
         Group {
             if editing { editTools } else { captureRow }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsLockTrack)
+        .meeshyMotion(.rise, value: showsLockTrack)
         .adaptiveOnChange(of: capture.locked) { avant, apres in
             let affiche = ComposerCaptureHold.showsLock(stage: session.stage, holding: capture.holding, locked: false)
             lockSeal.lockChanged(from: avant, to: apres, wasShowing: affiche)
@@ -84,10 +84,10 @@ struct ComposerCaptureBottomRow: View {
             guard !Task.isCancelled else { return }
             lockSeal.finish(scellement)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: recording)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: editing)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: ComposerCaptureGesture.offersRail(context))
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.openFamily)
+        .meeshyMotion(.rise, value: recording)
+        .meeshyMotion(.rise, value: editing)
+        .meeshyMotion(.rise, value: ComposerCaptureGesture.offersRail(context))
+        .meeshyMotion(.rise, value: session.openFamily)
         .adaptiveOnChange(of: session.openFamily) { avant, apres in
             lookFilter = lookFilter.following(open: avant, to: apres)
             tuningOpen = false
@@ -95,8 +95,8 @@ struct ComposerCaptureBottomRow: View {
         .adaptiveOnChange(of: recording) { _, filme in
             if filme { tuningOpen = false }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: tuningOpen)
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.editPanels)
+        .meeshyMotion(.rise, value: tuningOpen)
+        .meeshyMotion(.rise, value: session.editPanels)
     }
 
     private var captureRow: some View {

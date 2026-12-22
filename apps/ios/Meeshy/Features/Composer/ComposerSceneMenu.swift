@@ -129,8 +129,7 @@ struct ComposerSceneContextMenu: View {
         }
         .padding(.vertical, MeeshySpacing.xs)
         .frame(width: ComposerSceneMenu.width)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xl, tint: plateauTint.opacity(0.55)))
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)

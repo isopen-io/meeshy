@@ -267,7 +267,7 @@
     "Meeshy::ConversationView": 3840,
     "Meeshy::ConversationViewModel": 3908,
     "Meeshy::FeedViewModel": 1619,
-    "Meeshy::MeeshyComposerHost": 7150,
+    "Meeshy::MeeshyComposerHost": 7136,
     "Meeshy::MessageListViewController": 4179,
     "Meeshy::PostDetailView": 2539,
     "Meeshy::StoryCardView": 1960,
