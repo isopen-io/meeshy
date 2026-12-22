@@ -66,9 +66,11 @@ const escapeListeners = (): readonly string[] =>
  * sélecteurs) pour des couches. 21 et 18 depuis que le menu « ⋯ » des
  * visionneuses, la rangée des teintes et la carte de la série entrent dans la
  * pile (#18326) ; 20 et 18 depuis que la sonnerie du Bring y entre (#18320) ;
- * 19 et 18 depuis que le menu de la vidéo est le menu « ⋯ » des visionneuses (#21530).
+ * 19 et 18 depuis que le menu de la vidéo est le menu « ⋯ » des visionneuses (#21530) ;
+ * 18 et 18 depuis que la question de l'humeur sans mot est la `ConfirmDialog`
+ * partagée (#25763, #25790).
  */
-const LAYERS_BASE = 19;
+const LAYERS_BASE = 18;
 const ESCAPE_BASE = 18;
 
 describe('aucune couche nouvelle n’échappe à la pile du retour', () => {
