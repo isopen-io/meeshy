@@ -66,8 +66,9 @@ struct ProfileSendContentSheet: View {
     }
 
     private var sendBar: some View {
-        VStack(spacing: MeeshySpacing.sm) {
+        VStack(spacing: 0) {
             InlineOutcomeNote(note: $sendNote)
+                .padding(.bottom, sendNote == nil ? 0 : MeeshySpacing.sm)
             MeeshyButton(ProfileSendContentCopy.send(to: model.displayName), systemImage: "paperplane.fill",
                          width: .fill, tint: tint, isPending: model.isSending,
                          disabledReason: selected == nil ? ProfileSendContentCopy.pickFirst : nil,
@@ -75,9 +76,9 @@ struct ProfileSendContentSheet: View {
                 .disabled(selected == nil)
                 .accessibilityIdentifier("profile.sendContent.send")
         }
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.sm)
-            .background(.bar)
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.sm)
+        .background(.bar)
     }
 
     private var widthReader: some View {

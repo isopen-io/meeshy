@@ -116,9 +116,10 @@ struct ShareMyLocationSheet: View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if layout.pinsActionBar(on: tab) {
-                    VStack(spacing: MeeshySpacing.sm) {
+                    VStack(spacing: 0) {
                         InlineOutcomeNote(note: $outcomeNote)
                             .padding(.horizontal, MeeshySpacing.xl)
+                            .padding(.bottom, outcomeNote == nil ? 0 : MeeshySpacing.sm)
                         actionBar
                     }
                 }

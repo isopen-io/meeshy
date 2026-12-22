@@ -43,6 +43,32 @@ final class CarteOutcomeNoteTests: XCTestCase {
         XCTAssertEqual(Set(glyphs).count, glyphs.count)
     }
 
+    // MARK: - La note reste dans sa fenêtre
+
+    func test_shift_noteThatFitsAboveItsGesture_staysCentredOnIt() {
+        XCTAssertEqual(AnchoredOutcomeNote.shift(center: 190, width: 240, windowWidth: 390, margin: 12), 0)
+    }
+
+    func test_shift_talkieInTheLastColumn_pullsTheNoteBackInsideTheRightMargin() {
+        let shift = AnchoredOutcomeNote.shift(center: 330, width: 240, windowWidth: 390, margin: 12)
+
+        XCTAssertEqual(330 + shift + 120, 390 - 12)
+    }
+
+    func test_shift_gestureAtTheLeadingEdge_pushesTheNoteInsideTheLeftMargin() {
+        let shift = AnchoredOutcomeNote.shift(center: 40, width: 240, windowWidth: 390, margin: 12)
+
+        XCTAssertEqual(40 + shift - 120, 12)
+    }
+
+    func test_shift_windowNarrowerThanTheNote_centresItInTheWindow() {
+        XCTAssertEqual(AnchoredOutcomeNote.shift(center: 30, width: 240, windowWidth: 200, margin: 12), 70)
+    }
+
+    func test_shift_beforeAnyWindowMeasure_movesNothing() {
+        XCTAssertEqual(AnchoredOutcomeNote.shift(center: 380, width: 240, windowWidth: 0, margin: 12), 0)
+    }
+
     // MARK: - Arrêter de partager : un seul site, l'issue rendue à l'hôte
 
     func test_stopNote_acceptedStop_saysNothing() {

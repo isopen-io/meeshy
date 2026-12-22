@@ -95,6 +95,7 @@ final class CartePassGuardTests: XCTestCase {
         let note = try code("Meeshy/Features/SharedLocation/AnchoredOutcomeNote.swift")
 
         XCTAssertTrue(note.contains(".allowsHitTesting(false)"))
+        XCTAssertTrue(note.contains(".offset(x: horizontalShift)"), "la note se décale pour rester dans sa fenêtre")
         XCTAssertTrue(note.contains(".meeshyPopTransition(anchor: .bottom)"))
         XCTAssertTrue(note.contains("announces: true"))
     }
