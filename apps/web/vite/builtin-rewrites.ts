@@ -50,6 +50,8 @@ const DEFINERS: Readonly<Record<string, Readonly<Record<string, 'key' | 'sources
 const OBJECT_READS = new Set(['keys', 'values', UNKNOWN]);
 const SYMBOL_READS = new Set(['for', UNKNOWN]);
 const LANGUAGE = new Set(['Object', 'Array', 'Symbol']);
+/** Un module qui ne nomme aucune racine du relevé (le langage ou l'objet global) n'en écrit aucune : il n'est pas lu (#25853). */
+const NAMES_A_ROOT = new RegExp(`\\b(?:${[...LANGUAGE, ...GLOBALS].join('|')})\\b`);
 
 const unwrap = (node: unknown): unknown => (isNode(node) && WRAPPERS.has(node.type) ? unwrap(node['expression']) : node);
 
@@ -256,7 +258,7 @@ const rewritesAt = ({ code, bound, keyOf }: Module, { node, ancestors }: Located
 export function builtinRewrites(code: string, id: string): readonly string[] {
   const bare = id.split('?')[0] ?? id;
   const lang = LANG[extname(bare)];
-  if (lang === undefined || bare.startsWith('\0') || bare.includes('/node_modules/') || !/\b(?:Object|Array|globalThis|window|self|global)\b/.test(code)) return [];
+  if (lang === undefined || bare.startsWith('\0') || bare.includes('/node_modules/') || !NAMES_A_ROOT.test(code)) return [];
   const parsed = parseSync(bare, code, { sourceType: 'module', lang });
   if (parsed.errors.length > 0) return [];
   const located = locate(parsed.program as unknown as AstNode);

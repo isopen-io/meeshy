@@ -205,6 +205,38 @@ class CallViewModelCameraInterruptionTest {
     }
 
     @Test
+    fun `a camera reopened just before the call is hidden stops again and says nothing until the call is back`() {
+        connectedVideo()
+        camera(CallCameraEvent.Disconnected)
+        cameraFree.value = true
+        appForeground.value = false
+
+        camera(CallCameraEvent.FirstFrame)
+
+        verify(exactly = 0) { signalManager.emitToggleVideo(any(), enabled = true) }
+        verify(exactly = 2) { coordinator.setCameraEnabled(false) }
+        assertThat(fallbacks).isEmpty()
+
+        appForeground.value = true
+        verify(exactly = 2) { coordinator.resumeCamera() }
+        camera(CallCameraEvent.FirstFrame)
+        verify(exactly = 1) { signalManager.emitToggleVideo("call-1", enabled = true) }
+    }
+
+    @Test
+    fun `the camera cannot be flipped or chosen while the system holds it, as iOS`() {
+        val vm = connectedVideo()
+        camera(CallCameraEvent.Disconnected)
+
+        vm.flipCamera()
+        vm.selectCamera("back-wide")
+
+        verify(exactly = 0) { coordinator.switchCamera(any()) }
+        verify(exactly = 0) { coordinator.cameraZoom }
+        assertThat(vm.state.value.isFrontCamera).isTrue()
+    }
+
+    @Test
     fun `a camera the user turned off says nothing when the system takes it`() {
         val vm = connectedVideo()
         vm.toggleCamera()

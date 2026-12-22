@@ -21,7 +21,7 @@ internal class CallLifecycleController(
     private var interrupted = false
     private var foreground = true
 
-    /** La capture est coupée parce que l'application est en arrière-plan. */
+    /** La capture est coupée par l'appel lui-même : l'application est en arrière-plan, ou le système a retiré la caméra. */
     val isSuspended: Boolean get() = suspended || interrupted
 
     /** Le système a retiré la caméra et la reprise n'a pas encore eu lieu. */
@@ -83,10 +83,17 @@ internal class CallLifecycleController(
 
     /**
      * Le résultat d'une reprise : l'image revient et le pair le sait, ou l'appel continue en audio. Rend `false` quand
-     * l'appel est passé en attente entre-temps : la capture se recoupe et la reprise attendra la fin de l'attente.
+     * l'appel est passé en attente ou s'est caché entre-temps : la capture se recoupe et la reprise attendra la fin de
+     * l'attente ou le retour de l'appel.
      */
     fun onCameraRecovery(restarted: Boolean, onHold: Boolean): Boolean {
-        when (CallCameraInterruptionLaw.onRecovery(onHold, interrupted, restarted)) {
+        val reaction = CallCameraInterruptionLaw.onRecovery(
+            onHold = onHold,
+            hidden = isHidden,
+            interrupted = interrupted,
+            restarted = restarted,
+        )
+        when (reaction) {
             CallCameraReaction.Defer -> {
                 setCapture(false)
                 return false

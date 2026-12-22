@@ -337,9 +337,22 @@ async function runScheme({ colorScheme, locale, dir }) {
      `StoryTrayActionResolver.avatarTap` : `.createStory` quand ni
      `hasMyStory` ni `hasAnyStory`. Le rail lit le MÊME cache que le listing
      (`useStoryTray`) : revenir sur « / » après la suppression doit donc
-     montrer une cellule dont le centre n'est plus INERTE. */
-  await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
-  await page.waitForSelector(CELL, { timeout: 8000 });
+     montrer une cellule dont le centre n'est plus INERTE.
+
+     ON REVIENT DANS L'APPLICATION, ET ON LIT UNE FOIS LE PLATEAU SERVI
+     (#25851). Ce gate RECHARGEAIT la page. Mesuré le 2026-12-22 : le plateau
+     persisté était frais et sans ma story, mais le rechargement relançait une
+     relecture que les fixtures servent avec leur corpus littéral, sans
+     mémoire de la suppression. 13 à 393 ms après le montage, ma pastille
+     revenait à « /stories/mine ». Le vert tenait à une lecture faite avant
+     cette relecture ; sous charge, elle tombait après. Le retour se fait donc
+     par le geste de l'application (l'historique, comme le retour iOS du
+     listing), sans relecture : la pastille n'a pas bougé pendant 5 s, sur six
+     configurations. Et la lecture attend un FAIT, les tuiles des autres
+     auteurs, qui ne paraissent qu'une fois le plateau servi. */
+  await page.goBack();
+  await page.waitForFunction(() => location.pathname === '/chats', { timeout: 8000 });
+  await page.waitForSelector(`${CELL} ~ li[data-story-tile]`, { timeout: 8000 });
   const apresSuppression = await page.evaluate(
     (cell) => ({
       listing: document.querySelector(`${cell} [data-story-self-open]`)?.getAttribute('href') ?? null,
