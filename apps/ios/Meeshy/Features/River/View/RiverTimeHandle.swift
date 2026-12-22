@@ -17,11 +17,33 @@ struct RiverTimeHandle: View {
     let onSeek: (Double) -> Void
 
     @State private var dragFraction: Double?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var shownFraction: Double { dragFraction ?? fraction }
 
     var body: some View {
+        ZStack {
+            visual
+                .accessibilityHidden(true)
+            // L'élément VoiceOver vit HORS de l'opacité : au repos la poignée s'efface, l'axe reste atteignable et
+            // se règle cran par cran (une graduation par geste).
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel(String(localized: "riviere.timeHandle.label", defaultValue: "Axe du temps", bundle: .main))
+                .accessibilityValue(scale.label(atFraction: shownFraction))
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: onSeek(scale.steppedFraction(from: fraction, forward: true))
+                    case .decrement: onSeek(scale.steppedFraction(from: fraction, forward: false))
+                    @unknown default: break
+                    }
+                }
+        }
+    }
+
+    private var visual: some View {
         GeometryReader { proxy in
             let trackHeight = max(0, proxy.size.height - RiverTimeHandleMetrics.handleHeight)
             ZStack(alignment: .topTrailing) {
@@ -53,10 +75,9 @@ struct RiverTimeHandle: View {
             }
         }
         .opacity(isVisible || dragFraction != nil ? 1 : 0)
-        .animation(reduceMotion ? nil : .easeInOut(duration: RiverMetrics.Motion.handleFadeDuration), value: isVisible)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "riviere.timeHandle.label", defaultValue: "Axe du temps", bundle: .main))
-        .accessibilityValue(scale.label(atFraction: shownFraction))
+        .animation(MeeshyMotion.animation(.rise, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion,
+                                                                                    userForced: forcedReduceMotion)),
+                   value: isVisible)
     }
 
     // MARK: - Piste et graduations
@@ -94,17 +115,13 @@ struct RiverTimeHandle: View {
                     .foregroundStyle(ThemeManager.shared.textPrimary)
                     .padding(.horizontal, MeeshySpacing.smPlus)
                     .padding(.vertical, MeeshySpacing.xsPlus)
-                    .background(Capsule().fill(MeeshyColors.backgroundSecondary(isDark: isDark).opacity(0.96)))
+                    .meeshyGlass(in: Capsule(), tone: .theme)
             }
-            Capsule()
-                .fill(MeeshyColors.backgroundSecondary(isDark: isDark))
-                .overlay(
-                    Image(systemName: "line.3.horizontal")
-                        .font(MeeshyFont.relative(RiverTimeHandleMetrics.tickLabelSize, weight: .bold))
-                        .foregroundStyle(ThemeManager.shared.textMuted)
-                )
+            Image(systemName: "line.3.horizontal")
+                .font(MeeshyFont.relative(RiverTimeHandleMetrics.tickLabelSize, weight: .bold))
+                .foregroundStyle(ThemeManager.shared.textMuted)
                 .frame(width: RiverTimeHandleMetrics.handleWidth, height: RiverTimeHandleMetrics.handleHeight)
-                .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
+                .meeshyGlass(in: Capsule(), tone: .theme)
         }
         .padding(.trailing, RiverTimeHandleMetrics.trackInset)
         .offset(y: trackHeight * shownFraction)

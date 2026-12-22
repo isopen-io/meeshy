@@ -112,7 +112,11 @@ struct RiverStreamHost: View {
     /// #9617 — reçoit les cadres mesurés : une capture y lit ce qui est à l'écran.
     var captureSurface: MeasuredCaptureSurface? = nil
     @ObservedObject var navigation: RiverNavigationController
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -337,16 +341,22 @@ struct RiverStreamHost: View {
         let animated = landingIsAnimated
         scroll(animated: animated) { proxy.scrollTo(target.rank, anchor: UnitPoint(x: 0, y: landingAnchor.y)) }
         let x = columns.horizontalOffset(centeringLane: target.laneIndex, paneWidth: paneWidth)
-        DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.4 : 0)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? Self.landingSettleDelay : 0)) {
             horizontalRequest = RiverHorizontalOffsetWriter.Request(
                 token: (horizontalRequest?.token ?? 0) + 1, x: x, animated: animated
             )
         }
     }
 
+    /// La glissade horizontale part quand le voyage vertical (`travel`, K26) s'est posé : sa durée, jamais un
+    /// littéral recopié à côté du ressort.
+    static var landingSettleDelay: Double {
+        Double(MeeshyMotionRecipe.resolve(token: .travel).durationMilliseconds) / 1000
+    }
+
     private func scroll(animated: Bool, _ body: () -> Void) {
         if animated {
-            withAnimation(.easeInOut(duration: RiverMetrics.Motion.landingDuration)) { body() }
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) { body() }
         } else {
             body()
         }
@@ -478,31 +488,30 @@ struct RiverStreamHost: View {
         // libellé et l'accessibilité — seul l'accent diverge ASSUMÉMENT
         // (couleur de VOIX ici, de conversation au Fil : voir `typingAccentHex`).
         //
-        // F3: la tenue plate n'a NI capsule
-        // ni fond — c'est le rendu voulu en cellule de flux (Fil), où elle
-        // pousse le contenu. Ici elle est un CALQUE posé en `.overlay`, pile
-        // sur la bande où le curseur ancré en bas (`landingAnchor`) fait
-        // reposer la bulle la plus récente : sans surface propre, la pastille
-        // d'avatar et les trois points se peignaient à nu par-dessus le texte
-        // de cette bulle. `.background(.ultraThinMaterial, in: Capsule())`
-        // donne au bandeau la même lisibilité que la tenue capsule, sans
-        // changer sa tenue mandatée (`isFlat: true`).
+        // F3: la tenue plate n'a NI capsule ni fond (rendu voulu en cellule de flux). Ici elle est un CALQUE posé
+        // pile sur la bande où le curseur ancré en bas (`landingAnchor`) fait reposer la bulle la plus récente : sans
+        // surface propre, avatar et trois points se peignaient à nu sur son texte. Le verre du kit rend la lisibilité
+        // de la capsule sans changer la tenue mandatée (`isFlat: true`). Le mouvement (`rise`) vit sur la PILE du
+        // bandeau, jamais sur le pane : il y animerait tout ce que change la transaction du roster (`typing:stop`).
         .overlay(alignment: .bottom) {
-            if !typingParticipants.isEmpty {
-                TypingIndicatorBubble(
-                    participants: typingParticipants,
-                    accentHex: typingAccentHex,
-                    isDark: colorScheme == .dark,
-                    isFlat: true
-                )
-                .padding(.horizontal, MeeshySpacing.smPlus)
-                .padding(.vertical, MeeshySpacing.xs)
-                .background(.ultraThinMaterial, in: Capsule())
-                .padding(.bottom, bottomInset)
-                // Décoration : elle ne prend jamais un doigt destiné à la
-                // bulle qui passe dessous.
-                .allowsHitTesting(false)
+            ZStack(alignment: .bottom) {
+                if !typingParticipants.isEmpty {
+                    TypingIndicatorBubble(
+                        participants: typingParticipants,
+                        accentHex: typingAccentHex,
+                        isDark: colorScheme == .dark,
+                        isFlat: true
+                    )
+                    .padding(.horizontal, MeeshySpacing.smPlus)
+                    .padding(.vertical, MeeshySpacing.xs)
+                    .meeshyGlass(in: Capsule(), tone: .theme)
+                    .padding(.bottom, bottomInset)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // Décoration : elle ne prend jamais le doigt destiné à la bulle dessous.
+                    .allowsHitTesting(false)
+                }
             }
+            .meeshyMotion(.rise, value: typingParticipants.isEmpty)
         }
         // Les cadres publiés bougent à chaque défilement : c'est le signal
         // qui montre la poignée, sans second lecteur d'offset.
