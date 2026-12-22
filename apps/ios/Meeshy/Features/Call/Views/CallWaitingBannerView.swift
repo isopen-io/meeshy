@@ -59,36 +59,28 @@ struct CallWaitingBannerView: View {
 
                     Spacer()
 
-                    Button(action: {
+                    // Le blanc ne tient pas 4,5:1 sur le rouge ni sur le vert du
+                    // kit : les deux actions sont les boutons teintés du kit, encre
+                    // de couleur sur aplat doux, cibles de 44 pt (#25705).
+                    MeeshyButton(
+                        String(localized: "call.waiting.reject", defaultValue: "Refuser", bundle: .main),
+                        kind: .danger,
+                        size: .s44
+                    ) {
                         dismiss()
                         onReject()
-                    }) {
-                        Text(String(localized: "call.waiting.reject", defaultValue: "Refuser", bundle: .main))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, MeeshySpacing.lg)
-                            .padding(.vertical, 8)
-                            // HIG 44x44pt minimum tap target:
-                            // the capsule's own padding alone yields a ~32-36pt
-                            // hit height, undersized for a ringing banner where a
-                            // mis-tap answers/rejects a live incoming call.
-                            .frame(minHeight: 44)
-                            .background(MeeshyColors.error, in: Capsule())
                     }
                     .accessibilityLabel(String(localized: "call.waiting.reject.a11y", defaultValue: "Refuser l'appel de \(callerName)", bundle: .main))
                     .accessibilityHint(String(localized: "call.waiting.reject.hint", defaultValue: "Refuse le nouvel appel entrant, la conversation en cours n'est pas interrompue", bundle: .main))
 
-                    Button(action: {
+                    MeeshyButton(
+                        String(localized: "call.waiting.answer", defaultValue: "Répondre", bundle: .main),
+                        kind: .tinted,
+                        size: .s44,
+                        tint: MeeshyColors.success
+                    ) {
                         dismiss()
                         onEndAndAnswer()
-                    }) {
-                        Text(String(localized: "call.waiting.answer", defaultValue: "Répondre", bundle: .main))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, MeeshySpacing.lg)
-                            .padding(.vertical, 8)
-                            .frame(minHeight: 44)
-                            .background(MeeshyColors.success, in: Capsule())
                     }
                     .accessibilityLabel(String(localized: "call.waiting.answer.a11y", defaultValue: "Raccrocher et répondre à \(callerName)", bundle: .main))
                     .accessibilityHint(String(localized: "call.waiting.answer.hint", defaultValue: "Termine l'appel en cours et répond au nouvel appel entrant", bundle: .main))
@@ -96,9 +88,7 @@ struct CallWaitingBannerView: View {
                 .padding(.horizontal, MeeshySpacing.lg)
                 .padding(.vertical, MeeshySpacing.md)
             }
-            .background(.ultraThinMaterial.opacity(MeeshyOpacity.intense))
-            .background(Color.black.opacity(MeeshyOpacity.strong))
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .deep)
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.top, MeeshySpacing.sm)
             // P2-iOS-9 — slide from top when motion is allowed; fade only
@@ -118,8 +108,8 @@ struct CallWaitingBannerView: View {
                 autoDismissTask = nil
             }
             // Bannière blanc-sur-verre : on épingle le verre en sombre pour
-            // rester lisible en mode Light (sinon .ultraThinMaterial vire au
-            // clair et le texte blanc devient illisible).
+            // rester lisible en mode Light (sinon le verre vire au clair et le
+            // texte blanc devient illisible).
             .environment(\.colorScheme, .dark)
         }
     }
@@ -127,15 +117,10 @@ struct CallWaitingBannerView: View {
     private func dismiss() {
         autoDismissTask?.cancel()
         autoDismissTask = nil
-        // P2-iOS-9 — skip the spring when reduce motion is on; a bare
-        // assignment is effectively an instant cross-fade via SwiftUI's
-        // default transition, which honours the system preference.
-        if UIAccessibility.isReduceMotionEnabled {
+        // P2-iOS-9 — le rebond discret `rise`, ou son fondu court sous
+        // « Réduire les animations » (lu dans l'environnement).
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             isVisible = false
-        } else {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                isVisible = false
-            }
         }
     }
 

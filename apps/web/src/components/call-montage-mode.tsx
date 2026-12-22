@@ -161,7 +161,7 @@ export function CallMontageMode({ language, onExit, stage, onWheel = onRowWheel,
   const people = circle?.people.length ?? 0;
   const frame = frames === null || frameId === null ? null : frames.reconcile(frameId, people);
   const shelf: Shelf = frame?.mood ?? CLASSICS;
-  const scope: FrameScope = frames === null ? 'all' : frames.scopeShowing(frame?.id ?? null, people, requestedScope);
+  const scope: FrameScope = frames === null ? requestedScope : frames.scopeShowing(frame?.id ?? null, people, requestedScope);
   const lastInMood = useRef(new Map<FrameMood, string>());
   const root = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);

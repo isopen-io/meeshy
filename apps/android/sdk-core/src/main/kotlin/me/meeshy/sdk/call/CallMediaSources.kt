@@ -18,6 +18,8 @@ import me.meeshy.sdk.model.call.camera.CameraLensClassifier
 import me.meeshy.sdk.model.call.camera.CameraFacing
 import me.meeshy.sdk.model.call.camera.CameraLensProbe
 import me.meeshy.sdk.model.call.camera.CameraPickerLaw
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
@@ -51,6 +53,13 @@ internal class CallMediaSources(
     @Volatile private var effectsConfig: VideoFilterConfig = VideoFilterConfig.DEFAULT
     private var lensProbes: List<CameraLensProbe> = emptyList()
     private val enumerator: CameraEnumerator by lazy { Camera2Enumerator(appContext) }
+    private val cameraEventsHandler = CallCameraEvents()
+
+    /** La vie du capteur : retiré, en erreur, gelé, ou première image après une reprise. */
+    val cameraEvents: SharedFlow<CallCameraEvent> get() = cameraEventsHandler.events
+
+    /** La caméra ouverte par l'appel est-elle libre de nouveau ? (lue au moment de la perte : la caméra ne change pas d'ici la reprise) */
+    fun cameraAvailability(): Flow<Boolean> = callCameraAvailability(appContext, openCameraName)
 
     /** Le zoom de MA caméra : pincement, pastilles d'objectifs, retour à 1×. Il écrit ici, jamais ailleurs. */
     val zoom: CallCameraZoom = CallCameraZoom(object : CameraZoomActuator {
@@ -106,7 +115,7 @@ internal class CallMediaSources(
         val names = enumerator.deviceNames.toList()
         lensProbes = CameraLensDiscovery.probes(appContext, names)
         val name = flipTarget(front = true) ?: flipTarget(front = false) ?: return CallVideoFallback.NoCamera
-        val capturer = enumerator.createCapturer(name, null) ?: return CallVideoFallback.NoCamera
+        val capturer = enumerator.createCapturer(name, cameraEventsHandler) ?: return CallVideoFallback.NoCamera
         val current = stack.value
         val helper = SurfaceTextureHelper.create("MeeshyCapture", current.eglBase.eglBaseContext)
         val source = current.factory.createVideoSource(false)
@@ -192,7 +201,7 @@ internal class CallMediaSources(
         val helper = surfaceTextureHelper
         val observer = zoomObserver
         if (helper == null || observer == null || name == openCameraName) return onDone(false)
-        val replacement = runCatching { enumerator.createCapturer(name, null) }.getOrNull() ?: return onDone(false)
+        val replacement = runCatching { enumerator.createCapturer(name, cameraEventsHandler) }.getOrNull() ?: return onDone(false)
         runCatching { videoCapturer?.stopCapture() }
         videoCapturer?.dispose()
         replacement.initialize(helper, appContext, observer)
@@ -273,6 +282,19 @@ internal class CallMediaSources(
             if (enabled) videoCapturer?.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS)
             else videoCapturer?.stopCapture()
         }
+    }
+
+    /**
+     * Relance la capture sur la caméra déjà ouverte, après une perte : même source, même piste, même encodeur. `true` quand
+     * le capteur a accepté la reprise ; l'image, elle, se confirme par [CallCameraEvent.FirstFrame].
+     */
+    fun resumeCapture(): Boolean {
+        val capturer = videoCapturer ?: return false
+        localVideoTrack?.setEnabled(true)
+        return runCatching {
+            capturer.stopCapture()
+            capturer.startCapture(CAPTURE_WIDTH, CAPTURE_HEIGHT, CAPTURE_FPS)
+        }.isSuccess
     }
 
     /**

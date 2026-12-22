@@ -395,7 +395,7 @@ private fun AnswerDisc(answersInVideo: Boolean, onClick: () -> Unit) {
         Icon(
             imageVector = if (answersInVideo) MeeshyIcons.Video else MeeshyIcons.Call,
             contentDescription = null,
-            tint = Color.White,
+            tint = CallPalette.inkOn(fill),
             modifier = Modifier.align(Alignment.Center),
         )
     }

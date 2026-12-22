@@ -28,23 +28,16 @@ extension CallView {
             // #24183 — l'état réel : « Appel… », « En attente du correspondant… » si l'autre
             // appareil tarde à être joint, « Sonnerie… » dès qu'il sonne.
             let status = CallOutgoingStatus.of(state: callManager.callState, waitedLong: sdpOfferSlow)
-            VStack(spacing: MeeshySpacing.xs) {
-                Text(status.text)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                    .contentTransition(.opacity)
-                if let hint = status.hint {
-                    Text(hint)
-                        .font(.caption2)
-                        .foregroundStyle(Color.white.opacity(0.6))
-                        .multilineTextAlignment(.center)
-                        .transition(.opacity)
-                }
-            }
-            .padding(.bottom, MeeshySpacing.sm)
-            .animation(.easeInOut(duration: 0.3), value: status)
+            // La ligne seule : l'indice la redirait, il passe à VoiceOver (#25705).
+            Text(status.text)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
+                .contentTransition(.opacity)
+                .accessibilityHint(status.hint ?? "")
+                .padding(.bottom, MeeshySpacing.sm)
+                .meeshyMotion(.rise, value: status)
 
-            // Call type badge
+            // Le type seul (« Audio », « Vidéo ») : « Appel… » dit déjà l'appel.
             callTypeBadge
                 .padding(.bottom, MeeshySpacing.lg)
 
@@ -56,7 +49,7 @@ extension CallView {
             Spacer()
 
             // #8795 — micro et caméra de l'aperçu, puis effets et raccroché
-            HStack(spacing: MeeshySpacing.xl) {
+            HStack(spacing: CallRingingButtonMetrics.rowSpacing) {
                 CallPreviewOutgoingControls(
                     preview: .shared,
                     peerName: peerDisplayName,
@@ -73,7 +66,7 @@ extension CallView {
         .task {
             sdpOfferSlow = false
             if await cancellableSleep(for: .seconds(sdpOfferSlowSeconds)), !Task.isCancelled {
-                withAnimation(.easeInOut(duration: 0.3)) { sdpOfferSlow = true }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { sdpOfferSlow = true }
                 let status = CallOutgoingStatus.of(state: callManager.callState, waitedLong: true)
                 if status == .waiting {
                     UIAccessibility.post(notification: .announcement, argument: status.text)
@@ -115,7 +108,7 @@ extension CallView {
 
             Spacer()
 
-            HStack(spacing: 40) {
+            HStack(spacing: CallRingingButtonMetrics.rowSpacing) {
                 if callManager.isVideoEnabled {
                     effectsModeButton
                 }
@@ -180,12 +173,11 @@ extension CallView {
                     )
                     .frame(width: 120 + CGFloat(index) * 30, height: 120 + CGFloat(index) * 30)
                     .scaleEffect(pulseScale)
-                    .opacity(2.0 - Double(pulseScale) * 0.8)
+                    .opacity(CallRingWave.opacity(scale: pulseScale, base: 1))
                     // Reduce Motion : aucune boucle, les anneaux restent posés
                     // (`startPulseAnimation` ne fait déjà pas varier `pulseScale`).
                     .animation(
-                        reduceMotion ? nil : .easeInOut(duration: 1.5)
-                            .repeatForever(autoreverses: true)
+                        MeeshyMotion.loopAnimation(.pulse, isRunning: pulseScale > CallRingWave.restScale, reduce: reduceMotion)?
                             .delay(Double(index) * 0.3),
                         value: pulseScale
                     )
@@ -257,8 +249,8 @@ extension CallView {
         CallTypeBadgeView(
             isVideo: callManager.isVideoEnabled,
             label: callManager.isVideoEnabled
-                ? String(localized: "call.type.video", defaultValue: "Appel vidéo", bundle: .main)
-                : String(localized: "call.type.audio", defaultValue: "Appel audio", bundle: .main)
+                ? String(localized: "call.incoming.badge.video", defaultValue: "Vidéo", bundle: .main)
+                : String(localized: "call.incoming.badge.audio", defaultValue: "Audio", bundle: .main)
         )
     }
 }
@@ -285,5 +277,18 @@ struct CallStatusPill: View {
             Capsule()
                 .fill(color.opacity(MeeshyOpacity.light))
         )
+    }
+}
+
+/// L'onde de sonnerie : un anneau part de sa taille de repos, s'étend jusqu'au
+/// pic et s'efface en chemin (jeton `pulse`, qui tourne sans aller-retour).
+/// Sous « Réduire les animations », il reste au repos, à son opacité de base.
+enum CallRingWave {
+    static let restScale: CGFloat = 1.0
+    static let peakScale: CGFloat = 1.25
+
+    static func opacity(scale: CGFloat, base: Double) -> Double {
+        let travelled = Double((scale - restScale) / (peakScale - restScale))
+        return max(base, 0) * (1 - min(max(travelled, 0), 1))
     }
 }
