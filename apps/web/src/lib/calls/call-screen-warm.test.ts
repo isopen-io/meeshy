@@ -4,9 +4,9 @@ import { join } from 'node:path';
 
 import { warmCallScreen } from './call-screen-warm';
 
-const ACTIONS = readFileSync(join(import.meta.dir, 'call-actions.ts'), 'utf8');
-const LAYER = readFileSync(join(import.meta.dir, '..', '..', 'components', 'call-layer.tsx'), 'utf8');
-const WARM = readFileSync(join(import.meta.dir, 'call-screen-warm.ts'), 'utf8');
+const ACTIONS = readFileSync(join(import.meta.dirname, 'call-actions.ts'), 'utf8');
+const LAYER = readFileSync(join(import.meta.dirname, '..', '..', 'components', 'call-layer.tsx'), 'utf8');
+const WARM = readFileSync(join(import.meta.dirname, 'call-screen-warm.ts'), 'utf8');
 
 describe('l’écran d’un appel sortant se charge dès l’intention (#25561)', () => {
   test('le chunk de l’écran et son catalogue partent ensemble, sans s’attendre', () => {
@@ -45,7 +45,7 @@ describe('l’écran d’un appel sortant se charge dès l’intention (#25561)'
 
   test('le préchargement demande ce que la couche d’appel attend avant de peindre l’écran : un module ajouté à l’un part avec l’autre', () => {
     const modulesOf = (source: string): readonly string[] =>
-      [...source.matchAll(/import\('([^']+)'\)/g)].map(([, specifier]) => specifier.split('/').at(-1) ?? specifier).sort();
+      [...source.matchAll(/import\('([^']+)'\)/g)].map(([, specifier = '']) => specifier.split('/').at(-1) ?? specifier).sort();
     const layerLoaders = [/const loadCallControlsCatalog = [^\n]*/, /const callOverlay = retryableView\([^]*?\n\);/].map((block) => block.exec(LAYER)?.[0] ?? '').join('\n');
     const warmLoaders = /const DEFAULT_LOADERS[^]*?\n};/.exec(WARM)?.[0] ?? '';
     expect(modulesOf(layerLoaders)).toEqual(['call-overlay', 'i18n-call-controls-catalog']);
