@@ -217,9 +217,10 @@ private fun ConversationListRow(
     isDragging: Boolean = false,
 ) {
     val currentUserId = state.currentUserId
-    val actions = remember(viewModel, conversation, currentUserId, rowNavigation) {
+    val liveCall = signals.liveCall(conversation.id)
+    val actions = remember(viewModel, conversation, currentUserId, rowNavigation, liveCall) {
         ConversationRowActions.forConversation(viewModel, conversation.id)
-            .withNavigation(rowNavigation, conversation, currentUserId)
+            .withNavigation(rowNavigation, conversation, currentUserId, liveCall)
     }
     val fingerprint = conversation.renderFingerprint()
     val stableConversation = remember(conversation.id, fingerprint) { conversation }

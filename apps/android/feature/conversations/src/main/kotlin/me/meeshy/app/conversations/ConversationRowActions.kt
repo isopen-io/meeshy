@@ -87,6 +87,7 @@ internal data class ConversationRowActions(
         navigation: ConversationRowNavigation,
         conversation: ApiConversation,
         currentUserId: String?,
+        liveCall: ConversationLiveCall? = null,
     ): ConversationRowActions {
         val peerId = if (conversation.type == "direct") conversation.otherParticipantUserId(currentUserId) else null
         val interlocutorId = conversation.interlocutor(currentUserId)?.userId
@@ -99,6 +100,9 @@ internal data class ConversationRowActions(
             onViewProfile = peerId?.let { id -> navigation.onViewProfile?.let { open -> { open(id) } } },
             onCreateShareLink = navigation.onCreateShareLink?.let { open -> { open(conversation.id) } },
             onManageMembers = navigation.onManageMembers?.let { open -> { accent -> open(conversation.id, accent) } },
+            onJoinCall = liveCall?.let { live ->
+                navigation.onJoinCall?.let { open -> { open(ConversationRowJoinRequest.of(conversation, live, currentUserId)) } }
+            } ?: onJoinCall,
             onCall = navigation.onCall?.takeIf { conversation.type == "direct" }
                 ?.let { open -> { open(conversation.id, conversation.displayTitle(currentUserId), peerId) } },
         )
