@@ -29,7 +29,7 @@ export type MicrophonePermission = {
   readonly request: () => Promise<TranscriptionPermission>;
 };
 
-type PermissionStatusLike = { state: string; onchange: (() => void) | null };
+type PermissionStatusLike = { readonly state: string; onchange: ((event: Event) => unknown) | null };
 
 type ScopeLike = {
   readonly navigator?: {
