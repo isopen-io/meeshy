@@ -104,10 +104,11 @@ class CallSignalManager internal constructor(
 
     /**
      * The **identity-carrying** decode of each inbound teardown frame
-     * (`call:ended` / `call:missed`): the ended call's id plus the [CallEvent] the
-     * FSM reduces iff that id is the *active* call's. This is the **sole** teardown
-     * path — [events] deliberately omits `call:ended` / `call:missed` (they route
-     * to `null` in [CallSignalMapper.map]) so a teardown is never folded blindly.
+     * (`call:ended` / `call:missed` / `call:force-leave`, and the `call:already-answered`
+     * cession flagged [CallEndedSignal.answeredElsewhere]): the ended call's id plus the
+     * [CallEvent] the FSM reduces iff that id is the *active* call's. This is the **sole**
+     * teardown path — [events] deliberately omits these frames (they route to `null` in
+     * [CallSignalMapper.map]) so a teardown is never folded blindly.
      *
      * The gateway fans a `call:ended` out to every member USER room, so a busy
      * user receives the *waiting* call's teardown too; keeping the id here lets the

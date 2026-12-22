@@ -1815,6 +1815,22 @@ class CallViewModelTest {
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
         verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
         verify(exactly = 0) { signalManager.emitLeave(any()) }
+        verify(exactly = 0) { signalManager.emitAnalytics(any(), any()) }
+    }
+
+    @Test
+    fun `a call still connecting when answered elsewhere yields silently, analytics included`() = runTest {
+        val vm = vm()
+        vm.start(incomingAudio) // ringing incoming call-9
+        vm.accept() // this device answered too, and lost the race: connecting
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTING)
+
+        endedCalls.emit(answeredElsewhere("call-9"))
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
+        verify(exactly = 0) { signalManager.emitAnalytics(any(), any()) }
     }
 
     @Test
@@ -1824,6 +1840,8 @@ class CallViewModelTest {
         endedCalls.emit(answeredElsewhere("call-9"))
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.CONNECTED)
+        verify(exactly = 0) { signalManager.emitEnd(any(), any()) }
+        verify(exactly = 0) { signalManager.emitLeave(any()) }
     }
 
     @Test

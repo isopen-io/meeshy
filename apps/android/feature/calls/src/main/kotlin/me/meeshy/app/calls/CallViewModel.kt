@@ -912,7 +912,8 @@ class CallViewModel @Inject constructor(
     }
 
     /**
-     * A call ended remotely (`call:ended` / `call:missed`), gated on identity: the
+     * A call ended remotely (`call:ended` / `call:missed` / `call:force-leave`), or was taken by another device of the
+     * account (`call:already-answered`, [onAnsweredElsewhere]), gated on identity: the
      * **active** call's id reduces the FSM; the **waiting** call's id is
      * [waiting]'s to dismiss (the gateway fans every teardown out to every member
      * room); any other id is inert.
@@ -930,8 +931,8 @@ class CallViewModel @Inject constructor(
 
     /**
      * `call:already-answered` (#25700, iOS `observeAnsweredElsewhere`): another device took [answeredId]. Only the call
-     * this device rings or connects yields — silently, nothing goes on the wire; the waiting call's banner is dismissed
-     * without an `emitEnd`; the active call (or any other id) is untouched.
+     * this device rings or connects yields — silently, nothing goes on the wire, not even `call:analytics`; the waiting
+     * call's banner is dismissed without an `emitEnd`; the active call (or any other id) is untouched.
      */
     private fun onAnsweredElsewhere(answeredId: String) {
         if (callId.isBlank() || answeredId != callId) {
@@ -939,6 +940,7 @@ class CallViewModel @Inject constructor(
             return
         }
         if (!CallResumePolicy.yieldsToAnotherDevice(callState)) return
+        analytics.forgo()
         extensions.controllers.notifyRemoteEvent(CallEvent.RemoteHangUp, session())
         dispatch(CallEvent.RemoteHangUp)
         releaseMedia()

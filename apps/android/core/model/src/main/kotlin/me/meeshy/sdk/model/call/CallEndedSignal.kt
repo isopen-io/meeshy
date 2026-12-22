@@ -2,8 +2,9 @@ package me.meeshy.sdk.model.call
 
 /**
  * The identity-carrying decode of an inbound teardown frame (`call:ended` /
- * `call:missed`): the id of the call that ended plus the [CallEvent] the
- * [CallStateMachine] reduces **iff** that id is the *active* call's.
+ * `call:missed` / `call:force-leave`): the id of the call that ended plus the
+ * [CallEvent] the [CallStateMachine] reduces **iff** that id is the *active*
+ * call's — or of the `call:already-answered` cession ([answeredElsewhere]).
  *
  * Why identity matters. The gateway fans a `call:ended` out to every member USER
  * room, so a busy user (one call active, a second ringing as a call-waiting
