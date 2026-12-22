@@ -390,10 +390,15 @@ struct CallBubbleView: View {
     private func shareStopSlot(size: CGSize) -> some View {
         Group {
             if showsShareStop {
-                CallReducedStopShareButton {
+                CallStopButton(
+                    caption: CallReducedFrame.stopShareLabel,
+                    systemImage: "rectangle.on.rectangle.slash",
+                    accessibilityLabel: CallReducedFrame.stopShareLabel
+                ) {
                     isProposingShareStop = false
                     callManager.screenShare.stopSharing()
                 }
+                .fixedSize()
                 .environment(\.colorScheme, .dark)
                 .frame(width: size.width, alignment: callManager.bubbleEdge == .trailing ? .trailing : .leading)
                 .offset(y: size.height / 2 + shareStopGap + shareStopHeight / 2)

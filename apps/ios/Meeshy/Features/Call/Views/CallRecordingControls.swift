@@ -313,21 +313,10 @@ struct CallRecordingOverlay: View, Equatable {
         .accessibilityElement(children: .contain)
     }
 
-    /// R3.3 — « Arrêter » : un bouton qui dit le mot, blanc plein, texte rouge ; 44 pt de cible.
+    /// R3.3 — « Arrêter » : le bouton « Arrêter » de l'appel, dans sa variante
+    /// dessinée à 32 pt ; la cible reste de 44 pt (#25705).
     private func stopButton(word: String, label: String) -> some View {
-        Button(action: onStop) {
-            Text(word)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(MeeshyColors.error)
-                .lineLimit(1)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .frame(minHeight: 32)
-                .background(Color.white, in: Capsule())
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        CallStopButton(caption: word, accessibilityLabel: label, size: .compact, stop: onStop)
     }
 
     private var recordingDot: some View {

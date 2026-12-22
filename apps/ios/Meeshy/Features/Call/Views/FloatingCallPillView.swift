@@ -405,7 +405,9 @@ struct FloatingCallPillView: View {
 
     /// #16664 — je partage mon écran : la capsule offre l'écran et « Arrêter ».
     private var stopShareButton: some View {
-        CallShareStopButton { callManager.screenShare.stopSharing() }
+        CallStopButton.screenShare(label: CallScreenShareCopy.label(isSharing: true)) {
+            callManager.screenShare.stopSharing()
+        }
     }
 
     private var muteButton: some View {

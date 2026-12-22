@@ -355,7 +355,10 @@ final class CallViewGlassGuardTests: XCTestCase {
     func test_plusButton_listsTheAppliedEffects_byLongPress_andByANamedAction() throws {
         let barFile = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEffectsBar.swift"))
         let add = try block("struct CallEffectsAddButton: View {", until: "struct CallEffectsPanel<Content: View>: View {", in: barFile)
-        XCTAssertTrue(add.contains(".onLongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration"), "L'appui long sur (+) liste les effets")
+        XCTAssertTrue(add.contains("LongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration"), "L'appui long sur (+) liste les effets")
+        XCTAssertTrue(add.contains("Button(action: add)") && add.contains(".buttonStyle(CallPressButtonStyle())"),
+                      "#25705 — (+) est un vrai bouton : clavier, pointeur d'iPad, retour d'appui des voisins")
+        XCTAssertFalse(add.contains(".onTapGesture("), "plus de toucher monté à la main")
         XCTAssertTrue(add.contains(".accessibilityActions {"), "VoiceOver : la liste par une action nommée")
         XCTAssertTrue(add.contains("Button(CallEffectsCopy.appliedTitle, action: onShowApplied)"), "L'action porte le titre de la liste")
         XCTAssertTrue(add.contains("CallModeCopy.addLookFull"), "Pile pleine : l'étiquette le dit")
@@ -650,11 +653,9 @@ final class CallViewGlassGuardTests: XCTestCase {
         let controls = try recordingControls()
         XCTAssertFalse(controls.contains("\"stop.fill\""), "Plus d'icône seule")
         let stop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func stopButton(", in: controls))
-        XCTAssertTrue(stop.contains("Text(word)"))
-        XCTAssertTrue(stop.contains("MeeshyColors.error"))
-        XCTAssertTrue(stop.contains("Color.white, in: Capsule()"))
-        XCTAssertTrue(stop.contains("minHeight: 44"))
-        XCTAssertTrue(stop.contains(".accessibilityLabel(label)"), "le libellé accessible garde la phrase entière")
+        XCTAssertTrue(stop.contains("CallStopButton("), "#25705 — le « Arrêter » de l'app, blanc plein et encre rouge")
+        XCTAssertTrue(stop.contains("caption: word"))
+        XCTAssertTrue(stop.contains("accessibilityLabel: label"), "le libellé accessible garde la phrase entière")
         XCTAssertTrue(controls.contains("call.recording.stop.word"))
     }
 

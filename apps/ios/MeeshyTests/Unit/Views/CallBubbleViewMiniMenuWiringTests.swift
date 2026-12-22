@@ -45,7 +45,7 @@ final class CallBubbleViewMiniMenuWiringTests: XCTestCase {
         let source = try callBubbleViewSource()
         XCTAssertTrue(source.contains("CallReturnPoint.showsShareStop(isSharing: callManager.screenShare.isSharing)"))
         XCTAssertTrue(source.contains("CallReducedShareBadge(isProposingStop: isProposingShareStop)"))
-        XCTAssertTrue(source.contains("CallReducedStopShareButton"))
+        XCTAssertTrue(source.contains("CallStopButton("), "#25705 — le « Arrêter » unique de l'appel")
         XCTAssertTrue(source.contains("callManager.screenShare.stopSharing()"), "confirmer arrête le partage, par l'action de toujours")
         XCTAssertFalse(source.contains("confirmationDialog"), "une feuille système tomberait hors du cadre touchable de la fenêtre passe-plat")
     }
