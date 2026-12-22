@@ -272,34 +272,18 @@ final class CommentHeartLedgerTests: XCTestCase {
         XCTAssertEqual(comment.likes, 2)
     }
 
-    // MARK: - Les réactions se dessinent en glyphes (#24746)
+    // MARK: - Les réactions se peignent en emojis (#25759)
 
-    func test_glyph_drawsEachOfTheFourReactions_neverAnEmoji() {
-        for emoji in CommentQuickReactions.all {
-            XCTAssertNotNil(CommentReactionGlyph.symbol(for: emoji, isMine: false), "\(emoji) n'a pas de glyphe")
-            XCTAssertNotNil(CommentReactionGlyph.symbol(for: emoji, isMine: true), "\(emoji) n'a pas de glyphe plein")
-        }
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "❤️", isMine: false), "heart")
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "❤️", isMine: true), "heart.fill")
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "👍", isMine: true), "hand.thumbsup.fill")
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "👎", isMine: false), "hand.thumbsdown")
+    func test_reactions_areHeartLaughThumbsUpAndThumbsDown_paintedAsEmojis() throws {
+        XCTAssertEqual(CommentQuickReactions.all, ["❤️", "🤣", "👍", "👎"])
+        let parts = try AppSourceGuard.unit("Meeshy/Features/Main/Views/CommentRowParts.swift")
+        XCTAssertTrue(parts.contains("Text(entry.emoji)"))
+        XCTAssertFalse(parts.contains("hand.thumbsup"))
     }
 
-    func test_glyph_mineIsFilled_othersAreOutlined() {
-        for emoji in CommentQuickReactions.all {
-            let outline = CommentReactionGlyph.symbol(for: emoji, isMine: false)
-            let filled = CommentReactionGlyph.symbol(for: emoji, isMine: true)
-            XCTAssertNotEqual(outline, filled, "\(emoji) : la mienne doit changer de FORME, pas seulement de couleur")
-        }
-    }
-
-    func test_glyph_onlyTheThumbsDown_isDiscreet() {
-        XCTAssertEqual(CommentQuickReactions.all.filter(CommentReactionGlyph.isDiscreet), ["👎"],
-                       "❤️ 🤣 👍 se dessinent aussi appuyés que le cœur ; seul 👎 reste discret (#24827)")
-    }
-
-    func test_glyph_anUnknownReaction_hasNoGlyph_andKeepsItsEmoji() {
-        XCTAssertNil(CommentReactionGlyph.symbol(for: "🦄", isMine: false))
+    func test_reactions_onlyTheThumbsDown_isDiscreet() {
+        XCTAssertEqual(CommentQuickReactions.all.filter(CommentReactionTone.isDiscreet), ["👎"],
+                       "seul 👎 reste discret (#24827)")
     }
 
     // MARK: - La taille d'un commentaire (#24744, #24745)
