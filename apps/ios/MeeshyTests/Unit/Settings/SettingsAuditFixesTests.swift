@@ -338,5 +338,59 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(email.contains("isPending: confirmation.isConfirming"))
         XCTAssertTrue(email.contains(".accessibilityIdentifier(\"settings.security.email.confirmLink\")"))
     }
+
+    // MARK: - 2FA, mot de passe, suppression
+
+    func test_twoFactorSetup_buttonsAreKit_noDecorativeQR_andTheSuccessCelebrates() throws {
+        let view = try code(Self.views + "TwoFactorSetupView.swift")
+        XCTAssertFalse(view.contains("Image(systemName: \"qrcode\")"), "un symbole de QR au-dessus du vrai QR")
+        XCTAssertTrue(view.contains("Image(systemName: \"exclamationmark.triangle\")"), "le repli quand le QR ne se décode pas reste")
+        XCTAssertFalse(view.contains("Capsule()"))
+        XCTAssertFalse(view.contains("ProgressView().scaleEffect"))
+        XCTAssertTrue(view.contains("isPending: verifying"))
+        XCTAssertTrue(view.contains("kind: .danger, width: .fill, isPending: disabling"))
+        XCTAssertEqual(view.components(separatedBy: "MeeshyStateBlock(kind: .error").count - 1, 2, "Réessayer est le bloc d'état du kit")
+        XCTAssertTrue(view.contains("meeshyWithMotion(.travel, reduceMotion: reduceMotion, change)"))
+        XCTAssertTrue(view.contains("MeeshyMotion.animation(named: .celebrate, reduce: false)"))
+        XCTAssertTrue(view.contains("celebrate { step = .showBackupCodes(viewModel.recoveryCodes) }"))
+        XCTAssertFalse(view.contains("MeeshyAnimation."))
+        for identifier in ["twoFactor.setup.next", "twoFactor.disable.submit", "twoFactor.backupCodes.submit"] {
+            XCTAssertTrue(view.contains("\"\(identifier)\""), identifier)
+        }
+    }
+
+    func test_twoFactorDisable_bodyDoesNotRepeatTheBarTitle() throws {
+        let view = try code(Self.views + "TwoFactorSetupView.swift")
+        XCTAssertFalse(view.contains("2fa_disable_title"))
+        XCTAssertTrue(view.contains("2fa_disable_nav_title"))
+        XCTAssertTrue(view.contains("2fa_disable_warning"))
+    }
+
+    func test_copyKey_hasAnExtendedTouch_andTheCheckStaysOnTheButton() throws {
+        let view = try code(Self.views + "TwoFactorSetupView.swift")
+        XCTAssertTrue(view.contains(".contentShape(Rectangle().inset(by: -MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact)))"))
+        XCTAssertTrue(view.contains("copiedKey ? \"checkmark\" : \"doc.on.doc\""))
+    }
+
+    func test_changePassword_kitButton_kitGlass_tokenMotion() throws {
+        let view = try code(Self.views + "ChangePasswordView.swift")
+        XCTAssertTrue(view.contains("kind: .primary, width: .fill, isPending: isSaving"))
+        XCTAssertTrue(view.contains(".accessibilityIdentifier(\"auth.password.change.submit\")"))
+        XCTAssertTrue(view.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl)"))
+        XCTAssertTrue(view.contains(".accessibilityElement(children: .combine)"))
+        XCTAssertTrue(view.contains("MeeshyMotion.animation(named: .celebrate, reduce: false)"))
+        XCTAssertTrue(view.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
+        for gone in [".ultraThinMaterial", ".easeInOut", "MeeshyAnimation."] { XCTAssertFalse(view.contains(gone), gone) }
+    }
+
+    func test_deleteAccount_kitButtons_kitGlass_tokenMotion() throws {
+        let view = try code(Self.views + "DeleteAccountView.swift")
+        XCTAssertTrue(view.contains("kind: .danger, width: .fill, isPending: isDeleting"))
+        XCTAssertTrue(view.contains("HapticFeedback.heavy()"))
+        XCTAssertTrue(view.contains("EmailSpamFolderHint()"))
+        XCTAssertTrue(view.contains("account.delete.button.hint.ready"))
+        XCTAssertTrue(view.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl)"))
+        for gone in [".ultraThinMaterial", "MeeshyAnimation.", ".fill(MeeshyColors.brandGradient)"] { XCTAssertFalse(view.contains(gone), gone) }
+    }
 }
 

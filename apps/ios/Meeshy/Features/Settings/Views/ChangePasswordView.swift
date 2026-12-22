@@ -203,32 +203,10 @@ struct ChangePasswordView: View {
                     .transition(.opacity)
             }
 
-            Button {
-                changePassword()
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    if isSaving {
-                        ProgressView()
-                            .scaleEffect(0.8)
-                            .tint(.white)
-                    }
-                    Text(form.asksCurrentPassword
+            MeeshyButton(form.asksCurrentPassword
                          ? String(localized: "auth.password.change.submit", defaultValue: "Changer le mot de passe", bundle: .main)
-                         : String(localized: "auth.password.set.submit", defaultValue: "Définir le mot de passe", bundle: .main))
-                        .font(.subheadline.weight(.bold))
-                }
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.mdPlus)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                        .fill(
-                            isValid && !isSaving
-                                ? Color(hex: accentColor)
-                                : Color(hex: accentColor).opacity(0.4)
-                        )
-                )
-            }
+                         : String(localized: "auth.password.set.submit", defaultValue: "Définir le mot de passe", bundle: .main),
+                         kind: .primary, width: .fill, isPending: isSaving, action: changePassword)
             .disabled(!isValid || isSaving)
             .accessibilityIdentifier("auth.password.change.submit")
         }
@@ -254,14 +232,11 @@ struct ChangePasswordView: View {
         // Confirmation transitoire (auto-dismiss 1,5 s) → un seul élément VoiceOver lisible.
         .accessibilityElement(children: .combine)
         .padding(MeeshySpacing.xxxl)
-        .background(
+        .overlay(
             RoundedRectangle(cornerRadius: MeeshyRadius.xl)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xl)
-                        .stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                )
+                .stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: 1)
         )
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
         .meeshyTransition(.scale.combined(with: .opacity))
     }
 
@@ -327,7 +302,7 @@ struct ChangePasswordView: View {
     /// Le message d'erreur se fond sous le bouton : sa transition ne jouait
     /// jamais, faute de transaction animée autour de la mutation.
     private func showError(_ message: String?) {
-        meeshyWithAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             errorMessage = message
         }
     }
@@ -348,7 +323,9 @@ struct ChangePasswordView: View {
                 )
 
                 HapticFeedback.success()
-                meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+                meeshyWithAnimation(MeeshyMotion.animation(named: .celebrate, reduce: false),
+                                    reduced: MeeshyMotion.animation(.morph, reduce: true),
+                                    reduceMotion: reduceMotion) {
                     showSuccess = true
                 }
                 _ = await cancellableSleep(for: .milliseconds(1500))

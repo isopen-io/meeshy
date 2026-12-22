@@ -206,7 +206,7 @@ struct DeleteAccountView: View {
                         }
                     }
                 )
-                .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: confirmationText == requiredPhrase)
+                .meeshyMotion(.rise, value: confirmationText == requiredPhrase)
 
                 // La preuve de PRÉSENCE, distincte de la phrase de confirmation :
                 // celle-ci prouve qu'on a compris, celui-là qu'on est bien là.
@@ -242,33 +242,11 @@ struct DeleteAccountView: View {
     // MARK: - Delete Button
 
     private var deleteButton: some View {
-        Button {
+        MeeshyButton(String(localized: "account.delete.button", defaultValue: "Supprimer définitivement mon compte", bundle: .main),
+                     systemImage: "trash.fill", kind: .danger, width: .fill, isPending: isDeleting, action: {
             HapticFeedback.heavy()
             showFinalAlert = true
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                if isDeleting {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                        .tint(.white)
-                }
-                Image(systemName: "trash.fill")
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .semibold))
-                Text(String(localized: "account.delete.button", defaultValue: "Supprimer définitivement mon compte", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-            }
-            .foregroundColor(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                    .fill(
-                        confirmationText == requiredPhrase && !currentPassword.isEmpty && !isDeleting
-                            ? MeeshyColors.error
-                            : MeeshyColors.error.opacity(0.3)
-                    )
-            )
-        }
+        })
         .disabled(confirmationText != requiredPhrase || currentPassword.isEmpty || isDeleting)
         .accessibilityLabel(String(localized: "account.delete.button", defaultValue: "Supprimer définitivement mon compte", bundle: .main))
         .accessibilityHint(confirmationText == requiredPhrase
@@ -288,7 +266,7 @@ struct DeleteAccountView: View {
                 // La confirmation ne défile pas : l'en-tête s'y montre déplié,
                 // quel que soit le repli laissé par le formulaire quitté.
                 scrollRelay.offset = 0
-                meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showEmailConfirmation = true
                 }
                 isDeleting = false
@@ -330,31 +308,16 @@ struct DeleteAccountView: View {
             }
             .accessibilityElement(children: .combine)
             .padding(MeeshySpacing.xxl)
-            .background(
+            .overlay(
                 RoundedRectangle(cornerRadius: MeeshyRadius.xl)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.xl)
-                            .stroke(MeeshyColors.indigo500.opacity(0.2), lineWidth: 1)
-                    )
+                    .stroke(MeeshyColors.indigo500.opacity(0.2), lineWidth: 1)
             )
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
             .padding(.horizontal, MeeshySpacing.xxl)
 
-            Button {
-                dismiss()
-            } label: {
-                Text(String(localized: "account.delete.email.ok", defaultValue: "Compris", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.mdPlus)
-                    .background(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                            .fill(MeeshyColors.brandGradient)
-                    )
-            }
-            .padding(.horizontal, MeeshySpacing.xxl)
-            .accessibilityLabel(String(localized: "account.delete.email.ok", defaultValue: "Compris", bundle: .main))
+            MeeshyButton(String(localized: "account.delete.email.ok", defaultValue: "Compris", bundle: .main),
+                         kind: .primary, width: .fill, action: { dismiss() })
+                .padding(.horizontal, MeeshySpacing.xxl)
 
             Spacer()
         }
