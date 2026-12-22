@@ -34,7 +34,7 @@ import { useOnline } from '@/lib/net/online';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
-import { Link, href, navigate } from '@/routes/route-table';
+import { Link } from '@/routes/route-table';
 
 /**
  * **« MES SONS »** (#9848) — `/me/sounds`, atteint depuis Réglages › Outils :
@@ -485,12 +485,10 @@ export function SoundsMineSkeleton() {
 export function SoundsMineEmpty({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <li className="grid flex-1 content-center justify-items-center gap-3 px-6 py-12 text-center" data-my-sounds-empty>
-      <MeeshyStateBlock
-        kind="empty"
-        title={translateSoundsMine(language, 'soundsMine.empty.title')}
-        glyph={<GlyphSvg glyph={FEED_GLYPHS.musicNote} size={28} />}
-        secondary={{ title: translate(language, 'common.back'), perform: () => navigate(href('settings')), data: { 'data-my-sounds-empty-back': '' } }}
-      />
+      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)', opacity: 0.4 }}>
+        <GlyphSvg glyph={FEED_GLYPHS.musicNote} size={44} />
+      </span>
+      <MeeshyStateBlock kind="empty" size="compact" title={translateSoundsMine(language, 'soundsMine.empty.title')} />
       <InfoAlone
         hint={{ label: translateSoundsMine(language, 'soundsMine.empty.question'), text: translateSoundsMine(language, 'soundsMine.empty.subtitle'), glyph: SETTINGS_GLYPHS.info }}
       />

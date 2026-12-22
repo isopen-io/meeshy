@@ -131,12 +131,11 @@ describe('SoundsMineView — les états', () => {
     expect(host.querySelector('li[data-my-sound="b"] [data-my-sound-stats]')?.getAttribute('aria-label')).toBe('2 publications');
   });
 
-  test('VIDE : un mot, et d’où viennent les sons derrière un (i), jamais un écran blanc', async () => {
+  test('VIDE : le bloc d’état du kit, un mot, et d’où viennent les sons derrière un (i)', async () => {
     seed();
     const host = await mountScreen();
     const empty = host.querySelector('[data-my-sounds-empty]');
     expect(empty?.querySelector('[data-kit-state-block][data-kind="empty"]')?.textContent).toContain('Aucun son');
-    expect(empty?.querySelector('[data-my-sounds-empty-back]')).not.toBeNull();
     expect(empty?.querySelector('button[aria-label="D’où viennent mes sons ?"]')).not.toBeNull();
     expect(empty?.textContent).toContain('extraits de vos vidéos');
   });
