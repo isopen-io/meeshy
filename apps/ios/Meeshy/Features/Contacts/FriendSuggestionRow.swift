@@ -32,7 +32,7 @@ struct FriendSuggestionRow: View, Equatable {
                 userName: suggestion.name,
                 accentColor: Color(hex: dressing.accentColor),
                 onError: { FeedbackToastManager.shared.showError($0) },
-                onSuccess: { FeedbackToastManager.shared.showSuccess($0) }
+                onSuccess: { UIAccessibility.post(notification: .announcement, argument: $0) }
             )
             dismissButton
         }
@@ -76,17 +76,14 @@ struct FriendSuggestionRow: View, Equatable {
     }
 
     private func writeButton(tint: Color) -> some View {
-        Button(action: onWrite) {
-            Image(systemName: "bubble.left.fill")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(tint)
-                .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                .background(Circle().fill(tint.opacity(MeeshyOpacity.light)))
-                .meeshyTapTarget()
-                .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.small))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "friends.suggestion.write.a11y", defaultValue: "Écrire à \(suggestion.name)", bundle: .main))
+        MeeshyGlassButton(
+            systemImage: "bubble.left.fill",
+            label: String(localized: "friends.suggestion.write.a11y", defaultValue: "Écrire à \(suggestion.name)", bundle: .main),
+            size: ContactReachRecipe.size,
+            tone: ContactReachRecipe.tone,
+            glyphTint: tint,
+            action: onWrite
+        )
     }
 
     private var dismissButton: some View {

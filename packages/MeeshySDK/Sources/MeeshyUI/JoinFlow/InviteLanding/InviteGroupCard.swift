@@ -11,6 +11,8 @@ struct InviteGroupCard: View {
     let isDark: Bool
 
     @State private var copied = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private static let logoSide: CGFloat = 76
 
@@ -186,10 +188,11 @@ struct InviteGroupCard: View {
         UIPasteboard.general.string = address.absoluteString
         HapticFeedback.success()
         UIAccessibility.post(notification: .announcement, argument: InviteLandingCopy.linkCopiedAnnouncement)
-        withAnimation(.easeOut(duration: 0.2)) { copied = true }
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        meeshyWithMotion(.morph, reduceMotion: reduce) { copied = true }
         Task { @MainActor in
             _ = await cancellableSleep(for: .seconds(2))
-            withAnimation(.easeOut(duration: 0.2)) { copied = false }
+            meeshyWithMotion(.morph, reduceMotion: reduce) { copied = false }
         }
     }
 }
