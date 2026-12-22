@@ -285,7 +285,9 @@ struct GamePhotoFlowView: View {
             framed { size in
                 ZStack {
                     overlay(size: size, background: strikeBackground, strike: session.strike)
-                        .animation(.spring(response: 0.45, dampingFraction: 0.55), value: session.strike)
+                        // Le « Tchak ! » se CÉLÈBRE : le rebond franc du kit, son fondu court sous réduction.
+                        .meeshyAnimation(MeeshyMotion.animation(named: .celebrate, reduce: false),
+                                         reduced: MeeshyMotion.reducedFade, value: session.strike)
                     Text(String(localized: "game.mint.tchak", defaultValue: "Tchak !", bundle: .main))
                         .font(MeeshyFont.relative(34, weight: .heavy, design: .rounded))
                         .foregroundStyle(MeeshyColors.warning)

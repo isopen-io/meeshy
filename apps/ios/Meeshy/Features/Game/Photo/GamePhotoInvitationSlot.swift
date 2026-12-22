@@ -206,10 +206,10 @@ struct GamePhotoInvitationSlot: View {
                 GamePhotoInvitationBanner(invitation: banner, onOpen: { sheet = banner }, onLater: later)
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.xs)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .meeshyTransition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: banner?.id)
+        .meeshyMotion(.rise, value: banner?.id)
         .onReceive(composerOpening.removeDuplicates()) { composerOpen = $0 }
         .task(id: reads ? userId : nil) { @MainActor in
             await feed.activate(userId: reads ? userId : nil)
@@ -262,7 +262,9 @@ private struct GamePhotoInvitationBanner: View {
     let onOpen: () -> Void
     let onLater: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -322,7 +324,9 @@ private struct GamePhotoInvitationSheet: View {
     let onLater: () -> Void
     let onNever: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {

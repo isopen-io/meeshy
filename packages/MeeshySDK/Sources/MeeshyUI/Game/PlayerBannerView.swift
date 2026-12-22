@@ -120,7 +120,9 @@ public struct PlayerBannerView: View {
     public static let compactPieces: [GamePlayerBanner.Piece] = [.level, .sparks, .flame, .meesh, .mission, .offering, .treasury, .league, .rank]
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @ScaledMetric(relativeTo: .body) private var ringSide: CGFloat = 52
     @ScaledMetric(relativeTo: .body) private var compactRingSide: CGFloat = 40
 
@@ -582,7 +584,8 @@ private struct GaugeBar: View {
                 Capsule()
                     .fill(tint)
                     .frame(width: max(0, proxy.size.width * CGFloat(min(max(progress, 0), 1))))
-                    .animation(animated ? .easeOut(duration: 0.42) : nil, value: progress)
+                    .meeshyAnimation(animated ? MeeshyMotion.animation(.rise, reduce: false) : nil,
+                                     reduced: animated ? MeeshyMotion.reducedFade : nil, value: progress)
             }
         }
         .accessibilityHidden(true)

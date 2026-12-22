@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import MeeshyUI
 
 /// LES CHORÉGRAPHIES DU JEU (#9381) — conception, partie V : « une animation
 /// explique ce qui arrive. Elle tient 120 images par seconde sur iPhone
@@ -17,8 +18,8 @@ nonisolated enum GameTimeline {
     static let levelLossDuration: TimeInterval = 0.8
     static let badgeDuration: TimeInterval = 0.7
     static let chestDuration: TimeInterval = 1.4
-    /// Sous « réduire les animations » : un fondu, pas un mouvement.
-    static let reducedDuration: TimeInterval = 0.25
+    /// Sous « réduire les animations » : le fondu court du kit (K26), pas un mouvement.
+    static let reducedDuration: TimeInterval = Double(MeeshyMotionRecipe.reducedFadeMilliseconds) / 1000
 
     /// La fraction de `from` à `to` parcourue à l'instant `t`, bornée à [0, 1].
     static func window(_ t: Double, from: Double, to: Double) -> Double {
@@ -92,6 +93,16 @@ nonisolated enum GameTimeline {
     /// La fraction de l'arc entre deux niveaux : elle se remplit en 0,6 s, se vide en 0,8 s.
     static func ringProgress(from: Double, to: Double, at seconds: Double, duration: TimeInterval) -> Double {
         from + (to - from) * smooth(window(seconds, from: 0, to: duration))
+    }
+
+    /// Un niveau GAGNÉ se célèbre sur l'ÉCHELLE de l'anneau (et de son chiffre), jamais sur l'arc : l'arc borné à
+    /// [0, 1] ne dépasse pas, l'anneau grossit puis se repose.
+    static let levelRingCelebrationScale: CGFloat = 1.12
+    /// Le temps que l'anneau reste grossi avant de se reposer : le second temps de la cascade du kit.
+    static let levelRingCelebrationHoldMilliseconds = MeeshyMotion.delayMilliseconds(index: 2)
+
+    static func levelRingScale(celebrating: Bool, reduceMotion: Bool) -> CGFloat {
+        celebrating && !reduceMotion ? levelRingCelebrationScale : 1
     }
 
     // MARK: - Badge : la matière remonte du bas (0,7 s)

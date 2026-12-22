@@ -1,5 +1,6 @@
 import XCTest
 @testable import Meeshy
+import MeeshyUI
 
 /// Les chorégraphies sont des FONCTIONS du temps (#9381) : « à 0,45 s, le marteau est
 /// en bas » se prouve sans écran, et le haptique tombe sur les mêmes instants.
@@ -81,6 +82,17 @@ final class GameTimelineTests: XCTestCase {
 
     func test_chest_everyRewardIsOutBeforeTheChoreographyEnds() {
         XCTAssertLessThanOrEqual(GameTimeline.rewardStart(2) + 0.3, GameTimeline.chestDuration + 1e-9)
+    }
+
+    func test_reducedDuration_isTheKitShortFade() {
+        XCTAssertEqual(GameTimeline.reducedDuration, Double(MeeshyMotionRecipe.reducedFadeMilliseconds) / 1000, accuracy: 1e-9)
+    }
+
+    func test_levelRingScale_whenAGainIsCelebrated_growsTheRing_andNeverUnderReducedMotion() {
+        XCTAssertGreaterThan(GameTimeline.levelRingScale(celebrating: true, reduceMotion: false), 1)
+        XCTAssertEqual(GameTimeline.levelRingScale(celebrating: false, reduceMotion: false), 1)
+        XCTAssertEqual(GameTimeline.levelRingScale(celebrating: true, reduceMotion: true), 1, "réduit : aucun rebond")
+        XCTAssertLessThanOrEqual(GameTimeline.levelRingCelebrationHoldMilliseconds, MeeshyMotionRecipe.nonLoopCeilingMilliseconds)
     }
 
     func test_window_isClampedToZeroAndOne() {

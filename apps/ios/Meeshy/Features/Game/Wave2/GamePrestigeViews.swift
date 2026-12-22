@@ -30,7 +30,9 @@ struct GamePrestigeScreen: View {
     @State private var confirming = false
     @State private var playKey = 0
     @State private var passed: Int?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -104,11 +106,13 @@ struct GamePrestigeScreen: View {
     // MARK: La proposition
 
     private func offer(_ prestige: GamePrestigeBlock) -> some View {
-        GameCard(title: GameText.prestigeGo) {
+        GameCard(title: GameText.prestigeOfferTitle) {
             guide(film: "mee-sourire", text: GameText.prestigeMee, mirrored: false)
             guide(film: "meo-salut", text: GameText.prestigeMeo(glory: GameCopy.formatCount(prestige.gloryOnPass)), mirrored: true)
             if confirming {
+                // La confirmation NAÎT du bouton qui l'a demandée, à sa place : rebond du kit, fondu sous réduction.
                 confirmation(next: prestige.stars + 1)
+                    .meeshyPopTransition(anchor: .bottom)
             } else {
                 GameActionButton(
                     title: GameText.prestigeGo, busy: false, disabled: !model.isOnline || model.pending.prestige,
@@ -121,6 +125,7 @@ struct GamePrestigeScreen: View {
             GameErrorLine(message: model.errors.prestige, identifier: "game.prestige.error")
             GameOfflineNote(online: model.isOnline)
         }
+        .meeshyMotion(.morph, value: confirming)
         .accessibilityIdentifier("game.prestige.offer")
         .adaptiveOnChange(of: model.errors.prestige) { _, message in
             if message != nil { passed = nil }
@@ -233,16 +238,18 @@ struct GamePrestigeScene: View {
         .adaptiveOnChange(of: progress) { _, value in shownProgress = value }
     }
 
+    /// Le passage se CÉLÈBRE : l'anneau se vide (`rise`), puis le trophée tombe et rebondit franchement (la
+    /// célébration du kit) au second temps de la cascade. Sous réduction : le fondu court du kit, rien ne tombe.
     private func play() {
         if reduceMotion {
             trophyOpacity = 0
-            withAnimation(.easeIn(duration: 0.4)) { trophyOpacity = 1 }
+            meeshyWithMotion(.rise, reduceMotion: true) { trophyOpacity = 1 }
             return
         }
-        withAnimation(.easeInOut(duration: 1.0)) { shownProgress = 0 }
+        withAnimation(MeeshyMotion.animation(.rise, reduce: false)) { shownProgress = 0 }
         trophyDrop = -60
         trophyOpacity = 0
-        withAnimation(.spring(response: 0.6, dampingFraction: 0.6).delay(0.5)) {
+        withAnimation(MeeshyMotion.animation(named: .celebrate, reduce: false)?.delay(MeeshyMotion.followUpDelay(reduce: false))) {
             trophyDrop = 0
             trophyOpacity = 1
         }

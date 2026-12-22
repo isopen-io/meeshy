@@ -13,7 +13,9 @@ struct GamePhotoOfferView: View {
     let onStart: (PhotoMoment) -> Void
     let onLater: (PhotoMoment) -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {

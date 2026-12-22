@@ -22,7 +22,9 @@ struct GameGuideCardView: View {
     var onPhoto: (() -> Void)?
 
     @State private var expanded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isShort: Bool { card.presentation == .short && !expanded }

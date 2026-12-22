@@ -241,4 +241,37 @@ final class ProgressionChromeGuardTests: XCTestCase {
         XCTAssertTrue(try source("Meeshy/Features/Profile/Views/ProgressionView.swift").contains("if !hidesTheGame {"),
                       "sous « Jeu masqué », l'en-tête ne montre ni blason ni compteur")
     }
+
+    // MARK: - Le mouvement du jeu passe par le kit (K26, #25750)
+
+    /// Les sources du jeu, côté app ET côté SDK (`MeeshyUI/Game`).
+    private func gameSources() throws -> [(name: String, code: String)] {
+        let app = try sources(under: "Meeshy/Features/Game")
+        let sdk = try sources(under: "../../packages/MeeshySDK/Sources/MeeshyUI/Game")
+        XCTAssertGreaterThan(app.count, 50, "les sources du jeu sont introuvables : la garde ne lirait rien")
+        XCTAssertGreaterThan(sdk.count, 5, "les sources du jeu dans MeeshyUI sont introuvables")
+        return app + sdk
+    }
+
+    /// Aucune courbe redéclarée : le ressort, la durée et le fondu réduit viennent de `MeeshyMotion`. Les seules
+    /// exceptions attendent un jeton que le kit n'a pas encore (vacillement en boucle, reflet ponctuel) ou sont une
+    /// durée de planche épinglée par un témoin (la sortie lente de la bannière).
+    func test_theGame_neverRedeclaresASpringOrACurve() throws {
+        let pending: Set<String> = ["FlameView.swift", "PlayerBannerHost.swift", "PlayerBannerCopy.swift"]
+        let curves = [".spring(response", ".easeInOut(duration", ".easeOut(duration", ".easeIn(duration", ".linear(duration"]
+        for file in try gameSources() where !pending.contains(file.name) {
+            for curve in curves {
+                XCTAssertFalse(file.code.contains(curve), "\(file.name) redéclare \(curve) : passer par MeeshyMotion (K26)")
+            }
+        }
+    }
+
+    /// « Réduire les animations » a deux interrupteurs : un site qui lit le réglage système lit aussi la préférence
+    /// de l'app (`MeeshyMotion.shouldReduce(system:userForced:)`).
+    func test_everyGameSiteThatReadsReduceMotion_readsBothHalves() throws {
+        for file in try gameSources() where file.code.contains("\\.accessibilityReduceMotion") {
+            XCTAssertTrue(file.code.contains("\\.meeshyForceReduceMotion"),
+                          "\(file.name) ne lit que le réglage système de « Réduire les animations »")
+        }
+    }
 }
