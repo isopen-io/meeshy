@@ -677,8 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s rêves complets</string>
     <string name="game_flame_panel_effort_relight_today">Encore %1$s aujourd’hui et ta Flamme de %2$s revient, sans payer.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Encore %1$s d’ici demain soir et ta Flamme de %2$s revient, sans payer.</string>
-    <string name="game_flame_panel_freeze_buy">Prendre une Veilleuse · %1$s</string>
-    <string name="game_flame_panel_freezes">Veilleuses : %1$s / %2$s</string>
+    <string name="game_flame_panel_freeze_take">Prendre une Veilleuse</string>
     <string name="game_flame_panel_goal_choices">Objectif de Flamme</string>
     <string name="game_flame_panel_goal_intro">Un objectif pour ta Flamme ? Choisis-le aujourd’hui, ou laisse-la brûler.</string>
     <string name="game_flame_panel_goal_later">Plus tard</string>
@@ -692,8 +691,8 @@
     <string name="game_flame_panel_pause_next">Ta prochaine veille sera possible dès le %1$s.</string>
     <string name="game_flame_panel_paused">Ta Flamme est en veille jusqu’au %1$s.</string>
     <string name="game_flame_panel_paused_soon">Ta Flamme se met en veille demain, jusqu’au %1$s.</string>
-    <string name="game_flame_panel_relight">Rallumer la Flamme · %1$s</string>
     <string name="game_flame_panel_relight_closed">Cette Flamme ne peut plus être rallumée. Une nouvelle Flamme commence dès ton prochain geste.</string>
+    <string name="game_flame_panel_relight_go">Rallumer la Flamme</string>
     <string name="game_flame_panel_relight_intro">Ta Flamme s’est éteinte : rallume-la maintenant, elle repart là où elle s’était arrêtée.</string>
     <string name="game_flame_panel_relight_missing_window">Rallumage possible dans les 48 h qui suivent l’extinction.</string>
     <string name="game_flame_panel_title">Veiller sur ta Flamme</string>
@@ -979,7 +978,6 @@
     <string name="game_photo_notice_keep_failed">La Chronique n’est pas disponible sur cet appareil : la photo n’a pas été gardée.</string>
     <string name="game_photo_notice_kept">Gardée dans ta Chronique.</string>
     <string name="game_photo_notice_no_space">Plus de place sur cet appareil : la photo n’a pas été gardée.</string>
-    <string name="game_photo_notice_no_space_save">L’enregistrer dans Photos</string>
     <string name="game_photo_notice_save_failed">L’enregistrement n’a pas pu aboutir.</string>
     <string name="game_photo_notice_saved">Image enregistrée dans Photos.</string>
     <string name="game_photo_notice_shared">Image partagée.</string>

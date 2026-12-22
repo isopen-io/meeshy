@@ -58,16 +58,10 @@ internal fun FlamePanel(
     GameCard(title = stringResource(R.string.game_flame_panel_title)) {
         GameNote(stringResource(R.string.game_flame_panel_bonus, count(GameFlameLaw.BONUS_PERCENT_PER_DAY), count(GameFlameLaw.BONUS_PERCENT_MAX)))
         FlameGoalGestures(game, gestures, onChooseGoal, onCloseGoalSign)
-        Text(
-            stringResource(R.string.game_flame_panel_freezes, count(flame.freezes), count(flame.maxFreezes)),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MeeshyTheme.tokens.textPrimary,
-        )
         if (flame.freezes < flame.maxFreezes) {
             SpendRow(freezeSpend, { meeshes(it) }, { stringResource(R.string.game_spend_missing_freeze, it) })
             GameActionButton(
-                title = stringResource(R.string.game_flame_panel_freeze_buy, meeshes(flame.freezePrice.toLong())),
+                title = stringResource(R.string.game_flame_panel_freeze_take),
                 onClick = onBuyFreeze,
                 busy = gestures.buyingFreeze,
                 enabled = gestures.online && freezeSpend.affordable,
@@ -91,7 +85,7 @@ internal fun FlamePanel(
                 GameNote(stringResource(R.string.game_flame_panel_relight_intro))
                 SpendRow(relightSpend, { meeshes(it) }, { stringResource(R.string.game_spend_missing_relight, it) })
                 GameActionButton(
-                    title = stringResource(R.string.game_flame_panel_relight, meeshes(flame.relightPrice.toLong())),
+                    title = stringResource(R.string.game_flame_panel_relight_go),
                     onClick = onRelight,
                     busy = gestures.relighting,
                     enabled = gestures.online && relightSpend.affordable,

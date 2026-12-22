@@ -677,8 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s vollständige Träume</string>
     <string name="game_flame_panel_effort_relight_today">Schaffe heute %1$s, und deine Flamme kehrt mit ihren %2$s zurück, ohne zu zahlen.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Schaffe %1$s bis morgen Abend, und deine Flamme kehrt mit ihren %2$s zurück, ohne zu zahlen.</string>
-    <string name="game_flame_panel_freeze_buy">Eine Hüterin rufen · %1$s</string>
-    <string name="game_flame_panel_freezes">Hüterinnen: %1$s / %2$s</string>
+    <string name="game_flame_panel_freeze_take">Eine Hüterin rufen</string>
     <string name="game_flame_panel_goal_choices">Flammenziel</string>
     <string name="game_flame_panel_goal_intro">Ein Ziel für deine Flamme? Wähle es heute – oder lass sie brennen.</string>
     <string name="game_flame_panel_goal_later">Später</string>
@@ -692,8 +691,8 @@
     <string name="game_flame_panel_pause_next">Deine Flamme kann ab dem %1$s wieder ruhen.</string>
     <string name="game_flame_panel_paused">Deine Flamme ruht bis %1$s.</string>
     <string name="game_flame_panel_paused_soon">Deine Flamme ruht ab morgen, bis %1$s.</string>
-    <string name="game_flame_panel_relight">Flamme neu entzünden · %1$s</string>
     <string name="game_flame_panel_relight_closed">Diese Flamme kann nicht mehr neu entzündet werden. Eine neue Flamme beginnt mit deiner nächsten Aktion.</string>
+    <string name="game_flame_panel_relight_go">Flamme neu entzünden</string>
     <string name="game_flame_panel_relight_intro">Deine Flamme ist erloschen: entzünde sie jetzt neu, sie macht dort weiter, wo sie aufgehört hat.</string>
     <string name="game_flame_panel_relight_missing_window">Neu entzünden ist in den 48 h nach dem Erlöschen möglich.</string>
     <string name="game_flame_panel_title">Über deine Flamme wachen</string>
@@ -979,7 +978,6 @@
     <string name="game_photo_notice_keep_failed">Die Chronik ist auf diesem Gerät nicht verfügbar: Das Foto wurde nicht bewahrt.</string>
     <string name="game_photo_notice_kept">In deiner Chronik bewahrt.</string>
     <string name="game_photo_notice_no_space">Kein Speicherplatz mehr auf diesem Gerät: Das Foto wurde nicht gespeichert.</string>
-    <string name="game_photo_notice_no_space_save">In Fotos sichern</string>
     <string name="game_photo_notice_save_failed">Das Sichern hat nicht geklappt.</string>
     <string name="game_photo_notice_saved">Bild in Fotos gesichert.</string>
     <string name="game_photo_notice_shared">Bild geteilt.</string>

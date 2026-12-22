@@ -677,8 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s sogni completi</string>
     <string name="game_flame_panel_effort_relight_today">Ancora %1$s oggi e la tua Fiamma torna con i suoi %2$s, senza pagare.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Ancora %1$s entro domani sera e la tua Fiamma torna con i suoi %2$s, senza pagare.</string>
-    <string name="game_flame_panel_freeze_buy">Prendi una Lucerna · %1$s</string>
-    <string name="game_flame_panel_freezes">Lucerne: %1$s / %2$s</string>
+    <string name="game_flame_panel_freeze_take">Prendi una Lucerna</string>
     <string name="game_flame_panel_goal_choices">Obiettivo della Fiamma</string>
     <string name="game_flame_panel_goal_intro">Un obiettivo per la tua Fiamma? Sceglilo oggi, o lasciala ardere.</string>
     <string name="game_flame_panel_goal_later">Più tardi</string>
@@ -692,8 +691,8 @@
     <string name="game_flame_panel_pause_next">La tua Fiamma potrà riposare di nuovo dal %1$s.</string>
     <string name="game_flame_panel_paused">La tua Fiamma riposa fino a %1$s.</string>
     <string name="game_flame_panel_paused_soon">La tua Fiamma riposa da domani, fino a %1$s.</string>
-    <string name="game_flame_panel_relight">Riaccendi la Fiamma · %1$s</string>
     <string name="game_flame_panel_relight_closed">Questa Fiamma non può più essere riaccesa. Una nuova Fiamma inizia con il tuo prossimo gesto.</string>
+    <string name="game_flame_panel_relight_go">Riaccendi la Fiamma</string>
     <string name="game_flame_panel_relight_intro">La tua Fiamma si è spenta: riaccendila adesso, riparte da dove si era fermata.</string>
     <string name="game_flame_panel_relight_missing_window">Puoi riaccenderla nelle 48 ore successive allo spegnimento.</string>
     <string name="game_flame_panel_title">Vegliare sulla tua Fiamma</string>
@@ -979,7 +978,6 @@
     <string name="game_photo_notice_keep_failed">La Cronaca non è disponibile su questo dispositivo: la foto non è stata conservata.</string>
     <string name="game_photo_notice_kept">Conservata nella tua Cronaca.</string>
     <string name="game_photo_notice_no_space">Spazio esaurito su questo dispositivo: la foto non è stata conservata.</string>
-    <string name="game_photo_notice_no_space_save">Salvala in Foto</string>
     <string name="game_photo_notice_save_failed">Il salvataggio non è andato a buon fine.</string>
     <string name="game_photo_notice_saved">Immagine salvata in Foto.</string>
     <string name="game_photo_notice_shared">Immagine condivisa.</string>

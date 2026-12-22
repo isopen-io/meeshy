@@ -677,8 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s sueños completos</string>
     <string name="game_flame_panel_effort_relight_today">Solo %1$s más hoy y tu Llama vuelve con sus %2$s, sin pagar.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Solo %1$s más antes de mañana por la noche y tu Llama vuelve con sus %2$s, sin pagar.</string>
-    <string name="game_flame_panel_freeze_buy">Tomar una Vela · %1$s</string>
-    <string name="game_flame_panel_freezes">Velas: %1$s / %2$s</string>
+    <string name="game_flame_panel_freeze_take">Tomar una Vela</string>
     <string name="game_flame_panel_goal_choices">Objetivo de la Llama</string>
     <string name="game_flame_panel_goal_intro">¿Un objetivo para tu Llama? Elígelo hoy, o déjala arder.</string>
     <string name="game_flame_panel_goal_later">Más tarde</string>
@@ -692,8 +691,8 @@
     <string name="game_flame_panel_pause_next">Tu Llama podrá descansar de nuevo a partir del %1$s.</string>
     <string name="game_flame_panel_paused">Tu Llama descansa hasta el %1$s.</string>
     <string name="game_flame_panel_paused_soon">Tu Llama descansa a partir de mañana, hasta el %1$s.</string>
-    <string name="game_flame_panel_relight">Volver a encender la Llama · %1$s</string>
     <string name="game_flame_panel_relight_closed">Esta Llama ya no se puede volver a encender. Una nueva Llama empieza con tu próximo gesto.</string>
+    <string name="game_flame_panel_relight_go">Volver a encender la Llama</string>
     <string name="game_flame_panel_relight_intro">Tu Llama se apagó: vuelve a encenderla ahora, continúa donde se quedó.</string>
     <string name="game_flame_panel_relight_missing_window">Se puede volver a encender en las 48 h siguientes a que se apague.</string>
     <string name="game_flame_panel_title">Velar por tu Llama</string>
@@ -979,7 +978,6 @@
     <string name="game_photo_notice_keep_failed">La Crónica no está disponible en este dispositivo: la foto no se guardó.</string>
     <string name="game_photo_notice_kept">Guardada en tu Crónica.</string>
     <string name="game_photo_notice_no_space">No queda espacio en este dispositivo: la foto no se guardó.</string>
-    <string name="game_photo_notice_no_space_save">Guardarla en Fotos</string>
     <string name="game_photo_notice_save_failed">No se pudo guardar.</string>
     <string name="game_photo_notice_saved">Imagen guardada en Fotos.</string>
     <string name="game_photo_notice_shared">Imagen compartida.</string>

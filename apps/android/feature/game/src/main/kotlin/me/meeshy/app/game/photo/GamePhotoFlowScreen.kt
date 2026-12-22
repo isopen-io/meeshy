@@ -436,19 +436,6 @@ private fun ResultStep(session: GamePhotoSession, kept: Boolean?, onShare: (Phot
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
             )
-            if (notice == PhotoNotice.NoSpace && session.showsSave) {
-                Text(
-                    stringResource(R.string.game_photo_notice_no_space_save),
-                    Modifier
-                        .clip(CircleShape)
-                        .background(MeeshyPalette.Indigo500)
-                        .clickable(role = Role.Button) { scope.launch { session.save() } }
-                        .heightIn(min = 44.dp)
-                        .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
         }
         Row(Modifier.padding(horizontal = MeeshySpacing.lg), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
             if (session.showsSave) {

@@ -677,8 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s sonhos completos</string>
     <string name="game_flame_panel_effort_relight_today">Só mais %1$s hoje e sua Chama volta com seus %2$s, sem pagar.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Só mais %1$s até amanhã à noite e sua Chama volta com seus %2$s, sem pagar.</string>
-    <string name="game_flame_panel_freeze_buy">Pegar uma Lamparina · %1$s</string>
-    <string name="game_flame_panel_freezes">Lamparinas: %1$s / %2$s</string>
+    <string name="game_flame_panel_freeze_take">Pegar uma Lamparina</string>
     <string name="game_flame_panel_goal_choices">Meta da Chama</string>
     <string name="game_flame_panel_goal_intro">Uma meta para sua Chama? Escolha hoje, ou deixe-a arder.</string>
     <string name="game_flame_panel_goal_later">Mais tarde</string>
@@ -692,8 +691,8 @@
     <string name="game_flame_panel_pause_next">Sua Chama poderá descansar de novo a partir de %1$s.</string>
     <string name="game_flame_panel_paused">Sua Chama descansa até %1$s.</string>
     <string name="game_flame_panel_paused_soon">Sua Chama começa a descansar amanhã, até %1$s.</string>
-    <string name="game_flame_panel_relight">Reacender a Chama · %1$s</string>
     <string name="game_flame_panel_relight_closed">Esta Chama não pode mais ser reacendida. Uma nova Chama começa com a sua próxima ação.</string>
+    <string name="game_flame_panel_relight_go">Reacender a Chama</string>
     <string name="game_flame_panel_relight_intro">Sua Chama se apagou: reacenda-a agora, ela recomeça de onde parou.</string>
     <string name="game_flame_panel_relight_missing_window">Dá para reacender nas 48 h seguintes ao apagamento.</string>
     <string name="game_flame_panel_title">Cuidar da sua Chama</string>
@@ -979,7 +978,6 @@
     <string name="game_photo_notice_keep_failed">A Crônica não está disponível neste aparelho: a foto não foi guardada.</string>
     <string name="game_photo_notice_kept">Guardada na sua Crônica.</string>
     <string name="game_photo_notice_no_space">Sem espaço neste aparelho: a foto não foi guardada.</string>
-    <string name="game_photo_notice_no_space_save">Salvar em Fotos</string>
     <string name="game_photo_notice_save_failed">Não foi possível salvar.</string>
     <string name="game_photo_notice_saved">Imagem salva em Fotos.</string>
     <string name="game_photo_notice_shared">Imagem compartilhada.</string>

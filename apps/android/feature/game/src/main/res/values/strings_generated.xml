@@ -677,8 +677,7 @@
     <string name="game_flame_panel_effort_dreams_other">%1$s full dreams</string>
     <string name="game_flame_panel_effort_relight_today">Just %1$s more today and your Flame comes back with its %2$s, without paying.</string>
     <string name="game_flame_panel_effort_relight_tomorrow">Just %1$s more by tomorrow night and your Flame comes back with its %2$s, without paying.</string>
-    <string name="game_flame_panel_freeze_buy">Take a Vigil · %1$s</string>
-    <string name="game_flame_panel_freezes">Vigils: %1$s / %2$s</string>
+    <string name="game_flame_panel_freeze_take">Take a Vigil</string>
     <string name="game_flame_panel_goal_choices">Flame goal</string>
     <string name="game_flame_panel_goal_intro">A goal for your Flame? Pick one today, or let it burn.</string>
     <string name="game_flame_panel_goal_later">Later</string>
@@ -692,8 +691,8 @@
     <string name="game_flame_panel_pause_next">Your Flame can rest again from %1$s.</string>
     <string name="game_flame_panel_paused">Your Flame is resting until %1$s.</string>
     <string name="game_flame_panel_paused_soon">Your Flame starts resting tomorrow, until %1$s.</string>
-    <string name="game_flame_panel_relight">Relight the Flame · %1$s</string>
     <string name="game_flame_panel_relight_closed">This Flame can no longer be relit. A new Flame starts with your next action.</string>
+    <string name="game_flame_panel_relight_go">Relight the Flame</string>
     <string name="game_flame_panel_relight_intro">Your Flame went out: relight it now, it picks up where it stopped.</string>
     <string name="game_flame_panel_relight_missing_window">Relighting is possible within 48 h of it going out.</string>
     <string name="game_flame_panel_title">Watch over your Flame</string>
@@ -979,7 +978,6 @@
     <string name="game_photo_notice_keep_failed">The Chronicle isn’t available on this device: the photo wasn’t kept.</string>
     <string name="game_photo_notice_kept">Kept in your Chronicle.</string>
     <string name="game_photo_notice_no_space">No space left on this device: the photo was not kept.</string>
-    <string name="game_photo_notice_no_space_save">Save it to Photos</string>
     <string name="game_photo_notice_save_failed">Saving did not go through.</string>
     <string name="game_photo_notice_saved">Image saved to Photos.</string>
     <string name="game_photo_notice_shared">Image shared.</string>
