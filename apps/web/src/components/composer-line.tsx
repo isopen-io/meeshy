@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 
 import { LINE_FIELD_BORDER, SEND_SLOT_HOLD_MS, aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
 import { photoDoor } from '@/lib/send/composer-voice-band';
@@ -55,8 +55,6 @@ export type ComposerLineProps = {
   /** La rangée se MESURE : sa largeur de contenu dit à la loi si les portes du repos tiennent (#24670). */
   readonly rowRef: (node: Element | null) => void;
 };
-
-const FIELD_TONE = { '--glass-tone': 'color-mix(in srgb, var(--accent) 6%, var(--color-ios-surface))' } as CSSProperties;
 
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
 
@@ -296,8 +294,6 @@ export function ComposerLine(props: ComposerLineProps) {
           /* Le trait déborde de la rangée : le champ et les portes de 44 px gardent le même centre (#25553). */
           marginBlock: -LINE_FIELD_BORDER / 2,
           borderRadius: 22,
-          /* LE CHAMP PORTE SA MATIÈRE (#25712) : sans plaque derrière lui, le texte tapé se lirait sur les bulles. */
-          ...FIELD_TONE,
           borderWidth: 1.5,
           borderStyle: 'solid',
           borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
