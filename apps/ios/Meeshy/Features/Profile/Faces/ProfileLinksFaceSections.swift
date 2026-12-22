@@ -2,12 +2,31 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
+// MARK: - Une action, un chemin visible (#25583)
+
+/// Quand l'en-tête d'une section de la face Liens porte son bouton : jamais à côté d'un autre chemin visible vers la
+/// même action (règle 3 de la passe d'interface, #21517). Ce qui quitte l'en-tête reste atteignable (règle 8).
+nonisolated enum ProfileLinksHeaderRule {
+    /// « Gérer mes adresses » : chaque billet et le billet « Ajouter » y mènent déjà. Il ne reste en tête que quand
+    /// aucun billet ne se touche — le squelette du premier chargement, et l'échec sans rien à montrer.
+    static func showsManageAddresses(phase: ProfileAddressesStore.Phase, isEmpty: Bool) -> Bool {
+        isEmpty && phase != .ready
+    }
+
+    /// « + » (créer un lien) : le bloc « Ton premier lien t'attend » porte déjà « Créer un lien ». Pendant le
+    /// chargement et après un échec, le « + » reste : créer ne dépend pas de la liste.
+    static func showsCreateLink(phase: ProfileLinksFaceModel.Phase, isEmpty: Bool) -> Bool {
+        !(phase == .ready && isEmpty)
+    }
+}
+
 // MARK: - Mes adresses
 
 /// « Mes adresses » sur la face Liens (planche `Moi-Liens`) : un rail de billets compacts (K30), chaque billet avec
 /// son glyphe, son titre et son adresse en chasse fixe, puis le billet fantôme « Ajouter ». Une adresse masquée de la
 /// vitrine se lit barrée. Tout geste mène à « Mes adresses », où elles se règlent. « Nouveau » suit le titre à sa
-/// première apparition pour ce compte.
+/// première apparition pour ce compte. L'en-tête ne porte « Gérer » que quand aucun billet ne mène à la page
+/// (`ProfileLinksHeaderRule`) ; VoiceOver et le clavier l'ont toujours, par l'action nommée de la section.
 struct ProfileAddressesRail: View {
     @ObservedObject var store: ProfileAddressesStore
     let accent: Color
@@ -22,12 +41,18 @@ struct ProfileAddressesRail: View {
             }
             content
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text(ProfileLinksCopy.manageAddresses), onManage)
         .accessibilityIdentifier("profile.links.addresses")
     }
 
+    @ViewBuilder
     private var manage: some View {
-        MeeshyGlassButton(systemImage: "slider.horizontal.3", label: ProfileLinksCopy.manageAddresses, size: .s36,
-                          tone: .theme, glyphTint: accent, action: onManage)
+        if ProfileLinksHeaderRule.showsManageAddresses(phase: store.phase, isEmpty: store.addresses.isEmpty) {
+            MeeshyGlassButton(systemImage: "slider.horizontal.3", label: ProfileLinksCopy.manageAddresses, size: .s36,
+                              tone: .theme, glyphTint: accent, action: onManage)
+                .accessibilityIdentifier("profile.links.addresses.manage")
+        }
     }
 
     @ViewBuilder
@@ -118,8 +143,10 @@ struct ProfileCreatedLinks: View {
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                     .foregroundStyle(ThemeManager.shared.textMuted)
             }
-            MeeshyGlassButton(systemImage: "plus", label: ProfileLinksCopy.createLink, size: .s36,
-                              tone: .theme, glyphTint: accent, action: onCreate)
+            if ProfileLinksHeaderRule.showsCreateLink(phase: model.phase, isEmpty: model.summary.tickets.isEmpty) {
+                MeeshyGlassButton(systemImage: "plus", label: ProfileLinksCopy.createLink, size: .s36,
+                                  tone: .theme, glyphTint: accent, action: onCreate)
+            }
         }
     }
 

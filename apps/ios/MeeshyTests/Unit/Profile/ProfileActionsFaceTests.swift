@@ -252,3 +252,73 @@ final class ProfileActionsFaceTests: XCTestCase {
         XCTAssertFalse(actions.contains("showSection.meeshyCascade"), "Montrer n'est plus en tête de la face Actions")
     }
 }
+
+/// La passe d'interface du profil (#25583, règles 3 et 4 de #21517) : une action n'a qu'un chemin visible, et ce qui
+/// s'ouvre paraît depuis ce qui l'a ouvert.
+@MainActor
+final class ProfileLinksOnceTests: XCTestCase {
+
+    private func code(_ path: String) throws -> String {
+        AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+    }
+
+    // MARK: - « Gérer mes adresses » (profil-04)
+
+    func test_showsManageAddresses_whenTicketsAreDrawn_isFalse() {
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .ready, isEmpty: false))
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .loading, isEmpty: false))
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .failed, isEmpty: false),
+                       "le cache se peint : ses billets mènent à la page")
+    }
+
+    func test_showsManageAddresses_whenNothingIsServed_andTheAddTicketShows_isFalse() {
+        XCTAssertFalse(ProfileLinksHeaderRule.showsManageAddresses(phase: .ready, isEmpty: true),
+                       "le billet « Ajouter » mène à la page")
+    }
+
+    func test_showsManageAddresses_whenFailedWithNothingToShow_isTrue() {
+        XCTAssertTrue(ProfileLinksHeaderRule.showsManageAddresses(phase: .failed, isEmpty: true),
+                      "seul « Réessayer » est montré : l'en-tête garde l'entrée vers la page (règle 8)")
+        XCTAssertTrue(ProfileLinksHeaderRule.showsManageAddresses(phase: .loading, isEmpty: true),
+                      "un squelette ne se touche pas")
+    }
+
+    func test_addressesRail_keepsManage_forVoiceOverAndTheKeyboard() throws {
+        let rail = try code("Meeshy/Features/Profile/Faces/ProfileLinksFaceSections.swift")
+        XCTAssertTrue(rail.contains("accessibilityAction(named: Text(ProfileLinksCopy.manageAddresses), onManage)"))
+        XCTAssertTrue(rail.contains("ProfileLinksHeaderRule.showsManageAddresses(phase: store.phase"))
+    }
+
+    // MARK: - « + » créer un lien (profil-05)
+
+    func test_showsCreateLink_whenReadyAndEmpty_isFalse_becauseTheFirstLinkBlockCarriesIt() {
+        XCTAssertFalse(ProfileLinksHeaderRule.showsCreateLink(phase: .ready, isEmpty: true))
+    }
+
+    func test_showsCreateLink_whileLoadingOrFailedOrWithLinks_isTrue() {
+        XCTAssertTrue(ProfileLinksHeaderRule.showsCreateLink(phase: .loading, isEmpty: true))
+        XCTAssertTrue(ProfileLinksHeaderRule.showsCreateLink(phase: .failed, isEmpty: true))
+        XCTAssertTrue(ProfileLinksHeaderRule.showsCreateLink(phase: .ready, isEmpty: false))
+    }
+
+    // MARK: - Le billet de mon lien (profil-03, profil-23)
+
+    func test_profileTicket_hasNoQRAction_becauseThePlateIsTheQRGesture() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        XCTAssertFalse(face.contains("title: ProfileLinksCopy.qr"), "la plaque QR du billet ouvre déjà la carte")
+        XCTAssertTrue(face.contains("MeeshyActionGrid(columns: .fixed(3))"), "Copier · Envoyer · Sans contact")
+        XCTAssertTrue(face.contains("accessibilityAction(named: Text(ProfileLinksCopy.enlargeQR))"),
+                      "VoiceOver garde « Agrandir le QR »")
+    }
+
+    func test_cardZoomSourceID_differsByMode_andTheCardIsItsDestination() throws {
+        XCTAssertNotEqual(ProfileCardZoom.sourceID(.qr), ProfileCardZoom.sourceID(.contactless))
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        XCTAssertTrue(face.contains("zoomTransitionSource(id: ProfileCardZoom.sourceID(.qr), in: cardZoomSpace)"))
+        XCTAssertTrue(face.contains("zoomTransitionSource(id: ProfileCardZoom.sourceID(.contactless), in: cardZoomSpace)"))
+        XCTAssertTrue(face.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil"),
+                      "pas de zoom sous « Réduire les animations »")
+        let presentations = try code("Meeshy/Features/Profile/Links/ProfileLinksPresentations.swift")
+        XCTAssertTrue(presentations.contains("zoomTransitionDestination(sourceID: ProfileCardZoom.sourceID(mode), in: cardZoomSpace)"))
+    }
+}
