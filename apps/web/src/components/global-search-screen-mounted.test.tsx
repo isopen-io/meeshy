@@ -219,17 +219,23 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
     expect(clearAll?.style.outlineColor).toBe('var(--color-ios-brand)');
   });
 
-  test('en sortie, l’écran reste peint mais inerte et caché aux lecteurs d’écran', async () => {
+  test('en sortie, l’écran n’est plus une modale : fermé, il n’est ni atteignable ni lu, et ne tient plus rien inerte (#25904)', async () => {
     const host = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} />
+      </QueryClientProvider>,
+    );
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[data-global-search]');
+    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(dialog?.open).toBe(true);
+    await mounter.rerender(
+      host,
       <QueryClientProvider client={appQueryClient}>
         <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} leaving />
       </QueryClientProvider>,
     );
-    const dialog = host.querySelector<HTMLElement>('[data-global-search][role="dialog"]');
-    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
-    expect(dialog?.hasAttribute('data-leaving')).toBe(true);
-    expect(dialog?.getAttribute('aria-hidden')).toBe('true');
-    expect(dialog?.hasAttribute('inert')).toBe(true);
+    expect(dialog?.open).toBe(false);
+    expect(dialog?.className).not.toMatch(/(?:^|\s)flex(?:\s|$)/);
   });
 });
 

@@ -1,5 +1,5 @@
 import '@/styles/discover-rows.css';
-import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import { CommunitySearchRow, CommunitySearchStatus, LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
@@ -12,7 +12,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, useGlobalSearchCatalog, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { forgetRecentSearch, readRecentSearches, rememberRecentSearch, writeRecentSearches } from '@/lib/search/recent-searches';
-import { layerMotion } from '@/lib/view/dialog-exit';
+import { layerMotion, leaveDialogAsGhost } from '@/lib/view/dialog-exit';
 import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { impact } from '@/lib/view/haptics';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
@@ -35,6 +35,15 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
  *
  * Chaque onglet ne lit que lorsqu'il est visible ; une requête déjà faite se
  * repeint depuis le cache, sans attendre le réseau.
+ *
+ * ELLE COUVRE TOUT, COMME LE `fullScreenCover` D'iOS (#25904) : un `<dialog>`
+ * ouvert par `showModal()`, donc dans la couche supérieure du navigateur. Le
+ * bandeau du haut (`top-band.tsx`), monté après elle dans le document, ne se
+ * peint plus par-dessus et devient inerte au doigt comme au clavier ; l'appel
+ * passe au-dessus d'elle par son propre chemin (`use-call-presentation.ts`),
+ * comme la fenêtre d'appel d'iOS. Le retour à l'adresse reste à l'hôte : Échap
+ * l'appelle au lieu de fermer le dialogue, et la sortie ferme la modale tout de
+ * suite, un fantôme jouant le geste de la couche (`leaveDialogAsGhost`).
  */
 
 export const SEARCH_TABS = ['messages', 'posts', 'people', 'communities'] as const;
@@ -244,20 +253,22 @@ export default function GlobalSearchScreen({
   const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('a') !== null) remember();
   };
-  const motion = layerMotion(leaving, { '--layer-shift': '0 24px', backgroundColor: 'var(--color-ios-surface)' } as CSSProperties);
-  if (!ready) return <div data-global-search aria-busy="true" className="fixed inset-0 z-40" {...motion} />;
+  const dialog = useCoverDialog(leaving);
+  const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
+    event.preventDefault();
+    onClose();
+  };
+  const cover = {
+    ref: dialog,
+    'data-global-search': '',
+    onCancel,
+    className: 'fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0 p-0 pt-safe backdrop:bg-transparent open:flex open:flex-col',
+    ...layerMotion(false, { '--layer-shift': '0 24px', backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)' } as CSSProperties),
+  };
+  if (!ready) return <dialog {...cover} aria-busy="true" />;
 
   return (
-    <div
-      data-global-search
-      role="dialog"
-      aria-modal="true"
-      aria-hidden={leaving || undefined}
-      aria-label={globalSearchText(language, 'search.title')}
-      onKeyDown={(event) => event.key === 'Escape' && onClose()}
-      className="fixed inset-0 z-40 flex flex-col overflow-hidden pt-safe"
-      {...motion}
-    >
+    <dialog {...cover} aria-label={globalSearchText(language, 'search.title')}>
       <header className="flex shrink-0 items-center gap-2 px-3 pt-3 pb-2">
         <MeeshyGlassButton
           label={translate(language, 'common.close')}
@@ -327,6 +338,25 @@ export default function GlobalSearchScreen({
           <TabPanel language={language} query={query} />
         )}
       </div>
-    </div>
+    </dialog>
   );
+}
+
+/**
+ * La modale de la recherche : ouverte avant la première peinture, refermée dès que l'hôte la fait sortir
+ * — le bandeau revient au premier toucher, pendant qu'un fantôme joue la sortie de la couche.
+ */
+function useCoverDialog(leaving: boolean) {
+  const ref = useRef<HTMLDialogElement | null>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (dialog === null || typeof dialog.showModal !== 'function') return;
+    if (!leaving) {
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+    leaveDialogAsGhost(dialog, 'layer');
+    if (dialog.open) dialog.close();
+  }, [leaving]);
+  return ref;
 }

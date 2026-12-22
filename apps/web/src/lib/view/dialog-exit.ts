@@ -28,7 +28,8 @@ export const SHEET_MOTION_CURVE = LAYER_MOTION_CURVE;
 /** Au-delà, le clone coûterait plus que la sortie qu'il joue : la fermeture reste sèche. */
 export const DIALOG_GHOST_MAX_NODES = 1500;
 
-export type DialogGhostKind = 'fullscreen' | 'centered' | 'wide' | 'bottom' | 'confirm' | 'send';
+/** `layer` : une couche de `layerMotion` présentée en modale (#25904) — son fantôme rejoue `layer-out`. */
+export type DialogGhostKind = 'fullscreen' | 'centered' | 'wide' | 'bottom' | 'confirm' | 'send' | 'layer';
 
 /** Les variables que `styles/sheet-motion.css` lit sur le dialogue, et que son fantôme hérite. */
 export const DIALOG_MOTION_STYLE = {
