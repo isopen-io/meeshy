@@ -657,6 +657,14 @@ export default defineConfig({
          */
         chunkFileNames: 'assets/[name]-[hash:7].js',
         /**
+         * LES FEUILLES D'ÉCRAN AUSSI (#25668) : la table de l'entrée nomme ~80
+         * feuilles CSS, qui gardaient l'empreinte à huit caractères par défaut.
+         * Même raison, même longueur ; les autres actifs (polices, images,
+         * workers) ne sont pas dans la table et gardent la leur.
+         */
+        assetFileNames: ({ names }) =>
+          names.some((name) => name.endsWith('.css')) ? 'assets/[name]-[hash:7][extname]' : 'assets/[name]-[hash][extname]',
+        /**
          * Le socle et les ecrans sont separes pour que le gate DESIGNE un
          * coupable quand un poids monte (§ 8.4 de la conception v3), et pour
          * qu'un ecran neuf ne renchérisse pas la premiere peinture.

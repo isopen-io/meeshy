@@ -2,7 +2,13 @@ import { describe, expect, test } from 'bun:test';
 
 import { gzipSync } from 'node:zlib';
 
-import { lighterPreloadIndexLists, preloadTableByCoOccurrence, rangedPreloadIndexLists, sortedPreloadIndexLists } from './build-preload-index-order';
+import {
+  factoredPreloadDirectory,
+  lighterPreloadIndexLists,
+  preloadTableByCoOccurrence,
+  rangedPreloadIndexLists,
+  sortedPreloadIndexLists,
+} from './build-preload-index-order';
 
 describe('sortedPreloadIndexLists — une liste de préchargement est un ensemble, rangé dans l’ordre de la table (#25546)', () => {
   test('range chaque liste d’indices en ordre croissant', () => {
@@ -140,7 +146,50 @@ describe('lighterPreloadIndexLists — un chunk aux listes courtes garde la form
     const wide = Array.from({ length: 300 }, (_, at) => `assets/f${at}.js`);
     const entry = chunkOf(wide, Array.from({ length: 40 }, (_, route) => Array.from({ length: 120 }, (_, at) => (route * 3 + at) % 300).sort((left, right) => left - right)));
     const lighter = lighterPreloadIndexLists(entry, gzipped);
-    expect(lighter).toBe(rangedPreloadIndexLists(entry));
+    expect(lighter).not.toContain('__vite__mapDeps([');
+    expect(lighter).toContain('__vite__mapDeps("');
     expect(gzipped(lighter)).toBeLessThan(gzipped(entry));
+  });
+});
+
+describe('factoredPreloadDirectory — le dossier commun des noms s’écrit une fois (#25668)', () => {
+  const table = Array.from({ length: 12 }, (_, at) => `assets/f${at}-AbC${at}x_9.js`);
+  const lists = [[0, 1, 2, 3, 4, 5, 9], [2, 3], [7], [], [0, 2, 4, 5, 6, 7, 8, 10, 11]];
+
+  test('chaque appel précharge exactement les mêmes fichiers, dans le même ordre, sous les deux formes de liste', () => {
+    const code = chunkOf(table, lists);
+    expect(executedLists(factoredPreloadDirectory(code), lists.length)).toEqual(executedLists(code, lists.length));
+    expect(executedLists(factoredPreloadDirectory(rangedPreloadIndexLists(code)), lists.length)).toEqual(executedLists(code, lists.length));
+  });
+
+  test('la table ne porte plus le dossier ; il est rendu à chaque nom à la première lecture', () => {
+    const code = factoredPreloadDirectory(chunkOf(['assets/a-1.js', 'assets/b-2.css'], [[0, 1]]));
+    expect(code).toContain('m.f=["a-1.js","b-2.css"].map(f=>"assets/"+f)');
+    expect(tableOf(code)).toEqual(['a-1.js', 'b-2.css']);
+  });
+
+  test('laisse intacte une table sans dossier commun à tous ses noms', () => {
+    const mixed = chunkOf(['assets/a.js', 'fonts/b.woff2'], [[0, 1]]);
+    expect(factoredPreloadDirectory(mixed)).toBe(mixed);
+    const bare = chunkOf(['a.js', 'b.js'], [[0, 1]]);
+    expect(factoredPreloadDirectory(bare)).toBe(bare);
+  });
+
+  test('laisse intact un code sans table', () => {
+    expect(factoredPreloadDirectory('export const x=1;')).toBe('export const x=1;');
+  });
+});
+
+describe('lighterPreloadIndexLists — le dossier commun se factorise quand gzip y gagne (#25668)', () => {
+  const gzipped = (code: string): number => gzipSync(code, { level: 9 }).length;
+
+  test('une table longue perd son dossier, et précharge les mêmes fichiers', () => {
+    const wide = Array.from({ length: 300 }, (_, at) => `assets/f${at}-${(at * 7919).toString(36)}.js`);
+    const lists = Array.from({ length: 40 }, (_, route) => Array.from({ length: 120 }, (_, at) => (route * 3 + at) % 300).sort((left, right) => left - right));
+    const entry = chunkOf(wide, lists);
+    const lighter = lighterPreloadIndexLists(entry, gzipped);
+    expect(tableOf(lighter)[0]).toBe('f0-0.js');
+    expect(gzipped(lighter)).toBeLessThan(gzipped(rangedPreloadIndexLists(entry)));
+    expect(executedLists(lighter, lists.length)).toEqual(executedLists(entry, lists.length));
   });
 });
