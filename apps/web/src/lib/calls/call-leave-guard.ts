@@ -1,4 +1,4 @@
-import { callStore, type CallStoreApi } from './call-store';
+import { callStore, type CallPhase, type CallStoreApi } from './call-store';
 
 /**
  * **FERMER OU RECHARGER L'ONGLET PENDANT UN APPEL DEMANDE CONFIRMATION** (#25752).
@@ -27,15 +27,17 @@ export type CallLeaveGuardEnvironment = {
   readonly shell: boolean;
 };
 
-const HELD_PHASES: ReadonlySet<string> = new Set(['outgoing', 'connecting', 'connected', 'reconnecting']);
-
-const confirmLeave = (event: BeforeUnloadEvent): void => {
-  event.preventDefault();
-  event.returnValue = '';
-};
+const HELD_PHASES: ReadonlySet<CallPhase['kind']> = new Set(['outgoing', 'connecting', 'connected', 'reconnecting']);
 
 export function bindCallLeaveGuard({ store, target, shell }: CallLeaveGuardEnvironment): () => void {
   if (shell) return () => undefined;
+  /* Un écouteur PROPRE à chaque pose : la fenêtre dédoublonne par identité, et une connexion
+     refaite en plein appel détache l'ancien pont et pose le neuf par deux `import()` dont l'ordre
+     n'est pas garanti. Partagé, le retrait de l'ancien ôterait celui du neuf. */
+  const confirmLeave = (event: BeforeUnloadEvent): void => {
+    event.preventDefault();
+    event.returnValue = '';
+  };
   let armed = false;
   const sync = (): void => {
     const call = store.getState().call;

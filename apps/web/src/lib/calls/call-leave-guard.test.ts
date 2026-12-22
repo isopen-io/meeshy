@@ -24,12 +24,14 @@ const setup = ({ shell = false }: { readonly shell?: boolean } = {}) => {
 };
 
 describe('bindCallLeaveGuard — fermer l’onglet pendant un appel demande confirmation', () => {
-  test.each(['outgoing', 'connecting', 'connected', 'reconnecting'] as const)('appel %s : le départ est retenu', (kind) => {
-    const t = setup();
-    t.phase({ kind });
-    expect(t.listeners.size).toBe(1);
-    expect(t.leave()).toEqual({ prevented: true, value: '' });
-  });
+  (['outgoing', 'connecting', 'connected', 'reconnecting'] as const).forEach((kind) =>
+    test(`appel ${kind} : le départ est retenu`, () => {
+      const t = setup();
+      t.phase({ kind });
+      expect(t.listeners.size).toBe(1);
+      expect(t.leave()).toEqual({ prevented: true, value: '' });
+    }),
+  );
 
   test('aucun appel : rien n’est retenu', () => {
     const t = setup();
@@ -79,5 +81,17 @@ describe('bindCallLeaveGuard — fermer l’onglet pendant un appel demande conf
     const listeners = new Set<unknown>();
     bindCallLeaveGuard({ store, shell: false, target: { addEventListener: (_, l) => void listeners.add(l), removeEventListener: (_, l) => void listeners.delete(l) } });
     expect(listeners.size).toBe(1);
+  });
+
+  test('deux ponts sur la même fenêtre (connexion refaite en plein appel) : détacher l’ancien laisse le neuf retenir', () => {
+    const store = createCallStore();
+    store.setState({ call: call({ kind: 'connected' }) });
+    const target = new EventTarget();
+    const stopOld = bindCallLeaveGuard({ store, target, shell: false });
+    bindCallLeaveGuard({ store, target, shell: false });
+    stopOld();
+    const event = new Event('beforeunload', { cancelable: true });
+    target.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
   });
 });
