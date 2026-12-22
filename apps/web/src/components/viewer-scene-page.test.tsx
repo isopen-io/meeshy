@@ -10,7 +10,7 @@ import { composeSceneGalleryLot } from '@/lib/feed/gallery-lot';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { handOffSceneOpening } from '@/lib/view/scene-opening';
 
-import MediaViewer from './media-viewer';
+import MediaViewer, { preloadViewerScenePage } from './media-viewer';
 import { stubReducedMotion } from '../test-support/match-media';
 import { stubPrototype, type RendrePrototype } from '../test-support/prototype-patch';
 import type { RendreGlobal } from '../test-support/global-patch';
@@ -35,6 +35,7 @@ beforeAll(async () => {
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
   await import('./scene-player');
+  await preloadViewerScenePage();
   rendreAnimate = stubPrototype(Element.prototype, 'animate', function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
     animateCalls.push({ element: this, keyframes: Array.isArray(keyframes) ? keyframes : [] });
     return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
