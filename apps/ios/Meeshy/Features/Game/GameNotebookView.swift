@@ -99,18 +99,9 @@ struct GameNotebookPage: View {
                 HStack(spacing: MeeshySpacing.md) {
                     entryTitles(entry)
                     Spacer(minLength: 0)
-                    Button {
+                    photographButton(moment: entry.title, id: "game.notebook.take") {
                         taking = viewModel.makeSession(for: entry)
-                    } label: {
-                        Text(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                            .foregroundStyle(MeeshyColors.brandPrimary)
-                            .padding(.horizontal, MeeshySpacing.md)
-                            .frame(minHeight: 44)
-                            .background(Capsule().fill(MeeshyColors.brandPrimary.opacity(0.12)))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("game.notebook.take")
                 }
                 .padding(MeeshySpacing.md)
                 .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(theme.backgroundSecondary))
@@ -155,18 +146,9 @@ struct GameNotebookPage: View {
             }
             Spacer(minLength: 0)
             if step.isOpen {
-                Button {
+                photographButton(moment: step.moment.title, id: "game.notebook.catch_up.take") {
                     taking = viewModel.makeSession(for: step)
-                } label: {
-                    Text(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                        .foregroundStyle(MeeshyColors.brandPrimary)
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(MeeshyColors.brandPrimary.opacity(0.12)))
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.notebook.catch_up.take")
             } else {
                 Image(systemName: "lock.fill")
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
@@ -241,19 +223,19 @@ struct GameNotebookPage: View {
         }
     }
 
+    /// Un geste secondaire de rangée : le bouton teinté du kit, dessiné à 36 pt, sa cible étendue par le kit.
     private func smallButton(_ title: String, id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-        } label: {
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.brandPrimary)
-                .padding(.horizontal, MeeshySpacing.md)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(MeeshyColors.brandPrimary.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(id)
+        MeeshyButton(title, kind: .tinted, size: .s36, action: action)
+            .accessibilityIdentifier(id)
+    }
+
+    /// « Photographier », nommé par le moment qu'il photographie : sur une liste, « Photographier » seul ne dit pas
+    /// lequel.
+    private func photographButton(moment: String, id: String, action: @escaping () -> Void) -> some View {
+        MeeshyButton(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main),
+                     kind: .tinted, size: .s36, action: action)
+            .accessibilityLabel(GameCopy.photographLabel(moment))
+            .accessibilityIdentifier(id)
     }
 }
 
