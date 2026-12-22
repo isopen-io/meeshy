@@ -117,7 +117,7 @@ nonisolated struct FriendRequestRowContent: Equatable, Sendable {
 // MARK: - La ligne d'une demande
 
 /// La ligne plate d'une demande, dans la vue Amis et dans Mes cercles (#22108) : la coque de `FriendRow` (photo
-/// sous son contour, présence vivante, nom, @pseudo) et, à droite, des ronds de 44 pt à glyphe.
+/// sous son contour, présence vivante, nom, @pseudo) et, à droite, des disques de verre du kit à glyphe (36 pt, cible de 44).
 ///
 /// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues).
 struct FriendRequestRow: View, Equatable {
@@ -130,6 +130,12 @@ struct FriendRequestRow: View, Equatable {
 
     private var theme: ThemeManager { ThemeManager.shared }
 
+    /// Le disque secondaire du kit et l'écart qui tient ses zones de toucher séparées.
+    private static let actionSize: MeeshyGlassButtonSize = .s36
+    private static var actionSpacing: CGFloat {
+        max(MeeshySpacing.sm, MeeshyTapTarget.inset(forVisualSide: CGFloat(actionSize.diameter)) * 2)
+    }
+
     static func == (lhs: FriendRequestRow, rhs: FriendRequestRow) -> Bool {
         lhs.content == rhs.content && lhs.moodEmoji == rhs.moodEmoji && lhs.presence == rhs.presence
     }
@@ -137,8 +143,10 @@ struct FriendRequestRow: View, Equatable {
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
             identityTarget
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(content.actions, id: \.self) { roundButton($0) }
+            MeeshyGlassGroup(spacing: Self.actionSpacing) {
+                HStack(spacing: Self.actionSpacing) {
+                    ForEach(content.actions, id: \.self) { roundButton($0) }
+                }
             }
         }
         .padding(.horizontal, MeeshySpacing.xl)
@@ -213,16 +221,15 @@ struct FriendRequestRow: View, Equatable {
     }
 
     private func roundButton(_ action: FriendRequestRowContent.Action) -> some View {
-        let tint = tint(of: action)
-        return Button { onAction(action) } label: {
-            Image(systemName: icon(of: action))
-                .font(.caption.weight(.bold))
-                .foregroundStyle(tint)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .background(Circle().fill(tint.opacity(MeeshyOpacity.light)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label(of: action))
+        MeeshyGlassButton(
+            systemImage: icon(of: action),
+            label: label(of: action),
+            kind: .normal,
+            size: Self.actionSize,
+            tone: .theme,
+            glyphTint: tint(of: action),
+            action: { onAction(action) }
+        )
         .accessibilityIdentifier("friends.request.\(action).\(content.requestId)")
     }
 
