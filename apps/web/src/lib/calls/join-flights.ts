@@ -31,7 +31,7 @@ export type JoinSettlement = { readonly kind: 'current' | 'abandoned'; readonly 
  */
 export type EffetDuRefus = 'ferme-l-appel' | 'laisse-l-appel-vivant';
 
-type Flight = { readonly ticket: number; readonly callId: string; readonly abandoned: boolean; readonly effetDuRefus: EffetDuRefus; readonly renounced?: true };
+type Flight = { readonly ticket: number; readonly callId: string; readonly abandoned: boolean; readonly effetDuRefus: EffetDuRefus };
 
 type Due = { readonly callId: string; readonly owed: string; readonly admitted: boolean; readonly rejoined: boolean };
 
@@ -134,11 +134,13 @@ export const createJoinFlights = (): JoinFlights => {
   /**
    * **CÉDER L'APPEL À UN AUTRE APPAREIL DU COMPTE** (#25701, `already-answered`) : la passerelle
    * clôt la participation PAR UTILISATEUR, donc aucune des jointures en vol de cet appel ne doit
-   * un départ — il terminerait l'appel que l'appareil gagnant tient. Les dettes inscrites tombent
-   * avec elles ; les vols restent en `pending` pour que leur accusé tardif se règle sans rien payer.
+   * un départ — il terminerait l'appel que l'appareil gagnant tient. Ses vols SORTENT du registre,
+   * dettes comprises : leur accusé tardif ne trouve plus rien à payer, et ils ne retiennent pas la
+   * dette d'une jointure ultérieure du même appel (`pending.some` ne les voit plus).
    */
   const renounce = (callId: string): void => {
-    pending = pending.map((flight) => (flight.callId === callId ? { ...flight, renounced: true } : flight));
+    if (current?.callId === callId) current = null;
+    pending = pending.filter((flight) => flight.callId !== callId);
     dues = dues.filter((due) => due.callId !== callId);
   };
 
@@ -182,7 +184,7 @@ export const createJoinFlights = (): JoinFlights => {
     if (isCurrent) current = null;
     const flight = pending.find((candidate) => candidate.ticket === ticket) ?? null;
     pending = pending.filter((candidate) => candidate.ticket !== ticket);
-    const due = flight === null || flight.renounced === true ? null : record(flight, isCurrent, ack);
+    const due = flight === null ? null : record(flight, isCurrent, ack);
     if (due === null) return { kind, depart: null };
     if (pending.some((candidate) => candidate.callId === due.callId)) {
       withDue(due);

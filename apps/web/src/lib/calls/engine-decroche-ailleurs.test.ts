@@ -67,11 +67,12 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     expect(departures(h.requested)).toHaveLength(0);
   });
 
-  test.each([
+  const INFLIGHT_OUTCOMES: ReadonlyArray<readonly [string, unknown]> = [
     ['accusé positif', JOINED],
     ['accusé perdu (NO_ACK)', null],
-    ['refus après écriture', { success: false, error: { code: 'CALL_STATE_CONFLICT' } }],
-  ])('la jointure en vol cède sans dette (%s)', async (_name, outcome) => {
+    ['refus sans preuve, peut-être après écriture', { success: false, error: { code: 'INTERNAL' } }],
+  ];
+  INFLIGHT_OUTCOMES.forEach(([name, outcome]) => test(`la jointure en vol cède sans dette (${name})`, async () => {
     const ack = deferred<unknown>();
     const { h, microphone } = answeredHere(ack.promise);
     const running = h.engine.accept();
@@ -88,6 +89,26 @@ describe('already-answered de SON appel pendant « Connexion… »', () => {
     expect(departures(h.requested)).toHaveLength(0);
     expect(h.heartbeats()).toBe(0);
     h.advance(CONNECTING_FAIL_MS * 3);
+    expect(departures(h.requested)).toHaveLength(0);
+  }));
+
+  test('réponse ailleurs pendant que le micro s’ouvre : le flux obtenu ensuite est rendu, aucune jointure ne part', async () => {
+    const media = deferred<MediaStream>();
+    const microphone = track('audio');
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_JOIN]: JOINED }, acquireMedia: () => media.promise });
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, RINGING);
+    const running = h.engine.accept();
+    await flush();
+    expect(h.call()?.phase.kind).toBe('connecting');
+
+    h.engine.handle(SERVER_EVENTS.CALL_ALREADY_ANSWERED, ANSWERED);
+    media.resolve(stream([microphone]));
+    await running;
+    await flush();
+
+    expect(h.call()).toBeNull();
+    expect(microphone.readyState).toBe('ended');
+    expect(h.names(h.requested)).not.toContain(CLIENT_EVENTS.CALL_JOIN);
     expect(departures(h.requested)).toHaveLength(0);
   });
 
