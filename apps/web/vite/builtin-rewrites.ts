@@ -16,9 +16,10 @@ import type { AstNode } from './route-table-reach.js';
  * directe ou par `globalThis`, `window`, `self` ou `global` — affectation, motif d'affectation, `++`, `delete`,
  * `for…of`, et les définisseurs (`Object.defineProperty`, `defineProperties`, `assign`, `setPrototypeOf`,
  * `Reflect.set`, `defineProperty`, `deleteProperty`, `setPrototypeOf`), dont il lit la CLÉ quand la cible est
- * l'objet global ou `Object`, `Array`, `Array.prototype` — un littéral, un gabarit sans expression, un symbole, ou une
- * constante du module liée une seule fois, sous toutes les formes de clé (`keyReaderOf`). Une clé qu'il ne peut pas
- * lire (calculée, importée, source opaque) est tenue pour l'un de ces noms ; un symbole ne nomme rien de l'objet global. Un polyfill
+ * l'objet global ou `Object`, `Array`, `Array.prototype` — un littéral, un gabarit sans expression, un symbole, ou un
+ * `const` du niveau module lié une seule fois, sous toutes les formes de clé (`keyReaderOf`). Une clé qu'il ne peut pas
+ * lire (calculée, importée, source opaque) est tenue pour l'un de ces noms ; un symbole ne nomme rien de l'objet global,
+ * et comme il le croit, il relève aussi l'écriture de `Symbol` et `Symbol.for` (audit de #25839). Un polyfill
  * qui pose un AUTRE nom (`Array.prototype.at`, `Object.hasOwn`, `findLast`, `toSorted`) ne touche rien de ce que
  * le juge suppose : il n'est pas relevé. Une dépendance est tenue pour le langage.
  *
@@ -47,6 +48,8 @@ const DEFINERS: Readonly<Record<string, Readonly<Record<string, 'key' | 'sources
   Reflect: { set: 'key', defineProperty: 'key', deleteProperty: 'key', setPrototypeOf: 'itself' },
 };
 const OBJECT_READS = new Set(['keys', 'values', UNKNOWN]);
+const SYMBOL_READS = new Set(['for', UNKNOWN]);
+const LANGUAGE = new Set(['Object', 'Array', 'Symbol']);
 
 const unwrap = (node: unknown): unknown => (isNode(node) && WRAPPERS.has(node.type) ? unwrap(node['expression']) : node);
 
@@ -76,23 +79,43 @@ const isSymbolCall = (node: unknown): boolean => {
 /** Ce qu'une clé nomme, tel que le relevé sait le lire ; `UNKNOWN` pour une clé illisible, `SYMBOL` pour un symbole. */
 type KeyReader = (node: unknown) => string;
 
+/** Les noms que les importations d'un module lient, `import type` compris : `locate` ne parcourt pas les importations. */
+const importedNames = (located: readonly Located[]): readonly string[] => {
+  const root = located[0]?.node;
+  const statements = root !== undefined && Array.isArray(root['body']) ? (root['body'] as readonly unknown[]).filter(isNode) : [];
+  return statements
+    .filter((statement) => statement.type === 'ImportDeclaration')
+    .flatMap((statement) => (Array.isArray(statement['specifiers']) ? (statement['specifiers'] as readonly unknown[]).filter(isNode) : []))
+    .flatMap((specifier) => (isNode(specifier['local']) ? [String(specifier['local']['name'])] : []));
+};
+
+/** Un `const` posé au NIVEAU MODULE, exporté ou non : sa portée englobe toute référence du module. */
+const isModuleConst = (ancestors: readonly AstNode[]): boolean => {
+  const [holder, declaration, ...outer] = [...ancestors].reverse();
+  const [parent, grand] = outer;
+  if (holder?.type !== 'VariableDeclarator' || declaration?.['kind'] !== 'const') return false;
+  return parent?.type === 'Program' || (parent?.type === 'ExportNamedDeclaration' && grand?.type === 'Program');
+};
+
 /**
  * Le lecteur de clés d'un module, SITE UNIQUE de toutes les formes de clé (`Reflect.set`, `defineProperty`,
  * `globalThis[K]`, `{ [K]: … }`) : un littéral, un gabarit sans expression, un symbole (`Symbol(…)`, `Symbol.for(…)`)
- * ou une constante du module qui vaut l'un d'eux — un nom lié UNE seule fois, par un `const`. Un nom lié deux fois,
- * par `let`, importé ou calculé reste une clé illisible. Un `Symbol` lié par le module n'est pas celui du langage :
- * ses appels restent illisibles.
+ * ou une constante qui vaut l'un d'eux. Une constante ne se lit que si toute référence de son nom la désigne : un
+ * `const` du NIVEAU MODULE, son nom lié UNE seule fois dans tout le module, importations (`import type` compris)
+ * comprises (audit de #25839). Une constante d'un bloc ou d'une fonction, un nom lié deux fois, par `let`, importé ou
+ * calculé reste une clé illisible. Un `Symbol` déclaré ou importé par le module n'est pas celui du langage : ses appels
+ * restent illisibles ; la réécriture de celui du langage est relevée (`trusted`).
  */
 const keyReaderOf = (located: readonly Located[]): KeyReader => {
   const bindings = located.filter(({ node, ancestors }) => node.type === 'Identifier' && isBinding(node, ancestors));
-  const counts = bindings.reduce((map, { node }) => map.set(String(node['name']), (map.get(String(node['name'])) ?? 0) + 1), new Map<string, number>());
+  const names = [...bindings.map(({ node }) => String(node['name'])), ...importedNames(located)];
+  const counts = names.reduce((map, name) => map.set(name, (map.get(name) ?? 0) + 1), new Map<string, number>());
   const symbolIsLanguage = !counts.has('Symbol');
   const valueOf = (node: unknown): string | null => literalValue(node) ?? (symbolIsLanguage && isSymbolCall(node) ? SYMBOL : null);
   const constants = new Map(
     bindings.flatMap(({ node, ancestors }): ReadonlyArray<readonly [string, string]> => {
       const declarator = ancestors[ancestors.length - 1];
-      const declaration = ancestors[ancestors.length - 2];
-      const value = declarator?.type === 'VariableDeclarator' && declarator['id'] === node && declaration?.['kind'] === 'const' ? valueOf(declarator['init']) : null;
+      const value = isModuleConst(ancestors) && declarator?.['id'] === node ? valueOf(declarator['init']) : null;
       return value === null || counts.get(String(node['name'])) !== 1 ? [] : [[String(node['name']), value] as const];
     }),
   );
@@ -137,7 +160,7 @@ const languagePath = (target: unknown, isGlobalAt: (name: string) => boolean, ke
   const names = chain(target, keyOf);
   const [root = ''] = names;
   if (names.length === 0 || !isGlobalAt(root)) return null;
-  if (root === 'Object' || root === 'Array') return names;
+  if (LANGUAGE.has(root)) return names;
   if (!GLOBALS.has(root)) return null;
   const firstOwn = names.findIndex((name) => !GLOBALS.has(name));
   return firstOwn === -1 ? [] : names.slice(firstOwn);
@@ -145,13 +168,14 @@ const languagePath = (target: unknown, isGlobalAt: (name: string) => boolean, ke
 
 /**
  * Un chemin que le juge de l'adresse tient pour le langage : `Object`, `Array`, `Object.keys`, `Object.values`,
- * `Array.prototype` et ses parcours. Un symbole posé sur l'objet global ne nomme ni `Object` ni `Array` ; posé
+ * `Array.prototype` et ses parcours — et `Symbol`, `Symbol.for`, que le lecteur de clés croit (audit de #25839). Un symbole posé sur l'objet global ne nomme ni `Object` ni `Array` ; posé
  * sous l'un d'eux (`Array.prototype[Symbol.iterator]`), il reste une clé que le relevé ne sait pas exclure.
  */
 const trusted = (path: readonly string[]): boolean => {
   const [head, key = '', method = ''] = path.map((name, at) => (at > 0 && name === SYMBOL ? UNKNOWN : name));
   if (head === UNKNOWN) return true;
   if (head === 'Object') return path.length === 1 || (path.length === 2 && OBJECT_READS.has(key));
+  if (head === 'Symbol') return path.length === 1 || (path.length === 2 && SYMBOL_READS.has(key));
   if (head !== 'Array') return false;
   const prototype = key === 'prototype' || key === UNKNOWN;
   return path.length === 1 || (path.length === 2 && prototype) || (path.length === 3 && prototype && (VISITS.has(method) || method === UNKNOWN));
