@@ -3,7 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { controlNoticeText, noticeRole } from '@/lib/calls/call-control-text';
 import { callNoticeStore, callReactionStore, dismissNotice, REACTION_LIFETIME_MS, type CallNoticeState, type CallReactionBurst } from '@/lib/calls/call-control-state';
-import { postPlaque } from '@/lib/calls/call-plaque-store';
+import type { PostPlaque } from '@/lib/calls/call-plaque-store';
 import { callLiveFrameStore, type LiveFramePeerRelease } from '@/lib/calls/call-live-frame-store';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -65,13 +65,13 @@ export const CONTROL_NOTICE_PLAQUE_ID = 'controls.notice';
  * « Réglages » quand la coque Android le permet : la plaque devient une demande (« Réglages » · « Fermer »). Hors
  * d'un appel en cours, la pilule n'existe pas : le mot est libéré sans être rangé, il ressortirait à l'appel suivant.
  */
-export function CallControlToast({ language, nameOf, live }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf; readonly live: boolean }) {
-  const latest = useRef({ language, nameOf, live });
-  latest.current = { language, nameOf, live };
+export function CallControlToast({ language, nameOf, live, post }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf; readonly live: boolean; readonly post: PostPlaque }) {
+  const latest = useRef({ language, nameOf, live, post });
+  latest.current = { language, nameOf, live, post };
   useEffect(() => {
     const speak = ({ notice }: CallNoticeState) => {
       if (notice === null) return;
-      const { language: lang, nameOf: name, live: shown } = latest.current;
+      const { language: lang, nameOf: name, live: shown, post: postPlaque } = latest.current;
       if (!shown) return dismissNotice(callNoticeStore);
       const text = controlNoticeText(lang, notice, name);
       const openSettings = notice.kind === 'camera-failed' && notice.failure === 'permission' ? appSettingsOpener() : null;
@@ -100,12 +100,13 @@ function CallLiveFrameReleaseNotice({ language }: { readonly language: Interface
   );
 }
 
-export function CallControlFeedback({ language, nameOf, live }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf; readonly live: boolean }) {
+/** `post` est REMIS par la pilule (`call-control-slots.tsx`) : le magasin de la plaque vit dans `call_overlay`, que ce chunk n'importe pas. */
+export function CallControlFeedback({ language, nameOf, live, post }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf; readonly live: boolean; readonly post: PostPlaque }) {
   return (
     <>
       {live ? <CallReactionBursts language={language} nameOf={nameOf} /> : null}
       {live ? <CallLiveFrameReleaseNotice language={language} /> : null}
-      <CallControlToast language={language} nameOf={nameOf} live={live} />
+      <CallControlToast language={language} nameOf={nameOf} live={live} post={post} />
     </>
   );
 }

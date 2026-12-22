@@ -5,7 +5,7 @@ import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
 import { callNoticeStore } from '@/lib/calls/call-control-state';
-import { clearPlaques } from '@/lib/calls/call-plaque-store';
+import { clearPlaques, postPlaque } from '@/lib/calls/call-plaque-store';
 import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { CallMember } from '@/lib/calls/call-store';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -50,7 +50,7 @@ export function CallControlFeedbackSlot({ language, nameOf, live }: { readonly l
   if (!live && !speaking) return null;
   return (
     <Suspense fallback={null}>
-      <CallControlFeedback language={language} nameOf={nameOf} live={live} />
+      <CallControlFeedback language={language} nameOf={nameOf} live={live} post={postPlaque} />
     </Suspense>
   );
 }

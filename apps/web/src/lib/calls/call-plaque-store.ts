@@ -24,6 +24,9 @@ export const callPlaqueStore = createCallPlaqueStore();
 
 type Answer = (accepted: boolean) => void;
 
+/** Poser une plaque, tel que la pilule le remet aux chunks qui ne doivent pas importer son magasin. */
+export type PostPlaque = (plaque: CallPlaque, onAnswer?: Answer) => void;
+
 /** Les réponses vivent avec LEUR magasin (`plaqueAnswers` du contrôleur d'iOS) : un magasin vidé n'oublie que les siennes. */
 const answersByStore = new WeakMap<CallPlaqueStoreApi, Map<string, Answer>>();
 

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { useStore } from 'zustand/react';
 
+import { plaqueAutoDismissMs } from '@/lib/calls/call-plaque';
 import { answerPlaque, callPlaqueStore, dismissPlaque, shownPlaque, shownPlaquePosted } from '@/lib/calls/call-plaque-store';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -35,7 +36,7 @@ export function CallPlaqueSlot({ language, shown = true }: Props) {
       </p>
       {plaque === null ? null : (
         <Suspense fallback={null}>
-          <CallPlaqueRow plaque={plaque} posted={shownPlaquePosted(state)} language={language} onAnswer={(accepted) => answerPlaque(plaque.id, accepted)} onDismiss={() => dismissPlaque(plaque.id)} />
+          <CallPlaqueRow plaque={plaque} autoDismissMs={plaqueAutoDismissMs(plaque)} posted={shownPlaquePosted(state)} language={language} onAnswer={(accepted) => answerPlaque(plaque.id, accepted)} onDismiss={() => dismissPlaque(plaque.id)} />
         </Suspense>
       )}
     </>

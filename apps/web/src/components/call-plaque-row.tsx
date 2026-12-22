@@ -1,7 +1,7 @@
 import '@/styles/call-button-press.css';
 import { useEffect } from 'react';
 
-import { plaqueAutoDismissMs, type CallPlaque } from '@/lib/calls/call-plaque';
+import type { CallPlaque } from '@/lib/calls/call-plaque';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -21,6 +21,8 @@ const KEYFRAMES = '@keyframes call-plaque-in{from{opacity:0}to{opacity:1}}[data-
 
 type Props = {
   readonly plaque: CallPlaque;
+  /** `plaqueAutoDismissMs`, REMIS par la place (`call-plaque-slot.tsx`) : ce chunk n'importe rien de `call_overlay`, où vit la loi. */
+  readonly autoDismissMs: number | null;
   /** La pose qui a mis CETTE plaque là : reposée, une annonce repart pour ses 4 s ; une autre posée derrière ne la relance pas. */
   readonly posted: number;
   readonly language: InterfaceLanguage;
@@ -36,8 +38,7 @@ function Chip({ title, accent, onPress, data }: { readonly title: string; readon
   );
 }
 
-export function CallPlaqueRow({ plaque, posted, language, onAnswer, onDismiss }: Props) {
-  const delay = plaqueAutoDismissMs(plaque);
+export function CallPlaqueRow({ plaque, autoDismissMs: delay, posted, language, onAnswer, onDismiss }: Props) {
   useEffect(() => {
     if (delay === null) return undefined;
     const timer = setTimeout(onDismiss, delay);
