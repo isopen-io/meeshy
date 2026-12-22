@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { controlNoticeText, noticeRole } from '@/lib/calls/call-control-text';
-import { callNoticeStore, callReactionStore, dismissNotice, REACTION_LIFETIME_MS, type CallReactionBurst } from '@/lib/calls/call-control-state';
+import { callNoticeStore, callReactionStore, dismissNotice, REACTION_LIFETIME_MS, type CallNoticeState, type CallReactionBurst } from '@/lib/calls/call-control-state';
+import { postPlaque } from '@/lib/calls/call-plaque-store';
 import { callLiveFrameStore, type LiveFramePeerRelease } from '@/lib/calls/call-live-frame-store';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -17,7 +18,7 @@ import { appSettingsOpener } from '@/lib/view/settings-recovery';
  * `prefers-reduced-motion`, elle apparaît et s'efface sur place. Le nombre
  * affiché à la fois est borné par le magasin (`REACTION_MAX_SHOWN`). Chacune
  * est dite au lecteur d'écran (« Nadia a réagi 👍 ») par une région polie.
- * Le mot d'un contrôle s'efface seul après `NOTICE_MS`. Le cadre partagé que
+ * Le mot d'un contrôle passe par la plaque de la pilule (`call-plaque.ts`, #24219) et s'efface seul après 4 s. Le cadre partagé que
  * l'autre relâche (#18367) se dit aussi, poliment et sans rien montrer, comme
  * l'annonce de VoiceOver sur iOS : « Awa a retiré le cadre ». Une caméra refusée
  * porte « Réglages » dans la coque Android (#10862) : deux refus y suffisent
@@ -26,8 +27,6 @@ import { appSettingsOpener } from '@/lib/view/settings-recovery';
  * Chunk à part (`budgets.json` › `call_control_feedback`), posé par
  * `call-control-slots.tsx` ; il n'importe rien de `call_overlay`.
  */
-
-export const NOTICE_MS = 4_000;
 
 const KEYFRAMES = `@keyframes call-reaction-rise{0%{opacity:0;transform:translate(-50%,0) scale(.6)}12%{opacity:1;transform:translate(-50%,-4vh) scale(1.25)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-38vh) scale(1.05)}}@keyframes call-reaction-fade{0%{opacity:0}15%{opacity:1}75%{opacity:1}100%{opacity:0}}[data-call-reaction]{animation:call-reaction-rise ${REACTION_LIFETIME_MS}ms ease-out forwards}@media (prefers-reduced-motion:reduce){[data-call-reaction]{--reduced-fade:${REACTION_LIFETIME_MS}ms;animation-name:call-reaction-fade;transform:translate(-50%,-12vh)}}`;
 
@@ -57,27 +56,31 @@ export function CallReactionBursts({ language, nameOf }: { readonly language: In
   );
 }
 
+/** L'identifiant des mots d'un contrôle : une seule plaque `controls.notice`, la suivante remplace la précédente (`CallPlaque.noticeId` d'iOS). */
+export const CONTROL_NOTICE_PLAQUE_ID = 'controls.notice';
+
+/**
+ * Le mot d'un contrôle n'a plus de pilule à lui : il passe par LA PLAQUE de la barre du bas (#24219), une annonce
+ * qui part seule. Ce composant ne dessine rien — il pose la plaque et libère le mot. Une caméra refusée porte
+ * « Réglages » quand la coque Android le permet : la plaque devient une demande (« Réglages » · « Fermer »).
+ */
 export function CallControlToast({ language, nameOf }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf }) {
-  const { notice, seq } = useStore(callNoticeStore);
+  const latest = useRef({ language, nameOf });
+  latest.current = { language, nameOf };
   useEffect(() => {
-    if (notice === null) return undefined;
-    const timer = setTimeout(() => dismissNotice(callNoticeStore), NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [notice, seq]);
-  if (notice === null) return null;
-  const openSettings = notice.kind === 'camera-failed' && notice.failure === 'permission' ? appSettingsOpener() : null;
-  return (
-    <div className="pointer-events-none absolute inset-x-4 z-30 flex flex-col items-center gap-2" style={{ top: 'calc(env(safe-area-inset-top) + 4.5rem)' }}>
-      <p role={noticeRole(notice)} className="glass-call-prominent max-w-sm rounded-full px-4 py-2 text-center text-mini font-semibold text-on-media" data-call-control-notice={notice.kind}>
-        {controlNoticeText(language, notice, nameOf)}
-      </p>
-      {openSettings !== null ? (
-        <button type="button" data-call-camera-settings="" onClick={openSettings} className="glass-call-prominent pointer-events-auto rounded-full px-4 text-mini font-semibold text-on-media" style={{ minHeight: 44 }}>
-          {t(language, 'callControls.camera.settings')}
-        </button>
-      ) : null}
-    </div>
-  );
+    const speak = ({ notice }: CallNoticeState) => {
+      if (notice === null) return;
+      const { language: lang, nameOf: name } = latest.current;
+      const text = controlNoticeText(lang, notice, name);
+      const openSettings = notice.kind === 'camera-failed' && notice.failure === 'permission' ? appSettingsOpener() : null;
+      if (openSettings === null) postPlaque({ id: CONTROL_NOTICE_PLAQUE_ID, text, what: { kind: 'announcement' }, urgent: noticeRole(notice) === 'alert' });
+      else postPlaque({ id: CONTROL_NOTICE_PLAQUE_ID, text, what: { kind: 'request', accept: t(lang, 'callControls.camera.settings'), decline: t(lang, 'callControls.close') }, urgent: true }, (accepted) => (accepted ? openSettings() : undefined));
+      dismissNotice(callNoticeStore);
+    };
+    speak(callNoticeStore.getState());
+    return callNoticeStore.subscribe(speak);
+  }, []);
+  return null;
 }
 
 const releasedText = (language: InterfaceLanguage, released: LiveFramePeerRelease | null): string => {

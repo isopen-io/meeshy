@@ -703,6 +703,15 @@
         "source": "Mesure de measure-weight.mjs le 2026-09-28 (`bun run build` puis gzip -9) : 1,62 Ko -- le menu « Couper le micro » / « Retirer de l appel » et son alerte de confirmation (`components/call-moderation-menu.tsx`). Monte par `call-control-slots.tsx` chez qui MODERE seulement (`mayModerateInCall`) : un participant ordinaire ne le telecharge jamais. Ses glyphes lui sont remis ; il n importe rien de `call_overlay`. Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge."
       }
     },
+    "call_plaque": {
+      "pattern": "^assets/call-plaque-row-[A-Za-z0-9_-]{7}\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 2,
+        "status": "CIBLE -- PROVISOIRE #24219, A MESURER",
+        "source": "La plaque de la pilule (`components/call-plaque-row.tsx`) : annonce de 4 s, demande avec deux reponses, attente annulable, fondu des mots. Chunk a part charge a la premiere plaque posee, hors de la premiere peinture et hors du moteur ; il n importe rien de `call_overlay` hors le catalogue des controles."
+      }
+    },
     "call_control_feedback": {
       "pattern": "^assets/call-control-overlays-[A-Za-z0-9_-]{7}\\.js$",
       "dynamic_only": true,

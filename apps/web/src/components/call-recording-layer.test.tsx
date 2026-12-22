@@ -43,7 +43,7 @@ beforeAll(async () => {
 
 const render = (state: CallRecordingState, requesterName = 'Nadia', stowed = false) =>
   renderToStaticMarkup(
-    <CallRecordingPanel state={state} requesterName={requesterName} language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} stowed={stowed} />,
+    <CallRecordingPanel state={state} requesterName={requesterName} language="fr" onAnswer={noop} onStop={noop} stowed={stowed} />,
   );
 
 const pending = (mine: boolean, mustAnswer: boolean): CallRecordingState => ({
@@ -53,7 +53,7 @@ const pending = (mine: boolean, mustAnswer: boolean): CallRecordingState => ({
 
 describe('colonne du journal ouverte (W1.4, W1.21)', () => {
   const placed = (reserveEnd: number, state: CallRecordingState) =>
-    renderToStaticMarkup(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} reserveEnd={reserveEnd} />);
+    renderToStaticMarkup(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} reserveEnd={reserveEnd} />);
 
   test('la carte d’accord et la capsule se centrent sur la scène que la colonne laisse, pas sur la fenêtre', () => {
     const column = 380;
@@ -101,13 +101,6 @@ describe('le panneau d’enregistrement d’appel (#8064)', () => {
     expect(theirs).toContain('role="status"');
     expect(theirs).toContain('Enregistrement en cours');
     expect(theirs).toContain('aria-label="Arrêter l’enregistrement"');
-  });
-
-  test('le mot de la fin dit pourquoi l’enregistrement s’est arrêté', () => {
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'refused', wasRecording: false } })).toContain('Enregistrement refusé');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'participant-joined', wasRecording: true } })).toContain('Quelqu’un a rejoint l’appel');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'saved' } })).toContain('ajouté à la conversation');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'unavailable', code: 'NO_PEER_TO_CONSENT' } })).toContain('impossible');
   });
 
   test('au repos et sans mot, rien n’est rendu', () => {
@@ -182,7 +175,7 @@ describe('l’indicateur d’enregistrement suit sa case quand la pile se referm
     const root = createRoot(host);
     const renderAt = (next: number) =>
       act(async () => {
-        root.render(<CallRecordingPanel state={recording} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} offset={next} />);
+        root.render(<CallRecordingPanel state={recording} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} offset={next} />);
         await new Promise((resolve) => setTimeout(resolve, 30));
       });
     await renderAt(offset);
@@ -224,7 +217,7 @@ describe('l’indicateur d’enregistrement suit sa case quand la pile se referm
 /**
  * LA CARTE D'ACCORD ET LA CAPSULE, EN VERRE, EN MOUVEMENT (R2.2, R2.10, R2.11, R3.11, R3.12) — la planche :
  * la question sur une rangée avec le point rouge, deux moitiés égales (Refuser en verre au début, Accepter
- * en blanc plein à la fin), rien d'autre ; les trois bandeaux prennent le verre partagé, entrent par le haut
+ * en blanc plein à la fin), rien d'autre ; les bandeaux d’accord et d’état prennent le verre partagé, entrent par le haut
  * et repartent vers le haut.
  */
 describe('la carte d’accord et la capsule de l’enregistrement', () => {
@@ -252,8 +245,8 @@ describe('la carte d’accord et la capsule de l’enregistrement', () => {
     expect(accept).not.toContain('--ios-success');
   });
 
-  test('les trois bandeaux prennent le verre partagé du kit : aucun aplat peint à la main (R2.11, R3.12)', () => {
-    const bands = [render(pending(false, true)), render(recording), render({ view: { kind: 'idle' }, notice: { kind: 'saved' } })];
+  test('les bandeaux d’accord et d’état prennent le verre partagé du kit : aucun aplat peint à la main (R2.11, R3.12)', () => {
+    const bands = [render(pending(false, true)), render(recording)];
     for (const html of bands) {
       expect(html).toContain('data-glass-tone="deep"');
       expect(html).toContain('data-glass-density="dense"');
@@ -288,7 +281,7 @@ describe('la carte d’accord et la capsule de l’enregistrement', () => {
       const root = createRoot(host);
       const renderState = (state: CallRecordingState, stowed = false) =>
         act(async () => {
-          root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} stowed={stowed} />);
+          root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} stowed={stowed} />);
           await new Promise((resolve) => setTimeout(resolve, 30));
         });
       await renderState(first);
@@ -326,20 +319,6 @@ describe('la carte d’accord et la capsule de l’enregistrement', () => {
       expect(motion.played.find((move) => move.element === view.layer('status'))?.frames).toEqual([
         { opacity: 0, transform: 'translateY(-100%)' },
         { opacity: 1, transform: 'translateY(0)' },
-      ]);
-      await view.done();
-      motion.restore();
-    });
-
-    test('l’avis arrive et repart par le haut lui aussi ; le premier rendu ne joue rien', async () => {
-      const motion = recordAnimations();
-      const view = await mount({ view: { kind: 'idle' }, notice: { kind: 'saved' } });
-      expect(motion.played).toEqual([]);
-      await view.renderState(idle);
-      expect(view.layer('notice')?.hasAttribute('data-leaving')).toBe(true);
-      expect(motion.played.find((move) => move.element === view.layer('notice'))?.frames).toEqual([
-        { opacity: 1, transform: 'translateY(0)' },
-        { opacity: 0, transform: 'translateY(-100%)' },
       ]);
       await view.done();
       motion.restore();
@@ -456,7 +435,7 @@ describe('les boutons de l’enregistrement répondent au doigt (#21935)', () =>
     document.body.appendChild(host);
     const root = createRoot(host);
     const show = (state: CallRecordingState) =>
-      act(() => root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={(yes) => void said.push(yes ? 'oui' : 'non')} onStop={() => void said.push('stop')} onDismiss={noop} />));
+      act(() => root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={(yes) => void said.push(yes ? 'oui' : 'non')} onStop={() => void said.push('stop')} />));
     show(pending(false, true));
     for (const selector of ['[data-call-recording-answer="refuse"]', '[data-call-recording-answer="accept"]']) {
       const button = host.querySelector<HTMLElement>(selector);

@@ -6,6 +6,7 @@ import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { callChromeStore, usePublishRecordingCard } from '@/lib/calls/call-chrome-store';
 import { HeldSwap, useFollowInline, useFollowPlace, useStowFade } from '@/lib/calls/use-pill-motion';
 import type { CallRecordingNotice, CallRecordingState } from '@/lib/calls/call-recording';
+import { postPlaque } from '@/lib/calls/call-plaque-store';
 import { callRecording } from '@/lib/calls/call-recording-live';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callStore } from '@/lib/calls/call-store';
@@ -22,15 +23,17 @@ import { impact } from '@/lib/view/haptics';
  * (chacun peut l'arrêter : retirer son accord), et le mot qui dit pourquoi
  * ça s'est arrêté. Au-dessus de l'écran d'appel comme de sa pastille.
  *
- * **Trois bandeaux d'UNE case de la pile** (`CallRecordingBannerStage` d'iOS, R2.1, R3.11) : la carte
- * d'accord, la capsule (l'attente PUIS l'enregistrement : la même, dont seuls les mots changent) et
- * l'avis. Tous en verre partagé (`MeeshyGlass`, jamais un aplat peint), tous entrent par le haut et
+ * **Deux bandeaux d'UNE case de la pile** (`CallRecordingBannerStage` d'iOS, R2.1, R3.11) : la carte
+ * d'accord et la capsule (l'attente PUIS l'enregistrement : la même, dont seuls les mots changent).
+ * L'avis (refusé, délai, ajouté à la conversation…) n'est plus un bandeau : c'est une annonce de la plaque de
+ * la pilule (`call-plaque.ts`, #24219), posée ici puis libérée, comme `CallRecordingPlaques.notice` d'iOS. Les deux en verre partagé (`MeeshyGlass`, jamais un aplat peint), ils entrent par le haut et
  * repartent vers le haut en fondu (`HeldSwap`, forme `top`, comme le bandeau de partage) ; la capsule se
  * range avec l'en-tête, la carte jamais (G1.6).
  */
 
 const RECORD_RED = 'var(--ios-error-strong)';
-const NOTICE_MS = 4_000;
+/** L'identifiant des suites d'un enregistrement : une seule plaque, la suivante remplace la précédente (`CallRecordingPlaques.noticeId` d'iOS). */
+export const RECORDING_NOTICE_PLAQUE_ID = 'recording.notice';
 
 type NoticeKey =
   | 'callRecording.saved'
@@ -152,7 +155,6 @@ export function CallRecordingPanel({
   language,
   onAnswer,
   onStop,
-  onDismiss,
   stowed = false,
   offset = 0,
   reserveEnd = 0,
@@ -162,7 +164,6 @@ export function CallRecordingPanel({
   readonly language: InterfaceLanguage;
   readonly onAnswer: (accepted: boolean) => void;
   readonly onStop: () => void;
-  readonly onDismiss: () => void;
   /** Un toucher (ou un mode) a rangé les commandes : la capsule part avec elles (G1.1, R3.6). */
   readonly stowed?: boolean;
   /** Ce que les bandeaux posés avant lui prennent sous l'en-tête (px). */
@@ -171,11 +172,10 @@ export function CallRecordingPanel({
   readonly reserveEnd?: number;
 }) {
   const top = topOf(offset);
-  const { view, notice } = state;
+  const { view } = state;
   const asking = view.kind === 'pending' && view.mustAnswer;
   const ask: Ask | null = asking ? { question: translate(language, view.recordingKind === 'video' ? 'callRecording.askVideo' : 'callRecording.ask', { name: requesterName }) } : null;
   const status: Status | null = !asking && view.kind !== 'idle' ? { recording: view.kind === 'recording', asking: view.kind === 'asking' } : null;
-  const word = view.kind === 'idle' ? notice : null;
   return (
     <>
       <HeldSwap value={ask} shape="top" className="fixed inset-x-3 z-[215] mx-auto max-w-md" style={{ top, ...(reserveEnd === 0 ? {} : { insetInlineEnd: `calc(0.75rem + ${reserveEnd}px)` }) }} data-call-recording-layer="ask">
@@ -183,16 +183,6 @@ export function CallRecordingPanel({
       </HeldSwap>
       <HeldSwap value={status} shape="top" className="fixed inset-x-0 z-[215] mx-auto w-fit" style={{ top, ...(reserveEnd === 0 ? {} : { insetInlineEnd: reserveEnd }) }} data-call-recording-layer="status">
         {(held) => <StatusCapsule status={held} language={language} stowed={stowed} offset={offset} reserveEnd={reserveEnd} onStop={onStop} />}
-      </HeldSwap>
-      <HeldSwap value={word} shape="top" className="fixed inset-x-0 z-[215] mx-auto w-fit max-w-[calc(100vw-2rem)]" style={{ top, ...(reserveEnd === 0 ? {} : { insetInlineEnd: reserveEnd }) }} data-call-recording-layer="notice">
-        {(held) => (
-          <MeeshyGlass role="status" density="dense" className="flex items-center gap-2 rounded-full py-1 ps-4 pe-1 text-body text-on-media" data-call-recording-notice={held.kind}>
-            <span>{translate(language, noticeKey(held))}</span>
-            <button type="button" onClick={onDismiss} aria-label={translate(language, 'callRecording.close')} className="grid size-11 place-items-center rounded-full">
-              <span aria-hidden>×</span>
-            </button>
-          </MeeshyGlass>
-        )}
       </HeldSwap>
     </>
   );
@@ -206,12 +196,12 @@ export default function CallRecordingLayer() {
   const stowed = useStore(callChromeStore, (chrome) => chrome.stowed);
   const reserveEnd = useStore(callChromeStore, (chrome) => chrome.journalReserve);
   const offset = useStore(callStore, (calls) => topBannersAbove('recording', { 'screen-share': calls.call?.display === 'full' && calls.call.screenSharing }));
-  const noticeShown = state.view.kind === 'idle' && state.notice !== null;
+  const spoken = state.view.kind === 'idle' ? state.notice : null;
   useEffect(() => {
-    if (!noticeShown) return undefined;
-    const handle = setTimeout(callRecording.dismiss, NOTICE_MS);
-    return () => clearTimeout(handle);
-  }, [noticeShown, state.notice]);
+    if (spoken === null) return;
+    postPlaque({ id: RECORDING_NOTICE_PLAQUE_ID, text: translate(language, noticeKey(spoken)), what: { kind: 'announcement' } });
+    callRecording.dismiss();
+  }, [spoken]);
   return (
     <CallRecordingPanel
       state={state}
@@ -219,7 +209,6 @@ export default function CallRecordingLayer() {
       language={language}
       onAnswer={(accepted) => void callRecording.answer(accepted)}
       onStop={() => void callRecording.stop()}
-      onDismiss={callRecording.dismiss}
       stowed={stowed}
       offset={offset}
       reserveEnd={reserveEnd}
