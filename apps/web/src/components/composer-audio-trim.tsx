@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { AUDIO_GAIN, audioEditUntouched, defaultAudioCut, editedWav, keptAudioSeconds, MINIMUM_AUDIO_CUT, untouchedAudioEdit, volumePercent, type AudioEdit } from '@/lib/media/audio-edit';
@@ -123,15 +124,14 @@ function CutPanel({ lang, edit, total, onEdit }: { readonly lang: InterfaceLangu
     <>
       <div className="flex items-center justify-between gap-3">
         <p className="text-caption">{translate(lang, 'story.studio.audioEdit.split.hint')}</p>
-        <button
-          type="button"
-          data-audio-cut-reset
-          onClick={() => onEdit({ ...edit, cut: defaultAudioCut(total) })}
-          className="min-h-11 shrink-0 rounded-full px-3 text-caption font-semibold"
-          style={{ color: 'var(--accent, var(--color-ios-brand))' }}
-        >
-          {translate(lang, 'story.studio.audioEdit.reset')}
-        </button>
+        <MeeshyButton
+          title={translate(lang, 'story.studio.audioEdit.reset')}
+          kind="text"
+          size={44}
+          tint="var(--accent, var(--color-ios-brand))"
+          onPress={() => onEdit({ ...edit, cut: defaultAudioCut(total) })}
+          data={{ 'data-audio-cut-reset': '' }}
+        />
       </div>
       <p className="text-caption" aria-live="polite">
         {translate(lang, 'story.studio.trim.kept', { kept: clock(keptAudioSeconds(edit)), total: clock(total) })}
@@ -262,7 +262,7 @@ export default function ComposerAudioTrim({
       className="fixed inset-0 z-50 grid place-items-center bg-media-backdrop/90 p-4"
     >
       <div className="glass flex w-full max-w-md flex-col gap-3 rounded-[22px] p-4" style={{ color: 'var(--color-ios-ink)' }}>
-        <h2 className="text-body font-bold">{translate(lang, 'story.studio.audioTrim.title')}</h2>
+        <h2 className="text-body font-semibold">{translate(lang, 'story.studio.audioTrim.title')}</h2>
         <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={lang} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="metadata" showsSpeed={false} onElement={bindPlayer} />
         {failed ? <p role="alert" className="text-caption">{translate(lang, 'story.studio.retouch.failed')}</p> : null}
         {edit !== null ? (
@@ -316,9 +316,7 @@ export default function ComposerAudioTrim({
           </>
         ) : null}
         <div className="flex justify-end gap-2">
-          <button type="button" data-audio-trim-cancel onClick={onCancel} className="min-h-11 rounded-full px-4 text-body font-semibold">
-            {translate(lang, 'common.close')}
-          </button>
+          <MeeshyButton title={translate(lang, 'common.close')} kind="text" size={44} onPress={onCancel} data={{ 'data-audio-trim-cancel': '' }} />
           <button
             type="button"
             data-audio-trim-done

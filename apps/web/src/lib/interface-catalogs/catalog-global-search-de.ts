@@ -4,7 +4,7 @@ import type { GlobalSearchCatalog } from '../i18n-global-search-catalog';
 const de = {
   'section.messages': 'Nachrichten',
   'search.title': 'Suchen',
-  'search.placeholder': 'Nachrichten, Beiträge, Personen',
+  'search.placeholder': 'Überall suchen…',
   'search.label': 'Überall suchen',
   'search.clear': 'Suche löschen',
   'search.hint': 'Gib mindestens zwei Zeichen ein',

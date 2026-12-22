@@ -4,6 +4,7 @@ import { STICKER_MOODS, stickerCatalogueAssetPath, type StickerCatalogueEntry, t
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { searchStickers, suggestStickers, type StickerSearchIndex } from '@meeshy/shared/utils/sticker-search';
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { meeStickerOfTemplate } from '@/lib/mee/catalog';
@@ -155,9 +156,7 @@ export function CatalogueStickerPanel({
         <p className="text-body" style={{ color: 'var(--color-ios-ink-2)' }} role="status">
           {t('stickerPacks.catalogue.error')}
         </p>
-        <button type="button" className="min-h-11 px-4 text-body active:opacity-80" style={{ color: 'var(--accent)' }} onClick={() => setAttempt((n) => n + 1)}>
-          {t('stickerPacks.catalogue.retry')}
-        </button>
+        <MeeshyButton title={t('stickerPacks.catalogue.retry')} kind="text" size={44} tint="var(--accent)" onPress={() => setAttempt((n) => n + 1)} data={{ 'data-catalogue-retry': '' }} />
       </div>
     );
   }
@@ -289,9 +288,7 @@ export function CatalogueStickerPanel({
         grid(listed.slice(0, shown), 'list')
       )}
       {listed.length > shown ? (
-        <button type="button" data-catalogue-more className="min-h-11 rounded-full px-4 text-body active:opacity-80" style={{ color: 'var(--accent)' }} onClick={() => setShown((n) => n + PAGE)}>
-          {t('stickerPacks.catalogue.more')}
-        </button>
+        <MeeshyButton title={t('stickerPacks.catalogue.more')} kind="text" size={44} tint="var(--accent)" onPress={() => setShown((n) => n + PAGE)} data={{ 'data-catalogue-more': '' }} />
       ) : null}
     </div>
   );
