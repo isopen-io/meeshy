@@ -27,6 +27,298 @@
           "iosKey": "export.card.link.double",
           "androidName": "export_card_link_double",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.part.media",
+          "androidName": "export_card_part_media",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.media.left",
+          "androidName": "export_card_media_left",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.media.right",
+          "androidName": "export_card_media_right",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.media.mosaic",
+          "androidName": "export_card_media_mosaic",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.media.single",
+          "androidName": "export_card_media_single",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.media.featured",
+          "androidName": "export_card_media_featured",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.mosaic.hero",
+          "androidName": "export_card_media_hero",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.mosaic.wave",
+          "androidName": "export_card_media_wave",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.mosaic.sine",
+          "androidName": "export_card_media_sine",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.header.horizontal",
+          "androidName": "export_card_header_horizontal",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.header.stacked",
+          "androidName": "export_card_header_stacked",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.header.rotatedUp",
+          "androidName": "export_card_header_rotatedUp",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.header.rotatedDown",
+          "androidName": "export_card_header_rotatedDown",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.photo",
+          "androidName": "export_card_crop_photo",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.backdrop",
+          "androidName": "export_card_crop_backdrop",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.zoomIn",
+          "androidName": "export_card_crop_zoomIn",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.zoomOut",
+          "androidName": "export_card_crop_zoomOut",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.showTop",
+          "androidName": "export_card_crop_showTop",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.showBottom",
+          "androidName": "export_card_crop_showBottom",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.showLeft",
+          "androidName": "export_card_crop_showLeft",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "export.card.crop.showRight",
+          "androidName": "export_card_crop_showRight",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "context.more_options",
+          "androidName": "imager_more",
+          "status": "adopted"
+        },
+        {
+          "androidName": "imager_section_style",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_section_content",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_section_media",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_section_link",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_section_format",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_models",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_palette",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_backdrop",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_typeface",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_connector",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_decor",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_compose",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_parts",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_names",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_signature",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_language",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_place",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_arrangement",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_pick",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_framing",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_sound",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_clip",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_link_form",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_aspect",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_header",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_tilt",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_facet_scroll",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_part_quote",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_part_text",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_parts_last",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_link_form_text",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_link_form_chip",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_link_form_card",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_link_form_banner",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_place_backdrop",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_place_above",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_place_below",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_framing_zoom",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_framing_recenter",
+          "status": "android-only"
+        },
+        {
+          "androidName": "imager_visual_item",
+          "status": "android-only"
         }
       ]
     }

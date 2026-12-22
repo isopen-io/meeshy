@@ -89,20 +89,28 @@ data class CardFormat(
         CardToggle.USE_HANDLES -> copy(useHandles = value)
     }
 
-    /** Les options de « Détails » : le titre s'il existe, l'anonymat seulement pour un nom PEINT. */
-    fun offeredToggles(hasConversationTitle: Boolean, hasQuote: Boolean): List<CardToggle> = buildList {
+    /** À côté des éléments du corps : le titre s'il existe, la date, les heures. */
+    fun elementToggles(hasConversationTitle: Boolean): List<CardToggle> = buildList {
         if (hasConversationTitle) add(CardToggle.SHOW_CONVERSATION_TITLE)
-        add(CardToggle.SHOW_AUTHORS)
-        if (showAuthors && hasQuote) add(CardToggle.ANONYMIZE_QUOTED)
-        if (showAuthors) add(CardToggle.ANONYMIZE_REPLY)
-    }
-
-    /** Les options de « Frame » : la date, les heures, et le pseudo quand un nom est peint et connu. */
-    fun frameToggles(hasHandles: Boolean): List<CardToggle> = buildList {
         add(CardToggle.SHOW_DATE)
         add(CardToggle.SHOW_TIMES)
-        if (showAuthors && hasHandles) add(CardToggle.USE_HANDLES)
     }
+
+    /** Les noms, puis ce qui n'a d'effet que sur un nom PEINT : le pseudo s'il est connu, l'anonymat. */
+    fun nameToggles(hasQuote: Boolean, hasHandles: Boolean): List<CardToggle> = buildList {
+        add(CardToggle.SHOW_AUTHORS)
+        if (!showAuthors) return@buildList
+        if (hasHandles) add(CardToggle.USE_HANDLES)
+        if (hasQuote) add(CardToggle.ANONYMIZE_QUOTED)
+        add(CardToggle.ANONYMIZE_REPLY)
+    }
+
+    /** Un template hors des liaisons de la maquette l'en fait sortir : la carte n'est plus « Bulles » avec un filet. */
+    fun dressed(next: CardTemplateId): CardFormat =
+        copy(template = next, model = model.takeIf { CardModels.model(it)?.accepts(next.link) == true })
+
+    /** Au hasard : la maquette choisie garde sa liaison, seule chose qui la définit. */
+    fun shuffled(drawn: CardTemplateId): CardFormat = dressed(drawn.with(link = CardModels.model(model)?.link ?: drawn.link))
 
     val serialized: String
         get() = buildJsonObject {

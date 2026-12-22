@@ -90,27 +90,50 @@ class CardFormatTest {
     }
 
     @Test
-    fun `the details tab offers the title only when the conversation has one and anonymity only for a painted name`() {
+    fun `the elements offer the title only when the conversation has one, then the date and the times`() {
         val format = CardFormat.initial
-        assertThat(format.offeredToggles(hasConversationTitle = false, hasQuote = false))
-            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.ANONYMIZE_REPLY).inOrder()
-        assertThat(format.offeredToggles(hasConversationTitle = true, hasQuote = true))
-            .containsExactly(
-                CardToggle.SHOW_CONVERSATION_TITLE, CardToggle.SHOW_AUTHORS,
-                CardToggle.ANONYMIZE_QUOTED, CardToggle.ANONYMIZE_REPLY,
-            ).inOrder()
-        assertThat(format.copy(showAuthors = false).offeredToggles(hasConversationTitle = true, hasQuote = true))
-            .containsExactly(CardToggle.SHOW_CONVERSATION_TITLE, CardToggle.SHOW_AUTHORS).inOrder()
+        assertThat(format.elementToggles(hasConversationTitle = false)).containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
+        assertThat(format.elementToggles(hasConversationTitle = true))
+            .containsExactly(CardToggle.SHOW_CONVERSATION_TITLE, CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
     }
 
     @Test
-    fun `the frame tab offers date and times, and handles only for painted names with known handles`() {
+    fun `the names offer anonymity only for a painted name, and handles only when they are known`() {
         val format = CardFormat.initial
-        assertThat(format.frameToggles(hasHandles = false)).containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
-        assertThat(format.frameToggles(hasHandles = true))
-            .containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES, CardToggle.USE_HANDLES).inOrder()
-        assertThat(format.copy(showAuthors = false).frameToggles(hasHandles = true))
-            .containsExactly(CardToggle.SHOW_DATE, CardToggle.SHOW_TIMES).inOrder()
+        assertThat(format.nameToggles(hasQuote = false, hasHandles = false))
+            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.ANONYMIZE_REPLY).inOrder()
+        assertThat(format.nameToggles(hasQuote = true, hasHandles = true))
+            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.USE_HANDLES, CardToggle.ANONYMIZE_QUOTED, CardToggle.ANONYMIZE_REPLY).inOrder()
+        assertThat(format.copy(showAuthors = false).nameToggles(hasQuote = true, hasHandles = true)).containsExactly(CardToggle.SHOW_AUTHORS)
+    }
+
+    @Test
+    fun `every toggle keeps a place in the workshop`() {
+        val offered = CardFormat.initial.elementToggles(hasConversationTitle = true) + CardFormat.initial.nameToggles(hasQuote = true, hasHandles = true)
+        assertThat(offered).containsExactlyElementsIn(CardToggle.entries)
+    }
+
+    @Test
+    fun `a template whose connector the model does not offer leaves the model`() {
+        val bubbles = CardModels.builtIn.first { it.offeredLinks.size < CardLinkId.entries.size }
+        val dressed = bubbles.applied(CardFormat.initial)
+        val inside = dressed.template.with(link = bubbles.offeredLinks.last())
+        val outside = dressed.template.with(link = CardLinkId.entries.first { it !in bubbles.offeredLinks })
+
+        assertThat(dressed.dressed(inside).model).isEqualTo(bubbles.id)
+        assertThat(dressed.dressed(outside).model).isNull()
+        assertThat(dressed.dressed(outside).template).isEqualTo(outside)
+    }
+
+    @Test
+    fun `a random draw keeps the connector of the chosen model`() {
+        val model = CardModels.builtIn.first { it.offeredLinks.size < CardLinkId.entries.size }
+        val drawn = CardTemplateId(CardPaletteId.CITRON, CardTypefaceId.MACHINE, CardLinkId.entries.first { it != model.link })
+        val shuffled = model.applied(CardFormat.initial).shuffled(drawn)
+
+        assertThat(shuffled.model).isEqualTo(model.id)
+        assertThat(shuffled.template).isEqualTo(drawn.with(link = model.link))
+        assertThat(CardFormat.initial.copy(model = null).shuffled(drawn).template).isEqualTo(drawn)
     }
 
     @Test
