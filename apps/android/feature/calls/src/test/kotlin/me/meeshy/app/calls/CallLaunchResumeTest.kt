@@ -29,6 +29,7 @@ class CallLaunchResumeTest {
         reads: IntArray = IntArray(1),
         latch: CallLaunchResumeLatch = CallLaunchResumeLatch(),
         connections: Flow<Unit> = flowOf(Unit, Unit),
+        ledger: CallResumeLedger = CallResumeLedger(),
     ) = CallLaunchResume(
         connections = connections,
         ownActiveCall = { reads[0]++; session },
@@ -36,6 +37,7 @@ class CallLaunchResumeTest {
         isIdle = idle,
         fallbackPeerName = "Appel",
         latch = latch,
+        ledger = ledger,
     )
 
     @Test
@@ -47,6 +49,26 @@ class CallLaunchResumeTest {
             CallLaunchResumeRequest("call-1", "conv-1", "bob", "Bob", isVideo = true, isGroupConversation = false),
         )
         assertThat(reads[0]).isEqualTo(1)
+    }
+
+    @Test
+    fun `la reprise due est inscrite au registre - la pile d'appel la traite en reprise, pas en appel neuf (iOS CallResumeLedger)`() = runTest {
+        val ledger = CallResumeLedger()
+
+        resume(session(participant("me"), participant("bob", "Bob")), ledger = ledger).resumes().toList()
+
+        assertThat(ledger.isResuming("call-1")).isTrue()
+        assertThat(ledger.isResuming("call-2")).isFalse()
+    }
+
+    @Test
+    fun `aucune reprise due - rien d'inscrit au registre`() = runTest {
+        val ledger = CallResumeLedger()
+
+        resume(session(participant("me"), participant("bob", leftAt = "x")), ledger = ledger).resumes().toList()
+
+        assertThat(ledger.isResuming("call-1")).isFalse()
+        assertThat(ledger.isResuming("")).isFalse()
     }
 
     @Test
