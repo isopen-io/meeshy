@@ -33,7 +33,7 @@ type Props = {
 function Chip({ title, accent, onPress, data }: { readonly title: string; readonly accent: boolean; readonly onPress: () => void; readonly data: string }) {
   return (
     <button type="button" onClick={onPress} className="call-button-press grid min-h-11 place-items-center" data-call-plaque-action={data}>
-      <span className={`${accent ? 'bg-white text-neutral-950' : 'glass-call-disc text-on-media'} rounded-full px-3 py-1 text-mini font-semibold`}>{title}</span>
+      <span className={`${accent ? 'bg-on-media text-[var(--ios-indigo-950)]' : 'glass-call-disc text-on-media'} rounded-full px-3 py-1 text-mini font-semibold`}>{title}</span>
     </button>
   );
 }
