@@ -3,6 +3,7 @@ import { useStore } from 'zustand/react';
 
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { closeSendSheet, sendSheetStore, type SendSheetRequest } from '@/lib/send/send-sheet-store';
+import { appContentFirst } from '@/lib/view/content-first';
 
 /**
  * L'HÔTE DE LA FEUILLE D'ENVOI (#8884) — monté UNE fois par la coquille : toute
@@ -27,7 +28,7 @@ const LazySendSheet = lazy(loadSheet);
    chaque `import()` de l'entrée y paie sa liste de dépendances (#10974). Au lancement, la file relit ce qui n'était pas
    parti (IndexedDB) et le rejoue ; une file vide ne charge aucun port réseau. */
 const LazySendQueue = lazy(() =>
-  import('./send-toast-host').then(({ SendToastHost, startSendQueue, startOutboxDurability }) => {
+  appContentFirst.shown.then(() => import('./send-toast-host')).then(({ SendToastHost, startSendQueue, startOutboxDurability }) => {
     startSendQueue();
     /* Les envois du fil posés hors ligne (#14698) : relus et rejoués par la même frontière. */
     startOutboxDurability();
