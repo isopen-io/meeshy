@@ -1,8 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef } from 'react';
 
 import { AdminButton } from '@/components/admin/button';
-import { INK3 } from '@/components/admin/tone';
 import { personLabel } from '@/lib/admin/interpret/labels';
 import { useAdminMotive } from '@/lib/admin/use-admin-motive';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
@@ -11,10 +10,12 @@ import { updateAdminUser } from '@/lib/api/admin-user-actions';
 import { adminUserDetailQueryKey, type AdminUserDetail } from '@/lib/api/admin-user-detail';
 import { unlockAdminUser } from '@/lib/api/admin-user-security';
 import { setAdminUserVerification } from '@/lib/api/admin-user-verifications';
-import type { AdminUserRow, AdminUsersPage } from '@/lib/api/admin-users';
+import type { AdminPage } from '@/lib/api/admin-page';
+import type { AdminUserRow } from '@/lib/api/admin-users';
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult } from '@/lib/api/http';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 import { useOnline } from '@/lib/net/online';
 
 import { refusalOf } from './admin-member-parts';
@@ -35,8 +36,10 @@ import { refusalOf } from './admin-member-parts';
  * (`useAdminMotive`), le rang souverain n'en envoie pas. Sans `canManageUsers`, rien n'est
  * dessiné ; hors ligne, les gestes sont désactivés.
  */
+export type RowGestureId = 'unlock' | 'activate' | 'verify-email';
+
 type RowGesture = {
-  readonly id: 'unlock' | 'activate' | 'verify-email';
+  readonly id: RowGestureId;
   readonly label: AdminPlainCatalogKey;
   readonly success: AdminPlainCatalogKey;
   readonly patch: (row: AdminUserRow) => AdminUserRow;
@@ -57,19 +60,23 @@ export function rowGesturesOf(row: AdminUserRow, now: Date): readonly RowGesture
   ];
 }
 
-const isPage = (data: unknown): data is AdminUsersPage =>
-  typeof data === 'object' && data !== null && Array.isArray((data as { readonly users?: unknown }).users);
+const isPage = (data: unknown): data is AdminPage<AdminUserRow> =>
+  typeof data === 'object' && data !== null && Array.isArray((data as { readonly rows?: unknown }).rows);
 
 export function AdminUserRowActions({
   row,
   language,
   onAnnounce,
+  running,
+  onRunning,
   deps = apiDeps,
   now = () => new Date(),
 }: {
   readonly row: AdminUserRow;
   readonly language: AdminLanguage;
-  readonly onAnnounce: (texte: string) => void;
+  readonly onAnnounce: (texte: string, tone?: AnnouncementTone) => void;
+  readonly running: RowGestureId | null;
+  readonly onRunning: (id: string, gesture: RowGestureId | null) => void;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
 }) {
@@ -77,18 +84,12 @@ export function AdminUserRowActions({
   const motive = useAdminMotive(language);
   const client = useQueryClient();
   const online = useOnline();
-  const [running, setRunning] = useState<RowGesture['id'] | null>(null);
+  const span = useRef<HTMLSpanElement>(null);
 
   if (!reach.can('canManageUsers')) return null;
   const offered = rowGesturesOf(row, now());
-  const visible = GESTURES.filter((gesture) => offered.includes(gesture.id));
-  if (visible.length === 0) {
-    return (
-      <span className="text-caption" style={{ color: INK3 }}>
-        {translateAdmin(language, 'admin.people.row.none')}
-      </span>
-    );
-  }
+  const visible = GESTURES.filter((gesture) => offered.includes(gesture.id) || gesture.id === running);
+  if (visible.length === 0) return null;
 
   const reason = motive.fallback === undefined ? {} : { reason: motive.fallback };
   const call = (id: RowGesture['id']): Promise<ApiResult<AdminUserDetail>> => {
@@ -99,16 +100,18 @@ export function AdminUserRowActions({
 
   async function run(gesture: RowGesture) {
     if (running !== null) return;
-    setRunning(gesture.id);
+    onRunning(row.id, gesture.id);
+    const name = span.current?.closest('[data-admin-row],[data-admin-card]')?.querySelector<HTMLAnchorElement>('a[href]') ?? null;
     const snapshots = client.getQueriesData<unknown>({ queryKey: ['admin', 'users'] });
     client.setQueriesData<unknown>({ queryKey: ['admin', 'users'] }, (page: unknown) =>
-      isPage(page) ? { ...page, users: page.users.map((candidate) => (candidate.id === row.id ? gesture.patch(candidate) : candidate)) } : page,
+      isPage(page) ? { ...page, rows: page.rows.map((candidate) => (candidate.id === row.id ? gesture.patch(candidate) : candidate)) } : page,
     );
     const result = await call(gesture.id);
-    setRunning(null);
+    if (result.ok) name?.focus();
+    onRunning(row.id, null);
     if (!result.ok) {
       for (const [key, data] of snapshots) client.setQueryData(key, data);
-      onAnnounce(refusalOf(result, language));
+      onAnnounce(refusalOf(result, language), 'error');
       return;
     }
     client.setQueryData(adminUserDetailQueryKey(row.id), result.data);
@@ -118,7 +121,7 @@ export function AdminUserRowActions({
 
   const name = personLabel(row, language);
   return (
-    <span className="flex flex-wrap justify-end gap-2 md:justify-start" data-admin-row-actions={row.id}>
+    <span ref={span} className="flex flex-wrap justify-end gap-2 md:justify-start" data-admin-row-actions={row.id}>
       {visible.map((gesture) => (
         <AdminButton
           key={gesture.id}

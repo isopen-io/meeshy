@@ -347,9 +347,34 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         let code = try barSource()
 
         XCTAssertFalse(code.contains("ProgressView("), "La barre linéaire redisait l'anneau : elle est partie.")
-        XCTAssertTrue(code.contains("MeeshyProgressRing("), "L'anneau est celui du kit (K09), pas un arc local.")
+        XCTAssertTrue(code.contains("AudioPlayerPlayControl("),
+                      "L'anneau est celui du kit (K09), porté par l'atome de lecture, pas un arc local (#21831).")
+        XCTAssertFalse(code.contains("MeeshyProgressRing("), "Aucun second anneau assemblé à côté de l'atome.")
         XCTAssertFalse(code.contains(".trim(from:"), "Aucun arc redessiné à la main.")
-        XCTAssertTrue(code.contains("MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress)"))
+        XCTAssertTrue(code.contains("MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress,"))
+    }
+
+    // MARK: - Le même contrôle que partout ailleurs (#21831)
+
+    func test_playGlyph_isTheKitControl_notARedrawnGlyph() throws {
+        let code = try barSource()
+        XCTAssertTrue(code.contains("AudioPlayerPlayControl("), "Une seule façon de jouer un audio : l'atome du kit.")
+        XCTAssertFalse(code.contains("Image(systemName: isPlaying ? \"pause.fill\" : \"play.fill\")"),
+                       "Le glyphe lecture / pause n'est plus redessiné dans la barre.")
+        XCTAssertTrue(code.contains("size: .s32"), "Le plus petit disque du kit, dans le cadre de toucher de 44 pt.")
+    }
+
+    func test_showsRemainingClock_forAFileSound_andTheTalkie_notTheVoiceNote() {
+        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .file),
+                      "Le décompte « −m:ss » est obligatoire sur toute lecture de fichier son.")
+        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .talkie))
+        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .voice))
+        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: nil))
+    }
+
+    func test_remainingClock_isTheKitClock() throws {
+        let code = try barSource()
+        XCTAssertTrue(code.contains("AudioRemainingClock("), "Le décompte du mini-lecteur est celui de la bulle.")
     }
 
     func test_quantized_outOfBounds_isClamped() {
@@ -388,5 +413,62 @@ final class MiniAudioPlayerBarTests: XCTestCase {
 
     func test_ring_fitsInsideTheTouchFrame() {
         XCTAssertLessThanOrEqual(MiniAudioPlayerProgressRule.ringDiameter, 44)
+    }
+
+    // MARK: - Un fichier son se lit par son titre (#21694)
+
+    private func queued(kind: AudioKind?, name: String?, isProtected: Bool = false) -> QueuedAudio {
+        QueuedAudio(attachmentId: "a1", messageId: "m1", conversationId: "c1", fileUrl: "https://x/a1.mp3",
+                    durationMs: 1000, senderName: "Zoé", senderAvatarURL: nil,
+                    receivedAt: Date(timeIntervalSince1970: 0), isProtected: isProtected,
+                    audioKind: kind, fileName: name)
+    }
+
+    func test_displayLines_file_titleThenSender() {
+        let context = ActiveAudioContext(from: queued(kind: .file, name: "Réunion budget.mp3"),
+                                         conversationName: "Équipe", conversationArtworkURL: nil)
+        XCTAssertEqual(context.displayLines.primary, "Réunion budget.mp3")
+        XCTAssertEqual(context.displayLines.secondary, "Zoé")
+    }
+
+    func test_displayLines_voiceAndTalkie_senderThenConversation() {
+        for kind in [AudioKind.voice, .talkie, .voicemail] {
+            let context = ActiveAudioContext(from: queued(kind: kind, name: "voice.m4a"),
+                                             conversationName: "Équipe", conversationArtworkURL: nil)
+            XCTAssertNil(context.title)
+            XCTAssertEqual(context.displayLines.primary, "Zoé")
+            XCTAssertEqual(context.displayLines.secondary, "Équipe")
+        }
+    }
+
+    func test_title_protectedOrUnnamedFile_isNil() {
+        XCTAssertNil(queued(kind: .file, name: "secret.mp3", isProtected: true).title)
+        XCTAssertNil(queued(kind: .file, name: "   ").title)
+        XCTAssertNil(queued(kind: .file, name: nil).title)
+    }
+
+    func test_accessibilityLabel_file_saysTheTitleItShows() {
+        let file = ActiveAudioContext(from: queued(kind: .file, name: "Réunion budget.mp3"),
+                                      conversationName: "Équipe", conversationArtworkURL: nil)
+        let label = MiniAudioPlayerBar.nowPlayingAccessibilityLabel(for: file)
+        XCTAssertTrue(label.contains("Réunion budget.mp3"), "VoiceOver dit le titre que la barre montre")
+        XCTAssertTrue(label.contains("Zoé"))
+        XCTAssertTrue(label.contains("Équipe"))
+    }
+
+    func test_accessibilityLabel_voice_neverInventsATitle() {
+        let voice = ActiveAudioContext(from: queued(kind: .voice, name: "voice.m4a"),
+                                       conversationName: "Équipe", conversationArtworkURL: nil)
+        let label = MiniAudioPlayerBar.nowPlayingAccessibilityLabel(for: voice)
+        XCTAssertFalse(label.contains("voice.m4a"), "un vocal ne se nomme pas par son fichier")
+        XCTAssertTrue(label.contains("Zoé"))
+        XCTAssertTrue(label.contains("Équipe"))
+    }
+
+    func test_title_survivesTheLanguageVariant() {
+        let variant = queued(kind: .file, name: "Réunion.mp3").playing(url: "https://x/a1-en.mp3", language: "en",
+                                                                       isTranslated: true)
+        XCTAssertEqual(variant.title, "Réunion.mp3")
+        XCTAssertEqual(variant.audioKind, .file)
     }
 }

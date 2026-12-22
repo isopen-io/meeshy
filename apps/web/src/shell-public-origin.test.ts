@@ -21,7 +21,28 @@ import { describe, expect, test } from 'bun:test';
  * précède de l'origine déclarée au déploiement (#10208) — sur la même ligne. Une liste
  * `origins: [webOriginOf(…), location.origin]` (reconnaître un lien interne)
  * reste permise : elle ne compose rien.
+ *
+ * Et une lecture qui ne compose AUCUN lien, mais reconnaît les fichiers que la
+ * page a chargés depuis sa propre origine, lit l'origine de la PAGE par nature :
+ * dans la coque, ses chunks viennent bien de `https://localhost`. Elle
+ * s'inscrit ci-dessous avec sa raison, jamais par un détour d'écriture — et
+ * c'est sa LIGNE qui s'inscrit, pas son fichier (#25703) : une autre lecture
+ * du même fichier reste visée, et une inscription qui ne désigne plus
+ * exactement une ligne fait tomber le témoin.
  */
+
+type PageOriginRead = { readonly file: string; readonly line: string; readonly reason: string };
+
+const PAGE_ORIGIN_READS: readonly PageOriginRead[] = [
+  {
+    file: 'lib/net/code-cache-warmup.ts',
+    line: 'origin: window.location.origin,',
+    reason:
+      "le réchauffage du seau de code (#25664) ne garde que les chunks /assets/ de l'origine qui les a servis ; il ne compose aucun lien",
+  },
+];
+
+type SourceFile = { readonly file: string; readonly text: string };
 
 const SRC = fileURLToPath(new URL('.', import.meta.url));
 
@@ -32,19 +53,67 @@ const sources = (dir: string): readonly string[] =>
     return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
   });
 
-const rawOriginReads = (): readonly string[] =>
-  sources(SRC)
-    .filter((path) => !path.endsWith('/lib/links/web-origin.ts'))
-    .flatMap((path) =>
-      readFileSync(path, 'utf8')
+const tree = (): readonly SourceFile[] =>
+  sources(SRC).map((path) => ({ file: relative(SRC, path), text: readFileSync(path, 'utf8') }));
+
+const isPageOriginRead = (file: string, line: string, reads: readonly PageOriginRead[]): boolean =>
+  reads.some((read) => read.file === file && read.line === line.trim());
+
+const rawOriginReads = (files: readonly SourceFile[], reads: readonly PageOriginRead[]): readonly string[] =>
+  files
+    .filter(({ file }) => file !== 'lib/links/web-origin.ts')
+    .flatMap(({ file, text }) =>
+      text
         .split('\n')
-        .map((line, index) => ({ line, at: `${relative(SRC, path)}:${index + 1}` }))
-        .filter(({ line }) => /location\.origin/.test(line) && !line.includes('webOriginOf(') && !line.includes('publicWebOrigin(')),
-    )
-    .map(({ at }) => at);
+        .map((line, index) => ({ line, at: `${file}:${index + 1}` }))
+        .filter(
+          ({ line }) =>
+            /location\.origin/.test(line) &&
+            !line.includes('webOriginOf(') &&
+            !line.includes('publicWebOrigin(') &&
+            !isPageOriginRead(file, line, reads),
+        )
+        .map(({ at }) => at),
+    );
+
+const staleReads = (files: readonly SourceFile[], reads: readonly PageOriginRead[]): readonly string[] =>
+  reads
+    .filter(({ file, line }) => {
+      const text = files.find((source) => source.file === file)?.text ?? '';
+      const matches = text.split('\n').filter((candidate) => candidate.trim() === line).length;
+      return (
+        matches !== 1 ||
+        !/location\.origin/.test(line) ||
+        /webOriginOf\(|publicWebOrigin\(|navigator\.share|clipboard/.test(text)
+      );
+    })
+    .map(({ file, line }) => `${file} « ${line} »`);
 
 describe("l'origine d'un lien partagé", () => {
   test("aucune lecture de location.origin n'échappe à webOriginOf", () => {
-    expect(rawOriginReads()).toEqual([]);
+    expect(rawOriginReads(tree(), PAGE_ORIGIN_READS)).toEqual([]);
+  });
+
+  test("une lecture de l'origine de la page inscrite désigne exactement une ligne d'un fichier qui ne compose aucun lien : sinon elle sort de la liste", () => {
+    expect(staleReads(tree(), PAGE_ORIGIN_READS)).toEqual([]);
+  });
+
+  test("une inscription morte ou ambiguë fait tomber le témoin", () => {
+    const file = 'lib/net/code-cache-warmup.ts';
+    const read = { file, line: 'origin: window.location.origin,', reason: 'x'.repeat(40) };
+    expect(staleReads([{ file, text: '    origin: env.origin,' }], [read])).toEqual([`${file} « ${read.line} »`]);
+    expect(
+      staleReads([{ file, text: ['    origin: window.location.origin,', '    origin: window.location.origin,'].join('\n') }], [read]),
+    ).toEqual([`${file} « ${read.line} »`]);
+  });
+
+  test("l'inscription couvre sa ligne, pas son fichier : une seconde lecture brute du même fichier reste visée", () => {
+    const file = 'lib/net/code-cache-warmup.ts';
+    const text = ['    origin: window.location.origin,', '    log: `${window.location.origin}/l/${token}`,'].join('\n');
+    expect(rawOriginReads([{ file, text }], PAGE_ORIGIN_READS)).toEqual([`${file}:2`]);
+  });
+
+  test("chaque lecture inscrite dit pourquoi elle veut l'origine de la page", () => {
+    expect(PAGE_ORIGIN_READS.filter(({ reason }) => reason.trim().length < 40).map(({ file }) => file)).toEqual([]);
   });
 });

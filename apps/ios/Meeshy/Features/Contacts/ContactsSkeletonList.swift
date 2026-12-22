@@ -2,15 +2,9 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Cold-start placeholder for a single Contacts-hub row (avatar + two text
-/// lines). Mirrors the row shape every tab already renders once data lands
-/// (avatar, name, subtitle) so the vertical rhythm survives the swap to live
-/// rows — same idea as the ticket column `MeeshySkeletonColumn`, sized for a contact/call row instead
-/// of a link row.
-///
-/// Leaf view: no `@ObservedObject`/`@StateObject`, no singleton read besides
-/// the calculated `ThemeManager.shared` accessor already used by every other
-/// skeleton in `MeeshySDK/Primitives/SkeletonView.swift`.
+/// Le squelette d'une ligne du hub Contacts (avatar et deux lignes), composé des atomes de K38
+/// (`MeeshySkeleton`) : leur reflet unique suit K26 et s'arrête sous « Réduire les animations ».
+/// Mêmes mesures que la ligne vivante, pour que le rythme vertical survive à l'échange.
 private struct ContactsSkeletonRow: View {
     private let accentColor: String
     private var theme: ThemeManager { ThemeManager.shared }
@@ -21,20 +15,11 @@ private struct ContactsSkeletonRow: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Circle()
-                .fill(theme.textMuted.opacity(MeeshyOpacity.light))
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-
+            MeeshySkeleton(shape: .circle(diameter: Double(MeeshyControlSize.tapTarget)))
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                RoundedRectangle(cornerRadius: MeeshyRadius.xxs)
-                    .fill(theme.textMuted.opacity(MeeshyOpacity.light))
-                    .frame(width: 120, height: 14)
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(theme.textMuted.opacity(MeeshyOpacity.subtle))
-                    .frame(width: 80, height: 11)
+                MeeshySkeleton(shape: .line(widthRatio: 0.55))
+                MeeshySkeleton(shape: .line(widthRatio: 0.35))
             }
-
-            Spacer()
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
@@ -42,7 +27,6 @@ private struct ContactsSkeletonRow: View {
             RoundedRectangle(cornerRadius: MeeshyRadius.md)
                 .fill(theme.surfaceGradient(tint: accentColor))
         )
-        .shimmer()
         .accessibilityHidden(true)
     }
 }

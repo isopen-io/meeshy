@@ -15,6 +15,8 @@ export type ThemeEngineReport = Readonly<{
   readonly missingEngineFiles: readonly string[];
 }>;
 
+export declare const DEFAULT_SRC: string;
+
 export declare const ENGINE_FILES: readonly string[];
 
 export declare function isInScope(path: string): boolean;
@@ -24,3 +26,7 @@ export declare function scanSource(text: string): readonly ThemeEngineViolation[
 export declare function auditSources(
   sources: readonly Readonly<{ readonly path: string; readonly text: string }>[],
 ): ThemeEngineReport;
+
+export declare function auditTree(src: string): ThemeEngineReport;
+
+export declare function formatReport(report: ThemeEngineReport): string;

@@ -16,7 +16,7 @@ struct KernelEntryGrid: View {
             ForEach(entries) { entry in
                 KernelSealedTile(entry: entry, checked: selection.isActive ? selection.contains(entry.id) : nil)
                     .contentShape(Rectangle())
-                    .onTapGesture { onTouch(entry) }
+                    .modifier(OpensCard { onTouch(entry) })
                     .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
@@ -45,7 +45,7 @@ struct KernelEntryList: View {
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
-            .onTapGesture { onTouch(entry) }
+            .modifier(OpensCard { onTouch(entry) })
             .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)

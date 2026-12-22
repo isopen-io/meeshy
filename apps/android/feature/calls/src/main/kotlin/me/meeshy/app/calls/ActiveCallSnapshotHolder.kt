@@ -3,6 +3,7 @@ package me.meeshy.app.calls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.ongoing.CallActivitySnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +33,14 @@ class ActiveCallSnapshotHolder @Inject constructor() {
     /** Le dernier instantané servi par la loi ; `null` = aucun appel à montrer. */
     val snapshot: StateFlow<CallActivitySnapshot?> = _snapshot.asStateFlow()
 
+    private val _identity = MutableStateFlow(ActiveCallIdentity.NONE)
+
+    /**
+     * L'appel de CET appareil, lu par la ligne de liste et la bulle du fil (#24244). Contrairement à [snapshot],
+     * il existe aussi pendant la sonnerie d'un appel entrant, et pendant la fraction de seconde de sa fin.
+     */
+    val identity: StateFlow<ActiveCallIdentity> = _identity.asStateFlow()
+
     private val _microphoneMuted = MutableStateFlow(false)
 
     /**
@@ -45,6 +54,10 @@ class ActiveCallSnapshotHolder @Inject constructor() {
 
     fun publish(snapshot: CallActivitySnapshot?) {
         _snapshot.value = snapshot
+    }
+
+    fun publishIdentity(identity: ActiveCallIdentity) {
+        _identity.value = identity
     }
 
     fun setMicrophoneMuted(muted: Boolean) {

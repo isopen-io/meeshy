@@ -55,6 +55,10 @@
         {
           "androidName": "call_video_thermal_audio_only",
           "status": "android-only"
+        },
+        {
+          "androidName": "call_video_camera_lost_audio_only",
+          "status": "android-only"
         }
       ]
     }

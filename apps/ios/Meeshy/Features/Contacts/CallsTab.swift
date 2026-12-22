@@ -7,15 +7,17 @@ import MeeshyUI
 /// after page as the list scrolls (#8066). The search and the video filter are
 /// answered by the gateway (#8203). Tap a row for details; use the
 /// trailing call button to redial; swipe a row to erase it from your own
-/// journal, or erase everything at once. Missed calls read in red.
+/// journal, or erase everything at once from the hub's ⋯. Missed calls read in red.
 struct CallsTab: View {
     @ObservedObject var viewModel: CallsViewModel
+    /// « Tout effacer » vit au ⋯ de l'en-tête du hub, qui pose ce drapeau ; le journal garde la confirmation.
+    /// Déclaré avant `isActive` : l'initialiseur membre à membre suit cet ordre, celui de l'appel du hub.
+    @Binding var confirmsClearAll: Bool
     var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
 
     private var theme: ThemeManager { ThemeManager.shared }
     @State private var selectedCall: APICallRecord?
-    @State private var confirmsClearAll = false
 
     private static let searchDebounceDuration: Duration = .milliseconds(250)
 
@@ -59,52 +61,39 @@ struct CallsTab: View {
 
     // MARK: - Filter Chips
 
+    /// « Tous » et « Manqués » se choisissent l'un ou l'autre ; « Vidéo » se pose par-dessus. Une seule rangée
+    /// de puces du kit, que le journal pilote (la sélection vient du modèle).
+    private nonisolated enum CallChip: Hashable, Sendable {
+        case filter(CallHistoryFilter)
+        case video
+    }
+
     private var filterChips: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            chip(.all, label: String(localized: "calls.filter.all", defaultValue: "Tous", bundle: .main))
-            chip(.missed, label: String(localized: "calls.filter.missed", defaultValue: "Manqués", bundle: .main))
-            videoChip
-            Spacer()
-            if !viewModel.calls.isEmpty {
-                clearAllButton
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.smPlus)
+        let selection: Set<CallChip> = viewModel.type == .video
+            ? [.filter(viewModel.filter), .video]
+            : [.filter(viewModel.filter)]
+        return MeeshyChipRow(
+            [
+                MeeshyChip(id: CallChip.filter(.all), title: String(localized: "calls.filter.all", defaultValue: "Tous", bundle: .main)),
+                MeeshyChip(id: CallChip.filter(.missed), title: String(localized: "calls.filter.missed", defaultValue: "Manqués", bundle: .main)),
+                MeeshyChip(id: CallChip.video, title: String(localized: "calls.filter.video", defaultValue: "Vidéo", bundle: .main))
+            ],
+            selection: selection,
+            label: String(localized: "calls.filter.a11y", defaultValue: "Filtrer le journal d'appels", bundle: .main),
+            mode: .multiple,
+            surface: .theme,
+            size: .compact,
+            inset: MeeshySpacing.lg,
+            onChange: { _, tapped in choose(tapped) }
+        )
+        .padding(.vertical, MeeshySpacing.xs)
     }
 
-    private func chip(_ filter: CallHistoryFilter, label: String) -> some View {
-        let isSelected = viewModel.filter == filter
-        return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
-            viewModel.setFilter(filter)
+    private func choose(_ chip: CallChip) {
+        switch chip {
+        case .filter(let filter): viewModel.setFilter(filter)
+        case .video: viewModel.setType(viewModel.type == .video ? .all : .video)
         }
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var videoChip: some View {
-        let isSelected = viewModel.type == .video
-        let label = String(localized: "calls.filter.video", defaultValue: "Vidéo", bundle: .main)
-        return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
-            viewModel.setType(isSelected ? .all : .video)
-        }
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-
-    private var clearAllButton: some View {
-        Button {
-            confirmsClearAll = true
-        } label: {
-            Text(String(localized: "calls.clearAll", defaultValue: "Tout effacer", bundle: .main))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MeeshyColors.error)
-                .padding(.horizontal, MeeshySpacing.sm)
-                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(String(localized: "calls.clearAll.confirm.message", defaultValue: "Les autres participants gardent le leur.", bundle: .main))
     }
 
     private var eraseFailedBanner: some View {
@@ -380,12 +369,13 @@ struct CallRowDialButton: View {
                 Label(String(localized: "call.start.video", defaultValue: "Appel vidéo", bundle: .main), systemImage: "video.fill")
             }
         } label: {
-            Image(systemName: defaultIsVideo ? "video.fill" : "phone.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MeeshyColors.indigo500)
-                // 44x44 — Apple HIG minimum tap target (was 40x40).
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
+            MeeshyGlassButtonFace(
+                systemImage: defaultIsVideo ? "video.fill" : "phone.fill",
+                size: ContactReachRecipe.size,
+                tone: ContactReachRecipe.tone,
+                glyphTint: MeeshyColors.indigo500
+            )
+            .contentShape(Rectangle().inset(by: -ContactReachRecipe.size.hitSlack))
         }
         .accessibilityLabel(accessibilityLabel ?? String(localized: "calls.redial", defaultValue: "Rappeler", bundle: .main))
         .accessibilityHint(String(localized: "calls.redial.hint", defaultValue: "Ouvre le choix entre appel vocal et appel vidéo", bundle: .main))

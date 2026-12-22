@@ -2,9 +2,9 @@ import '@/styles/call-button-press.css';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { CallMember } from '@/lib/calls/call-store';
-import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
@@ -79,7 +79,6 @@ export function CallModerationMenu({
   const anchor = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  const glass = useGlassToneRef(prominent);
   const trigger = () => anchor.current?.querySelector<HTMLElement>('[data-call-moderate]');
 
   useEffect(() => {
@@ -119,7 +118,6 @@ export function CallModerationMenu({
   return (
     <div ref={anchor} className="relative" data-call-moderation={member.userId}>
       <button
-        ref={glass}
         type="button"
         aria-label={t(language, 'callControls.moderate.menu', { name: member.name })}
         title={t(language, 'callControls.moderate.menu', { name: member.name })}
@@ -130,10 +128,10 @@ export function CallModerationMenu({
           setPlacement(menuPlacement(trigger(), align));
           setOpen((value) => !value);
         }}
-        className={`${prominent ? 'glass-call-prominent' : 'glass-call'} grid size-11 shrink-0 place-items-center rounded-full text-on-media call-button-press`}
+        className="call-button-press grid shrink-0 place-items-center rounded-full"
         data-call-moderate={member.userId}
       >
-        {glyphs.more}
+        <MeeshyGlassButtonFace glyph={glyphs.more} size={44} tone={prominent ? 'onLight' : 'deep'} />
       </button>
       {open && typeof document !== 'undefined' ? createPortal(
         <div

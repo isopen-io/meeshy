@@ -6,7 +6,6 @@ import { AdminMomentText } from '@/components/admin/meta';
 import { COMMUNITY_ROLES } from '@/lib/admin/community-list';
 import { useCommunityMembersList } from '@/lib/admin/community-members-list';
 import { interpretParticipantRole } from '@/lib/admin/interpret/enums';
-import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { personRef } from '@/lib/admin/post-entities';
 import type { AdminDeps } from '@/lib/api/admin';
@@ -36,7 +35,6 @@ export function AdminCommunityMembers({
 }) {
   const list = useCommunityMembersList({ communityId, deps, enabled: true });
   const all = { value: '', label: translateAdmin(language, 'admin.list.all') };
-  const total = list.query.data?.total;
 
   const columns: readonly AdminColumn<AdminCommunityMember>[] = [
     {
@@ -114,7 +112,6 @@ export function AdminCommunityMembers({
             },
           ]}
           onReset={list.reset}
-          {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.community.members.count', { count: formatCount(total, language) }) })}
         />
       }
     />

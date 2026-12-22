@@ -8,7 +8,7 @@ import { seasonStepReward } from '@meeshy/shared/utils/game/season';
 import { previewSparksMint, sparksAfterPrestige } from '@meeshy/shared/utils/game/sparks';
 
 import type { EngagementWithGame } from '@/lib/api/engagement';
-import { recordOf, servedSparksOf, shownLevel, stepFactsOf, treasuryAt, withMintCounters } from '@/lib/view/game-optimistic';
+import { recordOf, servedSparksOf, shownLevel, stepFactsOf, treasuryAt, withMintCounters, withSparksCredit } from '@/lib/view/game-optimistic';
 
 /**
  * LES MISES À JOUR OPTIMISTES DE LA VAGUE 2 (#9481, #9384 à #9389) — la même
@@ -88,15 +88,27 @@ export const afterAbandon = (view: EngagementWithGame): EngagementWithGame =>
 
 // --- La saison ---
 
-/** Réclamer une étape atteinte et pas encore réclamée ; la prochaine récompense avance. */
-export const afterSeasonClaim = (view: EngagementWithGame, step: number): EngagementWithGame =>
-  onSeason(view, (season) => {
+/**
+ * Réclamer une étape atteinte et pas encore réclamée ; la prochaine récompense avance, et ce que l'étape donne se
+ * crédite tout de suite (#25400) : ses étincelles par la loi du gain, son gel dans la limite du plafond. Le fragment et la
+ * coupe attendent la relecture.
+ */
+export const afterSeasonClaim = (view: EngagementWithGame, step: number): EngagementWithGame => {
+  const before = view.game?.season;
+  const claimed = onSeason(view, (season) => {
     if (!Number.isInteger(step) || step < 1 || step > season.steps || season.claimedSteps.includes(step)) return null;
     const claimedSteps = [...season.claimedSteps, step].sort((a, b) => a - b);
     const nextStep = Array.from({ length: season.steps }, (_, i) => i + 1).find((s) => !claimedSteps.includes(s));
     const reward = nextStep === undefined ? null : seasonStepReward(nextStep, season.stepPoints);
     return { ...season, claimedSteps, nextReward: nextStep === undefined || reward === null ? null : { step: nextStep, reward } };
   });
+  if (claimed === view || before === undefined || before === null) return claimed;
+  const reward = seasonStepReward(step, before.stepPoints);
+  if (reward?.kind === 'points') return withSparksCredit(claimed, reward.amount);
+  if (reward?.kind !== 'freeze' || claimed.game === undefined) return claimed;
+  const flame = claimed.game.flame;
+  return { ...claimed, game: { ...claimed.game, flame: { ...flame, freezes: Math.min(flame.maxFreezes, flame.freezes + reward.amount) } } };
+};
 
 export const afterSealBought = (view: EngagementWithGame): EngagementWithGame => {
   const season = view.game?.season;

@@ -3,10 +3,11 @@ import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
-import { Glyph, GlyphSvg } from '@/components/glyph';
+import { GlyphSvg } from '@/components/glyph';
 import { STARRED_GLYPHS } from '@/components/glyphs-starred';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { NoticePill } from '@/components/thread-chrome';
 import { MessageExcerpt } from '@/components/message-excerpt';
 import { StarredMoreMenu } from '@/components/starred-more-menu';
@@ -25,7 +26,7 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useConversationPreferences } from '@/lib/view/use-conversation-preferences';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
-import { Link } from '@/routes/route-table';
+import { href, Link, navigate } from '@/routes/route-table';
 import { PushedScreenHeader } from '@/routes/pushed-screen-header';
 
 /**
@@ -62,55 +63,38 @@ export function StarredMessagesHeader({ trailing }: { readonly trailing?: ReactN
 
 /**
  * **L'ÉTAT VIDE APPREND LE GESTE** — le texte d'iOS (`starred.messages.empty.*`),
- * puis la porte du geste : les conversations. Aucun `role="alert"` : une liste
- * vide n'est pas une panne. Le glyphe est décoratif.
+ * puis la porte du geste : les conversations. Le bloc d'état du kit (#25761) ;
+ * le geste reste appris derrière le (i), sous le bloc. Une liste vide n'est pas
+ * une panne : le bloc l'annonce en `status`.
  */
 export function StarredMessagesEmpty() {
   const language = currentInterfaceLanguage();
   return (
-    <li data-starred-empty className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span aria-hidden="true" style={{ color: 'var(--color-warning)', opacity: 0.6 }}>
-        <GlyphSvg glyph={STARRED_GLYPHS.star} size={44} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, 'starred.messages.empty.title')}
-      </p>
+    <li data-starred-empty className="grid flex-1 content-center justify-items-center gap-3 px-6">
+      <MeeshyStateBlock
+        kind="empty"
+        title={translate(language, 'starred.messages.empty.title')}
+        glyph={<GlyphSvg glyph={STARRED_GLYPHS.star} size={28} />}
+        primary={{ title: translate(language, 'starred.messages.empty.cta'), perform: () => navigate(href('list')) }}
+      />
       <InfoAlone
         hint={{ label: translate(language, 'starred.messages.empty.question'), text: translate(language, 'starred.messages.empty.subtitle'), glyph: SETTINGS_GLYPHS.info }}
       />
-      <Link
-        to="list"
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'starred.messages.empty.cta')}
-      </Link>
     </li>
   );
 }
 
-/** À CACHE VIDE seulement — le hors-ligne dit autre chose que la panne, et la reprise reste offerte. */
-export function StarredMessagesError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
+/** À CACHE VIDE seulement — le hors-ligne dit autre chose que la panne, et la reprise reste offerte, occupée pendant l'essai. */
+export function StarredMessagesError({ online, onRetry, isPending = false }: { readonly online: boolean; readonly onRetry: () => void; readonly isPending?: boolean | undefined }) {
   const language = currentInterfaceLanguage();
   return (
-    <li role="alert" data-starred-error className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'starred.messages.error.title' : 'feed.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, online ? 'starred.messages.error.body' : 'starred.messages.offline.body')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'feed.retry')}
-      </button>
+    <li data-starred-error className="grid flex-1 content-center px-6">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'starred.messages.error.title' : 'feed.offline.title')}
+        message={translate(language, online ? 'starred.messages.error.body' : 'starred.messages.offline.body')}
+        primary={{ title: translate(language, 'feed.retry'), perform: onRetry, isPending }}
+      />
     </li>
   );
 }
@@ -258,7 +242,7 @@ export default function StarredMessagesScreen() {
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(language, 'starred.messages.loading') } : {})}
       >
         {corpus.data === undefined && corpus.isError ? (
-          <StarredMessagesError online={online} onRetry={() => void corpus.refetch()} />
+          <StarredMessagesError online={online} onRetry={() => void corpus.refetch()} isPending={corpus.isFetching} />
         ) : loading ? (
           <li className="flex flex-col gap-2.5">
             <StarredSkeleton count={3} />

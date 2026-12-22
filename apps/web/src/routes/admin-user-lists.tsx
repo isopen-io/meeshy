@@ -1,11 +1,13 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { CONVERSATION_TYPES } from '@/lib/admin/conversation-list';
 import { AdminBadge } from '@/components/admin/badges';
 import { AdminListToolbar } from '@/components/admin/list-toolbar';
 import { AdminMomentText } from '@/components/admin/meta';
-import { AdminSkeleton } from '@/components/admin/states';
+import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
+import { AdminPager } from '@/components/admin/pager';
+import { BRAND, EDGE, INK, INK2, SURFACE } from '@/components/admin/tone';
 import { interpretConversationState, interpretConversationType, interpretParticipantRole } from '@/lib/admin/interpret/enums';
 import { conversationLabel, personLabel } from '@/lib/admin/interpret/labels';
 import { formatBytes, formatCount } from '@/lib/admin/interpret/numbers';
@@ -86,39 +88,42 @@ import { AdminConversationSettingsSheet } from './admin-conversation-settings-sh
  * ce que chaque tri et chaque filtre rendent.
  */
 
-const INK = 'var(--color-ios-ink)';
-const INK2 = 'var(--color-ios-ink-2)';
+const CARTE = { backgroundColor: SURFACE, border: `1px solid ${EDGE}` } as const;
 
-const CARTE = {
-  backgroundColor: 'var(--color-ios-surface)',
-  border: '1px solid var(--color-edge)',
-} as const;
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
+/**
+ * Le pied d'une liste de la fiche : le PAGER du kit (#25496), à taille de page fixe — l'intervalle
+ * sur le total servi, puis Précédents / Suivants.
+ */
 function Pagination({
   language,
   offset,
+  count,
+  total,
   hasMore,
   taille,
   onOffset,
 }: {
   readonly language: AdminLanguage;
   readonly offset: number;
+  readonly count: number;
+  readonly total: number;
   readonly hasMore: boolean;
   readonly taille: number;
   readonly onOffset: (valeur: number) => void;
 }) {
-  const bouton = 'rounded-chip px-4 text-body font-semibold disabled:opacity-40';
-  const fond = { minHeight: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 16%, transparent)', color: INK };
-
   return (
-    <div className="flex justify-between gap-2 pt-2">
-      <button type="button" disabled={offset === 0} onClick={() => onOffset(Math.max(0, offset - taille))} className={bouton} style={fond}>
-        {translateAdmin(language, 'admin.users.previous')}
-      </button>
-      <button type="button" disabled={!hasMore} onClick={() => onOffset(offset + taille)} className={bouton} style={fond}>
-        {translateAdmin(language, 'admin.users.next')}
-      </button>
-    </div>
+    <AdminPager
+      language={language}
+      offset={offset}
+      limit={taille}
+      count={count}
+      total={total}
+      hasMore={hasMore}
+      pageSizes={[taille]}
+      onPage={(next) => (next.offset === undefined ? undefined : onOffset(Math.max(0, next.offset)))}
+    />
   );
 }
 
@@ -132,11 +137,17 @@ function Pagination({
  * n'a pas répondu. Les confondre ferait chercher une panne là où il n'y a qu'un
  * tunnel. Mêmes clés que la section Agent, qui portait déjà cette distinction.
  */
-function Absence({ language, online }: { readonly language: AdminLanguage; readonly online: boolean }) {
+function Absence({ language, online, retrying, onRetry }: { readonly language: AdminLanguage; readonly online: boolean; readonly retrying: boolean; readonly onRetry: () => void }) {
   return (
-    <p className="text-caption" style={{ color: INK2 }} data-admin-absence>
-      {translateAdmin(language, online ? 'admin.convList.unavailable' : 'admin.offline')}
-    </p>
+    <div data-admin-absence="">
+      {online ? (
+        <AdminErrorState language={language} message={translateAdmin(language, 'admin.convList.unavailable')} retrying={retrying} onRetry={onRetry} />
+      ) : (
+        <p className="text-caption" style={{ color: INK2 }}>
+          {translateAdmin(language, 'admin.offline')}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -162,6 +173,7 @@ export function AdminUserMediaSection({
       return resultat.data;
     },
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   return (
@@ -169,14 +181,12 @@ export function AdminUserMediaSection({
       {page.isPending ? (
         <AdminSkeleton rows={3} />
       ) : page.data === undefined ? (
-        <Absence language={language} online={online} />
+        <Absence language={language} online={online} retrying={page.isFetching} onRetry={() => void page.refetch()} />
       ) : page.data.medias.length === 0 ? (
-        <p className="text-caption" style={{ color: INK2 }}>
-          {translateAdmin(language, 'admin.media.empty')}
-        </p>
+        <AdminEmptyState title={translateAdmin(language, 'admin.media.empty')} />
       ) : (
         <>
-          <ul className="grid gap-2">
+          <ul className="grid gap-2" aria-busy={page.isPlaceholderData} style={{ opacity: page.isPlaceholderData ? 0.6 : 1 }}>
             {page.data.medias.map((media) => (
               <MediaRow key={media.id} media={media} language={language} />
             ))}
@@ -184,6 +194,8 @@ export function AdminUserMediaSection({
           <Pagination
             language={language}
             offset={offset}
+            count={page.data.medias.length}
+            total={page.data.total}
             hasMore={page.data.hasMore}
             taille={ADMIN_MEDIA_PAGE_SIZE}
             onOffset={setOffset}
@@ -299,6 +311,7 @@ export function AdminUserConversationsSection({
       return resultat.data;
     },
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   const prisme = usePrismeDuMembreComplet({
@@ -368,14 +381,12 @@ export function AdminUserConversationsSection({
         {page.isPending ? (
           <AdminSkeleton rows={3} />
         ) : page.data === undefined ? (
-          <Absence language={language} online={online} />
+          <Absence language={language} online={online} retrying={page.isFetching} onRetry={() => void page.refetch()} />
         ) : page.data.conversations.length === 0 ? (
-          <p className="text-caption" style={{ color: INK2 }}>
-            {translateAdmin(language, 'admin.conv.empty')}
-          </p>
+          <AdminEmptyState title={translateAdmin(language, 'admin.conv.empty')} />
         ) : (
           <>
-            <ul className="grid gap-2">
+            <ul className="grid gap-2" aria-busy={page.isPlaceholderData} style={{ opacity: page.isPlaceholderData ? 0.6 : 1 }}>
               {page.data.conversations.map((conversation) => (
                 <ConversationRow
                   key={conversation.id}
@@ -391,6 +402,8 @@ export function AdminUserConversationsSection({
             <Pagination
               language={language}
               offset={offset}
+              count={page.data.conversations.length}
+              total={page.data.total}
               hasMore={page.data.hasMore}
               taille={ADMIN_CONVERSATIONS_PAGE_SIZE}
               onOffset={setOffset}
@@ -465,8 +478,8 @@ function ConversationRow({
         type="button"
         data-admin-conversation-open={conversation.id}
         onClick={onOpen}
-        className="flex w-full items-center gap-3 rounded-card px-4 py-3 text-start"
-        style={{ ...CARTE, minHeight: 44 }}
+        className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`}
+        style={{ ...CARTE, minHeight: 44, outlineColor: BRAND }}
       >
         <div className="min-w-0 flex-1">
           <p className="truncate text-body" style={{ color: INK }}>
@@ -518,8 +531,8 @@ function ConversationRow({
           data-admin-conversation-configure={conversation.id}
           aria-label={`${translateAdmin(language, 'admin.conv.configure')} — ${nameOf(conversation, language)}`}
           onClick={onConfigure}
-          className="grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold"
-          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44 }}
+          className={`btn-press-fade grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold ${FOCUS}`}
+          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44, outlineColor: BRAND }}
         >
           {translateAdmin(language, 'admin.conv.configure')}
         </button>
@@ -529,8 +542,8 @@ function ConversationRow({
           to={gerer}
           params={{ conversation: conversation.id }}
           data-admin-conversation-manage={conversation.id}
-          className="grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold"
-          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44 }}
+          className={`btn-press-fade grid shrink-0 place-items-center rounded-card px-3 text-caption font-semibold ${FOCUS}`}
+          style={{ ...CARTE, color: 'var(--color-ios-brand)', minHeight: 44, outlineColor: BRAND }}
         >
           {translateAdmin(language, 'admin.conv.manage')}
         </Link>

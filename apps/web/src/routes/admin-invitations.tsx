@@ -1,4 +1,8 @@
+import { useState } from 'react';
+
 import { AdminGlyph } from '@/components/admin/admin-glyph';
+import { AdminButton } from '@/components/admin/button';
+import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminEntityIdentity } from '@/components/admin/entity-chip';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminListToolbar, type AdminToolbarFilter } from '@/components/admin/list-toolbar';
@@ -8,7 +12,6 @@ import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
 import { interpretInvitationStatus } from '@/lib/admin/interpret/enums';
 import { personLabel } from '@/lib/admin/interpret/labels';
-import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import {
   INVITATION_LIST_SPEC,
@@ -51,6 +54,7 @@ type InvitationsPanelProps = {
 };
 
 export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultNow }: InvitationsPanelProps) {
+  const [statsOpen, setStatsOpen] = useState(false);
   const list = useAdminList<AdminInvitationRow, InvitationSortKey, InvitationFilterKey, InvitationIdFilterKey>({
     spec: INVITATION_LIST_SPEC,
     queryKey: adminInvitationsListKey,
@@ -101,7 +105,6 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
     { id: 'updated', header: translateAdmin(language, 'admin.invitation.col.updated'), priority: 3, cell: (row) => moment(row.updatedAt) },
   ];
 
-  const total = list.query.data?.total;
   const senderId = list.state.ids.senderId;
   const named = list.query.data?.rows.find((row) => row.sender?.id === senderId)?.sender ?? null;
 
@@ -111,9 +114,14 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
         language={language}
         title={translateAdmin(language, 'admin.nav.invitations')}
         place={{ section: 'invitations' }}
+        actions={
+          <AdminButton popup="dialog" data={{ 'data-admin-invitations-stats-open': '' }} onClick={() => setStatsOpen(true)}>
+            <AdminGlyph name="chartBar" size={16} />
+            {translateAdmin(language, 'admin.kit.stats')}
+          </AdminButton>
+        }
       />
       <AdminOfflineNotice language={language} />
-      <InvitationsOverview language={language} deps={deps} />
       {senderId === undefined ? null : (
         <AdminInlineNotice
           tone="info"
@@ -123,15 +131,9 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
               : translateAdmin(language, 'admin.invitation.list.onSender', { name: personLabel(named, language) })
           }
           action={
-            <button
-              type="button"
-              data-admin-list-reset
-              onClick={list.reset}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-            >
+            <AdminButton data={{ 'data-admin-list-reset': '' }} onClick={list.reset}>
               {translateAdmin(language, 'admin.invitation.list.onSenderReset')}
-            </button>
+            </AdminButton>
           }
         />
       )}
@@ -148,12 +150,14 @@ export function AdminInvitationsPanel({ language, deps = apiDeps, now = defaultN
             language={language}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.invitation.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.invitation.list.empty') }}
         filteredEmpty={{ title: translateAdmin(language, 'admin.invitation.list.filteredEmpty') }}
       />
+      <AdminDetailSheet language={language} id="invitations-stats" title={translateAdmin(language, 'admin.kit.stats')} open={statsOpen} onClose={() => setStatsOpen(false)}>
+        <InvitationsOverview language={language} deps={deps} />
+      </AdminDetailSheet>
     </div>
   );
 }

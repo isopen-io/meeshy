@@ -14,8 +14,10 @@
     <string name="call_actions_the_call">La chiamata</string>
     <string name="call_banner_answer_label">Rispondi alla chiamata</string>
     <string name="call_banner_decline_label">Rifiuta la chiamata</string>
+    <string name="call_banner_filter">Filtro</string>
     <string name="call_banner_stow">Riduci la chiamata</string>
     <string name="call_banner_stow_hint">Trascina giù per rispondere a schermo intero, su per riporre la chiamata</string>
+    <string name="call_banner_voice_isolation_on">Isolamento voce attivo</string>
     <string name="call_captions_journal">Registro</string>
     <string name="call_capture_alert_recording">%1$s sta registrando lo schermo</string>
     <string name="call_capture_alert_screenshot">%1$s ha fatto uno screenshot</string>
@@ -304,6 +306,9 @@
     <string name="call_transcript_show_translated">Mostra la traduzione</string>
     <string name="call_transcript_toggle_show_original">Vedi l\'originale</string>
     <string name="call_transcript_toggle_show_translation">Vedi la traduzione</string>
+    <string name="call_transcription_permission_accept">Trascrivi</string>
+    <string name="call_transcription_permission_decline">Non ora</string>
+    <string name="call_transcription_permission_peer">L\'altra persona sta leggendo i sottotitoli. Trascrivere la tua voce?</string>
     <string name="call_unknown_peer">Sconosciuto</string>
     <string name="call_video_hold_blocked">Video non disponibile durante la messa in attesa della chiamata</string>
     <string name="call_video_permission_denied">Fotocamera: accesso negato — tocca per aprire Impostazioni</string>

@@ -325,6 +325,40 @@ final class PhonebookViewModelTests: XCTestCase {
         XCTAssertEqual(sut.contacts.count, 1)
     }
 
+    func test_synchronize_success_keepsItsCountsForTheSyncButton() async {
+        let (sut, _, sync, _, _) = makeSUT(contacts: [makeContact()])
+        sync.syncDirectoryResult = .success(
+            DirectorySyncResult(totalContacts: 12, processedContacts: 12, syncedCount: 12, matchedCount: 3, removedCount: 1)
+        )
+
+        await sut.synchronize()
+
+        XCTAssertEqual(sut.lastSync, PhonebookSyncSummary(synced: 12, onMeeshy: 3))
+    }
+
+    func test_synchronize_silent_saysNothingOnTheButton() async {
+        let (sut, _, sync, _, _) = makeSUT(contacts: [makeContact()])
+        sync.syncDirectoryResult = .success(
+            DirectorySyncResult(totalContacts: 12, processedContacts: 12, syncedCount: 12, matchedCount: 3, removedCount: 1)
+        )
+
+        await sut.synchronize(silent: true)
+
+        XCTAssertNil(sut.lastSync)
+    }
+
+    func test_acknowledgeSync_clearsTheButtonConfirmation() async {
+        let (sut, _, sync, _, _) = makeSUT(contacts: [makeContact()])
+        sync.syncDirectoryResult = .success(
+            DirectorySyncResult(totalContacts: 2, processedContacts: 2, syncedCount: 2, matchedCount: 1, removedCount: 0)
+        )
+        await sut.synchronize()
+
+        sut.acknowledgeSync()
+
+        XCTAssertNil(sut.lastSync)
+    }
+
     func test_synchronize_deniedContactAccess_doesNotWipeTheDirectory() async {
         let (sut, _, sync, _, _) = makeSUT(contacts: [makeContact()])
         await sut.load(forceNetwork: true)

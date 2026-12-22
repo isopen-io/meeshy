@@ -62,14 +62,40 @@ final class CallsTabAccessibilityTests: XCTestCase {
         )
     }
 
+    /// The Tous/Manqués/Vidéo chips are drawn by the kit's `MeeshyChipRow`, whose cell
+    /// carries the selected trait (`MeeshyChipAccessibility` → `MeeshyChipTraits`). The
+    /// journal must therefore hand the row a selection DERIVED from the model — a row
+    /// without `selection:` (or with a constant one) would read every chip as unselected.
     func test_filterChip_exposesSelectedStateToVoiceOver() throws {
         let source = try callsTabSource()
-        guard let vicinity = vicinity(in: source, from: "private func chip(", to: "// MARK: - Content") else { return }
+        guard let vicinity = vicinity(in: source, from: "private var filterChips", to: "private func choose(") else { return }
         XCTAssertTrue(
-            vicinity.contains(".accessibilityAddTraits(") && vicinity.contains("isSelected"),
-            "The Tous/Manques filter chips only convey selection via color — VoiceOver " +
-            "users can't tell which filter is active without an .isSelected trait."
+            vicinity.contains("MeeshyChipRow(") && vicinity.contains("selection: selection"),
+            "The call-journal filters must be a kit MeeshyChipRow driven by a selection."
         )
+        XCTAssertTrue(
+            vicinity.contains("viewModel.filter") && vicinity.contains("viewModel.type == .video"),
+            "The chip selection must come from the model (filter and video type), so VoiceOver " +
+            "hears which filter is active."
+        )
+        let cell = try kitSource("Kit/MeeshyChipCell.swift")
+        XCTAssertTrue(
+            cell.contains(".modifier(MeeshyChipTraits(state: state))") && cell.contains("isSelected: spec.isSelected"),
+            "MeeshyChipCell must expose the chip's selected state to VoiceOver."
+        )
+    }
+
+    private func kitSource(_ relativePath: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI")
+            .appendingPathComponent(relativePath)
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     /// The row's `.accessibilityElement(children: .combine)` is overridden by an explicit

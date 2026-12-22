@@ -11,9 +11,9 @@
  */
 const f = {
   'admin.conversation.subtitle': 'Le contenu des messages ne se lit que sous motif écrit, depuis la fiche.',
+  'admin.conversation.list.readQuestion': 'Peut-on lire les messages ?',
   'admin.conversation.search': 'Rechercher par titre ou identifiant',
   'admin.conversation.list.caption': 'Liste des conversations',
-  'admin.conversation.list.count': '{count} conversation(s)',
   'admin.conversation.list.empty': 'Aucune conversation',
   'admin.conversation.list.filteredEmpty': 'Aucune conversation pour ces filtres',
   'admin.conversation.list.onCommunity': 'Conversations d’une seule communauté : retirez le filtre pour revoir toutes les conversations.',
@@ -37,15 +37,11 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Chargement de la conversation',
   'admin.conversation.fiche.notFound': 'Cette conversation n’existe plus',
-  'admin.conversation.fiche.back': 'Retour aux conversations',
   'admin.conversation.fiche.configure': 'Configurer',
 
   'admin.conversation.stat.members': 'Membres actifs',
   'admin.conversation.stat.messages': 'Messages',
   'admin.conversation.stat.shareLinks': 'Liens de partage',
-  'admin.conversation.stat.agent': 'Agent',
-  'admin.conversation.stat.agent.on': 'Actif',
-  'admin.conversation.stat.agent.off': 'Inactif',
   'admin.conversation.badge.agent': 'Agent actif',
 
   'admin.conversation.meta.type': 'Type',
@@ -79,7 +75,6 @@ const f = {
 
   'admin.conversation.members.title': 'Membres',
   'admin.conversation.members.caption': 'Participants de la conversation',
-  'admin.conversation.members.count': '{count} participant(s)',
   'admin.conversation.members.empty': 'Aucun participant',
   'admin.conversation.members.col.member': 'Membre',
   'admin.conversation.members.col.role': 'Rôle',
@@ -90,7 +85,6 @@ const f = {
   'admin.conversation.members.state.active': 'Actif',
   'admin.conversation.members.state.left': 'A quitté la conversation',
   'admin.conversation.members.roleOf': 'Rôle de {name}',
-  'admin.conversation.members.remove': 'Retirer',
   'admin.conversation.members.removeOf': 'Retirer {name} de la conversation',
   'admin.conversation.members.creatorProtected': 'Protégé : le créateur ne peut être ni rétrogradé ni retiré',
   'admin.conversation.members.creatorRefused': 'Le créateur de la conversation est protégé : il ne peut être ni rétrogradé ni retiré.',
@@ -117,7 +111,6 @@ const f = {
 
   'admin.agentPanel.tracked.caption': 'Conversations suivies par l’agent',
   'admin.agentPanel.tracked.search': 'Rechercher une conversation',
-  'admin.agentPanel.tracked.count': '{count} conversation(s)',
   'admin.agentPanel.tracked.empty': 'Aucune conversation suivie',
   'admin.agentPanel.tracked.filteredEmpty': 'Aucune conversation pour cette recherche',
   'admin.agentPanel.tracked.col.conversation': 'Conversation',
@@ -132,7 +125,6 @@ const f = {
   'admin.agentPanel.lastResponse.never': 'Aucune réponse',
 
   'admin.agentPanel.logs.caption': 'Journal des scans de l’agent',
-  'admin.agentPanel.logs.count': '{count} scan(s)',
   'admin.agentPanel.logs.empty': 'Aucun scan enregistré',
   'admin.agentPanel.logs.filteredEmpty': 'Aucun scan pour ces filtres',
   'admin.agentPanel.logs.filter.outcome': 'Issue',
@@ -233,7 +225,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Sujets',
   'admin.agentPanel.card.topics.hint': 'Les thèmes que l’agent peut lancer, leurs motifs et leurs consignes.',
   'admin.agentPanel.card.reset': 'Remises à zéro',
-  'admin.agentPanel.card.reset.hint': 'Effacer ce que l’agent a appris d’une conversation, d’un membre ou de toute la plateforme.',
 
   'admin.agentPanel.activity.search': 'Rechercher une conversation',
   'admin.agentPanel.activity.empty': 'Aucune réponse récente de l’agent',

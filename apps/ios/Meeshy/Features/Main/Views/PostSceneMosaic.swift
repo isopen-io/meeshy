@@ -479,7 +479,7 @@ struct PostSceneMosaic: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-        .onTapGesture { onTapScene?(tuile.sceneIndex) }
+        .modifier(OpensCard(isEnabled: onTapScene != nil) { onTapScene?(tuile.sceneIndex) })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(libelle(tuile, bouge: bouge))
         .accessibilityAddTraits(.isButton).accessibilityAction { onTapScene?(tuile.sceneIndex) }

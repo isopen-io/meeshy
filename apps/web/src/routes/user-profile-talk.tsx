@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { translate } from '@/lib/i18n-catalog';
@@ -52,15 +53,16 @@ export function ProfileTalkButton({
   );
 }
 
+/** Sans compte, l'action principale se LIT « Se connecter », la clé en tête (#21914) : une capsule de verre du kit. */
 export function ProfileSignInButton({ language, onSignIn }: { readonly language: InterfaceLanguage; readonly onSignIn: () => void }) {
   return (
     <span className="shrink-0">
-      <MeeshyGlassButton
-        kind="active"
-        size={48}
-        tone="theme"
-        glyph={<Glyph name="key" size={22} />}
-        label={translate(language, 'userProfile.signin.cta')}
+      <MeeshyButton
+        kind="glass"
+        size={50}
+        tint="var(--color-ios-brand)"
+        glyph={<Glyph name="key" size={20} />}
+        title={translate(language, 'userProfile.signin.cta')}
         onPress={onSignIn}
         data={{ 'data-profile-signin-cta': '' }}
       />

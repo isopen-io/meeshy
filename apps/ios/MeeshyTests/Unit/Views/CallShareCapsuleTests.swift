@@ -229,18 +229,34 @@ final class CallShareCapsuleTests: XCTestCase {
 
     func test_stopShareButton_isSharedByThePillAndTheReturnPoint_andIsWhiteOnGlass() throws {
         let button = try source("Meeshy/Features/Call/Views/CallShareStopButton.swift")
-        XCTAssertTrue(button.contains("Capsule().fill(Color.white)"))
+        XCTAssertTrue(button.contains("Capsule().fill(Color.white)"), "blanc PLEIN, jamais un verre teinté blanc")
         XCTAssertTrue(button.contains("MeeshyColors.errorInk"))
-        XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallShareStopButton {"))
+        XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallStopButton.screenShare("))
         // #24128 — sur la vignette, « Arrêter le partage » n'est plus posé d'office : l'icône du
         // partage le propose, avec le même blanc sur verre et la même action d'arrêt.
         let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")
-        XCTAssertTrue(bubble.contains("CallReducedStopShareButton {"))
+        XCTAssertTrue(bubble.contains("CallStopButton("))
         XCTAssertTrue(bubble.contains("callManager.screenShare.stopSharing()"))
         let reduced = try source("Meeshy/Features/Call/Views/CallReducedFrameBadges.swift")
-        let stop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallReducedStopShareButton", in: reduced))
-        XCTAssertTrue(stop.contains("Capsule().fill(Color.white)"))
-        XCTAssertTrue(stop.contains("MeeshyColors.errorInk"))
+        XCTAssertFalse(reduced.contains("struct CallReducedStopShareButton"), "#25705 — un seul « Arrêter » dans l'app")
+    }
+
+    /// #25705 — UN « Arrêter » pour le partage (bannière, vignette) et l'enregistrement.
+    func test_stopButton_isTheOnlyStopOfTheApp_consumedByTheThreeSites() throws {
+        let recording = try source("Meeshy/Features/Call/Views/CallRecordingControls.swift")
+        XCTAssertTrue(recording.contains("CallStopButton("))
+        XCTAssertTrue(recording.contains("size: .compact"), "l'enregistrement en est la variante de taille")
+        XCTAssertFalse(recording.contains("Color.white, in: Capsule()"), "aucune capsule blanche redessinée à côté")
+    }
+
+    func test_visibleHeight_regular_isTheTouchTarget() {
+        XCTAssertEqual(CallStopButtonSize.regular.visibleHeight, 44)
+    }
+
+    func test_visibleHeight_compact_isDrawnSmaller_touchTargetKept() {
+        XCTAssertEqual(CallStopButtonSize.compact.visibleHeight, 32)
+        XCTAssertEqual(CallStopButtonSize.targetHeight, 44)
+        XCTAssertLessThan(CallStopButtonSize.compact.visibleHeight, CallStopButtonSize.targetHeight)
     }
 
     // MARK: - S1.8 / P18.10 — pendant MON partage, l'appel réduit reste la capsule (comme le web, #17760)
@@ -319,18 +335,18 @@ final class CallShareCapsuleTests: XCTestCase {
         let controls = try source("Meeshy/Features/Call/Views/CallScreenShareControls.swift")
         let banner = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func banner(", in: controls))
         XCTAssertTrue(
-            banner.contains("CallShareStopButton(stop: onStop)"),
+            banner.contains("CallStopButton.screenShare(label: CallScreenShareCopy.label(isSharing: true), stop: onStop)"),
             "« Arrêter » du bandeau est le bouton partagé de la capsule (blanc, encre rouge), comme Android et le web."
         )
         XCTAssertFalse(
             banner.contains("CallScreenShareCopy.stopCaption"),
-            "Plus de texte blanc nu : la légende vit dans CallShareStopButton, une seule fois."
+            "Plus de texte blanc nu : la légende vit dans CallStopButton, une seule fois."
         )
         let stop = try source("Meeshy/Features/Call/Views/CallShareStopButton.swift")
         XCTAssertTrue(stop.contains("MeeshyColors.errorInk"))
         XCTAssertTrue(stop.contains("Capsule().fill(Color.white)"))
-        XCTAssertTrue(stop.contains(".frame(minHeight: 44)"), "Cible de 44 pt")
-        XCTAssertTrue(stop.contains(".accessibilityLabel(CallScreenShareCopy.label(isSharing: true))"))
+        XCTAssertTrue(stop.contains(".frame(minHeight: CallStopButtonSize.targetHeight)"), "Cible de 44 pt")
+        XCTAssertTrue(stop.contains("caption: CallScreenShareCopy.stopCaption"))
     }
 
     func test_shareBanner_keepsItsRedGlassAndHeightReporter() throws {

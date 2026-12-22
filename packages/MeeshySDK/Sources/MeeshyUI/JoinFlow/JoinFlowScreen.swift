@@ -7,6 +7,12 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// La médaille de réussite a rebondi : la célébration se joue une fois, à l'arrivée.
+    @State private var celebrated = false
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     let isSignedIn: Bool
     let onAccountRequest: ((InviteLandingChoice) -> Void)?
@@ -37,7 +43,8 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
             background
 
             VStack(spacing: 0) {
-                if viewModel.phase != .preview {
+                // L'accueil et le formulaire portent leur propre rangée d'en-tête, ✕ à la même place.
+                if viewModel.phase != .preview && viewModel.phase != .form {
                     headerBar
                 }
 
@@ -52,25 +59,25 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                             onChoice: { handleLandingChoice($0) },
                             onClose: { dismiss() }
                         )
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .meeshyTransition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 case .form:
                     AnonymousJoinFormView(viewModel: viewModel) {
                         guard viewModel.entry == .landing else { return dismiss() }
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
                             viewModel.phase = .preview
                         }
                     }
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .meeshyTransition(.move(edge: .trailing).combined(with: .opacity))
                 case .success:
                     successState
                         .meeshyPopTransition()
                 case .gone:
                     goneState
-                        .transition(.opacity)
+                        .meeshyTransition(.opacity)
                 case .error(let message):
                     errorState(message)
-                        .transition(.opacity)
+                        .meeshyTransition(.opacity)
                 }
             }
         }
@@ -78,7 +85,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
         .task {
             await viewModel.loadLinkInfo()
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: viewModel.phase == .loading)
+        .meeshyMotion(.rise, value: viewModel.phase == .loading)
     }
 
     private func handleLandingChoice(_ choice: InviteLandingChoice) {
@@ -87,7 +94,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
             onAccountRequest?(choice)
             return
         }
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             viewModel.proceedToForm()
         }
     }
@@ -117,25 +124,19 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
 
     // MARK: - Header
 
+    /// ✕ en tête à GAUCHE sur toutes les phases du flux (même place que l'accueil et le formulaire), puis le titre.
     private var headerBar: some View {
-        HStack {
+        HStack(spacing: MeeshySpacing.md) {
+            MeeshyGlassButton(systemImage: "xmark",
+                              label: String(localized: "joinFlow.close.accessibilityLabel", defaultValue: "Fermer", bundle: .module),
+                              size: .s36, tone: .theme, action: { dismiss() })
+
             Text(String(localized: "joinFlow.header.title", defaultValue: "Rejoindre", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(theme.textPrimary)
+                .accessibilityAddTraits(.isHeader)
 
             Spacer()
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
-                    .foregroundStyle(theme.textMuted)
-                    .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                    .background(Circle().fill(theme.textMuted.opacity(0.12)))
-            }
-            .accessibilityLabel(String(localized: "joinFlow.close.accessibilityLabel", defaultValue: "Fermer", bundle: .module))
-            .meeshyTapTarget()
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.top, MeeshySpacing.lg)
@@ -176,6 +177,10 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                     .font(MeeshyFont.relative(56))
                     .foregroundStyle(MeeshyColors.success)
             }
+            // Rebond franc à l'arrivée (K26 `celebrate`) ; sous mouvement réduit, la médaille paraît, sans rebond.
+            .scaleEffect(celebrated || reduceMotion ? 1 : 0.6)
+            .animation(MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion), value: celebrated)
+            .onAppear { celebrated = true }
 
             Text(String(localized: "joinFlow.success.title", defaultValue: "Bienvenue !", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { HostMetricsSample } from '@meeshy/shared/types/admin-ops';
 
+import { servedBackups } from '@/lib/admin/monitoring-fixtures';
 import type { LiveSource } from '@/lib/admin/use-host-metrics';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
@@ -308,6 +309,30 @@ describe('la sauvegarde et la purge', () => {
     mounter.type(document, '[data-admin-ops-typed]', 'backup');
     await click(document.querySelector('[data-admin-ops-go="backup"]'));
     expect(document.querySelector('[data-admin-ops-error]')?.textContent).toContain('Trop tôt');
+  });
+
+  test('le refus passe aussi par la pastille de l’écran, à l’encre d’erreur (#25402)', async () => {
+    const { host } = await open(undefined, { trigger: () => ({ ok: false, status: 409, error: 'x', code: 'OPERATION_COOLDOWN' }) });
+    await click(host.querySelector('[data-admin-ops-trigger="backup"]'));
+    mounter.type(document, '[data-admin-ops-typed]', 'backup');
+    await click(document.querySelector('[data-admin-ops-go="backup"]'));
+    const pastille = host.querySelector('[data-admin-ops-actions] [data-admin-announcement]');
+    expect(pastille?.textContent).toContain('Trop tôt');
+    expect(pastille?.getAttribute('data-announce-tone')).toBe('error');
+  });
+
+  test('la sauvegarde ne détruit rien : son bouton n’a pas l’encre du danger, la purge la garde (#25402)', async () => {
+    const { host } = await open();
+    const color = (operation: string) => host.querySelector<HTMLElement>(`[data-admin-ops-trigger="${operation}"]`)?.style.color;
+    expect(color('backup')).not.toBe('var(--color-danger)');
+    expect(color('image-prune')).toBe('var(--color-danger)');
+    await click(host.querySelector('[data-admin-ops-trigger="backup"]'));
+    expect(document.querySelector<HTMLElement>('[data-admin-ops-go="backup"]')?.style.color).not.toBe('var(--color-danger)');
+  });
+
+  test('le bloc des sauvegardes vit dans Surveillance, pas sous les cartes d’opération (#25402)', async () => {
+    const { host } = await open(undefined, { status: { ...STATUS, backup: servedBackups() } });
+    expect(host.querySelector('[data-admin-ops-actions] [data-admin-backups]')).toBeNull();
   });
 
   test('un journal indisponible (503 AUDIT_UNAVAILABLE) ne se dit pas « relais absent » (#11441)', async () => {

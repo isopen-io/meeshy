@@ -142,9 +142,11 @@ export function CatalogueStickerPanel({
     onPick({ file, sticker });
   };
 
-  const choose = (next: Partial<Filter>) => {
+  /* LA PUCE CHOISIE RESTE EN VUE (#25387) : touchée au bord de sa rangée, elle y entre entière. */
+  const choose = (next: Partial<Filter>, chip: HTMLElement) => {
     setFilter((current) => ({ ...current, ...next }));
     setShown(PAGE);
+    chip.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
   };
 
   if (failed) {
@@ -255,7 +257,7 @@ export function CatalogueStickerPanel({
               const name = slug === ALL ? t('stickerPacks.catalogue.all') : (doc?.packs[slug]?.name ?? slug);
               const label = stage === 'apercu' ? `${name} · ${t('stickerPacks.catalogue.stage.apercu')}` : stage === 'archive' ? `${name} · ${t('stickerPacks.catalogue.stage.archive')}` : name;
               return (
-                <button key={slug} type="button" data-catalogue-pack={slug} aria-pressed={filter.pack === slug} className={CHIP_PRESS} style={chipStyle(filter.pack === slug)} onClick={() => choose({ pack: slug })}>
+                <button key={slug} type="button" data-catalogue-pack={slug} aria-pressed={filter.pack === slug} className={CHIP_PRESS} style={chipStyle(filter.pack === slug)} onClick={(event) => choose({ pack: slug }, event.currentTarget)}>
                   {label}
                 </button>
               );
@@ -270,7 +272,7 @@ export function CatalogueStickerPanel({
                 aria-pressed={filter.mood === mood}
                 className={CHIP_PRESS}
                 style={chipStyle(filter.mood === mood)}
-                onClick={() => choose({ mood })}
+                onClick={(event) => choose({ mood }, event.currentTarget)}
               >
                 {mood === ALL ? t('stickerPacks.catalogue.allMoods') : (doc?.moods[mood]?.label ?? mood)}
               </button>

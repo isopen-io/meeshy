@@ -89,6 +89,9 @@ enum CallPillStatus: Equatable {
 /// résolu cache-first (Instant App) et l'état de connexion est porté par des
 /// glyphes code couleur, pas par du texte.
 struct FloatingCallPillView: View {
+    /// La sortie vers la bulle dure ce que dure le jeton `travel`.
+    static let collapseExitMilliseconds = MeeshyMotionRecipe.resolve(token: .travel).effectiveDurationMilliseconds
+
     // Audit P1-16 parity (see CallView.swift) — injected by the caller
     // (RootView/iPadRootView already hold their own @ObservedObject
     // callManager to gate the adjacent fullScreenCover) instead of a
@@ -402,28 +405,27 @@ struct FloatingCallPillView: View {
 
     /// #16664 — je partage mon écran : la capsule offre l'écran et « Arrêter ».
     private var stopShareButton: some View {
-        CallShareStopButton { callManager.screenShare.stopSharing() }
+        CallStopButton.screenShare(label: CallScreenShareCopy.label(isSharing: true)) {
+            callManager.screenShare.stopSharing()
+        }
     }
 
     private var muteButton: some View {
-        Button {
+        // errorSoft, pas error : #F87171 ne tient pas le 3:1 WCAG contre
+        // l'aplat indigo de la bannière (CallBannerContrastTests). `glyphTint`
+        // n'agit que sur `.normal` et `.soft` : le genre reste `.normal`.
+        MeeshyGlassButton(
+            systemImage: callManager.isMuted ? "mic.slash.fill" : "mic.fill",
+            label: callManager.isMuted
+                ? String(localized: "call.pill.unmute", defaultValue: "Réactiver le micro")
+                : String(localized: "call.pill.mute", defaultValue: "Couper le micro"),
+            kind: .normal,
+            size: .s36,
+            activation: .toggle(callManager.isMuted),
+            glyphTint: callManager.isMuted ? CallBannerContrast.errorStateTint : nil
+        ) {
             callManager.toggleMute()
-        } label: {
-            Image(systemName: callManager.isMuted ? "mic.slash.fill" : "mic.fill")
-                .font(.subheadline.weight(.medium))
-                // errorSoft, pas error : #F87171 ne tient pas le 3:1 WCAG
-                // contre l'aplat indigo de la bannière (CallBannerContrastTests).
-                .foregroundColor(callManager.isMuted ? CallBannerContrast.errorStateTint : .white)
-                .frame(width: 44, height: 44)
-                .background(
-                    Circle()
-                        .fill(callManager.isMuted ? CallBannerContrast.errorStateTint.opacity(0.2) : Color.white.opacity(0.1))
-                )
         }
-        .pressable()
-        .accessibilityLabel(callManager.isMuted
-            ? String(localized: "call.pill.unmute", defaultValue: "Réactiver le micro")
-            : String(localized: "call.pill.mute", defaultValue: "Couper le micro"))
         .accessibilityHint(String(localized: "call.control.mute.hint", defaultValue: "Coupe votre micro pour le correspondant", bundle: .main))
         .toggleStateAccessibility(isToggle: true, isActive: callManager.isMuted)
     }
@@ -438,16 +440,21 @@ struct FloatingCallPillView: View {
                 callManager.toggleSpeaker()
             }
         ) { route in
+            // Le libellé d'un Menu ne peut pas être un Button : le glyphe porte
+            // le verre du kit à 36, et sa cible de toucher reste de 44.
+            // indigo200, pas indigo400 : ce dernier ne tient que 2.1:1
+            // contre l'aplat indigo de la bannière (CallBannerContrastTests).
             Image(systemName: route.outputSymbol(isSpeaker: callManager.isSpeaker))
                 .font(.subheadline.weight(.medium))
-                // indigo200, pas indigo400 : ce dernier ne tient que 2.1:1
-                // contre l'aplat indigo de la bannière (CallBannerContrastTests).
                 .foregroundColor(isOutputLit(route) ? CallBannerContrast.speakerActiveTint : .white)
-                .frame(width: 44, height: 44)
-                .background(
-                    Circle()
-                        .fill(isOutputLit(route) ? CallBannerContrast.speakerActiveTint.opacity(0.2) : Color.white.opacity(0.1))
+                .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
+                .meeshyGlass(
+                    in: Circle(),
+                    tint: isOutputLit(route) ? CallBannerContrast.speakerActiveTint.opacity(0.2) : nil,
+                    isInteractive: true
                 )
+                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                .contentShape(Circle())
         }
     }
 
@@ -462,27 +469,16 @@ struct FloatingCallPillView: View {
     }
 
     private var hangupButton: some View {
-        Button {
+        MeeshyGlassButton(
+            systemImage: "phone.down.fill",
+            label: String(localized: "call.pill.hangup", defaultValue: "Raccrocher"),
+            kind: .destructive,
+            size: .s44,
+            haptic: .none
+        ) {
             callManager.endCall()
             HapticFeedback.error()
-        } label: {
-            Image(systemName: "phone.down.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: 44, height: 44)
-                .background(
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [MeeshyColors.error, MeeshyColors.error.opacity(0.85)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
         }
-        .pressable()
-        .accessibilityLabel(String(localized: "call.pill.hangup", defaultValue: "Raccrocher"))
         .accessibilityHint(String(localized: "call.end.hint", defaultValue: "Termine l'appel en cours", bundle: .main))
     }
 
@@ -597,7 +593,7 @@ struct FloatingCallPillView: View {
         ) {
             collapseToBubble(exitTranslation: value.translation.width)
         } else {
-            withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.7)) {
+            withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)) {
                 pillDragOffset = 0
             }
             HapticFeedback.light()
@@ -607,14 +603,15 @@ struct FloatingCallPillView: View {
     private func collapseToBubble(exitTranslation: CGFloat) {
         HapticFeedback.success()
         let exitOffset: CGFloat = exitTranslation >= 0 ? 500 : -500
-        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.25)) {
+        withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.travel, reduce: false)) {
             pillDragOffset = exitOffset
         }
         Task { @MainActor in
             if !reduceMotion {
-                _ = await cancellableSleep(for: .milliseconds(250))
+                // L'attente lit la durée du jeton : la bulle ne paraît pas en plein vol.
+                _ = await cancellableSleep(for: .milliseconds(Self.collapseExitMilliseconds))
             }
-            // The call can end during this 250ms exit animation (user hangs
+            // The call can end during this exit animation (user hangs
             // up immediately after swiping, remote hangs up, etc.) — guard
             // against flipping displayMode to .bubble for a call that's no
             // longer active, matching CallBubbleView's own display guard.

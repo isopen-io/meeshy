@@ -437,7 +437,7 @@ try {
       check((await page.$('[data-blocked="u-yann"]')) !== null, `${label} : « Annuler » ferme la confirmation sans débloquer`);
       await page.click('[data-blocked="u-yann"] [data-unblock]');
       await page.click('[data-confirm-dialog="unblock"] [data-confirm="confirm"]');
-      check(await within(page, () => document.querySelector('[data-blocked="u-yann"]') === null, null, INSTANT_MS), `${label} : confirmer retire la personne au geste`);
+      check(await within(page, () => document.querySelector('[data-blocked="u-yann"]:not([data-row-exiting]):not([data-row-exiting] *)') === null, null, INSTANT_MS), `${label} : confirmer retire la personne au geste`);
       check((await page.waitForSelector('[data-discover-empty="blocked"]', { timeout: 2000 }).then(() => true, () => false)), `${label} : la liste vide se dessine`);
       const emptyInk = await contrastOf(page, '[data-discover-empty="blocked"] p');
       await page.click('header [data-discover-back]');

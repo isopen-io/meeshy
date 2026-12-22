@@ -5,7 +5,7 @@ import { useStore } from 'zustand/react';
 import { AdminBadge, AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminEntityChip, AdminLink } from '@/components/admin/entity-chip';
-import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminFiche, AdminFicheSection, AdminIdentityHeader } from '@/components/admin/fiche';
 import { AdminNoted } from '@/components/admin/admin-glyph';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
@@ -138,7 +138,6 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
   const sections = useAdminOpen(ADMIN_CONVERSATION_SECTIONS);
   const cardsTitle = useId();
 
-  const listTarget = { kind: 'section', section: 'conversations' } as const;
   const status = query.error instanceof ApiError ? query.error.status : 0;
   const reading = (
     <AdminFicheSection id="reading" title={translateAdmin(language, 'admin.conversation.reading.title')}>
@@ -176,20 +175,10 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
 
     if (status === 404) {
       return (
-        <AdminEmptyState
-          glyph="chats"
-          title={translateAdmin(language, 'admin.conversation.fiche.notFound')}
-          action={
-            <AdminLink
-              target={listTarget}
-              anchor="back-to-list"
-              className="inline-flex items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)' }}
-            >
-              {translateAdmin(language, 'admin.conversation.fiche.back')}
-            </AdminLink>
-          }
-        />
+        <div className="grid gap-6">
+          <AdminPageHeader language={language} title={title} place={{ section: 'conversations', fiche: true, object: null }} />
+          <AdminEmptyState glyph="chats" title={translateAdmin(language, 'admin.conversation.fiche.notFound')} />
+        </div>
       );
     }
 
@@ -207,17 +196,6 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
   const state = conversationStateOf(fiche, language);
   const encryption = interpretEncryption(fiche.settings.encryptionMode ?? 'none', language);
   const typeLabel = interpretConversationType(fiche.type, language).label;
-
-  const stats = [
-    { id: 'members', label: translateAdmin(language, 'admin.conversation.stat.members'), value: formatCount(fiche.memberCount, language) },
-    { id: 'messages', label: translateAdmin(language, 'admin.conversation.stat.messages'), value: formatCount(fiche.messageCount, language) },
-    { id: 'shareLinks', label: translateAdmin(language, 'admin.conversation.stat.shareLinks'), value: formatCount(fiche.shareLinkCount, language) },
-    {
-      id: 'agent',
-      label: translateAdmin(language, 'admin.conversation.stat.agent'),
-      value: translateAdmin(language, fiche.agentEnabled ? 'admin.conversation.stat.agent.on' : 'admin.conversation.stat.agent.off'),
-    },
-  ];
 
   const relire = () => {
     void queryClient.invalidateQueries({ queryKey: adminConversationFicheKey(conversationId) });
@@ -311,7 +289,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
         header={
           <AdminIdentityHeader
             language={language}
-            title={name}
+            name={name}
             secondary={fiche.community === null ? typeLabel : `${typeLabel} · ${fiche.community.name}`}
             {...(fiche.avatar === null
               ? { glyph: 'chats' as const }
@@ -329,7 +307,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
                 data-admin-action="configure"
                 disabled={!online}
                 onClick={() => setConfiguring(true)}
-                className="inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="btn-press inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ minHeight: 44, backgroundColor: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
               >
                 {translateAdmin(language, 'admin.conversation.fiche.configure')}
@@ -337,7 +315,6 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
             }
           />
         }
-        stats={<AdminStatStrip items={stats} />}
       >
         <section aria-labelledby={cardsTitle} className="@container grid gap-3" data-admin-conversation-cards>
           <h2 id={cardsTitle} className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
@@ -391,7 +368,7 @@ export function AdminConversationPanel({ language, conversationId, deps = apiDep
           onChanged={relire}
         />
       ) : null}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

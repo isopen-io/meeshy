@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { AdminLink } from '@/components/admin/entity-chip';
 import { AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { BRAND, EDGE, INK, INK2 } from '@/components/admin/tone';
-import { Sheet } from '@/components/sheet';
+import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { auditFieldLabel, auditValue, summarizeUserAgent } from '@/lib/admin/audit-fields';
 import { interpretAuditAction } from '@/lib/admin/audit-vocabulary';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
@@ -159,11 +159,13 @@ export function AuditDetailSheet({
   language,
   entry,
   now,
+  inAddress = false,
   onClose,
 }: {
   readonly language: AdminLanguage;
   readonly entry: AdminAuditEntry;
   readonly now: Date;
+  readonly inAddress?: boolean;
   readonly onClose: () => void;
 }) {
   const announcer = useLiveAnnouncer();
@@ -173,13 +175,13 @@ export function AuditDetailSheet({
   const subjectIsTarget = entry.subject !== null && entry.target.type === 'User' && entry.target.id === entry.subject.id;
 
   return (
-    <Sheet title={action.label} presentation="centered" bodyAs="div" closeLabel={translateAdmin(language, 'admin.kit.close')} onClose={onClose}>
+    <AdminDetailSheet language={language} id="audit-entry" title={action.label} open inAddress={inAddress} onClose={onClose}>
       {/* Un lien de la feuille (« toutes ses actions », une puce vers une fiche) mène AILLEURS : la feuille se ferme avec lui. */}
       <div
         data-admin-audit-detail={entry.id}
-        className="grid gap-5 px-4 pb-4 pt-2"
+        className="grid gap-5"
         onClick={(event) => {
-          if (event.target instanceof Element && event.target.closest('a') !== null) onClose();
+          if (!inAddress && event.target instanceof Element && event.target.closest('a') !== null) onClose();
         }}
       >
         <div className="flex items-start gap-3">
@@ -237,7 +239,7 @@ export function AuditDetailSheet({
           <AdminTechnicalId language={language} id={entry.target.id} label={translateAdmin(language, 'admin.audit.detail.targetId')} onAnnounce={announcer.announce} />
         </dl>
       </div>
-      <AdminAnnouncement text={announcer.text} />
-    </Sheet>
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
+    </AdminDetailSheet>
   );
 }

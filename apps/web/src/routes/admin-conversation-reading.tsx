@@ -419,7 +419,7 @@ export function AdminConversationReading({
           data-admin-reason-submit
           disabled={!motifSuffisant}
           onClick={() => setMotif(saisie.trim())}
-          className={`w-fit rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
+          className={`btn-press w-fit rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
           style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
         >
           {translateAdmin(language, 'admin.convDetail.read')}
@@ -503,7 +503,7 @@ export function AdminConversationReading({
               tabIndex={selected ? 0 : -1}
               data-admin-reading-tab={candidate}
               onClick={() => setTab(candidate)}
-              className={`rounded-chip px-4 text-body font-semibold ${FOCUS}`}
+              className={`btn-press rounded-chip px-4 text-body font-semibold ${FOCUS}`}
               style={{
                 minHeight: 44,
                 outlineColor: BRAND,

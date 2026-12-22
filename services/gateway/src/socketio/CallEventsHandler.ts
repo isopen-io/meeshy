@@ -78,6 +78,7 @@ import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
+import { leaveIsRefusal, silenceDecliningAccountDevices } from './call-group-decline';
 import { sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
@@ -463,7 +464,7 @@ export class CallEventsHandler {
       return;
     }
     this.callCancellationPushSentAt.set(callId, Date.now());
-    await sendNeverJoinedCancellationPushes({ prisma: this.prisma, pushService: this.pushService }, { callId, conversationId, endedBy: endedEvent.endedBy });
+    await sendNeverJoinedCancellationPushes({ prisma: this.prisma, pushService: this.pushService }, { callId, conversationId, endedBy: endedEvent.endedBy, reason: endedEvent.reason });
   }
 
   private buildRingingTimeoutHandler(io: SocketIOServer, callId: string): () => Promise<void> {
@@ -3340,10 +3341,9 @@ export class CallEventsHandler {
         // that here and stop: no call:ended broadcast, no summary post, no
         // missed-call notification, no signal/buffer teardown — none of
         // which are correct for a decline that left the session running for
-        // the other invitees. The decliner still gets a clean ack so their
-        // own UI dismisses the incoming-call sheet.
+        // the other invitees. Clean ack; the decliner's other devices go quiet (#25563).
         if (preJoinDecline && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
-          await this.callInvitations.decline(io, { callId: data.callId, userId });
+          if (!(await this.callInvitations.decline(io, { callId: data.callId, userId }))) await silenceDecliningAccountDevices({ io, pushService: () => this.pushService }, { callId: data.callId, userId });
           ack?.({ success: true });
           logger.info('Pre-join decline acknowledged — group call continues for other invitees', {
             callId: data.callId, declinedBy: userId
@@ -3351,9 +3351,8 @@ export class CallEventsHandler {
           return;
         }
 
-        // Group hang-up (calling-stack audit 2026-08-16) — mirrors the
-        // preJoinDecline branch above. `endCall()` delegated to
-        // `leaveCall()` (see its doc comment) because other participants
+        // Group hang-up (calling-stack audit 2026-08-16) — mirrors the preJoinDecline branch
+        // above. `endCall()` delegated to `leaveCall()` (see its doc comment) because other participants
         // were still active when we snapshotted the call; re-check the
         // AUTHORITATIVE post-transaction status rather than trusting the
         // pre-call `willContinueAsGroupLeave` flag alone — a race where every
@@ -3361,8 +3360,8 @@ export class CallEventsHandler {
         // must still fall through to the normal call:ended path below.
         // Cleanup here mirrors call:leave's own non-terminal branch exactly
         // (this participant's socket only — not the whole room; no
-        // call:ended broadcast, no summary, no missed-call notification):
-        // the PARTICIPANT_LEFT the fast path already sent covers the room.
+        // call:ended broadcast, no summary, no missed-call notification): the
+        // PARTICIPANT_LEFT covers the room; a ring-joined REFUSAL also quiets the leaver's devices (#25563).
         if (willContinueAsGroupLeave && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
           this.invalidateSignalSession(data.callId);
           // Group-calls gap analysis S3 regression fix: `ringingTimeouts` is
@@ -3381,6 +3380,7 @@ export class CallEventsHandler {
           // must survive this one participant hanging up on themselves.
           this.clearBufferedOfferFor(data.callId, userId, endParticipantId);
           await socket.leave(ROOMS.call(data.callId));
+          if (leaveIsRefusal(data.reason, endParticipantDetail)) await silenceDecliningAccountDevices({ io, pushService: () => this.pushService }, { callId: data.callId, userId });
           ack?.({ success: true });
           logger.info('✅ Socket: call:end treated as a leave — group call continues for other participants', {
             callId: data.callId, userId

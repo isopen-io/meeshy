@@ -154,8 +154,6 @@ export function AgentTrackedList({
     },
   ];
 
-  const total = list.query.data?.total;
-
   return (
     <div className={NARROW_LIST_FRAME}>
       <AdminEntityList
@@ -171,7 +169,6 @@ export function AgentTrackedList({
             language={language}
             search={{ label: translateAdmin(language, 'admin.agentPanel.tracked.search'), value: list.draft, onChange: list.setDraft }}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.agentPanel.tracked.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.agentPanel.tracked.empty') }}
@@ -198,7 +195,7 @@ function SettingsOpenCell({
       data-agent-config-open={row.conversationId}
       aria-label={translateAdmin(language, 'admin.agentPanel.conv.openNamed', { name: agentConversationRefOf(row, language).label })}
       onClick={onOpen}
-      className="inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ minHeight: 44, color: 'var(--color-ios-brand)', border: '1px solid var(--color-edge)', outlineColor: 'var(--color-ios-brand)' }}
     >
       <AdminGlyph name="gear" size={16} />
@@ -224,7 +221,7 @@ function LogOpenCell({
       data-agent-log-open={row.id}
       aria-label={translateAdmin(language, 'admin.agentPanel.logs.open', { name: entity.label })}
       onClick={onOpen}
-      className="flex w-full min-w-0 items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press-fade flex w-full min-w-0 items-center text-start focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
     >
       <AdminEntityIdentity language={language} entity={entity} />
@@ -324,8 +321,6 @@ export function AgentLogList({
     },
   ];
 
-  const total = list.query.data?.total;
-
   return (
     <div className={NARROW_LIST_FRAME}>
       <AdminEntityList
@@ -357,7 +352,6 @@ export function AgentLogList({
               language={language}
               filters={filters}
               onReset={list.reset}
-              {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.agentPanel.logs.count', { count: formatCount(total, language) }) })}
             />
             <div className="flex flex-wrap gap-3">
               {(['from', 'to'] as const).map((bound) => (

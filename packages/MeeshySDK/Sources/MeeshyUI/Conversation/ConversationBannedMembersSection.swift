@@ -41,12 +41,10 @@ struct ConversationBannedMembersSection: View {
         HStack(spacing: MeeshySpacing.md) {
             MeeshyAvatar(
                 name: banned.displayName,
-                context: .userListItem,
+                context: .custom(MeeshyControlSize.regular),
                 accentColor: DynamicColorGenerator.colorForName(banned.displayName),
                 avatarURL: banned.avatar
             )
-            .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-            .clipShape(Circle())
             .accessibilityHidden(true)
 
             Text(banned.displayName)

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { Avatar } from '@/components/avatar';
+import { AdminButton } from '@/components/admin/button';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
 import { AdminEntityChip, AdminEntityIdentity } from '@/components/admin/entity-chip';
 import { AdminInterpretedBadge } from '@/components/admin/badges';
@@ -201,7 +202,6 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
     },
   ];
 
-  const total = list.query.data?.total;
   const scopedCommunity = list.state.ids.communityId;
   const communityName = list.query.data?.rows.find((row) => row.community?.id === scopedCommunity)?.community?.name;
 
@@ -210,7 +210,7 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.conversations')}
-        subtitle={translateAdmin(language, 'admin.conversation.subtitle')}
+        note={{ question: translateAdmin(language, 'admin.conversation.list.readQuestion'), text: translateAdmin(language, 'admin.conversation.subtitle') }}
         place={{ section: 'conversations' }}
       />
       <AdminOfflineNotice language={language} />
@@ -223,15 +223,9 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
               : translateAdmin(language, 'admin.conversation.list.onCommunityNamed', { name: communityName })
           }
           action={
-            <button
-              type="button"
-              data-admin-list-reset
-              onClick={list.reset}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-            >
+            <AdminButton data={{ 'data-admin-list-reset': '' }} onClick={list.reset}>
               {translateAdmin(language, 'admin.conversation.list.onCommunityReset')}
-            </button>
+            </AdminButton>
           }
         />
       )}
@@ -249,7 +243,6 @@ export function AdminConversationsPanel({ language, deps = apiDeps, now = defaul
             search={{ label: translateAdmin(language, 'admin.conversation.search'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.conversation.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.conversation.list.empty') }}

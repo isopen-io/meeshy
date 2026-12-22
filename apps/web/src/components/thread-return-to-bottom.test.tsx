@@ -68,6 +68,8 @@ function mount(initial: Props) {
             scrollButtonUnreadCount: props.unread ?? 0,
             scrollButtonSenderName: null,
             scrollButtonPreviewText: null,
+            scrollButtonUnreadVoice: null,
+            scrollButtonUnreadCall: null,
             scrollButtonUnreadAttachment: props.attachment ?? null,
             onScrollToBottom: () => {
               clicks += 1;

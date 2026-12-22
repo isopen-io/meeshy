@@ -19,7 +19,8 @@ struct MessageRowOffer: Equatable {
         var accessibilityName: String {
             switch self {
             case .reply: return String(localized: "a11y.message.actions.reply", bundle: .main)
-            case .forward: return String(localized: "a11y.message.actions.forward", bundle: .main)
+            // Le verbe du menu (#25346) : « Envoyer », jamais un second mot.
+            case .forward: return MessageActionVerb.forward.label
             }
         }
     }
@@ -46,7 +47,9 @@ struct MessageRowOffer: Equatable {
         self.init(
             canEdit: menu.isMine && menu.canEdit && menu.hasText,
             canReply: offered.contains(.reply),
-            canForward: offered.contains(.forward)
+            // Le glissé et la sélection transfèrent DANS Meeshy : un « Envoyer »
+            // qui ne mène qu'au « Partager » de la feuille ne les arme pas (#25346).
+            canForward: offered.contains(.forward) && menu.sendsInMeeshy
         )
     }
 

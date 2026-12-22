@@ -1,5 +1,6 @@
 package me.meeshy.app.calls
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
@@ -8,17 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,10 +33,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.CallEndedChoices
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
 import me.meeshy.sdk.model.call.ConnectingLabel
 import me.meeshy.sdk.model.call.OutgoingRingingLabel
@@ -73,9 +70,17 @@ private fun CallPeerTitle(name: String) {
 private fun callTypeLabel(isVideo: Boolean): String =
     stringResource(if (isVideo) R.string.call_type_video else R.string.call_type_audio)
 
+/** « Sonnerie… » est le mot de la pastille (`call_status_ringing`) : l'écran et la pastille disent le même état. */
+@StringRes
+internal fun outgoingLabelRes(label: OutgoingRingingLabel): Int = when (label) {
+    OutgoingRingingLabel.Placing -> R.string.call_outgoing_ringing
+    OutgoingRingingLabel.WaitingForPeer -> R.string.call_outgoing_waiting
+    OutgoingRingingLabel.PeerRinging -> R.string.call_status_ringing
+}
+
 /**
  * La sonnerie sortante, SANS état : « Appel en cours… » (ou, à [label] `WaitingForPeer`,
- * « En attente du correspondant… » avec son sous-texte, en fondu de 0,3 s), la pastille de
+ * « En attente du correspondant… » avec son sous-texte, à `PeerRinging` « Sonnerie… », en fondu de 0,3 s), la pastille de
  * type d'appel, puis « Raccrocher ». C'est le test qui lui passe le [label].
  */
 @Composable
@@ -100,10 +105,7 @@ internal fun CallOutgoingRingingBody(
         Spacer(Modifier.height(MeeshySpacing.sm))
         Crossfade(targetState = label, animationSpec = tween(fade), label = "ringing-label") { current ->
             Text(
-                text = stringResource(
-                    if (current == OutgoingRingingLabel.WaitingForPeer) R.string.call_outgoing_waiting
-                    else R.string.call_outgoing_ringing,
-                ),
+                text = stringResource(outgoingLabelRes(current)),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = CallPalette.InkSecondary,
@@ -149,11 +151,11 @@ internal fun CallOutgoingRingingScreen(
         delay(CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS * 1_000)
         secondsRinging = CallStatusLabelLaw.SLOW_THRESHOLD_SECONDS
     }
-    val label = CallStatusLabelLaw.outgoing(secondsRinging)
+    val label = CallStatusLabelLaw.outgoing(secondsRinging, peerRinging = state.isPeerRinging)
     val context = LocalContext.current
     val announce = rememberCallAnnouncer()
     LaunchedEffect(label) {
-        if (label == OutgoingRingingLabel.WaitingForPeer) announce(context.getString(R.string.call_outgoing_waiting))
+        if (label != OutgoingRingingLabel.Placing) announce(context.getString(outgoingLabelRes(label)))
     }
     CallOutgoingRingingBody(state, label, peer, reduceMotion, onHangUp, previewPanel = previewPanel)
 }
@@ -223,8 +225,10 @@ internal fun CallConnectingScreen(
 
 /**
  * Le panneau de fin : avatar à 60 %, nom, motif parmi les six, durée finale PARLÉE par TalkBack,
- * et « Réessayer » en capsule verte libellée — seulement pour un échec transitoire ([CallUiState.canRetry]).
- * Sans réessai, l'hôte ferme le panneau de lui-même après 1,5 s ; avec l'offre « Laisser un message » (#21180), après 10 s.
+ * et UNE rangée de deux capsules ([CallEndedChoicesRow]) : « Laisser un message · Fermer » ou, pour l'échec transitoire d'un
+ * appel composé ([CallUiState.canRetry]), « Réessayer · Fermer » (#24222, la messagerie prime).
+ * L'hôte ferme le panneau de lui-même après 1,5 s, 12 s quand « Réessayer » est offert (#25562) ; avec l'offre « Laisser un
+ * message » (#21180), après la plus longue de cette durée et de 10 s.
  */
 @Composable
 internal fun CallEndedPanel(
@@ -278,25 +282,11 @@ internal fun CallEndedPanel(
                 },
             )
         }
-        if (state.canRetry) {
-            CallEndedGlassCapsule(
-                label = stringResource(R.string.call_action_retry),
-                icon = Icons.Filled.Refresh,
-                tint = CallPalette.Accept,
-                onClick = onRetry,
-            )
-        }
-        if (voicemailOffer != null) CallVoicemailOfferRow(onLeave = onLeaveVoicemail, onHangUp = onClose)
-        if (state.canRetry && voicemailOffer == null) {
-            Text(
-                text = stringResource(R.string.call_action_close),
-                style = MaterialTheme.typography.bodyMedium,
-                color = CallPalette.InkMuted,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = onClose)
-                    .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-            )
-        }
+        CallEndedChoicesRow(
+            choices = CallEndedChoices.resolve(canRetry = state.canRetry, offersVoicemail = voicemailOffer != null),
+            onRetry = onRetry,
+            onLeave = onLeaveVoicemail,
+            onClose = onClose,
+        )
     }
 }

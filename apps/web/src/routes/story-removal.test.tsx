@@ -35,7 +35,7 @@ function Probe(props: { readonly role: string | null; readonly isMine: boolean; 
     isMine,
     platformRole: role,
     announce: (message) => journal.push(`announce:${message}`),
-    onRemoved: () => journal.push('closed'),
+    onRemoved: (notice) => journal.push(`closed:${notice}`),
     remove: async (id, reason) => {
       journal.push(`remove:${id}:${reason}`);
       return outcome;
@@ -68,13 +68,13 @@ describe('useStoryRemoval', () => {
     expect((await mounter.mount(<Probe role={null} isMine={false} outcome="done" journal={[]} />)).querySelector('[data-probe-remove]')).toBeNull();
   });
 
-  test('le motif saisi, la story part avec son motif, l’issue s’annonce, PUIS le lecteur se referme', async () => {
+  test('le motif saisi, la story part avec son motif, et le lecteur se referme en EMPORTANT l’issue (#21855)', async () => {
     const journal: string[] = [];
     const host = await mounter.mount(<Probe role="ADMIN" isMine={false} outcome="done" journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-remove]'));
     await fill(host, ' Nudité ');
     await mounter.settle();
-    expect(journal).toEqual(['remove:s-1:Nudité', 'announce:Contenu retiré', 'closed']);
+    expect(journal).toEqual(['remove:s-1:Nudité', 'closed:Contenu retiré']);
   });
 
   test('un refus de la passerelle se dit, et le lecteur reste sur la story', async () => {
@@ -95,7 +95,7 @@ describe('useStoryRemoval', () => {
         isMine: false,
         platformRole: 'ADMIN',
         announce: (message) => journal.push(`announce:${message}`),
-        onRemoved: () => journal.push('closed'),
+        onRemoved: (notice) => journal.push(`closed:${notice}`),
         remove: (id) => {
           journal.push(`remove:${id}`);
           return new Promise<PostActionOutcome>((resolve) => {
@@ -124,7 +124,7 @@ describe('useStoryRemoval', () => {
     expect(journal).toEqual(['remove:s-1']);
     answer('done');
     await mounter.settle();
-    expect(journal).toEqual(['remove:s-1', 'announce:Contenu retiré', 'closed']);
+    expect(journal).toEqual(['remove:s-1', 'closed:Contenu retiré']);
   });
 });
 
@@ -136,7 +136,7 @@ function PrivateProbe(props: { readonly role: string | null; readonly isMine: bo
     isMine,
     platformRole: role,
     announce: (message) => journal.push(`announce:${message}`),
-    onRemoved: () => journal.push('closed'),
+    onRemoved: (notice) => journal.push(`closed:${notice}`),
     makePrivate: async (params) => {
       journal.push(`private:${params.authorId}:${params.postId}:${params.reason}`);
       return ok;

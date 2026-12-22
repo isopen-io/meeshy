@@ -426,7 +426,9 @@ public enum SharePlanner {
             kept.count > 1 || pieces.count > 1 ? .plain(.reorder) : .none,
             publishable,
             .plain(.imager),
-            kept.contains { hasText($0.text) } ? .plain(.copyText) : .none
+            // #25346 : le texte qui se copie se partage aussi hors de Meeshy — « Partager » vit
+            // dans la feuille d'envoi, et un message texte n'en a plus d'autre porte.
+            kept.contains { hasText($0.text) } ? .plain(.copyText, .shareOut) : .none
         )
         return Draft(
             title: .forward, kept: kept.map(\.id), withdrawn: withdrawn, blocked: nil, offer: offer,

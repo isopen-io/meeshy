@@ -10,9 +10,7 @@ extension PostDetailView {
 
     func toggleTextExpansion() {
         guard textTruncation.isTruncated else { return }
-        withAnimation(.easeInOut(duration: 0.25)) {
-            isTextExpanded.toggle()
-        }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded.toggle() }
         guard isTextExpanded else { return }
         EngagementTracker.shared.recordAction(.expandedText, surface: .detail)
     }

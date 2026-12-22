@@ -230,7 +230,7 @@ export default function StudioCameraFrames({ lang, open, frameId, onChoose, reco
             aria-hidden
             width={previewSize.width}
             height={previewSize.height}
-            className="absolute inset-0 size-full bg-black object-contain"
+            className="absolute inset-0 size-full bg-media-backdrop object-contain"
             data-story-camera-frame-preview={frame.id}
           />,
           previewHost,

@@ -45,7 +45,14 @@ export function ThreadReturnToBottom({
 }: {
   readonly chrome: Pick<
     ThreadChromeSignals,
-    'scrollButtonVisible' | 'scrollButtonUnreadCount' | 'scrollButtonSenderName' | 'scrollButtonPreviewText' | 'scrollButtonUnreadAttachment' | 'onScrollToBottom'
+    | 'scrollButtonVisible'
+    | 'scrollButtonUnreadCount'
+    | 'scrollButtonSenderName'
+    | 'scrollButtonPreviewText'
+    | 'scrollButtonUnreadAttachment'
+    | 'scrollButtonUnreadVoice'
+    | 'scrollButtonUnreadCall'
+    | 'onScrollToBottom'
   >;
   readonly windowLoading: boolean;
   readonly newerState: ListPaginationState;
@@ -62,6 +69,8 @@ export function ThreadReturnToBottom({
         senderName={chrome.scrollButtonSenderName}
         previewText={chrome.scrollButtonPreviewText}
         attachment={chrome.scrollButtonUnreadAttachment}
+        voice={chrome.scrollButtonUnreadVoice}
+        call={chrome.scrollButtonUnreadCall}
         typists={typists}
         typistAvatarOf={typistAvatarOf}
         onClick={chrome.onScrollToBottom}

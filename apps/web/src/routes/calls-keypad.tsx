@@ -138,7 +138,7 @@ export default function CallsKeypadScreen() {
       <div id="contenu" className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
         {failed ? <KeypadCallFailed language={language} /> : null}
         {status !== null ? (
-          <KeypadStatusView language={language} status={status} onRetry={() => void results.refetch()} />
+          <KeypadStatusView language={language} status={status} onRetry={() => void results.refetch()} isPending={results.isFetching} />
         ) : (
           <ul data-keypad-results aria-label={translate(language, 'keypad.results')}>
             {(people ?? []).map((person) => (

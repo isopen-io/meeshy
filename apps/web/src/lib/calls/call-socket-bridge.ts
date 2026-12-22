@@ -8,6 +8,7 @@ import type { SocketClient } from '@/lib/net/socket';
 import { CALL_RECORDING_SERVER_EVENT_NAMES } from './call-recording';
 import { callRecording } from './call-recording-live';
 import { watchCallSignaling } from './call-signaling';
+import { warmCallStage } from './call-stage-warm';
 import { bindCallTransport } from './call-transport';
 
 /**
@@ -31,6 +32,9 @@ export const CALL_SERVER_EVENTS: readonly string[] = [
   SERVER_EVENTS.CALL_TRANSCRIPTION_ACTIVE,
   SERVER_EVENTS.CALL_ALREADY_ANSWERED,
   SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT,
+  /* L'autre se reconnecte, et celui qui est resté le lit (#24471, #25359). */
+  SERVER_EVENTS.CALL_PEER_RECONNECTING,
+  SERVER_EVENTS.CALL_PEER_RECONNECTED,
   /* Aussi lus par `callRecording` : le moteur n'en tire que la note du journal (#16665). */
   SERVER_EVENTS.CALL_RECORDING_STARTED,
   SERVER_EVENTS.CALL_RECORDING_STOPPED,
@@ -68,6 +72,8 @@ const noDetach = (): void => undefined;
 export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => import('./call-live-frame-live'), queryClient }: BridgeOptions = {}): () => void {
   if (__SHELL__) void import('./shell-call-runtime').then(({ startShellCall }) => startShellCall());
   void import('./call-wake-lock').then(({ startCallWakeLock }) => startCallWakeLock());
+  /* L'étage d'appel de la coquille (#25590) : là avant le premier appel entrant. */
+  void warmCallStage();
   const binding = bindCallTransport({
     connected: () => socket.connected,
     emit: (event, payload) => socket.emit(event, payload),
@@ -80,6 +86,8 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
   const unwatchSignaling = watchCallSignaling(socket);
   /* L'onglet caché le dit à la passerelle (#24474) — module hors chunk du moteur. */
   const appState = import('./call-app-state-live').then(({ attachCallAppState }) => attachCallAppState(socket), () => noDetach);
+  /* Fermer ou recharger l'onglet pendant un appel demande confirmation (#25752). */
+  const leaveGuard = import('./call-leave-guard').then(({ attachCallLeaveGuard }) => attachCallLeaveGuard(), () => noDetach);
   const handlers = CALL_SERVER_EVENTS.map((event) => {
     const history = CALL_HISTORY_EVENTS.has(event) ? queryClient : undefined;
     const handler = (payload: unknown): void => {
@@ -127,6 +135,7 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
     socket.off(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
     void liveFrame?.then((detach) => detach());
     void appState.then((detach) => detach());
+    void leaveGuard.then((detach) => detach());
     unwatchSignaling();
     binding.detach();
   };

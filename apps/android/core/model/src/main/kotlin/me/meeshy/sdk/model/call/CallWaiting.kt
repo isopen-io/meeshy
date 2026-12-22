@@ -1,5 +1,8 @@
 package me.meeshy.sdk.model.call
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
 
 /**
@@ -36,6 +39,11 @@ data class WaitingCall(
     val groupTitle: String? = null,
     /** Les relais que la sonnerie a servis à l'appelé (écartés : identifiants > 1 024 caractères) ; vide d'une passerelle antérieure. */
     val iceServers: List<SocketIceServer> = emptyList(),
+    /**
+     * Une INVITATION explicite dans un appel en cours (`invitedBy`) : un geste neuf de quelqu'un, qui resonne même un appel
+     * déjà refusé ([DeclinedCallMemory]). Faux d'une sonnerie ordinaire ou d'une relecture `call:check-active`.
+     */
+    val isInvitation: Boolean = false,
 ) {
     companion object {
         /**
@@ -59,8 +67,13 @@ data class WaitingCall(
                 isGroupConversation = isGroupConversation,
                 groupTitle = GroupCallEvidence.declaredGroupTitle(payload.conversationTitle, isGroupConversation),
                 iceServers = CallTurnCredentialsLaw.fromRing(payload.iceServers),
+                isInvitation = namesAnInviter(payload.invitedBy),
             )
         }
+
+        /** Une invitation se reconnaît à l'identifiant de qui invite : tout autre `invitedBy` est une sonnerie ordinaire. */
+        private fun namesAnInviter(invitedBy: JsonElement?): Boolean =
+            ((invitedBy as? JsonObject)?.get("userId") as? JsonPrimitive)?.takeIf { it.isString }?.content?.isNotBlank() == true
 
         private fun resolveName(initiator: CallInitiatorInfo?): String {
             initiator?.displayName?.let { if (it.isNotBlank()) return it }

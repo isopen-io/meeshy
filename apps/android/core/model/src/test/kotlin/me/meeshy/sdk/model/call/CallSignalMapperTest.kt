@@ -145,9 +145,20 @@ class CallSignalMapperTest {
     // --- call:already-answered ---------------------------------------------
 
     @Test
-    fun `an already-answered frame maps to RemoteHangUp`() {
-        assertThat(map("call:already-answered", """{"callId":"c1"}"""))
-            .isEqualTo(CallEvent.RemoteHangUp)
+    fun `an already-answered frame is inert to the identity-less FSM stream`() {
+        assertThat(map("call:already-answered", """{"callId":"c1"}""")).isNull()
+    }
+
+    @Test
+    fun `endedSignal decodes an already-answered frame with its id, flagged as a cession`() {
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":"c1"}"""))
+            .isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
+    }
+
+    @Test
+    fun `endedSignal drops an already-answered frame with a blank or absent id`() {
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", """{"callId":""}""")).isNull()
+        assertThat(CallSignalMapper.endedSignal("call:already-answered", "{}")).isNull()
     }
 
     // --- unknown / malformed ------------------------------------------------
@@ -184,6 +195,30 @@ class CallSignalMapperTest {
     @Test
     fun `incomingOffer is inert on malformed JSON rather than crashing`() {
         assertThat(CallSignalMapper.incomingOffer("not-json-at-all")).isNull()
+    }
+
+    // --- #25299 : seule une invitation nommée resonne un appel refusé ---------
+
+    @Test
+    fun `incomingOffer reads an invitedBy naming its inviter as an invitation`() {
+        val json = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"},"invitedBy":{"userId":"u7","username":"lea"}}"""
+        assertThat(CallSignalMapper.incomingOffer(json)?.isInvitation).isTrue()
+    }
+
+    @Test
+    fun `incomingOffer reads a replayed ring without invitedBy as no invitation`() {
+        val json = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"}}"""
+        assertThat(CallSignalMapper.incomingOffer(json)?.isInvitation).isFalse()
+    }
+
+    @Test
+    fun `incomingOffer reads an invitedBy naming nobody as no invitation and keeps the ring`() {
+        listOf("""{}""", """{"userId":""}""", """{"userId":"  "}""", """{"userId":null}""", "null", "\"u7\"", "[]", "42").forEach { invitedBy ->
+            val json = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"},"invitedBy":$invitedBy}"""
+            val offer = CallSignalMapper.incomingOffer(json)
+            assertThat(offer?.callId).isEqualTo("c1")
+            assertThat(offer?.isInvitation).isFalse()
+        }
     }
 
     // --- endedSignal: identity-carrying teardown decode (id + FSM event) -----

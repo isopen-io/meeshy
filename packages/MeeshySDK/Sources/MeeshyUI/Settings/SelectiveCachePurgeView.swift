@@ -90,10 +90,21 @@ public final class CachePurgeViewModel: ObservableObject {
         applyToggle(over: purgeableIDs)
     }
 
+    /// Vrai quand chaque case purgeable est cochée : « Tout sélectionner »
+    /// DÉSÉLECTIONNE alors, et son libellé doit le dire.
+    public var isAllSelected: Bool {
+        Self.covers(purgeableIDs, selection: selection)
+    }
+
+    /// La loi du basculement groupé : toutes les cases (non vides) cochées ⇒
+    /// le prochain geste les décoche.
+    public nonisolated static func covers<ID: Hashable>(_ ids: [ID], selection: Set<ID>) -> Bool {
+        !ids.isEmpty && ids.allSatisfy(selection.contains)
+    }
+
     private func applyToggle(over ids: [CachePurgeCellID]) {
         guard !ids.isEmpty else { return }
-        let allSelected = ids.allSatisfy { selection.contains($0) }
-        if allSelected {
+        if Self.covers(ids, selection: selection) {
             ids.forEach { selection.remove($0) }
         } else {
             ids.forEach { selection.insert($0) }
@@ -346,36 +357,11 @@ public struct SelectiveCachePurgeView: View {
 
     private var purgeButton: some View {
         VStack(spacing: MeeshySpacing.smPlus) {
-            Button {
-                viewModel.toggleAll()
-            } label: {
-                Text(String(localized: "settings.cache.purge.selectAll",
-                            defaultValue: "Tout sélectionner", bundle: .module))
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundStyle(Color(hex: accentColor))
-            }
+            MeeshyButton(toggleAllTitle, kind: .text, size: .s36, tint: Color(hex: accentColor),
+                         action: { viewModel.toggleAll() })
 
-            Button {
-                showConfirm = true
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    if viewModel.isPurging {
-                        ProgressView().scaleEffect(0.7)
-                    } else {
-                        Image(systemName: "trash.fill")
-                            .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .medium))
-                    }
-                    Text(purgeButtonTitle)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                }
-                .foregroundStyle(viewModel.hasSelection ? MeeshyColors.error : theme.textMuted)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.md)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(MeeshyColors.error.opacity(viewModel.hasSelection ? 0.12 : 0.04))
-                )
-            }
+            MeeshyButton(purgeButtonTitle, systemImage: "trash.fill", kind: .danger, width: .fill,
+                         isPending: viewModel.isPurging, action: { showConfirm = true })
             .disabled(!viewModel.hasSelection || viewModel.isPurging)
             // Le libellé est dynamique (« Vider — jusqu'à 42 Mo ») : il annonce
             // le volume, pas la conséquence. Pour l'action la plus destructive
@@ -388,6 +374,13 @@ public struct SelectiveCachePurgeView: View {
                 bundle: .module
             ))
         }
+    }
+
+    /// Le libellé dit ce que le geste FERA : tout cocher, ou tout décocher.
+    private var toggleAllTitle: String {
+        viewModel.isAllSelected
+            ? String(localized: "settings.cache.purge.deselectAll", defaultValue: "Tout désélectionner", bundle: .module)
+            : String(localized: "settings.cache.purge.selectAll", defaultValue: "Tout sélectionner", bundle: .module)
     }
 
     private var purgeButtonTitle: String {

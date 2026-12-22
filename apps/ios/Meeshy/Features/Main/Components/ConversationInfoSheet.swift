@@ -267,7 +267,8 @@ struct ConversationInfoSheet: View {
         MeeshyGlassButton(
             systemImage: "xmark",
             label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-            size: .s36
+            size: .s36,
+            tone: .theme
         ) {
             dismiss()
         }
@@ -278,7 +279,7 @@ struct ConversationInfoSheet: View {
     private var settingsButton: some View {
         if canManageMembers && !isDirect {
             NavigationLink(value: "settings") {
-                MeeshyGlassButtonFace(systemImage: "gearshape.fill", size: .s36)
+                MeeshyGlassButtonFace(systemImage: "gearshape.fill", size: .s36, tone: .theme)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)

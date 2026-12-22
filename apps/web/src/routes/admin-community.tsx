@@ -5,10 +5,11 @@ import { AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminEntityChip, AdminLink } from '@/components/admin/entity-chip';
 import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
-import { AdminDeniedInline, AdminEmptyState, AdminErrorState, AdminInlineNotice, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminInlineNotice, AdminOfflineNotice, AdminRetryButton } from '@/components/admin/states';
 import { AdminSummaryCard, AdminSummaryGrid } from '@/components/admin/summary-card';
 import { BRAND, EDGE, INK2 } from '@/components/admin/tone';
 import type { AdminTarget } from '@/lib/admin/admin-routes';
@@ -29,7 +30,7 @@ import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { useAdminReach } from '@/lib/admin/use-admin-reach';
 import type { AdminDeps } from '@/lib/api/admin';
 import { adminCommunityQueryKey, loadAdminCommunity, type AdminCommunityFiche } from '@/lib/api/admin-communities-detail';
-import { ApiError, unwrap } from '@/lib/api/client';
+import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
@@ -278,29 +279,16 @@ export function AdminCommunityPanel({
   });
 
   const fiche = query.data;
-  const section = translateAdmin(language, 'admin.nav.communities');
-  const header = (name: string | null) => (
-    <AdminPageHeader
-      language={language}
-      title={name ?? section}
-      place={{ section: 'communities', fiche: true }}
-    />
-  );
-
   if (fiche === undefined || fiche === null) {
-    const failure = query.error;
     return (
-      <div className="grid gap-6" data-admin-screen="community">
-        {header(null)}
-        {query.isPending ? (
-          <AdminSkeleton rows={4} />
-        ) : failure instanceof ApiError && failure.status === 403 ? (
-          <AdminDeniedInline language={language} />
-        ) : failure instanceof ApiError && failure.status === 404 ? (
-          <AdminEmptyState title={translateAdmin(language, 'admin.community.notFound')} glyph="usersThree" />
-        ) : (
-          <AdminErrorState language={language} onRetry={() => void query.refetch()} />
-        )}
+      <div data-admin-screen="community">
+        <AdminFicheState
+          language={language}
+          section="communities"
+          status={adminFicheStatusOf(query)}
+          notFound={translateAdmin(language, 'admin.community.notFound')}
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
@@ -326,23 +314,13 @@ export function AdminCommunityPanel({
 
   return (
     <div className="grid gap-6" data-admin-screen="community">
-      {header(ref.label)}
+      <AdminPageHeader language={language} title={ref.label} place={{ section: 'communities', fiche: true }} />
       <AdminOfflineNotice language={language} />
       {query.isError ? (
         <AdminInlineNotice
           tone="warning"
           text={translateAdmin(language, 'admin.kit.cached')}
-          action={
-            <button
-              type="button"
-              data-admin-retry
-              onClick={() => void query.refetch()}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
-              {translateAdmin(language, 'admin.kit.retry')}
-            </button>
-          }
+          action={<AdminRetryButton language={language} retrying={query.isFetching} onRetry={() => void query.refetch()} />}
         />
       ) : null}
       <AdminFiche
@@ -352,7 +330,7 @@ export function AdminCommunityPanel({
             {fiche.banner === null ? null : <Banner language={language} src={fiche.banner} />}
             <AdminIdentityHeader
               language={language}
-              title={ref.label}
+              name={ref.label}
               {...(ref.secondary === null || ref.secondary === undefined ? {} : { secondary: ref.secondary })}
               avatar={{ initials: initialsOf(ref.label), color: 'var(--color-ios-brand)', ...(photo === undefined ? {} : { src: photo }) }}
               badges={
@@ -421,7 +399,7 @@ export function AdminCommunityPanel({
           </div>
         </AdminDetailSheet>
       ))}
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

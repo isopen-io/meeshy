@@ -110,7 +110,9 @@ struct AudioFullscreenSource: Identifiable {
             durationMs: attachment.duration ?? 0,
             senderName: authorName,
             senderAvatarURL: authorAvatarURL,
-            receivedAt: createdAt
+            receivedAt: createdAt,
+            audioKind: attachment.audioKind,
+            fileName: attachment.originalName
         )
     }
 }
@@ -580,6 +582,24 @@ extension AudioFullscreenSource {
             createdAt: createdAt,
             messageId: nil,
             conversationId: conversationId
+        )
+    }
+
+    /// L'audio (legacy) d'une republication : même id que sa file, pour que le
+    /// plein écran reprenne la même session (#21831).
+    static func fromRepostAudio(_ repost: RepostContent, attachmentId: String, audioUrl: String) -> AudioFullscreenSource {
+        fromFeed(
+            media: FeedMedia(id: attachmentId, type: .audio, url: audioUrl, thumbnailColor: repost.authorColor),
+            author: ProfileSheetUser(
+                userId: repost.authorId.isEmpty ? nil : repost.authorId,
+                username: repost.authorUsername ?? repost.author,
+                displayName: repost.author,
+                avatarURL: repost.authorAvatarURL,
+                accentColor: repost.authorColor),
+            originalLanguage: repost.originalLanguage,
+            caption: repost.content,
+            createdAt: repost.timestamp,
+            conversationId: repost.id
         )
     }
 }

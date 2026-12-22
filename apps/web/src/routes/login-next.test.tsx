@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { accountVault } from '@/lib/api/device-accounts';
 import { sessionStore } from '@/lib/api/session';
 import { LoginForm } from '@/routes/login';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -40,6 +41,7 @@ afterEach(() => {
     sessionStore.getState().clearSession();
   });
   container.remove();
+  accountVault.list().forEach((account) => accountVault.forget(account.user.id));
 });
 
 function mount(next: string | null): HTMLDivElement {

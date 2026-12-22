@@ -304,64 +304,60 @@ private struct MyStoryButton: View {
 
         VStack(spacing: StoryEntryMetrics.labelSpacing) {
             ZStack {
-                MeeshyAvatar(
-                    name: userName,
-                    context: StoryEntryMetrics.avatarContext,
-                    accentColor: accentColor,
-                    avatarURL: myGroup.flatMap { latestStoryThumbnailURL($0) } ?? currentUser?.avatar,
-                    storyState: storyState,
-                    moodEmoji: myMoodEmoji,
-                    ring: currentUser?.profileDecor?.avatarRing,
-                    onTap: {
-                        // Une seule règle, testable, pour le routage ET pour
-                        // l'annonce VoiceOver (cf. `StoryTrayActionResolver`).
-                        // Supersession 2026-08-02 : le tap ouvre la LISTE —
-                        // les onglets Publiées / Brouillons vivent là.
-                        switch StoryTrayActionResolver.avatarTap(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) {
-                        case .manageStories: onManageStories?()
-                        case .createStory:   viewModel.showStoryComposer = true
-                        }
-                    },
-                    onMoodTap: { _ in
-                        onAddStatus?()
-                    },
-                    contextMenuItems: {
-                        // Supersession 2026-08-02 : le TAP ouvre la liste de
-                        // gestion (onglets Publiées / Brouillons) — la lecture
-                        // DIRECTE, elle, retrouve sa porte ici.
-                        var items: [AvatarContextMenuItem] = []
-                        if hasMyStory {
-                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
-                                onViewMyStory()
-                            })
-                        }
-                        // Découplé de `hasMyStory` : un envoi en cours, une
-                        // publication échouée, ou un historique entièrement
-                        // expiré (`hasAnyStory`) n'a produit AUCUNE story
-                        // ACTIVE, et c'est précisément ce travail-là qu'on
-                        // vient gérer.
-                        if !hasMyStory,
-                           hasAnyStory
-                            || !viewModel.activeUploads.isEmpty
-                            || !StoryPublishService.shared.failedItems.isEmpty {
-                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
-                                onManageStories?()
-                            })
-                        }
-                        items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
-                        items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
+                CardBounceReader { bounce in
+                    MeeshyAvatar(
+                        name: userName,
+                        context: StoryEntryMetrics.avatarContext,
+                        accentColor: accentColor,
+                        avatarURL: myGroup.flatMap { latestStoryThumbnailURL($0) } ?? currentUser?.avatar,
+                        storyState: storyState,
+                        moodEmoji: myMoodEmoji,
+                        ring: currentUser?.profileDecor?.avatarRing,
+                        onTap: {
+                            CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)
+                        },
+                        onMoodTap: { _ in
                             onAddStatus?()
-                        })
-                        // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
-                        // accès à sa PROPRE feuille de profil (posts, bio…)
-                        // depuis le même avatar, sans passer par les
-                        // paramètres. Directive user 2026-08-11.
-                        items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
-                            onShowProfile?()
-                        })
-                        return items
-                    }()
-                )
+                        },
+                        contextMenuItems: {
+                            // Supersession 2026-08-02 : le TAP ouvre la liste de
+                            // gestion (onglets Publiées / Brouillons) — la lecture
+                            // DIRECTE, elle, retrouve sa porte ici.
+                            var items: [AvatarContextMenuItem] = []
+                            if hasMyStory {
+                                items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
+                                    onViewMyStory()
+                                })
+                            }
+                            // Découplé de `hasMyStory` : un envoi en cours, une
+                            // publication échouée, ou un historique entièrement
+                            // expiré (`hasAnyStory`) n'a produit AUCUNE story
+                            // ACTIVE, et c'est précisément ce travail-là qu'on
+                            // vient gérer.
+                            if !hasMyStory,
+                               hasAnyStory
+                                || !viewModel.activeUploads.isEmpty
+                                || !StoryPublishService.shared.failedItems.isEmpty {
+                                items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
+                                    onManageStories?()
+                                })
+                            }
+                            items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
+                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
+                                onAddStatus?()
+                            })
+                            // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
+                            // accès à sa PROPRE feuille de profil (posts, bio…)
+                            // depuis le même avatar, sans passer par les
+                            // paramètres. Directive user 2026-08-11.
+                            items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
+                                onShowProfile?()
+                            })
+                            return items
+                        }()
+                    )
+                }
+                .modifier(ElasticPress())
                 // Le libellé porte sur la cible RÉELLEMENT tapée — l'avatar — et
                 // sur elle seule. `MeeshyAvatar` s'annonce avec le nom de la
                 // personne (« Moi »), ce qui ne dit rien de la destination ;
@@ -448,6 +444,15 @@ private struct MyStoryButton: View {
         }
     }
 
+    /// Une seule règle, testable, pour le routage ET pour l'annonce VoiceOver (cf. `StoryTrayActionResolver`).
+    /// Supersession 2026-08-02 : le toucher ouvre la LISTE — les onglets Publiées / Brouillons vivent là.
+    private func openMyStories(hasMyStory: Bool, hasAnyStory: Bool) {
+        switch StoryTrayActionResolver.avatarTap(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) {
+        case .manageStories: onManageStories?()
+        case .createStory:   viewModel.showStoryComposer = true
+        }
+    }
+
     private var moodPlaceholderButton: some View {
         Button {
             onAddStatus?()
@@ -520,10 +525,6 @@ private struct StoryUploadOverlay: View {
                 .clipShape(Circle())
                 .opacity(MeeshyOpacity.light)
 
-            Circle()
-                .stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 3)
-                .frame(width: 50, height: 50)
-
             if isFailed {
                 Circle()
                     .stroke(MeeshyColors.error, lineWidth: 3)
@@ -534,36 +535,18 @@ private struct StoryUploadOverlay: View {
                     .font(MeeshyFont.fixedGlyph(MeeshyIconSize.sm, weight: .bold))
                     .foregroundStyle(Color.white)
             } else {
-                Circle()
-                    .trim(from: 0, to: displayedProgress)
-                    .stroke(
-                        MeeshyColors.brandGradient,
-                        style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                    )
-                    .frame(width: 50, height: 50)
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.3), value: displayedProgress)
-
-                // Texte dans un cercle d'upload de dimension fixe 50×50 : figé (déborderait s'il scalait, doctrine 86i)
-                Text("\(Int(displayedProgress * 100))%")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white)
+                // L'anneau du kit (K09, #25565) : piste, arc au dégradé de marque
+                // et pourcentage — celui de « Mes stories » et des envois.
+                MeeshyProgressRing(progress: displayedProgress, label: nil, diameter: 50,
+                                   tint: .gradient([MeeshyColors.indigo500, MeeshyColors.indigo700]),
+                                   tone: .deep)
             }
         }
         .overlay(alignment: .bottomTrailing) {
             if stackedCount > 0 {
-                // Glyphe dans un cercle de dimension FIXE 18×18 : police figée
-                // (déborderait s'il scalait, doctrine 86i) ; le libellé
-                // accessible complet vit sur l'overlay.
-                Text("+\(stackedCount)")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 18, height: 18)
-                    .background(
-                        Circle()
-                            .fill(MeeshyColors.indigo600)
-                            .overlay(Circle().stroke(Color.black.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                    )
+                // La pastille du kit (K41) ; le libellé accessible complet vit
+                // sur l'overlay.
+                MeeshyBadge(.label("+\(stackedCount)"), surface: .solid, kind: .accent, size: .s18)
                     .accessibilityHidden(true)
             }
         }

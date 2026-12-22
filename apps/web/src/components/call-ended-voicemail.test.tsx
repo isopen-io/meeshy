@@ -1,11 +1,13 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { GLYPHS } from '@/components/glyphs';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { ActiveCall, CallEndReason } from '@/lib/calls/call-store';
 import { voicemailIntentStore } from '@/lib/calls/voicemail-offer';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { href } from '@/routes/route-table';
 import { createActMounter } from '@/test-support/act-mount';
+import { callRoundBlurs, callRoundDiameter, callRoundOf, callRoundTone } from '@/test-support/call-round';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallEndedControls } from './call-ended-controls';
@@ -116,5 +118,66 @@ describe('« Laisser un message » (#21180)', () => {
     } finally {
       browser().happyDOM?.setURL(before);
     }
+  });
+});
+
+describe('« Réessayer » est le bouton de confirmation du kit (#25577)', () => {
+  test('un appel perdu se relance par le disque vert plein du kit, à 60 px, sans flou à lui', async () => {
+    await mounter.mount(<CallEndedControls call={ended('connectionLost')} language="fr" />);
+    const retry = document.querySelector<HTMLButtonElement>('button[aria-label="Réessayer"]');
+    expect(callRoundTone(retry)).toBe('confirm');
+    expect(callRoundDiameter(retry)).toBe('60px');
+    expect(callRoundBlurs(retry)).toBe(false);
+    expect(callRoundOf(retry)?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-success)');
+    expect(retry?.hasAttribute('style')).toBe(false);
+  });
+});
+
+describe('une seule rangée, l’action à gauche et « Fermer » à droite (#24221)', () => {
+  const row = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-call-ended-controls] button')).map((button) => button.getAttribute('aria-label'));
+
+  test('la messagerie offerte : « Laisser un message · Fermer », sans « Réessayer »', async () => {
+    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    expect(row()).toEqual(['Laisser un message', 'Fermer']);
+  });
+
+  test('un échec passager sans messagerie : « Réessayer · Fermer »', async () => {
+    await mounter.mount(<CallEndedControls call={ended('failed', { direction: 'incoming' })} language="fr" />);
+    expect(row()).toEqual(['Fermer']);
+    mounter.unmountAll();
+    await mounter.mount(<CallEndedControls call={ended('connectionLost')} language="fr" />);
+    expect(row()).toEqual(['Réessayer', 'Fermer']);
+    expect(voicemailButton()).toBeNull();
+  });
+
+  test('jamais trois actions ensemble, quel que soit le motif', async () => {
+    for (const reason of ['missed', 'rejected', 'failed', 'connectionLost', 'local', 'remote', 'busy'] as const) {
+      await mounter.mount(<CallEndedControls call={ended(reason)} language="fr" />);
+      expect(row().length).toBeLessThanOrEqual(2);
+      expect(row().at(-1)).toBe('Fermer');
+      mounter.unmountAll();
+    }
+  });
+});
+
+describe('les pilules de fin d’iOS, en disques du kit : même icône, même couleur (#24221, `CallVoicemailPanel.swift`)', () => {
+  const named = (label: string) => document.querySelector<HTMLButtonElement>(`[data-call-ended-controls] button[aria-label="${label}"]`);
+  const drawn = (button: HTMLButtonElement | null) => button?.querySelector('svg path')?.getAttribute('d') ?? '';
+
+  test('« Fermer » est la croix rouge d’iOS (`xmark`, `MeeshyColors.error`), jamais l’icône « réduire »', async () => {
+    await mounter.mount(<CallEndedControls call={ended('connectionLost')} language="fr" />);
+    expect(callRoundTone(named('Fermer'))).toBe('danger');
+    expect(drawn(named('Fermer'))).toBe(/d="([^"]+)"/.exec(GLYPHS.x.body)?.[1] ?? 'absent');
+  });
+
+  test('« Laisser un message » est vert comme « Réessayer » (`MeeshyColors.success`)', async () => {
+    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    expect(callRoundTone(voicemailButton())).toBe('confirm');
+  });
+
+  test('une conversation chiffrée retire la messagerie : l’échec passager retrouve « Réessayer · Fermer » (`unlessSealed`)', async () => {
+    appQueryClient.setQueryData(['conversations', 'c-vm'], { id: 'c-vm', encryptionMode: 'e2ee' });
+    await mounter.mount(<CallEndedControls call={ended('failed')} language="fr" />);
+    expect(Array.from(document.querySelectorAll<HTMLButtonElement>('[data-call-ended-controls] button')).map((button) => button.getAttribute('aria-label'))).toEqual(['Réessayer', 'Fermer']);
   });
 });

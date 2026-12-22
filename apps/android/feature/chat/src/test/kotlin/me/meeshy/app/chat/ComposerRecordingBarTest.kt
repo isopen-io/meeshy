@@ -12,10 +12,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -415,6 +420,38 @@ class ComposerRecordingBarTest {
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).assertExists()
         compose.onNodeWithContentDescription(string(UiR.string.composer_recording_cancel)).assertDoesNotExist()
         assertThat(take.cancelled).isEqualTo(0)
+        assertThat(take.session.isRecording).isTrue()
+    }
+
+    @Test
+    fun `I5 during the take the long press of the plus is named for the photo library it opens, never the camera`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        val labels = compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true)
+            .fetchSemanticsNode().config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+            .map { it.label }
+
+        assertThat(labels).contains(string(R.string.composer_recording_add_image))
+        assertThat(labels).doesNotContain(string(R.string.composer_attach_camera))
+    }
+
+    @Test
+    fun `I5 during the take the panel of the plus offers no camera, the camera would take the mic`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+
+        compose.onNode(
+            hasContentDescription(string(UiR.string.composer_drawer_tab_gallery)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
+        ).assertExists()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_camera_tile)).assertDoesNotExist()
         assertThat(take.session.isRecording).isTrue()
     }
 

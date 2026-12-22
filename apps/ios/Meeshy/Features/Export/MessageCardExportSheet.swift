@@ -50,6 +50,8 @@ struct MessageCardExportSheet: View {
 
     let store: MessageCardPreferenceStore = UserDefaultsMessageCardStore()
 
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
     @State var savedDefault: MessageCardFormat?
     @State var format: MessageCardFormat = .initial
     @State var usage: [MessageCardTemplateID: Int] = [:]
@@ -218,7 +220,7 @@ struct MessageCardExportSheet: View {
             VStack(spacing: MeeshySpacing.md) {
                 stage
                 notices
-                AdaptiveGlassContainer(spacing: 12) {
+                MeeshyGlassGroup(spacing: 12) {
                     VStack(spacing: MeeshySpacing.md) {
                         tray
                         outputPicker
@@ -313,6 +315,11 @@ struct MessageCardExportSheet: View {
 
     // MARK: - Aperçu
 
+    /// « Réduire les animations », du système ou de l'app : une seule lecture.
+    var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
+
     /// Le fond de la feuille : la carte elle-même, floutée — la scène prend la couleur du style choisi.
     private var ambient: some View {
         ZStack {
@@ -323,7 +330,7 @@ struct MessageCardExportSheet: View {
                     .scaledToFill()
                     .blur(radius: 48)
                     .opacity(0.5)
-                    .animation(.easeInOut(duration: 0.35), value: rendered?.key)
+                    .animation(MeeshyMotion.animation(named: .reveal, reduce: reduceMotion), value: rendered?.key)
             }
         }
         .ignoresSafeArea()
@@ -360,7 +367,7 @@ struct MessageCardExportSheet: View {
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .padding(.vertical, MeeshySpacing.sm)
-                .adaptiveGlass(in: Capsule())
+                .meeshyGlass(in: Capsule())
                 .padding(.bottom, MeeshySpacing.smPlus)
                 .allowsHitTesting(false)
                 .transition(.opacity)
@@ -440,7 +447,7 @@ struct MessageCardExportSheet: View {
 
     /// Toucher une partie de la carte ouvre l'onglet qui la règle.
     func pick(_ part: MessageCardPartID) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             touched = true
             focus = part
             tab = MessageCardExportTab.of(part)
@@ -450,7 +457,7 @@ struct MessageCardExportSheet: View {
     /// Choisir un onglet à la main désigne la partie qu'il règle.
     private func openTab(_ next: MessageCardExportTab) {
         let painted = Set(rendered?.regions.map(\.part) ?? [])
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             tab = next
             switch next {
             case .palette: focus = .background
@@ -680,6 +687,8 @@ struct MessageCardExportSheet: View {
 /// La progression d'une carte animée — écrite depuis l'encodeur, lue par le plateau.
 final class MessageCardMotionProgress: ObservableObject {
     @Published var value: Double?
+    /// Le bouton qui a lancé l'animation : seul lui porte l'avancement.
+    @Published var destination: MessageCardExportSheet.Destination?
 
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466) → double-free au démontage.
     // Garde : MainActorDeinitSourceGuardTests.

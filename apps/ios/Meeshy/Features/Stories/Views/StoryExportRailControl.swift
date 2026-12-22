@@ -4,38 +4,24 @@ import MeeshyUI
 
 // MARK: - Enregistrement photothèque du rail
 
-/// Le contrôle « Enregistrer » du rail de story, et l'anneau de progression qui le
-/// remplace pendant un export. Il reçoit ses valeurs (la story affichée, la
-/// membership figée du plan, le service) et ne lit rien d'autre : le rail ne
-/// porte plus que la place où il le monte.
+/// L'anneau d'un enregistrement en cours, au rail de story. Il reçoit ses
+/// valeurs (la story affichée, le service) et ne lit rien d'autre : le rail ne
+/// porte plus que la place où il le monte. Le bouton « Enregistrer » du rail est
+/// parti (#25565) : un seul « Enregistrer » par écran, celui du menu « … ».
 ///
 /// `@ObservedObject` — pas une simple lecture de `StoryPhotoSaveService.progress(for:)`
 /// dans `body` — est nécessaire pour que le contrôle se redessine quand la
 /// progression change ; `@Published` seul ne déclenche rien sans souscription SwiftUI.
 struct StoryExportRailControl: View {
     let story: StoryItem?
-    let showsExport: Bool
     @ObservedObject var saveService: StoryPhotoSaveService
 
     var body: some View {
-        // Author-only Enregistrer → `StoryPhotoSaveService.shared.save(story:)`,
-        // EXACTEMENT comme sur la ligne « Mes stories » : un export lancé ici
-        // apparaît aussi dans la liste et réciproquement. Tant qu'un job est
-        // en vol pour cette story, ce bouton devient l'anneau de progression
-        // et son tap annule. NEVER uploads to the Meeshy backend.
-        //
-        // Le bouton « Partager » (export vidéo) a quitté le rail de l'auteur
-        // (#9953) : le menu « … » offre « Exporter en vidéo » à TOUT lecteur,
-        // la même feuille au choix de la langue. « Envoyer » reste au rail.
-        //
-        // Membership = `showsExport` SEUL (le plan du rail), jamais `story` :
-        // un bouton n'apparaît ni ne disparaît en cours de lecture. Résolution
-        // PURE dans `StoryExportRailButtons` (`StoryViewerExportRailTests`).
+        // Un export lancé ici, depuis le menu ou depuis « Mes stories » est le
+        // MÊME job : il progresse sur chaque surface. Résolution PURE dans
+        // `StoryExportRailButtons` (`StoryViewerExportRailTests`).
         let exportSaveProgress = story.flatMap { saveService.progress(for: $0.id) }
-        let exportRailButtons = StoryExportRailButtons.resolve(
-            showsExport: showsExport,
-            saveProgress: exportSaveProgress
-        )
+        let exportRailButtons = StoryExportRailButtons.resolve(saveProgress: exportSaveProgress)
         // MÊME booléen pour le rendu de l'anneau et pour `.disabled` : sur
         // des `Shape` à couleur explicite, `.disabled` seul ne change
         // strictement rien à l'écran (cf. `StorySaveProgressRing.appearance`).
@@ -70,14 +56,6 @@ struct StoryExportRailControl: View {
             .accessibilityValue(Text(String(
                 localized: "story.mine.save.progress.a11y",
                 defaultValue: "Enregistrement \(StorySaveProgressRing.percent(progress)) %", bundle: .main)))
-        } else if exportRailButtons.showsSaveButton {
-            StoryActionButton(
-                icon: "square.and.arrow.down.fill",
-                label: String(localized: "story.viewer.action.save", defaultValue: "Enregistrer", bundle: .main)
-            ) {
-                guard let story else { return }
-                saveService.save(story: story)
-            }
         }
     }
 }

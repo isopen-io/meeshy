@@ -256,6 +256,7 @@
     <string name="focal_call_audio_failed">Chamada de áudio interrompida</string>
     <string name="focal_call_audio_missed">Chamada de voz perdida</string>
     <string name="focal_call_audio_ongoing">Chamada de voz em andamento</string>
+    <string name="focal_call_back_action">Voltar à chamada</string>
     <string name="focal_call_callback_action">Ligar de volta</string>
     <string name="focal_call_cancelled">Chamada cancelada</string>
     <string name="focal_call_details_action">Detalhes da chamada</string>
@@ -269,6 +270,8 @@
     <string name="focal_call_outgoing_suffix">efetuada</string>
     <string name="focal_call_rejected_received">Chamada rejeitada</string>
     <string name="focal_call_rejected_sent">Chamada recusada</string>
+    <string name="focal_call_ringing_here">Chamando…</string>
+    <string name="focal_call_self_in">Você está na chamada</string>
     <string name="focal_call_video">Chamada de vídeo</string>
     <string name="focal_call_video_failed">Chamada de vídeo interrompida</string>
     <string name="focal_call_video_missed">Chamada de vídeo perdida</string>

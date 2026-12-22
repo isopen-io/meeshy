@@ -1465,3 +1465,15 @@ défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
 **Ce qui le tient.** `scripts/check-room-enum-column-fallback.mjs` (+ `--self-test`), joué par le job
 « Graphe des modules Android » d'`android.yml` ; `MessageUnknownSendStateTest` et `OutboxUnknownStateTest`
 (`:sdk-core`, Robolectric, prouvés par la CI).
+
+## ADR-048 — Le filtre de la bannière d'un appel audio ne se dessine pas, et l'aperçu de l'appelant ouvre le plein écran (2026-12-21, #25501, jumelle iOS `CallInAppBannerView`)
+
+**Contexte.** Pour un appel audio, le tiroir « Filtre » ne contenait que la puce « Isolation vocale activée », posée sans geste (`onClick = null`) : un contrôle inerte. iOS y ouvre le sélecteur système des modes du micro, qu'Android n'a pas. L'en-tête de la bannière ne répondait à aucun toucher, alors qu'iOS ouvre le plein écran au toucher de l'aperçu.
+
+**Décision.**
+- **Appel audio : « Filtre » n'est pas dessiné** (`CallInAppBannerRule.controls/shown`). Rien n'y est réglable : la chaîne audio porte bruit, écho et gain sans sélecteur, et un réglage de suppression de bruit propre à la bannière serait une promesse sans effet mesuré. Si un réglage réel arrive, il revient avec son issue.
+- **Appel vidéo : le tiroir ne porte que les looks** (`filterTray` rend des `VideoFilterPreset`). La voix isolée se DIT en texte d'état (`statesVoiceIsolation`), jamais en puce touchable.
+- **L'aperçu de l'appelant (ou son avatar, quand aucun aperçu ne joue) est un bouton**, comme iOS `Button(action: actions.expand) { preview }` : il appelle `onExpand`, qui montre l'appel QUI SONNE ENCORE en plein écran (`IncomingCallScreen`) **sans le décrocher** — iOS `expand` ne fait que `displayMode = .fullScreen`. Il est lu « Plein écran » par TalkBack (`call_group_fullscreen_enter`, déjà traduit). Le nom et le bouton du son de l'aperçu restent hors de lui, comme sur iOS.
+- **Décrocher en grand reste un geste DÉCIDÉ** : seule la poignée tirée loin (iOS `openStep`) appelle `onOpen`, décroché puis plein écran. *Correction du 2026-12-21 (#25564, relecture Fable)* : la première version de cet ADR câblait le toucher sur `onOpen` — un toucher de 48 dp annoncé « Plein écran » ouvrait le micro. Le toucher (`expand`) et le tirage (`openStep`) sont deux gestes iOS distincts, et seul le second répond.
+
+**Preuve.** `CallInAppBannerRuleTest`, `CallInAppBannerSemanticsTest` (le toucher appelle `onExpand`, jamais `onOpen` ni `onAnswer`) ; compilation jugée par `android.yml` en `workflow_dispatch`.

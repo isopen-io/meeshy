@@ -30,6 +30,13 @@ import MeeshyUI
 ///
 /// Décorative pour VoiceOver : la peau nomme la zone (« Écouter le message
 /// cité »), et la rangée l'offre en action nommée.
+///
+/// **Elle prend la FORME de l'audio cité** (#21694, `AudioKindPresentation.track`) :
+/// l'onde et son anneau pour un vocal, un spectre figé à la palette des
+/// fréquences (anneau gardé, même loi que la bulle) pour un talkie, une capsule
+/// remplie sans anneau pour un fichier son. Ni le nom ni la durée n'y sont
+/// redits : le texte cité (« 🎵 nom.mp3 », « 📻 Talkie ») et la ligne de détails
+/// les portent déjà.
 struct QuotedAudioPreview: View, Equatable {
     let tint: Color
     /// Vrai quand la zone média est ARMÉE : le bouton de lecture promet une
@@ -39,14 +46,19 @@ struct QuotedAudioPreview: View, Equatable {
     /// Le message cité dont la capsule suit la lecture — `nil` quand la zone
     /// n'est pas armée : rien à suivre, aucun abonnement.
     let playbackMessageId: String?
+    /// La nature de l'audio cité, `nil` pour un vocal ou une nature retenue.
+    let audioKind: AudioKind?
     private let bars: [CGFloat]
     private let playback: AnyPublisher<QuotedAudioPlaybackState?, Never>
 
     @State private var state: QuotedAudioPlaybackState?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.layoutDirection) private var layoutDirection
 
     init(seed: String, tint: Color, showsPlayGlyph: Bool, playbackMessageId: String? = nil,
-         coordinator: ConversationAudioCoordinator = .shared) {
+         audioKind: AudioKind? = nil, coordinator: ConversationAudioCoordinator = .shared) {
         self.tint = tint
+        self.audioKind = audioKind
         self.showsPlayGlyph = showsPlayGlyph
         self.playbackMessageId = showsPlayGlyph ? playbackMessageId : nil
         self.bars = QuotedReplyPresentation.quotedAudioBars(seed: seed)
@@ -60,6 +72,7 @@ struct QuotedAudioPreview: View, Equatable {
         lhs.tint == rhs.tint
             && lhs.showsPlayGlyph == rhs.showsPlayGlyph
             && lhs.playbackMessageId == rhs.playbackMessageId
+            && lhs.audioKind == rhs.audioKind
             && lhs.bars == rhs.bars
     }
 
@@ -70,6 +83,10 @@ struct QuotedAudioPreview: View, Equatable {
     /// Le disque que l'anneau d'avancement entoure (#21526) : avec la recette,
     /// un anneau de 26 pt qui tient dans la capsule de 30.
     static let glyphDiscDiameter: Double = 20
+    /// La capsule d'un fichier son cité : la largeur de l'onde qu'elle remplace.
+    static let capsuleSize = CGSize(width: 72, height: 8)
+
+    private var track: AudioKindPresentation.Track { AudioKindPresentation.track(for: audioKind) }
 
     /// Armée, la zone montre lecture / pause en glyphe PLEIN dans son anneau :
     /// un glyphe cerclé doublerait le cercle de l'anneau. Sinon le glyphe dit le
@@ -79,10 +96,12 @@ struct QuotedAudioPreview: View, Equatable {
         if showsPlayGlyph {
             let ring = AudioProgressRingRecipe.resolve(discDiameter: Self.glyphDiscDiameter)
             ZStack {
-                MeeshyProgressRing(
-                    progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
-                    tint: .solid(tint), showsPercent: false, tone: .theme
-                )
+                if AudioKindPresentation.Ornaments.of(track).showsPlaybackRing {
+                    MeeshyProgressRing(
+                        progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
+                        tint: .solid(tint), showsPercent: false, tone: .theme
+                    )
+                }
                 Image(systemName: state?.isPlaying == true ? "pause.fill" : "play.fill")
                     .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .bold))
                     .foregroundStyle(tint)
@@ -96,10 +115,10 @@ struct QuotedAudioPreview: View, Equatable {
 
     private var progress: Double { state?.progress ?? 0 }
 
-    var body: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            glyph
-
+    @ViewBuilder
+    private var form: some View {
+        switch track {
+        case .waveform:
             HStack(alignment: .center, spacing: MeeshySpacing.xxs) {
                 ForEach(bars.indices, id: \.self) { index in
                     Capsule()
@@ -107,6 +126,20 @@ struct QuotedAudioPreview: View, Equatable {
                         .frame(width: Self.barWidth, height: max(4, bars[index] * Self.barMaxHeight))
                 }
             }
+        case .spectrum:
+            AudioSpectrumBars(bars: bars.map { Float($0) }, isDark: colorScheme == .dark)
+                .frame(width: CGFloat(bars.count) * (Self.barWidth + 2), height: Self.barMaxHeight)
+        case .progressCapsule:
+            AudioProgressCapsule(width: Self.capsuleSize.width, fraction: progress, playedColor: tint,
+                                 isDark: colorScheme == .dark, isRightToLeft: layoutDirection == .rightToLeft,
+                                 height: Self.capsuleSize.height)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            glyph
+            form
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(height: QuotedReplyPresentation.quotedAudioHeight)

@@ -117,7 +117,7 @@ const HOOK_NAMES = [
 
 const EARLY_RETURN_MARKERS = [
   "return <ThreadRefused preview={inPreview} />",
-  "return <ThreadError onRetry={threadData.refetch} preview={inPreview} />",
+  "return <ThreadError onRetry={threadData.refetch} isPending={threadData.refetching} preview={inPreview} />",
   "return <ThreadSkeleton preview={inPreview} />",
 ] as const;
 

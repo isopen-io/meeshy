@@ -9,9 +9,9 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'Message content can only be read with a written reason, from the sheet.',
+  'admin.conversation.list.readQuestion': 'Can messages be read?',
   'admin.conversation.search': 'Search by title or identifier',
   'admin.conversation.list.caption': 'List of conversations',
-  'admin.conversation.list.count': '{count} conversation(s)',
   'admin.conversation.list.empty': 'No conversation',
   'admin.conversation.list.filteredEmpty': 'No conversation matches these filters',
   'admin.conversation.list.onCommunity': 'Conversations of a single community: remove the filter to see every conversation again.',
@@ -35,15 +35,11 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Loading the conversation',
   'admin.conversation.fiche.notFound': 'This conversation no longer exists',
-  'admin.conversation.fiche.back': 'Back to conversations',
   'admin.conversation.fiche.configure': 'Configure',
 
   'admin.conversation.stat.members': 'Active members',
   'admin.conversation.stat.messages': 'Messages',
   'admin.conversation.stat.shareLinks': 'Share links',
-  'admin.conversation.stat.agent': 'Agent',
-  'admin.conversation.stat.agent.on': 'On',
-  'admin.conversation.stat.agent.off': 'Off',
   'admin.conversation.badge.agent': 'Agent active',
 
   'admin.conversation.meta.type': 'Type',
@@ -77,7 +73,6 @@ const f = {
 
   'admin.conversation.members.title': 'Members',
   'admin.conversation.members.caption': 'Participants of the conversation',
-  'admin.conversation.members.count': '{count} participant(s)',
   'admin.conversation.members.empty': 'No participant',
   'admin.conversation.members.col.member': 'Member',
   'admin.conversation.members.col.role': 'Role',
@@ -88,7 +83,6 @@ const f = {
   'admin.conversation.members.state.active': 'Active',
   'admin.conversation.members.state.left': 'Left the conversation',
   'admin.conversation.members.roleOf': 'Role of {name}',
-  'admin.conversation.members.remove': 'Remove',
   'admin.conversation.members.removeOf': 'Remove {name} from the conversation',
   'admin.conversation.members.creatorProtected': 'Protected: the creator can be neither demoted nor removed',
   'admin.conversation.members.creatorRefused': 'The conversation creator is protected: they can be neither demoted nor removed.',
@@ -115,7 +109,6 @@ const f = {
 
   'admin.agentPanel.tracked.caption': 'Conversations tracked by the agent',
   'admin.agentPanel.tracked.search': 'Search a conversation',
-  'admin.agentPanel.tracked.count': '{count} conversation(s)',
   'admin.agentPanel.tracked.empty': 'No tracked conversation',
   'admin.agentPanel.tracked.filteredEmpty': 'No conversation for this search',
   'admin.agentPanel.tracked.col.conversation': 'Conversation',
@@ -130,7 +123,6 @@ const f = {
   'admin.agentPanel.lastResponse.never': 'No response yet',
 
   'admin.agentPanel.logs.caption': 'Agent scan log',
-  'admin.agentPanel.logs.count': '{count} scan(s)',
   'admin.agentPanel.logs.empty': 'No scan recorded',
   'admin.agentPanel.logs.filteredEmpty': 'No scan for these filters',
   'admin.agentPanel.logs.filter.outcome': 'Outcome',
@@ -231,7 +223,6 @@ const f = {
   'admin.agentPanel.card.topics': 'Topics',
   'admin.agentPanel.card.topics.hint': 'The themes the agent can start, their patterns and their instructions.',
   'admin.agentPanel.card.reset': 'Resets',
-  'admin.agentPanel.card.reset.hint': 'Erase what the agent learned from a conversation, a member or the whole platform.',
 
   'admin.agentPanel.activity.search': 'Search for a conversation',
   'admin.agentPanel.activity.empty': 'No recent reply from the agent',

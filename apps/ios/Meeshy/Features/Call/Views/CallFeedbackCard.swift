@@ -13,7 +13,6 @@ struct CallFeedbackCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let starColor = MeeshyColors.warning
-    private static let issueColumns = [GridItem(.adaptive(minimum: 132), spacing: MeeshySpacing.sm)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
@@ -25,7 +24,7 @@ struct CallFeedbackCard: View {
         }
         .padding(MeeshySpacing.lg)
         .frame(maxWidth: 420)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous), tone: .theme)
         .shadow(color: .black.opacity(MeeshyOpacity.light), radius: 16, y: 8)
         .padding(.horizontal, MeeshySpacing.lg)
         .accessibilityElement(children: .contain)
@@ -36,11 +35,15 @@ struct CallFeedbackCard: View {
         }
     }
 
-    /// Loi 17.10 — la carte s'agrandit par un ressort ; sous « Réduire les animations », elle prend
-    /// sa taille d'un coup et ses motifs entrent par un fondu court (leur transition), sans mouvement.
+    /// Loi 17.10 — la carte s'agrandit par le rebond discret `rise` du kit ; sous « Réduire les
+    /// animations », elle prend sa taille d'un coup et ses motifs entrent par un fondu court (leur
+    /// transition), sans mouvement.
     private static func layoutAnimation(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? Animation?.none : .spring(response: 0.3, dampingFraction: 0.85)
+        reduceMotion ? Animation?.none : MeeshyMotion.animation(.rise, reduce: false)
     }
+
+    /// Les motifs entrent et sortent en fondu court, le fondu réduit du kit.
+    static let issuesFade = MeeshyMotion.animation(.rise, reduce: true)
 
     private var header: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
@@ -48,16 +51,14 @@ struct CallFeedbackCard: View {
                 .font(.headline)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            Button { viewModel.dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "call.feedback.later", defaultValue: "Plus tard", bundle: .main),
+                size: .s32,
+                tone: .theme
+            ) {
+                viewModel.dismiss()
             }
-            .buttonStyle(.plain)
-            .padding(-10)
-            .accessibilityLabel(String(localized: "call.feedback.later", defaultValue: "Plus tard", bundle: .main))
         }
     }
 
@@ -98,47 +99,27 @@ struct CallFeedbackCard: View {
             Text(String(localized: "call.feedback.issues.title", defaultValue: "Qu'est-ce qui a gêné ?", bundle: .main))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            LazyVGrid(columns: Self.issueColumns, alignment: .leading, spacing: MeeshySpacing.sm) {
-                ForEach(viewModel.availableIssues) { issue in
-                    issueChip(issue)
-                }
-            }
+            MeeshyChipRow(
+                viewModel.availableIssues.map { MeeshyChip(id: $0, title: Self.label(for: $0)) },
+                selection: Set(viewModel.selectedIssues),
+                label: String(localized: "call.feedback.issues.title", defaultValue: "Qu'est-ce qui a gêné ?", bundle: .main),
+                mode: .multiple,
+                layout: .wrap,
+                surface: .theme,
+                onChange: { _, tapped in viewModel.toggle(tapped) }
+            )
             HStack {
                 Spacer()
-                Button { viewModel.send() } label: {
-                    Text(String(localized: "call.feedback.send", defaultValue: "Envoyer", bundle: .main))
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, MeeshySpacing.xl)
-                        .frame(minHeight: 44)
+                MeeshyButton(
+                    String(localized: "call.feedback.send", defaultValue: "Envoyer", bundle: .main),
+                    kind: .primary,
+                    size: .s44
+                ) {
+                    viewModel.send()
                 }
-                .buttonStyle(.plain)
-                .background(MeeshyColors.brandPrimary, in: Capsule())
             }
         }
-        .transition(AnyTransition.opacity.animation(.easeInOut(duration: CallPillMotion.reducedDuration)))
-    }
-
-    private func issueChip(_ issue: CallFeedbackIssue) -> some View {
-        let selected = viewModel.selectedIssues.contains(issue)
-        return Button {
-            viewModel.toggle(issue)
-        } label: {
-            Text(Self.label(for: issue))
-                .font(.subheadline)
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, MeeshySpacing.md)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(
-            selected ? MeeshyColors.brandPrimary : Color.primary.opacity(MeeshyOpacity.subtle),
-            in: RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
-        )
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .transition(AnyTransition.opacity.animation(Self.issuesFade))
     }
 
     static func label(for issue: CallFeedbackIssue) -> String {

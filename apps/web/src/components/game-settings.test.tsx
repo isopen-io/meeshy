@@ -271,3 +271,18 @@ describe('les invitations à immortaliser', () => {
     expect(text(queued)).toContain('partira avec la connexion');
   });
 });
+
+describe('les gestes des réglages du jeu sont des boutons du kit (#25400)', () => {
+  test('quitter la joute : le bouton texte destructif du kit, en attente pendant l’envoi', async () => {
+    const host = await mount(<GameSettings {...props({ leavingLeague: true })} />);
+    const leave = host.querySelector<HTMLElement>('[data-game-setting-league-leave]');
+    expect({ kit: leave?.getAttribute('data-kit-button'), kind: leave?.getAttribute('data-kind'), busy: leave?.getAttribute('aria-busy') }).toEqual({ kit: '', kind: 'text', busy: 'true' });
+    expect(leave?.style.getPropertyValue('--kit-button-ink')).toBe('var(--color-error)');
+  });
+
+  test('l’atmosphère : un bouton de verre du kit, nommé avec son bloc', async () => {
+    const host = await mount(<GameSettings {...props({ atmosphere: { current: null, onChange: () => undefined } })} />);
+    const button = host.querySelector('[data-game-setting-atmosphere]');
+    expect({ kit: button?.getAttribute('data-kit-button'), kind: button?.getAttribute('data-kind') }).toEqual({ kit: '', kind: 'glass' });
+  });
+});

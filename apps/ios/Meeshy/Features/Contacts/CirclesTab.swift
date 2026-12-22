@@ -217,19 +217,16 @@ struct CirclesTab: View {
     }
 
     private func sectionHeader(_ section: CirclesViewModel.Section) -> some View {
-        let title = viewModel.title(of: section.level)
-        return HStack(spacing: MeeshySpacing.sm) {
-            Text(viewModel.icon(of: section.level)).accessibilityHidden(true)
-            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(CircleLevelColor.color(for: section.level))
-            Text("\(section.rows.count)").font(.caption.weight(.semibold)).foregroundStyle(theme.textMuted)
-            Spacer()
-        }
+        MeeshySectionHeader(
+            title: viewModel.title(of: section.level),
+            count: section.rows.count,
+            tint: CircleLevelColor.color(for: section.level),
+            lead: { Text(viewModel.icon(of: section.level)).accessibilityHidden(true) },
+            accessory: { EmptyView() }
+        )
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.top, MeeshySpacing.lg)
         .padding(.bottom, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityLabel("\(title), \(section.rows.count)")
     }
 
     // MARK: - Demandes de montée
@@ -283,10 +280,7 @@ struct CirclesTab: View {
         VStack(spacing: MeeshySpacing.lg) {
             AdaptiveContentUnavailableView(title, systemImage: icon)
             if let actionTitle {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .tint(MeeshyColors.indigo500)
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
+                MeeshyButton(actionTitle, kind: .primary, size: .s44, action: action)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -82,7 +83,13 @@ function mount(accounts: ReturnType<typeof makeAccounts>, login = loginStub().lo
   return container;
 }
 
+function openForm(el: HTMLElement) {
+  const other = [...el.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Autre compte');
+  if (other !== undefined) act(() => other.click());
+}
+
 async function submit(el: HTMLElement) {
+  openForm(el);
   typeInto(el.querySelector<HTMLInputElement>('#login-username'), 'carol');
   typeInto(el.querySelector<HTMLInputElement>('#login-password'), 'secret-1');
   await act(async () => {
@@ -140,17 +147,22 @@ describe('la liste des comptes de l’appareil', () => {
     });
 
     expect(activeToken()).toBeNull();
-    expect(el.querySelector<HTMLInputElement>('#login-username')?.value).toBe('bob');
+    expect(el.querySelector<HTMLInputElement>('[data-login-selected-account] input[autocomplete="username"]')?.value).toBe('bob');
+    expect(el.querySelector('#login-password')).not.toBeNull();
   });
 
-  test('la croix retire le compte de l’appareil', () => {
+  test('le ⋯ de la ligne retire le compte de l’appareil', async () => {
     const accounts = makeAccounts();
     accounts.vault.noteActive(bob);
     const el = mount(accounts);
 
     act(() => {
-      (el.querySelector('[data-device-account-forget="bob"]') as HTMLButtonElement).click();
+      (el.querySelector('[data-device-account-more="bob"]') as HTMLButtonElement).click();
     });
+    act(() => {
+      (el.querySelector('[role="menu"] [role="menuitem"]') as HTMLButtonElement).click();
+    });
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 20)));
 
     expect(el.querySelector('[data-device-account="bob"]')).toBeNull();
     expect(accounts.vault.list()).toEqual([]);
@@ -173,6 +185,7 @@ describe('« Rester connecté »', () => {
     withSuspended(accounts, alice, 'tA');
     const stub = loginStub();
     const el = mount(accounts, stub.login);
+    openForm(el);
 
     const box = el.querySelector<HTMLInputElement>('[data-keep-signed-in] input[type="checkbox"]');
     expect(box?.checked).toBe(true);
@@ -185,6 +198,7 @@ describe('« Rester connecté »', () => {
     withSuspended(accounts, alice, 'tA');
     const stub = loginStub();
     const el = mount(accounts, stub.login);
+    openForm(el);
 
     act(() => {
       el.querySelector<HTMLInputElement>('[data-keep-signed-in] input[type="checkbox"]')?.click();
@@ -197,6 +211,7 @@ describe('« Rester connecté »', () => {
     const accounts = makeAccounts();
     withSuspended(accounts, alice, 'tA');
     const el = mount(accounts);
+    openForm(el);
 
     act(() => {
       el.querySelector<HTMLInputElement>('[data-keep-signed-in] input[type="checkbox"]')?.click();

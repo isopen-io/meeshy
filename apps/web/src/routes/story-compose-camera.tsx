@@ -5,22 +5,46 @@ import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
 import { GLYPHS } from '@/components/glyphs';
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { cameraMirrored } from '@/lib/media/camera-mirror';
 import type { PublicationKind } from '@/lib/stories/publication-kind';
-import { captureLock, flashFloorColor, flashSliderShown, zoomAfterDrag, type CameraZoomRange, type LayoutDirection } from '@/lib/stories/studio-capture-gestures';
+import {
+  cameraHintSeen,
+  cameraHintShown,
+  captureLock,
+  filmClock,
+  flashFloorColor,
+  flashSliderShown,
+  markCameraHintSeen,
+  zoomAfterDrag,
+  type CameraZoomRange,
+  type LayoutDirection,
+} from '@/lib/stories/studio-capture-gestures';
 import { createBrowserCameraEngine, type CameraEngine, type CameraOpenResult } from '@/lib/stories/studio-camera-engine';
 import { dropLastTake, segmentBadge, segmentCount, segmentCountLabel, takeToPlace } from '@/lib/stories/studio-capture-segments';
 import { cameraFlashPlan, quickCaptureArmedHold, quickCaptureArmedTap, quickCaptureRelease, type CameraFacing } from '@/lib/stories/studio-quick-capture';
 import { browserCaptureClock, useCaptureLimitWatch, useElapsedWhile, type CaptureClock } from '@/lib/view/capture-countdown';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
 import type { StudioCameraFramesDeps, StudioCameraFramesHandle } from '@/routes/story-compose-camera-frames';
-import { ROUND_GLASS } from '@/routes/story-compose-chrome';
+import { playStudioRebound } from '@/routes/studio-rebound';
+
+function viewerStorage(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /** La famille « Cadres » (#10190) : chargée au premier toucher, jamais avec la caméra. */
+const SHUTTER_CORE = { transition: 'scale var(--motion-morph-duration) var(--motion-morph), opacity var(--motion-morph-duration) var(--motion-morph)' } as const;
+
 const StudioCameraFrames = lazy(() => import('@/routes/story-compose-camera-frames'));
 
 /**
@@ -135,6 +159,7 @@ export function StudioCamera({
   clock = browserCaptureClock,
   onTake,
   onClose,
+  leaving = false,
 }: {
   readonly lang: InterfaceLanguage;
   readonly kind: PublicationKind;
@@ -165,6 +190,8 @@ export function StudioCamera({
   readonly clock?: CaptureClock;
   readonly onTake: (file: File) => void;
   readonly onClose: () => void;
+  /** Quittée, la couche tient le temps de son fondu de sortie (`useLayerPresence`). */
+  readonly leaving?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -184,6 +211,7 @@ export function StudioCamera({
    * micro passe au nouveau — la sortie le relâche s'il n'a pas été repris. */
   const handoffRef = useRef<MediaStream | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [shutterFlashes, setShutterFlashes] = useState(0);
   const [status, setStatus] = useState<'opening' | 'live' | 'unavailable'>('opening');
   const [attempt, setAttempt] = useState(0);
   const openAppSettings = appSettingsOpener();
@@ -220,6 +248,7 @@ export function StudioCamera({
   const [takeMs, setTakeMs] = useState<readonly number[]>([]);
   const segmentStartRef = useRef(0);
   const [placing, setPlacing] = useState(false);
+  const [hintSeen, setHintSeen] = useState(() => cameraHintSeen(viewerStorage()));
   const placingRef = useRef(false);
   const digitalZoom = () => (zoomRangeRef.current.mode === 'hardware' ? 1 : zoomRef.current);
   const photoFirst = kind !== 'REEL' && intent !== 'film' && takes.length === 0;
@@ -416,11 +445,17 @@ export function StudioCamera({
     const video = videoRef.current;
     if (busyRef.current || video === null || streamRef.current === null) return;
     busyRef.current = true;
+    setShutterFlashes((count) => count + 1);
+    playStudioRebound(rootRef.current?.querySelector('[data-story-camera-shutter]') ?? null);
     await lightOn('full');
     if (plan() !== 'off') await engine.lit();
     const file = await (framed.current === null ? engine.photo(video, digitalZoom()) : framed.current.still(video, digitalZoom()));
     await lightOff();
     busyRef.current = false;
+    if (file !== null) {
+      markCameraHintSeen(viewerStorage());
+      setHintSeen(true);
+    }
     finish(file);
   };
 
@@ -527,14 +562,8 @@ export function StudioCamera({
   const handsFree = recording === 'locked' || recording === 'toggle';
   const segments = segmentCount({ pending: takes.length, recording: recording !== null });
   const takesPending = takes.length > 0 && recording === null;
-  const hintKey =
-    recording === 'hold'
-      ? 'story.studio.camera.hint.holding'
-      : handsFree
-        ? 'story.studio.camera.hint.locked'
-        : photoFirst
-          ? 'story.studio.camera.hint.photo'
-          : 'story.studio.camera.hint.video';
+  const hintKey = photoFirst ? 'story.studio.camera.hint.photo' : 'story.studio.camera.hint.video';
+  const hintShown = cameraHintShown({ base: recording === null, hasTakenAPhoto: hintSeen });
   /** Le zoom de l'APERÇU : numérique (`recorded`, `preview`) — la piste
    * matérielle zoome elle-même, l'aperçu ne grandit pas en plus. */
   const previewScale = zoomRangeRef.current.mode === 'hardware' ? 1 : zoom;
@@ -610,14 +639,15 @@ export function StudioCamera({
       role="dialog"
       aria-modal="true"
       aria-label={translate(lang, 'story.studio.camera.title')}
-      className="fixed inset-0 z-50 overflow-hidden bg-black"
-      style={{ touchAction: 'none' }}
+      className="fixed inset-0 z-50 overflow-hidden bg-media-backdrop"
+      {...layerMotion(leaving, { ...INFORM_FADE, touchAction: 'none' })}
       onPointerDown={onViewDown}
       onPointerMove={onViewMove}
       onPointerUp={onViewEnd}
       onPointerCancel={onViewEnd}
       onClick={onViewTap}
     >
+      {shutterFlashes > 0 ? <span key={shutterFlashes} aria-hidden="true" data-story-camera-shutter-veil className="studio-shutter-veil pointer-events-none absolute inset-0 z-20 bg-on-media" /> : null}
       {/* LE SOL BLANC s'allume d'un coup, jamais en fondu : la lumière doit
           être pleine au moment où l'image est prise. */}
       {floor !== 'off' ? (
@@ -638,7 +668,7 @@ export function StudioCamera({
           aria-hidden="true"
           data-story-camera-edge={recording !== null ? 'recording' : 'idle'}
           className={`pointer-events-none absolute block${recording !== null ? ' motion-safe:animate-pulse' : ''}`}
-          style={{ ...edgeBox(floor), borderStyle: 'solid', borderWidth: EDGE_WIDTH, borderColor: recording !== null ? 'var(--color-error)' : 'rgba(255,255,255,0.35)' }}
+          style={{ ...edgeBox(floor), borderStyle: 'solid', borderWidth: EDGE_WIDTH, borderColor: recording !== null ? 'var(--color-error)' : 'color-mix(in srgb, var(--color-on-media) 35%, transparent)' }}
         />
       ) : null}
       {/* La FENÊTRE du viseur borne l'image : un zoom numérique agrandit la
@@ -662,84 +692,111 @@ export function StudioCamera({
       </div>
       {status === 'unavailable' ? (
         <div className="absolute inset-x-6 top-1/2 flex -translate-y-1/2 flex-col items-center gap-4">
-          <p data-story-camera-unavailable role="alert" className="text-center text-body" style={{ color: '#fff' }}>
+          <p data-story-camera-unavailable role="alert" className="text-center text-body" style={{ color: 'var(--color-on-media)' }}>
             {translate(lang, 'story.studio.camera.unavailable')}
           </p>
           {/* UN REFUS DÉFINITIF MÈNE AUX RÉGLAGES DE L'APP (#9032, comme le
               composeur #8882) : dans la coque Android, la caméra refusée deux
               fois ne se redemande plus. */}
           {openAppSettings !== null ? (
-            <button
+            <MeeshyGlass
+              as="button"
               type="button"
+              interactive
+              tone="deep"
               data-story-camera-settings
               onClick={openAppSettings}
-              className="glass min-h-11 rounded-full px-5 text-body font-semibold"
+              className="btn-press min-h-11 rounded-full px-5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
             >
               {translate(lang, 'story.studio.camera.openSettings')}
-            </button>
+            </MeeshyGlass>
           ) : null}
         </div>
       ) : null}
 
+      <span className="sr-only" role="status" data-story-camera-recording-status>
+        {recording === null ? '' : translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
+      </span>
       <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 px-3 pt-safe">
-        <button
-          type="button"
-          data-story-camera-close
-          onClick={close}
-          aria-label={translate(lang, 'story.studio.camera.close')}
-          className={`${ROUND_GLASS} mt-1.5`}
-          style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-        >
-          <GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />
-        </button>
-        {/* Le flash suit le (X) : son curseur s'allonge vers la fin de la
-            ligne, collé à lui — il a la place de le faire. */}
-        <StudioCameraFlash
-          lang={lang}
-          flash={flash}
-          sliderShown={sliderShown}
-          intensity={intensity}
-          onFlash={onFlash}
-          onIntensity={onIntensity}
-          onPreview={setPreviewingFloor}
-        />
+        {recording === null ? (
+          <>
+            <MeeshyGlassButton
+              label={translate(lang, 'story.studio.camera.close')}
+              glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.x} size={18} />}
+              onPress={close}
+              size={44}
+              tone="deep"
+              className="btn-press mt-1.5"
+              data={{ 'data-story-camera-close': '' }}
+            />
+            {/* Le flash suit le (X) : son curseur s'allonge vers la fin de la
+                ligne, collé à lui — il a la place de le faire. */}
+            <StudioCameraFlash
+              lang={lang}
+              flash={flash}
+              sliderShown={sliderShown}
+              intensity={intensity}
+              onFlash={onFlash}
+              onIntensity={onIntensity}
+              onPreview={setPreviewingFloor}
+            />
+          </>
+        ) : null}
         {segments > 0 ? (
           <div className="ms-auto mt-1.5 flex items-center gap-2">
-            <span
+            {recording === null ? null : (
+              <MeeshyGlass
+                as="span"
+                tone="deep"
+                role="timer"
+                data-story-camera-recording={recording === 'locked' ? 'locked' : ''}
+                className="flex h-8 items-center gap-1 rounded-full px-2.5 text-caption font-bold tabular-nums"
+                style={{ color: 'var(--color-ios-ink)' }}
+              >
+                {recording === 'locked' ? (
+                  <GlyphSvg glyph={GLYPHS.lock} size={14} />
+                ) : (
+                  <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: 'var(--color-error)' }} />
+                )}
+                {filmClock(filmedBeforeMs + filmElapsedMs)}
+              </MeeshyGlass>
+            )}
+            <MeeshyGlass
+              as="span"
+              tone="deep"
               data-story-camera-segments
               role="status"
               aria-label={segmentCountLabel(segments, lang)}
-              className="glass grid h-8 min-w-8 place-items-center rounded-full px-2.5 text-caption font-bold tabular-nums"
+              className="grid h-8 min-w-8 place-items-center rounded-full px-2.5 text-caption font-bold tabular-nums"
               style={{ color: 'var(--color-ios-ink)' }}
             >
               {segmentBadge(segments, lang)}
-            </span>
+            </MeeshyGlass>
             {takesPending ? (
               <>
-                <button
-                  type="button"
-                  data-story-camera-drop-segment
-                  aria-label={translate(lang, 'story.studio.camera.dropSegment')}
+                <MeeshyGlassButton
+                  label={translate(lang, 'story.studio.camera.dropSegment')}
+                  glyph={<GlyphSvg glyph={CALLS_GLYPHS.backspace} size={18} />}
+                  onPress={dropLast}
+                  size={44}
+                  tone="deep"
                   disabled={placing}
-                  onClick={dropLast}
-                  className={`${ROUND_GLASS} transition-transform active:scale-[0.98] motion-reduce:transition-none`}
-                  style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-                >
-                  <GlyphSvg glyph={CALLS_GLYPHS.backspace} size={18} />
-                </button>
-                <button
-                  type="button"
-                  data-story-camera-validate
-                  aria-label={translate(lang, 'story.studio.camera.validate')}
-                  aria-busy={placing || undefined}
+                  className="btn-press"
+                  data={{ 'data-story-camera-drop-segment': '' }}
+                />
+                <MeeshyGlassButton
+                  label={translate(lang, 'story.studio.camera.validate')}
+                  glyph={<GlyphSvg glyph={GLYPHS.check} size={18} />}
+                  onPress={() => void place()}
+                  size={44}
+                  tone="deep"
+                  kind="active"
+                  busy={placing}
                   disabled={placing}
-                  onClick={() => void place()}
-                  className="grid size-11 place-items-center rounded-full transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
-                  style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: placing ? 0.6 : 1 }}
-                >
-                  <GlyphSvg glyph={GLYPHS.check} size={18} />
-                </button>
+                  className="btn-press"
+                  data={{ 'data-story-camera-validate': '' }}
+                />
               </>
             ) : null}
           </div>
@@ -751,29 +808,20 @@ export function StudioCamera({
             curseur du flash déplié) : enregistrement ou verrou, et le zoom. */}
         {recording !== null ? (
           <div className="flex items-center gap-2">
-            <span
-              data-story-camera-recording={recording === 'locked' ? 'locked' : ''}
-              role="status"
-              className="flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1 text-caption font-bold"
-              style={{ backgroundColor: 'var(--color-error)', color: '#fff' }}
-            >
-              {recording === 'locked' ? <GlyphSvg glyph={GLYPHS.lock} size={14} /> : null}
-              {translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
-            </span>
             {filmRemaining === null ? null : (
               <span
                 data-story-camera-countdown
                 role="timer"
                 className="whitespace-nowrap rounded-full px-3 py-1 text-caption font-bold tabular-nums"
-                style={{ backgroundColor: 'var(--ios-warning)', color: '#111' }}
+                style={{ backgroundColor: 'var(--ios-warning)', color: 'var(--color-media-backdrop)' }}
               >
                 {translate(lang, 'composer.recording.remaining', { seconds: String(filmRemaining) })}
               </span>
             )}
             {zoomRangeRef.current.max > zoomRangeRef.current.min ? (
-              <span data-story-camera-zoom={zoom.toFixed(1)} aria-hidden="true" dir="ltr" className="glass rounded-full px-2.5 py-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
+              <MeeshyGlass as="span" tone="deep" data-story-camera-zoom={zoom.toFixed(1)} aria-hidden="true" dir="ltr" className="rounded-full px-2.5 py-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
                 {`${zoom.toFixed(1)}×`}
-              </span>
+              </MeeshyGlass>
             ) : null}
           </div>
         ) : null}
@@ -793,39 +841,39 @@ export function StudioCamera({
             />
           </Suspense>
         ) : null}
-        <p aria-hidden="true" data-story-camera-hint className="text-center text-caption" style={floor === 'off' ? { color: 'rgba(255,255,255,0.85)', textShadow: '0 1px 2px rgba(0,0,0,0.6)' } : { color: '#111' }}>
-          {translate(lang, hintKey)}
-        </p>
+        {hintShown ? (
+          <p aria-hidden="true" data-story-camera-hint className="text-center text-caption" style={floor === 'off' ? { color: 'var(--color-on-media-2)', textShadow: '0 1px 2px color-mix(in srgb, var(--color-media-backdrop) 60%, transparent)' } : { color: 'var(--color-media-backdrop)' }}>
+            {translate(lang, hintKey)}
+          </p>
+        ) : null}
         <div className="mb-4 flex w-full items-center justify-center gap-10">
           {/* LE CADENAS — pendant l'appui long qui filme, du côté de début
               du déclencheur ; il grandit à mesure que le doigt s'approche. */}
           {recording === null ? (
-            <button
-              type="button"
-              data-story-camera-frames-toggle
-              aria-label={translate(lang, 'story.studio.camera.frames')}
-              aria-expanded={framesOpen}
-              onClick={() => setFramesOpen((shown) => !shown)}
-              className={ROUND_GLASS}
-              style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)', ...(frameId !== null ? { boxShadow: '0 0 0 2px var(--color-ios-brand)' } : {}) }}
-            >
-              <svg aria-hidden="true" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <rect x="7" y="7" width="10" height="10" rx="1" />
-              </svg>
-            </button>
+            <MeeshyGlassButton
+              label={translate(lang, 'story.studio.camera.frames')}
+              glyph={
+                <svg aria-hidden="true" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <rect x="7" y="7" width="10" height="10" rx="1" />
+                </svg>
+              }
+              onPress={() => setFramesOpen((shown) => !shown)}
+              size={44}
+              tone="deep"
+              activation={{ expanded: framesOpen }}
+              glyphTint={frameId !== null && !framesOpen ? 'var(--color-ios-brand)' : undefined}
+              className="btn-press"
+              data={{ 'data-story-camera-frames-toggle': '' }}
+            />
           ) : (
             <span
               aria-hidden="true"
               data-story-camera-lock={recording === 'hold' ? (lockProgress > 0 ? 'near' : 'shown') : undefined}
-              className="glass grid size-11 place-items-center rounded-full motion-safe:transition-transform"
-              style={
-                recording === 'hold'
-                  ? { color: 'var(--color-ios-ink)', transform: `scale(${1 + lockProgress * 0.25})` }
-                  : { visibility: 'hidden' }
-              }
+              className="grid size-11 place-items-center rounded-full motion-safe:transition-transform"
+              style={recording === 'hold' ? { transform: `scale(${1 + lockProgress * 0.25})` } : { visibility: 'hidden' }}
             >
-              <GlyphSvg glyph={GLYPHS.lock} size={20} />
+              <MeeshyGlassButtonFace size={44} tone="deep" glyph={<GlyphSvg glyph={GLYPHS.lock} size={20} />} />
             </span>
           )}
           <button
@@ -833,8 +881,8 @@ export function StudioCamera({
             data-story-camera-shutter
             disabled={!live}
             aria-label={translate(lang, shutterLabel)}
-            className="grid size-20 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{ border: `4px solid ${floor === 'off' ? '#fff' : '#111'}`, outlineColor: 'var(--color-ios-brand)', opacity: live ? 1 : 0.5, touchAction: 'none' }}
+            className="btn-press grid size-20 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+            style={{ border: `4px solid ${floor === 'off' ? 'var(--color-on-media)' : 'var(--color-media-backdrop)'}`, outlineColor: 'var(--color-ios-brand)', opacity: live ? 1 : 0.5, touchAction: 'none' }}
             onPointerDown={(event) => {
               if (!live || event.button !== 0) return;
               const already = recordingRef.current !== null;
@@ -875,23 +923,29 @@ export function StudioCamera({
               if (event.detail === 0) tap();
             }}
           >
-            <span
-              aria-hidden="true"
-              className="block rounded-full transition-all"
-              style={{ width: recording !== null ? 28 : 60, height: recording !== null ? 28 : 60, borderRadius: recording !== null ? 8 : 999, backgroundColor: recording !== null || !photoFirst ? 'var(--color-error)' : '#fff' }}
-            />
+            <span aria-hidden="true" className="relative grid size-[60px] place-items-center">
+              <span
+                data-story-camera-shutter-core="disc"
+                className="absolute inset-0 rounded-full"
+                style={{ ...SHUTTER_CORE, backgroundColor: photoFirst ? 'var(--color-on-media)' : 'var(--color-error)', opacity: recording === null ? 1 : 0, scale: recording === null ? '1' : '0.46' }}
+              />
+              <span
+                data-story-camera-shutter-core="stop"
+                className="absolute size-7 rounded-lg"
+                style={{ ...SHUTTER_CORE, backgroundColor: 'var(--color-error)', opacity: recording === null ? 0 : 1, scale: recording === null ? '2.1' : '1' }}
+              />
+            </span>
           </button>
-          <button
-            type="button"
-            data-story-camera-flip
-            aria-label={translate(lang, 'story.studio.camera.flip')}
+          <MeeshyGlassButton
+            label={translate(lang, 'story.studio.camera.flip')}
+            glyph={<GlyphSvg glyph={CALL_SCREEN_GLYPHS.cameraRotate} size={20} />}
+            onPress={flip}
+            size={44}
+            tone="deep"
             disabled={recording !== null || switching}
-            onClick={flip}
-            className={ROUND_GLASS}
-            style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-          >
-            <GlyphSvg glyph={CALL_SCREEN_GLYPHS.cameraRotate} size={20} />
-          </button>
+            className="btn-press"
+            data={{ 'data-story-camera-flip': '' }}
+          />
         </div>
       </div>
     </div>

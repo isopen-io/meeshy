@@ -141,6 +141,10 @@ describe('les messages épinglés vivent dans les détails, comme iOS', () => {
     expect(rows[0]?.querySelector('[data-pinned-excerpt]')?.textContent).toBe('Traduit m1');
     expect(rows[0]?.querySelector('[data-pinned-glyph]')?.getAttribute('style')).toContain('var(--accent)');
     expect(one('[data-conversation-pinned-see-all]')?.textContent).toContain('Voir les 3 messages épinglés');
+    /* #21802 : le chevron pointe vers la FIN — à droite en LTR, à gauche en RTL (jamais un quart de tour figé). */
+    const chevron = one('[data-conversation-pinned-see-all] svg:last-child');
+    expect(chevron?.getAttribute('class') ?? '').toContain('rtl:rotate-90');
+    expect(chevron?.getAttribute('style') ?? '').not.toContain('rotate');
   });
 
   test('un message protégé ne livre jamais son texte', async () => {

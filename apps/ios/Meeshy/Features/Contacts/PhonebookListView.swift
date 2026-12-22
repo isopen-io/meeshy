@@ -19,6 +19,9 @@ struct PhonebookListView: View {
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
     /// Appelé juste avant d'ouvrir une conversation : un hôte présenté en feuille s'y referme (#21317).
     var onOpenConversation: () -> Void = {}
+    /// L'invitation par e-mail, quand l'hôte l'offre : une entrée en fin de « À inviter » (et dans l'état vide),
+    /// qui déplie la carte sous elle. Rare, elle ne tient plus la tête du carnet au repos.
+    var emailInvitation: DiscoverViewModel? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
@@ -26,6 +29,7 @@ struct PhonebookListView: View {
 
     @State private var invitationTarget: PhonebookInvitation?
     @State private var isOfferingPhone = false
+    @State private var showsEmailInvite = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,14 +61,15 @@ struct PhonebookListView: View {
             )
             .padding(.horizontal, MeeshySpacing.lg)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    ForEach(DirectoryFilter.allCases, id: \.self) { filter in
-                        filterChip(filter)
-                    }
-                }
-                .padding(.horizontal, MeeshySpacing.lg)
-            }
+            MeeshyChipRow(
+                DirectoryFilter.allCases.map { MeeshyChip(id: $0, title: label(for: $0)) },
+                selection: [viewModel.activeFilter],
+                label: String(localized: "contacts.phonebook.filter.a11y", defaultValue: "Filtrer le répertoire", bundle: .main),
+                surface: .theme,
+                size: .compact,
+                inset: MeeshySpacing.lg,
+                onChange: { _, tapped in viewModel.setFilter(tapped) }
+            )
         }
         .padding(.vertical, MeeshySpacing.sm)
     }
@@ -74,24 +79,26 @@ struct PhonebookListView: View {
     private var syncButton: some View {
         MeeshyGlassButton(
             label: String(localized: "contacts.phonebook.sync-a11y", defaultValue: "Synchroniser le répertoire", bundle: .main),
+            value: viewModel.lastSync?.sentence,
             size: .s40,
-            glyphTint: MeeshyColors.indigo500,
+            tone: .theme,
+            glyphTint: viewModel.lastSync == nil ? MeeshyColors.indigo500 : MeeshyColors.success,
             action: { offerPhoneThenSearch() }
         ) {
             if viewModel.isSyncing {
                 ProgressView().progressViewStyle(.circular)
+            } else if viewModel.lastSync != nil {
+                MeeshyGlassButtonSymbol("checkmark")
             } else {
                 MeeshyGlassButtonSymbol("arrow.triangle.2.circlepath")
             }
         }
+        .meeshyMotion(.morph, value: viewModel.lastSync)
         .disabled(viewModel.isSyncing)
         .accessibilityIdentifier("contacts.phonebook.sync")
-    }
-
-    private func filterChip(_ filter: DirectoryFilter) -> some View {
-        let isSelected = viewModel.activeFilter == filter
-        return ContactsFilterChip(title: label(for: filter), isSelected: isSelected) {
-            viewModel.setFilter(filter)
+        .task(id: viewModel.lastSync) {
+            guard viewModel.lastSync != nil, await cancellableSleep(for: .seconds(3)) else { return }
+            viewModel.acknowledgeSync()
         }
     }
 
@@ -115,7 +122,10 @@ struct PhonebookListView: View {
         if viewModel.loadState == .loading && viewModel.isEmpty {
             ContactsSkeletonList()
         } else if viewModel.visibleContacts.isEmpty && !viewModel.showsPlatformResults {
-            emptyState
+            VStack(spacing: 0) {
+                emptyState
+                emailInviteEntry
+            }
         } else {
             list(letters: viewModel.letters)
         }
@@ -134,6 +144,7 @@ struct PhonebookListView: View {
                                       scope: PhonebookLetters.onMeeshyScope)
                         letterSection(letters.toInvite, title: letters.hasBoth ? sectionTitle(onMeeshy: false) : nil,
                                       scope: PhonebookLetters.toInviteScope)
+                        emailInviteEntry
                     } else {
                         ForEach(viewModel.visibleContacts) { contact in
                             row(contact)
@@ -166,7 +177,9 @@ struct PhonebookListView: View {
     private func letterSection(_ groups: [AlphabetGroup<DirectoryContact>], title: String?, scope: String) -> some View {
         if !groups.isEmpty {
             if let title {
-                MeeshySectionHeader(title: title, count: groups.reduce(0) { $0 + $1.items.count })
+                // « Sur Meeshy » se compte déjà sur sa puce de filtre ; « À inviter » ne se compte qu'ici.
+                MeeshySectionHeader(title: title,
+                                    count: scope == PhonebookLetters.toInviteScope ? groups.reduce(0) { $0 + $1.items.count } : nil)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.md)
             }
@@ -245,6 +258,45 @@ struct PhonebookListView: View {
                     .equatable() }
                 }
             }
+        }
+    }
+
+    /// « Inviter par e-mail » : la carte paraît sous l'entrée qui l'ouvre, ancrée à elle.
+    @ViewBuilder
+    private var emailInviteEntry: some View {
+        if let emailInvitation {
+            VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+                Button {
+                    showsEmailInvite.toggle()
+                } label: {
+                    HStack(spacing: MeeshySpacing.md) {
+                        Image(systemName: "envelope.fill")
+                            .foregroundStyle(MeeshyColors.indigo500)
+                            .accessibilityHidden(true)
+                        Text(String(localized: "contacts.discover.email.title", defaultValue: "Inviter par email", bundle: .main))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(theme.textPrimary)
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(theme.textMuted)
+                            .rotationEffect(.degrees(showsEmailInvite ? 180 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: MeeshyControlSize.tapTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(showsEmailInvite ? [.isSelected] : [])
+                .accessibilityIdentifier("contacts.phonebook.email-invite")
+                if showsEmailInvite {
+                    InviteByEmailCard(viewModel: emailInvitation)
+                        .meeshyTransition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.vertical, MeeshySpacing.sm)
+            .meeshyMotion(.rise, value: showsEmailInvite)
         }
     }
 

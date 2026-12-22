@@ -3,7 +3,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { ContentRemovalSheet, type ContentModerationGesture } from '@/components/content-removal-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
-import { deletePostAction } from '@/lib/api/query';
+import { deletePostAction } from '@/lib/api/query-stories';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { moderatesPlatformContent } from '@/lib/view/content-removal';
@@ -35,7 +35,8 @@ export function useStoryRemoval(params: {
   readonly authorId?: string | undefined;
   readonly isMine: boolean;
   readonly announce: (message: string) => void;
-  readonly onRemoved: () => void;
+  /** Le retrait fait : le lecteur se ferme en emportant sa confirmation (#21855). */
+  readonly onRemoved: (notice: string) => void;
   readonly platformRole?: string | null;
   readonly remove?: (postId: string, reason: string) => Promise<PostActionOutcome>;
   readonly makePrivate?: MakeStoryPrivate;
@@ -69,9 +70,8 @@ export function useStoryRemoval(params: {
       void remove(target.postId, reason).then((outcome) => {
         setBusy(false);
         setTarget(null);
-        const done = outcome === 'done';
-        announce(translate(language, done ? 'moderation.remove.done' : 'moderation.remove.failed'));
-        if (done) onRemoved();
+        if (outcome === 'done') onRemoved(translate(language, 'moderation.remove.done'));
+        else announce(translate(language, 'moderation.remove.failed'));
       });
     },
     [target, busy, remove, makePrivate, authorId, onRemoved, announce],

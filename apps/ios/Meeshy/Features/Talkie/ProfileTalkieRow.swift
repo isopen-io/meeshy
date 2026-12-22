@@ -92,7 +92,7 @@ struct ProfileTalkieRow: View {
         }
         .padding(.vertical, MeeshySpacing.sm)
         .frame(maxWidth: .infinity)
-        .meeshyAnimation(.easeOut(duration: 0.2), reduced: nil, value: line)
+        .meeshyAnimation(MeeshyMotion.animation(.rise, reduce: false), reduced: nil, value: line)
         .background {
             TalkieSpectrumField(userId: userId, tint: tint)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xxl))
@@ -241,16 +241,15 @@ struct TalkieCountdownRing: View {
 
     var body: some View {
         let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+        // L'anneau du kit (K09), muet pour VoiceOver (`label: nil`), sans chiffre (#25705).
         TimelineView(.periodic(from: window.startedAt, by: reduce ? 1 : 1.0 / 30)) { context in
-            ZStack {
-                Circle()
-                    .stroke(tint.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.strong)
-                Circle()
-                    .trim(from: 0, to: TalkieCountdown.fraction(window, at: context.date))
-                    .stroke(tint, style: StrokeStyle(lineWidth: MeeshyBorder.strong, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            .frame(width: diameter, height: diameter)
+            MeeshyProgressRing(
+                progress: TalkieCountdown.fraction(window, at: context.date),
+                label: nil,
+                diameter: diameter,
+                tint: .solid(tint),
+                showsPercent: false
+            )
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

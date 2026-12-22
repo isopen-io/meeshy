@@ -20,7 +20,6 @@ const f = {
   'admin.posts.tab.REEL': 'Reels',
   'admin.posts.tab.STATUS': 'Statuts',
   'admin.posts.search': 'Rechercher dans le texte',
-  'admin.posts.count': 'Résultats : {count}',
   'admin.posts.filter.visibility': 'Visibilité',
   'admin.posts.filter.deleted': 'Retrait',
   'admin.posts.filter.deleted.no': 'Non retirées',
@@ -138,7 +137,6 @@ const f = {
   /* ─── Communautés : la liste ─── */
   'admin.community.caption': 'Communautés de la plateforme',
   'admin.community.search': 'Rechercher (nom, identifiant, description)',
-  'admin.community.count': 'Résultats : {count}',
   'admin.community.unnamed': 'Communauté sans nom',
   'admin.community.filter.visibility': 'Visibilité',
   'admin.community.filter.visibility.private': 'Privées',
@@ -193,7 +191,6 @@ const f = {
   /* ─── Communautés : les membres ─── */
   'admin.community.members.caption': 'Membres de la communauté',
   'admin.community.members.search': 'Rechercher un membre',
-  'admin.community.members.count': 'Résultats : {count}',
   'admin.community.members.filter.role': 'Rôle',
   'admin.community.members.filter.active': 'Présence',
   'admin.community.members.active.yes': 'Présents',

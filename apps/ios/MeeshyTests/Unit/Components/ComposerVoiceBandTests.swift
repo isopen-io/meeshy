@@ -140,7 +140,7 @@ final class ComposerVoiceBandTests: XCTestCase {
     func test_placement_duringATake_keepsThePhotoDoor_andTheMicLeavesTheField() {
         let placement = ComposerOneLineLayout.placement(.init(fieldFocused: true, recording: true))
         XCTAssertFalse(placement.mic, "le micro quitte le champ (I2)")
-        XCTAssertEqual(placement.fieldEnd, .photo, "la photo reste au bout du champ, même au focus (I5)")
+        XCTAssertTrue(placement.camera, "la photo reste à côté du champ, même au focus (I5, #25386)")
     }
 
     func test_placement_afterTheStop_withText_micStaysAway() {

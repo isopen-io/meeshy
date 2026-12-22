@@ -51,6 +51,16 @@ public nonisolated enum AudioProgressRingVoice: Sendable, Equatable {
     case transfer
 }
 
+/// La porte visible vers le plein écran (#21831) : une seule à la fois.
+public nonisolated enum AudioFullscreenDoor: Sendable, Equatable {
+    /// Le pourcentage, quand il s'écrit.
+    case percent
+    /// Le titre, tant que le pourcentage se tait.
+    case title
+    /// Aucune : pas d'hôte, ou déjà en plein écran.
+    case absent
+}
+
 /// **La géométrie de l'anneau d'avancement, en VALEURS.** L'anneau entoure le
 /// disque sans le couvrir ni déplacer la mise en page : il déborde du cadre du
 /// disque, qui reste l'ancre de l'aperçu d'appui long (#11339). Le pourcentage
@@ -161,6 +171,17 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         isTransferring || isLoading ? .transfer : .playback
     }
 
+    /// L'anneau de LECTURE se pose quand la lecture parle et que la forme le veut ; celui d'un transfert est
+    /// dessiné par la commande elle-même, dans toutes les formes (#21694).
+    public static func showsRing(voice: AudioProgressRingVoice, showsPlaybackRing: Bool) -> Bool {
+        voice == .playback && showsPlaybackRing
+    }
+
+    /// Le pourcentage sous l'anneau : toujours pendant un transfert ; en lecture, seulement avec l'anneau qu'il commente.
+    public static func showsPercent(voice: AudioProgressRingVoice, showsPlaybackRing: Bool) -> Bool {
+        voice == .transfer || showsPlaybackRing
+    }
+
     /// Le pourcentage écrit sous l'anneau dit ce qui AVANCE : le transfert quand sa
     /// fraction est connue, sinon la lecture VIVE (en cours ou en pause). Au repos,
     /// rien : la part déjà écoutée teinte l'anneau et l'onde, elle ne s'écrit pas
@@ -172,10 +193,51 @@ public nonisolated struct AudioProgressRingRecipe: Sendable, Equatable {
         return isLive ? playbackPercent : nil
     }
 
-    /// Le pourcentage n'est un bouton que si l'hôte ouvre un plein écran ; sinon
-    /// c'est un texte que les touchers traversent.
-    public static func percentIsTappable(hasFullscreen: Bool) -> Bool {
-        hasFullscreen
+    /// **En plein écran, le pourcentage n'est pas un bouton** (#21831) : il
+    /// s'affiche, il ne se touche pas. Hors plein écran, il ouvre le plein écran.
+    public static func percentIsInteractive(inFullscreen: Bool) -> Bool {
+        !inFullscreen
+    }
+
+    /// Le pourcentage n'est un bouton que hors plein écran ET si l'hôte ouvre un
+    /// plein écran ; sinon c'est une valeur que les touchers traversent.
+    public static func percentIsInteractive(inFullscreen: Bool, hasFullscreen: Bool) -> Bool {
+        percentIsInteractive(inFullscreen: inFullscreen) && hasFullscreen
+    }
+
+    /// **Une seule porte visible vers le plein écran à la fois** (#21831) : le
+    /// pourcentage dès qu'il s'écrit ; tant qu'il se tait (au repos, #21889), le
+    /// titre quand la forme en a un qui ouvre. Rien en plein écran ni sans hôte.
+    public static func fullscreenDoor(titleCanOpen: Bool, percentIsWritten: Bool,
+                                      hasFullscreen: Bool, inFullscreen: Bool) -> AudioFullscreenDoor {
+        guard hasFullscreen, !inFullscreen else { return .absent }
+        if percentIsWritten { return .percent }
+        return titleCanOpen ? .title : .absent
+    }
+
+    /// La voix de l'anneau, lue depuis la disponibilité : un téléchargement ou un
+    /// chargement d'un audio prêt parlent en transfert.
+    public static func voice(availability: AudioAvailability, isLoading: Bool) -> AudioProgressRingVoice {
+        let isTransferring: Bool
+        if case .downloading = availability { isTransferring = true } else { isTransferring = false }
+        return voice(isTransferring: isTransferring, isLoading: availability == .ready && isLoading)
+    }
+
+    /// La fraction d'un transfert CONNU : un téléchargement qui a commencé à
+    /// compter. Un chargement, ou un téléchargement encore muet, n'en a pas.
+    public static func transferFraction(availability: AudioAvailability) -> Double? {
+        guard case .downloading(let progress, _, _) = availability, progress > 0 else { return nil }
+        return progress
+    }
+
+    /// Le pourcentage ÉCRIT sous l'anneau, `nil` quand il se tait : la commande
+    /// l'écrit, et l'hôte le lit pour choisir sa porte vers le plein écran.
+    public static func writtenPercent(availability: AudioAvailability, isLoading: Bool, isLive: Bool,
+                                      percent: Int?, showsPlaybackRing: Bool) -> Int? {
+        let ringVoice = Self.voice(availability: availability, isLoading: isLoading)
+        guard let percent, showsPercent(voice: ringVoice, showsPlaybackRing: showsPlaybackRing) else { return nil }
+        return shownPercent(voice: ringVoice, isLive: isLive, playbackPercent: percent,
+                            transferFraction: transferFraction(availability: availability))
     }
 
     /// La progression qu'une feuille compare : bornée, arrondie au pas.

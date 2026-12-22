@@ -132,7 +132,6 @@ const fr = {
      MINIMAL, comme la directive porteur le demande : un emoji, un mot, on
      publie. Le composeur d'humeur complet d'iOS (`ComposerMoodSurface.swift`)
      reste hors tranche. */
-  'status.compose.title': 'Mon humeur',
   'status.compose.pick': 'Choisir une humeur',
   'status.compose.note': 'Un mot, si vous voulez',
   'status.compose.publish': 'Publier',
@@ -743,7 +742,6 @@ const fr = {
   'story.studio.kind.reel': 'Réel',
   'story.studio.refusal.reel': 'Un réel demande une vidéo ou un son d’au moins 3 secondes, ou au moins deux images.',
   'story.studio.offline': 'Hors ligne — la publication partira au retour du réseau.',
-  'story.studio.pending.sending': 'Publication en cours d’envoi.',
   'story.studio.pending.cancel': 'Annuler l’envoi',
   'story.studio.stage': 'Aperçu de la story',
   'story.studio.background.add': 'Ajouter une photo ou une vidéo',
@@ -759,7 +757,6 @@ const fr = {
   'story.studio.upload.retry': 'Réessayer',
   'story.studio.text.label': 'Texte de la story',
   'story.studio.text.placeholder': 'Ajouter du texte',
-  'story.studio.hint.duration': 'Une story reste visible vingt heures.',
   'story.studio.error.publish': 'La story n’a pas pu être publiée.',
   'story.studio.refusal.title': 'Un compte est nécessaire pour créer une story.',
   'story.studio.refusal.login': 'Se connecter',
@@ -915,7 +912,7 @@ const fr = {
   'story.viewer.repost': 'Republication',
   'story.viewer.repostOf': 'Republication de @{handle}',
   'story.action.views': 'Vues',
-  'story.action.share': 'Envoyer',
+  'story.action.share': 'Partager',
   'story.action.save': 'Enregistrer',
   'story.action.bookmark': 'Favori',
   'story.viewer.fullscreen.enter': 'Plein écran',

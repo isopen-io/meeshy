@@ -71,7 +71,7 @@ struct GlobalSearchView: View {
         HStack(spacing: MeeshySpacing.md) {
             // Une feuille se ferme par ✕, en haut à gauche, en verre (#14646, #21692).
             MeeshyGlassButton(systemImage: "xmark", label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                              size: .s32, action: { dismiss() })
+                              size: .s32, tone: .theme, action: { dismiss() })
 
             HStack(spacing: MeeshySpacing.smPlus) {
                 Image(systemName: "magnifyingglass")
@@ -115,7 +115,7 @@ struct GlobalSearchView: View {
             .padding(.vertical, MeeshySpacing.smPlus)
             // La même recette que la barre de la liste (#21692) : le verre du kit,
             // et le contour de marque qui dit seulement « champ actif ».
-            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous))
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous), tone: .theme)
             .overlay(
                 RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous)
                     .stroke(LinearGradient(colors: [MeeshyColors.error, MeeshyColors.indigo300], startPoint: .leading, endPoint: .trailing),

@@ -242,6 +242,16 @@ const PROGRESSION = [
   // Les gestes COMPTÉS du barème (#8906) : une réaction, une pièce jointe.
   'heart',
   'paperclip',
+  // Les portes et les rangées « Aller plus loin » (#25400) : chaque rangée a son pictogramme, comme iOS.
+  'book',
+  'question',
+  'gear',
+  'list-numbers',
+  'flag-checkered',
+  'trophy',
+  'target',
+  'seal-check',
+  'arrow-circle-right',
 ];
 
 function extract(ids) {
@@ -627,7 +637,7 @@ emit({
  * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
  * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye', 'hash'];
 
 emit({
   ids: FEED,
@@ -721,6 +731,8 @@ const PROFILE = [
   'user-plus',
   'caret-right',
   'frame-corners',
+  'flag',
+  'lock-simple',
 ];
 
 emit({
@@ -1484,4 +1496,13 @@ emit({
   output: join(HERE, '../src/components/glyphs-unified-map.ts'),
   constant: 'UNIFIED_MAP_GLYPHS',
   role: 'LE JEU de la carte unifiee (#22651) : les boutons flottants, charge avec la carte, jamais dans le socle.',
+});
+
+const GLOBAL_SEARCH = ['pencil-simple', 'play-circle', 'camera'];
+
+emit({
+  ids: GLOBAL_SEARCH,
+  output: join(HERE, '../src/components/glyphs-global-search.ts'),
+  constant: 'GLOBAL_SEARCH_GLYPHS',
+  role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
 });

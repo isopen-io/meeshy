@@ -194,4 +194,48 @@ final class CallChromeInteractionTests: XCTestCase {
         XCTAssertEqual(CallPressFeedback.scale(isPressed: true, reduceMotion: false), 0.88, accuracy: 0.0001)
         XCTAssertEqual(CallPressFeedback.scale(isPressed: false, reduceMotion: false), 1)
     }
+
+    // MARK: - #25705 — le fondu court du chrome est une loi
+
+    func test_shortFade_isShorterUnderReduceMotion_neverASnap() {
+        XCTAssertEqual(CallChromeStow.shortFadeDuration, 0.2)
+        XCTAssertGreaterThan(CallChromeStow.reducedFadeDuration, 0)
+        XCTAssertNotEqual(CallChromeStow.shortFade(reduceMotion: true), CallChromeStow.shortFade(reduceMotion: false))
+    }
+
+    // MARK: - #25705 — un bouton de verre du kit remonte son appui au chrome
+
+    func test_press_fingerDown_isTouchBegan() {
+        XCTAssertEqual(CallChromeInteraction.press(true), .touchBegan)
+    }
+
+    func test_press_fingerUp_isTouchEnded() {
+        XCTAssertEqual(CallChromeInteraction.press(false), .touchEnded)
+    }
+
+    /// M7 — chaque `MeeshyGlassButton` posé sur l'écran d'appel remonte son appui
+    /// par `onPressChange`, comme `CallPressButtonStyle` : sinon le masquage
+    /// automatique se rallume sous le doigt (#8735). Seules les surfaces HORS du
+    /// chrome de `CallView` (bannière réduite, cartes et feuilles) en sont exemptes.
+    func test_everyGlassButtonOfTheCallScreen_reportsItsPressToTheChrome() throws {
+        let views = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Call/Views")
+        let outsideTheChrome: Set<String> = [
+            "FloatingCallPillView.swift", "CallFeedbackCard.swift", "CallQualitySheet.swift"
+        ]
+        let files = try FileManager.default.contentsOfDirectory(atPath: views.path).filter { $0.hasSuffix(".swift") }
+        XCTAssertFalse(files.isEmpty, "le balayage voit bien les vues d'appel")
+        for file in files where !outsideTheChrome.contains(file) {
+            let code = AppSourceGuard.stripComments(try String(contentsOf: views.appendingPathComponent(file), encoding: .utf8))
+            let calls = code.components(separatedBy: "MeeshyGlassButton(").dropFirst()
+            for call in calls {
+                let head = String(call.prefix(900))
+                let end = head.range(of: ") {")?.lowerBound ?? head.endIndex
+                XCTAssertTrue(head[..<end].contains("onPressChange:"),
+                              "\(file) : un MeeshyGlassButton du chrome d'appel doit remonter son appui (onPressChange)")
+            }
+        }
+    }
 }
+

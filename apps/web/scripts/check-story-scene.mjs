@@ -69,6 +69,7 @@
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
@@ -183,7 +184,9 @@ async function runScheme(colorScheme) {
     const engineHeld = new Promise((resolve) => {
       releaseEngine = resolve;
     });
-    await page.route('**/assets/scene-player-*.js', async (route) => {
+    /* Le moteur se reconnaît à son nom, lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
+    const manifest = readChunkManifest(DIST);
+    await page.route((url) => /^\/assets\/scene-player-[^/]+\.js(\?|$)/.test(manifest.designateUrl(url.href)), async (route) => {
       await engineHeld;
       await route.continue();
     });
@@ -1116,8 +1119,12 @@ async function runAuthorRail(colorScheme) {
   const apresExport = await page.evaluate(() => ({
     enregistrer: document.querySelector('[data-story-action="save"]') !== null,
     /* La région vivante du LECTEUR, pas celle du bandeau global des exports
-       (`[data-scene-export-tray]`), qui dit encore l'issue de « Partager ». */
-    annonce: [...document.querySelectorAll('p[role="status"]')].find((p) => p.closest('[data-scene-export-tray]') === null)?.textContent ?? '',
+       (`[data-scene-export-tray]`), qui dit encore l'issue de « Partager », ni celle de l'atelier d'image
+       (`[data-publication-image-status]`, posée par l'hôte depuis #21836, TOUJOURS montée et vide ici). */
+    annonce:
+      [...document.querySelectorAll('p[role="status"]')].find(
+        (p) => p.closest('[data-scene-export-tray]') === null && !p.hasAttribute('data-publication-image-status'),
+      )?.textContent ?? '',
   }));
   check(
     apresExport.enregistrer && apresExport.annonce === 'Story enregistrée',

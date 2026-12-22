@@ -261,6 +261,15 @@ describe('les autres états', () => {
     expect(skeleton).not.toContain('spinner');
   });
 
+  test('le squelette a la forme de la page, en squelettes du kit : une ligne, puis quatre rangées de carte (#25400)', () => {
+    const html = renderToStaticMarkup(<ProgressionSkeleton />);
+    const rows = html.split('data-progression-skeleton-row=""').slice(1);
+    expect(rows).toHaveLength(4);
+    for (const row of rows) expect(row.split('data-progression-skeleton-row')[0]).toMatch(/data-kit-skeleton="" data-shape="circle"/);
+    expect(html).toMatch(/data-progression-skeleton-line=""[^>]*>\s*<span class="kit-skeleton"/);
+    expect(html.match(/data-kit-skeleton=""/g)?.length ?? 0).toBeGreaterThan(8);
+  });
+
   test('l’erreur est une alerte NOMMÉE avec sa reprise ; hors ligne, c’est la coupure qui est nommée', () => {
     const noop = () => undefined;
     const online = renderToStaticMarkup(<ProgressionError message="Erreur 500" online onRetry={noop} />);
@@ -624,13 +633,14 @@ describe('MeeshDetail — l’activité et l’échec se DISENT (#6470)', () => 
    */
   test('en vol, un indicateur d’activité accompagne le libellé', () => {
     const rendu = rendre({ isMinting: true });
-    expect(rendu).toContain('data-meesh-mint-spinner');
+    expect(rendu).toMatch(/data-kind="glass"[^>]*aria-busy="true"[^>]*data-meesh-mint=""/);
+    expect(rendu).toContain('data-kit-button-busy');
     expect(rendu).toContain('Frappe en cours');
     expect(rendu).toContain('aria-busy="true"');
   });
 
   test('au repos, aucun indicateur — il décrirait un état qui n’est pas', () =>
-    expect(rendre({ isMinting: false })).not.toContain('data-meesh-mint-spinner'));
+    expect(rendre({ isMinting: false })).not.toContain('data-kit-button-busy'));
 
   /**
    * L'échec se lit SOUS l'action qu'on peut retenter, jamais en haut de l'écran
@@ -669,11 +679,12 @@ describe('la frappe d’avant le jeu vit dans la fiche des Meeshes', () => {
 
   test('la fiche des Meeshes porte le bouton de frappe', () => expect(fiche).toContain('data-meesh-mint'));
 
-  test('la première page, non : sa carte dit le solde et ouvre la fiche', () => {
+  test('la première page, non : sa carte dit les frappées (l’en-tête dit le solde) et ouvre la fiche', () => {
     const page = premierePage(frappable);
     expect(page).not.toContain('data-meesh-mint');
     expect(page).toContain('data-concept-card="meesh"');
-    expect(page).toContain('2 Meeshes');
+    expect(page).toContain('data-fact="minted"');
+    expect(page).not.toContain('2 Meeshes');
   });
 
   test('la carte des Meeshes vient APRÈS le niveau et AVANT les élans — la séquence partagée la place là', () => {

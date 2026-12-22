@@ -13,6 +13,7 @@ import { gameHint } from './game-hint';
 import { InfoHintButton, InfoHintText, InfoNoted, useInfoHint, type InfoHint } from './info-hint';
 import { GAME_BRAND, GAME_ERROR, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
 import { GameVisibilityPicker } from './game-visibility-picker';
+import { MeeshyButton } from './kit/meeshy-button';
 
 /**
  * LES RÉGLAGES DU JEU (#9481) — un seul écran pour ce que le jeu laisse
@@ -153,6 +154,7 @@ export function GameSettings(props: GameSettingsProps) {
   const { prefs, visibility, league, online, savingVisibility, leavingLeague, errors } = props;
   const inLeague = league?.access === 'open';
   const notes = { ...defaultNotes(prefs.hidden), ...props.notes };
+  const atmosphereAction = props.atmosphere?.current === null ? gameText('game.settings.atmosphere.choose') : gameText('game.settings.atmosphere.change');
   return (
     <>
       <GameCard id="game-settings-celebrations" labelledBy="game-settings-celebrations-title">
@@ -191,17 +193,15 @@ export function GameSettings(props: GameSettingsProps) {
           <p data-game-setting-atmosphere-current="" className="text-body font-semibold" style={{ color: GAME_INK }}>
             {atmosphereName(props.atmosphere.current ?? 'afrique')}
           </p>
-          <button
-            type="button"
-            id="game-settings-atmosphere-action"
-            data-game-setting-atmosphere=""
-            aria-labelledby="game-settings-atmosphere-action game-settings-atmosphere-title"
-            onClick={props.atmosphere.onChange}
-            className="self-start rounded-chip px-4 text-body font-semibold"
-            style={{ minHeight: 44, color: GAME_BRAND, backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 12%, transparent)' }}
-          >
-            {props.atmosphere.current === null ? gameText('game.settings.atmosphere.choose') : gameText('game.settings.atmosphere.change')}
-          </button>
+          <MeeshyButton
+            kind="glass"
+            tint={GAME_BRAND}
+            title={atmosphereAction}
+            accessibilityLabel={`${atmosphereAction} ${gameText('game.settings.atmosphere.title')}`}
+            onPress={props.atmosphere.onChange}
+            className="self-start"
+            data={{ 'data-game-setting-atmosphere': '' }}
+          />
           {props.atmosphere.notice === undefined ? null : (
             <p role="status" className="text-caption" style={{ color: GAME_INK_2 }}>
               {props.atmosphere.notice}
@@ -306,17 +306,15 @@ export function GameSettings(props: GameSettingsProps) {
               : gameText('game.settings.league.off')}
           </p>
           {inLeague ? (
-            <button
-              type="button"
-              data-game-setting-league-leave=""
+            <MeeshyButton
+              kind="text"
+              isDestructive
+              title={gameText('game.league.consent.leave')}
+              isPending={leavingLeague}
               disabled={!online || leavingLeague}
-              aria-busy={leavingLeague}
-              onClick={props.onLeaveLeague}
-              className="rounded-chip px-4 text-body font-semibold disabled:opacity-60"
-              style={{ minHeight: 44, color: GAME_ERROR }}
-            >
-              {gameText('game.league.consent.leave')}
-            </button>
+              onPress={props.onLeaveLeague}
+              data={{ 'data-game-setting-league-leave': '' }}
+            />
           ) : null}
           {errors.league === undefined ? null : (
             <p role="alert" className="text-caption" style={{ color: GAME_ERROR }}>

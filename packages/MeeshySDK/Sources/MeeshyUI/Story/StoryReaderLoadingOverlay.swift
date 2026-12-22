@@ -60,6 +60,15 @@ public struct StoryReaderLoadingOverlay: View {
         self.coverThumbnailURL = coverThumbnailURL
     }
 
+    /// **L'avancement de l'anneau** : la part du chemin vers le seuil de retrait
+    /// (l'overlay part à `threshold`, l'anneau est donc PLEIN à ce moment-là).
+    /// Rien de mesuré encore ⇒ `nil`, l'anneau balaie au lieu d'afficher un 0 %
+    /// qui aurait l'air bloqué.
+    public nonisolated static func ringProgress(progress: Double, threshold: Double) -> Double? {
+        guard progress.isFinite, progress > 0, threshold > 0 else { return nil }
+        return min(progress / threshold, 1)
+    }
+
     public var body: some View {
         ZStack {
             if let hash = slide?.effects.thumbHash,
@@ -105,21 +114,15 @@ public struct StoryReaderLoadingOverlay: View {
             }
 
             if showSpinner {
-                // Cercle frosted (80×80) qui sert d'écrin au spinner ; le
-                // spinner est scalé (2.0) pour OCCUPER tout l'espace du
-                // cercle moins une petite marge interne, donnant l'illusion
-                // que le cercle EST le spinner. (Le pourcentage sous le
-                // cercle a été retiré — user 2026-06-11 « enlever le % en
-                // bas du spinner ».)
-                ZStack {
-                    Circle()
-                        .fill(Color.black.opacity(0.35))
-                    ProgressView()
-                        .progressViewStyle(.circular)
-                        .tint(.white)
-                        .scaleEffect(2.0)
-                }
-                .frame(width: 80, height: 80)
+                // L'attente se dit par LE contrôle de transfert du kit (#25565) :
+                // le même anneau que partout où un média arrive, sans
+                // pourcentage écrit (user 2026-06-11 « enlever le % »).
+                MeeshyMediaTransferControl(
+                    state: .downloading(progress: Self.ringProgress(progress: progress, threshold: threshold)),
+                    isPlayable: false,
+                    size: .s48,
+                    tone: .deep
+                )
                 .transition(.opacity)
             }
         }
@@ -132,7 +135,7 @@ public struct StoryReaderLoadingOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .opacity(progress >= threshold ? 0 : 1)
-        .animation(.easeOut(duration: 0.25), value: progress >= threshold)
+        .meeshyMotion(.rise, value: progress >= threshold)
         .allowsHitTesting(progress < threshold)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(

@@ -59,7 +59,7 @@ final class ConversationHeaderControlResponseTests: XCTestCase {
     /// recopié par le glyphe, le retour ou la puce de mode.
     func test_headerGlass_isTheKitSurface() throws {
         let glyph = try source(Self.glyphFile)
-        XCTAssertTrue(glyph.contains("content.meeshyGlass(in: shape, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
+        XCTAssertTrue(glyph.contains("content.meeshyGlass(in: shape, tone: .theme, tint: Color(hex: accentHex).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), isInteractive: ConversationHeaderGlassGlyph.isGlassInteractive)"),
                       "la surface de l'en-tête est le verre du kit, teinté et interactif")
         for file in Self.headerFiles + [Self.glyphFile] {
             let text = try source(file)

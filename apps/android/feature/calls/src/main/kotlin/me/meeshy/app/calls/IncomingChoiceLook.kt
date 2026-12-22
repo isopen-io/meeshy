@@ -38,7 +38,7 @@ internal object IncomingChoiceLooks {
             IncomingCallAction.Accept -> IncomingChoiceLook(
                 icon = if (acceptsVideo) MeeshyIcons.Video else MeeshyIcons.Call,
                 fill = CallPalette.Accept,
-                glyph = CallPalette.Ink,
+                glyph = CallPalette.inkOn(CallPalette.Accept),
                 caption = captionInk ?: CallPalette.Accept,
             )
         }

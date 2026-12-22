@@ -64,7 +64,7 @@ struct ProfileInCommonFriends: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             MeeshySectionHeader(title: ProfileInCommonCopy.friends, count: digest.friendsTotal)
             MeeshyAvatarGroup(count: digest.friendsTotal, layout: .stack, size: .s40, max: 4, summary: sentence,
-                              label: ProfileInCommonCopy.friends, tint: tint, breathes: false) { index, diameter in
+                              label: ProfileInCommonCopy.friends, tint: tint, breathes: false, clipsCells: false) { index, diameter in
                 avatar(at: index, diameter: diameter)
             }
             MeeshyGroupCard {

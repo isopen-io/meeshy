@@ -7,6 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { kindOf } from '@/lib/view/message';
 import { metadataOf } from '@/lib/view/message-metadata';
 
+import type { CallPresence } from './call-presence';
 import type { CallMedia } from './call-store';
 
 /**
@@ -107,6 +108,22 @@ export function callNoticeGesture(
   if (target.callId !== null && probe.served?.callId === target.callId) return 'join';
   if (probe.served === undefined || (probe.confirming && target.callId !== null)) return null;
   return 'call-back';
+}
+
+/** Ce que la bulle offre sous sa carte (#24243) : le geste, ou « Vous êtes dans l'appel » quand l'onglet y est déjà. */
+export type CallNoticeOffer = CallNoticeGesture | 'in-the-call';
+
+/**
+ * **LA BULLE D'UN APPEL EN COURS LIT LA PRÉSENCE DE L'ONGLET** (#24243, `BubbleCallNoticeView.swift`,
+ * `ActiveCallIdentity.presence`) : dans l'appel, elle le dit (et son geste ramène l'écran d'appel au lieu
+ * d'un second `join`) ; l'onglet qui sonne pour lui, ou qui vient de le finir, n'y reçoit pas
+ * « Rejoindre ». La carte d'un appel TERMINÉ (`live` faux) garde son « Rappeler ».
+ */
+export function callNoticeOffer(gesture: CallNoticeGesture | null, options: { readonly live: boolean; readonly presence: CallPresence }): CallNoticeOffer | null {
+  if (!options.live) return gesture;
+  if (options.presence === 'in-the-call') return 'in-the-call';
+  if (gesture === 'join' && (options.presence === 'ringing-here' || options.presence === 'ended-here')) return null;
+  return gesture;
 }
 
 export type CallIdentity = { readonly title: string; readonly avatar: string | null; readonly isGroup: boolean };

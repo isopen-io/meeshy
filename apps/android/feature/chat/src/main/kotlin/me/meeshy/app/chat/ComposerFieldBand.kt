@@ -171,13 +171,13 @@ internal fun composerBandTransform(still: Boolean): ContentTransform =
         )
     } else {
         ContentTransform(
-            targetContentEnter = fadeIn(rise()) + slideInVertically(rise()) { it / 2 },
-            initialContentExit = fadeOut(rise()) + slideOutVertically(rise()) { it / 2 },
-            sizeTransform = SizeTransform(clip = false) { _, _ -> rise() },
+            targetContentEnter = fadeIn(composerRise()) + slideInVertically(composerRise()) { it / 2 },
+            initialContentExit = fadeOut(composerRise()) + slideOutVertically(composerRise()) { it / 2 },
+            sizeTransform = SizeTransform(clip = false) { _, _ -> composerRise() },
         )
     }
 
-private fun <T> rise(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false).let { values ->
+internal fun <T> composerRise(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false).let { values ->
     MeeshyMotion.springFor(requireNotNull(values.response), requireNotNull(values.damping))
 }
 

@@ -231,16 +231,11 @@ struct BubbleCarouselView: View {
             )
             .padding(.bottom, MeeshySpacing.sm)
         }
-        // #25138 — l'anneau d'ENVOI de cette page ; au coin d'une vidéo, dont le bas
-        // porte les contrôles du lecteur.
-        .overlay(alignment: attachment.type == .video ? .topTrailing : .bottom) {
-            PieceUploadBadge(
-                attachment: attachment,
-                accentColor: contactColor,
-                messageDeliveryStatus: messageDeliveryStatus
-            )
-            .padding(.bottom, MeeshySpacing.sm)
-        }
+        // #25138 — l'anneau d'ENVOI de cette page ; #25460 — sur le bouton lecture
+        // d'une vidéo, sinon au coin, dont le bas porte les contrôles du lecteur.
+        .modifier(PieceUploadOnPlayControl(
+            attachment: attachment, accentColor: contactColor, deliveryStatus: messageDeliveryStatus,
+            fallback: attachment.type == .video ? .topTrailing : .bottom))
         .modifier(ElasticPress(isEnabled: presentation.opensFullscreen))
     }
 

@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 import tailwind from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
@@ -11,8 +12,12 @@ import { INLINE_APP_SCHEME_BOOTSTRAP } from './src/lib/inline-scheme-bootstrap.j
 import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
+import { lighterPreloadIndexLists, preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
+import { adminReach } from './vite/admin-reach.js';
+import { buildOutcome } from './vite/build-outcome.js';
+import { assetFileNames, CHUNK_FILE_NAMES, chunkManifest } from './vite/chunk-manifest.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -114,6 +119,7 @@ const aliasPreact = [
  * — d'ou la base relative. `MEESHY_TARGET=capacitor` bascule la construction.
  */
 const forCapacitor = process.env.MEESHY_TARGET === 'capacitor';
+const outcome = buildOutcome();
 
 /**
  * LE BANC DE FIL LONG — une constante de CONSTRUCTION, jamais un paramètre d'URL.
@@ -244,7 +250,10 @@ const prerenderInstitutionalPages = (): Plugin => {
     },
     closeBundle: {
       sequential: true,
+      /* Une construction déjà en échec ne se préchauffe pas : sans actifs, le
+         script échouerait aussi, et son erreur masquerait la vraie (#25657). */
       handler() {
+        if (!outcome.written()) return;
         const dist = resolve(root, outDir);
         const r = spawnSync('bun', ['run', 'scripts/prerender-institutional.tsx', dist], {
           cwd: root,
@@ -284,6 +293,7 @@ const prerenderLanding = (): Plugin => {
     closeBundle: {
       sequential: true,
       handler() {
+        if (!outcome.written()) return;
         const r = spawnSync('bun', ['run', 'scripts/prerender-landing.tsx', resolve(root, outDir)], {
           cwd: root,
           stdio: 'inherit',
@@ -408,6 +418,22 @@ const capturePreloadBundle = (): Plugin => ({
   name: 'meeshy:capture-preload-bundle',
   apply: 'build',
   generateBundle: { order: 'pre', handler: (_options, bundle) => preloadDeps.capture(bundle) },
+});
+
+const gzipNineBytes = (code: string): number => gzipSync(code, { level: 9 }).length;
+
+/** Voir `src/lib/build-preload-index-order.ts` (#25546, #21663, #25658) : après Vite, qui écrit les listes au `generateBundle`. */
+const sortPreloadIndexLists = (): Plugin => ({
+  name: 'meeshy:sort-preload-index-lists',
+  apply: 'build',
+  generateBundle: {
+    order: 'post',
+    handler: (_options, bundle) => {
+      Object.values(bundle).forEach((output) => {
+        if (output.type === 'chunk' && output.code.includes('__vite__mapDeps')) output.code = lighterPreloadIndexLists(preloadTableByCoOccurrence(output.code), gzipNineBytes);
+      });
+    },
+  },
 });
 
 const proxyTarget = process.env.MEESHY_PROXY_TARGET ?? 'https://gate.staging.meeshy.me';
@@ -540,11 +566,18 @@ export default defineConfig({
   },
   plugins: [
     productionBuildGuard(),
+    /* LE NOM DE CHAQUE CHUNK, que son URL ne porte plus (#25747) — écrit à côté du dossier construit. */
+    chunkManifest(fileURLToPath(new URL('.', import.meta.url))),
+    /* AUCUNE ROUTE PUBLIQUE N'ATTEINT L'ADMINISTRATION (#25657) — mesuré sur le
+       graphe construit ; la construction échoue sinon (`vite/admin-reach.ts`). */
+    adminReach(),
     capturePreloadBundle(),
+    sortPreloadIndexLists(),
     tailwind(),
     inlineSchemeBootstrap(),
     inlineInterfaceLanguageBootstrap(),
     documentWithoutComments(),
+    outcome.plugin,
     prerenderInstitutionalPages(),
     ...(forCapacitor ? [] : [prerenderLanding()]),
     ...(forCapacitor ? [] : [runtimeConfigPrefetch()]),
@@ -554,7 +587,7 @@ export default defineConfig({
      * elle-meme son cycle de vie, et un service worker par-dessus ferait deux
      * caches concurrents sur le meme bundle.
      */
-    ...(forCapacitor ? [] : [meeshyPwa()]),
+    ...(forCapacitor ? [] : [meeshyPwa(outcome)]),
   ],
   /**
    * LE WORKER DES EFFETS D'APPEL EST UN MODULE (#9099, #8471) — le format
@@ -617,18 +650,22 @@ export default defineConfig({
       },
       output: {
         /**
-         * L'EMPREINTE DES MORCEAUX À SEPT CARACTÈRES (#9706). L'entrée porte la
-         * table de préchargement de TOUS les morceaux d'écran — plus de cinq
-         * cents noms, payés à la première peinture de chaque lecteur, et
-         * l'empreinte en est la seule partie que gzip ne comprime pas.
-         * Sept caractères (42 bits) suffisent à distinguer quelques milliers
-         * de fichiers et à invalider le cache ; huit n'achetaient rien de plus
-         * (mesuré : 90,26 → 89,58 Ko ; rolldown refuse six).
+         * L'EMPREINTE SEULE (#9706, #25668, #25747). L'entrée porte la table de
+         * préchargement de TOUS les morceaux et feuilles d'écran — un millier
+         * de noms, payés à la première peinture de chaque lecteur. Sept
+         * caractères (42 bits) suffisent à distinguer quelques milliers de
+         * fichiers et à invalider le cache ; huit n'achetaient rien de plus
+         * (mesuré : 90,26 → 89,58 Ko ; rolldown refuse six). Le nom lisible
+         * n'est plus dans l'URL : il vit dans le manifeste de construction,
+         * à côté du dossier construit (`vite/chunk-manifest.ts`), où les
+         * gates le lisent.
          */
-        chunkFileNames: 'assets/[name]-[hash:7].js',
+        chunkFileNames: CHUNK_FILE_NAMES,
+        assetFileNames,
         /**
          * Le socle et les ecrans sont separes pour que le gate DESIGNE un
-         * coupable quand un poids monte (§ 8.4 de la conception v3), et pour
+         * coupable quand un poids monte (§ 8.4 de la conception v3 ; le nom
+         * se lit dans le manifeste de construction depuis #25747), et pour
          * qu'un ecran neuf ne renchérisse pas la premiere peinture.
          */
         /**
@@ -827,6 +864,15 @@ export default defineConfig({
           if (/\/utils\/platform-privilege\.[jt]s$/.test(id)) return 'role-law';
           if (/\/types\/(world-identity|guest-attachment-kind-rules)\.[jt]s$/.test(id)) return 'guest-world-law';
           if (id.endsWith('/src/lib/view/media-transport.ts')) return 'media-time';
+          /**
+           * LE NOM, L'INITIALE ET LA PRÉSENCE D'UNE CONVERSATION (#25590) — `lib/view/conversation.ts` et
+           * `lib/api/preferences.ts` sont lus par presque toutes les routes (liste, fil, story, carte, profils) et par
+           * l'étage d'appel. Ils entraient dans l'entrée avec l'étage ; l'étage sorti de la première peinture, Rollup en
+           * faisait deux morceaux à part, et chaque route en payait deux allers-retours de plus (mesuré :
+           * `story_reader.static_chunks` 127 → 129). Dans le socle, ils coûtent 1,2 Ko à la première peinture et rien à
+           * la cascade.
+           */
+          if (/\/src\/lib\/(view\/conversation|api\/preferences)\.ts$/.test(id)) return 'core';
           if (/\/utils\/game\/(levels|level-steps|level-wire|mint|rarity|boosts|personal-mission|photo-moments|photo-catch-up|attention)\.[jt]s$/.test(id)) return 'game-law';
           return undefined;
         },
