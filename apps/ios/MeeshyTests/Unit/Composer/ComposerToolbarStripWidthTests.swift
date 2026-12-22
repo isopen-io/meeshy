@@ -238,7 +238,24 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         // La CAPSULE réelle, mesurée sur le verre lui-même — jamais déduite du texte et d'une marge supposée.
         let field = try XCTUnwrap(screen.frame(of: ComposerFieldCapsule.accessibilityID, borne: 10),
                                   "Capsule du champ introuvable à \(width) pt — identifiants : \(screen.identifiers)")
-        return Reach(pill: pill, field: field, text: text)
+        return settled(Reach(pill: pill, field: field, text: text), in: screen)
+    }
+
+    /// Au focus, la baguette quitte le champ et la pastille y entre, animées : les trois cadres se relisent
+    /// ENSEMBLE jusqu'à ce que le texte s'arrête à la pastille (#25553). Un vrai recouvrement ne se résorbe
+    /// jamais : la borne passée, les assertions jugent les derniers cadres lus.
+    private func settled(_ first: Reach, in screen: RenderedScreen, borne: TimeInterval = 10) -> Reach {
+        var reach = first
+        let deadline = Date().addingTimeInterval(borne)
+        while reach.text.maxX > reach.pill.minX + 0.5, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            guard let pill = screen.frame(labeledPrefix: Self.pillLabel),
+                  let text = screen.frame(labeledPrefix: Self.fieldLabel),
+                  let field = screen.frame(of: ComposerFieldCapsule.accessibilityID, borne: 1) else { continue }
+            reach = Reach(pill: pill, field: field, text: text)
+        }
+        print("MESURE #25553 — texte \(first.text.minX)→\(first.text.maxX) puis \(reach.text.minX)→\(reach.text.maxX), pastille à \(reach.pill.minX)")
+        return reach
     }
 
     /// Le cadre ANNONCÉ du premier nœud posé sous ce libellé, attendu jusqu'à
