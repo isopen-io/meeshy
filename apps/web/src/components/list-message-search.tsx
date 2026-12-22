@@ -7,6 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { SearchState } from '@/lib/view/global-search-state';
 import { messageSearchRowModel, type MessageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages } from '@/lib/view/use-global-search';
+import { useMinute } from '@/lib/view/use-minute';
 
 import type { MessageSearchReport } from './list-search-mounts';
 
@@ -78,7 +79,9 @@ export function ListMessageSearch({
 }) {
   const ready = useGlobalSearchCatalog(language);
   const search = useEverywhereMessages(query);
-  const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
+  const minute = useMinute();
+  const now = useMemo(() => new Date(), [minute]);
+  const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language, now })), [search.hits, language, now]);
   const settled = search.query === searchableQuery(query);
   const shows = !ready || !settled || messageSearchShows({ state: search.state, hitCount: search.hits.length });
   useEffect(() => {

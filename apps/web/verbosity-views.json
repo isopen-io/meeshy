@@ -189,6 +189,96 @@
       "path": "/chats"
     },
     {
+      "name": "chats-global-search",
+      "path": "/chats",
+      "scope": "[data-global-search]",
+      "steps": [
+        {
+          "tap": "[data-search-global]"
+        },
+        {
+          "waitFor": "[data-global-search] [data-search-state=\"hint\"]"
+        }
+      ]
+    },
+    {
+      "name": "chats-global-search-communities",
+      "path": "/chats",
+      "scope": "[data-global-search]",
+      "steps": [
+        {
+          "tap": "[data-search-global]"
+        },
+        {
+          "type": "[data-global-search] input",
+          "text": "lecture"
+        },
+        {
+          "tap": "[data-search-tab=\"communities\"]"
+        },
+        {
+          "waitFor": "[data-search-community]"
+        }
+      ]
+    },
+    {
+      "name": "chats-global-search-messages",
+      "path": "/chats",
+      "scope": "[data-global-search]",
+      "steps": [
+        {
+          "tap": "[data-search-global]"
+        },
+        {
+          "type": "[data-global-search] input",
+          "text": "déploiement"
+        },
+        {
+          "waitFor": "[data-search-message]"
+        }
+      ]
+    },
+    {
+      "name": "chats-global-search-people",
+      "path": "/chats",
+      "scope": "[data-global-search]",
+      "steps": [
+        {
+          "tap": "[data-search-global]"
+        },
+        {
+          "type": "[data-global-search] input",
+          "text": "am"
+        },
+        {
+          "tap": "[data-search-tab=\"people\"]"
+        },
+        {
+          "waitFor": "[data-search-person]"
+        }
+      ]
+    },
+    {
+      "name": "chats-global-search-posts",
+      "path": "/chats",
+      "scope": "[data-global-search]",
+      "steps": [
+        {
+          "tap": "[data-search-global]"
+        },
+        {
+          "type": "[data-global-search] input",
+          "text": "marché"
+        },
+        {
+          "tap": "[data-search-tab=\"posts\"]"
+        },
+        {
+          "waitFor": "[data-search-post]"
+        }
+      ]
+    },
+    {
       "name": "child-safety",
       "path": "/child-safety"
     },
