@@ -130,4 +130,27 @@ nonisolated enum GameTimeline {
     static func reward(_ index: Int, at seconds: Double) -> Double {
         smooth(window(seconds, from: rewardStart(index), to: rewardStart(index) + 0.3))
     }
+
+    /// La durée du coffre selon son nombre de lignes : celle de la planche (1,4 s) pour trois récompenses au plus,
+    /// prolongée pour que la quatrième et la cinquième (fragment, Veilleuse) sortent aussi, au lieu de rester au
+    /// fond du coffre quand l'horloge s'arrête.
+    static func chestDuration(rewards: Int) -> TimeInterval {
+        guard rewards > 0 else { return chestDuration }
+        return max(chestDuration, rewardStart(rewards - 1) + 0.3)
+    }
+
+    /// Le dépassement d'une montée qui se célèbre : la valeur passe un peu AU-DELÀ de 1 puis s'y pose.
+    static let overshootAmount: Double = 1.70158
+
+    /// Une montée à DÉPASSEMENT (« back out ») : 0 au départ, 1 à l'arrivée, un peu plus de 1 entre les deux.
+    static func overshoot(_ x: Double) -> Double {
+        let c = min(1, max(0, x)) - 1
+        return 1 + (overshootAmount + 1) * c * c * c + overshootAmount * c * c
+    }
+
+    /// La HAUTEUR d'une récompense qui monte : sur l'horloge du coffre (même départ, même tape), mais elle dépasse sa
+    /// place avant de s'y poser — une récompense se célèbre, elle ne glisse pas.
+    static func rewardRise(_ index: Int, at seconds: Double) -> Double {
+        overshoot(window(seconds, from: rewardStart(index), to: rewardStart(index) + 0.3))
+    }
 }

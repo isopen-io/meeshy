@@ -20,7 +20,7 @@ struct ChestStage: View {
     private static let size = CGSize(width: 110, height: 88)
 
     var body: some View {
-        ChoreographyClock(play: play, duration: GameTimeline.chestDuration) { seconds, reduceMotion in
+        ChoreographyClock(play: play, duration: GameTimeline.chestDuration(rewards: lines.count)) { seconds, reduceMotion in
             stage(seconds: seconds, reduceMotion: reduceMotion)
         }
     }
@@ -62,17 +62,16 @@ struct ChestStage: View {
         rewardProgress(index: index, seconds: seconds, reduceMotion: reduceMotion)
     }
 
+    /// La récompense monte en DÉPASSANT sa place (`GameTimeline.rewardRise`), sur l'horloge du coffre ; rien ne
+    /// bouge sous réduction ni au repos.
     private func rewardOffset(index: Int, seconds: Double?, reduceMotion: Bool) -> Double {
-        reduceMotion ? 0 : (1 - rewardProgress(index: index, seconds: seconds, reduceMotion: reduceMotion)) * 22
+        guard !reduceMotion, let seconds else { return 0 }
+        return (1 - GameTimeline.rewardRise(index, at: seconds)) * 22
     }
 
+    /// La pastille du kit (K41), teinte ambre du coffre : aucune capsule redessinée.
     private func chip(_ text: String) -> some View {
-        Text(text)
-            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-            .foregroundStyle(ThemeManager.shared.textPrimary)
-            .padding(.horizontal, MeeshySpacing.smPlus)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(Capsule().fill(MeeshyColors.warning.opacity(0.2)))
+        MeeshyBadge(.label(text), surface: .tonal, kind: .warn, lineLimit: nil)
     }
 }
 

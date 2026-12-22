@@ -95,6 +95,24 @@ final class GameTimelineTests: XCTestCase {
         XCTAssertLessThanOrEqual(GameTimeline.levelRingCelebrationHoldMilliseconds, MeeshyMotionRecipe.nonLoopCeilingMilliseconds)
     }
 
+    func test_rewardRise_overshootsItsPlace_thenSettles_onTheChestClock() {
+        let start = GameTimeline.rewardStart(1)
+        XCTAssertEqual(GameTimeline.rewardRise(1, at: start), 0, accuracy: 1e-9)
+        XCTAssertEqual(GameTimeline.rewardRise(1, at: start + 0.3), 1, accuracy: 1e-9)
+        let peak = stride(from: start, through: start + 0.3, by: 0.01).map { GameTimeline.rewardRise(1, at: $0) }.max() ?? 0
+        XCTAssertGreaterThan(peak, 1, "une récompense se célèbre : elle dépasse sa place avant de s'y poser")
+        XCTAssertLessThan(peak, 1.2, "le dépassement reste discret")
+        XCTAssertEqual(GameTimeline.rewardRise(4, at: GameTimeline.rewardStart(4) + 0.3), 1, accuracy: 1e-9,
+                       "un coffre de cinq lignes pose aussi la dernière")
+    }
+
+    func test_chestDuration_keepsTheBoardForThreeRewards_andLetsAFifthOneOut() {
+        XCTAssertEqual(GameTimeline.chestDuration(rewards: 3), GameTimeline.chestDuration)
+        XCTAssertEqual(GameTimeline.chestDuration(rewards: 0), GameTimeline.chestDuration)
+        let five = GameTimeline.chestDuration(rewards: 5)
+        XCTAssertEqual(GameTimeline.reward(4, at: five), 1, accuracy: 1e-9, "la cinquième ligne sort avant que l'horloge s'arrête")
+    }
+
     func test_window_isClampedToZeroAndOne() {
         XCTAssertEqual(GameTimeline.window(-1, from: 0, to: 1), 0)
         XCTAssertEqual(GameTimeline.window(5, from: 0, to: 1), 1)
