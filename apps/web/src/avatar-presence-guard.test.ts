@@ -114,7 +114,8 @@ const RELAIS = [
   /* L'AVATAR QUI RÉSOUT SON CONTOUR (#10946) : son hôte dit la présence. */
   { fichier: 'components/peer-avatar.tsx', balise: '<RingedAvatar' },
 ] as const;
-const BALISES = ['<Avatar', ...RELAIS.map((relais) => relais.balise)];
+/** `AvatarFace` (#25659) : le corps d'`Avatar` sans le module du contour, il dit sa présence comme lui. */
+const BALISES = ['<Avatar', '<AvatarFace', ...RELAIS.map((relais) => relais.balise)];
 
 const fichiers = (): readonly string[] => {
   const found: string[] = [];

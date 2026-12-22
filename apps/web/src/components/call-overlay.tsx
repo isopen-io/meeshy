@@ -2,9 +2,9 @@ import { lazy } from 'react';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
-import { StreamAudio } from '@/components/call-media-elements';
 import { CallScreen, isLivePhase, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
+import { bubbleOwnsEnd } from '@/lib/calls/call-reduced-ending';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
 
@@ -52,8 +52,9 @@ export const readyForFirstRender = (call: ActiveCall | null, { budgetMs = STATE_
   });
 };
 
-/** Ce que la couche montre pour cet appel : la sonnerie et la fin reprennent toujours l'écran plein ; la bulle est un chunk frère (`call-layer.tsx`), elle ne montre ni l'un ni l'autre. */
+/** Ce que la couche montre pour cet appel : la sonnerie reprend toujours l'écran plein, la fin aussi — sauf celle d'un appel réduit en bulle, que la vignette dit elle-même (#24394) ; la bulle est un chunk frère (`call-layer.tsx`). */
 const viewOf = (call: ActiveCall): CallView | null => {
+  if (bubbleOwnsEnd(call)) return null;
   const reduced = isLivePhase(call.phase.kind);
   if (reduced && call.display === 'pill') return 'pill';
   return reduced && call.display === 'bubble' ? null : 'screen';
@@ -89,12 +90,8 @@ export function CallOverlay() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   const notice = useStore(callStore, (state) => state.notice);
-  const streams = call === null ? [] : Object.entries(call.remoteStreams);
   return (
     <>
-      {streams.map(([userId, stream]) => (
-        <StreamAudio key={userId} stream={stream} />
-      ))}
       {call === null ? null : <ActiveCallView call={call} />}
       {waiting === null && notice === null ? null : (
         <OptionalChunk>

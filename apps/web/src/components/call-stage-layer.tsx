@@ -1,18 +1,21 @@
 import { lazy, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
+import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callStore } from '@/lib/calls/call-store';
 import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
-import { CallOverlayRescue, retryableView, type RetryableView } from './call-layer';
+import { CallOverlayRescue, RetriedChunk, retryableView } from './call-layer';
 
 /**
  * **L'ÉTAGE DE L'APPEL, À LA DEMANDE** (#25590) — la coquille (`call-layer.tsx`)
- * ne garde que ses abonnements aux magasins et le secours ; l'étage, sa
+ * ne garde que ses abonnements aux magasins, le secours, la frontière qui se
+ * retente et le son des pairs ; l'étage, sa
  * présentation (`useCallPresentation` et la vue de conversation qu'elle lit)
  * et les écrans qu'il accueille vivent ici, dans un chunk que le pont d'appel
  * charge dès qu'une socket peut porter un appel (`warmCallStage`).
@@ -29,22 +32,13 @@ const callOverlay = retryableView(() =>
   }),
 );
 
-/** L'écran d'appel, ou son secours quand son chunk ne vient pas. `overlay` : la vue servie (injectable pour le témoin). */
-export function CallOverlaySlot({ overlay = callOverlay }: { readonly overlay?: RetryableView }) {
-  return (
-    <OptionalChunk failed={<CallOverlayRescue forget={overlay.forget} />}>
-      <overlay.View />
-    </OptionalChunk>
-  );
-}
-
 /* #8046 — la bulle et l'image dans l'image sont des FRÈRES de l'écran, pas
    ses enfants : un chunk chargé par un autre chunk à la demande ne peut
    pas en partager les modules sans l'importer statiquement (budgets.json ›
    dynamic_only). Chargés d'ici, leurs modules communs (éléments média,
    glyphes) forment un chunk partagé. */
-const CallBubbleLayer = lazy(() => import('./call-bubble').then((module) => ({ default: module.CallBubbleLayer })));
-const CallPipLayer = lazy(() => import('./call-pip-window').then((module) => ({ default: module.CallPipLayer })));
+const CallBubbleLayer = lazy(() => import('./call-bubble'));
+const CallPipLayer = lazy(() => import('./call-pip-window'));
 /* La note d'après-appel (#8072) : son chunk, chargé quand une note est
    demandée, avec le catalogue comme la bannière « Reprendre ». */
 const CallFeedbackLayer = lazy(() =>
@@ -101,20 +95,16 @@ function CallStage({ children }: { readonly children: ReactNode }) {
   return typeof document === 'undefined' ? stage : createPortal(stage, document.body);
 }
 
-export type CallStageLayerProps = {
-  readonly active: boolean;
-  readonly recording: boolean;
-  readonly rating: boolean;
-  readonly hasCall: boolean;
-  readonly bubble: boolean;
-};
-
-export default function CallStageLayer({ active, recording, rating, hasCall, bubble }: CallStageLayerProps) {
+/** L'étage lit les magasins lui-même : la coquille ne décide que de le monter. */
+export default function CallStageLayer() {
+  const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
+  const hasCall = useStore(callStore, (state) => state.call !== null);
+  const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
+  const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
+  const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
     <CallStage>
-      {active ? (
-        <CallOverlaySlot />
-      ) : null}
+      {active ? <RetriedChunk view={callOverlay} lateAfterMs={1000} rescue={<CallOverlayRescue />} /> : null}
       {recording ? (
         <OptionalChunk>
           <CallRecordingLayer />

@@ -82,6 +82,8 @@ const check = (ok, what) => {
 };
 
 const TAP_FLOOR = 44;
+/** Le disque d'un bouton posé DANS un verre : le `soft` du kit (#21990), ou le disque d'appel dessiné d'un bouton qui n'y est pas encore passé. */
+const DISC = '.glass-call-disc, .kit-btn[data-kit-btn-kind="soft"]';
 const PEER_ID = 'u-fixture-call-peer';
 const PEER_NAME = 'Nadia Benali';
 
@@ -112,13 +114,17 @@ const ARM_PEER_AND_ZOOM = () => {
 
 const sizes = async (page, selector) => {
   await auRepos(page);
-  return page.$$eval(selector, (elements) => elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: ['glass-call', 'glass-call-prominent'].some((token) => element.classList.contains(token)), disc: element.classList.contains('glass-call-disc') || element.querySelector('.glass-call-disc') !== null })));
+  return page.$$eval(selector, (elements, disc) => {
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    return elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: blurs(element) || [...element.querySelectorAll('*')].some(blurs), disc: element.matches(disc) || element.querySelector(disc) !== null }));
+  }, DISC);
 };
 
 const nestedGlass = (page) =>
   page.evaluate(() => {
-    const GLASS = '.glass-call, .glass-call-prominent';
-    return [...document.querySelectorAll(GLASS)].filter((glass) => glass.parentElement?.closest(GLASS) != null).length;
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    const glasses = [...document.querySelectorAll('*')].filter((node) => blurs(node) && (node.closest('[data-call-screen]') !== null || node.matches('.glass-call, .glass-call-prominent, .glass-call-danger')));
+    return glasses.filter((glass) => glasses.some((other) => other !== glass && other.contains(glass))).map((glass) => glass.outerHTML.slice(0, 160));
   });
 
 /** Chaque rangée : sa légende, son défilement horizontal, ses boutons sur UNE ligne, au-dessus de la ligne de base. */
@@ -165,7 +171,7 @@ const replacesRows = (page, selector) =>
 /** Chaque rail : sa famille, son bord, ses boutons, sa place au milieu de l'écran (#17327). */
 const railsOf = async (page) => {
   await auRepos(page, { selecteur: '[data-call-rail]' });
-  return page.evaluate(() => {
+  return page.evaluate((DISC) => {
     const keyOfButton = (button) => button.getAttribute('data-call-control') ?? (button.hasAttribute('data-call-record') ? 'record' : button.hasAttribute('data-call-captions') ? 'captions' : button.hasAttribute('data-call-screen-share') ? 'screen' : (button.getAttribute('aria-label') ?? '?'));
     const pill = document.querySelector('[data-call-control-pill]')?.getBoundingClientRect();
     const width = window.innerWidth;
@@ -188,8 +194,8 @@ const railsOf = async (page) => {
         })(),
         keys: buttons.map(keyOfButton),
         sizes: boxes.map((b) => Math.round(Math.min(b.width, b.height))),
-        disc: buttons.every((button) => button.classList.contains('glass-call-disc') || button.querySelector('.glass-call-disc') !== null),
-        blur: buttons.some((button) => ['glass-call', 'glass-call-prominent'].some((token) => button.classList.contains(token))),
+        disc: buttons.every((button) => button.matches(DISC) || button.querySelector(DISC) !== null),
+        blur: buttons.some((button) => [button, ...button.querySelectorAll('*')].some((node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none')),
         onStart: box.right <= width / 2,
         onEnd: box.left >= width / 2,
         edge: Math.round(Math.min(box.left, width - box.right)),
@@ -199,7 +205,7 @@ const railsOf = async (page) => {
         box: { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) },
       };
     });
-  });
+  }, DISC);
 };
 
 const panelFrame = async (page, label) => {
@@ -469,7 +475,10 @@ try {
       check(mineRail !== undefined && mineRail.keys.includes('camera') && mineRail.keys.every((key) => ['camera', 'screen'].includes(key)), `${label} : caméra éteinte, « mon image » : Caméra et Écran seuls (${mineRail?.keys.join(' · ')})`);
       check((await page.$('[data-call-control="capture"]')) === null, `${label} : en audio, pas de « Capturer »`);
       check(rails.every((rail) => rail.sizes.length > 0 && rail.sizes.every((size) => size >= TAP_FLOOR) && rail.disc && !rail.blur), `${label} : boutons de ${TAP_FLOOR}, chacun son disque de verre et pas de flou à lui (#17345)`);
-      check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, rails ouverts`);
+      {
+        const nested = await nestedGlass(page);
+        check(nested.length === 0, `${label} : aucun verre posé dans un verre, rails ouverts${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
+      }
       await capture(page, `controles-actions-${slug}`);
 
       // ------------------------------------------------ 2. réagir
@@ -481,7 +490,10 @@ try {
       check((await page.$eval('[data-call-react-panel] [data-call-row-scroll]', (row) => getComputedStyle(row).overflowX)) === 'auto', `${label} : ses réactions défilent à l'horizontale`);
       const emojis = await sizes(page, '[data-call-react]');
       check(emojis.length === 8 && emojis.every((button) => button.w >= TAP_FLOOR && button.h >= TAP_FLOOR), `${label} : huit réactions de ${TAP_FLOOR} au moins (${emojis.length})`);
-      check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, palette ouverte`);
+      {
+        const nested = await nestedGlass(page);
+        check(nested.length === 0, `${label} : aucun verre posé dans un verre, palette ouverte${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
+      }
       await page.click('[data-call-react="🎉"]');
       check(await appears(page, '[data-call-reaction="🎉"]', 1000), `${label} : ma réaction monte aussitôt`);
       check(await until(page, () => (window.__meeshyFixtureCallPeer?.controls ?? []).some((control) => control.event === 'call:reaction' && control.payload?.emoji === '🎉')), `${label} : 🎉 part sur le fil (call:reaction)`);
@@ -583,7 +595,7 @@ try {
       check((await page.$('[data-call-screen] button[aria-label="Couper le micro"]')) !== null, `${label} : mon micro est ouvert`);
       await page.evaluate(() => window.__meeshyFixtureCallPeer?.muteMe());
       check(await appears(page, '[data-call-screen] button[aria-label="Réactiver le micro"]'), `${label} : le pair coupe mon micro`);
-      check((await page.textContent('[data-call-control-notice="muted-by"]').catch(() => null)) === `${PEER_NAME} a coupé votre micro`, `${label} : « ${PEER_NAME} a coupé votre micro »`);
+      check((await page.textContent('[data-call-control-pill] [data-call-plaque="controls.notice"] [data-call-plaque-words]').catch(() => null)) === `${PEER_NAME} a coupé votre micro`, `${label} : « ${PEER_NAME} a coupé votre micro »`);
       await page.click('[data-call-screen] button[aria-label="Réactiver le micro"]');
       check(await appears(page, '[data-call-screen] button[aria-label="Couper le micro"]'), `${label} : je peux le rouvrir`);
 

@@ -186,6 +186,11 @@ function socketRow(raw: SocketIOMessage): Message & { readonly clientMessageId?:
     /* Le quatrième hissé (#7827) — même règle : porté BRUT, validé au seul
        décodage (`decodeMessage` → `trackingLinksOf`). */
     ...(raw.trackingLinks === undefined || raw.trackingLinks === null ? {} : { trackingLinks: raw.trackingLinks }),
+    /* LA METADATA SERVIE (#25569) — le transport REST/ZMQ la sert brute, et c'est lui qui
+       diffuse le résumé d'un appel (`postCallSummary`) : sans elle, un appel manqué arrivé
+       en direct n'était un appel ni pour sa bulle ni pour la pastille de retour en bas,
+       jusqu'au prochain `GET /messages`. Portée brute, lue par `metadataOf`. */
+    ...(raw.metadata === undefined || raw.metadata === null ? {} : { metadata: raw.metadata }),
   } as unknown as Message & { readonly clientMessageId?: string };
 }
 

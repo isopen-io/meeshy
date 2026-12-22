@@ -1,12 +1,11 @@
 import { formatCount } from '@/lib/admin/interpret/numbers';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
+import { AdminButton } from './button';
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
 
 /** 44 px : la cible tactile minimale (WCAG 2.5.5) — le choix de taille de page n'y fait pas exception. */
 const FIELD = { minHeight: 44, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, color: INK, outlineColor: BRAND } as const;
-
-const STEP = { minHeight: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 16%, transparent)', color: INK, outlineColor: BRAND } as const;
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
@@ -36,7 +35,6 @@ export function AdminPager({
   readonly pageSizes: readonly number[];
   readonly onPage: (page: { readonly offset?: number; readonly limit?: number }) => void;
 }) {
-  const step = `rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
       <p className="text-caption tabular-nums" style={{ color: INK2 }} data-admin-list-range>
@@ -47,7 +45,10 @@ export function AdminPager({
         })}
       </p>
       {/* `flex-wrap` : à 375 px les trois contrôles (taille de page, précédent, suivant) mesuraient
-          349 px dans une colonne de 343 px — la page débordait. Ils passent à la ligne. */}
+          349 px dans une colonne de 343 px — la page débordait. Ce sont les GROUPES qui passent à la
+          ligne (taille de page | la paire) : à 390 px, « Suivants » partait seul sous « Précédents »
+          (#25626). La paire tient sur une ligne dès 320 px (241 px) ; plus étroite encore (195 px,
+          zoom 200 % d'un téléphone de 390), elle s'empile sur elle-même plutôt que de déborder. */}
       <div className="flex flex-wrap items-center gap-2">
         {pageSizes.length < 2 ? null : (
           <label className="flex items-center gap-2 text-caption" style={{ color: INK2 }}>
@@ -67,12 +68,14 @@ export function AdminPager({
             </select>
           </label>
         )}
-        <button type="button" data-admin-list-prev disabled={offset === 0} onClick={() => onPage({ offset: offset - limit })} className={step} style={STEP}>
-          {translateAdmin(language, 'admin.users.previous')}
-        </button>
-        <button type="button" data-admin-list-next disabled={!hasMore} onClick={() => onPage({ offset: offset + limit })} className={step} style={STEP}>
-          {translateAdmin(language, 'admin.users.next')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2" data-admin-list-pair>
+          <AdminButton data={{ 'data-admin-list-prev': '' }} disabled={offset === 0} onClick={() => onPage({ offset: offset - limit })}>
+            {translateAdmin(language, 'admin.users.previous')}
+          </AdminButton>
+          <AdminButton data={{ 'data-admin-list-next': '' }} disabled={!hasMore} onClick={() => onPage({ offset: offset + limit })}>
+            {translateAdmin(language, 'admin.users.next')}
+          </AdminButton>
+        </div>
       </div>
     </div>
   );

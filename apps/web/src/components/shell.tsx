@@ -13,6 +13,7 @@ import { conversationPreviewStore } from '@/lib/notifications/conversation-previ
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner-store';
 import { skipLinkLabel } from '@/lib/skip-link';
 import { contentFlowReturnArmed } from '@/lib/view/content-flow-armed';
+import { appContentFirst } from '@/lib/view/content-first';
 import { departureNoticeArmed, subscribeDepartureNotice } from '@/lib/view/departure-notice';
 import { floatingMenusHost, floatingMenusRouteKey } from '@/lib/view/floating-gate';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
@@ -131,7 +132,9 @@ const AppUpdateBanner = lazy(chargerBanniereMaj);
  * dans la colonne de la bande du haut — la bande, dans l'entrée, n'en paie
  * rien.
  */
-const chargerChromeDiffere = () => import('./deferred-chrome').then((m) => ({ default: m.DeferredChrome }));
+/* Une story ouverte à froid montre son média d'abord (#25632, `content-first.ts`) : le chrome différé, la pastille, les
+   menus et la file d'envoi attendent que le lecteur libère la coquille — ils n'ont aucun pixel à y peindre. */
+const chargerChromeDiffere = () => appContentFirst.shown.then(() => import('./deferred-chrome')).then((m) => ({ default: m.DeferredChrome }));
 const DeferredChrome = lazy(chargerChromeDiffere);
 
 /**
@@ -246,8 +249,10 @@ export default function Shell({ children }: { children: ReactNode }) {
      paie rien ; et `import()` est idempotent — le rendu de la pastille réutilise
      le module déjà résolu au lieu de rouvrir une requête. */
   useEffect(() => {
-    void chargerPastille();
-    void loadFloatingMenus();
+    void appContentFirst.shown.then(() => {
+      void chargerPastille();
+      void loadFloatingMenus();
+    });
   }, []);
 
   return (

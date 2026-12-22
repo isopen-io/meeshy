@@ -12,11 +12,12 @@ import { usePops } from '@/lib/view/use-pops';
 import '@/styles/kit-motion.css';
 import '@/styles/viewer-chrome.css';
 
-import { PeerAvatar } from './peer-avatar';
+import { DeferredPeerAvatar } from './deferred-peer-avatar';
 import type { SoundCreditControl } from './background-sound-credit';
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
+import { useImagerGesture } from './imager-wand';
 import { MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 import { meeshyGlassRecipe } from './kit/meeshy-glass-recipe';
 import { PersonName } from './person-name';
@@ -123,7 +124,7 @@ export function ViewerIdentity({
   );
   return (
     <div data-viewer-identity="" className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2" onPointerDown={stop}>
-      <PeerAvatar
+      <DeferredPeerAvatar
         presenceKey={identity.presenceKey}
         ringRef={identity.ringRef}
         initials={identity.initials}
@@ -180,6 +181,8 @@ export type ViewerAction = {
   readonly glyph: ReactNode;
   /** Absent ⇒ le bouton n'est pas rendu (loi 4). */
   readonly onPress?: (() => void) | undefined;
+  /** « Imager rapide » (#25596) : l'appui long, le clic droit, la touche menu ou Maj+F10 — `useImagerGesture`. */
+  readonly onPressQuick?: (() => void) | undefined;
   /** Bascule (réaction posée, muet) — `aria-pressed`, jamais un libellé qui change. */
   readonly pressed?: boolean | undefined;
   readonly busy?: boolean | undefined;
@@ -277,9 +280,10 @@ export function ViewerDisc({
 
 export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
   const pops = usePops(item.glow !== undefined || item.contour !== undefined || item.ink !== undefined);
+  const gesture = useImagerGesture({ onImager: item.onPress, onImagerQuick: item.onPress === undefined ? undefined : item.onPressQuick });
   if (item.onPress === undefined) return null;
   const count = shownCount(item.count);
-  const onPress = item.onPress;
+  const { onPointerDown, onPointerUp, ...quick } = gesture.quick;
   return (
     <button
       ref={item.buttonRef}
@@ -290,14 +294,22 @@ export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
       {...(item.pressed === undefined ? {} : { 'aria-pressed': item.pressed })}
       {...(item.busy === true ? { 'aria-busy': true } : {})}
       disabled={item.busy === true}
+      {...quick}
       onClick={(event) => {
         event.stopPropagation();
-        onPress();
+        gesture.onClick();
       }}
-      {...HALT}
+      onPointerDown={(event) => {
+        stop(event);
+        onPointerDown?.(event);
+      }}
+      onPointerUp={(event) => {
+        stop(event);
+        onPointerUp?.(event);
+      }}
       className="pointer-events-auto flex min-w-11 flex-col items-center gap-1 rounded-chip"
     >
-      <ViewerDisc glyph={item.glyph} ink={item.ink} busy={item.busy} pops={pops} glow={item.glow} contour={item.contour} badge={item.badge} />
+      <ViewerDisc glyph={item.glyph} ink={item.ink} busy={item.busy} pops={pops + gesture.quickCount} glow={item.glow} contour={item.contour} badge={item.badge} />
       {count === undefined ? null : (
         <>
           <span className="sr-only">{item.label}</span>

@@ -73,7 +73,7 @@ struct StoryProgressBarsView: View {
                                 onCommit: onSeek)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: isScrubbing)
+        .meeshyMotion(.rise, value: isScrubbing)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "story.viewer.a11y.position", defaultValue: "Story \(currentIndex + 1) sur \(group?.stories.count ?? 0)", bundle: .main))
         .accessibilityValue(String(localized: "story.viewer.a11y.percent", defaultValue: "\(Int(progress * 100)) pourcent", bundle: .main))

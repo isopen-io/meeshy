@@ -103,7 +103,7 @@ extension StoryViewerView {
         Task { await PlaybackCoordinator.shared.fadeOutAllExternal(duration: 0.4) }
 
         // isDismissing MUST be inside withAnimation so computed transforms animate
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.82)) {
+        withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
             isDismissing = true
             dragOffset = 0
             horizontalDrag = 0

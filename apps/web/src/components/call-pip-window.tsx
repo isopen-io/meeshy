@@ -212,3 +212,5 @@ export function CallPipLayer() {
   useEffect(() => registerPipCloser(closeCallPip), []);
   return call === null ? null : <CallPip call={call} />;
 }
+
+export default CallPipLayer;

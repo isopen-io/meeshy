@@ -24,7 +24,7 @@ class CallGroupCaptionsBandGuardTest {
         val layout = code("CallConnectedLayout.kt")
         val sites = Regex("""CallCaptionsBandHost\(""").findAll(layout).count()
         assertThat(sites).isEqualTo(1)
-        assertThat(layout).contains("captions = { CallCaptionsBandHost(state = state, hasOwnGlass = false) }")
+        assertThat(layout).contains("captions = { CallCaptionsBandHost(state = state, hasOwnGlass = false, showsFooter = shownPlaque == null) }")
     }
 
     @Test

@@ -14,7 +14,7 @@ import { RefusedContentBackdrop, RefusedContentNotice, refusalViewOf } from '@/c
 import { isContentRefusal, useVisitorInvitation } from '@/components/visitor-invitation';
 import { useViewerSwipe } from '@/components/viewer-chrome-gestures';
 import { apiDeps } from '@/lib/api/deps';
-import { markStoryViewedAction, useStatusMoods, useStoryFeed, useStoryPost } from '@/lib/api/query';
+import { markStoryViewedAction, useStatusMoods, useStoryFeed, useStoryPost } from '@/lib/api/query-stories';
 import { moodOfAuthor } from '@/lib/export/scene/scene-export-branding-author';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { sessionStore } from '@/lib/api/session';
@@ -82,6 +82,7 @@ import { useStoryGroupCube } from '@/lib/view/use-story-group-cube';
 import { storyComposeDoor } from '@/lib/view/story-compose-door';
 import { useStoryOpening } from '@/lib/view/use-story-opening';
 import { chromeYields } from '@/lib/view/chrome-yields';
+import { useContentShown } from '@/lib/view/use-content-shown';
 import { sceneYieldOf, yieldingScene } from '@/lib/view/scene-yields';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useElementSize } from '@/lib/view/use-element-size';
@@ -777,6 +778,7 @@ export default function StoryScreen() {
   const refused = notFound && isContentRefusal(fallback.error);
   const refusalView = refused ? refusalViewOf({ visitor }) : null;
   const visitorRefused = refusalView === 'invitation';
+  useContentShown(contentReady || notFound || playablePosition === 'close');
   const invitation = useVisitorInvitation({ kind: 'story', state: currentStory !== undefined ? 'served' : visitorRefused ? 'refused' : 'pending' });
 
   /* L'IDENTITÉ DE L'AUTEUR (photo, nom, heure, profil, crédit) — extraite dans `story-identity.ts`. */

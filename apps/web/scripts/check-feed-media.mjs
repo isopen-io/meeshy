@@ -194,8 +194,15 @@ check(
 );
 
 /* ── LA STORY VIDÉO ─────────────────────────────────────────────────────── */
+/* On attend la visionneuse montée SUR CETTE story, puis son média — jamais une
+   durée fixe (#25598) : sous charge, la scène arrivait à ~1,7 s et une attente
+   de 800 ms lisait une page encore vide, rouge pour une story saine. Le délai
+   expiré n'est pas avalé en silence : l'évaluation qui suit dit ce qui manque. */
+const attendreLaScene = (id) =>
+  page.waitForSelector(`[data-story-scene="${id}"] :is(video, img)`, { timeout: 15000 }).catch(() => null);
+
 await page.goto(`${BASE}/story/st-video`, { waitUntil: 'load' });
-await page.waitForTimeout(800);
+await attendreLaScene('st-video');
 
 const story = await page.evaluate(async () => {
   const video = document.querySelector('video');
@@ -280,7 +287,7 @@ check(
 
 /* ── LA CONTRE-ÉPREUVE : UNE STORY IMAGE RESTE UNE IMAGE ────────────────── */
 await page.goto(`${BASE}/story/st-amie-2`, { waitUntil: 'load' });
-await page.waitForTimeout(600);
+await attendreLaScene('st-amie-2');
 
 const storyImage = await page.evaluate(() => ({
   videos: document.querySelectorAll('video').length,

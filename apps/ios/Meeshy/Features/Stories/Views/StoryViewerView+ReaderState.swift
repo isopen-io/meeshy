@@ -50,7 +50,7 @@ extension StoryViewerView {
     @discardableResult
     func dismissActiveReaderFeature() -> Bool { // internal for cross-file extension access
         guard hasActiveReaderFeature else { return false }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
             showLanguageOptions = false
             showFullLanguagePicker = false
             showEmojiStrip = false
