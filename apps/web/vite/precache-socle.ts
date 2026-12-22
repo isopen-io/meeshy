@@ -130,10 +130,11 @@ export const socleViolations = (selection: SocleSelection): readonly string[] =>
  * son manifeste. Les deux partagent la sélection : `generateBundle` précède
  * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
  *
- * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`), comme celui de
- * `vite/admin-reach.ts` : une erreur levée dès `generateBundle` est masquée
- * par l'échec des préchauffages qui suivent (#25664, ligne 4), et la
- * construction rougirait sans dire pourquoi.
+ * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`) : il passe avant
+ * les préchauffages et rien ne masque son message (#25664, ligne 4). Le
+ * verdict de `vite/admin-reach.ts` lève dès `generateBundle` : les
+ * préchauffages lisent le marqueur de `vite/build-outcome.ts` et s'effacent
+ * devant une construction en échec.
  */
 export function precacheSocle(root: string): { readonly plugin: Plugin; readonly filter: <Entry extends { readonly url: string }>(entries: readonly Entry[]) => Entry[] } {
   let socle: ReadonlySet<string> | null = null;
