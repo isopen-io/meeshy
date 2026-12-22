@@ -19,6 +19,7 @@ import {
   type CardMediaArrangement,
   type CardMediaLayout,
 } from './message-card-arrangement';
+import { CARD_LINK_FORMS, CARD_LINK_PLACES, DEFAULT_LINK_FORM, DEFAULT_LINK_PLACE, type CardLinkForm, type CardLinkPlace } from './imager-link';
 import { CARD_AUDIO_STYLES, DEFAULT_AUDIO_STYLE, type CardAudioStyle } from './message-card-media';
 import { CARD_DECOR_ALIGNMENTS, CARD_DECOR_FRAMES, CARD_DECOR_ORNAMENTS, NO_DECOR, isValidModelId, type CardDecor } from './message-card-models';
 import { DEFAULT_TEMPLATE_ID, parseTemplateId, type MessageCardTemplateId } from './message-card-templates';
@@ -68,6 +69,9 @@ export type MessageCardFormat = {
   readonly mediaArrangement: CardMediaArrangement;
   readonly showsMediaAuthor: boolean;
   readonly audioStyle: CardAudioStyle;
+  /** La forme et la place d'un lien (#25964) — un défaut d'avant se relit en carte, sous le texte. */
+  readonly linkForm: CardLinkForm;
+  readonly linkPlace: CardLinkPlace;
   /** La maquette dont le format est habillé (#18673) — `null` : une combinaison libre. */
   readonly model: string | null;
   readonly decor: CardDecor;
@@ -96,6 +100,8 @@ export const INITIAL_MESSAGE_CARD_FORMAT: MessageCardFormat = {
   mediaArrangement: DEFAULT_MEDIA_ARRANGEMENT,
   showsMediaAuthor: false,
   audioStyle: DEFAULT_AUDIO_STYLE,
+  linkForm: DEFAULT_LINK_FORM,
+  linkPlace: DEFAULT_LINK_PLACE,
   model: null,
   decor: NO_DECOR,
 };
@@ -134,6 +140,8 @@ export function parseMessageCardFormat(raw: string | null): MessageCardFormat | 
       mediaLayout: oneOf(CARD_MEDIA_LAYOUTS, record['mediaLayout'], initial.mediaLayout),
       mediaArrangement: oneOf(CARD_MEDIA_ARRANGEMENTS, record['mediaArrangement'], iosLegacyMosaic ? 'mosaic' : (legacyArrangement ?? initial.mediaArrangement)),
       audioStyle: oneOf(CARD_AUDIO_STYLES, record['audioStyle'], initial.audioStyle),
+      linkForm: oneOf(CARD_LINK_FORMS, record['linkForm'], initial.linkForm),
+      linkPlace: oneOf(CARD_LINK_PLACES, record['linkPlace'], initial.linkPlace),
       model: typeof record['model'] === 'string' && isValidModelId(record['model']) ? record['model'] : null,
       decor: decorOf(record['decor']),
     };
@@ -160,7 +168,7 @@ export function writeDefaultMessageCardFormat(storage: Pick<SafeStorage, 'setIte
   storage.setItem(MESSAGE_CARD_FORMAT_KEY, JSON.stringify(format));
 }
 
-const CHOICES = ['aspect', 'header', 'authorsAt', 'tilt', 'mediaLayout', 'mediaArrangement', 'audioStyle'] as const;
+const CHOICES = ['aspect', 'header', 'authorsAt', 'tilt', 'mediaLayout', 'mediaArrangement', 'audioStyle', 'linkForm', 'linkPlace'] as const;
 
 export const sameMessageCardFormat = (a: MessageCardFormat, b: MessageCardFormat | null): boolean =>
   b !== null &&
