@@ -41,6 +41,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { awaitCondition } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -201,9 +202,9 @@ const ilots = async (page, etat, scheme) => {
   return prises;
 };
 
-/** L'opacité RENDUE de la plaque, son fondu fini. */
+/** L'opacité RENDUE de la plaque, son fondu fini : on attend que plus aucune transition ne la porte, pas un délai (#25712). */
 const plaque = async (page) => {
-  await page.waitForTimeout(500);
+  await awaitCondition(page, () => (document.querySelector('.thread-composer-plate')?.getAnimations().length ?? 0) === 0);
   return page.evaluate(() => {
     const el = document.querySelector('.thread-composer-plate');
     if (el === null) return null;

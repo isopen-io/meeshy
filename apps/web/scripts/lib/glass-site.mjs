@@ -80,6 +80,13 @@ export const GLASS_INVENTORY = {
         "le fond du bouton d'actions de rangée, posé dans la gouttière RÉSERVÉE (`pr-12`, `lens-row.tsx`) : il ne flotte jamais au-dessus d'un contenu",
     },
   },
+  'src/components/composer-line.tsx': {
+    'glass-override': {
+      count: 1,
+      reason:
+        "la TEINTE du champ de saisie (#25712) : `--glass-tone` posé sur le champ (6 % d'accent sur la surface) pour que le texte tapé ne se lise pas sur les bulles quand aucune plaque n'est derrière lui — une teinte locale du jeton du site, pas une matière réécrite (ni flou, ni fond propre)",
+    },
+  },
   'src/styles/thread-protection.css': {
     'translucent-tone': {
       count: 1,
