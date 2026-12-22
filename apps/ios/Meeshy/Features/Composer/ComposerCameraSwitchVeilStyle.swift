@@ -1,9 +1,10 @@
 import SwiftUI
+import MeeshyUI
 
 /// Le voile de la bascule, posé sur la scène et sur chaque vignette vivante (#10337).
 struct ComposerCameraSwitchVeilStyle: ViewModifier {
     let switching: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     func body(content: Content) -> some View {
         content

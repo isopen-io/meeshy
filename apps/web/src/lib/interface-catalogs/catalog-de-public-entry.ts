@@ -27,6 +27,7 @@ const dePublicEntry = {
   'login.submit': 'Anmelden',
   'login.submit.busy': 'Anmeldung…',
   'login.continue': 'Mich anmelden',
+  'login.sendEmailLink': 'Anmeldelink per E-Mail senden',
   'login.password.requiredOrEmail': 'Gib dein Passwort ein oder deine E-Mail, um einen Code zu erhalten.',
   'login.forgotPassword': 'Passwort vergessen?',
   'login.forgotPassword.label': 'Passwort vergessen',

@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// Les deux liens de la ligne de consentement de l'inscription (#17671,
 /// règle 2) : le consentement légal tient en UNE phrase dont les deux groupes
@@ -29,6 +30,8 @@ enum SignupLegalNotice {
         for (label, link) in [(terms, SignupLegalLink.terms), (privacy, SignupLegalLink.privacy)] {
             guard let range = text.range(of: label) else { continue }
             text[range].link = link.url
+            text[range].underlineStyle = .single
+            text[range].inlinePresentationIntent = .stronglyEmphasized
         }
         return text
     }

@@ -239,7 +239,7 @@ class SignupScreenPhasesTest {
         compose.onNodeWithTag(SIGNUP_PRIMARY_TAG).assert(hasContentDescription("Create my account"))
         compose.onAllNodesWithText("Already have an account?").assertCountEquals(0)
         compose.onAllNodesWithText("Log in").assertCountEquals(0)
-        compose.onNodeWithTag(SIGNUP_SIGN_IN_TAG).assertTextContains("I already have an account")
+        compose.onNodeWithTag(SIGNUP_SIGN_IN_TAG).assertTextContains("Sign in to my account")
     }
 
     @Test

@@ -25,7 +25,7 @@ struct ComposerExportProgressVeil: View {
                         .foregroundStyle(.white)
                 }
                 .padding(MeeshySpacing.xxl)
-                .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
+                .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.lgPlus))
             }
             .transition(.opacity)
             .accessibilityElement(children: .combine)

@@ -573,10 +573,10 @@ describe('l’inscription ne dit rien deux fois', () => {
     expect(after[0]?.querySelector('a[href$="/privacy"]')?.textContent).toBe('politique de confidentialité');
   });
 
-  test('« J’ai déjà un compte » reste, et le parrainage reste replié', () => {
+  test('« Je me connecte à mon compte » reste, et le parrainage reste replié', () => {
     const { el } = mount();
     toChips(el);
-    expect(el.querySelector('a[data-signup-login]')?.textContent).toBe('J’ai déjà un compte');
+    expect(el.querySelector('a[data-signup-login]')?.textContent).toBe('Je me connecte à mon compte');
     expect(has(el, '[data-signup-referral-toggle]')).toBe(true);
     expect(has(el, '#signup-referral')).toBe(false);
   });
@@ -616,7 +616,7 @@ describe('/signup — ce qui paraît le dit en mouvement (#25365)', () => {
     expect(el.querySelector('[data-keep-signed-in]')?.closest('[data-rung-reveal]')).not.toBeNull();
   });
 
-  test('« J’ai déjà un compte » répond au doigt', () => {
+  test('« Je me connecte à mon compte » répond au doigt', () => {
     expect(mount().el.querySelector('[data-signup-login]')?.className).toContain('btn-press');
   });
 

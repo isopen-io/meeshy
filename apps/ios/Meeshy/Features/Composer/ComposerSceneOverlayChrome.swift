@@ -45,7 +45,7 @@ struct ComposerSceneOverlayChrome: View {
     var sceneTopInset: CGFloat = 0
 
     @State private var press = ComposerRailDoorPress()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
@@ -223,8 +223,8 @@ struct ComposerSceneOverlayChrome: View {
     }
 }
 
-/// Le bouton rond de 44 pt posé sur la scène : verre sous iOS 26, matière
-/// translucide et voile de 38 % avant.
+/// Le bouton rond de 44 pt posé sur la scène : le disque de verre du kit, au
+/// ton profond (`MeeshyGlassButtonFace`).
 struct ComposerSceneRoundGlyph: View {
     let symbol: String
     var tint: Color = .white
@@ -233,16 +233,11 @@ struct ComposerSceneRoundGlyph: View {
     var isOn: Bool = false
 
     static let size: CGFloat = 44
-    static let veil: Double = 0.38
 
     var body: some View {
-        Image(meeshySymbol: symbol)
-            .font(.body.weight(.semibold))
-            .foregroundStyle(isOn ? .white : tint)
-            .frame(width: Self.size, height: Self.size)
-            .adaptiveGlass(in: Circle(),
-                           tint: isOn ? MeeshyColors.brandPrimary : Color.black.opacity(Self.veil),
-                           interactive: true)
+        MeeshyGlassButtonFace(systemImage: symbol, size: .s44, tone: .deep,
+                              tint: isOn ? MeeshyColors.brandPrimary : nil,
+                              glyphTint: isOn ? .white : tint)
             .contentShape(Circle())
     }
 }

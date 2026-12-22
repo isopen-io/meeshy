@@ -26,25 +26,12 @@ struct ComposerSharedPalette: View {
     }
 
     private var targetChips: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            ForEach(targets, id: \.self) { cible in
-                let active = cible == target
-                Button {
-                    chosen = cible
-                } label: {
-                    Text(Self.title(of: cible))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundStyle(active ? Color.white : Color.white.opacity(0.7))
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .frame(minHeight: MeeshyControlSize.compact)
-                        .background(Capsule().fill(active ? MeeshyColors.brandPrimary : Color.white.opacity(0.12)))
-                        .frame(minHeight: MeeshyControlSize.tapTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
-            }
-        }
+        MeeshyChipRow(
+            targets.map { MeeshyChip(id: $0, title: Self.title(of: $0)) },
+            selection: [target],
+            label: ComposerObjectEditorCopy.tool(.color),
+            onChange: { _, cible in chosen = cible }
+        )
     }
 
     private func swatch(_ hex: String) -> some View {

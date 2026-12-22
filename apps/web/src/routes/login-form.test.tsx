@@ -168,6 +168,34 @@ describe('/login — un seul formulaire', () => {
   });
 });
 
+describe('/login — le bouton dit ce qu’il va faire (#25911)', () => {
+  const button = (el: HTMLElement) => el.querySelector('button[type="submit"]') as HTMLButtonElement;
+
+  test('un e-mail seul annonce le lien ; un mot de passe commencé rend « Me connecter »', () => {
+    const el = mount();
+    type(el, '#login-username', 'ada@meeshy.example');
+    expect(text(button(el))).toBe('Envoyer un lien de connexion par e-mail');
+    expect(button(el).getAttribute('aria-disabled')).toBeNull();
+
+    type(el, '#login-password', 'abc');
+    expect(text(button(el))).toBe('Me connecter');
+    expect(button(el).getAttribute('aria-disabled')).toBe('true');
+
+    type(el, '#login-password', 'abcd');
+    expect(button(el).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('un pseudo garde « Me connecter », inactif ; le toucher dit ce qui manque', () => {
+    const el = mount();
+    type(el, '#login-username', 'ada');
+    expect(text(button(el))).toBe('Me connecter');
+    expect(button(el).getAttribute('aria-disabled')).toBe('true');
+
+    act(() => button(el).click());
+    expect(el.textContent).toContain('Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.');
+  });
+});
+
 describe('/login — l’adresse ne choisit plus de porte', () => {
   test('`?methode=password` et `?methode=motdepasse`, émis par d’anciens liens, sont acceptés et ne changent rien', () => {
     const bare = loginPropsFromSearch(new URLSearchParams(''));

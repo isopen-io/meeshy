@@ -240,9 +240,14 @@ final class EntryScreensEpureTests: XCTestCase {
             "de": "Mein Konto erstellen", "it": "Creare il mio account", "ar": "إنشاء حسابي",
         ],
         "auth.signup.haveAccount": [
-            "fr": "J’ai déjà un compte", "en": "I already have an account", "es": "Ya tengo una cuenta",
-            "pt-BR": "Já tenho uma conta", "de": "Ich habe schon ein Konto", "it": "Ho già un account",
-            "ar": "لديّ حساب بالفعل",
+            "fr": "Je me connecte à mon compte", "en": "Sign in to my account", "es": "Entrar en mi cuenta",
+            "pt-BR": "Entrar na minha conta", "de": "Bei meinem Konto anmelden", "it": "Accedere al mio account",
+            "ar": "تسجيل الدخول إلى حسابي",
+        ],
+        "auth.login.sendEmailLink": [
+            "fr": "Envoyer un lien de connexion par e-mail", "en": "Send a sign-in link by email", "es": "Enviar un enlace de acceso por correo",
+            "pt-BR": "Enviar um link de acesso por e-mail", "de": "Anmeldelink per E-Mail senden", "it": "Invia un link di accesso via e-mail",
+            "ar": "إرسال رابط تسجيل الدخول بالبريد الإلكتروني",
         ],
     ]
 
@@ -258,13 +263,14 @@ final class EntryScreensEpureTests: XCTestCase {
         let view = try appCode("Meeshy/Features/Auth/Views/LoginView.swift")
         XCTAssertFalse(view.contains("auth.login.no_account"), "« Pas de compte ? » quitte l'écran")
         XCTAssertTrue(view.contains("\"auth.login.continue\""), "le bouton principal garde sa clé")
+        XCTAssertTrue(view.contains("\"auth.login.sendEmailLink\""), "un e-mail seul annonce le lien (#25911)")
         let app = try Self.catalog(Self.appCatalogPath)
         XCTAssertNil(app["auth.login.no_account"], "la clé sans lecteur quitte les sept langues")
     }
 
     func test_signup_signInLink_isOneLabel_withoutAQuestionBeforeIt() throws {
         let view = try appCode("Meeshy/Features/Auth/Signup/SignupView.swift")
-        XCTAssertTrue(view.contains("\"auth.signup.haveAccount\""), "le lien unique dit « J’ai déjà un compte »")
+        XCTAssertTrue(view.contains("\"auth.signup.haveAccount\""), "le lien unique dit « Je me connecte à mon compte »")
         XCTAssertFalse(view.contains("auth.signup.signIn"), "« Se connecter » ne double plus le lien")
         let app = try Self.catalog(Self.appCatalogPath)
         XCTAssertNil(app["auth.signup.legal"], "la phrase légale entière n'a plus de lecteur : seule la phrase à liens reste")
@@ -469,6 +475,21 @@ final class EntryScreensEpureTests: XCTestCase {
         XCTAssertFalse(view.contains("\"settings.terms\""), "plus de rangée de deux boutons qui répétaient la phrase")
         XCTAssertFalse(view.contains("\"settings.privacy_policy\""))
         XCTAssertTrue(view.contains("isShowingTerms = true") && view.contains("isShowingPrivacy = true"), "les deux fiches restent atteignables")
+    }
+
+    /// #25911 — la phrase légale se lit et se touche : le corps du texte, et
+    /// deux liens gras soulignés.
+    func test_signup_consent_readsAtBodySize_withMarkedLinks() throws {
+        let view = try appCode("Meeshy/Features/Auth/Signup/SignupView.swift")
+        let notice = try XCTUnwrap(view.range(of: "private var legalNotice: some View {"))
+        XCTAssertTrue(view[notice.upperBound...].prefix(400).contains("MeeshyFont.bodySize"))
+        let text = SignupLegalNotice.attributed(format: "%1$@ et %2$@", terms: "conditions", privacy: "politique")
+        let links = text.runs.filter { $0.link != nil }
+        XCTAssertEqual(links.count, 2)
+        for run in links {
+            XCTAssertEqual(run.underlineStyle, .single)
+            XCTAssertEqual(run.inlinePresentationIntent, .stronglyEmphasized)
+        }
     }
 
     /// Deux liens DANS une phrase ne sont, pour VoiceOver, qu'un élément : sans

@@ -435,10 +435,10 @@ struct LoginView: View {
             doorErrorRow
 
             loginButton(
-                title: String(localized: "auth.login.continue", defaultValue: "Me connecter", bundle: .main),
+                title: continueTitle,
                 isBusy: isRequestingEmailCode,
                 action: attemptContinue,
-                disabled: !LoginDoor.canContinue(identifier: username)
+                disabled: !LoginDoor.canContinue(identifier: username, password: password)
             )
 
             // « Mot de passe oublié ? » ne paraît qu'APRÈS un mot de passe
@@ -458,6 +458,16 @@ struct LoginView: View {
             }
         }
         .padding(.horizontal, MeeshySpacing.xxxl)
+    }
+
+    /// Le bouton dit la porte qu'il ouvre (#25911).
+    private var continueTitle: String {
+        switch LoginDoor.resolve(identifier: username, password: password) {
+        case .emailCode:
+            return String(localized: "auth.login.sendEmailLink", defaultValue: "Envoyer un lien de connexion par e-mail", bundle: .main)
+        case .password, .needsPasswordOrEmail:
+            return String(localized: "auth.login.continue", defaultValue: "Me connecter", bundle: .main)
+        }
     }
 
     private var identifierPlaceholder: String {
@@ -631,7 +641,7 @@ struct LoginView: View {
     /// adresse, le code et le lien partent ; vide sans adresse, le refus se
     /// dit sous les champs.
     private func attemptContinue() {
-        guard LoginDoor.canContinue(identifier: username) else { return }
+        guard !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         focusedField = nil
         showError = false
         doorError = nil

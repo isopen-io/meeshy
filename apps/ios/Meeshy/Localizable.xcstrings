@@ -85324,6 +85324,53 @@
         }
       }
     },
+    "auth.login.sendEmailLink": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال رابط تسجيل الدخول بالبريد الإلكتروني"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anmeldelink per E-Mail senden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a sign-in link by email"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar un enlace de acceso por correo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer un lien de connexion par e-mail"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia un link di accesso via e-mail"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar um link de acesso por e-mail"
+          }
+        }
+      }
+    },
     "auth.login.submit": {
       "extractionState": "manual",
       "localizations": {
@@ -87586,43 +87633,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لديّ حساب بالفعل"
+            "value": "تسجيل الدخول إلى حسابي"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich habe schon ein Konto"
+            "value": "Bei meinem Konto anmelden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I already have an account"
+            "value": "Sign in to my account"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ya tengo una cuenta"
+            "value": "Entrar en mi cuenta"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "J’ai déjà un compte"
+            "value": "Je me connecte à mon compte"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ho già un account"
+            "value": "Accedere al mio account"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Já tenho uma conta"
+            "value": "Entrar na minha conta"
           }
         }
       }

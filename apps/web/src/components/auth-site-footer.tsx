@@ -20,6 +20,9 @@ const LINKS: ReadonlyArray<readonly [InstitutionalPage, InterfaceCatalogKey]> = 
   ['about', 'authFooter.about'],
 ];
 
+/** Les deux documents qui engagent se lisent plus grands que le reste du pied (#25911). */
+const LEGAL: ReadonlySet<InstitutionalPage> = new Set(['terms', 'privacy']);
+
 export function AuthSiteFooter({
   shell = __SHELL__,
   omit = [],
@@ -39,8 +42,8 @@ export function AuthSiteFooter({
               <a
                 href={appInstitutionalHref(page)}
                 data-auth-site-link={page}
-                className="inline-flex items-center rounded-chip px-2 text-caption font-medium"
-                style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+                className={`inline-flex items-center rounded-chip px-2 ${LEGAL.has(page) ? 'text-body font-bold underline' : 'text-caption font-medium'}`}
+                style={{ minHeight: 44, color: LEGAL.has(page) ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)' }}
               >
                 {translate(language, key)}
               </a>

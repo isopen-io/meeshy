@@ -319,8 +319,12 @@ private struct MeeshyButtonLabel<Trailing: View>: View {
             if shape == .capsule {
                 Text(verbatim: title)
                     .meeshyScaledFont(CGFloat(recipe.fontSize), weight: .bold)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                    // Pleine largeur : un libellé long passe à la ligne au
+                    // lieu de déborder de la colonne (#25911).
+                    .lineLimit(width == .fill ? 2 : 1)
+                    .minimumScaleFactor(width == .fill ? 0.8 : 1)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: width != .fill, vertical: false)
             }
             if hasTrailing {
                 trailing.accessibilityHidden(true)

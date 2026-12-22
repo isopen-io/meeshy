@@ -18,7 +18,6 @@ struct ComposerSceneIntakeGhost: View {
     let onDismissFailure: () -> Void
 
     private static let ringSize: CGFloat = 44
-    private static let ringStroke: CGFloat = 3
     private static let placeholderShare: CGFloat = 0.45
 
     var body: some View {
@@ -98,36 +97,17 @@ struct ComposerSceneIntakeGhost: View {
                 .font(.title3.weight(.semibold))
                 .foregroundColor(.white)
                 .frame(width: Self.ringSize, height: Self.ringSize)
-        } else if let part = intake.ringFraction {
-            ZStack {
-                Circle().stroke(Color.white.opacity(0.25), lineWidth: Self.ringStroke)
-                Circle()
-                    .trim(from: 0, to: part)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: Self.ringStroke, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            .frame(width: Self.ringSize, height: Self.ringSize)
-            .animation(.easeOut(duration: 0.2), value: part)
         } else {
-            ProgressView()
-                .progressViewStyle(.circular)
-                .tint(.white)
-                .frame(width: Self.ringSize, height: Self.ringSize)
+            // L'hôte lit déjà le nom et le statut : l'anneau est décoratif.
+            MeeshyProgressRing(progress: intake.ringFraction, label: nil, diameter: Self.ringSize,
+                               showsPercent: false, tone: .deep)
         }
     }
 
     private var cancelButton: some View {
-        Button(action: onCancel) {
-            Image(systemName: "xmark")
-                .font(.footnote.weight(.bold))
-                .foregroundColor(.white)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .background(Circle().fill(Color.black.opacity(0.55)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(ComposerSceneIntakeCopy.cancel))
-        .accessibilityIdentifier("composer.intake.cancel")
+        MeeshyGlassButton(systemImage: "xmark", label: ComposerSceneIntakeCopy.cancel, size: .s44, tone: .deep,
+                          action: onCancel)
+            .accessibilityIdentifier("composer.intake.cancel")
     }
 
     private var failureLine: some View {
@@ -153,7 +133,7 @@ struct ComposerSceneIntakeGhost: View {
         .foregroundColor(.white)
         .buttonStyle(.plain)
         .padding(.leading, MeeshySpacing.md)
-        .background(Capsule().fill(Color.black.opacity(0.6)))
+        .meeshyGlass(in: Capsule(), tone: .deep, density: .dense)
         .accessibilityElement(children: .contain)
     }
 
