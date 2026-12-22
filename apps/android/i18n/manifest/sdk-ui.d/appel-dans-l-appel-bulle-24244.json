@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {"catalog": "app", "iosKey": "call.live.self.in", "androidName": "focal_call_self_in", "status": "adopted"},
+        {"catalog": "app", "iosKey": "call.pill.status.ringing", "androidName": "focal_call_ringing_here", "status": "adopted"}
+      ]
+    }
+  }
+}

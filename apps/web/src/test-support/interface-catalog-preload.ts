@@ -6,6 +6,7 @@ import { loadEmojiPickerCatalog } from '@/lib/i18n-emoji-picker-catalog';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { loadRowMenuCatalog } from '@/lib/i18n-row-menu-catalog';
 import { DEFAULT_INTERFACE_LANGUAGE } from '@/lib/inline-interface-language-bootstrap.js';
+import { preloadRingDesigns } from '@/lib/profile-decor/author-ring';
 
 await loadInterfaceCatalog(DEFAULT_INTERFACE_LANGUAGE);
 
@@ -37,3 +38,9 @@ await loadSignInLinkCatalog(DEFAULT_INTERFACE_LANGUAGE);
 
 /* LE LIEN « CE N'ÉTAIT PAS MOI » (`revokeSessions.*`) : il arrive avec `/auth/revoke-sessions` (`route-table.tsx`). */
 await loadRevokeSessionsCatalog(DEFAULT_INTERFACE_LANGUAGE);
+
+/* LES DESSINS DES CONTOURS (#25610) : en production ils arrivent après l'écran,
+   par `import()` au premier avatar qui en porte un, et l'avatar se décore à leur
+   arrivée. Un témoin rendu d'un trait (`renderToStaticMarkup`) lit l'état d'après
+   l'arrivée ; l'arrivée elle-même a son témoin (`author-ring-arrival.test.tsx`). */
+await preloadRingDesigns();

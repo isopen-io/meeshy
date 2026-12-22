@@ -173,6 +173,23 @@ describe('la barre de ce qui part en décrochant', () => {
     view.done();
   });
 
+  test('la rangée de réponse est faite du kit, à 68 px : Refuser rouge plein, « Sans vidéo » au verre isolé, Répondre vert plein (#25577)', () => {
+    const view = answer(ringing());
+    const round = (selector: string) => view.find(selector);
+    expect(callRoundTone(round('[data-call-incoming-decline]'))).toBe('danger');
+    expect(callRoundTone(round('[data-call-incoming-audio-only]'))).toBe('glass');
+    expect(callRoundTone(round('[data-call-incoming-accept]'))).toBe('confirm');
+    for (const selector of ['[data-call-incoming-decline]', '[data-call-incoming-audio-only]', '[data-call-incoming-accept]']) {
+      expect(callRoundDiameter(round(selector))).toBe('68px');
+      expect(round(selector)?.hasAttribute('style')).toBe(false);
+      expect(round(selector)?.className.split(' ')).not.toContain('glass-call');
+    }
+    expect(callRoundBlurs(round('[data-call-incoming-audio-only]'))).toBe(true);
+    expect(callRoundOf(round('[data-call-incoming-decline]'))?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-error-strong)');
+    expect(callRoundOf(round('[data-call-incoming-accept]'))?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-success)');
+    view.done();
+  });
+
   test('micro coupé : Accepter décroche en vidéo, micro coupé ; « Sans vidéo » garde le micro choisi', () => {
     const view = answer(ringing());
     view.press('[data-call-incoming-mic]');

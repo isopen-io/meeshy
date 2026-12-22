@@ -119,8 +119,13 @@ const sourcesOfTree = () =>
  * Les gestes du kit d'administration (#25594) : le pager et l'inversion du tri passent sur AdminButton, l'en-tête
  * triable, l'onglet, « Ouvrir » d'une carte de synthèse et la valeur d'un champ sur place s'enfoncent à l'appui : 571
  * et 10 sur l'arbre fusionné avec dev (5b8aefceebb) ; les deux lots fusionnés : 570 et 10 (be080dc29ef).
+ * Les derniers gestes muets de la console (#25595) : les puces d'entité, la navigation, les actions et les rangées
+ * de l'administration s'enfoncent à l'appui, l'interrupteur seul répondant par son pouce (`press-admin.test.ts`) :
+ * 528 et 10 sur l'arbre fusionné avec dev (fa7fdcc780e).
+ * Les contrôles de tête de la tuile vidéo du fil passent sur le verre du kit (#21550) : 526 et 10 sur l'arbre
+ * fusionné avec dev (c930a67f3aa).
  */
-const PLAFOND = { mute: 570, durations: 10 } as const;
+const PLAFOND = { mute: 526, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
