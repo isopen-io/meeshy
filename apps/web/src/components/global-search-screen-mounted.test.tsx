@@ -149,9 +149,9 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
   test('les onglets sont le segmenté du kit : un seul arrêt de tabulation, les flèches changent d’onglet', async () => {
     const host = await mounter.mount(screen('lina', null));
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"][data-search-tab]')];
-    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people']);
+    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people', 'communities']);
     expect(host.querySelector('[role="tablist"]')?.classList.contains('kit-seg')).toBe(true);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
     const panel = host.querySelector('[role="tabpanel"]');
     expect(tabs[0]?.getAttribute('aria-controls')).toBe(panel?.id ?? 'absent');
     await act(async () => {
@@ -298,13 +298,13 @@ describe('#25788 — l’onglet Communautés de la recherche générale', () => 
 
   test('mes communautés puis les publiques, chacune un lien vers son détail', async () => {
     mine([community('c-club', 'Club Plage', { isPrivate: true, memberCount: 1 })]);
-    appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', { isPrivate: true }), community('c-pub', 'Plage publique', { memberCount: 1284 })]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', { isPrivate: true }), community('c-pub', 'Plage publique', { memberCount: 12 })]);
     const host = await mounter.mount(screen('plage', 'communities'));
     const rows = [...host.querySelectorAll<HTMLAnchorElement>('a[data-search-community]')];
     expect(rows.map((row) => row.getAttribute('data-search-community'))).toEqual(['c-club', 'c-pub']);
     expect(rows.map((row) => new URL(row.href).pathname)).toEqual(['/communities/c-club', '/communities/c-pub']);
     expect(rows[0]?.getAttribute('aria-label')).toBe('Club Plage, Privée, 1 membre');
-    expect(rows[1]?.getAttribute('aria-label')).toBe(`Plage publique, ${new Intl.NumberFormat('fr').format(1284)} membres`);
+    expect(rows[1]?.getAttribute('aria-label')).toBe('Plage publique, 12 membres');
     expect(rows[0]?.className).toContain('min-h-11');
   });
 

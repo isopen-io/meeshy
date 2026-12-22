@@ -104,7 +104,8 @@ describe('#25788 — l’onglet Communautés sert le cache d’abord', () => {
     const host = await mounter.mount(wrap(<CommunitiesProbe raw="plage" />));
     expect(read(host, 'data-communities')).toBe('c-club');
     expect(read(host, 'data-state')).toBe('loading');
-    act(() => appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', true), community('c-pub', 'Plage publique')]));
+    appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', true), community('c-pub', 'Plage publique')]);
+    await settle(0);
     expect(read(host, 'data-communities')).toBe('c-club,c-pub');
     expect(read(host, 'data-state')).toBe('ready');
   });
