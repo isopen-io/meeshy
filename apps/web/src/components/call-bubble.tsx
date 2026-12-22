@@ -352,3 +352,5 @@ export function CallBubbleLayer() {
   if (call === null || call.display !== 'bubble' || call.phase.kind === 'incoming' || call.phase.kind === 'ended') return null;
   return <CallBubble call={call} away={pipOpen} />;
 }
+
+export default CallBubbleLayer;

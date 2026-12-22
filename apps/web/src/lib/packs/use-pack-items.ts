@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { appearanceNames, type AppearanceNames } from '@/lib/profile-decor/catalog';
-import { sharedContractLoader } from '@/lib/profile-decor/use-decor-designs';
+import { sharedContractLoader } from '@/lib/profile-decor/shared-contract-loader';
 
 import { embeddedDecorItems, otherProposals, type DecorDomain, type DecorItem } from './decor-items';
 import { loadPackItems, packItemsQueryKey, type PackItems } from './pack-items-load';
