@@ -158,7 +158,8 @@ struct ProfileDecorSheet: View {
     /// La photo de bannière actuelle (#11165) : la tuile « Image » la montre, et les cadres se posent dessus.
     let bannerURL: String?
     let bannerThumbHash: String?
-    let onOpenShop: (PackDomain) -> Void
+    /// `nil` ⇒ aucune entrée vers la boutique : l'hôte ne peut pas y mener (l'accueil, #25899).
+    let onOpenShop: ((PackDomain) -> Void)?
     /// L'image choisie par la tuile « Image » : le profil la retouche puis la téléverse, comme son bouton « Modifier ».
     let onPickBanner: (PhotosPickerItem) -> Void
 
@@ -174,7 +175,7 @@ struct ProfileDecorSheet: View {
         accentHex: String = MeeshyColors.brandPrimaryHex,
         bannerURL: String? = nil,
         bannerThumbHash: String? = nil,
-        onOpenShop: @escaping (PackDomain) -> Void,
+        onOpenShop: ((PackDomain) -> Void)?,
         onPickBanner: @escaping (PhotosPickerItem) -> Void = { _ in }
     ) {
         _model = StateObject(wrappedValue: ProfileDecorModel(decor: decor))
@@ -417,15 +418,18 @@ struct ProfileDecorSheet: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    @ViewBuilder
     private func shopLink(_ domain: PackDomain) -> some View {
-        Button {
-            onOpenShop(domain)
-        } label: {
-            Label(String(localized: "profile.decor.shop", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.indigo500)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        if let onOpenShop {
+            Button {
+                onOpenShop(domain)
+            } label: {
+                Label(String(localized: "profile.decor.shop", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                    .foregroundStyle(MeeshyColors.indigo500)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
         }
     }
 
@@ -447,8 +451,8 @@ private extension View {
 /// présentation : `ProfileView` n'y ajoute que la ligne qui la monte.
 struct ProfileDecorEntry: View {
     let user: MeeshyUser?
-    /// « Plus dans la boutique » : le profil décide de la navigation.
-    let onOpenShop: (PackDomain) -> Void
+    /// « Plus dans la boutique » : le profil décide de la navigation ; `nil` ⇒ l'entrée est absente.
+    let onOpenShop: ((PackDomain) -> Void)?
     /// L'image choisie par la tuile « Image » (#11165), remise au profil une fois la feuille FERMÉE :
     /// sa retouche plein écran ne peut pas se présenter par-dessus une feuille encore ouverte.
     var onPickBanner: (PhotosPickerItem) -> Void = { _ in }
@@ -492,7 +496,7 @@ struct ProfileDecorEntry: View {
 struct ProfileDecorSheetPresentation: ViewModifier {
     @Binding var isPresented: Bool
     let user: MeeshyUser?
-    let onOpenShop: (PackDomain) -> Void
+    let onOpenShop: ((PackDomain) -> Void)?
     let onPickBanner: (PhotosPickerItem) -> Void
 
     @State private var pendingBanner: PhotosPickerItem?
@@ -506,9 +510,11 @@ struct ProfileDecorSheetPresentation: ViewModifier {
                 accentHex: user?.profileAccentHex ?? MeeshyColors.brandPrimaryHex,
                 bannerURL: user?.banner,
                 bannerThumbHash: user?.bannerThumbHash,
-                onOpenShop: { domain in
-                    isPresented = false
-                    onOpenShop(domain)
+                onOpenShop: onOpenShop.map { open in
+                    { domain in
+                        isPresented = false
+                        open(domain)
+                    }
                 },
                 onPickBanner: { item in
                     pendingBanner = item

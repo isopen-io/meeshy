@@ -101,6 +101,15 @@ nonisolated struct RiverTimeScale: Equatable {
         label(forMs: startMs + min(1, max(0, fraction)) * spanMs)
     }
 
+    /// Le cran voisin de `fraction` (VoiceOver règle l'axe une graduation par geste) : la graduation suivante ou
+    /// précédente, sinon l'extrémité de la piste ; une extrémité atteinte y reste.
+    func steppedFraction(from fraction: Double, forward: Bool) -> Double {
+        let tolerance = 1e-9
+        let stops = [0] + ticks.map(\.fraction) + [1]
+        guard forward else { return stops.last(where: { $0 < fraction - tolerance }) ?? 0 }
+        return stops.first(where: { $0 > fraction + tolerance }) ?? 1
+    }
+
     // MARK: - Graduations aux frontières d'unité
 
     /// Jamais plus de `maxTicks` : au-delà, une graduation sur N — la piste

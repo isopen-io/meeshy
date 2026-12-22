@@ -139,7 +139,7 @@
     "apps/ios/Meeshy/Features/River/Core/RiverLaneResolver.swift::RiverLaneResolver.resolveRiverLanes": 103,
     "apps/ios/Meeshy/Features/River/View/RiverBubbleView.swift::RiverBubbleView.messageBox": 117,
     "apps/ios/Meeshy/Features/River/View/RiverConversationHost.swift::RiverConversationHost.body": 85,
-    "apps/ios/Meeshy/Features/River/View/RiverStreamHost.swift::RiverStreamHost.scrollPane": 160,
+    "apps/ios/Meeshy/Features/River/View/RiverStreamHost.swift::RiverStreamHost.scrollPane": 159,
     "apps/ios/Meeshy/Features/Settings/Views/TwoFactorSetupView.swift::TwoFactorBackupCodesView.body": 83,
     "apps/ios/Meeshy/Features/Settings/Views/TwoFactorSetupView.swift::TwoFactorDisableView.body": 86,
     "apps/ios/Meeshy/Features/Stories/Services/StoryVideoExportService.swift::StoryVideoExportService.prepareExport": 109,

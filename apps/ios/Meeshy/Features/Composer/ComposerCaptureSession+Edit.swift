@@ -65,8 +65,8 @@ extension ComposerCaptureSession {
 
     /// « Fermer » : on revient viser, la prise et un rendu en vol abandonnés (#8653).
     func cancelEditing() {
-        isRenderingLook = false
         abandonEditing()
+        discardPrompt.abandonedEdits += 1
         camera.resumeRunning()
     }
 
@@ -75,6 +75,7 @@ extension ComposerCaptureSession {
     /// écriture de la flèche en cours le lit encore : il part après elle, et
     /// elle va jusqu'au bout (#9684 — aucune prise ne se perd).
     func abandonEditing() {
+        isRenderingLook = false
         let abandonnee = phase
         let ecriture = takeWrite
         leaveEditing()

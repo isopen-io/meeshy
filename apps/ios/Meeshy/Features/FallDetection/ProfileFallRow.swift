@@ -55,11 +55,11 @@ struct ProfileFallRow: View {
             // Seule exception (C13) : un refus de chute déjà donné survit au palier, il reste ré-accordable.
             if let settings = viewModel.settings, settings.lockedByLevel != true || !settings.isShared {
                 MeeshyToggleRow(FallDetectionWording.shareTitle, systemImage: FallDetectionWording.stateIconName,
+                                subtitle: FallDetectionWording.shareFootnote,
                                 accessory: .toggle(isOn: settings.isShared), tint: tint) {
                     Task { await viewModel.setShared(!settings.isShared) }
                 }
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
-                .accessibilityHint(FallDetectionWording.shareFootnote)
                 .accessibilityIdentifier("fall.share.person")
             }
         }

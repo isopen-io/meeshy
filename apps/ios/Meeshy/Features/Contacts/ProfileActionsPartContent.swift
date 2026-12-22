@@ -242,7 +242,7 @@ private struct ProfilePhoneSection: View {
                                   canPull: ProfileBatteryPullOffer.offers(canPull: circle.offersBatteryPull,
                                                                           unreachable: shownUnreachable, now: now),
                                   asksConsent: circle.batteryAsksConsent,
-                                  showsDetail: false)
+                                  showsDetail: false, tint: request.tint)
             }
             if circle.offersInactivity {
                 ProfileInactivityRow(userId: request.userId, tint: request.tint)

@@ -28,6 +28,8 @@ enum SleepLiveState {
 struct SleepHeaderLine: View {
     let userId: String
     @State private var state: SleepState?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -38,12 +40,16 @@ struct SleepHeaderLine: View {
                         SleepHeaderText(state: shown, isDark: colorScheme == .dark).equatable()
                     }
                 }
+                .transition(.opacity)
             }
         }
         .task(id: userId) {
             state = nil
+            var isFirst = true
             for await next in SleepLiveState.stream(of: userId).values {
-                state = next
+                guard !isFirst else { state = next; isFirst = false; continue }
+                let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                meeshyWithMotion(.rise, reduceMotion: reduce) { state = next }
             }
         }
     }

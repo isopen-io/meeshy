@@ -200,6 +200,9 @@ nonisolated struct ComposerCaptureDiscardPrompt: Equatable, Sendable {
     private(set) var request: Request?
     private(set) var isPresented = false
     private(set) var closedAt: Date?
+    /// Les retouches que l'AUTEUR a abandonnées (#25899). Un plein écran s'y fie, jamais à la fin de la retouche : une
+    /// session qui s'éteint la quitte aussi, et personne n'a rien abandonné.
+    var abandonedEdits = 0
 
     mutating func ask(take: Bool, photo: Bool) {
         request = Request(take: take, photo: photo)

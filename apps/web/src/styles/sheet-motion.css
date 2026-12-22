@@ -71,6 +71,12 @@
     animation: dialog-pop-out var(--dialog-fade-ms) var(--layer-pop-out) forwards;
   }
 
+  /* Une couche de `layerMotion` présentée en modale (la recherche générale, #25904) : son fantôme rejoue la
+     sortie de la couche, avec le déplacement qu'elle déclare — le geste ne change pas d'avoir changé de couche. */
+  [data-dialog-ghost='layer'] {
+    animation: layer-out var(--dialog-fade-ms) var(--layer-pop-out) forwards;
+  }
+
   [data-dialog-ghost='fullscreen']::backdrop,
   [data-dialog-ghost='centered']::backdrop,
   [data-dialog-ghost='wide']::backdrop,

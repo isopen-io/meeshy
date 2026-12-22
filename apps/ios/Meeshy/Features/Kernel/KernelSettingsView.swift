@@ -28,7 +28,7 @@ struct KernelSettingsView: View {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
             }
             Section {
-                Button(String(localized: "kernel.settings.destroy", defaultValue: "Détruire maintenant"), role: .destructive) { destroying = true }
+                Button(String(localized: "kernel.settings.destroyAll", defaultValue: "Détruire mon Kernel et tout son contenu"), role: .destructive) { destroying = true }
             }
         }
         .navigationTitle(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"))
