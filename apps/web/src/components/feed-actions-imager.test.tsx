@@ -5,6 +5,7 @@ import { REEL_SUNSET_EN } from '@/lib/api/fixtures-reels';
 import { closePublicationImage, publicationImageRequest } from '@/lib/export/publication-image-store';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -89,5 +90,34 @@ describe('« Imager » ferme la rangée d’actions de la carte, comme iOS', () 
   test('sans hôte de menu (visiteur), pas de baguette', async () => {
     const host = await mount(post(), false);
     expect(host.querySelector('[data-feed-gesture="imager"]')).toBeNull();
+  });
+});
+
+/**
+ * « IMAGER » N'EST OFFERT QU'UNE FOIS (#21864, décision porteur du 2026-12-22) :
+ * quand la rangée porte la baguette, le ⋯ ne la répète pas.
+ */
+describe('« Imager » n’est offert qu’une fois sur une carte du fil', () => {
+  const menuEntriesOf = async (host: HTMLElement) => {
+    await Promise.all([import('./publication-menu-panel'), loadSceneExportCatalog('fr')]);
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-feed-post-menu]'));
+    await mounter.settleUntil(() => document.querySelector('[data-feed-post-action="copyText"]') !== null, 'le ⋯ ouvert et ses libellés chargés');
+    return [...document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')].map((entry) => entry.dataset.feedPostAction);
+  };
+
+  test('la publication : la baguette dans la rangée, aucun « Imager » dans le ⋯', async () => {
+    const host = await mount(post());
+    expect(host.querySelectorAll('[data-feed-gesture="imager"]').length).toBe(1);
+    const entries = await menuEntriesOf(host);
+    expect(entries).toContain('copyText');
+    expect(entries).not.toContain('imager');
+  });
+
+  test('le réel du fil : la baguette dans la rangée, aucun « Imager » dans le ⋯', async () => {
+    const host = await mount(REEL_SUNSET_EN);
+    expect(host.querySelectorAll('[data-feed-gesture="imager"]').length).toBe(1);
+    const entries = await menuEntriesOf(host);
+    expect(entries).toContain('copyText');
+    expect(entries).not.toContain('imager');
   });
 });
