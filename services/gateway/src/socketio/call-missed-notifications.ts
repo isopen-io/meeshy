@@ -72,6 +72,28 @@ type CancellationLine = {
   readonly participant?: { readonly userId?: string | null } | null;
 };
 
+/** Raisons de fin qui peuvent n'avoir jamais joint l'appel : le manque, le refus, et le décroché qui échoue (#25890). */
+const NEVER_JOINED_END_REASONS: ReadonlySet<string> = new Set(['missed', 'rejected', 'failed']);
+
+export const endsWithoutPickup = (reason: string | undefined): boolean =>
+  reason !== undefined && NEVER_JOINED_END_REASONS.has(reason);
+
+/** L'appelé qui s'efface lui-même de l'appel : il refuse, ou son décroché échoue. */
+const isCalleeEndReason = (reason: string | undefined): boolean => reason === 'rejected' || reason === 'failed';
+
+/**
+ * Un `failed` ne vaut annulation que si personne n'a décroché : après la
+ * réponse, l'appel a existé et l'échec n'a rien d'une sonnerie à éteindre
+ * (#25890). Inconnu ⇒ doute ⇒ silence.
+ */
+const failedAfterAnswer = async (
+  prisma: Pick<PrismaClient, 'callSession'>,
+  callId: string
+): Promise<boolean> => {
+  const session = await prisma.callSession.findUnique({ where: { id: callId }, select: { answeredAt: true } });
+  return !session || !!session.answeredAt;
+};
+
 /**
  * L'appelé qui REFUSE sur l'appareil A est `endedBy` : l'exclure laissait son
  * appareil B, réveillé par la seule push et sans socket, sonner jusqu'à son
@@ -83,7 +105,7 @@ const calleeWhoRefused = (
   lines: ReadonlyArray<CancellationLine>,
   call: { readonly endedBy?: string; readonly reason?: string }
 ): string | undefined => {
-  if (call.reason !== 'rejected' || !call.endedBy) return undefined;
+  if (!isCalleeEndReason(call.reason) || !call.endedBy) return undefined;
   const initiator = lines.find((line) => line.role === 'initiator')?.participant?.userId;
   return initiator && initiator !== call.endedBy ? call.endedBy : undefined;
 };
@@ -119,13 +141,14 @@ const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined)
  */
 export async function sendNeverJoinedCancellationPushes(
   deps: {
-    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant'>;
+    readonly prisma: Pick<PrismaClient, 'participant' | 'callParticipant' | 'callSession'>;
     readonly pushService: Pick<PushNotificationService, 'sendToUser'>;
   },
   call: { readonly callId: string; readonly conversationId: string; readonly endedBy?: string; readonly reason?: string }
 ): Promise<void> {
   const { callId, conversationId } = call;
   try {
+    if (call.reason === 'failed' && (await failedAfterAnswer(deps.prisma, callId))) return;
     const [members, joined] = await Promise.all([
       deps.prisma.participant.findMany({
         where: { conversationId, ...PARTICIPATION_VIVANTE, userId: { not: null } },
@@ -155,7 +178,7 @@ export async function sendNeverJoinedCancellationPushes(
     // laissait un Android backgrounded (socket mort) sonner dans le vide.
     await Promise.all(
       targets.map((uid) =>
-        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId, ...(uid === refuser ? { reason: 'declined_elsewhere' as const } : {}) })).catch((error) => {
+        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId, ...(uid === refuser && call.reason === 'rejected' ? { reason: 'declined_elsewhere' as const } : {}) })).catch((error) => {
           logger.error('call_cancel push failed', { callId, userId: uid, error });
         })
       )

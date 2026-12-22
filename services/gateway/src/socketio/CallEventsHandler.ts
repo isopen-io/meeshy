@@ -79,7 +79,7 @@ import { answeringLines, markCallParticipantsAnswered } from '../services/calls/
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
 import { leaveIsRefusal, silenceDecliningAccountDevices } from './call-group-decline';
-import { sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
+import { endsWithoutPickup, sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
 import { validateSocketEvent, isValidationFailure } from '../middleware/validation';
@@ -456,7 +456,7 @@ export class CallEventsHandler {
     endedEvent: Omit<CallEndedEvent, 'endedBy'> & { endedBy?: string }
   ): Promise<void> {
     if (!this.pushService || !conversationId) return;
-    if (endedEvent.reason !== 'missed' && endedEvent.reason !== 'rejected') return;
+    if (!endsWithoutPickup(endedEvent.reason)) return;
 
     const sentAt = this.callCancellationPushSentAt.get(callId);
     if (sentAt !== undefined && Date.now() - sentAt < CallEventsHandler.CALL_CANCELLATION_PUSH_DEDUP_TTL_MS) {
