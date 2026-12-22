@@ -141,9 +141,7 @@ extension StoryViewerView {
     /// Ramène la carte à sa position de repos après un geste vertical non
     /// validé (ou validé sans dismiss), et relance la lecture.
     private func snapDragOffsetBack() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-            dragOffset = 0
-        }
+        withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) { dragOffset = 0 }
         resumeTimer()
     }
 
@@ -157,7 +155,8 @@ extension StoryViewerView {
 
     private func snapBackAll() {
         resetGestureTracking()
-        withAnimation(StoryGroupCube.settleAnimation) {
+        let settle = StoryGroupCube.settleAnimation(reduce: reduceMotion)
+        withAnimation(settle) {
             horizontalDrag = 0
             dragOffset = 0
             groupSlide = 0

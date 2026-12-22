@@ -141,7 +141,8 @@ struct StoryAuthorIdentityCard: View {
                 }
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .padding(.vertical, MeeshySpacing.sm)
-                .background(.ultraThinMaterial, in: Capsule())
+                // Le verre du kit (K01, #25565), pas un flou fait main.
+                .meeshyGlass(in: Capsule(), tone: .deep)
             }
         }
         .padding(.horizontal, MeeshySpacing.xxxl)

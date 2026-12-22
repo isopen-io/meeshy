@@ -10,7 +10,7 @@ import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
 import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
-import { prismToggleLabel } from '@/components/message-blocks';
+import { prismToggleLabel } from '@/components/prism-labels';
 import { ViewerBottomBar, ViewerDisc, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
 import { mayCarryLink, ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';

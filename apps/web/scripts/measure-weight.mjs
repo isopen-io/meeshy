@@ -270,6 +270,27 @@ for (const [name, spec] of onDemandChunkEntries) {
       );
     }
   }
+  /** `static_chunks` (#25632) — le nombre de chunks que ce chunk fait charger AVANT de s'exécuter : sa fermeture par
+   * imports STATIQUES, lui compris, hors ceux de la première peinture (déjà là). C'est la CASCADE, pas le poids, qui
+   * bornait le premier média d'une story : 215 chunks pour 450 fichiers avant lui. */
+  const staticChunksCap = spec.static_chunks?.value;
+  if (typeof staticChunksCap === 'number' && matches.length > 0) {
+    const reached = new Set();
+    const queue = matches.map((m) => m.file);
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (reached.has(file) || criticalNames.has(file)) continue;
+      reached.add(file);
+      queue.push(...(staticImportEdges.get(file) ?? []));
+    }
+    onDemandChunks[name].static_chunks = reached.size;
+    if (reached.size > staticChunksCap) {
+      onDemandChunkFailures.push(
+        `  CASCADE : « ${name} » fait charger ${reached.size} chunks statiques > plafond ${staticChunksCap}` +
+          ` (budgets.json › on_demand_chunks.${name}.static_chunks) — ce qui ne se peint pas au premier rendu passe par un import()`,
+      );
+    }
+  }
   /** `dynamic_only: true` — AUCUN autre fichier produit ne doit l'importer
    * statiquement : la seule voie d'accès est un `import()`. */
   if (spec.dynamic_only === true) {
