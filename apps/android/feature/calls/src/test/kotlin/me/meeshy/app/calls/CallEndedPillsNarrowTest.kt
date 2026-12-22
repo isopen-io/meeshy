@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import me.meeshy.sdk.model.call.CallEndedChoice
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -21,7 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * #22292 — sur 360 dp (S8), en français, « Laisser un message » et « Raccrocher » tiennent entières côte à côte : aucun
+ * #22292 — sur 360 dp (S8), en français, « Laisser un message » et « Fermer » tiennent entières côte à côte : aucun
  * libellé n'est tronqué dans sa capsule, et les capsules gardent 16 dp des bords de l'écran.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -34,11 +35,18 @@ class CallEndedPillsNarrowTest {
     fun `a 360 dp les deux capsules et leurs libelles tiennent dans l'ecran`() {
         rule.setContent {
             MeeshyTheme {
-                Box(Modifier.requiredWidth(360.dp)) { CallVoicemailOfferRow(onLeave = {}, onHangUp = {}) }
+                Box(Modifier.requiredWidth(360.dp)) {
+                    CallEndedChoicesRow(
+                        listOf(CallEndedChoice.LeaveMessage, CallEndedChoice.Close),
+                        onRetry = {},
+                        onLeave = {},
+                        onClose = {},
+                    )
+                }
             }
         }
 
-        for (label in listOf("Laisser un message", "Raccrocher")) {
+        for (label in listOf("Laisser un message", "Fermer")) {
             val node = rule.onNodeWithText(label, useUnmergedTree = true)
             val shown = node.getBoundsInRoot()
             val full = node.getUnclippedBoundsInRoot()
