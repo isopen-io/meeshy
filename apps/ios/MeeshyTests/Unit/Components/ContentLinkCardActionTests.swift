@@ -171,4 +171,12 @@ final class ContentLinkCardActionTests: XCTestCase {
             XCTAssertTrue(source.contains(#""feed.post.send", defaultValue: "Envoyer""#), path)
         }
     }
+
+    /// #25759 — la carte d'un contenu se transfère : le mot et la flèche du menu d'un message.
+    func test_cardSendButton_saysForwardWithTheForwardArrow() throws {
+        XCTAssertEqual(ContentLinkCardCopy.send, MessageActionVerb.forward.label)
+        let face = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCardFaceOverlay.swift")
+        XCTAssertTrue(face.contains("Image(systemName: MessageActionVerb.forward.filledSymbol)"))
+        XCTAssertFalse(face.contains("paperplane"))
+    }
 }

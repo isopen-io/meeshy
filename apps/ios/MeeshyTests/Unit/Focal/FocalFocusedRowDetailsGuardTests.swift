@@ -166,14 +166,14 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         XCTAssertTrue(row.contains("actions.onOpenReactPicker?(content.messageId)"), "le (+) emoji, toujours")
         XCTAssertTrue(row.contains("onShowReadStatus: actions.onShowReadStatus.map"), "les coches ouvrent les détails de lecture")
         _ = try normalized("Meeshy/Features/Focal/Row/FocalMetaRow.swift")
-        // Ordre (directive 2026-08-22) : traduction → drapeaux → (+) → réactions.
+        // Ordre (#25759) : (+) → traduction → drapeaux → réactions.
         let strip = try XCTUnwrap(row.range(of: "private var focusStrip: some View {"))
         let tail = row[strip.lowerBound...]
         let iTranslate = try XCTUnwrap(tail.range(of: "\"translate\"")).lowerBound
         let iFlags = try XCTUnwrap(tail.range(of: "FocalRow.focusFlagCodes(")).lowerBound
-        let iPlus = try XCTUnwrap(tail.range(of: "\"face.smiling\"")).lowerBound
+        let iPlus = try XCTUnwrap(tail.range(of: "AddReactionGlyph()")).lowerBound
         let iReactions = try XCTUnwrap(tail.range(of: "focusReactionChip(reaction)")).lowerBound
-        XCTAssertTrue(iTranslate < iFlags && iFlags < iPlus && iPlus < iReactions, "ordre : traduction, drapeaux, (+), réactions")
+        XCTAssertTrue(iPlus < iTranslate && iTranslate < iFlags && iFlags < iReactions, "ordre : (+), traduction, drapeaux, réactions")
         XCTAssertTrue(row.contains("focusChip(filled: mine)"), "fond PLEIN quand j'ai réagi")
         XCTAssertTrue(row.contains(".fill(filled ? focusAccent : MeeshyColors.backgroundSecondary(isDark: input.isDark))"), "une seule coquille de chip")
         let controller = try normalizedController()
