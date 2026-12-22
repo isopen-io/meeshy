@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { appQueryClient } from '@/lib/api/query-client';
+import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { createRouter, navigate } from '@/lib/router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -104,6 +105,25 @@ describe('le détail d’une publication épingle sa saisie de commentaire', () 
     expect(menus.length).toBe(1);
     expect(menus[0]?.closest('header')).not.toBeNull();
     expect(el.querySelector('#contenu [data-feed-post-menu]')).toBeNull();
+  });
+});
+
+describe('« Imager » n’est offert qu’une fois sur le détail d’une publication (#21864)', () => {
+  test('la baguette est dans la rangée de la carte, le ⋯ de l’en-tête ne la répète pas', async () => {
+    await Promise.all([import('@/components/publication-menu-panel'), import('@/lib/export/publication-image'), loadSceneExportCatalog('fr')]);
+    const el = await mountDetail();
+    expect(el.querySelectorAll('#contenu [data-feed-gesture="imager"]').length).toBe(1);
+    await act(async () => {
+      el.querySelector<HTMLButtonElement>('header [data-feed-post-menu]')?.click();
+    });
+    for (let attempt = 0; attempt < 30 && document.querySelector('[data-feed-post-action="share"]') === null; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+    const ids = [...document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')].map((entry) => entry.dataset.feedPostAction);
+    expect(ids).toContain('share');
+    expect(ids).not.toContain('imager');
   });
 });
 
