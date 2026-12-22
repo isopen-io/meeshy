@@ -57,7 +57,7 @@ export function AuditActionCell({
       aria-haspopup="dialog"
       aria-label={translateAdmin(language, 'admin.audit.row.open', { action: action.label })}
       onClick={() => onOpen(entry)}
-      className="flex min-w-0 items-center gap-3 rounded-chip text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+      className="btn-press-fade flex min-w-0 items-center gap-3 rounded-chip text-start focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ minHeight: 44, color: INK, outlineColor: BRAND }}
     >
       <ActionGlyph glyph={action.glyph ?? 'scroll'} tone={action.tone} />

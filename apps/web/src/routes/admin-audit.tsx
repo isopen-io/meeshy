@@ -137,7 +137,7 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
             type="button"
             data-admin-audit-scope-remove
             onClick={() => list.filterId(anchor, null)}
-            className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press-fade rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
           >
             {translateAdmin(language, 'admin.audit.list.onRemove')}
