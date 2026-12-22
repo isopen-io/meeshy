@@ -137,17 +137,10 @@ struct LivingSummaryView: View {
     // MARK: - Reprendre le fil
 
     private var resumeButton: some View {
-        Button(action: onResumeThread) {
-            Text(String(localized: "focal.summary.resume_thread", defaultValue: "Reprendre le fil", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.md)
-                .background(Capsule().fill(MeeshyColors.indigo500))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, MeeshySpacing.lg)
-        .accessibilityLabel(String(localized: "focal.summary.resume_thread.a11y_label", defaultValue: "Reprendre le fil, retourner à la conversation", bundle: .main))
+        MeeshyButton(String(localized: "focal.summary.resume_thread", defaultValue: "Reprendre le fil", bundle: .main),
+                     kind: .accent, width: .fill, tint: MeeshyColors.indigo500, action: onResumeThread)
+            .padding(.horizontal, MeeshySpacing.lg)
+            .accessibilityLabel(String(localized: "focal.summary.resume_thread.a11y_label", defaultValue: "Reprendre le fil, retourner à la conversation", bundle: .main))
     }
 }
 

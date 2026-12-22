@@ -225,6 +225,9 @@ extension GameText {
         [prestigeConfirmResets, prestigeConfirmKeeps, prestigeConfirmAccess, prestigeConfirmConsent]
     }
 
+    /// Le titre de la proposition NOMME L'ENJEU ; le verbe « Renaître » n'est que sur le bouton (#25750).
+    static var prestigeOfferTitle: String { String(localized: "game2.prestige.offer.title", defaultValue: "Un nouvel Âge t’attend", bundle: .main) }
+
     static var prestigeGo: String { String(localized: "game2.prestige.go", defaultValue: "Renaître", bundle: .main) }
 
     static var prestigeStay: String { String(localized: "game2.prestige.stay", defaultValue: "Continuer à briller", bundle: .main) }

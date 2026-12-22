@@ -32,7 +32,9 @@ import MeeshyUI
 /// Le lecteur d'écran suit (#22021) : une ouverture à une section, une règle ou un concept pose VoiceOver sur son
 /// titre, une seule fois (`GameRulesLanding`) ; une entrée du sommaire touchée l'y pose aussi.
 struct GameRulesPage: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var theme: ThemeManager { ThemeManager.shared }
 
     var focusedRule: Int?
@@ -86,7 +88,7 @@ struct GameRulesPage: View {
         // Une page quittée avant de s'être posée se posera à la prochaine ouverture.
         guard await cancellableSleep(for: .milliseconds(250)) else { return }
         landed = true
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+        withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.travel, reduce: false)) {
             proxy.scrollTo(Self.scrollID(target), anchor: Self.focusAnchor)
             highlight(target)
         }
@@ -95,7 +97,7 @@ struct GameRulesPage: View {
         landing = target
         guard highlighted != nil || highlightedConcept != nil else { return }
         _ = await cancellableSleep(for: .milliseconds(1250))
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             highlighted = nil
             highlightedConcept = nil
         }
@@ -121,7 +123,7 @@ struct GameRulesPage: View {
 
     /// Une entrée du sommaire touchée : sa section se pose sous l'en-tête, sans animation sous « Réduire les animations ».
     private func jump(to section: GameRulesSection, with proxy: ScrollViewProxy) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
+        withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.travel, reduce: false)) {
             proxy.scrollTo(Self.sectionID(section), anchor: Self.focusAnchor)
         }
         landing = .section(section)

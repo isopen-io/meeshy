@@ -16,12 +16,13 @@ enum GameMotion {
     /// L'opacité au contact sous « réduire les animations » : un fondu, pas un mouvement.
     static let reducedPressOpacity: Double = 0.6
 
-    /// L'enfoncement : bref et amorti, il suit le doigt.
-    static let press = Animation.spring(response: 0.18, dampingFraction: 0.82)
-    /// Le relâché : un ressort sous-amorti — il DÉPASSE la taille de repos avant de s'y poser.
-    static let release = Animation.spring(response: 0.36, dampingFraction: 0.52)
-    /// Le fondu qui remplace le ressort sous « réduire les animations ».
-    static let reduced = Animation.easeOut(duration: GameTimeline.reducedDuration)
+    /// L'enfoncement : le ressort `morph` du kit (K26), celui de tout ce qui se touche.
+    static let press: Animation = MeeshyMotion.animation(.morph, reduce: false) ?? .default
+    /// Le relâché : le MÊME ressort `morph`, amorti à 0,7 — il dépasse un peu la taille de repos avant de s'y
+    /// poser. Un relâché est un geste USUEL : rebond DISCRET, jamais la célébration.
+    static let release: Animation = MeeshyMotion.animation(.morph, reduce: false) ?? .default
+    /// Le fondu court du kit qui remplace le ressort sous « réduire les animations ».
+    static let reduced: Animation = MeeshyMotion.animation(.morph, reduce: true) ?? MeeshyMotion.reducedFade
 
     static func animation(pressed: Bool, reduceMotion: Bool) -> Animation {
         if reduceMotion { return reduced }
@@ -51,7 +52,9 @@ private struct GameBounceBody<Label: View>: View {
     let label: Label
     let pressed: Bool
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         label

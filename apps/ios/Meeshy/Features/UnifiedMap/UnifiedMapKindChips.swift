@@ -44,8 +44,9 @@ struct UnifiedMapKindChip: View {
             }
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xsPlus)
-            .background(.ultraThinMaterial, in: Capsule())
+            .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
             .opacity(isOn ? 1 : Self.offOpacity)
+            .meeshyMotion(.morph, value: isOn)
             .frame(minHeight: Self.minimumTarget)
             .contentShape(Rectangle())
         }

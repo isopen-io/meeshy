@@ -169,6 +169,8 @@ export const preAnswerEndOutcome = (input: {
  * non-initiateur, ligne vivante. Un ancien client (sans marqueur, ou sans
  * raison) garde le sens d'avant (#9223), et `connectionLost` aussi : c'est la
  * raison d'une socket perdue pendant la sonnerie, un vrai manque (#24453).
+ * Cette raison scinde la paire de la règle 2 ci-dessus : l'annulation des
+ * sonneries fantômes lit donc aussi `failed` avant réponse (#25890).
  */
 const ringJoinFailureIsNotAMiss = (reason: CallEndReason, pickup: PreAnswerPickupInput): boolean =>
   reason === CallEndReason.failed && pickup.reporterIsRingJoinOnly === true && reporterIsLiveDirectCallee(pickup);

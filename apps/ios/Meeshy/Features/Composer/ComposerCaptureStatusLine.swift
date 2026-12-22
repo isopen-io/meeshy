@@ -65,7 +65,7 @@ struct ComposerCaptureStatusCapsule: View {
 
     /// La phrase du geste a servi : une prise a été faite (#16482).
     @AppStorage(ComposerShutterFeedback.hintSeenKey) private var hintSeen = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     private var recording: Bool { session.stage == .recording }
 
@@ -115,7 +115,7 @@ struct ComposerCaptureStatusCapsule: View {
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.top, MeeshySpacing.sm)
         .allowsHitTesting(false)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: message)
+        .meeshyMotion(.rise, value: message)
         .adaptiveOnChange(of: session.camera.shutterPresses) { _, _ in hintSeen = true }
         .adaptiveOnChange(of: recording) { _, enregistre in if enregistre { hintSeen = true } }
     }

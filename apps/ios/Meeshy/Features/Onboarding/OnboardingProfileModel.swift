@@ -74,6 +74,11 @@ final class OnboardingProfileModel: ObservableObject {
         [avatar, banner].contains { $0.confirmed != nil || $0.isUploading }
     }
 
+    /// L'utilisateur s'est montré : une image, ou un contour, un fond ou un cadre équipé (#25899).
+    var isDressed: Bool {
+        hasChosenImage || (currentUser()?.profileDecor ?? .empty) != .empty
+    }
+
     var failedSlots: [ProfileImageSlot] {
         [ProfileImageSlot.avatar, .banner].filter { image(for: $0).phase == .failed }
     }

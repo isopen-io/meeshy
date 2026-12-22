@@ -132,7 +132,7 @@ struct LocationMapPinsLayer: View {
                         .opacity(friendsOpacity)
                 }
                 ForEach(grouping.groups, id: \.ids) { group in
-                    LocationMapGroupPin(count: group.ids.count) { onGroup?(group.ids) }
+                    LocationMapGroupPin(members: LocationMapGroupPin.members(of: group.ids, in: shown)) { onGroup?(group.ids) }
                         .position(group.center)
                         .opacity(friendsOpacity)
                 }

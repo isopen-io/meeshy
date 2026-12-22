@@ -158,6 +158,14 @@ final class GamePhotoSessionTests: XCTestCase {
         XCTAssertTrue(rig.notebook.kept.isEmpty)
     }
 
+    func test_highlightsSave_whenTheNoticeOffersPhotos_highlightsTheRowButton_andOtherwiseNothing() {
+        let full = PhotoNotice(tone: .error, text: "plein", action: .saveToLibrary)
+        XCTAssertTrue(PhotoNotice.highlightsSave(full, showsSave: true))
+        XCTAssertFalse(PhotoNotice.highlightsSave(full, showsSave: false), "rien à mettre en avant sans le bouton")
+        XCTAssertFalse(PhotoNotice.highlightsSave(PhotoNotice(tone: .good, text: "gardée"), showsSave: true))
+        XCTAssertFalse(PhotoNotice.highlightsSave(nil, showsSave: true))
+    }
+
     func test_keep_aSelfie_carriesItsReducedSource_andItsMirror() async {
         let rig = makeRig()
         await rig.sut.chooseSelfie()

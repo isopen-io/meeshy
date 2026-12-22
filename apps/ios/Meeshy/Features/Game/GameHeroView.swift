@@ -35,7 +35,11 @@ struct GameHeroView: View {
     @State private var confirmation: GameLevelConfirmation
     @State private var playRank = 0
     @State private var seenOrder: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// L'anneau grossit un instant quand un niveau est gagné, puis se repose.
+    @State private var ringCelebrating = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     init(game: GameBlock, cornerFigure: String? = nil, cornerLine: String? = nil,
          haptics: GameHapticsProviding = GameHaptics.shared, settled: Bool = true,
@@ -151,6 +155,10 @@ struct GameHeroView: View {
                 accessibilityLabel: GameCopy.levelRingAccessibility(level: shownLevel, tier: level.tier)
             )
             .frame(width: 88, height: 88)
+            // Le chiffre de l'anneau est LE niveau du héros (la paire NIVEAU dit le record) : c'est lui qui roule, et
+            // l'anneau entier rebondit franchement quand un niveau est gagné.
+            .modifier(HeroNumericRoll())
+            .scaleEffect(GameTimeline.levelRingScale(celebrating: ringCelebrating, reduceMotion: reduceMotion))
             // L'anneau SE TOUCHE (#9564) : il rebondit et ouvre les précisions du niveau.
             .gameElement(GameElementDetails.levelRing(game.level), identifier: "game.hero.level")
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
@@ -158,10 +166,6 @@ struct GameHeroView: View {
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                 .textCase(.uppercase)
                 .foregroundStyle(theme.textMuted)
-                Text(String(localized: "game.hero.level", defaultValue: "Niveau \(GameCopy.formatCount(shownLevel))", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))
-                    .foregroundStyle(theme.textPrimary)
-                    .modifier(HeroNumericRoll())
                 Text(toNextText)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                     .foregroundStyle(theme.textMuted)
@@ -234,18 +238,28 @@ struct GameHeroView: View {
     }
 
     private func settle(progress: Double) {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: GameTimeline.levelGainDuration)) { shownProgress = progress }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { shownProgress = progress }
     }
 
-    /// Gagné : l'anneau se remplit, le chiffre roule (0,6 s). Perdu à la frappe : il se vide
-    /// calmement (0,8 s), le repère du record reste. La tape légère n'est PAS jouée ici : un
-    /// niveau qui remonte parce qu'une frappe refusée l'a rendu n'est pas gagné.
+    /// Gagné : l'anneau se remplit, le chiffre roule, puis l'anneau REBONDIT franchement (la célébration du kit,
+    /// posée sur son ÉCHELLE — jamais sur l'arc, qui dépasserait 1). Perdu à la frappe : il se vide calmement
+    /// (`rise`), sans rebond, le repère du record reste. La tape légère n'est PAS jouée ici : un niveau qui remonte
+    /// parce qu'une frappe refusée l'a rendu n'est pas gagné.
     private func animateLevel(from old: Int, to new: Int) {
-        let gained = new > old
-        let duration = gained ? GameTimeline.levelGainDuration : GameTimeline.levelLossDuration
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: duration)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             shownLevel = new
             shownProgress = level.progress
+        }
+        if new > old { celebrateRing() }
+    }
+
+    private func celebrateRing() {
+        guard !reduceMotion else { return }
+        let bounce = MeeshyMotion.animation(named: .celebrate, reduce: false)
+        withAnimation(bounce) { ringCelebrating = true }
+        Task { @MainActor in
+            guard await cancellableSleep(for: .milliseconds(GameTimeline.levelRingCelebrationHoldMilliseconds)) else { return }
+            withAnimation(bounce) { ringCelebrating = false }
         }
     }
 }
@@ -254,7 +268,9 @@ struct GameHeroView: View {
 /// les animations ».
 private struct GameCornerFigure: View {
     let filmID: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         MeeStickerFilmView(filmID: filmID, animated: true, side: 48, animates: !reduceMotion, pixelCap: 240)

@@ -168,7 +168,7 @@ struct LentilleConversationRow: View {
         .frame(height: LentilleMetrics.Row.height(for: dynamicTypeSize))
         .opacity(rowOpacity)
         .scaleEffect(isDragging ? 1.02 : 1.0)
-        .animation(.easeOut(duration: 0.15), value: isDragging)
+        .meeshyMotion(.morph, value: isDragging)
         .overlay(alignment: .leading) {
             if isSelected {
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)

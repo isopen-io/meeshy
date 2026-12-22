@@ -223,7 +223,7 @@ struct KernelKeepSheet: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 switch stage {
                 case .vault:
-                    KernelRootView(model: model, onLeave: { close() })
+                    KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
                         .environment(\.kernelUnlockIsForKeeping, true)
                 case .categoryCode(let category):
                     KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })

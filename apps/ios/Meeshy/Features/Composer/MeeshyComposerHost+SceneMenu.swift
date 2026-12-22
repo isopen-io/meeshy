@@ -22,7 +22,7 @@ extension MeeshyComposerHost {
                     sceneMenuLayer(demande, card: proxy[ancre], container: proxy.size)
                 }
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: presentedSceneMenu)
+            .meeshyMotion(.rise, value: presentedSceneMenu)
         })
     }
 
@@ -76,7 +76,7 @@ extension MeeshyComposerHost {
                         }
                     }
                     .offset(x: cadre.minX, y: cadre.minY)
-                    .transition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
+                    .meeshyTransition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
             }
         }
         .frame(width: container.width, height: container.height, alignment: .topLeading)

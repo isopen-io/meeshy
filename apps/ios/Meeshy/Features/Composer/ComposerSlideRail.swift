@@ -68,7 +68,7 @@ struct ComposerSlideRail: View {
     @State private var deletion = ComposerSceneDeletionPrompt()
     @State private var isReordering = false
     @State private var dragged: ComposerSlideRowDrag?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     /// La rangée est un OVERLAY sans cadre (#17111) : aucune bande ni fond, les
     /// tuiles flottent sur la scène. Une vignette SEULE reste un aperçu tant
@@ -88,7 +88,7 @@ struct ComposerSlideRail: View {
                 if isReordering { doneButton }
             }
             .padding(.vertical, MeeshySpacing.xxs)
-            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82), value: slides.map(\.id))
+            .animation(MeeshyMotion.displacement(.rise, reduce: reduceMotion), value: slides.map(\.id))
         }
         .scrollDisabled(isReordering)
         .accessibilityElement(children: .contain)
@@ -209,8 +209,7 @@ struct ComposerSlideRail: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
                 .frame(width: Self.height * SceneShape.aspect, height: Self.height)
-                .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxs),
-                               tint: Color.black.opacity(ComposerSceneRoundGlyph.veil), interactive: true)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xxs), tone: .deep, isInteractive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(ComposerMoreMenuCopy.label(.addSlide)))
@@ -218,21 +217,8 @@ struct ComposerSlideRail: View {
     }
 
     private var doneButton: some View {
-        Button {
-            isReordering = false
-        } label: {
-            Text(ComposerSlideRailCopy.reorderDone)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, MeeshySpacing.sm)
-                .frame(height: Self.height)
-                // Sans cadre, la rangée flotte sur n'importe quelle scène : le
-                // libellé garde son contraste sur une photo claire (L4).
-                .adaptiveGlass(in: Capsule(), tint: Color.black.opacity(ComposerSceneRoundGlyph.veil),
-                               interactive: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("composer.slide.rail.done")
+        MeeshyButton(ComposerSlideRailCopy.reorderDone, kind: .glass, size: .s44) { isReordering = false }
+            .accessibilityIdentifier("composer.slide.rail.done")
     }
 
     /// La croix paraît sur CHAQUE tuile tant que le réordonnancement est armé,
@@ -244,16 +230,10 @@ struct ComposerSlideRail: View {
                                            currentIndex: currentIndex,
                                            sceneCount: slides.count,
                                            isReordering: isReordering) {
-            Button { deletion = deletion.asking(index: index) } label: {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(8, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(MeeshySpacing.xxs)
-                    .background(Circle().fill(Color.black.opacity(0.55)))
+            MeeshyDeleteDot(label: ComposerSlideRailCopy.delete(index: index + 1)) {
+                deletion = deletion.asking(index: index)
             }
-            .buttonStyle(.plain)
             .offset(x: 4, y: -4)
-            .accessibilityLabel(Text(ComposerSlideRailCopy.delete(index: index + 1)))
         }
     }
 

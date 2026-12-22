@@ -365,7 +365,7 @@ public struct TextEditToolOptions: View {
                     Button {
                         textObject.textColor = hex
                     } label: {
-                        colorDot(hex: hex, selected: isSel, size: 32)
+                        StoryColorDot(hex: hex, selected: isSel, size: 32)
                     }
                     .buttonStyle(.plain)
                 }
@@ -658,7 +658,7 @@ public struct TextEditToolOptions: View {
                             textObject.frameBorderWidth = StoryTextAttributeCycle.defaultFrameBorderWidth
                         }
                     } label: {
-                        colorDot(hex: hex, selected: isSel, size: 28)
+                        StoryColorDot(hex: hex, selected: isSel, size: 28)
                     }
                     .buttonStyle(.plain)
                 }
@@ -762,7 +762,7 @@ public struct TextEditToolOptions: View {
                             textObject.borderWidth = 4
                         }
                     } label: {
-                        colorDot(hex: hex, selected: isSel, size: 28)
+                        StoryColorDot(hex: hex, selected: isSel, size: 28)
                     }
                     .buttonStyle(.plain)
                 }
@@ -770,20 +770,4 @@ public struct TextEditToolOptions: View {
             .padding(4)   // marge pour le `scaleEffect` des pastilles sélectionnées
         }
     }
-
-    // MARK: - Shared
-
-    private func colorDot(hex: String, selected: Bool, size: CGFloat) -> some View {
-        // L'agrandissement `scaleEffect` de la sélection est conservé ; les
-        // `ScrollView` de pastilles ont une marge interne (`.padding(4)`) pour
-        // que ce débordement ne soit pas rogné.
-        Circle()
-            .fill(Color(hex: hex))
-            .frame(width: size, height: size)
-            .overlay(Circle().stroke(Color.white, lineWidth: selected ? 3 : 0).padding(1))
-            .overlay(Circle().stroke(Color.black.opacity(0.15), lineWidth: 0.5))
-            .scaleEffect(selected ? 1.1 : 1.0)
-            .animation(.spring(response: 0.2), value: selected)
-    }
 }
-

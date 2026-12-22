@@ -40,6 +40,8 @@ struct GameFlamePanelView: View {
     var onCloseGoalSign: (Int) -> Void = { _ in }
     @State private var openNoteID: String?
     @State private var pauseDays = GameFlamePauseLaw.maxDays
+    /// La veille est RARE : au repos, un petit bouton ; le choix de la durée se déplie SOUS lui (#25750).
+    @State private var pauseOpen = false
 
     private var flame: GameBlock.Flame { game.flame }
     private var held: Int { game.treasury.held }
@@ -66,6 +68,11 @@ struct GameFlamePanelView: View {
         case next(String)
         case chooser
         case hidden
+    }
+
+    /// Le choix de la durée et l'annonce ne se montrent que DÉPLIÉS, et seulement quand la veille se choisit.
+    static func showsPauseChooser(_ section: PauseSection, open: Bool) -> Bool {
+        section == .chooser && open
     }
 
     static func pauseState(_ flame: GameBlock.Flame, today: String) -> PauseSection {
@@ -126,13 +133,6 @@ struct GameFlamePanelView: View {
             }
             goalSection
             GameErrorLine(message: errors.goal, identifier: "game.flame.goal.error")
-            Text(String(
-                localized: "game.flame_panel.freezes",
-                defaultValue: "Veilleuses : \(GameCopy.formatCount(flame.freezes)) / \(GameCopy.formatCount(flame.maxFreezes))",
-                bundle: .main
-            ))
-            .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-            .foregroundColor(ThemeManager.shared.textPrimary)
             freezeSection
             GameErrorLine(message: errors.freeze, identifier: "game.flame.freeze.error")
             pauseSection
@@ -165,11 +165,8 @@ struct GameFlamePanelView: View {
         } else {
             spendRow(freezeSpend, identifier: "game.flame.freeze.spend", missing: { ConceptText.spendMissingFreeze(missing: $0) })
             GameActionButton(
-                title: String(
-                    localized: "game.flame_panel.freeze_buy",
-                    defaultValue: "Prendre une Veilleuse · \(GameCopy.meeshes(flame.freezePrice))",
-                    bundle: .main
-                ),
+                // Le prix est dans la rangée de dépense juste au-dessus : le bouton ne le redit pas.
+                title: String(localized: "game.flame_panel.freeze_take", defaultValue: "Prendre une Veilleuse", bundle: .main),
                 busy: buyingFreeze, disabled: !online || !freezeSpend.affordable, identifier: "game.flame.freeze.buy",
                 action: onBuyFreeze
             )
@@ -189,13 +186,7 @@ struct GameFlamePanelView: View {
             GameNote(text: line)
                 .accessibilityIdentifier("game.flame.pause.next")
         case .chooser:
-            GameNote(text: FlamePauseCopy.intro)
-            pauseDayChooser
-            GameActionButton(
-                title: FlamePauseCopy.action(days: pauseDays), busy: pausing, disabled: !online,
-                identifier: "game.flame.pause", action: { onPause(pauseDays) }
-            )
-            GameErrorLine(message: errors.pause, identifier: "game.flame.pause.error")
+            pauseDisclosure
         case .hidden:
             EmptyView()
         }
@@ -276,26 +267,44 @@ struct GameFlamePanelView: View {
         .accessibilityIdentifier("game.flame.goal.\(target)")
     }
 
-    /// Une rangée de durées est un `FlowLayout` : sept cibles de 44 pt ne tiennent pas sur un petit écran.
-    private var pauseDayChooser: some View {
-        FlowLayout(spacing: MeeshySpacing.xs) {
-            ForEach(GameFlamePauseLaw.dayChoices, id: \.self) { count in
-                let chosen = count == pauseDays
-                Button { pauseDays = count } label: {
-                    Text(GameCopy.formatCount(count))
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundStyle(chosen ? MeeshyColors.indigo950 : ThemeManager.shared.textPrimary)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .background(Capsule().fill(chosen ? MeeshyColors.warning : Color.clear))
+    /// La veille au repos : un bouton secondaire. Touché, il DÉPLIE sous lui la phrase, les durées et l'annonce —
+    /// le résultat naît du bouton, à sa place, et le même bouton le replie (clavier, VoiceOver et pointeur compris).
+    private var pauseDisclosure: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+            MeeshyButton(FlamePauseCopy.disclose, systemImage: pauseOpen ? "chevron.up" : "moon.zzz",
+                         kind: .tinted, size: .s36) { pauseOpen.toggle() }
+                .accessibilityValue(pauseOpen ? FlamePauseCopy.expanded : FlamePauseCopy.collapsed)
+                .accessibilityIdentifier("game.flame.pause.open")
+            if Self.showsPauseChooser(.chooser, open: pauseOpen) {
+                VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+                    GameNote(text: FlamePauseCopy.intro)
+                    pauseDayChooser
+                    GameActionButton(
+                        title: FlamePauseCopy.action(days: pauseDays), busy: pausing, disabled: !online,
+                        identifier: "game.flame.pause", action: { onPause(pauseDays) }
+                    )
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(GameCopy.days(count))
-                .accessibilityAddTraits(chosen ? [.isSelected] : [])
-                .accessibilityIdentifier("game.flame.pause.days.\(count)")
+                .meeshyPopTransition(anchor: .top)
             }
+            GameErrorLine(message: errors.pause, identifier: "game.flame.pause.error")
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(FlamePauseCopy.daysGroup)
+        .meeshyMotion(.morph, value: pauseOpen)
+    }
+
+    /// Les durées sont des puces de SÉLECTION du kit (K04), repliées sur plusieurs lignes : sept cibles ne tiennent
+    /// pas sur un petit écran.
+    private var pauseDayChooser: some View {
+        MeeshyChipRow(
+            GameFlamePauseLaw.dayChoices.map { count in
+                MeeshyChip(id: count, title: GameCopy.formatCount(count), accessibilityLabel: GameCopy.days(count),
+                           accessibilityIdentifier: "game.flame.pause.days.\(count)")
+            },
+            selection: [pauseDays],
+            label: FlamePauseCopy.daysGroup,
+            layout: .wrap,
+            surface: .theme,
+            onChange: { _, tapped in pauseDays = tapped }
+        )
     }
 
     @ViewBuilder
@@ -308,11 +317,7 @@ struct GameFlamePanelView: View {
             ))
             spendRow(relightSpend, identifier: "game.flame.relight.spend", missing: { ConceptText.spendMissingRelight(missing: $0) })
             GameActionButton(
-                title: String(
-                    localized: "game.flame_panel.relight",
-                    defaultValue: "Rallumer la Flamme · \(GameCopy.meeshes(flame.relightPrice))",
-                    bundle: .main
-                ),
+                title: String(localized: "game.flame_panel.relight_go", defaultValue: "Rallumer la Flamme", bundle: .main),
                 busy: relighting, disabled: !online || cannotPayRelight, identifier: "game.flame.relight", action: onRelight
             )
             GameErrorLine(message: errors.relight, identifier: "game.flame.relight.error")
@@ -343,6 +348,19 @@ enum FlamePauseCopy {
         let days = GameCopy.days(GameFlamePauseLaw.maxDays)
         return String(localized: "game.flame_panel.pause_intro",
                       defaultValue: "Une pause\u{00a0}? Ta Flamme t’attend jusqu’à \(days), une fois par trimestre.", bundle: .main)
+    }
+
+    /// Le bouton qui déplie la veille : le geste rare, nommé sans redire l'annonce.
+    static var disclose: String {
+        String(localized: "game.flame_panel.pause_open", defaultValue: "Faire une pause", bundle: .main)
+    }
+
+    static var expanded: String {
+        String(localized: "game.flame_panel.pause_expanded", defaultValue: "Durées affichées", bundle: .main)
+    }
+
+    static var collapsed: String {
+        String(localized: "game.flame_panel.pause_collapsed", defaultValue: "Durées masquées", bundle: .main)
     }
 
     static var daysGroup: String {

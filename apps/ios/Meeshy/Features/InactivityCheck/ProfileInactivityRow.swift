@@ -54,11 +54,11 @@ struct ProfileInactivityRow: View {
             // Au Sang verrouillé (#20361) la coupure n'existe plus : la rangée est ABSENTE, jamais grisée.
             if let settings = viewModel.settings, settings.lockedByLevel != true {
                 MeeshyToggleRow(InactivityCheckWording.shareTitle, systemImage: "hand.wave",
+                                subtitle: InactivityCheckWording.shareFootnote,
                                 accessory: .toggle(isOn: settings.isShared), tint: tint) {
                     Task { await viewModel.setShared(!settings.isShared) }
                 }
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
-                .accessibilityHint(InactivityCheckWording.shareFootnote)
                 .accessibilityIdentifier("inactivity.share.person")
             }
         }

@@ -58,8 +58,7 @@ extension ComposerSceneSurface {
                 if let toolOptions {
                     toolOptions
                         .padding(MeeshySpacing.smPlus)
-                        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous),
-                                       tint: plateauTint.opacity(0.55))
+                        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xlPlus, tint: plateauTint.opacity(0.55)))
                         .padding(.horizontal, ComposerRailGeometry.outerMargin)
                         .padding(.bottom, MeeshySpacing.xsPlus)
                 }

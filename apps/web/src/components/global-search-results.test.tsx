@@ -102,6 +102,29 @@ describe('la rangée d’un post trouvé se lit comme sur iOS', () => {
   });
 });
 
+describe('la rangée d’un message traduit se lit comme sur iOS (#25825)', () => {
+  test('la traduction se signale par l’icône seule ; le mot « Traduit » ne s’entend qu’au lecteur d’écran', async () => {
+    const host = await mounter.mount(
+      <ul>
+        <MessageSearchRow model={message({ translated: true })} language="fr" query="" />
+      </ul>,
+    );
+    const mark = host.querySelector('[data-search-translated]');
+    expect(mark?.querySelector('svg')).not.toBeNull();
+    expect(mark?.querySelector('.sr-only')?.textContent).toBe('Traduit');
+    expect([...(mark?.childNodes ?? [])].filter((node) => node.nodeType === 3 && (node.textContent ?? '').trim() !== '')).toEqual([]);
+  });
+
+  test('un message servi dans sa langue d’origine ne porte aucune marque', async () => {
+    const host = await mounter.mount(
+      <ul>
+        <MessageSearchRow model={message()} language="fr" query="" />
+      </ul>,
+    );
+    expect(host.querySelector('[data-search-translated]')).toBeNull();
+  });
+});
+
 describe('le terme cherché est signalé dans l’extrait, comme sur iOS', () => {
   test('message : « éte » surligne « Été », sans tenir compte des accents ni de la casse', async () => {
     const host = await mounter.mount(
