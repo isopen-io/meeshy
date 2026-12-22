@@ -311,12 +311,26 @@ const resetScan = (scan: Scan): void => {
   scan.rewrites.length = 0;
 };
 
-/** Un module de l'application qui réécrit `Object` ou `Array` du langage rend fausse l'exemption de l'adresse (#25746). */
+/** Un module de l'application qui réécrit ce que le juge de l'adresse tient pour le langage rend son exemption fausse (#25746). */
 export const builtinRewriteViolations = (rewrites: ReadonlyArray<{ readonly importer: string; readonly target: string }>): readonly string[] =>
-  rewrites.map(
-    ({ importer, target }) =>
-      `${importer} réécrit ${target} : le juge de l'adresse lit Object.keys, Object.values et les parcours de tableau comme ceux du langage`,
-  );
+  rewrites.map(({ importer, target }) => `${importer} réécrit ${target}`);
+
+/**
+ * Le refus d'une réécriture du langage, sous son propre titre : aucune route publique n'atteint l'administration, c'est
+ * l'exemption du juge de l'adresse qui ne tiendrait plus (audit de #25793).
+ */
+const rewriteFailureOf = (rewrites: ReadonlyArray<{ readonly importer: string; readonly target: string }>): string | null =>
+  rewrites.length === 0
+    ? null
+    : `Un module réécrit ce que le juge de l'adresse tient pour le langage (#25746) — ${rewrites.length} écriture(s) :\n` +
+      builtinRewriteViolations(rewrites).map((line) => `  - ${line}`).join('\n') +
+      "\nLe juge de l'adresse lit Object, Array, Object.keys, Object.values, Array.prototype et ses parcours (map, flatMap, forEach, some, every) comme ceux du langage. " +
+      "Un polyfill pose un autre nom et construit ; un Object ou un Array de l'application se renomme. D-268 de apps/web/decisions.md.";
+
+const failureFrom = (...failures: ReadonlyArray<string | null>): string | null => {
+  const present = failures.filter((failure): failure is string => failure !== null);
+  return present.length === 0 ? null : present.join('\n\n');
+};
 
 /**
  * Le graphe que le bundler a construit, les chunks du bundle, et ses actifs. Ce qu'une feuille désigne par
@@ -457,14 +471,16 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
       const table = state.table;
       const sets = table === null || !graph.modules.has(table.id) ? null : routeSets(graph, table);
       const judged = sets === null ? () => true : chunkJudge(sets.publicModules, sets.adminRouteModules);
-      const failure = failureOf([
-        ...adminReachViolations(graph, table),
-        ...(table === null || sets === null ? [] : holderAccessViolations(table, scan.accesses, sets.publicModules)),
-        ...builtinRewriteViolations(scan.rewrites),
-        ...adminAssetViolations(assets, references, judged),
-        ...publicChunkAssetViolations(references, assets, judged),
-        ...adminUrlViolations(scan.targets),
-      ]);
+      const failure = failureFrom(
+        rewriteFailureOf(scan.rewrites),
+        failureOf([
+          ...adminReachViolations(graph, table),
+          ...(table === null || sets === null ? [] : holderAccessViolations(table, scan.accesses, sets.publicModules)),
+          ...adminAssetViolations(assets, references, judged),
+          ...publicChunkAssetViolations(references, assets, judged),
+          ...adminUrlViolations(scan.targets),
+        ]),
+      );
       if (failure !== null) throw new Error(failure);
     },
   }];

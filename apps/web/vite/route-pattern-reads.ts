@@ -91,16 +91,34 @@ export const isReference = (node: AstNode, parent: AstNode | undefined): boolean
   return !['ImportSpecifier', 'ImportDefaultSpecifier', 'ImportNamespaceSpecifier', 'ExportSpecifier', 'LabeledStatement', 'BreakStatement', 'ContinueStatement'].includes(parent.type);
 };
 
-/** Une Identifier qui DÉCLARE un nom : paramètre, cible d'une déclaration ou d'une déstructuration. */
+const FUNCTIONS = ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'];
+const PATTERNS = new Set(['ArrayPattern', 'ObjectPattern', 'RestElement']);
+
+/** Le nœud qui porte un motif de déstructuration, et l'enfant par lequel on y arrive : on remonte les motifs. */
+const patternHolder = (node: AstNode, ancestors: readonly AstNode[]): { readonly holder: AstNode | null; readonly child: AstNode; readonly index: number } => {
+  const step = (child: AstNode, index: number): { readonly holder: AstNode | null; readonly child: AstNode; readonly index: number } => {
+    const parent = ancestors[index];
+    if (parent === undefined) return { holder: null, child, index };
+    const inPattern =
+      PATTERNS.has(parent.type) ||
+      (parent.type === 'AssignmentPattern' && parent['left'] === child) ||
+      (parent.type === 'Property' && parent['value'] === child && ancestors[index - 1]?.type === 'ObjectPattern');
+    return inPattern ? step(parent, index - 1) : { holder: parent, child, index };
+  };
+  return step(node, ancestors.length - 1);
+};
+
+/**
+ * Une Identifier qui DÉCLARE un nom : nom ou paramètre d'une fonction, cible d'une déclaration, capture d'un `catch`,
+ * à travers les motifs de déstructuration. Un motif d'AFFECTATION (`[Object] = …`, `({ a } = …)`, la gauche d'un
+ * `for…of` sans déclaration) ÉCRIT un nom qui existe déjà : il ne déclare rien (audit de #25793).
+ */
 export const isDeclaration = (node: AstNode, ancestors: readonly AstNode[]): boolean => {
-  const parent = ancestors[ancestors.length - 1];
-  if (parent === undefined) return false;
-  if (['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(parent.type)) return parent['id'] === node || (Array.isArray(parent['params']) && parent['params'].includes(node));
-  if (parent.type === 'VariableDeclarator') return parent['id'] === node;
-  if (parent.type === 'AssignmentPattern') return parent['left'] === node;
-  if (parent.type === 'ArrayPattern' || parent.type === 'RestElement') return true;
-  const grandparent = ancestors[ancestors.length - 2];
-  return parent.type === 'Property' && parent['value'] === node && grandparent?.type === 'ObjectPattern';
+  const { holder, child } = patternHolder(node, ancestors);
+  if (holder === null) return false;
+  if (FUNCTIONS.includes(holder.type)) return holder['id'] === child || (Array.isArray(holder['params']) && holder['params'].includes(child));
+  if (holder.type === 'VariableDeclarator') return holder['id'] === child;
+  return holder.type === 'CatchClause' && holder['param'] === child;
 };
 
 /** L'expression vue par son parent : on remonte les parenthèses, `!`, `as`, `satisfies` et `?.`. */
@@ -160,7 +178,8 @@ export function routeReadsOnlyPattern(node: AstNode, ancestors: readonly AstNode
   return false;
 }
 
-const VISITS = new Set(['map', 'flatMap', 'forEach', 'some', 'every']);
+/** Les parcours de tableau que le juge exempte : ceux du langage, qui ne lisent du porteur que ce que le rappel en lit. */
+export const VISITS: ReadonlySet<string> = new Set(['map', 'flatMap', 'forEach', 'some', 'every']);
 
 /** `{ pattern }` ou `{ pattern: p }`, sans valeur par défaut : le seul paramètre déstructuré qu'un rappel exempté admet. */
 const takesOnlyBarePattern = (pattern: AstNode): boolean =>
@@ -298,6 +317,55 @@ export function declaredNames(located: readonly Located[]): ReadonlySet<string> 
     return bound ? [String(node['name'])] : [];
   });
   return new Set([...imported, ...declared]);
+}
+
+const BLOCKS = new Set(['Program', 'BlockStatement', 'StaticBlock', 'ForStatement', 'ForInStatement', 'ForOfStatement', 'SwitchStatement', 'TSModuleBlock', ...FUNCTIONS]);
+const VAR_SCOPES = new Set(['Program', ...FUNCTIONS]);
+
+/** Le plus proche ancêtre, sous `below`, dont le type est dans `types`. */
+const nearest = (ancestors: readonly AstNode[], below: number, types: ReadonlySet<string>): AstNode | null =>
+  ancestors.slice(0, Math.max(below, 0)).filter((ancestor) => types.has(ancestor.type)).at(-1) ?? null;
+
+/** La portée où une Identifier déclarante lie son nom ; `null` si elle n'en déclare aucun (`locate` ne parcourt ni `declare` ni les types). */
+const bindingScope = (node: AstNode, ancestors: readonly AstNode[]): AstNode | null => {
+  const { holder, child, index } = patternHolder(node, ancestors);
+  if (holder === null) return null;
+  if (FUNCTIONS.includes(holder.type)) {
+    if (Array.isArray(holder['params']) && holder['params'].includes(child)) return holder;
+    if (holder['id'] !== child) return null;
+    return holder.type === 'FunctionDeclaration' ? nearest(ancestors, index, BLOCKS) : holder;
+  }
+  if (holder.type === 'VariableDeclarator' && holder['id'] === child) {
+    const declaration = ancestors[index - 1];
+    return nearest(ancestors, index - 1, declaration?.['kind'] === 'var' ? VAR_SCOPES : BLOCKS);
+  }
+  if (holder.type === 'CatchClause' && holder['param'] === child) return holder;
+  if (holder.type === 'ClassExpression' && holder['id'] === child) return holder;
+  const bound = BINDERS.some(([type, key]) => holder.type === type && holder[key] === child);
+  return bound ? nearest(ancestors, index, BLOCKS) : null;
+};
+
+/**
+ * Un nom lié, à une position donnée, par une portée qui l'ENGLOBE (audit de #25793). `declaredNames` répond pour tout
+ * le module, ce qui ne fait qu'ajouter des refus au juge de l'adresse ; pour un juge de RÉÉCRITURE, la même
+ * approximation masquerait `Object.values = …` au niveau module derrière un `const Object` d'une autre fonction.
+ * Les importations lient au niveau module.
+ */
+export function boundAt(located: readonly Located[]): (name: string, ancestors: readonly AstNode[]) => boolean {
+  const root = located[0]?.node;
+  const statements = root !== undefined && Array.isArray(root['body']) ? (root['body'] as readonly unknown[]).filter(isNode) : [];
+  const imported = statements
+    .filter((statement) => statement.type === 'ImportDeclaration' && statement['importKind'] !== 'type')
+    .flatMap((statement) => (Array.isArray(statement['specifiers']) ? (statement['specifiers'] as readonly unknown[]).filter(isNode) : []))
+    .filter((specifier) => specifier['importKind'] !== 'type')
+    .flatMap((specifier) => (isNode(specifier['local']) && root !== undefined ? [[String(specifier['local']['name']), root] as const] : []));
+  const declared = located.flatMap(({ node, ancestors }): ReadonlyArray<readonly [string, AstNode]> => {
+    if (node.type !== 'Identifier') return [];
+    const scope = bindingScope(node, ancestors);
+    return scope === null ? [] : [[String(node['name']), scope] as const];
+  });
+  const scopes = [...imported, ...declared].reduce((map, [name, scope]) => map.set(name, [...(map.get(name) ?? []), scope]), new Map<string, AstNode[]>());
+  return (name, ancestors) => (scopes.get(name) ?? []).some((scope) => ancestors.includes(scope));
 }
 
 /** L'index des références d'un module, nom par nom, pour suivre une route nommée ; `null` pour un nom qui en sort. */

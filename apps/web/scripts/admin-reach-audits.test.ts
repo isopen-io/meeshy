@@ -1,6 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 
+import { parseSync } from 'vite';
+
 import { builtinRewrites } from '../vite/builtin-rewrites';
+import { declaredNames, locate } from '../vite/route-pattern-reads';
+import type { AstNode } from '../vite/route-table-reach';
 import { LEAKS, miniApp, REWRITTEN, table, type Files } from './admin-reach-app';
 
 /**
@@ -92,6 +96,29 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
 
   test('une dépendance n’est pas lue : elle est tenue pour le langage', () => {
     expect(builtinRewrites('Array.prototype.flat = function () { return []; };\n', '/app/node_modules/poly/index.js')).toEqual([]);
+  });
+});
+
+/* Un motif d'AFFECTATION écrit un nom qui existe déjà : il n'en déclare aucun (audit de #25793). Sinon `[Object] = …`
+   rendait `Object` « déclaré », et le juge le tenait pour une liaison du module plutôt que pour le global réécrit. */
+describe('un motif d’affectation ne déclare aucun nom ; un motif de déclaration, si (#25746)', () => {
+  const declared = (code: string): ReadonlySet<string> => declaredNames(locate(parseSync('/app/x.ts', code, { sourceType: 'module', lang: 'ts' }).program as unknown as AstNode));
+  const CASES: ReadonlyArray<readonly [string, string, boolean]> = [
+    ['[Object] = …', 'let a: unknown;\n// @ts-ignore\n[Object, a] = [1, 2];\n', false],
+    ['({ Object } = …)', '// @ts-ignore\n({ Object } = { Object: 1 });\n', false],
+    ['[Object = d] = …', '// @ts-ignore\n[Object = {}] = [];\n', false],
+    ['[...Object] = …', '// @ts-ignore\n[...Object] = [];\n', false],
+    ['for ([Object] of …)', '// @ts-ignore\nfor ([Object] of [[1]]) break;\n', false],
+    ['const [Object] = …', 'const [Object] = [1];\nexport { Object };\n', true],
+    ['const { a: Object } = …', 'const { a: Object } = { a: 1 };\nexport { Object };\n', true],
+    ['paramètre déstructuré', 'export const f = ({ Object }: { Object: number }) => Object;\n', true],
+    ['capture déstructurée', 'try { void 0; } catch ({ Object }) { void Object; }\n', true],
+    ['for (const [Object] of …)', 'for (const [Object] of [[1]]) void Object;\n', true],
+  ];
+  CASES.forEach(([label, code, expected]) => {
+    test(`${label} : ${expected ? 'déclare' : 'ne déclare pas'} Object`, () => {
+      expect(declared(code).has('Object')).toBe(expected);
+    });
   });
 });
 
