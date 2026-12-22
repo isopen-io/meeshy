@@ -7,7 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { useGamePrefs } from '@/lib/game/preferences';
 
 import { recallPlayerBanner } from './player-banner-recall';
-import type { VisitSchedule } from './player-banner-visit';
+import { scheduleOnTimers, type VisitSchedule } from './player-banner-visit';
 
 /**
  * **LE GUET DU RAPPEL** (#17366, retouche 3) — le bandeau du joueur revient quelques secondes quand le bloc `game` en
@@ -38,7 +38,7 @@ export function watchBannerRecall(options: {
  * (`components/deferred-chrome.tsx`), donc APRÈS la première peinture : les lois du Jeu qu'il compare n'ont rien à faire
  * avant le premier pixel.
  */
-export function startBannerRecall(hidden: () => boolean, schedule?: VisitSchedule): () => void {
+export function startBannerRecall(hidden: () => boolean, schedule: VisitSchedule = scheduleOnTimers): () => void {
   const cache = appQueryClient.getQueryCache();
   return watchBannerRecall({
     read: () => appQueryClient.getQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY),
