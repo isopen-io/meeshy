@@ -46,7 +46,7 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
 import { useStageFlip, useViewerLeave } from './media-viewer-motion';
 import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
-import { ViewerScenePage } from './viewer-scene-page';
+import { lazyViewerScenePage } from './viewer-scene-page-lazy';
 import { carrierFooter, carrierIdentity, scenePageLabel } from './media-viewer-carrier';
 import { ViewerBackdropPage, ViewerImagePage, ViewerMaskedPage } from './viewer-image-page';
 
@@ -66,6 +66,9 @@ const ViewerAudioPage = lazy(() => import('./viewer-audio-page'));
 
 /** LA PAGE VIDÉO (#9577) — chunk à la demande, même raison : la pause qui s'efface, le décompte et les portails du transport ne servent qu'une vidéo (`budgets.json › viewer_video_page`). */
 const ViewerVideoPage = lazy(() => import('./viewer-video-page'));
+/** La page scène (#21663) : à la demande, préchargée par la galerie de scènes qui seule en ouvre. */
+const ViewerScenePage = lazyViewerScenePage.Component;
+export const preloadViewerScenePage = lazyViewerScenePage.preload;
 
 /**
  * `MediaViewer` (#6221, § 5 étape 5) — LA VISIONNEUSE PLEIN ÉCRAN, chunk À LA
@@ -749,19 +752,21 @@ export default function MediaViewer({
                      transformé aurait alors RÉANCRÉ la page (mesuré : 390 × 693 →
                      371 × 660 au premier pixel de doigt). Les couloirs
                      (`zIndex: 10`) restent AU-DESSUS de cette boîte. */
-                  <ViewerScenePage
-                    entry={sceneEntry}
-                    isActive={i === index}
-                    preferredLanguages={languages}
-                    topInset={topCorridorHeight}
-                    label={scenePageLabel(sceneEntry, carrierAt?.(i) ?? carrier, language)}
-                    pausedOnEntry={presentation.kind === 'full' && presentation.pausedOnEntry}
-                    onToggleRef={(fn) => {
-                      if (i === index) activePlayToggleRef.current = fn;
-                    }}
-                    corridorSlot={transportSlot}
-                    opening={opening !== null && opening.itemId === attachment.id ? opening.opening : null}
-                  />
+                  <Suspense fallback={<ViewerBackdropPage attachment={attachment} />}>
+                    <ViewerScenePage
+                      entry={sceneEntry}
+                      isActive={i === index}
+                      preferredLanguages={languages}
+                      topInset={topCorridorHeight}
+                      label={scenePageLabel(sceneEntry, carrierAt?.(i) ?? carrier, language)}
+                      pausedOnEntry={presentation.kind === 'full' && presentation.pausedOnEntry}
+                      onToggleRef={(fn) => {
+                        if (i === index) activePlayToggleRef.current = fn;
+                      }}
+                      corridorSlot={transportSlot}
+                      opening={opening !== null && opening.itemId === attachment.id ? opening.opening : null}
+                    />
+                  </Suspense>
                 ) : isMasked ? (
                   <ViewerMaskedPage attachment={attachment} />
                 ) : kindOf(attachment) === 'audio' ? (
