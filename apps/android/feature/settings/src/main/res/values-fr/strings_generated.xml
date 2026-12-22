@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">Supprimer le dernier chiffre</string>
     <string name="security_lock_dots_a11y">%1$d sur %2$d</string>
     <string name="security_lock_error_pin_mismatch">Les PIN ne correspondent pas</string>
-    <string name="security_lock_locks">verrou(s)</string>
     <string name="security_lock_master_pin">Code PIN principal</string>
     <string name="security_lock_not_configured">Non configuré</string>
     <string name="security_lock_section">Conversations verrouillées</string>
@@ -358,7 +357,7 @@
     <string name="twofactor_disable_code_label">Code de vérification</string>
     <string name="twofactor_disable_confirm">Désactiver</string>
     <string name="twofactor_disable_password_label">Mot de passe</string>
-    <string name="twofactor_disable_title">Désactiver l\'authentification à deux facteurs</string>
+    <string name="twofactor_disable_title">Désactiver la 2FA</string>
     <string name="twofactor_done_button">Terminer</string>
     <string name="twofactor_enter_code_instruction">Entrez le code à 6 chiffres affiché dans votre application</string>
     <string name="twofactor_error_invalid_code">Code invalide. Vérifiez et réessayez.</string>

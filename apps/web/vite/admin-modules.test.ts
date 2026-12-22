@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test';
+
+import { isAdminModule } from './admin-modules';
+import { isAdminCode } from './precache-socle';
+
+const SAMPLES = [
+  'src/routes/admin-users.tsx',
+  'src/routes/admin-screens.ts',
+  'src/routes/admin-users.css',
+  'src/components/admin/table.tsx',
+  'src/components/admin/icon.svg',
+  'src/components/glyphs-admin.tsx',
+  'src/lib/admin/sections.ts',
+  'src/lib/admin/admin-route-key.ts',
+  'src/lib/api/admin.ts',
+  'src/lib/api/admin-users.ts',
+  'src/lib/i18n-admin-catalog.ts',
+  'src/lib/interface-catalogs/catalog-admin-fr.ts',
+  'src/lib/interface-catalogs/admin/audit-reglages-fr.ts',
+  'src/lib/interface-catalogs/catalog-fr.ts',
+  'src/routes/thread.tsx',
+];
+
+describe('UN critère « module d’administration », que le précache élargit (#25657, #25664)', () => {
+  test('le graphe construit tient pour administration les écrans, leurs composants et leurs catalogues', () => {
+    expect(SAMPLES.filter(isAdminModule)).toEqual([
+      'src/routes/admin-users.tsx',
+      'src/routes/admin-screens.ts',
+      'src/components/admin/table.tsx',
+      'src/components/admin/icon.svg',
+      'src/lib/interface-catalogs/catalog-admin-fr.ts',
+      'src/lib/interface-catalogs/admin/audit-reglages-fr.ts',
+    ]);
+  });
+
+  test('le précache refuse tout ce que le graphe refuse, plus les clients de l’API et le chargeur du catalogue d’administration', () => {
+    expect(SAMPLES.filter((module) => isAdminModule(module) && !isAdminCode(module))).toEqual([]);
+    expect(SAMPLES.filter((module) => isAdminCode(module) && !isAdminModule(module))).toEqual([
+      'src/routes/admin-users.css',
+      'src/lib/api/admin-users.ts',
+      'src/lib/i18n-admin-catalog.ts',
+    ]);
+  });
+});

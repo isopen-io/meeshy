@@ -286,6 +286,29 @@ describe('pausedChronology', () => {
     expect(runsOf(calls)).toEqual([{ op: 'runFor', ticks: 300 }]);
   });
 
+  test('un code que le gate RETIENT lui-même ne retient pas l’horloge — les autres, si', async () => {
+    const { page, calls, emit } = fakePage();
+    const held = (request: FakeRequest) => request.url().includes('/assets/call-stage-layer-');
+    const chrono = await pausedChronology(page as never, { time: 0, held });
+    emit('request', fakeRequest('http://127.0.0.1:4173/assets/call-stage-layer-abc.js'));
+
+    await chrono.advanceTo(300);
+    expect(runsOf(calls)).toEqual([{ op: 'runFor', ticks: 300 }]);
+
+    const other = fakeRequest('http://127.0.0.1:4173/assets/call-overlay-abc.js');
+    emit('request', other);
+    const pending = chrono.advanceTo(600);
+    await flushMicrotasks();
+    expect(runsOf(calls)).toEqual([{ op: 'runFor', ticks: 300 }]);
+
+    emit('requestfinished', other);
+    await pending;
+    expect(runsOf(calls)).toEqual([
+      { op: 'runFor', ticks: 300 },
+      { op: 'runFor', ticks: 300 },
+    ]);
+  });
+
   test('le pas par défaut vaut 50 ms — une constante nommée, une fois', () => {
     expect(CHRONOLOGY_STEP_MS).toBe(50);
   });

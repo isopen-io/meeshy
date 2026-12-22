@@ -555,7 +555,8 @@ describe('Composer — le tiroir des pièces jointes (#5668)', () => {
       });
       await flush();
 
-      expect(el.textContent).not.toContain('Micro refusé');
+      /* La bande est fermée ; ce qui finit de s'effacer est inerte et n'a plus d'ancre (`composer-band.tsx`, #25712). */
+      expect(el.querySelector('[data-composer-band]')).toBeNull();
     } finally {
       Reflect.deleteProperty(globalThis, 'MediaRecorder');
       Reflect.deleteProperty(navigator, 'mediaDevices');

@@ -318,6 +318,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : repos EN SILENCE pour le serveur, jointures en vol comprises. */
+  const yieldToOtherDevice = (callId: string): void => {
+    joinFlights.renounce(callId);
+    generation += 1;
+    resetToIdle();
+  };
+
   /**
    * Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant.
    *
@@ -827,6 +834,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
         const call = read();
         if (call?.callId !== callId) return;
         if (call.phase.kind === 'incoming') resetToIdle();
+        else if (event === SERVER_EVENTS.CALL_ALREADY_ANSWERED && call.phase.kind === 'connecting') yieldToOtherDevice(callId);
         else if (event === SERVER_EVENTS.CALL_MISSED && call.phase.kind === 'outgoing') finish('missed');
         return;
       }
@@ -928,39 +936,12 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     },
     failed: (failure) => showNotice(controlState.notices, { kind: 'camera-failed', failure }),
     remember: deps.rememberCamera,
+    createStream: deps.createStream,
   });
 
   const announceScreen = (enabled: boolean): void => {
     const callId = read()?.callId ?? null;
     if (callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_SCREEN, { callId, enabled });
-  };
-
-  const replaceMicrophone = async (track: MediaStreamTrack, muted: boolean): Promise<void> => {
-    const stream = localStream;
-    if (stream === null) return;
-    for (const old of stream.getAudioTracks()) {
-      stream.removeTrack(old);
-      old.stop();
-    }
-    track.enabled = !muted;
-    stream.addTrack(track);
-    await Promise.all([...session.links.values()].map((link) => link.setAudioTrack(track).catch(() => undefined)));
-    update((call) => ({ ...call, localStream: deps.createStream(stream.getTracks()) }));
-  };
-
-  const replaceInput = async (kind: 'camera' | 'microphone', track: MediaStreamTrack): Promise<void> => {
-    const call = read();
-    const usable = call !== null && isCallLive(call) && call.phase.kind !== 'incoming' && localStream !== null && (kind === 'microphone' || call.cameraOn);
-    if (!usable) {
-      track.stop();
-      return;
-    }
-    if (kind === 'microphone') {
-      await replaceMicrophone(track, call.micMuted);
-      return;
-    }
-    await setCamera(track);
-    update((current) => ({ ...current, facing: 'user' }));
   };
 
   const ring = createEngineRing({
@@ -1025,7 +1006,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     switchCamera: extras.switchCamera,
     selectCamera: extras.selectCamera,
     toggleScreen: extras.toggleScreen,
-    replaceInput,
+    replaceInput: extras.replaceInput,
     setDisplay: (display) => update((call) => ({ ...call, display })),
     toggleCaptions: () => captions()?.toggle(),
     refreshEffects,

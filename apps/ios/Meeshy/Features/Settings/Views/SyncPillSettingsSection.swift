@@ -63,19 +63,8 @@ struct SyncPillSettingsSection: View {
     }
 
     private var header: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: "capsule.fill")
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(color)
-                .accessibilityHidden(true)
-            Text(String(localized: "settings.syncPill.title", defaultValue: "Pastille de synchronisation", bundle: .main).uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundStyle(color)
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        SettingsSectionHeader(title: String(localized: "settings.syncPill.title", defaultValue: "Pastille de synchronisation", bundle: .main),
+                              icon: "capsule.fill", tint: color)
     }
 
     private func row(icon: String, key: String, title: String,

@@ -166,12 +166,22 @@ function makeSocket(rooms: string[] = []) {
   return { socket, handlers, directEmit, socketToEmit };
 }
 
+/** Un autre appareil du compte qui SONNE dans la room de l'appel, et un qui ne montre que la conversation. */
+const RINGING_SIBLING = 'socket-sibling-ringing';
+const IDLE_SIBLING = 'socket-sibling-idle';
+
 function makeIo() {
   const roomEmit = jest.fn<any>();
+  const accountSockets = [
+    { id: RINGING_SIBLING, rooms: new Set<string>([RINGING_SIBLING, `user:${CALLER_ID}`, `call:${CALL_ID}`]) },
+    { id: IDLE_SIBLING, rooms: new Set<string>([IDLE_SIBLING, `user:${CALLER_ID}`, `conversation:group-1`]) },
+  ];
   const fetchSockets = jest.fn<any>().mockResolvedValue([]);
   const io = {
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
-    in: jest.fn<any>().mockReturnValue({ fetchSockets }),
+    in: jest.fn<any>((room: string) => ({
+      fetchSockets: room === `user:${CALLER_ID}` ? jest.fn<any>().mockResolvedValue(accountSockets) : fetchSockets,
+    })),
   };
   return { io, roomEmit, fetchSockets };
 }
@@ -189,7 +199,7 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     (validateSocketEvent as jest.MockedFunction<any>).mockReturnValue({ success: true });
   });
 
-  it('group call (#25563): the decliner\'s other devices stop ringing — user room + call_cancel to that account alone', async () => {
+  it('group call (#25563): the decliner\'s other devices stop ringing — its RINGING sockets + call_cancel to that account alone, never the whole user room (#9223)', async () => {
     mockGetCallSession.mockResolvedValue({
       answeredAt: null,
       participants: [{ participantId: 'other-participant', leftAt: null, participant: { userId: 'other-user' } }],
@@ -207,7 +217,8 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     await handlers[CALL_EVENTS.END](REJECT_DATA, jest.fn<any>());
 
     expect(io.to).toHaveBeenCalledTimes(1);
-    expect(io.to).toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(io.to).toHaveBeenCalledWith([RINGING_SIBLING]);
+    expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
     expect(roomEmit).toHaveBeenCalledWith(CALL_EVENTS.ENDED, { callId: CALL_ID, duration: 0, reason: 'rejected' });
     expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
     expect(pushService.sendToUser).toHaveBeenCalledWith(
@@ -245,7 +256,8 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
 
     expect(ack).toHaveBeenCalledWith({ success: true });
     expect(io.to).toHaveBeenCalledTimes(1);
-    expect(io.to).toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(io.to).toHaveBeenCalledWith([RINGING_SIBLING]);
+    expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
     expect(roomEmit).toHaveBeenCalledWith(CALL_EVENTS.ENDED, { callId: CALL_ID, duration: 0, reason: 'rejected' });
     expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
     expect(pushService.sendToUser).toHaveBeenCalledWith(
@@ -260,6 +272,7 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     const { io, pushService } = await endFromLine(ringLine({ answeredAt: new Date('2026-12-18T10:00:05Z') }), 'rejected');
 
     expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(io.to).not.toHaveBeenCalledWith([RINGING_SIBLING]);
     expect(pushService.sendToUser).not.toHaveBeenCalled();
   });
 
@@ -267,6 +280,7 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     const { io, pushService } = await endFromLine(ringLine(), 'completed');
 
     expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(io.to).not.toHaveBeenCalledWith([RINGING_SIBLING]);
     expect(pushService.sendToUser).not.toHaveBeenCalled();
   });
 
@@ -274,6 +288,7 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     const { io, pushService } = await endFromLine(ringLine({ role: 'initiator' }), 'rejected');
 
     expect(io.to).not.toHaveBeenCalledWith(`user:${CALLER_ID}`);
+    expect(io.to).not.toHaveBeenCalledWith([RINGING_SIBLING]);
     expect(pushService.sendToUser).not.toHaveBeenCalled();
   });
 });

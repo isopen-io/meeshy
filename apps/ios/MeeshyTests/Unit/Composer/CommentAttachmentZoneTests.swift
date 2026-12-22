@@ -652,7 +652,7 @@ final class CommentCameraDoorMountingGuardTests: XCTestCase {
         let line = try source("Components/UniversalComposerBar+OneLine.swift")
         XCTAssertTrue(line.contains("camera: resolvedOnCamera != nil"),
                       "La porte caméra de la barre ne lit plus ce que l'hôte lui confie par l'environnement.")
-        XCTAssertTrue(line.contains("} else if let openCamera = resolvedOnCamera {"))
+        XCTAssertTrue(line.contains("onCamera: resolvedOnCamera, onLibrary: onPhotoLibrary"), "La caméra est le bouton rond posé à côté du champ (#25386).")
         XCTAssertTrue(line.contains("onHold: resolvedOnCamera.map"))
         XCTAssertTrue(line.contains("\"composer.attach.camera\""), "La porte se nomme « Caméra » pour VoiceOver.")
         XCTAssertTrue(try source("Components/UniversalComposerBar.swift")

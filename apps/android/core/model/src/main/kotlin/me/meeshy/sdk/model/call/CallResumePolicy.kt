@@ -4,9 +4,8 @@ package me.meeshy.sdk.model.call
  * La loi de reprise d'un appel que le serveur tient encore (#9111, #24466) — miroir pur de iOS
  * `CallResumePolicy` : aucune plateforme, aucune horloge, testable en JVM.
  *
- * Ne porte que les règles qu'Android APPLIQUE. Le renoncement d'iOS (`teardownSignal`), le budget de liaison d'une
- * reprise et la cession à un autre appareil ont leurs propres sites Android (`GroupReconnectCeiling`,
- * `CallConnectingWatchdog`, `call:already-answered` dans `CallSignalMapper`) : ils ne se redéclarent pas ici, une
+ * Ne porte que les règles qu'Android APPLIQUE. Le renoncement d'iOS (`teardownSignal`) et le budget de liaison d'une
+ * reprise ont leurs propres sites Android (`GroupReconnectCeiling`, `CallConnectingWatchdog`) : ils ne se redéclarent pas ici, une
  * jumelle non branchée dirait une loi qu'aucun appel ne suit.
  */
 object CallResumePolicy {
@@ -30,6 +29,15 @@ object CallResumePolicy {
         if (session == null || currentUserId.isEmpty() || session.status !in ANSWERED_LIVE_STATUSES) return false
         return session.isStillIn(currentUserId) && session.hasOtherActiveParticipant(currentUserId)
     }
+
+    /**
+     * Un autre appareil du compte a décroché (`call:already-answered`, #25700) : cet appareil s'efface tant qu'il n'a
+     * pas de liaison établie — il sonne encore en entrant, ou il a décroché aussi et perdu la course (`Connecting`).
+     * En silence pour le serveur (ni `call:leave` ni `call:end`) : l'appel de l'appareil gagnant finirait avec lui.
+     * Miroir de iOS `CallResumePolicy.yieldsToAnotherDevice`.
+     */
+    fun yieldsToAnotherDevice(state: CallState): Boolean =
+        state == CallState.Ringing(isOutgoing = false) || state == CallState.Connecting
 
     /** Les états d'un appel décroché et vivant — la passerelle `ANSWERED_LIVE_STATUSES` (`loneSurvivorGrace.ts`). */
     private val ANSWERED_LIVE_STATUSES = setOf("connecting", "active", "reconnecting")
