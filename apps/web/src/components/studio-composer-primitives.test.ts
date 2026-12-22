@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
  * primitive qui le dessine ; l'élément qui contient cette ancre doit l'être.
  */
 
-type Primitive = 'MeeshyButton' | 'btn-icon' | 'btn-primary';
+type Primitive = 'MeeshyButton' | 'MeeshyButtonLink' | 'MeeshyGlassButtonFace' | 'btn-icon' | 'btn-primary';
 
 const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primitive])[] = [
   ['routes/story-compose-footer.tsx', 'data-story-retouch-done', 'MeeshyButton'],
@@ -34,6 +34,14 @@ const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primiti
   ['components/composer-tray.tsx', "'composer.location.remove'", 'btn-icon'],
   ['components/composer-reply-band.tsx', "'composer.reply.cancel'", 'btn-icon'],
   ['components/composer-emoji-rail.tsx', "'composer.quickEmoji.more'", 'btn-icon'],
+  ['components/composer-audio-trim.tsx', 'data-audio-trim-done', 'MeeshyButton'],
+  ['components/composer-sticker-sheet.tsx', 'data-sticker-create', 'MeeshyButton'],
+  ['components/composer-sticker-sheet.tsx', 'data-sticker-paste', 'MeeshyButton'],
+  ['components/composer-sticker-sheet.tsx', 'data-sticker-manage', 'MeeshyButton'],
+  ['components/composer-sticker-sheet.tsx', 'data-sticker-shop-more', 'MeeshyButtonLink'],
+  ['components/composer-tray.tsx', "'composer.recording.cancel'", 'MeeshyGlassButtonFace'],
+  ['components/composer-tray.tsx', "'composer.recording.stop'", 'MeeshyGlassButtonFace'],
+  ['components/composer-tray.tsx', "'composer.recording.send'", 'MeeshyGlassButtonFace'],
 ];
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
@@ -50,8 +58,17 @@ const hostOf = (text: string, anchor: string): { readonly tag: string; readonly 
   return { tag: before[1] ?? '', opening: text.slice(before.index, Math.max(close, at)) };
 };
 
-const drawnBy = (host: { readonly tag: string; readonly opening: string }): Primitive | null => {
+/** Le corps de l'élément hôte, de l'ancre à sa balise fermante : un disque ou une pastille du kit y DESSINE ce que l'hôte cible. */
+const bodyOf = (text: string, anchor: string, tag: string): string => {
+  const at = text.indexOf(anchor);
+  const end = text.indexOf(`</${tag}>`, at);
+  return text.slice(at, end < 0 ? text.length : end);
+};
+
+const drawnBy = (host: { readonly tag: string; readonly opening: string; readonly body: string }): Primitive | null => {
   if (host.tag === 'MeeshyButton') return 'MeeshyButton';
+  if (host.tag === 'Link' && /\bmeeshyButtonLinkProps\(/.test(host.opening)) return 'MeeshyButtonLink';
+  if (host.tag === 'button' && /<MeeshyGlassButtonFace[\s>]/.test(host.body)) return 'MeeshyGlassButtonFace';
   if (/\bbtn-icon\b/.test(host.opening)) return 'btn-icon';
   if (/\bbtn-primary\b/.test(host.opening)) return 'btn-primary';
   return null;
@@ -63,7 +80,17 @@ describe('chaque bouton du studio et du composeur est dessiné par sa primitive 
       const text = readFileSync(`${SRC}${file}`, 'utf8');
       const host = hostOf(text, anchor);
       expect(host).not.toBeNull();
-      expect(host === null ? null : drawnBy(host)).toBe(primitive);
+      expect(host === null ? null : drawnBy({ ...host, body: bodyOf(text, anchor, host.tag) })).toBe(primitive);
     });
   }
+});
+
+describe('le titre du carrousel d’effets suit la typographie de la charte (#25804)', () => {
+  test('un en-tête de plaque en 15 semi-gras, comme le `.subheadline.weight(.semibold)` d’iOS — jamais le 10 des coches', () => {
+    const text = readFileSync(`${SRC}routes/story-compose-effects.tsx`, 'utf8');
+    const heading = text.match(/<h2 className="([^"]*)"/)?.[1] ?? '';
+    expect(heading.split(' ')).toContain('text-secondary');
+    expect(heading.split(' ')).toContain('font-semibold');
+    expect(heading.split(' ')).not.toContain('text-check');
+  });
 });
