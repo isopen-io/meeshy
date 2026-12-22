@@ -21,7 +21,7 @@ import type { MediaCarrier } from '@/lib/view/media';
 
 import { modalLayersOpen } from '@/lib/view/modal-layers';
 
-import MediaViewer from './media-viewer';
+import MediaViewer, { preloadViewerScenePage } from './media-viewer';
 
 /**
  * P0 — LA VISIONNEUSE PLEIN ÉCRAN (#6169, #6221) : le POC livrait
@@ -45,10 +45,11 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  // Le moteur de scène est chargé À LA DEMANDE (`lazy`, `viewer-scene-page.tsx`)
-  // — pré-chauffé ici pour que le PREMIER témoin de la nature scène ne paie
-  // pas seul la compilation (même motif que `feed-scene-surface.test.tsx`).
-  await import('./scene-player');
+  // La page scène est chargée À LA DEMANDE (`viewer-scene-page-lazy.ts`,
+  // #21663) et la galerie la PRÉCHARGE avant d'ouvrir la visionneuse
+  // (`scene-fullscreen-gallery.tsx`) : le témoin ouvre comme la galerie, sinon
+  // son PREMIER rendu suspend et la page n'est pas encore peinte (#25635).
+  await preloadViewerScenePage();
   // La page VIDÉO ACTIVE déclenche un `toggle()` (donc `element.play()`) DÈS
   // le montage (`ViewerVideoPage`, effet `isActive`) — jamais après un clic,
   // à la différence de `VideoTile`. Impossible de stubber l'ÉLÉMENT après
