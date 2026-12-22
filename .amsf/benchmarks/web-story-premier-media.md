@@ -183,3 +183,46 @@ Déterministe, donc gardé en CI :
 - `src/routes/story-critical-path.test.ts` : `query.ts`, `peer-avatar.tsx`, `use-person-avatar-signals.ts` et `avatar-ring.tsx` hors du graphe statique de `/story`, plafond **311** modules source (505 avant) ;
 - `src/components/deferred-peer-avatar.test.tsx` : nu au premier rendu, signaux posés à l'arrivée sur la MÊME `<img>` et dans la même empreinte, retenus tant que la story n'a pas montré son contenu ;
 - `budgets.json › first_paint` (plafond 100 inchangé), à 97,41 Ko.
+
+---
+
+# La bannière de reprise d'appel après le premier média (#25659), l'étage d'appel hors de la première peinture (#25590)
+
+Mesuré le 2026-12-22 sur `dev` à `6cdb0620702` (avant) et sur `claude/web-poids-suite-appel` fusionnée avec ce même `dev` (après), par l'agent performance. Même matériel (conteneur 4 vCPU Xeon 2,30 GHz, Chromium for Testing ÷4, 390 × 844, contexte neuf par passe, constructions servies ensemble et alternées ; moyenne de charge 2,1 à 2,9).
+
+## Commande
+
+```bash
+cd packages/shared && bun run build
+cd apps/web
+git checkout origin/dev -- src vite.config.ts && bun run build && cp -r dist dist-avant && git checkout HEAD -- src vite.config.ts
+bun run build && cp -r dist dist-apres && node scripts/measure-weight.mjs
+RUNS=11 DISTS=dist-avant,dist-apres node scripts/measure-story-first-media.mjs
+RUNS=7 NET=4g DISTS=dist-avant,dist-apres node scripts/measure-story-first-media.mjs
+```
+
+## Goulot
+
+`CallResumeSlot` (monté par la bande du haut sur toutes les routes) lançait le chunk `call-resume-banner` au premier rendu : quinze fichiers (`call-resume-banner`, `call-detail`, `calls`, `call-sessions`, `fixtures-calls`, `conversations`, `conversation-preview-strings`, `glyphs-calls`, `call-control-law`, `role-law`, `call-pill-motion`, `use-pill-motion`, `call-arrives`, `view`, `call-dial.css`) partaient avant le premier média d'une story, sur les mêmes six connexions.
+
+## Avant / après
+
+| mesure | avant | après |
+|---|---|---|
+| première peinture (`measure-weight.mjs`) | 97,37 Ko | **94,52 Ko** |
+| `story_reader.static_chunks` | 127 | **126** |
+| st-video, local : octets / fichiers avant le média | 1 095,2 Ko / 227 | **1 025,7 Ko / 213** |
+| st-video, local : monté (médiane, 11) | 906 ms | 874 ms |
+| st-amie-2, local : monté (médiane, 11) | 920 ms | 862 ms |
+| st-video, 4G : monté (médiane, 7) | 3 154 ms | **2 893 ms** |
+| st-amie-2, 4G : monté (médiane, 7) | 3 136 ms | **2 878 ms** |
+
+Séries (monté, ms). Local st-video avant : 919, 838, 906, 892, 943, 812, 902, 921, 977, 1021, 903 · après : 874, 890, 825, 847, 885, 781, 835, 975, 961, 932, 829. Local st-amie-2 avant : 920, 870, 1020, 920, 822, 866, 831, 981, 923, 984, 834 · après : 959, 824, 874, 838, 776, 750, 862, 1038, 892, 919, 822. 4G st-video avant : 2962, 3019, 3081, 3218, 3154, 3322, 3310 · après : 2855, 2957, 2893, 2919, 2837, 3202, 2893. 4G st-amie-2 avant : 3202, 2995, 3145, 3136, 2968, 3205, 3090 · après : 2878, 2943, 2868, 2865, 2916, 3111, 2843.
+
+**Ce qui est prouvé** : 14 fichiers et 69,5 Ko de moins avant le premier média, `call-resume-banner` n'y est plus (relevé des ressources avant le média, une passe par construction), et −2,85 Ko de première peinture pour tous les lecteurs. En 4G émulée, les médianes baissent de ~260 ms et les séries se recouvrent peu (un seul point « après » au-dessus du minimum « avant » sur st-amie-2). En local, les séries se recouvrent : aucune conclusion de temps.
+
+## Seuil de régression
+
+- `budgets.json › first_paint.kb` = 95, `on_demand_chunks.story_reader.static_chunks` = 126 (`measure-weight.mjs`, déterministe pour une construction donnée).
+- `src/lib/calls/call-resume-gate.test.ts` : la bannière attend le contenu de la route sur une story, part tout de suite ailleurs ou quand un appel vit sur l'appareil.
+- Aucun seuil de temps : la machine est partagée.
