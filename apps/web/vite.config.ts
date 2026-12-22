@@ -857,6 +857,15 @@ export default defineConfig({
           if (/\/utils\/platform-privilege\.[jt]s$/.test(id)) return 'role-law';
           if (/\/types\/(world-identity|guest-attachment-kind-rules)\.[jt]s$/.test(id)) return 'guest-world-law';
           if (id.endsWith('/src/lib/view/media-transport.ts')) return 'media-time';
+          /**
+           * LE NOM, L'INITIALE ET LA PRÉSENCE D'UNE CONVERSATION (#25590) — `lib/view/conversation.ts` et
+           * `lib/api/preferences.ts` sont lus par presque toutes les routes (liste, fil, story, carte, profils) et par
+           * l'étage d'appel. Ils entraient dans l'entrée avec l'étage ; l'étage sorti de la première peinture, Rollup en
+           * faisait deux morceaux à part, et chaque route en payait deux allers-retours de plus (mesuré :
+           * `story_reader.static_chunks` 127 → 129). Dans le socle, ils coûtent 1,2 Ko à la première peinture et rien à
+           * la cascade.
+           */
+          if (/\/src\/lib\/(view\/conversation|api\/preferences)\.ts$/.test(id)) return 'core';
           if (/\/utils\/game\/(levels|level-steps|level-wire|mint|rarity|boosts|personal-mission|photo-moments|photo-catch-up|attention)\.[jt]s$/.test(id)) return 'game-law';
           return undefined;
         },
