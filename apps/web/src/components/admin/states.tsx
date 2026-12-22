@@ -104,8 +104,8 @@ export function AdminDeniedScreen({ language }: { readonly language: AdminLangua
         </p>
         <Link
           to="list"
-          className="mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-          style={{ backgroundColor: BRAND, minHeight: 44 }}
+          className="btn-press mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ backgroundColor: BRAND, minHeight: 44, outlineColor: BRAND }}
         >
           {translate(language, 'pending.back')}
         </Link>

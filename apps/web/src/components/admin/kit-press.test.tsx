@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 
+import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 
+import { AdminChartCard } from './charts/chart-card';
+import { AdminEntityChip } from './entity-chip';
 import { AdminInlineField } from './inline-field';
 import { AdminPager } from './pager';
 import { AdminSortControl } from './sort-control';
 import { AdminSummaryCard } from './summary-card';
 import { SortableTh } from './table-cells';
 import { AdminTabs } from './tabs';
+import { AdminDeniedScreen } from './states';
 
 /**
  * **CHAQUE GESTE DU KIT RÉPOND À L'APPUI** (#21522) — 44 px, un nom accessible, le focus du kit
@@ -74,5 +78,28 @@ describe('les gestes du kit d’administration répondent à l’appui', () => {
   test('la valeur d’un champ modifiable sur place', async () => {
     const host = await mount(<AdminInlineField id="bio" language="fr" label="Bio" value="Bonjour" onCommit={() => undefined} />);
     respondsToPress(host.querySelector<HTMLElement>('[data-admin-inline-view="bio"]'));
+  });
+
+  test('la puce d’une entité, lien vers sa fiche', async () => {
+    const host = await mount(
+      <AdminEntityChip language="fr" entity={{ kind: 'user', id: '64f1c2a9e8b7d6c5b4a39281', label: 'Awa Diop' }} />,
+      adminIdentityFixture({ role: 'BIGBOSS' }),
+    );
+    respondsToPress(host.querySelector<HTMLElement>('a[aria-label]'));
+  });
+
+  test('« Voir les données » d’un graphique', async () => {
+    const table = { caption: 'Messages', columns: ['Libellé', 'Valeur'], rows: [['mar.', '12']] };
+    const host = await mount(
+      <AdminChartCard language="fr" id="volume" title="Volume" summary="s" table={table} height={100} empty={false}>
+        <svg aria-hidden="true" />
+      </AdminChartCard>,
+    );
+    respondsToPress(host.querySelector<HTMLElement>('[data-admin-action="chart-table"]'));
+  });
+
+  test('le retour de l’écran refusé', async () => {
+    const host = await mount(<AdminDeniedScreen language="fr" />);
+    respondsToPress(host.querySelector<HTMLElement>('[data-admin-denied-screen] a'));
   });
 });
