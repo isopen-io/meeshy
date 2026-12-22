@@ -52,10 +52,9 @@ class CallStatusLabelLawTest {
     }
 
     @Test
-    fun `the ended panel closes by itself after a beat unless a retry is offered`() {
-        assertThat(CallStatusLabelLaw.autoDismissMillis(CallEndReason.Remote)).isEqualTo(1_500L)
-        assertThat(CallStatusLabelLaw.autoDismissMillis(CallEndReason.Failed("x"))).isNull()
-        assertThat(CallStatusLabelLaw.autoDismissMillis(CallEndReason.ConnectionLost)).isNull()
+    fun `the ended panel closes by itself after a beat and holds twelve seconds when a retry is offered`() {
+        assertThat(CallStatusLabelLaw.autoDismissMillis(retryOffered = false)).isEqualTo(1_500L)
+        assertThat(CallStatusLabelLaw.autoDismissMillis(retryOffered = true)).isEqualTo(12_000L)
     }
 
     @Test
