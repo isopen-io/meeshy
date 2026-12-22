@@ -452,4 +452,144 @@ final class MessageMenuRecetteTests: XCTestCase {
         let overlay = try source("Features/Main/Components/MessagePieceOverlay.swift")
         XCTAssertTrue(overlay.contains("MediaPieceSpeech.position("), "l'aperçu d'une pièce dit son rang par la même loi")
     }
+
+    // MARK: - #25346 — « Envoyer » dans Meeshy, « Partager » dans la feuille d'envoi (#21305)
+
+    private let encryptedExits = MessageExitOffer(law: .ordinary, holdsBlur: false, isEncrypted: true)
+    private let blurredExits = MessageExitOffer(law: .ordinary, holdsBlur: true, isEncrypted: false)
+    private let afterReadExits = MessageExitOffer(law: .afterReadFlame, holdsBlur: false, isEncrypted: false)
+
+    private func menu(exits: MessageExitOffer = .unrestricted, canForward: Bool = true) -> MessageMenuContext {
+        var ctx = MessageMenuContext(isMine: false, canEdit: false, canDelete: false, hasText: true, hasMedia: false,
+                                     hasTimebasedMedia: false, isPinned: false, isStarred: false, isEdited: false,
+                                     hasEditRevisions: false, exits: exits, isBlurred: exits.holdsBlur)
+        ctx.canForward = canForward
+        return ctx
+    }
+
+    private func moreActions(_ ctx: MessageMenuContext) -> [MoreItem] {
+        MessageActionResolver.moreSections(ctx).flatMap { section -> [MoreItem] in
+            if case .actions(let items) = section { return items }
+            return []
+        }
+    }
+
+    private var shareLabel: String { String(localized: "action.share", defaultValue: "Partager", bundle: .main) }
+
+    private func message() -> Message {
+        Message(id: "m1", conversationId: "c1", senderId: "u2", content: "Bonjour", originalLanguage: "fr")
+    }
+
+    func test_forwardVerb_ordinary_saysSendWithThePostGlyph() {
+        XCTAssertEqual(MessageActionVerb.forward.label,
+                       String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main),
+                       "« Transférer » devient « Envoyer » : le mot de l'Envoyer des posts, réels et cartes (#21305)")
+        XCTAssertEqual(MessageActionVerb.forward.symbol, "paperplane", "et son icône")
+        XCTAssertEqual(MessageRowOffer.Action.forward.accessibilityName, MessageActionVerb.forward.label,
+                       "VoiceOver dit le même mot que le menu")
+    }
+
+    func test_sendSheetCopy_messageSource_saysSendLikeEveryOtherSource() {
+        XCTAssertEqual(ShareSheetCopy.title(.forward), ShareSheetCopy.title(.send))
+        XCTAssertEqual(ShareSheetCopy.sendButton(.forward, count: 2), ShareSheetCopy.sendButton(.send, count: 2))
+    }
+
+    func test_moreSections_ordinaryMessage_offersSendAndNoTopLevelShare() {
+        let ctx = menu()
+        XCTAssertTrue(moreActions(ctx).contains(.forward))
+        XCTAssertFalse(moreActions(ctx).map(\.verb.label).contains(shareLabel),
+                       "« Partager » vit dans la feuille d'envoi, jamais au premier niveau de « Plus… »")
+        XCTAssertTrue(ctx.sendsInMeeshy)
+    }
+
+    func test_moreSections_encryptedMessage_offersSendOutsideMeeshyOnly() {
+        let ctx = menu(exits: encryptedExits)
+        XCTAssertTrue(moreActions(ctx).contains(.forward),
+                      "le message sortait par « Partager » : « Envoyer » doit mener à la feuille qui le porte")
+        XCTAssertFalse(ctx.sendsInMeeshy, "… sans destinataire Meeshy : la loi de transfert ne change pas")
+    }
+
+    func test_moreSections_forwardRefusedByTheLaw_offersSendOutsideMeeshyOnly() {
+        let ctx = menu(canForward: false)
+        XCTAssertTrue(moreActions(ctx).contains(.forward))
+        XCTAssertFalse(ctx.sendsInMeeshy)
+    }
+
+    func test_moreSections_blurredMessage_sendsInMeeshyOnly() {
+        let ctx = menu(exits: blurredExits)
+        XCTAssertTrue(moreActions(ctx).contains(.forward), "D8 : un flouté se transfère, flou hérité")
+        XCTAssertTrue(ctx.sendsInMeeshy)
+        XCTAssertFalse(ctx.exits.offers(.share), "… et ne sort pas de Meeshy")
+    }
+
+    func test_moreSections_afterReadFlame_offersNoSend() {
+        XCTAssertFalse(moreActions(menu(exits: afterReadExits)).contains(.forward))
+    }
+
+    func test_rowOffer_messageLeavingOnlyOutside_neverArmsTheForwardSwipe() {
+        XCTAssertFalse(MessageRowOffer(menu: menu(exits: encryptedExits)).canForward,
+                       "le glissé et la sélection transfèrent DANS Meeshy : ils ne s'arment pas pour un « Partager » seul")
+        XCTAssertTrue(MessageRowOffer(menu: menu()).canForward)
+    }
+
+    func test_composerForward_singleMessageLeavingOnlyOutside_opensTheSendSheet() {
+        var state = ConversationComposerState()
+        var encrypted = message()
+        encrypted.isEncrypted = true
+        XCTAssertTrue(state.forward([encrypted]), "« Envoyer » ouvre la feuille où vit « Partager »")
+        XCTAssertEqual(state.forwardMessage?.id, encrypted.id)
+    }
+
+    func test_composerForward_selectionThatOnlyLeavesOutside_opensNothing() {
+        var state = ConversationComposerState()
+        var first = message()
+        first.isEncrypted = true
+        var second = Message(id: "m2", conversationId: "c1", senderId: "u2", content: "Salut", originalLanguage: "fr")
+        second.isEncrypted = true
+        XCTAssertFalse(state.forward([first, second]), "une sélection part dans Meeshy, ou ne part pas")
+        XCTAssertNil(state.forwardMessage)
+    }
+
+    func test_sendSheetHost_sendsInMeeshyByDefault() {
+        XCTAssertTrue(ShareSheetHostActions().sendsInMeeshy)
+    }
+
+    func test_sendSurfaces_readTheVerbAndOpenTheSendSheet() throws {
+        let bar = try source("Features/Main/Views/ConversationSelectionBar.swift")
+        XCTAssertTrue(bar.contains("MessageActionVerb.forward.label"), "la barre de sélection dit le verbe de la table")
+        XCTAssertFalse(bar.contains("\"message-detail.tab.forward\""))
+        let sheets = try source("Features/Main/Views/ConversationView+MessageSheets.swift")
+        XCTAssertTrue(sheets.contains("onForward: { actions.forward([msg]) }"),
+                      "« Envoyer » de « Plus… » ouvre la feuille d'envoi, comme le porteur l'a tranché le 2026-12-20")
+        XCTAssertFalse(sheets.contains("overlayState.shareMessage"), "plus de feuille système de premier niveau")
+        let forward = try source("Features/Main/Views/ConversationView+Forward.swift")
+        XCTAssertTrue(forward.contains("sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)"),
+                      "la feuille d'envoi sait quand le message ne part pas dans Meeshy")
+        let sheet = try source("Features/Share/ShareSheetView.swift")
+        XCTAssertTrue(sheet.contains("if actions.sendsInMeeshy"), "sans envoi Meeshy, ni destinataires ni barre d'envoi")
+    }
+
+    func test_focalAuthorBlockMenu_forward_saysTheMessageSendVerb() {
+        XCTAssertEqual(FocalAuthorBlock.menuTitle(.forward), MessageActionVerb.forward.label,
+                       "l'appui long de la ligne de l'auteur dit « Envoyer », le mot du menu du message")
+    }
+
+    func test_myStoryMenu_forward_saysSendWithThePaperPlane() throws {
+        let menu = try source("Features/Stories/Views/MyStoryActionMenu.swift")
+        XCTAssertFalse(menu.contains("\"story.mine.forward\""), "ma story ne dit plus « Transférer »")
+        XCTAssertTrue(menu.contains("String(localized: \"story.viewer.action.send\", defaultValue: \"Envoyer\", bundle: .main), systemImage: \"paperplane\""),
+                      "« Envoyer » de ma story : le mot et l'avion en papier du lecteur de stories")
+    }
+
+    func test_forwardSwipe_showsThePaperPlaneOfTheMenu() throws {
+        let swipe = try source("Features/Main/Views/BubbleSwipeContainer.swift")
+        XCTAssertTrue(swipe.contains("isReplyDir ? \"arrowshape.turn.up.left.fill\" : \"paperplane.fill\""),
+                      "le glissé « Envoyer » montre l'avion en papier du menu, plus la flèche de « Transférer »")
+    }
+
+    func test_composerOverflowShare_isAnOutsideShare_neverForward() {
+        XCTAssertEqual(ComposerOverflowCopy.label(.share),
+                       String(localized: "composer.rail.title.share", defaultValue: "Partager", bundle: .main),
+                       "l'export du composer sort de Meeshy : « Partager », jamais « Transférer »")
+    }
 }

@@ -177,9 +177,9 @@ struct GroupCallStageView: View {
 
     /// P14.10 — la vignette choisie grandit depuis sa case et les autres glissent
     /// vers le bandeau ; sous « Réduire les animations », un fondu court.
-    private var stageAnimation: Animation {
+    private var stageAnimation: Animation? {
         GroupCallStageMotion.movesTiles(reduceMotion: reduceMotion)
-            ? .spring(response: 0.4, dampingFraction: 0.85)
+            ? MeeshyMotion.animation(.rise, reduce: false)
             : .easeInOut(duration: GroupCallStageMotion.fadeDuration)
     }
 
@@ -348,7 +348,7 @@ struct GroupCallStageView: View {
 
     private var zoomResetTap: some Gesture {
         TapGesture(count: 2).onEnded {
-            withAnimation(.easeOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2)) {
+            withAnimation(CallChromeStow.shortFade(reduceMotion: reduceMotion)) {
                 zoom = 1
                 pan = .zero
             }

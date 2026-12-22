@@ -288,7 +288,9 @@ const messagesDraft = (messages: readonly ShareMessage[]): Draft => {
   if (kept.length === 0) return blockedDraft(withdrawn[0]?.reason ?? 'unavailable', withdrawn);
 
   const nature = natureOf(kept.map((message) => ({ message, pieces: message.pieces ?? [] })));
-  const textOffer = kept.some((message) => hasText(message.text)) ? plain('copy-text') : NO_OFFER;
+  // #25346 : le texte qui se copie se partage aussi hors de Meeshy — « Partager » vit
+  // dans la feuille d'envoi, et un message texte n'en a plus d'autre porte.
+  const textOffer = kept.some((message) => hasText(message.text)) ? plain('copy-text', 'share-out') : NO_OFFER;
   const sole = kept.length === 1 ? kept[0] : null;
   const pieces = sole?.pieces ?? [];
   const publishable = pieces.length > 0 ? merge(publicationOffer(pieces), plain('save', 'share-out')) : NO_OFFER;

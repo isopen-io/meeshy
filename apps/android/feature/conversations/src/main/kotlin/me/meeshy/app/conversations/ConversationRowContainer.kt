@@ -1,6 +1,8 @@
 package me.meeshy.app.conversations
 
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.ui.call.LocalActiveCallIdentity
+import me.meeshy.ui.call.LocalReturnToActiveCall
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -112,12 +114,18 @@ internal fun ConversationRowContainer(
     val spokenPoints = engagement?.let { conversationEngagementDescription(it) }
     val label = rowAccessibilityLabel(model, title, rowPreview, timeLabel, isPinned, isMuted, spokenPoints)
     val opensHint = stringResource(R.string.conversations_row_opens_conversation)
-    val joinCallDescription = stringResource(R.string.row_join_call_a11y)
+    val callIdentity = LocalActiveCallIdentity.current
+    val joinPresence = remember(callIdentity, conversation.id) { callIdentity.presenceInConversation(conversation.id) }
+    val inTheCall = ConversationRowJoinCall.isInTheCall(joinPresence)
+    val returnToCall = LocalReturnToActiveCall.current
+    val joinCallDescription = stringResource(ConversationRowJoinCall.chipDescription(inTheCall))
     val showsJoin = ConversationRowJoinCall.isVisible(
         callInProgress = model.callInProgress,
         isLocked = model.isLocked,
         isTyping = line2 == RowLine2.TYPING,
+        presence = joinPresence,
     )
+    val onJoinOrReturn = if (inTheCall) returnToCall else actions.onJoinCall
     val scale by animateFloatAsState(
         targetValue = ConversationRowAppearance.dragScale(model.isDragging),
         animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Morph, LocalReduceMotion.current),
@@ -153,7 +161,7 @@ internal fun ConversationRowContainer(
                     if (showsJoin) {
                         customActions = listOf(
                             CustomAccessibilityAction(joinCallDescription) {
-                                actions.onJoinCall()
+                                onJoinOrReturn()
                                 true
                             },
                         )
@@ -172,7 +180,8 @@ internal fun ConversationRowContainer(
                 rowPreview = rowPreview,
                 line2 = line2,
                 timeLabel = timeLabel,
-                onJoinCall = actions.onJoinCall.takeIf { showsJoin },
+                onJoinCall = onJoinOrReturn.takeIf { showsJoin },
+                joinInTheCall = inTheCall,
                 engagement = engagement,
                 avatarGestures = avatarGestures,
             )

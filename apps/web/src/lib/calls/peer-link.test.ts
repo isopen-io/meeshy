@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { writeHideIpAddress } from './call-address-privacy';
-import { ANSWER_RESEND_DELAYS_MS, OFFER_RESEND_DELAYS_MS, createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
+import { ANSWER_RESEND_DELAYS_MS, OFFER_RESEND_DELAYS_MS, createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, RESTART_BOUNDS, type LinkCadence, type LinkState, type OutgoingSignal } from './peer-link';
 
 /**
  * LE LIEN PAIR-À-PAIR (#6382, #8044) — les trois règles d'iOS
@@ -69,7 +69,7 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly delivery?: (signal: OutgoingSignal) => Promise<'acked' | 'lost'>; readonly random?: () => number } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly delivery?: (signal: OutgoingSignal) => Promise<'acked' | 'lost'>; readonly random?: () => number; readonly cadence?: LinkCadence } = {}) {
   const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
@@ -88,6 +88,7 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     localStream,
     ...(options.receiveOnly === true ? { receiveOnly: true } : {}),
     ...(options.holdAnswer === true ? { holdAnswer: true } : {}),
+    ...(options.cadence === undefined ? {} : { cadence: options.cadence }),
     ...(options.shapeSdp === undefined ? {} : { shapeSdp: options.shapeSdp }),
     send: (signal) => {
       sent.push(signal);
@@ -148,8 +149,64 @@ describe('règles pures', () => {
     expect(restartBackoffMs(1, 0)).toBe(0);
   });
 
+  test('le maillage d’un appel de groupe reprend comme iOS et Android : 0, 2, 4, 8, 16, 16 s (#25361)', () => {
+    expect([1, 2, 3, 4, 5, 6].map((attempt) => restartBackoffMs(attempt, 0.5, 'mesh'))).toEqual([0, 2_000, 4_000, 8_000, 16_000, 16_000]);
+    expect([1, 2, 3, 4, 5, 6].map((attempt) => restartBackoffMs(attempt, 0.5, 'duo'))).toEqual([0, 2_000, 4_000, 4_000, 4_000, 4_000]);
+  });
+
   test('huit reprises avant la dernière chance, comme iOS', () => {
     expect(ICE_RESTART_MAX_ATTEMPTS).toBe(8);
+  });
+});
+
+describe('reprise ICE d’un lien de groupe (#25361)', () => {
+  test('la grâce d’un lien de maillage est de 3 s, celle d’un duo de 3,5 s', () => {
+    const mesh = link({ cadence: 'mesh' });
+    mesh.fake.setState('connected');
+    mesh.fake.setState('disconnected');
+    expect(mesh.timers[0]?.ms).toBe(3_000);
+    const duo = link();
+    duo.fake.setState('connected');
+    duo.fake.setState('disconnected');
+    expect(duo.timers[0]?.ms).toBe(3_500);
+  });
+
+  test('un lien de maillage est « failed » après 5 reprises ratées, un duo en tient 8', () => {
+    const reprises = (cadence: LinkCadence | undefined): number => {
+      const { fake, states } = link(cadence === undefined ? {} : { cadence });
+      fake.setState('connected');
+      let n = 0;
+      while (states.at(-1) !== 'failed' && n < 20) {
+        fake.setState('failed');
+        n += 1;
+      }
+      return n - 1;
+    };
+    expect(reprises('mesh')).toBe(RESTART_BOUNDS.mesh.maxAttempts);
+    expect(reprises(undefined)).toBe(RESTART_BOUNDS.duo.maxAttempts);
+  });
+
+  test('un lien de maillage garde la dernière chance par le relais après ses 5 reprises (#19776)', () => {
+    const { fake, states } = link({ cadence: 'mesh', iceServers: [{ urls: 'turn:relay.example.test:3478', username: 'u', credential: 'c' }] });
+    fake.setState('connected');
+    for (let attempt = 0; attempt < RESTART_BOUNDS.mesh.maxAttempts; attempt += 1) fake.setState('failed');
+    expect(fake.calls.some((call) => call.endsWith(':relay'))).toBe(false);
+    fake.setState('failed');
+    expect(fake.calls).toContain('config:0:relay');
+    expect(states.at(-1)).toBe('reconnecting');
+    fake.setState('failed');
+    expect(states.at(-1)).toBe('failed');
+  });
+
+  test('les reprises d’un lien de maillage attendent 0, 2, 4, 8, 16 s', () => {
+    const { fake, timers } = link({ cadence: 'mesh', random: () => 0.5 });
+    fake.setState('connected');
+    const delays: number[] = [];
+    for (let n = 0; n < 5; n += 1) {
+      fake.setState('failed');
+      delays.push(timers.filter((timer) => timer.active).at(-1)?.ms ?? -1);
+    }
+    expect(delays).toEqual([0, 2_000, 4_000, 8_000, 16_000]);
   });
 });
 
@@ -404,6 +461,16 @@ describe('reprise ICE', () => {
     peer.restartIce();
     await flush();
     expect(fake.calls).not.toContain('createOffer:restart');
+  });
+
+  test('restartIce { firstNegotiation } relance une connexion qui ne s\'établit pas, une seule fois, sans la dire « reconnexion » (#24459)', async () => {
+    const { peer, fake, states, timers } = link();
+    await peer.offer();
+    peer.restartIce({ firstNegotiation: true });
+    await flush();
+    expect(fake.calls.filter((call) => call === 'createOffer:restart')).toHaveLength(1);
+    expect(states).not.toContain('reconnecting');
+    expect(timers.some((timer) => timer.active && timer.ms === ICE_RESTART_WATCHDOG_MS)).toBe(true);
   });
 
   test('si la veille trouve le lien connecté mais l’offre sans réponse, elle l’annule sans rien renvoyer', async () => {
@@ -760,6 +827,29 @@ describe('lien retenu pendant la sonnerie (#24457)', () => {
     expect(sent).toEqual([]);
     expect(states).toEqual([]);
     expect(fake.pc.signalingState).toBe('have-remote-offer');
+  });
+
+  test('masqué sans relais, l\u2019offre reçue pendant la sonnerie ne dit rien : aucun échec, aucune négociation', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ holdAnswer: true, transport: 'relay', iceServers: [{ urls: 'stun:stun.example.test' }], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(missing).toBe(0);
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.calls).not.toContain('setRemote:offer');
+    expect(fake.calls.some((call) => call.startsWith('setLocal:'))).toBe(false);
+  });
+
+  test('masqué sans relais, le décroché dit l\u2019échec une fois, sans réponse ni candidat', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ holdAnswer: true, transport: 'relay', iceServers: [{ urls: 'stun:stun.example.test' }], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    await peer.answer();
+    await peer.answer();
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.calls.some((call) => call.startsWith('setLocal:'))).toBe(false);
   });
 
   test('un candidat reçu pendant la retenue est appliqué, pas perdu', async () => {

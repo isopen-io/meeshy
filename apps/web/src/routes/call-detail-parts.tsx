@@ -5,6 +5,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { CALLS_GLYPHS, type CallsGlyphName } from '@/components/glyphs-calls';
 import { callAbsoluteDate, callDataLabel, type CallDetail, type CallDetailParticipant } from '@/lib/calls/call-detail';
 import type { CallMedia } from '@/lib/calls/call-store';
@@ -272,43 +273,33 @@ export function CallDetailCard({
   );
 }
 
+const CALL_DETAIL_STATE = {
+  'not-found': { kind: 'denied', title: 'callJoin.detail.notFound.title', body: 'callJoin.detail.notFound.body' },
+  offline: { kind: 'offline', title: 'calls.offline.title', body: 'calls.offline.cold.body' },
+  error: { kind: 'error', title: 'calls.error.title', body: 'calls.error.body' },
+} as const;
+
+/** Introuvable, hors ligne ou en panne : le bloc d'état du kit (#25761) ; seule la panne se réessaie, occupée pendant l'essai. */
 export function CallDetailState({
   language,
   kind,
   onRetry,
+  isPending = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly kind: 'not-found' | 'error' | 'offline';
   readonly onRetry?: () => void;
+  readonly isPending?: boolean | undefined;
 }) {
-  const [title, body] =
-    kind === 'not-found'
-      ? (['callJoin.detail.notFound.title', 'callJoin.detail.notFound.body'] as const)
-      : kind === 'offline'
-        ? (['calls.offline.title', 'calls.offline.cold.body'] as const)
-        : (['calls.error.title', 'calls.error.body'] as const);
+  const state = CALL_DETAIL_STATE[kind];
   return (
-    <div role="alert" data-call-detail-state={kind} className="grid flex-1 content-center justify-items-center gap-3 px-6 py-10 text-center">
-      <span aria-hidden="true" style={{ color: kind === 'not-found' ? INK_2 : MISSED_INK }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: INK }}>
-        {translate(language, title)}
-      </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translate(language, body)}
-      </p>
-      {kind === 'error' && onRetry !== undefined ? (
-        <button
-          type="button"
-          data-call-detail-retry
-          onClick={onRetry}
-          className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ backgroundColor: 'var(--ios-indigo-600)', minHeight: 44, outlineColor: BRAND }}
-        >
-          {translate(language, 'calls.retry')}
-        </button>
-      ) : null}
+    <div data-call-detail-state={kind} className="grid flex-1 content-center px-6 py-10">
+      <MeeshyStateBlock
+        kind={state.kind}
+        title={translate(language, state.title)}
+        message={translate(language, state.body)}
+        primary={kind === 'error' && onRetry !== undefined ? { title: translate(language, 'calls.retry'), perform: onRetry, isPending, data: { 'data-call-detail-retry': '' } } : undefined}
+      />
     </div>
   );
 }

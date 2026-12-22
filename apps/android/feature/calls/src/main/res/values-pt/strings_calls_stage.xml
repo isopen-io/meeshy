@@ -5,6 +5,7 @@
     <string name="call_stage_remote_live">Vídeo ao vivo</string>
     <string name="call_stage_peer_muted">Contato silenciado</string>
     <string name="call_stage_peer_network">Rede fraca (contato)</string>
+    <string name="call_stage_peer_reconnecting">%1$s está reconectando…</string>
     <string name="call_stage_signaling">Servidor desconectado</string>
     <string name="call_stage_network_lost">Rede perdida</string>
     <string name="call_stage_tile_swap">Trocar vídeos</string>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import {
@@ -10,10 +10,12 @@ import {
   type PillAnnouncementStoreApi,
   type PillAnnouncementTone,
 } from '@/lib/view/sync-pill-announcements';
+import { announcementCategory, SYNC_PILL_DEFAULTS, visibleAnnouncements, type SyncPillPreferences } from '@/lib/view/sync-pill-filter';
 
 import { BatteryGlyph } from './battery-glyph';
 import { CallAvailabilityGlyph } from './call-availability-glyph';
 import { FallGlyph } from './fall-glyph';
+import { Glyph } from './glyph';
 import { InactivityGlyph } from './inactivity-glyph';
 import { LocalTimeGlyph } from './local-time-glyph';
 import { PhoneCallGlyph } from './phone-call-glyph';
@@ -27,24 +29,36 @@ import { UnwellGlyph } from './unwell-glyph';
  * (`lib/view/sync-pill-announcements.ts`) : l'annonce de tête parle quatre secondes, puis cède ; la file vide, la
  * pastille disparaît. `suppressed` : la pastille dit plus urgent (un envoi échoué, la coupure du réseau) — la tête
  * attend sans que son temps de parole ne coure, et part sans avoir été dite si elle attend trop.
+ *
+ * **Les réglages trient la file** (#25339, `visibleAnnouncements`) : une famille coupée se retire sans être dite, et
+ * une ALERTE (chute, malaise, SOS, inactivité) passe devant tout — rien ne la fait attendre, pas même un envoi échoué.
  */
 export function useShownPillAnnouncement({
   store = pillAnnouncementStore,
   suppressed,
+  preferences = SYNC_PILL_DEFAULTS,
 }: {
   readonly store?: PillAnnouncementStoreApi;
   readonly suppressed: boolean;
+  readonly preferences?: SyncPillPreferences;
 }): PillAnnouncement | null {
   const queue = useStore(store, (state) => state.queue);
+  const shown = useMemo(() => visibleAnnouncements(queue, preferences), [queue, preferences]);
   const [now, setNow] = useState(() => Date.now());
-  const head = currentPillAnnouncement({ queue, now: Date.now() });
+  const head = currentPillAnnouncement({ queue: shown, now: Date.now() });
   const headId = head?.id ?? null;
+  const silenced = suppressed && (head === null || announcementCategory(head) !== 'safety');
 
   useEffect(() => {
-    if (headId === null || suppressed) return undefined;
+    if (headId === null || silenced) return undefined;
     const timer = setTimeout(() => store.getState().retire(headId), ANNOUNCEMENT_DWELL_MS);
     return () => clearTimeout(timer);
-  }, [headId, suppressed, store]);
+  }, [headId, silenced, store]);
+
+  /* Une famille coupée ne garde pas la pastille armée : ses annonces partent sans être dites. */
+  useEffect(() => {
+    queue.filter((entry) => !shown.includes(entry)).forEach((entry) => store.getState().retire(entry.id));
+  }, [queue, shown, store]);
 
   /* Une file qui ne contient plus que des annonces périmées se vide : rien ne doit garder la pastille armée. */
   useEffect(() => {
@@ -56,7 +70,7 @@ export function useShownPillAnnouncement({
     return () => clearTimeout(timer);
   }, [queue, now, store]);
 
-  return suppressed ? null : head;
+  return silenced ? null : head;
 }
 
 const TEINTE: Readonly<Record<PillAnnouncementTone, { readonly fond: string; readonly encre: string }>> = {
@@ -73,6 +87,7 @@ export function PillAnnouncementBody({ announcement }: { readonly announcement: 
       key={announcement.id}
       data-sync-pill="announcement"
       data-sync-pill-announcement={announcement.key}
+      data-act-advance={announcement.icon.kind === 'game' ? announcement.icon.difficulty : undefined}
       className="flex max-w-full items-center gap-1.5 rounded-chip px-3 py-1.5 text-check font-semibold shadow-lg"
       style={{ backgroundColor: teinte.fond, color: teinte.encre }}
     >
@@ -92,5 +107,6 @@ function PillAnnouncementIconOf({ icon }: { readonly icon: PillAnnouncement['ico
   if (icon.kind === 'sleep') return <SleepGlyph awake={icon.awake} size={16} />;
   if (icon.kind === 'unwell') return <UnwellGlyph size={16} />;
   if (icon.kind === 'callAvailability') return <CallAvailabilityGlyph size={16} />;
+  if (icon.kind === 'game') return <Glyph name="trophy" size={14} />;
   return <BatteryGlyph level={icon.level ?? 0} tone={icon.level === null ? 'off' : 'low'} charging={icon.charging} width={18} ink="currentColor" />;
 }

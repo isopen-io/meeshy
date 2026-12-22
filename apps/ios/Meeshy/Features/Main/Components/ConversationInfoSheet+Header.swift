@@ -71,7 +71,7 @@ extension ConversationInfoSheet {
                 accentColor: accentColor,
                 avatarURL: conversation.avatar
             )
-            .overlay(Circle().stroke(theme.backgroundPrimary, lineWidth: 4))
+            .avatarCutout(theme.backgroundPrimary, width: 2)
         }
     }
 

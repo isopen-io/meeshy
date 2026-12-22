@@ -101,7 +101,7 @@ struct RecentMediaGridBand: View {
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(minWidth: 150, minHeight: 44)
-        .meeshyGlass(in: Capsule(), isInteractive: true)
+        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
     }
 
     private var density: some View {
@@ -114,7 +114,7 @@ struct RecentMediaGridBand: View {
                 session.showMoreImages()
             }
         }
-        .meeshyGlass(in: Capsule(), isInteractive: true)
+        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
         .accessibilityElement(children: .contain)
         .accessibilityValue(String(localized: "composer.gallery.density.value", defaultValue: "\(session.columns) par rangée", bundle: .main))
     }
@@ -196,6 +196,7 @@ struct RecentMediaGridBand: View {
             .accessibilityIdentifier("composer.gallery.selection.more")
         }
         .foregroundStyle(Color.white)
+        .background(Capsule().fill(tint))
         .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
         .opacity(options.isEnabled(options.primary) ? 1 : 0.5)
     }

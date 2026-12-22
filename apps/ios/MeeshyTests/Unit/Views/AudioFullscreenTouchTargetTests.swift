@@ -122,6 +122,33 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
         )
     }
 
+    // MARK: - La capsule d'un fichier son (#21694)
+
+    func test_fileHeroCapsule_reachesTheFortyFourPointFloor() {
+        XCTAssertLessThan(AudioFullscreenFileHero.capsuleHeight, 44, "la capsule est dessinée fine")
+        XCTAssertGreaterThanOrEqual(
+            AudioFullscreenFileHero.capsuleHeight + 2 * AudioFullscreenFileHero.touchOutset, 44,
+            "sa marge de toucher invisible la porte à 44 pt sous le doigt"
+        )
+    }
+
+    /// Le portrait d'un vocal portait « Média suivant » / « Média précédent » pour VoiceOver ; le héros d'un fichier
+    /// son n'a pas de portrait, et ces chemins ne doivent pas partir avec lui.
+    func test_everyHeroForm_keepsTheCarouselActions() throws {
+        let views = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Views")
+        let page = try strippedSource()
+        let forms = try String(contentsOf: views.appendingPathComponent("AudioFullscreenHeroForms.swift"), encoding: .utf8)
+        XCTAssertEqual(
+            page.components(separatedBy: "AudioFullscreenCarouselActions(onNext: onNext, onPrevious: onPrevious)").count - 1, 2,
+            "le portrait et la capsule portent les mêmes actions de page"
+        )
+        XCTAssertTrue(forms.contains(".modifier(carousel)"), "la capsule du fichier son pose les actions qu'on lui passe")
+        XCTAssertTrue(forms.contains("\"feed.carousel.next\"") && forms.contains("\"feed.carousel.previous\""))
+    }
+
     func test_everyRaisedControlKeepsItsAccessibilityLabel() throws {
         // The motor pass must not cost the screen-reader pass: all three controls are
         // icon-only, so each needs a name.
@@ -133,4 +160,17 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
             )
         }
     }
+
+    // MARK: - Lecture / pause : l'atome du kit, pourcentage non interactif (#21831)
+
+    func test_transportPlay_isTheKitControl_whosePercentIsNotAButton() throws {
+        let source = try strippedSource()
+        let control = try window(after: "private func playButton(", in: source, span: 1200)
+        XCTAssertTrue(control.contains("AudioPlayerPlayControl("), "une seule façon de jouer un audio : l'atome du kit")
+        XCTAssertTrue(control.contains("inFullscreen: true"), "en plein écran, le pourcentage n'est pas un bouton")
+        XCTAssertTrue(control.contains("onOpenFullscreen: nil"), "le plein écran ne s'ouvre pas lui-même")
+        XCTAssertTrue(source.contains("onChromeInteraction()\n        if player.attachmentId == attachment.id"),
+                      "toucher lecture garde le chrome affiché, comme avant")
+    }
 }
+

@@ -77,6 +77,16 @@ const ar = {
   'settings.privacy.analytics.info': 'قياسات استخدام مجهولة: الشاشات المفتوحة والميزات المستخدمة والأعطال. لا محتوى رسائلك ولا جهات اتصالك أبدًا. يسري الإعداد فورًا.',
   'settings.media.autosave.question': 'ما الوسائط التي تُحفظ؟',
   'settings.media.autosave.note': 'تنضم الصور ومقاطع الفيديو المستلمة إلى المعرض مرة واحدة. لا تُحفظ أبدًا الوسائط المؤقتة أو الضبابية أو ذات العرض الواحد.',
+  'settings.sync_pill.title': 'شارة المزامنة',
+  'settings.sync_pill.question': 'ما الذي يظهر دائمًا؟',
+  'settings.sync_pill.footer': 'تظهر دائمًا عمليات الإرسال الفاشلة وتنبيهات المقربين منك.',
+  'settings.sync_pill.typing_direct': 'الكتابة في محادثاتي الخاصة',
+  'settings.sync_pill.typing_groups': 'الكتابة في المجموعات',
+  'settings.sync_pill.typing_communities': 'الكتابة في المجتمعات والقنوات',
+  'settings.sync_pill.connection': 'الاتصال وعدم الاتصال',
+  'settings.sync_pill.outbox': 'الإرسال الجاري',
+  'settings.sync_pill.close_ones': 'إشعارات المقربين مني',
+  'settings.sync_pill.game': 'فصل اللعبة',
 } as const satisfies CircleNotifyCatalog;
 
 export default ar;

@@ -102,18 +102,24 @@ struct CommunityJoinRequestRow: View {
 
             Spacer(minLength: MeeshySpacing.xs)
 
-            decisionButton(
-                systemImage: "xmark",
-                tint: theme.textMuted,
-                label: String(format: String(localized: "community.members.requests.rejectLabel", defaultValue: "Refuser la demande de %@", bundle: .module), request.name),
-                action: onReject
-            )
-            decisionButton(
-                systemImage: "checkmark",
-                tint: MeeshyColors.success,
-                label: String(format: String(localized: "community.members.requests.acceptLabel", defaultValue: "Accepter la demande de %@", bundle: .module), request.name),
-                action: onAccept
-            )
+            // Même recette que les demandes d'amis : deux disques de verre de 36, écartés pour que leurs cibles de 44
+            // ne se chevauchent pas ; l'attente se dit par l'état désactivé du kit.
+            MeeshyGlassGroup(spacing: Self.decisionSpacing) {
+                HStack(spacing: Self.decisionSpacing) {
+                    decisionButton(
+                        systemImage: "xmark",
+                        tint: theme.textMuted,
+                        label: String(format: String(localized: "community.members.requests.rejectLabel", defaultValue: "Refuser la demande de %@", bundle: .module), request.name),
+                        action: onReject
+                    )
+                    decisionButton(
+                        systemImage: "checkmark",
+                        tint: MeeshyColors.success,
+                        label: String(format: String(localized: "community.members.requests.acceptLabel", defaultValue: "Accepter la demande de %@", bundle: .module), request.name),
+                        action: onAccept
+                    )
+                }
+            }
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.smPlus)
@@ -126,18 +132,14 @@ struct CommunityJoinRequestRow: View {
         return [country, asked].compactMap { $0 }.joined(separator: " · ")
     }
 
+    private static let decisionSize: MeeshyGlassButtonSize = .s36
+    private static var decisionSpacing: CGFloat {
+        max(MeeshySpacing.sm, MeeshyTapTarget.inset(forVisualSide: CGFloat(decisionSize.diameter)) * 2)
+    }
+
     private func decisionButton(systemImage: String, tint: Color, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .meeshyScaledFont(MeeshyIconSize.sm, weight: .bold)
-                .foregroundStyle(tint)
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .background(Circle().fill(tint.opacity(0.12)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .opacity(busy ? 0.4 : 1)
-        .accessibilityLabel(label)
+        MeeshyGlassButton(systemImage: systemImage, label: label, size: Self.decisionSize, tone: .theme,
+                          glyphTint: tint, action: action)
+            .disabled(busy)
     }
 }

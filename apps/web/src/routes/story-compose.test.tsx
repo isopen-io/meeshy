@@ -346,7 +346,7 @@ describe('StoryComposeScreen — les états refus, hors-ligne et échec de mont�
     act(() => publishButton(el)!.click());
     await flush();
     expect(bench.posts).toHaveLength(0);
-    expect(publishButton(el)?.textContent).toBe('En attente du réseau…');
+    expect(publishButton(el)?.textContent).toBe('En attente…');
 
     act(() => {
       Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
@@ -643,7 +643,7 @@ describe('StoryComposeScreen — l’audience se choisit, voyage et se retient (
     expect(pastille(post)?.getAttribute('data-audience-source')).toBe('default');
   });
 
-  test('rien choisi : le menu « Publier comme » dit l’audience de CHAQUE format ; un choix explicite s’applique aux trois', async () => {
+  test('rien choisi : le menu « Publier comme » dit l’audience de CHAQUE format ; un choix explicite, déjà dit par la pastille, ne s’y répète plus (#25401)', async () => {
     const el = mount(harness({}).deps);
     typeText(el, 'Un texte, pour que le menu soit atteignable');
     act(() => kindToggle(el)!.click());
@@ -654,8 +654,10 @@ describe('StoryComposeScreen — l’audience se choisit, voyage et se retient (
     await openSheet(el);
     act(() => choice('FRIENDS')!.click());
     act(() => kindToggle(el)!.click());
+    expect(pastille(el)?.getAttribute('data-audience-value')).toBe('FRIENDS');
     for (const kind of ['STORY', 'POST', 'REEL'] as const) {
-      expect(kindChoice(kind)?.querySelector('[data-publish-kind-audience]')?.textContent).toBe('Amis');
+      expect(kindChoice(kind)).not.toBeNull();
+      expect(kindChoice(kind)?.querySelector('[data-publish-kind-audience]')).toBeNull();
     }
   });
 

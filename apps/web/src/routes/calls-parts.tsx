@@ -6,6 +6,7 @@ import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { CALLS_GLYPHS, type CallsGlyphName } from '@/components/glyphs-calls';
 import { CALL_HISTORY_FILTERS, type CallDirection, type CallHistoryFilter, type CallRecord } from '@/lib/api/calls';
 import { callActions } from '@/lib/calls/call-actions';
@@ -484,36 +485,27 @@ export function CallsSearchEmpty({ language, query }: { readonly language: Inter
   );
 }
 
-/** Erreur À CACHE VIDE — sur un cache non vide, le journal reste. */
+/** Erreur À CACHE VIDE — sur un cache non vide, le journal reste. Le bloc
+ * d'état du kit (#25761) : « Réessayer » est occupé pendant l'essai. */
 export function CallsError({
   language,
   online,
   onRetry,
+  isPending = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly online: boolean;
   readonly onRetry: () => void;
+  readonly isPending?: boolean | undefined;
 }) {
   return (
-    <li role="alert" data-calls-error className="grid flex-1 content-center justify-items-center gap-3 px-6 py-10 text-center">
-      <span style={{ color: MISSED_INK }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: INK }}>
-        {translate(language, online ? 'calls.error.title' : 'calls.offline.title')}
-      </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translate(language, online ? 'calls.error.body' : 'calls.offline.body')}
-      </p>
-      <button
-        type="button"
-        data-calls-retry
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ backgroundColor: 'var(--ios-indigo-600)', minHeight: 44, outlineColor: BRAND }}
-      >
-        {translate(language, 'calls.retry')}
-      </button>
+    <li data-calls-error className="grid flex-1 content-center px-6 py-10">
+      <MeeshyStateBlock
+        kind={online ? 'error' : 'offline'}
+        title={translate(language, online ? 'calls.error.title' : 'calls.offline.title')}
+        message={translate(language, online ? 'calls.error.body' : 'calls.offline.body')}
+        primary={{ title: translate(language, 'calls.retry'), perform: onRetry, isPending, data: { 'data-calls-retry': '' } }}
+      />
     </li>
   );
 }

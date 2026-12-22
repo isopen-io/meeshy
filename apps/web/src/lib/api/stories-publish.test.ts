@@ -1,10 +1,12 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import { buildStoryCanvasEffects, studioMediaIds } from '@/lib/stories/story-document';
 import { newTextLayer } from '@/lib/stories/studio-text';
 
 import { createHttpTransport } from './http';
-import { fixtureStories, publishStory, recordFixtureStory } from './stories-publish';
+import { fixtureStories, publishStory, recordFixtureStory, resetFixtureStories } from './stories-publish';
+
+afterEach(resetFixtureStories);
 
 const BACKGROUND = { postMediaId: 'pm-bg', fileUrl: '2026/09/u1/bg.jpg' } as const;
 const texts = (text: string) => (text === '' ? [] : [newTextLayer({ id: 'text-1', language: 'fr', text })]);

@@ -148,3 +148,22 @@ describe('ConfirmDialog — une modale nommée, deux gestes, un effet chacun', (
     expect(confirm?.getAttribute('aria-busy')).toBe('false');
   });
 });
+
+describe('ConfirmDialog — une question qui se suffit à elle-même', () => {
+  test('sans corps, aucune phrase n’est peinte et la modale ne se décrit par rien', async () => {
+    const host = await mounter.mount(
+      <ConfirmDialog
+        name="bare"
+        title="Supprimer la scène 2"
+        cancelLabel="Annuler"
+        confirmLabel="Supprimer"
+        tone="destructive"
+        onConfirm={() => undefined}
+        onCancel={() => undefined}
+      />,
+    );
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[data-confirm-dialog="bare"]');
+    expect(dialog?.hasAttribute('aria-describedby')).toBe(false);
+    expect(dialog?.querySelectorAll('p')).toHaveLength(0);
+  });
+});

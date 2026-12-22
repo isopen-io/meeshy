@@ -51,7 +51,7 @@ export function AdminSectionDirectory({ language, reach }: { readonly language: 
                 <Link
                   to={routeInSpace(section.route, reach.space)}
                   data-admin-section={section.id}
-                  className="flex h-full items-start gap-3 rounded-card p-4 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="btn-press-fade flex h-full items-start gap-3 rounded-card p-4 focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{ minHeight: 56, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, color: INK, outlineColor: BRAND }}
                 >
                   <span

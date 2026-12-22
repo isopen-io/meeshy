@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -113,9 +111,7 @@ private fun Medallion(plate: AuthorPlate, paint: PlatePaint, showsAvatar: Boolea
             drawCircle(EDGE, radius = 31f)
         }
         if (showsAvatar && plate.avatar != null) {
-            Box(Modifier.size(62.dp).clip(CircleShape)) {
-                MeeshyAvatar(name = plate.name, size = 62.dp, imageUrl = plate.avatar, containerColor = EDGE)
-            }
+            MeeshyAvatar(name = plate.name, size = 62.dp, imageUrl = plate.avatar, containerColor = EDGE)
         } else {
             Box(Modifier.size(56.dp, 32.dp), Alignment.Center) {
                 FitText(plate.monogram, 25f, FontWeight.ExtraBold, Color.White, width = 56f)

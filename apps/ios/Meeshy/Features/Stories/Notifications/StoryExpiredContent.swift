@@ -163,38 +163,23 @@ public struct StoryExpiredContent: View {
 
     @ViewBuilder
     private var createCTA: some View {
-        let foreground = Self.foregroundOnBackground(background)
-        Button {
+        // Le bouton du kit garde SON contraste (encre sur marque), quel que
+        // soit le fond tiré au hasard derrière lui (#25565).
+        MeeshyButton(String(localized: "notifications.story.expired.cta.create",
+                            defaultValue: "Créer une story", bundle: .main),
+                     systemImage: "plus", kind: .primary, size: .s50, width: .fill) {
             // Dismiss first so the composer presents from RootView with a
             // clean navigation stack — `.fullScreenCover` over `.fullScreenCover`
             // animates poorly on iOS 16/17.
             back()
             NotificationCenter.default.post(name: .openStoryComposer, object: nil)
-        } label: {
-            Text("notifications.story.expired.cta.create")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.mdPlus)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(foreground)
-                )
-                .foregroundStyle(background)
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private var backLink: some View {
-        let foreground = Self.foregroundOnBackground(background)
-        Button {
-            back()
-        } label: {
-            Text("notifications.story.expired.back")
-                .font(.subheadline)
-                .underline()
-                .foregroundStyle(foreground.opacity(MeeshyOpacity.intense))
-        }
-        .buttonStyle(.plain)
+        MeeshyButton(String(localized: "notifications.story.expired.back",
+                            defaultValue: "Retour aux notifications", bundle: .main),
+                     kind: .text, size: .s44, tint: Self.foregroundOnBackground(background), action: { back() })
     }
 }

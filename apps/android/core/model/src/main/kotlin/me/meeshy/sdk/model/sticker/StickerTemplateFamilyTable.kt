@@ -3,7 +3,7 @@ package me.meeshy.sdk.model.sticker
 import me.meeshy.sdk.model.StickerAnimation
 
 /**
- * La TABLE des vingt familles du catalogue — miroir des `StickerTemplateCatalog+<Famille>.swift` d'iOS, mêmes
+ * La TABLE des vingt et une familles du catalogue — miroir des `StickerTemplateCatalog+<Famille>.swift` d'iOS, mêmes
  * identifiants, mêmes replis emoji, mêmes échelles de pose, mêmes mouvements. Écrite UNE fois, ici : les lots de
  * familles (dessin) ne la touchent jamais, ils ajoutent leurs dessinateurs côté `:sdk-ui`. Pur : aucune chaîne
  * localisée, aucun dessin.
@@ -29,9 +29,9 @@ internal object StickerTemplateFamilyTable {
         )
         SlotKind.DATE -> listOf(StickerTemplateSlot(StickerSlotFiller.DATE, StickerTemplateSlot.Nature.VALUE))
         SlotKind.LINK -> listOf(
-            StickerTemplateSlot("linkUrl", StickerTemplateSlot.Nature.VALUE),
-            StickerTemplateSlot("linkTitle", StickerTemplateSlot.Nature.VALUE),
-            StickerTemplateSlot("linkHost", StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot(StickerSlotFiller.LINK_URL, StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot(StickerSlotFiller.LINK_TITLE, StickerTemplateSlot.Nature.VALUE),
+            StickerTemplateSlot(StickerSlotFiller.LINK_HOST, StickerTemplateSlot.Nature.VALUE),
         )
     }
 
@@ -52,7 +52,6 @@ internal object StickerTemplateFamilyTable {
         StickerTemplateFamily.LOVE -> love
         StickerTemplateFamily.WEATHER -> weather
         StickerTemplateFamily.TEXT -> text
-        StickerTemplateFamily.LINK -> link
         StickerTemplateFamily.JOY -> joy
         StickerTemplateFamily.SURPRISE -> surprise
         StickerTemplateFamily.MOOD -> mood
@@ -68,6 +67,7 @@ internal object StickerTemplateFamilyTable {
         StickerTemplateFamily.TRAVEL -> travel
         StickerTemplateFamily.WORK -> work
         StickerTemplateFamily.MUSIC -> music
+        StickerTemplateFamily.LINK -> link
     }
 
     private val location: List<StickerTemplate> = listOf(

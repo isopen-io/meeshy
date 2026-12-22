@@ -17,6 +17,8 @@ import { GameRarityLine } from '@/components/game-rarity';
 import { GameTouch } from '@/components/game-touch';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROGRESSION_GLYPHS } from '@/components/glyphs-progression';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { medalOfAxis } from '@/lib/game/medal';
 import { rarityRim, visibleRarity, type AchievementRarityMap } from '@/lib/game/rarity';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -122,7 +124,7 @@ export function AxisRow({ axis, medalLabel }: { axis: EngagementAxisProgress; me
   const label = axisLabel(axis.axisKey);
   const medal = medalOfAxis(axis);
   return (
-    <li>
+    <li data-axis-row={axis.axisKey}>
       <GameTouch detail={badgeDetail(axis)} className="flex w-full items-center gap-3 py-2.5" style={{ minHeight: 44 }}>
       <span className="grid w-12 shrink-0 place-items-center">
         <GameMedal
@@ -190,7 +192,7 @@ export function AchievementsSection({
                 className="flex items-center gap-3 py-2.5"
                 style={shown === null ? undefined : { ...rarityRim(shown), paddingInlineStart: 10 }}
               >
-                <GameTouch detail={succesDetail(achievement, rarities)} className="flex min-w-0 flex-1 items-center gap-3" style={{ minHeight: 44 }}>
+                <GameTouch detail={succesDetail(achievement, rarities, onPhoto)} className="flex min-w-0 flex-1 items-center gap-3" style={{ minHeight: 44 }}>
                 <span
                   className="grid size-9 shrink-0 place-items-center rounded-field"
                   style={{
@@ -221,18 +223,6 @@ export function AchievementsSection({
                   <GameRarityLine entry={entry} />
                 </div>
                 </GameTouch>
-                {achievement.unlocked && onPhoto !== undefined ? (
-                  <button
-                    type="button"
-                    data-achievement-photo={achievement.key}
-                    aria-label={`${gameText('game.photo.offer.start')} — ${copy.title}`}
-                    onClick={() => onPhoto(achievement.key)}
-                    className="grid size-11 shrink-0 place-items-center rounded-chip"
-                    style={{ color: BRAND }}
-                  >
-                    <Glyph name="image" size={18} />
-                  </button>
-                ) : null}
               </li>
             );
           })}
@@ -331,16 +321,22 @@ export function GeneratedAchievements({ sections }: { sections: readonly Achieve
 
 
 
+const SKELETON_ROWS = ['a', 'b', 'c', 'd'] as const;
+
 export function ProgressionSkeleton() {
   return (
     <div className="flex flex-col gap-5 px-4 py-3" aria-busy="true" aria-label={gameText('game.progression.loading')}>
-      <div className="grid grid-cols-2 gap-3">
-        {[0, 1].map((i) => (
-          <div key={i} className="h-28 rounded-card" style={{ backgroundColor: CARD }} />
-        ))}
+      <div data-progression-skeleton-line="" className="flex items-center" style={{ minHeight: 44 }}>
+        <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.6, height: 20 }} />
       </div>
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="h-36 rounded-card" style={{ backgroundColor: CARD }} />
+      {SKELETON_ROWS.map((key) => (
+        <div key={key} data-progression-skeleton-row="" className="flex items-center gap-3 rounded-card px-4 py-4" style={{ backgroundColor: CARD }}>
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.4, height: 11 }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.7 }} />
+          </div>
+        </div>
       ))}
     </div>
   );
@@ -359,14 +355,7 @@ export function ProgressionError({ message, online, onRetry }: { message: string
       <p className="text-caption" style={{ color: INK_2 }}>
         {online ? message : gameText('game.progression.offline_hint')}
       </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: BRAND, minHeight: 44 }}
-      >
-        {gameText('game.retry')}
-      </button>
+      <MeeshyButton kind="primary" title={gameText('game.retry')} onPress={onRetry} />
     </div>
   );
 }

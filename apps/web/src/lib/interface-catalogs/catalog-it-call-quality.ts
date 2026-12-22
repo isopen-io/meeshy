@@ -61,6 +61,7 @@ const itCallQuality = {
   'call.video.frozen': 'Rete debole: il tuo video è rallentato',
   'call.video.suspended': 'Rete debole: il tuo video è in pausa, l’audio continua',
   'call.alert.weakNetwork': 'La connessione di {name} è instabile',
+  'call.alert.peerReconnecting': '{name} si sta riconnettendo…',
   'call.alert.screenshot': '{name} ha fatto uno screenshot',
   'call.alert.screenRecording': '{name} sta registrando lo schermo',
 } as const;

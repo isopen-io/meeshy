@@ -95,7 +95,7 @@ extension CallView {
                 .transition(.opacity)
                 .task(id: answer) {
                     guard await cancellableSleep(for: .seconds(4)), !Task.isCancelled else { return }
-                    withAnimation(.easeInOut(duration: 0.25)) { liveFrame.dismissAnswer() }
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { liveFrame.dismissAnswer() }
                 }
         } else if layer.activeMode == nil, case .suspended(_, let reason) = liveFrameDisplay {
             CallLiveFrameNotice(text: CallLiveFrameCopy.suspended(reason))

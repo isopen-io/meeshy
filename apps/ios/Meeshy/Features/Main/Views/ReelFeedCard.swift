@@ -248,7 +248,7 @@ struct ReelFeedCard: View, Equatable {
             .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
-            .onTapGesture { onTapMedia() }
+            .modifier(OpensCard { onTapMedia() })
             .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { onTapMedia() }
         }
         .aspectRatio(reelCardAspectRatio(mediaWidth: media?.width, mediaHeight: media?.height), contentMode: .fit)
@@ -342,30 +342,19 @@ struct ReelFeedCard: View, Equatable {
         VStack {
             HStack {
                 Spacer()
-                Menu {
+                // **Le ⋯ du lecteur** (charte § 6.2, #25461) : le même disque de
+                // verre que le bouton de son de la carte et que le ⋯ du lecteur,
+                // qui se nomme lui-même « Plus d'options ». Ton `.onMedia` : lisible
+                // sur n'importe quel réel sans mesure (#6693) — un ton `.adaptive`
+                // suivrait le thème de l'app, faute d'un schéma posé sur le seul libellé.
+                FullscreenMoreMenu {
                     moreOptionsMenuContent
-                } label: {
-                    // **Le glyphe suit la luminance du réel** (#6693) : blanc d'office sur
-                    // un verre qui prend la couleur du média, il tombait à 1,45:1 sur une
-                    // mire cyan. Le schéma se pose sur le LIBELLÉ — posé sur le `Menu`, il
-                    // habillerait aussi sa feuille.
-                    Image(systemName: "ellipsis")
-                        .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                        .glassControlForeground()
-                        .padding(MeeshySpacing.sm)
-                        .background(Circle().fill(.ultraThinMaterial))
-                        .overlay(Circle().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                        .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3, y: 1)
-                        .contentShape(Circle())
-                        .mediaChromeTinted()
                 }
-                .padding(MeeshySpacing.smPlus)
-                .accessibilityLabel(String(localized: "feed.post.more_options", defaultValue: "Plus d'options", bundle: .main))
                 .accessibilityHint(String(localized: "feed.post.more_options.hint", defaultValue: "Ouvre le menu des actions", bundle: .main))
+                .padding(MeeshySpacing.smPlus)
             }
             Spacer()
         }
-        .mediaChromeScheme(for: .feedCard(post))
     }
 
     // MARK: - Bouton de son (coin haut-gauche — seul coin libre, S2)
@@ -514,27 +503,20 @@ struct ReelFeedCard: View, Equatable {
             }
             if isAuthor {
                 if displayUsername?.isEmpty == false { metaDot }
-                metricInline(icon: "chart.bar.fill", count: post.impressionCount,
-                             a11yLabel: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main))
-                metaDot
-                metricInline(icon: "eye.fill", count: post.viewCount,
-                             a11yLabel: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main))
+                PostReachMetrics(
+                    impressions: post.impressionCount, views: post.viewCount,
+                    tint: .white.opacity(MeeshyOpacity.intense),
+                    separatorColor: Color.white.opacity(MeeshyOpacity.strong),
+                    separatorFont: .caption,
+                    iconFont: MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold),
+                    spacing: MeeshySpacing.xs
+                )
             }
         }
     }
 
     private var metaDot: some View {
         MetaSeparator().font(.caption).foregroundStyle(Color.white.opacity(MeeshyOpacity.strong))
-    }
-
-    private func metricInline(icon: String, count: Int, a11yLabel: String) -> some View {
-        ReachMetricLabel(
-            icon: icon,
-            count: count,
-            label: a11yLabel,
-            tint: .white.opacity(MeeshyOpacity.intense),
-            iconFont: MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold)
-        )
     }
 
     private var actionsRow: some View {

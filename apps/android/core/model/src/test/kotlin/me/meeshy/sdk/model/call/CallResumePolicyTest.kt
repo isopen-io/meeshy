@@ -1,0 +1,104 @@
+package me.meeshy.sdk.model.call
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+/** La loi de reprise (#9111, #24466) — miroir d'iOS `CallResumePolicy`, sans plateforme. */
+class CallResumePolicyTest {
+
+    private fun participant(id: String, leftAt: String? = null) = ActiveCallParticipant(userId = id, leftAt = leftAt)
+
+    private fun session(vararg participants: ActiveCallParticipant, conversationId: String = "conv-1", status: String = "active") = ActiveCallSession(
+        id = "call-1",
+        conversationId = conversationId,
+        mode = "p2p",
+        status = status,
+        participants = participants.toList(),
+    )
+
+    @Test
+    fun `ligne vivante et pair present - la reprise est due`() {
+        val live = session(participant("me"), participant("bob"))
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(live, "me")).isTrue()
+    }
+
+    @Test
+    fun `aucun appel - rien a reprendre`() {
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(null, "me")).isFalse()
+    }
+
+    @Test
+    fun `ma ligne a ete quittee par la grace - rien a reprendre`() {
+        val gone = session(participant("me", leftAt = "2026-12-18T10:00:00Z"), participant("bob"))
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(gone, "me")).isFalse()
+    }
+
+    @Test
+    fun `personne ne m'attend - le pair a quitte`() {
+        val alone = session(participant("me"), participant("bob", leftAt = "2026-12-18T10:00:00Z"))
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(alone, "me")).isFalse()
+    }
+
+    @Test
+    fun `je suis seul dans l'appel - rien a reprendre`() {
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me")), "me")).isFalse()
+    }
+
+    @Test
+    fun `un appel qui ne me compte pas ne se reprend pas`() {
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("bob"), participant("eve")), "me")).isFalse()
+    }
+
+    @Test
+    fun `un identifiant d'utilisateur vide ne reprend rien`() {
+        val live = session(participant("me"), participant("bob"))
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(live, "")).isFalse()
+    }
+
+    @Test
+    fun `un appel qui sonne encore ne se reprend jamais - la ligne de sonnerie ne prouve pas un decroche (#24453)`() {
+        // iOS et Android rejoignent la salle dès la SONNERIE : la ligne de l'appelé est vivante avant tout décroché.
+        // La reprendre décrocherait sans geste, micro ouvert (#13504) ; la sonnerie rejouée par call:check-active la présente.
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me"), participant("bob"), status = "ringing"), "me")).isFalse()
+        assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me"), participant("bob"), status = "initiated"), "me")).isFalse()
+    }
+
+    @Test
+    fun `un appel decroche, en liaison ou en reprise se reprend`() {
+        listOf("connecting", "active", "reconnecting").forEach { status ->
+            assertThat(CallResumePolicy.shouldResumeOnLaunch(session(participant("me"), participant("bob"), status = status), "me")).isTrue()
+        }
+    }
+
+    @Test
+    fun `NOT_A_PARTICIPANT et CALL_STATE_CONFLICT ne condamnent pas une reprise`() {
+        assertThat(CallResumePolicy.isTransientDuringResume("NOT_A_PARTICIPANT", isResuming = true)).isTrue()
+        assertThat(CallResumePolicy.isTransientDuringResume("CALL_STATE_CONFLICT", isResuming = true)).isTrue()
+    }
+
+    @Test
+    fun `CALL_ENDED reste terminal, et hors reprise aucune erreur n'est transitoire`() {
+        assertThat(CallResumePolicy.isTransientDuringResume("CALL_ENDED", isResuming = true)).isFalse()
+        assertThat(CallResumePolicy.isTransientDuringResume(null, isResuming = true)).isFalse()
+        assertThat(CallResumePolicy.isTransientDuringResume("NOT_A_PARTICIPANT", isResuming = false)).isFalse()
+    }
+
+    @Test
+    fun `un pair parti n'est jamais le pair a rejoindre`() {
+        val s = session(participant("me"), participant("gone", leftAt = "x"), participant("bob"))
+        assertThat(s.remoteParticipant("me")?.userId).isEqualTo("bob")
+        assertThat(s.hasOtherActiveParticipant("me")).isTrue()
+        assertThat(s.isStillIn("me")).isTrue()
+    }
+
+    @Test
+    fun `un autre appareil decroche - cede une sonnerie entrante et une liaison en cours, jamais le reste (#25700)`() {
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Ringing(isOutgoing = false))).isTrue()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Connecting)).isTrue()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Ringing(isOutgoing = true))).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Offering)).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Connected)).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Reconnecting(attempt = 1))).isFalse()
+        assertThat(CallResumePolicy.yieldsToAnotherDevice(CallState.Idle)).isFalse()
+    }
+}

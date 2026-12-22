@@ -1,4 +1,4 @@
-import { platformModerates } from '@meeshy/shared/utils/message-action-policy';
+import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 
 /**
  * **RETIRER LE CONTENU D'UN AUTRE** (#11150) — la loi du client, reflet du
@@ -29,15 +29,10 @@ export function removalBody(reason: string | undefined): { readonly body?: { rea
   return reason === undefined ? {} : { body: { reason } };
 }
 
-/** Rôle de plateforme MODERATOR, ADMIN ou BIGBOSS, comparé EXACTEMENT (`platformModerates`, `@meeshy/shared`). Le retrait d'un MESSAGE se lit sur `verdicts.remove` (`messageActionsOf`). */
-export const moderatesPlatformContent = (platformRole: string | null | undefined): boolean =>
-  platformModerates({
-    id: '',
-    hasAccount: true,
-    isAnonymous: false,
-    platformRole: platformRole ?? null,
-    conversationRole: null,
-    canSendMessages: true,
-    isActiveMember: true,
-    isDeclaredMinor: false,
-  });
+/**
+ * Rôle de plateforme MODERATOR, ADMIN ou BIGBOSS, comparé EXACTEMENT — la table que `platformModerates`
+ * (`message-action-policy`) lit elle-même, prise à sa source pour que la visionneuse de stories n'emporte pas la loi
+ * d'actions des messages avant son premier média (#25632). Le retrait d'un MESSAGE se lit sur `verdicts.remove`
+ * (`messageActionsOf`).
+ */
+export const moderatesPlatformContent = (platformRole: string | null | undefined): boolean => isPrivilegedPlatformRole(platformRole);

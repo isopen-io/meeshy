@@ -141,6 +141,19 @@ struct MessageCardBackdropPanel: View {
     }
 }
 
+/// Ce que la vignette du fond montre : UN seul état monté à la fois, et le
+/// chargement d'un nouveau fond passe AVANT le poster de l'ancien (#25399).
+nonisolated enum MessageCardBackdropThumbFace: Equatable, Sendable {
+    case loading
+    case poster
+    case choose
+
+    static func resolve(hasPoster: Bool, loading: Bool) -> MessageCardBackdropThumbFace {
+        if loading { return .loading }
+        return hasPoster ? .poster : .choose
+    }
+}
+
 /// La vignette du fond : `PhotosPicker` construit son libellé dans une
 /// fermeture `@Sendable` non isolée, d'où l'`init` non isolé.
 private struct MessageCardBackdropThumb: View {
@@ -152,23 +165,35 @@ private struct MessageCardBackdropThumb: View {
         self.loading = loading
     }
 
+    private var face: MessageCardBackdropThumbFace {
+        MessageCardBackdropThumbFace.resolve(hasPoster: chosen?.poster != nil, loading: loading)
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
                 .fill(Color.primary.opacity(0.07))
-            if let chosen, let poster = chosen.poster {
-                Image(decorative: poster, scale: 1)
-                    .resizable()
-                    .scaledToFill()
-                if chosen.isVideo {
-                    Image(systemName: "play.fill").font(.caption2).foregroundStyle(.white).shadow(radius: 2)
+            switch face {
+            case .loading:
+                MeeshyProgressRing(progress: nil, label: MessageCardExportText.text("export.card.backdrop.loading", "Chargement du fond"),
+                                   diameter: MeeshyIconSize.xl, showsPercent: false, tone: .theme)
+                    .transition(.opacity)
+            case .poster:
+                if let chosen, let poster = chosen.poster {
+                    Image(decorative: poster, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                        .transition(.opacity)
+                    if chosen.isVideo {
+                        Image(systemName: "play.fill").font(.caption2).foregroundStyle(.white).shadow(radius: 2)
+                    }
                 }
-            } else if loading {
-                ProgressView()
-            } else {
+            case .choose:
                 Image(systemName: "photo.badge.plus").font(.title3).foregroundStyle(.primary)
+                    .transition(.opacity)
             }
         }
+        .meeshyMotion(.rise, value: face)
         .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous))
     }

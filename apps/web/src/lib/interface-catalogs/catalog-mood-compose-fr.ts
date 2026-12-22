@@ -1,5 +1,6 @@
 /** LA CRÉATION D'UNE HUMEUR, FRANÇAIS — la source des clés (#10527). */
 const fr = {
+  'status.composer.mood.question': 'Comment tu te sens ?',
   'status.compose.more': 'Autres emojis',
   'status.compose.bare.ask': 'Publier votre humeur sans un petit mot ?',
   'status.compose.bare.add': 'Ajouter un mot',

@@ -13,6 +13,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { patchPrototypes } from '@/test-support/prototype-patch';
 
 import { Router } from './route-table';
+import Shell from '@/components/shell';
+import { clearDepartureNotice } from '@/lib/view/departure-notice';
 
 /**
  * La route ENTIÈRE montée sur fixtures (patron `story-languages.test.tsx`) :
@@ -103,20 +105,54 @@ describe('/story/st-amie-1 — la story d’autrui se manie comme sur iOS', () =
 });
 
 describe('/story/st-mienne — ma story se manie comme sur iOS', () => {
-  test('le menu « … » offre « Supprimer », jamais « Signaler » ni un second « Enregistrer »', async () => {
+  test('le menu « … » offre « Supprimer », jamais « Signaler » ; le rail ne porte aucun « Enregistrer » (#25787)', async () => {
     const host = await mountAt('/story/st-mienne');
     const rail = actions(host);
     expect(rail).not.toContain('repost');
+    expect(rail).not.toContain('save');
     const items = await openMenu(host);
     expect(items).toContain('delete');
     expect(items).not.toContain('report');
-    expect(items).not.toContain('save');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="delete"]')?.click());
     await waitFor(host, '[data-confirm-dialog="my-story-delete"]');
   });
 });
 
+describe('/story/st-mienne — supprimer laisse une confirmation lisible après la fermeture (#21855)', () => {
+  test('la story supprimée, le lecteur se ferme et « Story supprimée » se lit sur l’écran d’arrivée', async () => {
+    navigate('/story/st-mienne', true);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    mounted = { container, root };
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={appQueryClient}>
+          <Router wrap={(children) => <Shell>{children}</Shell>} skeleton={null} />
+        </QueryClientProvider>,
+      );
+    });
+    const host = container;
+    await waitFor(host, '[data-story-scene]');
+    await openMenu(host);
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-viewer-menu-item="delete"]')?.click());
+    const confirm = await waitFor(document.body as HTMLDivElement, '[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
+    await act(async () => (confirm as HTMLButtonElement).click());
+    const notice = await waitFor(host, '[data-departure-announce]:not(.sr-only)');
+    for (let attempt = 0; attempt < 80 && host.querySelector('[data-story-scene]') !== null; attempt += 1) await tick();
+    expect(window.location.pathname.startsWith('/story/')).toBe(false);
+    expect(host.querySelector('[data-story-scene]')).toBeNull();
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.textContent).toBe('Story supprimée');
+    clearDepartureNotice();
+    act(() => root.unmount());
+    mounted = { container, root: createRoot(document.createElement('div')) };
+    for (let settled = 0; settled < 25; settled += 1) await tick();
+  });
+});
+
 describe('/story/:id — le chargement à cache vide', () => {
+
   test('montre l’anneau indéterminé du kit, jamais un disque qui pulse', async () => {
     navigate('/story/st-amie-1', true);
     const container = document.createElement('div');
@@ -204,19 +240,37 @@ describe('/story/:id — la session plein écran', () => {
   });
 });
 
-describe('/story/st-amie-2 — « Composer » au rail de la story d’autrui à média', () => {
-  test('le rail le pose juste après « Republier », le menu ne le répète pas', async () => {
+describe('/story/st-amie-2 — « Composer » au menu « … » de la story d’autrui à média, comme iOS (#25787)', () => {
+  test('le menu l’offre après « Envoyer » quand le rail porte Envoyer, le rail ne le porte plus', async () => {
     const host = await mountAt('/story/st-amie-2');
-    const rail = actions(host);
-    expect(rail.indexOf('compose')).toBe(rail.indexOf('repost') + 1);
+    expect(actions(host)).not.toContain('compose');
     const items = await openMenu(host);
-    expect(items).not.toContain('compose');
+    expect(items).toContain('compose');
+    if (items.includes('save')) expect(items.indexOf('save')).toBeGreaterThan(items.indexOf('compose'));
   });
 
-  test('ma story n’offre pas « Composer »', async () => {
+  test('ma story n’offre « Composer » ni au rail ni au menu', async () => {
     const host = await mountAt('/story/st-mienne');
     expect(actions(host)).not.toContain('compose');
+    expect(await openMenu(host)).not.toContain('compose');
   });
+});
+
+describe('/story/:id — aucune action n’est à la fois au rail et au menu « … » (#25787, règle 3 de #21517)', () => {
+  /* Les clés du menu dans le vocabulaire du rail : « share » y est « Envoyer » (`forward` au rail), et « comments »
+     y ferme ou rouvre les commentaires (`commentSettings` chez iOS), un AUTRE geste que les lire. */
+  const GESTURE_OF: Readonly<Record<string, string>> = { share: 'forward', comments: 'commentSettings' };
+  const sameGesture = (item: string): string => GESTURE_OF[item] ?? item;
+
+  for (const id of ['st-amie-1', 'st-amie-2', 'st-mienne']) {
+    test(`/story/${id}`, async () => {
+      const host = await mountAt(`/story/${id}`);
+      const rail = actions(host);
+      expect(rail.length).toBeGreaterThan(0);
+      const items = (await openMenu(host)).map(sameGesture);
+      expect(items.filter((item) => rail.includes(item))).toEqual([]);
+    });
+  }
 });
 
 describe('/story/:id — la légende tronquée se déplie', () => {
@@ -363,18 +417,45 @@ describe('/story/:id — un contenu refusé n’a qu’une sortie', () => {
   });
 });
 
-describe('/story/st-amie-2 — « Réagir » suit la réaction réelle du lecteur', () => {
-  test('une story servie avec une réaction 😂 du lecteur rend « Réagir » enfoncé', async () => {
+describe('/story/st-amie-2 — « Réagir » n’est enfoncé que si son tap le relâche (#21853)', () => {
+  const withMine = async (mine: readonly string[], run: () => Promise<void>): Promise<void> => {
     const served = STORY_FEED.find((story) => story.id === 'st-amie-2');
     const before = served?.currentUserReactions;
-    Reflect.set(served ?? {}, 'currentUserReactions', ['😂']);
+    const count = served?.reactionCount;
+    Reflect.set(served ?? {}, 'currentUserReactions', [...mine]);
+    Reflect.set(served ?? {}, 'reactionCount', mine.length);
     try {
+      await run();
+    } finally {
+      Reflect.set(served ?? {}, 'currentUserReactions', before);
+      Reflect.set(served ?? {}, 'reactionCount', count);
+    }
+  };
+  const shownCount = (react: Element): string => react.querySelector('[data-viewer-count]')?.textContent ?? '';
+
+  test('une réaction 😂 du lecteur garde le cœur relâché : son tap AJOUTE ❤️, qui l’enfonce et compte', async () => {
+    await withMine(['😂'], async () => {
+      const host = await mountAt('/story/st-amie-2');
+      const react = await waitFor(host, '[data-story-action="react"]');
+      expect(react.getAttribute('aria-pressed')).toBe('false');
+      expect(shownCount(react)).toBe('1');
+      await act(async () => (react as HTMLButtonElement).click());
+      await tick();
+      const after = host.querySelector('[data-story-action="react"]');
+      expect(after?.getAttribute('aria-pressed')).toBe('true');
+      expect(shownCount(after as Element)).toBe('2');
+    });
+  });
+
+  test('un ❤️ du lecteur enfonce le cœur : son tap le retire, et le compte descend', async () => {
+    await withMine(['❤️'], async () => {
       const host = await mountAt('/story/st-amie-2');
       const react = await waitFor(host, '[data-story-action="react"]');
       expect(react.getAttribute('aria-pressed')).toBe('true');
-    } finally {
-      Reflect.set(served ?? {}, 'currentUserReactions', before);
-    }
+      await act(async () => (react as HTMLButtonElement).click());
+      await tick();
+      expect(host.querySelector('[data-story-action="react"]')?.getAttribute('aria-pressed')).toBe('false');
+    });
   });
 });
 

@@ -14,6 +14,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { translateAdmin, type AdminLanguage, type AdminPlainCatalogKey } from '@/lib/i18n-admin-catalog';
 import { useOnline } from '@/lib/net/online';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 /**
  * **REMETTRE À ZÉRO LES LIMITES DE DÉBIT, EN UN BOUTON** (#24173) — sur la fiche d'un membre
@@ -130,7 +131,7 @@ const OPERATIONS_LABELS: RateLimitResetLabels = {
 /** La carte des opérations du serveur : « Réinitialiser toutes les limites », au rang d'administration. */
 export function AdminOperationsRateLimits({ language, deps }: { readonly language: AdminLanguage; readonly deps: AdminDeps }) {
   const reach = useAdminReach();
-  const [announcement, setAnnouncement] = useState('');
+  const announcer = useLiveAnnouncer();
   if (!reach.hasAdminRank) return null;
   return (
     <section className="grid gap-3" data-admin-ops-rate-limits aria-labelledby="admin-ops-rate-limits-title">
@@ -141,9 +142,9 @@ export function AdminOperationsRateLimits({ language, deps }: { readonly languag
         <p className="text-caption" style={{ color: INK2 }}>
           {translateAdmin(language, 'admin.ops.rateLimits.hint')}
         </p>
-        <AdminRateLimitReset target={{ scope: 'all' }} labels={OPERATIONS_LABELS} language={language} deps={deps} onAnnounce={setAnnouncement} />
+        <AdminRateLimitReset target={{ scope: 'all' }} labels={OPERATIONS_LABELS} language={language} deps={deps} onAnnounce={announcer.announce} />
       </article>
-      <AdminAnnouncement text={announcement} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </section>
   );
 }

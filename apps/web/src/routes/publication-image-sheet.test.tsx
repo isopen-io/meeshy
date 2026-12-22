@@ -54,6 +54,7 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
   const painted: MessageCardInput[] = [];
   const loaded: (readonly MessageCardMediaItem[])[] = [];
   const delivered: string[] = [];
+  const announced: string[] = [];
   const ports: PublicationSheetPorts = {
     paint: async (input) => {
       painted.push(input);
@@ -76,6 +77,7 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
       request={request}
       handle="moi"
       onClose={() => undefined}
+      announce={(message) => void announced.push(message)}
       ports={ports}
       renderScene={(_scene, signal) => render(signal)}
       createObjectURL={() => 'blob:scene-render'}
@@ -83,7 +85,7 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
     />,
   );
   await mounter.settle();
-  return { host, painted, loaded, delivered };
+  return { host, painted, loaded, delivered, announced };
 };
 
 describe('PublicationImageSheet — « Imager » une publication dans l’atelier de carte (#16393)', () => {
@@ -114,8 +116,8 @@ describe('PublicationImageSheet — « Imager » une publication dans l’atelie
   });
 
   test('un rendu impossible se DIT, la carte reste celle du texte', async () => {
-    await mountSheet(requestOf(SCENE), async () => null);
+    const { announced } = await mountSheet(requestOf(SCENE), async () => null);
     await mounter.settle();
-    expect(document.querySelector('[data-publication-image-status]')?.textContent).not.toBe('');
+    expect(announced).toContain('Impossible de créer l’image');
   });
 });

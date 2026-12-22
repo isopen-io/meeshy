@@ -62,8 +62,20 @@ enum PostStatAccessibility {
         )
     }
 
-    /// Le lien sous l'aperçu des commentaires d'un post (#14324) : « Voir le
-    /// commentaire » pour un seul, « Voir les N commentaires » au-delà.
+    /// Le texte VISIBLE du lien sous l'aperçu (#21859) : sans le nombre, que la
+    /// bulle de la rangée d'actions écrit déjà.
+    static func viewCommentsLinkText(bundle: Bundle = .main,
+                                     locale: Locale = .current) -> String {
+        String(
+            localized: "feed.post.view_comments.link",
+            defaultValue: "Voir les commentaires",
+            bundle: bundle,
+            locale: locale
+        )
+    }
+
+    /// Le nom ACCESSIBLE du même lien (#14324) : « Voir le commentaire » pour un
+    /// seul, « Voir les N commentaires » au-delà.
     static func viewCommentsLabel(_ count: Int,
                                   bundle: Bundle = .main,
                                   locale: Locale = .current) -> String {

@@ -14,8 +14,10 @@
     <string name="call_actions_the_call">المكالمة</string>
     <string name="call_banner_answer_label">الرد على المكالمة</string>
     <string name="call_banner_decline_label">رفض المكالمة</string>
+    <string name="call_banner_filter">فلتر</string>
     <string name="call_banner_stow">طيّ المكالمة</string>
     <string name="call_banner_stow_hint">اسحب لأسفل للرد بملء الشاشة، أو لأعلى لإخفاء المكالمة</string>
+    <string name="call_banner_voice_isolation_on">عزل الصوت مفعّل</string>
     <string name="call_captions_journal">السجل</string>
     <string name="call_capture_alert_recording">%1$s يسجّل الشاشة</string>
     <string name="call_capture_alert_screenshot">التقط %1$s لقطة شاشة</string>
@@ -304,6 +306,9 @@
     <string name="call_transcript_show_translated">عرض الترجمة</string>
     <string name="call_transcript_toggle_show_original">عرض الأصل</string>
     <string name="call_transcript_toggle_show_translation">عرض الترجمة</string>
+    <string name="call_transcription_permission_accept">تحويل إلى نص</string>
+    <string name="call_transcription_permission_decline">ليس الآن</string>
+    <string name="call_transcription_permission_peer">الشخص الآخر يقرأ الترجمة النصية. هل تريد تحويل صوتك إلى نص؟</string>
     <string name="call_unknown_peer">غير معروف</string>
     <string name="call_video_hold_blocked">الفيديو غير متاح أثناء انتظار المكالمة</string>
     <string name="call_video_permission_denied">الكاميرا: تم رفض الإذن — اضغط لفتح الإعدادات</string>

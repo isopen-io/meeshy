@@ -79,16 +79,16 @@ extension UniversalComposerBar {
                     // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1),
                     // et (+) seul, jamais le sticker ni Envoyer (#24546).
                     VStack(spacing: MeeshySpacing.xs) {
-                        aboveAddColumn
+                        aboveAddColumn.modifier(ComposerFloatingGlass())
                         // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
                         if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
-                    }
-
+                    }.padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing) // (+) s'écarte du champ (#25491)
+                    besideDoor(.leading) // le micro, à gauche du champ (#25553)
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
                     // Sa hauteur dit combien de portes tiennent au-dessus de (+) au focus.
                     textInputField
-                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }
-
+                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }.frame(maxWidth: .infinity)
+                    besideDoor(.trailing) // la caméra, à sa droite (#25386)
                     // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
                     VStack(spacing: MeeshySpacing.xxs) {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
@@ -179,7 +179,7 @@ extension UniversalComposerBar {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
+        .modifier(ComposerPlate(context: plateContext, shape: Self.panelShape, tint: panelGlassTint)) // transparente, sauf sous une bande ou un panneau (#25712)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)
@@ -198,9 +198,7 @@ extension UniversalComposerBar {
                 attachments = draft.attachments
             }
         }
-        .adaptiveOnChange(of: selectedLanguage) { _, newValue in
-            currentLanguage = newValue
-        }
+        .adaptiveOnChange(of: selectedLanguage) { _, newValue in currentLanguage = newValue }
         .adaptiveOnChange(of: storyId) { oldId, newId in
             if let oldId {
                 if effectiveIsRecording { forceStopRecording() }
@@ -268,9 +266,7 @@ extension UniversalComposerBar {
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
                 text += emoji
-                DispatchQueue.main.async {
-                    injectedEmoji.wrappedValue = ""
-                }
+                DispatchQueue.main.async { injectedEmoji.wrappedValue = "" }
             }
         }
     }
@@ -313,7 +309,7 @@ extension UniversalComposerBar {
     // MARK: - Panneau de verre
     // ========================================================================
 
-    /// **Toute la barre repose sur UN panneau de verre** (#7884) — réel sur iOS 26, fait maison avant. Il remplace le
+    /// **Ce qui s'ouvre avec la barre repose sur UN panneau de verre** (#7884, #25712) — réel sur iOS 26, fait maison avant. Il remplace le
     /// fond transparent de #3920 ; les éléments posés dessus (champ, (+),
     /// enregistrement, pastille de langue) sont du verre aussi.
     static let panelShape = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)

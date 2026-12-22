@@ -62,10 +62,13 @@ internal val ReactionsRestingOffset = ReactionStripLayout.RESTING_OFFSET_DP.dp
 /** Ce dont la cible de 40 dp du smiley déborde la bande de 22 dp, de chaque côté. */
 internal val AddHitOverflow = ((ReactionStripLayout.HIT_DIAMETER_DP - ReactionStripLayout.STRIP_HEIGHT_DP) / 2).dp
 
+/** Ce dont la cible de 40 dp du smiley déborde son disque visible de 24 dp, de chaque côté. */
+internal val AddHitInset = ((ReactionStripLayout.HIT_DIAMETER_DP - ReactionStripLayout.CHIP_DIAMETER_DP) / 2).dp
+
 /**
  * La bande de réactions, port d'iOS `BubbleReactionsOverlay` : posée HORS de la bulle, à cheval
- * sur son bord bas (l'hôte l'aligne et la décale). Au plus 4 pastilles de 22 dp, puis « +N », puis
- * — sur le dernier message reçu seulement — le smiley d'ajout. La pastille où le lecteur a réagi
+ * sur son bord bas (l'hôte l'aligne et la décale). Tout à gauche — sur le dernier message reçu
+ * seulement — le smiley d'ajout (#25759), puis au plus 4 pastilles de 22 dp, puis « +N ». La pastille où le lecteur a réagi
  * est chargée de l'accent (50 % clair / 70 % sombre, trait 2,5 dp, ombre) ; les autres restent
  * discrètes. Tap = bascule, appui long = détail des réactions.
  */
@@ -91,6 +94,14 @@ internal fun ReactionStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
     ) {
+        if (showsAddButton && onAddReaction != null) {
+            ReactionAddButton(
+                accent = accent,
+                onQuickReact = onAddReaction,
+                onOpenPicker = onOpenReactPicker,
+                expandsHit = expandsAddHit,
+            )
+        }
         visible.forEach { entry ->
             // Une pastille garde son état (le rebond) attaché à SON emoji : sans clé, une réaction
             // qui change de rang ferait rebondir la voisine qui prend sa place.
@@ -105,14 +116,6 @@ internal fun ReactionStrip(
             }
         }
         if (overflow > 0) OverflowChip(count = overflow, accent = accent, onClick = onReactionLongPress)
-        if (showsAddButton && onAddReaction != null) {
-            ReactionAddButton(
-                accent = accent,
-                onQuickReact = onAddReaction,
-                onOpenPicker = onOpenReactPicker,
-                expandsHit = expandsAddHit,
-            )
-        }
     }
 }
 

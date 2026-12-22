@@ -4,6 +4,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallFailureReason
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.group.CallTeardownSignal
 import me.meeshy.sdk.model.call.group.GroupReconnectCeiling
@@ -32,6 +33,7 @@ class CallWatchdogsController @Inject constructor(
     private val reconnectBudget: CallReconnectBudget,
     private val connectingWatchdog: CallConnectingWatchdog,
     private val restartBackoff: CallRestartBackoff = CallRestartBackoff.None,
+    private val offerWatchdog: CallOfferWatchdog = CallOfferWatchdog.None,
 ) {
     private var host: CallSessionHost? = null
 
@@ -57,6 +59,12 @@ class CallWatchdogsController @Inject constructor(
     /** One continuous connect window over Offering∪Connecting; fails the call on expiry. */
     private var connectingWatchdogJob: Job? = null
 
+    /** L'appelé a décroché et l'offre du pair n'est pas encore appliquée : la ligne d'attente et la borne de 30 s en dépendent. */
+    private var offerJob: Job? = null
+
+    /** `true` entre le décroché sans offre et l'offre appliquée (ou l'échéance) : le libellé d'attente le lit. */
+    val isAwaitingOffer: Boolean get() = offerJob != null
+
     fun attach(host: CallSessionHost, catchUp: () -> Boolean = { false }) {
         this.host = host
         this.catchUp = catchUp
@@ -67,12 +75,47 @@ class CallWatchdogsController @Inject constructor(
         syncHeartbeat(next)
         syncReconnectBudget(next)
         syncConnectingWatchdog(next)
+        if (next !is CallState.Connecting) stopOfferWatchdog()
+    }
+
+    /**
+     * L'appelé vient de décrocher sans l'offre du pair en main (iOS `scheduleSdpOfferTimeout`) : à 30 s sans offre
+     * l'appel se termine, une seule fois, et la passerelle l'apprend. Le motif est celui d'une connexion qui n'aboutit pas,
+     * comme iOS qui dit `call.error.timeout` pour les deux bornes : l'écran de fin le dit, sans « Réessayer », réservé à un
+     * appel composé (#25575). Inerte hors `Connecting` ; une offre déjà tamponnée
+     * par le préchauffage n'arme rien (l'appelant ne l'appelle pas).
+     */
+    fun armOfferWatchdog() {
+        val host = host ?: return
+        if (offerJob != null || host.callState !is CallState.Connecting) return
+        offerJob = host.scope.launch {
+            offerWatchdog.countdown().collect {
+                offerJob = null
+                host.dispatch(CallEvent.ConnectionFailed(CallFailureReason.ConnectTimedOut.token))
+                host.endOnWire()
+                host.endMedia()
+            }
+        }
+        host.publish()
+    }
+
+    /** L'offre du pair est appliquée : la borne tombe et la ligne d'attente s'efface. */
+    fun onOfferApplied() {
+        if (offerJob == null) return
+        stopOfferWatchdog()
+        host?.publish()
+    }
+
+    private fun stopOfferWatchdog() {
+        offerJob?.cancel()
+        offerJob = null
     }
 
     /** A new call begins: no window of the previous one may survive. */
     fun reset() {
         stopReconnectBudget()
         stopConnectingWatchdog()
+        stopOfferWatchdog()
     }
 
     /**

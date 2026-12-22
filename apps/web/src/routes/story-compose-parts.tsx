@@ -1,6 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MEESHY_EDGE_RAILS_RECIPE } from '@/components/kit/meeshy-edge-rails-recipe';
 import type { GlyphName } from '@/components/glyphs';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -8,6 +10,8 @@ import { MEDIA_CAPTION_MAX } from '@/lib/stories/media-caption';
 import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioUploadState } from '@/lib/stories/studio';
 import { Link } from '@/routes/route-table';
+import { StudioRoundFace } from '@/routes/story-compose-chrome';
+import { useRiseRebound } from '@/routes/studio-rebound';
 
 /**
  * LES PIÈCES DU STUDIO DE STORY (#6900, élargies par #6943/#6944) —
@@ -57,6 +61,18 @@ export function TimeMark({ size = 20 }: { readonly size?: number }) {
   );
 }
 
+const POSED_DOT = (
+  <span
+    className="block rounded-full"
+    style={{
+      inlineSize: MEESHY_EDGE_RAILS_RECIPE.carriedDotSide,
+      blockSize: MEESHY_EDGE_RAILS_RECIPE.carriedDotSide,
+      margin: MEESHY_EDGE_RAILS_RECIPE.carriedDotInset,
+      backgroundColor: 'var(--color-ios-brand)',
+    }}
+  />
+);
+
 /** Une PORTE du couloir gauche (« à GAUCHE ce qu'on POSE sur la scène »,
  * `meeshy-composer-modele.md` § 6) — un `<label>` autour d'un `<input
  * type=file>` masqué, motif `composer-tray.tsx` : un bouton qui appellerait
@@ -69,6 +85,7 @@ export function StudioDoorButton({
   door,
   onSelect,
   disabled = false,
+  posed = null,
 }: {
   readonly label: string;
   readonly glyph: GlyphName | 'layer';
@@ -79,20 +96,17 @@ export function StudioDoorButton({
    * au premier clic sur Publier ; poser un média après n'atteindrait jamais
    * la publication en cours, et laisserait croire à l'auteur qu'il compte. */
   readonly disabled?: boolean;
+  /** Un média est déjà posé par cette porte : le point de marque du kit le
+   * montre, et cette phrase courte le DIT au lecteur d'écran (#25517). */
+  readonly posed?: string | null;
 }) {
+  const posedId = useId();
   return (
     <label
       title={label}
       aria-disabled={disabled}
-      className="glass grid place-items-center rounded-full focus-within:outline-2 focus-within:outline-offset-2"
-      style={{
-        width: TARGET,
-        height: TARGET,
-        color: 'var(--color-ios-ink)',
-        outlineColor: 'var(--color-ios-brand)',
-        opacity: disabled ? 0.4 : 1,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-      }}
+      className="btn-press relative grid size-11 shrink-0 place-items-center rounded-full focus-within:outline-2 focus-within:outline-offset-2"
+      style={{ outlineColor: 'var(--color-ios-brand)', cursor: disabled ? 'not-allowed' : 'pointer' }}
     >
       <input
         type="file"
@@ -101,13 +115,19 @@ export function StudioDoorButton({
         disabled={disabled}
         className="sr-only"
         aria-label={label}
+        {...(posed === null ? {} : { 'aria-describedby': posedId })}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) onSelect(file);
         }}
       />
-      {glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />}
+      {posed === null ? null : (
+        <span id={posedId} className="sr-only">
+          {posed}
+        </span>
+      )}
+      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} badge={posed === null ? null : POSED_DOT} />
     </label>
   );
 }
@@ -140,6 +160,7 @@ export function StudioChip({
    * contraire à l'auteur. */
   readonly disabled?: boolean;
 }) {
+  const rebound = useRiseRebound(pressed);
   return (
     <button
       type="button"
@@ -149,12 +170,12 @@ export function StudioChip({
       title={label}
       disabled={disabled}
       onClick={onPress}
-      className="grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 ${rebound}`.trim()}
       style={{
         minWidth: TARGET,
         minHeight: TARGET,
         outlineColor: 'var(--color-ios-brand)',
-        color: pressed ? '#fff' : 'var(--color-ios-ink)',
+        color: pressed ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',
         backgroundColor: pressed ? 'var(--color-ios-brand)' : 'var(--color-ios-card)',
         opacity: disabled ? 0.4 : 1,
         ...style,
@@ -234,15 +255,14 @@ export function StudioAssetRow({
         </span>
         {children}
         {upload.phase === 'failed' && onRetry !== undefined ? (
-          <button
-            type="button"
-            onClick={onRetry}
+          <MeeshyButton
+            title={translate(lang, 'story.studio.upload.retry')}
+            kind="text"
+            size={44}
+            tint="var(--color-ios-brand)"
             disabled={locked}
-            className="rounded-chip px-3 font-semibold"
-            style={{ minHeight: TARGET, color: 'var(--color-ios-brand)', opacity: locked ? 0.4 : 1 }}
-          >
-            {translate(lang, 'story.studio.upload.retry')}
-          </button>
+            onPress={onRetry}
+          />
         ) : null}
         <button
           type="button"
@@ -250,8 +270,8 @@ export function StudioAssetRow({
           disabled={locked}
           aria-label={removeLabel}
           title={removeLabel}
-          className="grid shrink-0 place-items-center rounded-full"
-          style={{ width: TARGET, height: TARGET, color: 'var(--color-ios-ink-2)', opacity: locked ? 0.4 : 1 }}
+          className="btn-icon"
+          style={{ color: 'var(--color-ios-ink-2)' }}
         >
           <Glyph name="x" size={16} />
         </button>
@@ -328,8 +348,7 @@ export function StudioRefusal({ lang }: { readonly lang: InterfaceLanguage }) {
       </p>
       <Link
         to="login"
-        className="grid place-items-center rounded-chip px-5 font-semibold text-white"
-        style={{ minHeight: TARGET, backgroundColor: 'var(--color-ios-brand)' }}
+        className="btn-primary"
       >
         {translate(lang, 'story.studio.refusal.login')}
       </Link>

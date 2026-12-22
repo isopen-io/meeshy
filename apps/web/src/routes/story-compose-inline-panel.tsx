@@ -4,6 +4,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { STUDIO_INLINE_PANEL } from '@/lib/stories/studio-inline-edit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioToolClose } from '@/routes/story-compose-chrome';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 
 /**
  * **LES OPTIONS D'UN SOUS-OUTIL, À DROITE, DEPUIS LE HAUT** (#9140, jumelle de
@@ -41,11 +42,13 @@ export function StudioInlinePanel({
 }) {
   useBackDismiss(onClose, { escape: true });
   return (
-    <section
+    <MeeshyGlass
+      as="section"
+      tone="theme"
       {...marks}
       data-story-inline-panel={section}
       aria-label={title}
-      className="glass studio-plaque-rise absolute z-20 flex flex-col gap-2 rounded-[22px] p-3 md:ms-auto md:max-w-80"
+      className="studio-plaque-rise absolute z-20 flex flex-col gap-2 rounded-[22px] p-3 md:ms-auto md:max-w-80"
       style={{
         top: STUDIO_INLINE_PANEL.top,
         insetInlineStart: STUDIO_INLINE_PANEL.start,
@@ -55,12 +58,12 @@ export function StudioInlinePanel({
       }}
     >
       <div className="flex shrink-0 items-center gap-2">
-        <h2 className="flex-1 truncate text-body font-bold">{title}</h2>
+        <h2 className="flex-1 truncate text-body font-semibold">{title}</h2>
         <StudioToolClose lang={lang} probe={probe} onClose={onClose} focusOnOpen={focusOnOpen} />
       </div>
       <div data-story-inline-panel-body className="flex min-h-0 flex-col gap-2 overflow-y-auto [&>*]:shrink-0">
         {children}
       </div>
-    </section>
+    </MeeshyGlass>
   );
 }

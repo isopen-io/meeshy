@@ -85,9 +85,13 @@ async function openSection(host: ParentNode, section: string) {
 }
 const panel = (section: string) => document.querySelector(`[data-admin-conversation-panel="${section}"]`);
 const meta = (_host: ParentNode, anchor: string) => document.querySelector(`[data-admin-meta="${anchor}"]`);
-const stat = (host: ParentNode, id: string) => host.querySelector(`[data-admin-stat="${id}"]`)?.textContent ?? '';
 const roleCell = (_host: ParentNode, row: number) => document.querySelector(`[data-admin-row="${OBJECT_ID(100 + row)}"] td:nth-child(2)`)?.textContent ?? '';
 const gesture = (_host: ParentNode, name: string, row: string) => document.querySelector<HTMLElement>(`[data-admin-row="${OBJECT_ID(100 + Number(row))}"] [data-admin-action="${name}"]`);
+const rowMenu = (row: string) => document.querySelector<HTMLButtonElement>(`[data-admin-row="${OBJECT_ID(100 + Number(row))}"] [data-admin-overflow]`);
+const removeItem = async (row: string) => {
+  await mounter.click(rowMenu(row));
+  return document.querySelector<HTMLElement>('[data-admin-overflow-sheet] [data-admin-action="member-remove"]');
+};
 const writes = (calls: () => readonly HttpRequest[]) => calls().filter((call) => call.method !== 'GET');
 
 describe('l’identité et les chiffres', () => {
@@ -96,7 +100,8 @@ describe('l’identité et les chiffres', () => {
     const host = await open(deps);
 
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Atelier du jeudi');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Atelier du jeudi');
+    expect(identity).not.toContain('Atelier du jeudi');
     expect(identity).toContain('Groupe · Lycée Njanda');
     expect(identity).toContain('Active');
     expect(identity).toContain('Chiffrée sur le serveur');
@@ -115,22 +120,14 @@ describe('l’identité et les chiffres', () => {
     expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Conversation privée');
   });
 
-  test('quatre chiffres formatés : membres, messages, liens de partage, agent en mots', async () => {
-    const { deps } = setup(fiche({ memberCount: 12408, messageCount: 1204, shareLinkCount: 2, agentEnabled: true }), members(MEMBERS));
+  test('aucun bandeau de chiffres : chaque chiffre n’est dit qu’une fois, par sa carte', async () => {
+    const { deps } = setup(fiche({ memberCount: 12408, messageCount: null, shareLinkCount: 2, agentEnabled: true }), members(MEMBERS));
     const host = await open(deps);
 
-    expect(stat(host, 'members')).toMatch(/12\s?408/);
-    expect(stat(host, 'messages')).toMatch(/1\s?204/);
-    expect(stat(host, 'shareLinks')).toContain('2');
-    expect(stat(host, 'agent')).toContain('Actif');
-  });
-
-  test('sans statistiques de messages, « — » et non un zéro qui dirait un fil vide', async () => {
-    const { deps } = setup(fiche({ messageCount: null, agentEnabled: false }), members(MEMBERS));
-    const host = await open(deps);
-
-    expect(stat(host, 'messages')).toContain('—');
-    expect(stat(host, 'agent')).toContain('Inactif');
+    expect(host.querySelector('[data-admin-stat]')).toBeNull();
+    expect(host.querySelector('[data-admin-summary="members"]')?.textContent).toMatch(/12\s?408/);
+    expect(host.querySelector('[data-admin-summary="reading"]')?.textContent).toContain('—');
+    expect(host.querySelector('[data-admin-summary="links"]')?.textContent).toContain('2');
   });
 });
 
@@ -153,10 +150,13 @@ describe('la mise en page de la fiche', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-summary="members"]')?.textContent).toMatch(/12\s?408/);
-    expect(host.querySelector('[data-admin-summary="settings"]')?.textContent).toContain('Groupe');
-    expect(host.querySelector('[data-admin-summary="settings"]')?.textContent).toContain('Active');
+    const settings = host.querySelector('[data-admin-summary="settings"]')?.textContent ?? '';
+    expect(settings).not.toContain('Groupe');
+    expect(settings).not.toContain('Active');
+    expect(settings).not.toContain('Chiffrée');
     expect(host.querySelector('[data-admin-summary="reading"]')?.textContent).toMatch(/1\s?204/);
-    expect(host.querySelector('[data-admin-summary="community"]')?.textContent).toContain('Lycée Njanda');
+    expect(host.querySelector('[data-admin-summary="community"]')?.textContent).not.toContain('Lycée Njanda');
+    expect(host.querySelector('[data-admin-summary="community"]')?.textContent).toContain('lycee-njanda');
     expect(host.querySelector('[data-admin-summary="links"]')?.textContent).toContain('Aucun lien de partage');
   });
 
@@ -300,7 +300,8 @@ describe('les membres — nommés, avec leurs gestes', () => {
     for (const expected of ['Awa Diop', '@membre1', 'Créateur', 'Modérateur', 'Membre', 'Visiteur', 'Actif', 'A quitté la conversation', 'En ligne', 'Hors ligne']) {
       expect(text).toContain(expected);
     }
-    expect(text).toContain('5 participant(s)');
+    expect(document.querySelector('[data-admin-fiche-section="members"] [data-admin-toolbar-count]')).toBeNull();
+    expect(document.querySelector('[data-admin-fiche-section="members"] [data-admin-list-range]')?.textContent).toContain('5');
     expectNoRawIdentifiers(host);
   });
 
@@ -339,7 +340,7 @@ describe('les membres — nommés, avec leurs gestes', () => {
     const host = await open(deps, BIGBOSS, 'members');
 
     expect(gesture(host, 'member-role', '1')).toBeNull();
-    expect(gesture(host, 'member-remove', '1')).toBeNull();
+    expect(rowMenu('1')).toBeNull();
     expect(document.querySelector(`[data-admin-row="${OBJECT_ID(101)}"] [data-admin-member-protected]`)?.textContent).toContain('le créateur ne peut être ni rétrogradé ni retiré');
   });
 
@@ -349,7 +350,7 @@ describe('les membres — nommés, avec leurs gestes', () => {
 
     for (const row of ['4', '5']) {
       expect(gesture(host, 'member-role', row)).toBeNull();
-      expect(gesture(host, 'member-remove', row)).toBeNull();
+      expect(rowMenu(row)).toBeNull();
     }
     expect(gesture(host, 'member-role', '3')).not.toBeNull();
   });
@@ -445,6 +446,17 @@ describe('les membres — nommés, avec leurs gestes', () => {
     expect(document.querySelector('[data-admin-confirm-error]')?.textContent).toContain('Le créateur de la conversation est protégé');
   });
 
+  test('la rangée d’un membre ne porte pas de rouge : « Retirer » vit derrière un ⋯ nommé, au ton du danger (#25402)', async () => {
+    const { deps } = setup(fiche(), members(MEMBERS));
+    await open(deps, ADMIN, 'members');
+
+    expect(gesture(document, 'member-remove', '3')).toBeNull();
+    expect(rowMenu('3')?.getAttribute('aria-label')).toBe('Plus d’actions — Léa Moreau');
+    const item = await removeItem('3');
+    expect(item?.textContent).toBe('Retirer Léa Moreau de la conversation');
+    expect(item?.style.color).toBe('var(--color-danger)');
+  });
+
   test('retirer un membre : confirmation dangereuse avec motif, puis POST …/remove ; le membre passe à « A quitté »', async () => {
     const { deps, calls } = setup(
       fiche(),
@@ -453,7 +465,7 @@ describe('les membres — nommés, avec leurs gestes', () => {
     );
     const host = await open(deps, ADMIN, 'members');
 
-    await mounter.click(gesture(host, 'member-remove', '3'));
+    await mounter.click(await removeItem('3'));
     expect(document.querySelector('[data-admin-confirm]')?.textContent).toContain('Léa Moreau sera retiré de la conversation');
     mounter.type(document.body, '[data-admin-motive]', MOTIVE);
     await mounter.click(document.querySelector<HTMLElement>('[data-admin-action="confirm"]'));
@@ -468,7 +480,7 @@ describe('les membres — nommés, avec leurs gestes', () => {
   test('la conversation globale ne se vide pas : pas de bouton « Retirer » ; un direct n’a pas de rôle à changer', async () => {
     const global = setup(fiche({ type: 'global' }), members(MEMBERS));
     const hostGlobal = await open(global.deps, BIGBOSS, 'members');
-    expect(gesture(hostGlobal, 'member-remove', '3')).toBeNull();
+    expect(rowMenu('3')).toBeNull();
     expect(gesture(hostGlobal, 'member-role', '3')).not.toBeNull();
   });
 
@@ -482,7 +494,7 @@ describe('les membres — nommés, avec leurs gestes', () => {
       });
       await mounter.settle();
 
-      expect((gesture(host, 'member-remove', '3') as HTMLButtonElement).disabled).toBe(true);
+      expect(rowMenu('3')?.disabled).toBe(true);
       expect(host.querySelector<HTMLButtonElement>('[data-admin-action="configure"]')?.disabled).toBe(true);
     } finally {
       Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: true });
@@ -688,7 +700,8 @@ describe('les états dessinés et l’accès', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('n’existe plus');
-    expect(host.querySelector('[data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/conversations');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/conversations').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-admin-reading-gate]')).toBeNull();
   });
 

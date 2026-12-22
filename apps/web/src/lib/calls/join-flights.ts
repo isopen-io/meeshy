@@ -39,6 +39,7 @@ export type JoinFlights = {
   readonly begin: (callId: string, effetDuRefus: EffetDuRefus) => number;
   readonly abandon: (event: string) => boolean;
   readonly forget: () => void;
+  readonly renounce: (callId: string) => void;
   readonly settle: (ticket: number, ack: JoinAckOutcome, liveCallId: string | null) => JoinSettlement;
 };
 
@@ -131,6 +132,19 @@ export const createJoinFlights = (): JoinFlights => {
   };
 
   /**
+   * **CÉDER L'APPEL À UN AUTRE APPAREIL DU COMPTE** (#25701, `already-answered`) : la passerelle
+   * clôt la participation PAR UTILISATEUR, donc aucune des jointures en vol de cet appel ne doit
+   * un départ — il terminerait l'appel que l'appareil gagnant tient. Ses vols SORTENT du registre,
+   * dettes comprises : leur accusé tardif ne trouve plus rien à payer, et ils ne retiennent pas la
+   * dette d'une jointure ultérieure du même appel (`pending.some` ne les voit plus).
+   */
+  const renounce = (callId: string): void => {
+    if (current?.callId === callId) current = null;
+    pending = pending.filter((flight) => flight.callId !== callId);
+    dues = dues.filter((due) => due.callId !== callId);
+  };
+
+  /**
    * **LA DETTE APPARTIENT AU VOL, PAS À SON RANG** (audit adversarial de #23458). Le
    * premier jet exigeait `isCurrent`, et trois états la perdaient en silence :
    *
@@ -201,5 +215,5 @@ export const createJoinFlights = (): JoinFlights => {
     return { kind, depart: due.admitted && !due.rejoined ? due.owed : null };
   };
 
-  return { begin, abandon, forget, settle };
+  return { begin, abandon, forget, renounce, settle };
 };

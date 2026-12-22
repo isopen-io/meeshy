@@ -11,6 +11,7 @@ const pt = {
   'signInLink.confirm.acceptClaim': 'Associar o endereço e entrar',
   'verifyEmail.bar.title': 'Verificação do e-mail',
   'verifyEmail.noAddress': 'Este link não contém nenhum endereço de e-mail para verificar. Abra-o a partir do e-mail que a Meeshy lhe enviou.',
+  'verifyEmail.noAddress.enterAddress': 'Inserir o meu endereço',
   'verifyEmail.continue': 'Continuar',
   'verifyEmail.subtitle': 'Introduza o código de 6 dígitos enviado para {email}',
   'verifyEmail.subtitle.created': 'Criámos a sua conta e enviámos um código e um link para {email}. Introduza o código ou abra o link.',

@@ -3,16 +3,14 @@ import type fr from './audit-reglages-fr';
 
 const f = {
   // ── Audit log: the screen ──────────────────────────────────────────────────
-  'admin.audit.subtitle': 'Every administration gesture and every read of private content leaves a trace.',
   'admin.audit.list.caption': 'Audit log',
-  'admin.audit.list.count': '{count} entries',
   'admin.audit.list.empty': 'No trace yet',
   'admin.audit.list.filteredEmpty': 'No trace matches these filters',
   'admin.audit.list.onAdmin': 'Actions by {name}',
   'admin.audit.list.onAdminGeneric': 'Actions by a single administrator',
   'admin.audit.list.onSubject': 'Actions concerning {name}',
   'admin.audit.list.onSubjectGeneric': 'Actions concerning a single member',
-  'admin.audit.list.onReset': 'See the whole trail',
+  'admin.audit.list.onRemove': 'Remove',
   'admin.audit.filter.family': 'Action family',
   'admin.audit.filter.entity': 'Item concerned',
   'admin.audit.filter.period': 'Period',

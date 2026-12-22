@@ -1,6 +1,11 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -33,7 +38,12 @@ class ConversationListScreenSearchDockTest {
                 communityCount = communities,
                 syncPill = { Text("sync-pill") },
                 communitiesBand = { Text("band") },
-            ) { Text("bar") }
+            ) { panel ->
+                Column(modifier = Modifier.testTag("plate")) {
+                    panel()
+                    Text("bar")
+                }
+            }
         }
     }
 
@@ -50,6 +60,13 @@ class ConversationListScreenSearchDockTest {
         dock(focused = true)
 
         compose.onNodeWithTag(SEARCH_DOCK_BAND_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `la bande paraît DANS la plaque de la barre, pas au-dessus d'elle (#25393)`() {
+        dock(focused = true)
+
+        compose.onNode(hasTestTag(SEARCH_DOCK_BAND_TAG) and hasAnyAncestor(hasTestTag("plate"))).assertIsDisplayed()
     }
 
     @Test

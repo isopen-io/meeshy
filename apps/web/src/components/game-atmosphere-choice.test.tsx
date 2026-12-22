@@ -2,7 +2,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { GloryAtmosphere } from '@meeshy/shared/types/glory-atmospheres';
 
+import { act } from 'react';
+
 import { atmosphereTilesOf } from '@/lib/game/atmosphere';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -20,6 +23,8 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 afterEach(unmountAll);
+
+const afterExit = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
 
 const tiles = atmosphereTilesOf({ catalogue: [], installed: [], origin: 'https://gate.example' });
 
@@ -53,10 +58,26 @@ describe('le choix d’atmosphère', () => {
     const host = await mount(<GameAtmosphereChoice current={null} tiles={rich} onChoose={() => undefined} onLater={() => log.push('later')} onClose={() => log.push('close')} />);
     await click(host.querySelector<HTMLElement>('[data-atmosphere-later]'));
     await click(host.querySelector<HTMLElement>('[data-atmosphere-close]'));
+    await afterExit();
     expect(log).toEqual(['later', 'close']);
     expect(host.querySelector('[data-atmosphere-presence="afrique"]')?.textContent).toBe('Incluse');
     expect(host.querySelector('[data-atmosphere-presence="neon"]')?.textContent).toBe('Installée');
     expect(host.querySelector('[data-atmosphere-presence="olympe"]')?.textContent).toMatch(/2,3/);
     expect(host.querySelector('[data-atmosphere-presence="egypte"]')).toBeNull();
+  });
+});
+
+describe('le choix d’atmosphère entre et sort en mouvement (#25400)', () => {
+  test('le voile et le panneau entrent en mouvement ; « Fermer » joue la sortie avant de rendre la main', async () => {
+    const log: string[] = [];
+    const host = await mount(<GameAtmosphereChoice current={null} tiles={tiles} onChoose={() => undefined} onClose={() => log.push('close')} />);
+    const layer = host.querySelector<HTMLElement>('[data-atmosphere-choice]');
+    expect(layer?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(layer?.querySelector('[data-layer-motion]')).not.toBeNull();
+    await click(host.querySelector<HTMLElement>('[data-atmosphere-close]'));
+    expect(layer?.hasAttribute('data-leaving')).toBe(true);
+    expect(log).toEqual([]);
+    await afterExit();
+    expect(log).toEqual(['close']);
   });
 });

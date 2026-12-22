@@ -555,6 +555,13 @@ describe('le disque seul', () => {
     expect(node.className.split(' ')).toContain('glass-tone');
   });
 
+  test('l’hôte pose ses prises et ses couches (halo, anneau, capsule) sur le disque, sous le glyphe', () => {
+    const face = mount(<MeeshyGlassButtonFace glyph={<Glyph />} data={{ 'data-viewer-disc': '' }} decor={<span data-halo="" />} />).querySelector<HTMLElement>('.kit-btn');
+    expect(face?.hasAttribute('data-viewer-disc')).toBe(true);
+    const layers = [...(face?.children ?? [])].map((node) => node.getAttribute('class') ?? (node.hasAttribute('data-halo') ? 'decor' : '?'));
+    expect(layers).toEqual(['kit-btn__fill', 'kit-btn__veil', 'decor', 'kit-btn__glyph']);
+  });
+
   test('libellé d’un bouton hôte : la réponse de l’hôte pressé passe par le CSS, sans état', () => {
     expect(css).toContain(":where(button,[role='button'],a[href],label,summary):active:not(.kit-btn) > .kit-btn");
   });

@@ -100,7 +100,7 @@ export function AdminMemberImagesSection({
           onClose={() => setFeuille(null)}
           onAnnounce={(texte) => {
             onAnnounce(texte);
-            setEtat({ phase: 'saved', message: texte });
+            setEtat({ phase: 'idle' });
           }}
           onPreview={previsualiser}
           onFailed={(kind, message) => {

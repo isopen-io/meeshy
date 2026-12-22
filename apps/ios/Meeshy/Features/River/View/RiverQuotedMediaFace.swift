@@ -72,7 +72,7 @@ struct RiverQuotedMediaFace: View, Equatable {
             }
         case .audio:
             QuotedAudioPreview(seed: reference.messageId, tint: audioTint, showsPlayGlyph: isArmed,
-                               playbackMessageId: reference.messageId)
+                               playbackMessageId: reference.messageId, audioKind: reference.quotedAudioKind)
         }
     }
 

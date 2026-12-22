@@ -30,6 +30,7 @@ import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { CompactAudioPlayer } from './compact-audio-player';
 import { confirmSendGesture } from './composer-send-rebound';
 import { impact, warning } from '@/lib/view/haptics';
+import { MeeshyButton } from './kit/meeshy-button';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 
 /**
@@ -413,7 +414,7 @@ function PreviewTile({
           aria-valuemax={100}
           aria-valuenow={Math.round(progress * 100)}
           className="absolute inset-0 flex items-end"
-          style={{ backgroundColor: 'rgb(0 0 0 / 0.35)' }}
+          style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 35%, transparent)' }}
         >
           <span
             className="block origin-left transition-transform duration-[var(--motion-rise-duration)] ease-linear rtl:origin-right"
@@ -423,7 +424,7 @@ function PreviewTile({
       ) : null}
       {glyph === 'edit' ? (
         <span data-pending-glyph="edit" className="absolute inset-0 grid place-items-center" aria-hidden>
-          <span className="grid size-[26px] place-items-center rounded-full text-white" style={{ backgroundColor: 'rgb(0 0 0 / 0.45)' }}>
+          <span className="grid size-[26px] place-items-center rounded-full text-on-media" style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 45%, transparent)' }}>
             <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 20h4L19 9l-4-4L4 16z" />
             </svg>
@@ -473,7 +474,7 @@ function PreviewTile({
           aria-label={translate(language, 'composer.attachment.remove', { name: attachment.name })}
         >
           <span
-            className="grid size-[18px] place-items-center rounded-full text-white"
+            className="grid size-[18px] place-items-center rounded-full text-ios-on-brand"
             style={{ backgroundColor: 'var(--color-error)' }}
             aria-hidden
           >
@@ -502,7 +503,7 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       role="dialog"
       aria-modal="true"
       aria-label={attachment.name}
-      className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-4"
+      className="fixed inset-0 z-50 grid place-items-center bg-media-backdrop/90 p-4"
     >
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
@@ -628,19 +629,19 @@ function NoticeBanner({ notice }: { readonly notice: ComposerNotice }) {
         {notice.message}
       </span>
       {notice.onRetry !== undefined ? (
-        <button
-          type="button"
-          onClick={notice.onRetry}
-          className="tap-target-32 h-8 shrink-0 rounded-chip px-2 text-title font-semibold"
-          style={{ color: 'var(--accent)' }}
-        >
-          {notice.retryLabel ?? translate(currentInterfaceLanguage(), 'common.retry')}
-        </button>
+        <MeeshyButton
+          title={notice.retryLabel ?? translate(currentInterfaceLanguage(), 'common.retry')}
+          kind="text"
+          size={36}
+          tint="var(--accent)"
+          onPress={notice.onRetry}
+          data={{ 'data-composer-notice-retry': '' }}
+        />
       ) : null}
       <button
         type="button"
         onClick={notice.onDismiss}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(currentInterfaceLanguage(), 'composer.notice.dismiss')}
       >
         <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
@@ -689,11 +690,11 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
           impact('light');
           onRemove();
         }}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(language, 'composer.location.remove')}
       >
         <span
-          className="grid size-[18px] place-items-center rounded-full text-white"
+          className="grid size-[18px] place-items-center rounded-full text-ios-on-brand"
           style={{ backgroundColor: 'var(--color-error)' }}
           aria-hidden
         >

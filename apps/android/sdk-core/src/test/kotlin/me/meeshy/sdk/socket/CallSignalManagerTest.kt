@@ -59,6 +59,57 @@ class CallSignalManagerTest {
         }
     }
 
+    // --- #25299 : un appel refusé ne resonne pas quand la reconnexion le relit ---
+
+    private val ringing = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"}}"""
+    private val invited = """{"callId":"c1","type":"audio","initiator":{"userId":"u9"},"invitedBy":{"userId":"u7"}}"""
+
+    @Test
+    fun `call initiated relu pour un appel refuse n atteint ni la banniere ni l ecran ni l attente`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.noteDeclined("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", ringing)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `un refus prononce par call end rejected est retenu aussi`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.emitEnd("c1", reason = "rejected")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", ringing)
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `un raccroche ordinaire ne retient aucun refus`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.emitEnd("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", ringing)
+            assertThat(awaitItem().callId).isEqualTo("c1")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `une invitation invitedBy resonne meme un appel refuse`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.noteDeclined("c1")
+        managerAndSocket.first.incomingOffers.test {
+            deliver(handlers, "call:initiated", invited)
+            val offer = awaitItem()
+            assertThat(offer.callId).isEqualTo("c1")
+            assertThat(offer.isInvitation).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun `call initiated also republishes the caller identity on incomingOffers`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
@@ -194,11 +245,20 @@ class CallSignalManagerTest {
     }
 
     @Test
-    fun `call already-answered maps to RemoteHangUp`() = runTest {
+    fun `call already-answered is not folded blindly into the events stream`() = runTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.events.test {
             deliver(handlers, "call:already-answered", """{"callId":"c1"}""")
-            assertThat(awaitItem()).isEqualTo(CallEvent.RemoteHangUp)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `call already-answered republishes an identity-carrying cession on endedCalls`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.endedCalls.test {
+            deliver(handlers, "call:already-answered", """{"callId":"c1"}""")
+            assertThat(awaitItem()).isEqualTo(CallEndedSignal("c1", CallEvent.RemoteHangUp, answeredElsewhere = true))
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -775,6 +835,43 @@ class CallSignalManagerTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.events.test {
             deliver(handlers, "call:participant-left", """{"callId":"c1","participantId":"p2"}""")
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `a peer-reconnecting frame republishes the peer by user id on peerReconnecting`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.peerReconnecting.test {
+            deliver(handlers, "call:peer-reconnecting", """{"callId":"c1","participantId":"cp-9","userId":"u2","attempt":2}""")
+            val peer = awaitItem()
+            assertThat(peer.callId).isEqualTo("c1")
+            assertThat(peer.userId).isEqualTo("u2")
+            assertThat(peer.attempt).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a peer-reconnected frame republishes the peer on peerReconnected`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.peerReconnected.test {
+            deliver(handlers, "call:peer-reconnected", """{"callId":"c1","participantId":"cp-9","userId":"u2"}""")
+            assertThat(awaitItem().userId).isEqualTo("u2")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the peer reconnection frames emit nothing on the FSM events flow and an unnamed one nowhere`() = runTest {
+        val (managerAndSocket, handlers) = managerWithHandlers()
+        managerAndSocket.first.events.test {
+            deliver(handlers, "call:peer-reconnecting", """{"callId":"c1","userId":"u2","attempt":1}""")
+            deliver(handlers, "call:peer-reconnected", """{"callId":"c1","userId":"u2"}""")
+            expectNoEvents()
+        }
+        managerAndSocket.first.peerReconnecting.test {
+            deliver(handlers, "call:peer-reconnecting", """{"callId":"c1","participantId":"cp-9","attempt":1}""")
             expectNoEvents()
         }
     }

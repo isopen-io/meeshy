@@ -10,7 +10,7 @@ import { composeSceneGalleryLot } from '@/lib/feed/gallery-lot';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { handOffSceneOpening } from '@/lib/view/scene-opening';
 
-import MediaViewer from './media-viewer';
+import MediaViewer, { preloadViewerScenePage } from './media-viewer';
 import { stubReducedMotion } from '../test-support/match-media';
 import { stubPrototype, type RendrePrototype } from '../test-support/prototype-patch';
 import type { RendreGlobal } from '../test-support/global-patch';
@@ -35,6 +35,7 @@ beforeAll(async () => {
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
   await import('./scene-player');
+  await preloadViewerScenePage();
   rendreAnimate = stubPrototype(Element.prototype, 'animate', function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null) {
     animateCalls.push({ element: this, keyframes: Array.isArray(keyframes) ? keyframes : [] });
     return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
@@ -132,9 +133,9 @@ describe('les contrôles de la scène portent le disque commun des plein écrans
     const body = await open(POST_SCENE_DECORATED);
     const control = body.querySelector<HTMLElement>('[data-scene-viewer-playpause]')!;
     expect(control.className).toContain('size-11');
-    const disc = control.querySelector<HTMLElement>('span')!;
-    expect(disc.className).toContain('glass-call');
-    expect(disc.className).toContain('viewer-disc');
+    const disc = control.querySelector<HTMLElement>(':scope > [data-viewer-disc]')!;
+    expect(disc.className).toContain('kit-btn');
+    expect(disc.style.getPropertyValue('--kit-btn-d')).toBe('40px');
     expect(control.className).not.toContain('media-viewer-scene-control');
   });
 

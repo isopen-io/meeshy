@@ -6,7 +6,6 @@ import { AdminShareChart } from '@/components/admin/charts/share-chart';
 import { AdminStatCard, AdminStatGrid } from '@/components/admin/stat-card';
 import { AdminErrorState } from '@/components/admin/states';
 import { INK2 } from '@/components/admin/tone';
-import type { AdminTarget } from '@/lib/admin/admin-routes';
 import { interpretPostType } from '@/lib/admin/interpret/enums';
 import { personSecondary } from '@/lib/admin/interpret/labels';
 import { formatCount, formatPercent } from '@/lib/admin/interpret/numbers';
@@ -33,12 +32,6 @@ import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
  * Son échec ne bloque pas la liste : il a son propre squelette, son erreur et son
  * « Réessayer ».
  */
-const listTarget = (search: Readonly<Record<string, string>>): AdminTarget => ({
-  kind: 'section',
-  section: 'posts',
-  ...(Object.keys(search).length === 0 ? {} : { search }),
-});
-
 function Charts({ language, stats, now }: { readonly language: AdminLanguage; readonly stats: AdminPostsStats; readonly now: Date }) {
   const parts = stats.byType.map(({ type, count }) => ({ key: type, label: interpretPostType(type, language).label, value: count }));
   const top = parts[0];
@@ -134,7 +127,6 @@ export function AdminPostsStatsBand({
 
   const stats = query.data;
   const periodLabel = translateAdmin(language, `admin.posts.period.${periodOf(period)}`);
-  const withPeriod = period === undefined ? {} : { period };
   const everPublished = stats === undefined ? 0 : stats.total + stats.deleted;
 
   return (
@@ -167,7 +159,6 @@ export function AdminPostsStatsBand({
               label={translateAdmin(language, stats?.live === null ? 'admin.posts.stats.notRemoved' : 'admin.posts.stats.total')}
               value={stats === undefined ? '' : formatCount(stats.live ?? stats.total, language)}
               caption={periodLabel}
-              target={listTarget(withPeriod)}
               state={stats === undefined ? 'loading' : 'ready'}
             />
             <AdminStatCard
@@ -178,7 +169,6 @@ export function AdminPostsStatsBand({
               {...(everPublished === 0 || stats === undefined
                 ? {}
                 : { caption: translateAdmin(language, 'admin.posts.stats.deletedShare', { share: formatPercent(stats.deleted / everPublished, 'ratio', language, 1) }) })}
-              target={listTarget({ isDeleted: 'true', ...withPeriod })}
               state={stats === undefined ? 'loading' : 'ready'}
             />
           </AdminStatGrid>

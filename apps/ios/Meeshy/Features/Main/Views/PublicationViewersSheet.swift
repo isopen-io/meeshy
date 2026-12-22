@@ -127,8 +127,9 @@ struct PublicationViewersSheet: View {
                 isDark ? Color.black.ignoresSafeArea() : Color(UIColor.systemGroupedBackground).ignoresSafeArea()
 
                 if isLoading {
-                    ProgressView(String(localized: "story.viewer.loading", defaultValue: "Chargement…", bundle: .main))
-                        .tint(accentColor)
+                    MeeshyProgressRing(progress: nil,
+                                       label: String(localized: "story.viewer.loading", defaultValue: "Chargement…", bundle: .main),
+                                       diameter: MeeshyIconSize.xxl, tint: .solid(accentColor))
                 } else if isRefused {
                     EmptyStateView(
                         icon: "lock",

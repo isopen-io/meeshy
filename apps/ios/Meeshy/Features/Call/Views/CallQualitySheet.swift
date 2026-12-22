@@ -47,24 +47,17 @@ struct CallQualitySheet: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             if let overall = model.overall {
-                Text(overall.label)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(overall.tint)
-                    .padding(.horizontal, MeeshySpacing.sm)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(overall.tint.opacity(MeeshyOpacity.light)))
+                MeeshyBadge(.label(overall.label), surface: .tonal, tint: overall.tint)
             }
             Spacer()
-            Button {
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "call.quality.close", defaultValue: "Fermer le détail de la qualité", bundle: .main),
+                size: .s32,
+                tone: .theme
+            ) {
                 dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
             }
-            .accessibilityLabel(String(localized: "call.quality.close", defaultValue: "Fermer le détail de la qualité", bundle: .main))
         }
     }
 }

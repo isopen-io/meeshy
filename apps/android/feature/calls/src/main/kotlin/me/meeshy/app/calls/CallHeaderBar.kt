@@ -186,7 +186,8 @@ private fun CallHeaderAppear(visible: Boolean, anchorEnd: Boolean = false, conte
 /**
  * La capsule de verre (miroir de iOS `durationChip`) : signal transitoire, titre, nombre, durée tabulaire qui se
  * recompose seule, wifi d'alerte du réseau du pair ; pendant une coupure, « Reconnexion… » prend la place de la durée,
- * qui continue de compter dessous (#24233, iOS #24190 — un mot, pas une icône à deviner). #17323 — elle s'ouvre au toucher (la
+ * qui continue de compter dessous (#24233, iOS #24190 — un mot, pas une icône à deviner) ; celle de l'AUTRE y dit son nom
+ * (« Awa se reconnecte… », #25359), la mienne d'abord quand les deux tombent ensemble. #17323 — elle s'ouvre au toucher (la
  * feuille de qualité) : un verre interactif, comme les boutons voisins. TalkBack lit UNE phrase composée
  * ([CallVideoBadgeAccessibility]) : titre, nombre, durée, puis l'état du réseau. En audio, la sourdine et la
  * reconnexion ont déjà leur pastille sous l'avatar : la capsule ne les répète pas (iOS `chipWarnings`).
@@ -206,6 +207,9 @@ private fun CallDurationChip(
         networkLost = stringResource(R.string.call_stage_network_lost),
     )
     val reconnecting = capsule.showsDuration && state.status == CallStatus.RECONNECTING
+    val peerReconnecting = stringResource(R.string.call_stage_peer_reconnecting, state.peerReconnectingName)
+        .takeIf { capsule.showsDuration && state.isPeerReconnecting }
+    val replacement = phrases.reconnecting.takeIf { reconnecting } ?: peerReconnecting
     val spokenTitle = capsule.title?.let { if (capsule.isReceivedScreen) stringResource(R.string.call_screen_share_of, it) else it }
     val participants = capsule.participantCount?.let { "${stringResource(R.string.call_detail_participants)} $it" }
     val description = CallVideoBadgeAccessibility.label(
@@ -218,6 +222,7 @@ private fun CallDurationChip(
         title = spokenTitle,
         participants = participants,
         includesDuration = capsule.showsDuration,
+        peerReconnecting = peerReconnecting,
     )
     val hint = stringResource(R.string.call_quality_open_hint)
     val warning = MeeshyTheme.tokens.warning
@@ -257,8 +262,8 @@ private fun CallDurationChip(
                     hasLiveClock = state.hasLiveClock,
                     fixedSeconds = state.durationSeconds,
                     fixedLabel = state.durationLabel,
-                    color = if (reconnecting) warning else CallPalette.Ink,
-                    replacement = phrases.reconnecting.takeIf { reconnecting },
+                    color = if (replacement != null) warning else CallPalette.Ink,
+                    replacement = replacement,
                 )
             }
             if (capsule.showsNetworkLost) {

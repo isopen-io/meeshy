@@ -10,31 +10,42 @@ enum class CallStateIcon {
     RECONNECTING,
     SIGNALING_DEGRADED,
     PEER_MUTED,
+
+    /** #25359 — l'AUTRE a perdu son réseau et revient (`call:peer-reconnecting`) : distinct de MA reconnexion. */
+    PEER_RECONNECTING,
 }
 
 object CallStateIcons {
 
     /**
      * La rangée de la scène audio, dans l'ordre où elle se lit (iOS `CallStateIcon.statusRow`, qui déclare `networkLost`
-     * sans encore le produire) : le réseau perdu, puis la reconnexion. Sans réseau la reprise n'a rien à dire de plus :
-     * l'icône du réseau perdu la remplace.
+     * sans encore le produire) : le réseau perdu, puis la reconnexion, puis celle du pair. Sans réseau la reprise n'a
+     * rien à dire de plus : l'icône du réseau perdu la remplace.
      */
     fun stage(
         isReconnecting: Boolean,
         isPeerMuted: Boolean,
         isSignalingDegraded: Boolean,
         isNetworkLost: Boolean = false,
+        isPeerReconnecting: Boolean = false,
     ): List<CallStateIcon> = listOfNotNull(
         CallStateIcon.NETWORK_LOST.takeIf { isNetworkLost },
         CallStateIcon.RECONNECTING.takeIf { isReconnecting && !isNetworkLost },
+        CallStateIcon.PEER_RECONNECTING.takeIf { isPeerReconnecting },
         CallStateIcon.PEER_MUTED.takeIf { isPeerMuted },
         CallStateIcon.SIGNALING_DEGRADED.takeIf { isSignalingDegraded },
     )
 
     /** Un seul état à la fois, le plus grave d'abord : une coupure du lien prime sur le micro de l'autre. */
-    fun mostSerious(isReconnecting: Boolean, isSignalingDegraded: Boolean, isPeerMuted: Boolean): CallStateIcon? = when {
+    fun mostSerious(
+        isReconnecting: Boolean,
+        isSignalingDegraded: Boolean,
+        isPeerMuted: Boolean,
+        isPeerReconnecting: Boolean = false,
+    ): CallStateIcon? = when {
         isReconnecting -> CallStateIcon.RECONNECTING
         isSignalingDegraded -> CallStateIcon.SIGNALING_DEGRADED
+        isPeerReconnecting -> CallStateIcon.PEER_RECONNECTING
         isPeerMuted -> CallStateIcon.PEER_MUTED
         else -> null
     }

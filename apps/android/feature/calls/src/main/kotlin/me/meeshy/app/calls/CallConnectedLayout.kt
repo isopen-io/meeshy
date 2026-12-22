@@ -245,6 +245,10 @@ internal fun CallConnectedColumn(
     val signalingDegraded by viewModel.signalingDegraded.collectAsStateWithLifecycle()
     val networkLost by viewModel.networkLost.collectAsStateWithLifecycle()
     LaunchedEffect(state.isVideoCall) { routeViewModel.onEvent(CallAudioRouteUiEvent.Start(state.isVideoCall)) }
+    // #24220 : LA PLAQUE de la file (CallToastBus) se dessine dans la pilule, sur la ligne des informations secondaires.
+    val toasts = extensions.toasts
+    val plaques by toasts.plaques.collectAsStateWithLifecycle()
+    val shownPlaque = plaques.current
 
     BoxWithConstraints(modifier) {
         val pillText = CallPillText.resolve(
@@ -327,7 +331,17 @@ internal fun CallConnectedColumn(
                     onClosePanel = chrome::close,
                     pillText = pillText,
                     rowsMaxHeight = callPillRowsMaxHeight(stageMaxHeight, hasGrid = groupStage != null),
-                    captions = { CallCaptionsBandHost(state = state, hasOwnGlass = false) },
+                    captions = { CallCaptionsBandHost(state = state, hasOwnGlass = false, showsFooter = shownPlaque == null) },
+                    plaque = shownPlaque,
+                    plaqueRow = { plaque ->
+                        CallPlaqueRow(
+                            plaque = plaque,
+                            tappable = toasts.isTappable(plaque.id),
+                            onAnswer = { accepted -> toasts.answer(plaque.id, accepted) },
+                            onDismiss = { toasts.dismiss(plaque.id) },
+                            onTap = { toasts.activate(plaque.id) },
+                        )
+                    },
                     panelContent = { panel ->
                         CallConnectedPanel(
                             panel = panel,

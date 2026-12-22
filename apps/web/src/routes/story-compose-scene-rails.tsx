@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { chromeFade, ROUND_GLASS, StudioTile } from '@/routes/story-compose-chrome';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
+import { chromeFade, StudioTile } from '@/routes/story-compose-chrome';
 import { PageMark } from '@/routes/story-compose-parts';
 
 /**
@@ -56,10 +57,9 @@ export function StudioTrailingColumn({
       onPress={entry.onPress}
       disabled={locked}
       {...(entry.pressed !== undefined ? { pressed: entry.pressed } : {})}
+      {...(entry.destructive === true ? { glyphTint: 'var(--color-error)' } : {})}
     >
-      <span className="grid place-items-center" style={entry.destructive === true ? { color: 'var(--color-error)' } : undefined}>
-        {entry.glyph}
-      </span>
+      {entry.glyph}
     </StudioTile>
   );
   return (
@@ -88,17 +88,15 @@ export function StudioTrailingColumn({
 export function StudioAddSceneButton({ lang, onAdd, disabled = false }: { readonly lang: InterfaceLanguage; readonly onAdd: () => void; readonly disabled?: boolean }) {
   const label = translate(lang, 'story.studio.page.add');
   return (
-    <button
-      type="button"
-      data-story-option="add-page"
-      aria-label={label}
-      title={label}
+    <MeeshyGlassButton
+      label={label}
+      glyph={<PageMark size={20} />}
+      onPress={onAdd}
+      size={44}
+      tone="theme"
       disabled={disabled}
-      onClick={onAdd}
-      className={ROUND_GLASS}
-      style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)', opacity: disabled ? 0.4 : 1 }}
-    >
-      <PageMark size={20} />
-    </button>
+      className="btn-press"
+      data={{ 'data-story-option': 'add-page' }}
+    />
   );
 }

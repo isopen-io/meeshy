@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent as ReactClipboardEvent, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
@@ -142,6 +142,7 @@ export function ComposerStickerSheet({
   const language = currentInterfaceLanguage();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -186,6 +187,11 @@ export function ComposerStickerSheet({
   const pack = packs.find((candidate) => candidate.slug === tab);
   /* Les packs des tiers qui ont un sticker épinglé ; ceux de Mee et Meo passent par leurs favoris `mee`. */
   const pinnedPacks = packs.filter((candidate) => !isMeeBuiltinPack(candidate.slug) && pinnedPackItems(candidate, favorites).length > 0);
+
+  /* UNE CATÉGORIE CHOISIE SE MONTRE DEPUIS SON DÉBUT (#25387) — jamais à la hauteur où l'on avait laissé la précédente. */
+  useEffect(() => {
+    if (scroller.current !== null) scroller.current.scrollTop = 0;
+  }, [tab]);
 
   const writeLibrary = (update: (list: readonly StickerDefinition[]) => readonly StickerDefinition[]) =>
     queryClient.setQueryData<readonly StickerDefinition[]>(STICKERS_QUERY_KEY, (list) => update(list ?? []));
@@ -285,156 +291,160 @@ export function ComposerStickerSheet({
       <p className="sr-only" role="status" aria-live="polite">
         {favoriteNotice}
       </p>
-      {tab === CATALOGUE_TAB ? (
-        <div className="px-4 pb-4">
+      {/* ON DÉFILE DANS LA VUE (#25387) : la feuille rend un corps `div` sans défilement, c'est ce conteneur qui défile,
+          sous la rangée des puces qui reste en place. */}
+      <div ref={scroller} data-sticker-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+        {tab === CATALOGUE_TAB ? (
+          <div className="px-4 pb-4">
+            <Suspense fallback={MEE_FALLBACK}>
+              <CatalogueStickerPanel
+                language={language}
+                draft={draft}
+                onPick={onPick}
+                completing={awaited?.templateIds ?? NO_TEMPLATES}
+                favorites={favorites}
+                onToggleFavorite={toggle}
+                {...(fileDeps === undefined ? {} : { fileDeps })}
+              />
+            </Suspense>
+          </div>
+        ) : tab === 'favorites' ? (
+          <div data-sticker-favorites className="flex flex-col gap-3 px-4 pb-4">
+            {favoriteLibrary(favorites, stickers).length === 0 && !favorites.some((entry) => entry.kind === 'mee') && !hasCatalogueFavorite(favorites) && pinnedPacks.length === 0 ? (
+              <p data-sticker-favorites-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {translate(language, 'composer.sticker.favorites.empty')}
+              </p>
+            ) : (
+              <>
+                <ul className="grid grid-cols-4 gap-2">
+                  {favoriteLibrary(favorites, stickers).map((sticker) => (
+                    <LibraryCell
+                      key={sticker.id}
+                      sticker={sticker}
+                      managing={false}
+                      favorite
+                      language={language}
+                      onPick={() => void pick(sticker)}
+                      onToggleFavorite={() => toggle({ kind: 'library', value: sticker.id })}
+                    />
+                  ))}
+                </ul>
+                <Suspense fallback={MEE_FALLBACK}>
+                  <MeeStickerPanel mode="favorites" language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+                  {hasCatalogueFavorite(favorites) ? (
+                    <CatalogueStickerPanel
+                      mode="favorites"
+                      language={language}
+                      onPick={onPick}
+                      favorites={favorites}
+                      onToggleFavorite={toggle}
+                      {...(fileDeps === undefined ? {} : { fileDeps })}
+                    />
+                  ) : null}
+                  {pinnedPacks.map((candidate) => (
+                    <PackStickerPanel key={candidate.slug} mode="favorites" pack={candidate} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+                  ))}
+                </Suspense>
+              </>
+            )}
+          </div>
+        ) : pack !== undefined ? (
+          <div className="px-4 pb-4">
+            <Suspense fallback={MEE_FALLBACK}>
+              {isMeeBuiltinPack(pack.slug) ? (
+                <MeeStickerPanel key={pack.slug} mode={pack.slug} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+              ) : (
+                <PackStickerPanel key={pack.slug} pack={pack} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+              )}
+            </Suspense>
+          </div>
+        ) : tab === GIF_TAB && onPickGif !== undefined ? (
           <Suspense fallback={MEE_FALLBACK}>
-            <CatalogueStickerPanel
-              language={language}
-              draft={draft}
-              onPick={onPick}
-              completing={awaited?.templateIds ?? NO_TEMPLATES}
-              favorites={favorites}
-              onToggleFavorite={toggle}
-              {...(fileDeps === undefined ? {} : { fileDeps })}
-            />
+            <GifPanel onPick={onPickGif} />
           </Suspense>
-        </div>
-      ) : tab === 'favorites' ? (
-        <div data-sticker-favorites className="flex flex-col gap-3 px-4 pb-4">
-          {favoriteLibrary(favorites, stickers).length === 0 && !favorites.some((entry) => entry.kind === 'mee') && !hasCatalogueFavorite(favorites) && pinnedPacks.length === 0 ? (
-            <p data-sticker-favorites-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {translate(language, 'composer.sticker.favorites.empty')}
+        ) : tab === 'shop' ? (
+          <div className="px-4 pb-4">
+            <Suspense fallback={MEE_FALLBACK}>
+              <StickerShop language={language} />
+            </Suspense>
+            {/* UNE SEULE BOUTIQUE (#10712, spec § 9) : ce qu'on possède est dans les onglets, le reste dans la vitrine unique, filtrée sur les stickers. */}
+            <Link
+              to="settings"
+              search={{ volet: 'packs', domaine: 'sticker' }}
+              data-sticker-shop-more
+              onClick={onClose}
+              className="mt-3 flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
+              style={{ color: 'var(--accent, var(--color-ios-brand))', outlineColor: 'var(--accent, var(--color-ios-brand))', backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 10%, transparent)' }}
+            >
+              {translateStickerPacks(language, 'stickerPacks.shopMore')}
+            </Link>
+          </div>
+        ) : (
+          <div
+            data-sticker-library
+            tabIndex={-1}
+            onPaste={onPaste}
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={onDrop}
+            className="flex flex-col gap-3 px-4 pb-4"
+          >
+            <div className="flex flex-wrap gap-2">
+              <button type="button" data-sticker-create className={ACTION} style={ACTION_STYLE} disabled={busy} onClick={() => fileInput.current?.click()}>
+                <GlyphSvg glyph={COMPOSER_GLYPHS.imageSquare} size={18} />
+                <span>{translate(language, 'composer.sticker.fromImage')}</span>
+              </button>
+              <button type="button" data-sticker-paste className={ACTION} style={ACTION_STYLE} disabled={busy} onClick={() => void pasteFromClipboard()}>
+                <GlyphSvg glyph={COMPOSER_GLYPHS.clipboardText} size={18} />
+                <span>{translate(language, 'composer.sticker.paste')}</span>
+              </button>
+              <InfoHintButton hint={pasteHint} state={pasteHintState} />
+              {stickers.length > 0 ? (
+                <button type="button" data-sticker-manage className={ACTION} style={ACTION_STYLE} aria-pressed={managing} onClick={() => setManaging((on) => !on)}>
+                  <span>{translate(language, managing ? 'composer.sticker.done' : 'composer.sticker.manage')}</span>
+                </button>
+              ) : null}
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                aria-label={translate(language, 'composer.sticker.fromImage')}
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = '';
+                  void create(files, 'upload');
+                }}
+              />
+            </div>
+
+            <p className="text-caption" style={{ color: notice === null ? 'var(--color-ios-ink-3)' : 'var(--ios-error)' }} role="status" aria-live="polite">
+              {busy ? translate(language, 'composer.sticker.creating') : (notice ?? '')}
             </p>
-          ) : (
-            <>
-              <ul className="grid grid-cols-4 gap-2">
-                {favoriteLibrary(favorites, stickers).map((sticker) => (
+            <InfoHintText hint={pasteHint} state={pasteHintState} />
+
+            {library.isSuccess && stickers.length === 0 ? (
+              <p data-sticker-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {translate(language, 'composer.sticker.empty')}
+              </p>
+            ) : (
+              <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending}>
+                {stickers.map((sticker) => (
                   <LibraryCell
                     key={sticker.id}
                     sticker={sticker}
-                    managing={false}
-                    favorite
+                    managing={managing}
+                    favorite={isFavorite(favorites, { kind: 'library', value: sticker.id })}
                     language={language}
-                    onPick={() => void pick(sticker)}
+                    onPick={() => (managing ? remove(sticker) : void pick(sticker))}
                     onToggleFavorite={() => toggle({ kind: 'library', value: sticker.id })}
                   />
                 ))}
               </ul>
-              <Suspense fallback={MEE_FALLBACK}>
-                <MeeStickerPanel mode="favorites" language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
-                {hasCatalogueFavorite(favorites) ? (
-                  <CatalogueStickerPanel
-                    mode="favorites"
-                    language={language}
-                    onPick={onPick}
-                    favorites={favorites}
-                    onToggleFavorite={toggle}
-                    {...(fileDeps === undefined ? {} : { fileDeps })}
-                  />
-                ) : null}
-                {pinnedPacks.map((candidate) => (
-                  <PackStickerPanel key={candidate.slug} mode="favorites" pack={candidate} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
-                ))}
-              </Suspense>
-            </>
-          )}
-        </div>
-      ) : pack !== undefined ? (
-        <div className="px-4 pb-4">
-          <Suspense fallback={MEE_FALLBACK}>
-            {isMeeBuiltinPack(pack.slug) ? (
-              <MeeStickerPanel key={pack.slug} mode={pack.slug} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
-            ) : (
-              <PackStickerPanel key={pack.slug} pack={pack} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
             )}
-          </Suspense>
-        </div>
-      ) : tab === GIF_TAB && onPickGif !== undefined ? (
-        <Suspense fallback={MEE_FALLBACK}>
-          <GifPanel onPick={onPickGif} />
-        </Suspense>
-      ) : tab === 'shop' ? (
-        <div className="px-4 pb-4">
-          <Suspense fallback={MEE_FALLBACK}>
-            <StickerShop language={language} />
-          </Suspense>
-          {/* UNE SEULE BOUTIQUE (#10712, spec § 9) : ce qu'on possède est dans les onglets, le reste dans la vitrine unique, filtrée sur les stickers. */}
-          <Link
-            to="settings"
-            search={{ volet: 'packs', domaine: 'sticker' }}
-            data-sticker-shop-more
-            onClick={onClose}
-            className="mt-3 flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
-            style={{ color: 'var(--accent, var(--color-ios-brand))', outlineColor: 'var(--accent, var(--color-ios-brand))', backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 10%, transparent)' }}
-          >
-            {translateStickerPacks(language, 'stickerPacks.shopMore')}
-          </Link>
-        </div>
-      ) : (
-        <div
-          data-sticker-library
-          tabIndex={-1}
-          onPaste={onPaste}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={onDrop}
-          className="flex flex-col gap-3 px-4 pb-4"
-        >
-          <div className="flex flex-wrap gap-2">
-            <button type="button" data-sticker-create className={ACTION} style={ACTION_STYLE} disabled={busy} onClick={() => fileInput.current?.click()}>
-              <GlyphSvg glyph={COMPOSER_GLYPHS.imageSquare} size={18} />
-              <span>{translate(language, 'composer.sticker.fromImage')}</span>
-            </button>
-            <button type="button" data-sticker-paste className={ACTION} style={ACTION_STYLE} disabled={busy} onClick={() => void pasteFromClipboard()}>
-              <GlyphSvg glyph={COMPOSER_GLYPHS.clipboardText} size={18} />
-              <span>{translate(language, 'composer.sticker.paste')}</span>
-            </button>
-            <InfoHintButton hint={pasteHint} state={pasteHintState} />
-            {stickers.length > 0 ? (
-              <button type="button" data-sticker-manage className={ACTION} style={ACTION_STYLE} aria-pressed={managing} onClick={() => setManaging((on) => !on)}>
-                <span>{translate(language, managing ? 'composer.sticker.done' : 'composer.sticker.manage')}</span>
-              </button>
-            ) : null}
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              aria-label={translate(language, 'composer.sticker.fromImage')}
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = '';
-                void create(files, 'upload');
-              }}
-            />
           </div>
-
-          <p className="text-caption" style={{ color: notice === null ? 'var(--color-ios-ink-3)' : 'var(--ios-error)' }} role="status" aria-live="polite">
-            {busy ? translate(language, 'composer.sticker.creating') : (notice ?? '')}
-          </p>
-          <InfoHintText hint={pasteHint} state={pasteHintState} />
-
-          {library.isSuccess && stickers.length === 0 ? (
-            <p data-sticker-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {translate(language, 'composer.sticker.empty')}
-            </p>
-          ) : (
-            <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending}>
-              {stickers.map((sticker) => (
-                <LibraryCell
-                  key={sticker.id}
-                  sticker={sticker}
-                  managing={managing}
-                  favorite={isFavorite(favorites, { kind: 'library', value: sticker.id })}
-                  language={language}
-                  onPick={() => (managing ? remove(sticker) : void pick(sticker))}
-                  onToggleFavorite={() => toggle({ kind: 'library', value: sticker.id })}
-                />
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </Sheet>
   );
 }
@@ -503,7 +513,7 @@ function LibraryCell({
         <span
           aria-hidden
           className="pointer-events-none absolute right-0 top-0 grid h-6 w-6 place-items-center rounded-full"
-          style={{ backgroundColor: 'var(--color-error)', color: '#fff' }}
+          style={{ backgroundColor: 'var(--color-error)', color: 'var(--color-ios-on-brand)' }}
         >
           <GlyphSvg glyph={COMPOSER_GLYPHS.x} size={14} />
         </span>
@@ -527,6 +537,11 @@ function StickerTabBar({
   readonly language: ReturnType<typeof currentInterfaceLanguage>;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const selectedIndex = tabs.indexOf(tab);
+  /* LA PUCE CHOISIE RESTE EN VUE (#25387) — au toucher, au clavier et à l'ouverture, même au bout de la rangée. */
+  useEffect(() => {
+    refs.current[selectedIndex]?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  }, [selectedIndex, tabs.length]);
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     const current = tabs.indexOf(tab);
     const rtl = document.documentElement.dir === 'rtl';

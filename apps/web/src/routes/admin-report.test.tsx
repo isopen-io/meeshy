@@ -75,14 +75,16 @@ const openCard = async (host: ParentNode, id: string) => {
 };
 
 describe('la fiche — qui, quoi, pourquoi, où en est le dossier', () => {
-  test('le titre dit le motif ; l’identité nomme l’élément signalé et le signalant', async () => {
+  test('le titre nomme l’élément signalé ; le motif n’est dit qu’une fois, par son badge', async () => {
     const { deps } = scripted(served());
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Signalement · Harcèlement');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Message de Membre 4');
     expect(host.querySelector('[data-admin-fiche="report"]')).not.toBeNull();
     const identity = host.querySelector('[data-admin-identity]')?.textContent ?? '';
-    expect(identity).toContain('Message de Membre 4');
+    expect(identity).not.toContain('Message de Membre 4');
+    const head = `${host.querySelector('[data-admin-page-header]')?.textContent ?? ''}${identity}`;
+    expect(head.split('Harcèlement').length - 1).toBe(1);
     expect(identity).toContain('Signalé par Membre 3');
     expect(identity).toContain('En attente');
     expect(identity).toContain('Harcèlement');
@@ -93,7 +95,7 @@ describe('la fiche — qui, quoi, pourquoi, où en est le dossier', () => {
     const host = await open(deps);
 
     const crumbs = [...host.querySelectorAll('[data-admin-page-header] nav li')];
-    expect(crumbs.map((crumb) => crumb.textContent)).toEqual(['Modération', 'Signalements', 'Signalement · Harcèlement']);
+    expect(crumbs.map((crumb) => crumb.textContent)).toEqual(['Modération', 'Signalements', 'Message de Membre 4']);
     expect(crumbs[1]?.querySelector('a')?.getAttribute('href')).toBe('/admin/reports');
   });
 
@@ -147,7 +149,7 @@ describe('la fiche — qui, quoi, pourquoi, où en est le dossier', () => {
     );
     const host = await open(deps, BIGBOSS, 'reported');
 
-    expect(host.querySelector('[data-admin-identity]')?.textContent).toContain('Awa Diop');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Awa Diop');
     expect(document.querySelector('[data-admin-fiche-section="reported"] a')?.getAttribute('href')).toBe(`/admin/users/${OBJECT_ID(20)}`);
     expect(host.querySelector('[data-admin-excerpt]')).toBeNull();
   });
@@ -265,10 +267,10 @@ describe('la fiche en cartes — chaque bloc se résume, et s’ouvre en modale'
     expectNoRawIdentifiers(host);
   });
 
-  test('l’action à consigner se choisit SUR la carte « Traitement » tant que le dossier est ouvert', async () => {
+  test('l’action à consigner ne se choisit plus sur la carte « Traitement » : elle vit dans la feuille de « Résoudre »', async () => {
     const host = await open(scripted(served()).deps);
 
-    expect(host.querySelector('[data-admin-summary="handling"] [data-admin-action-choice]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-summary="handling"] [data-admin-action-choice]')).toBeNull();
   });
 
   test('un dossier résolu : la carte dit le modérateur, l’action et l’étape de clôture', async () => {
@@ -421,6 +423,7 @@ describe('les états dessinés', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-report-loading]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Signalement');
     expect(host.querySelector('[data-admin-report-fiche]')).toBeNull();
   });
 
@@ -429,7 +432,8 @@ describe('les états dessinés', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Ce signalement n’existe plus');
-    expect(host.querySelector('[data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/reports');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/reports').length).toBeGreaterThan(0);
   });
 
   test('403 : un bloc refusé, pas une panne', async () => {

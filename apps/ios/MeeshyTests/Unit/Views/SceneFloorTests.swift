@@ -301,8 +301,8 @@ final class SceneFloorTests: XCTestCase {
     private struct SolChezUnHote: View {
         static let gauche = "SondeDeBordGauche"
         static let droite = "SondeDeBordDroit"
-        /// Le pas du couloir de la galerie : `MediaGalleryStage.gutter + 2`.
-        static let marge: CGFloat = 14
+        /// Le pas du couloir de la galerie : `MediaGalleryStage.topCorridorInset`.
+        static let marge: CGFloat = MediaGalleryStage.topCorridorInset
 
         let empreinte: String
 

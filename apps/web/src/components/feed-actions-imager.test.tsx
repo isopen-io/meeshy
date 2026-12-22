@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
+import { REEL_SUNSET_EN } from '@/lib/api/fixtures-reels';
 import { closePublicationImage, publicationImageRequest } from '@/lib/export/publication-image-store';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -68,6 +69,19 @@ describe('« Imager » ferme la rangée d’actions de la carte, comme iOS', () 
   test('toucher la baguette ouvre l’atelier de carte avec la publication', async () => {
     const host = await mount(post());
     await mounter.click(host.querySelector<HTMLButtonElement>('[data-feed-gesture="imager"]'));
+    for (let attempt = 0; attempt < 20 && publicationImageRequest() === null; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(publicationImageRequest()).not.toBeNull();
+  });
+
+  test('la carte RÉEL du fil porte la baguette en fin de rangée, comme la publication (#21865)', async () => {
+    const host = await mount(REEL_SUNSET_EN);
+    expect(host.querySelector('[data-feed-reel-identity]')).not.toBeNull();
+    const row = host.querySelector('[data-feed-actions]');
+    const wand = row?.querySelector<HTMLButtonElement>('[data-feed-gesture="imager"]');
+    expect(wand?.getAttribute('aria-label')).toBe('Imager');
+    const gestures = [...(row?.querySelectorAll('[data-feed-gesture]') ?? [])];
+    expect(gestures[gestures.length - 1]).toBe(wand ?? null);
+    await mounter.click(wand ?? null);
     for (let attempt = 0; attempt < 20 && publicationImageRequest() === null; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(publicationImageRequest()).not.toBeNull();
   });

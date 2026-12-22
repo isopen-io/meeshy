@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
-import { AdminGlyph } from '@/components/admin/admin-glyph';
+import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import { isPendingInvitation } from '@/lib/admin/invitation-model';
 import { personLabel } from '@/lib/admin/interpret/labels';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
@@ -75,26 +75,25 @@ export function InvitationGestures({
 
   return (
     <>
-      <button
-        type="button"
-        data-admin-action="cancel-invitation"
+      <AdminOverflowMenu
+        language={language}
+        label={translateAdmin(language, 'admin.kit.more')}
         disabled={!online || running}
-        onClick={() => {
-          action.reset();
-          setOpen(true);
-        }}
-        className="inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-40"
-        style={{
-          minHeight: 44,
-          backgroundColor: 'var(--color-ios-surface)',
-          color: 'var(--color-danger)',
-          border: '1px solid var(--color-edge)',
-          outlineColor: 'var(--color-ios-brand)',
-        }}
-      >
-        <AdminGlyph name="prohibit" size={16} />
-        {translateAdmin(language, 'admin.invitation.gesture.cancel')}
-      </button>
+        items={[
+          {
+            id: 'cancel-invitation',
+            label: translateAdmin(language, 'admin.invitation.gesture.cancel'),
+            tone: 'danger',
+            glyph: 'prohibit',
+            disabled: !online,
+            data: { 'data-admin-action': 'cancel-invitation' },
+            onSelect: () => {
+              action.reset();
+              setOpen(true);
+            },
+          },
+        ]}
+      />
       {open ? (
         <AdminConfirmSheet
           language={language}

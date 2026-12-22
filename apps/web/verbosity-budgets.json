@@ -1,12 +1,12 @@
 {
   "views": {
     "about": {
-      "total": 1242,
-      "firstScreen": 108
+      "total": 1235,
+      "firstScreen": 105
     },
     "account-deletion": {
-      "total": 313,
-      "firstScreen": 125
+      "total": 312,
+      "firstScreen": 117
     },
     "admin": {
       "total": 14,
@@ -89,24 +89,24 @@
       "firstScreen": 14
     },
     "auth-magic-link": {
-      "total": 28,
-      "firstScreen": 28
+      "total": 25,
+      "firstScreen": 25
     },
     "auth-magic-link-validate": {
-      "total": 26,
-      "firstScreen": 26
+      "total": 22,
+      "firstScreen": 22
     },
     "auth-revoke-sessions": {
       "total": 22,
       "firstScreen": 22
     },
     "auth-verify-email": {
-      "total": 29,
-      "firstScreen": 29
+      "total": 28,
+      "firstScreen": 28
     },
     "c-conversation": {
-      "total": 137,
-      "firstScreen": 104
+      "total": 128,
+      "firstScreen": 97
     },
     "calls": {
       "total": 48,
@@ -117,12 +117,12 @@
       "firstScreen": 21
     },
     "chats": {
-      "total": 318,
-      "firstScreen": 100
+      "total": 253,
+      "firstScreen": 79
     },
     "child-safety": {
-      "total": 728,
-      "firstScreen": 135
+      "total": 727,
+      "firstScreen": 123
     },
     "communities": {
       "total": 33,
@@ -133,8 +133,8 @@
       "firstScreen": 15
     },
     "contact": {
-      "total": 171,
-      "firstScreen": 63
+      "total": 121,
+      "firstScreen": 60
     },
     "conversations-new": {
       "total": 22,
@@ -145,36 +145,36 @@
       "firstScreen": 26
     },
     "download": {
-      "total": 66,
+      "total": 65,
       "firstScreen": 29
     },
     "faq": {
-      "total": 334,
+      "total": 333,
       "firstScreen": 91
     },
     "feed": {
-      "total": 372,
-      "firstScreen": 30
+      "total": 368,
+      "firstScreen": 27
     },
     "forgot-password": {
-      "total": 28,
-      "firstScreen": 28
+      "total": 24,
+      "firstScreen": 24
     },
     "help": {
-      "total": 776,
-      "firstScreen": 100
+      "total": 775,
+      "firstScreen": 99
     },
     "home": {
-      "total": 300,
-      "firstScreen": 78
+      "total": 297,
+      "firstScreen": 71
     },
     "links": {
       "total": 45,
       "firstScreen": 45
     },
     "links-affiliate": {
-      "total": 41,
-      "firstScreen": 41
+      "total": 39,
+      "firstScreen": 39
     },
     "links-affiliate-new": {
       "total": 27,
@@ -205,28 +205,28 @@
       "firstScreen": 32
     },
     "me": {
-      "total": 546,
-      "firstScreen": 56
+      "total": 537,
+      "firstScreen": 35
     },
     "me-bookmarks": {
       "total": 86,
       "firstScreen": 35
     },
     "me-progression": {
-      "total": 162,
-      "firstScreen": 108
+      "total": 111,
+      "firstScreen": 56
     },
     "me-progression-atlas": {
-      "total": 78,
-      "firstScreen": 73
+      "total": 75,
+      "firstScreen": 60
     },
     "me-progression-badges": {
-      "total": 162,
-      "firstScreen": 70
+      "total": 161,
+      "firstScreen": 66
     },
     "me-progression-carnet": {
-      "total": 43,
-      "firstScreen": 43
+      "total": 37,
+      "firstScreen": 37
     },
     "me-progression-defis": {
       "total": 189,
@@ -237,32 +237,32 @@
       "firstScreen": 71
     },
     "me-progression-prestige": {
-      "total": 33,
-      "firstScreen": 33
+      "total": 31,
+      "firstScreen": 31
     },
     "me-progression-reglages": {
       "total": 144,
-      "firstScreen": 62
+      "firstScreen": 59
     },
     "me-progression-regles": {
-      "total": 387,
-      "firstScreen": 129
+      "total": 332,
+      "firstScreen": 100
     },
     "me-progression-saison": {
-      "total": 139,
-      "firstScreen": 98
+      "total": 136,
+      "firstScreen": 95
     },
     "me-progression-succes": {
       "total": 51,
       "firstScreen": 51
     },
     "me-progression-tableau-de-bord": {
-      "total": 154,
-      "firstScreen": 100
+      "total": 111,
+      "firstScreen": 56
     },
     "me-progression-vitrine": {
-      "total": 79,
-      "firstScreen": 79
+      "total": 66,
+      "firstScreen": 63
     },
     "me-sounds": {
       "total": 4,
@@ -273,44 +273,44 @@
       "firstScreen": 62
     },
     "minors": {
-      "total": 769,
+      "total": 768,
       "firstScreen": 118
     },
     "notifications": {
-      "total": 116,
-      "firstScreen": 93
+      "total": 112,
+      "firstScreen": 89
     },
     "onboarding": {
-      "total": 64,
-      "firstScreen": 64
+      "total": 55,
+      "firstScreen": 55
     },
     "partners": {
-      "total": 316,
-      "firstScreen": 74
+      "total": 313,
+      "firstScreen": 50
     },
     "positions": {
-      "total": 23,
-      "firstScreen": 23
+      "total": 18,
+      "firstScreen": 18
     },
     "positions-person": {
-      "total": 37,
-      "firstScreen": 37
+      "total": 32,
+      "firstScreen": 32
     },
     "positions-search": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 10,
+      "firstScreen": 10
     },
     "post-post": {
       "total": 70,
       "firstScreen": 70
     },
     "privacy": {
-      "total": 2126,
+      "total": 2125,
       "firstScreen": 70
     },
     "reels": {
-      "total": 127,
-      "firstScreen": 18
+      "total": 103,
+      "firstScreen": 15
     },
     "reset-password": {
       "total": 27,
@@ -326,19 +326,23 @@
     },
     "settings-confidentialite": {
       "total": 149,
-      "firstScreen": 99
+      "firstScreen": 89
     },
     "settings-data-export": {
       "total": 5,
       "firstScreen": 5
+    },
+    "settings-medias": {
+      "total": 9,
+      "firstScreen": 9
     },
     "settings-notifications": {
       "total": 16,
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 188,
-      "firstScreen": 50
+      "total": 220,
+      "firstScreen": 45
     },
     "settings-packs": {
       "total": 34,
@@ -353,48 +357,44 @@
       "firstScreen": 20
     },
     "share": {
-      "total": 318,
-      "firstScreen": 105
+      "total": 253,
+      "firstScreen": 79
     },
     "signup": {
-      "total": 31,
-      "firstScreen": 31
+      "total": 30,
+      "firstScreen": 30
     },
     "stories": {
       "total": 20,
       "firstScreen": 20
     },
     "stories-mine": {
-      "total": 8,
-      "firstScreen": 8
+      "total": 10,
+      "firstScreen": 10
     },
     "story-post": {
       "total": 13,
       "firstScreen": 13
     },
     "terms": {
-      "total": 1588,
-      "firstScreen": 97
+      "total": 1587,
+      "firstScreen": 91
     },
     "u-username": {
-      "total": 122,
-      "firstScreen": 41
+      "total": 120,
+      "firstScreen": 39
     },
     "u-username-actions": {
-      "total": 60,
-      "firstScreen": 43
+      "total": 57,
+      "firstScreen": 40
     },
     "welcome": {
-      "total": 19,
-      "firstScreen": 19
+      "total": 18,
+      "firstScreen": 18
     },
     "world": {
       "total": 25,
       "firstScreen": 25
-    },
-    "settings-medias": {
-      "total": 9,
-      "firstScreen": 9
     }
   },
   "uncovered": {
@@ -603,15 +603,15 @@
     },
     "me-progression-atlas": {
       "de": {
-        "total": 75,
-        "firstScreen": 73
-      },
-      "a": {
         "total": 78,
         "firstScreen": 73
       },
-      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
-      "issue": 22003
+      "a": {
+        "total": 79,
+        "firstScreen": 64
+      },
+      "motif": "Un seul en-tête (#25400) : la page ne redit plus « 3 / 12 » en haut, la carte dit son compte en clair au-dessus de sa jauge (« 3 langues sur 12 »), comme GamePageShell d'iOS ; le premier écran descend de 73 à 64",
+      "issue": 25400
     },
     "me-progression-badges": {
       "de": {
@@ -868,14 +868,14 @@
     "settings-notifications-volet": {
       "de": {
         "total": 188,
-        "firstScreen": 47
-      },
-      "a": {
-        "total": 188,
         "firstScreen": 50
       },
-      "motif": "Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
-      "issue": 22180
+      "a": {
+        "total": 220,
+        "firstScreen": 50
+      },
+      "motif": "La section « Pastille de synchronisation » (#25339, miroir de SyncPillSettingsSection iOS, #25336) ajoute sept bascules nommées et un titre de section, sous le pli : 32 mots, aucune phrase d'explication — ce qui reste toujours affiché est replié derrière le (i) du titre. Le premier écran ne bouge pas (45 mesurés, budget 50). Relèvement précédent (#22180) : Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 25339
     },
     "settings-confidentialite": {
       "de": {
@@ -984,6 +984,30 @@
       },
       "motif": "#25271 : la plaque d'une personne porte sa ligne de signaux sous « où · quand » — malaise et depuis quand, dispo pour un appel, pas du jour, vu il y a —, chacun ouvert par le cercle, comme la plaque d'iOS (UnifiedMapPersonCard) — demande du porteur : la plaque indique ces informations ; des valeurs courtes, pas de la prose",
       "issue": 25271
+    },
+    "me-progression-tableau-de-bord": {
+      "de": {
+        "total": 154,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 156,
+        "firstScreen": 100
+      },
+      "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant (« Jusqu’à Murmure III »), au lieu de redire le rang de l'en-tête ; la capsule de l'en-tête montre le solde de Meeshes, comme MeeshCapsule d'iOS",
+      "issue": 25400
+    },
+    "stories-mine": {
+      "de": {
+        "total": 8,
+        "firstScreen": 8
+      },
+      "a": {
+        "total": 10,
+        "firstScreen": 10
+      },
+      "motif": "Chaque story dit, comme MyStoryActionBar.swift:63, son nombre de réactions et de commentaires à côté de ses vues : deux chiffres qui comptent pour deux mots, la date gardant la forme longue d'iOS",
+      "issue": 21852
     }
   }
 }

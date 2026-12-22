@@ -55,7 +55,9 @@
  *     paysage, aucun rail ne recouvre ma vignette (P2, #17429) ; en paysage, un
  *     glissé fait défiler CHAQUE rail débordant sans rien ranger (#8736), ce qui
  *     y défile s'estompant à ses deux bords (facture #17406), et les carrousels
- *     des deux modes (`scrollLeft` mesuré) ; un pincement à
+ *     des deux modes (`scrollLeft` mesuré) — celui du Montage même quand
+ *     l'atelier des cadres, retenu, arrive pendant le glissé : le même nœud
+ *     reste sous le doigt et continue de défiler (#25708) ; un pincement à
  *     deux doigts sur ma vignette la passe à ×3, un pincement serré à ×1 ; la
  *     taille est retenue pour l'appel.
  *
@@ -65,6 +67,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 
@@ -82,6 +85,8 @@ const check = (ok, what) => {
 };
 
 const TAP_FLOOR = 44;
+/** Le disque d'un bouton posé DANS un verre : le `soft` du kit (#21990), ou le disque d'appel dessiné d'un bouton qui n'y est pas encore passé. */
+const DISC = '.glass-call-disc, .kit-btn[data-kit-btn-kind="soft"]';
 const PEER_ID = 'u-fixture-call-peer';
 const PEER_NAME = 'Nadia Benali';
 
@@ -112,13 +117,17 @@ const ARM_PEER_AND_ZOOM = () => {
 
 const sizes = async (page, selector) => {
   await auRepos(page);
-  return page.$$eval(selector, (elements) => elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: ['glass-call', 'glass-call-prominent'].some((token) => element.classList.contains(token)), disc: element.classList.contains('glass-call-disc') || element.querySelector('.glass-call-disc') !== null })));
+  return page.$$eval(selector, (elements, disc) => {
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    return elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: blurs(element) || [...element.querySelectorAll('*')].some(blurs), disc: element.matches(disc) || element.querySelector(disc) !== null }));
+  }, DISC);
 };
 
 const nestedGlass = (page) =>
   page.evaluate(() => {
-    const GLASS = '.glass-call, .glass-call-prominent';
-    return [...document.querySelectorAll(GLASS)].filter((glass) => glass.parentElement?.closest(GLASS) != null).length;
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    const glasses = [...document.querySelectorAll('*')].filter((node) => blurs(node) && (node.closest('[data-call-screen]') !== null || node.matches('.glass-call, .glass-call-prominent, .glass-call-danger')));
+    return glasses.filter((glass) => glasses.some((other) => other !== glass && other.contains(glass))).map((glass) => glass.outerHTML.slice(0, 160));
   });
 
 /** Chaque rangée : sa légende, son défilement horizontal, ses boutons sur UNE ligne, au-dessus de la ligne de base. */
@@ -165,7 +174,7 @@ const replacesRows = (page, selector) =>
 /** Chaque rail : sa famille, son bord, ses boutons, sa place au milieu de l'écran (#17327). */
 const railsOf = async (page) => {
   await auRepos(page, { selecteur: '[data-call-rail]' });
-  return page.evaluate(() => {
+  return page.evaluate((DISC) => {
     const keyOfButton = (button) => button.getAttribute('data-call-control') ?? (button.hasAttribute('data-call-record') ? 'record' : button.hasAttribute('data-call-captions') ? 'captions' : button.hasAttribute('data-call-screen-share') ? 'screen' : (button.getAttribute('aria-label') ?? '?'));
     const pill = document.querySelector('[data-call-control-pill]')?.getBoundingClientRect();
     const width = window.innerWidth;
@@ -188,8 +197,8 @@ const railsOf = async (page) => {
         })(),
         keys: buttons.map(keyOfButton),
         sizes: boxes.map((b) => Math.round(Math.min(b.width, b.height))),
-        disc: buttons.every((button) => button.classList.contains('glass-call-disc') || button.querySelector('.glass-call-disc') !== null),
-        blur: buttons.some((button) => ['glass-call', 'glass-call-prominent'].some((token) => button.classList.contains(token))),
+        disc: buttons.every((button) => button.matches(DISC) || button.querySelector(DISC) !== null),
+        blur: buttons.some((button) => [button, ...button.querySelectorAll('*')].some((node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none')),
         onStart: box.right <= width / 2,
         onEnd: box.left >= width / 2,
         edge: Math.round(Math.min(box.left, width - box.right)),
@@ -199,7 +208,7 @@ const railsOf = async (page) => {
         box: { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) },
       };
     });
-  });
+  }, DISC);
 };
 
 const panelFrame = async (page, label) => {
@@ -393,6 +402,57 @@ const centerOfSelector = async (page, selector) => {
 };
 
 /**
+ * LA PISTE QUE LE DOIGT VA TOUCHER, POSÉE (#25697) : la `index`-ième `selector`
+ * de la page À CET INSTANT — connectée, qui déborde, même nœud et même boîte
+ * sur deux images, et qui possède le point où le doigt se posera (`edge` px
+ * avant son bord de fin). Rend sa boîte et sa marge, et marque le nœud pour
+ * que la lecture d'après sache si c'est encore lui.
+ *
+ * Mesuré sous charge (#25697, 3 rouges sur 15) : le Montage REMONTAIT son
+ * carrousel quand l'atelier des cadres arrivait (clé `classics:all` puis
+ * `classics:spotlight`, corrigé par #25708). L'ancienne attente tenait le nœud
+ * résolu AVANT ce remontage : détaché dès la première image (`isConnected`
+ * faux, `scrollWidth` 0), elle tournait ses 3 s puis rendait « rien à faire
+ * défiler » (`room: 0`), ou une boîte nulle. On relit donc la piste dans la
+ * page à chaque image, et une piste qui ne se pose jamais fait LEVER en disant
+ * ce qu'on a vu, au lieu de passer pour vide.
+ */
+const POSE_LIMIT = 8000;
+const poseTrack = async (page, selector, index, edge) => {
+  const posed = await page.evaluate(
+    ([target, at, inset, limit]) =>
+      new Promise((resolve) => {
+        const started = performance.now();
+        let previous = null;
+        const read = () => {
+          const element = document.querySelectorAll(target)[at] ?? null;
+          const box = element?.getBoundingClientRect() ?? null;
+          const room = element === null ? 0 : element.scrollWidth - element.clientWidth;
+          const point = box === null ? null : { x: box.right - inset, y: box.top + box.height / 2 };
+          const hit = point === null ? null : document.elementFromPoint(point.x, point.y);
+          const owns = element !== null && element.isConnected && room > 1 && hit !== null && element.contains(hit);
+          const still = element !== null && previous !== null && previous.element === element && Math.abs(box.left - previous.box.left) < 0.5 && Math.abs(box.top - previous.box.top) < 0.5 && Math.abs(box.width - previous.box.width) < 0.5 && Math.abs(box.height - previous.box.height) < 0.5;
+          if (owns && previous?.owns && still) {
+            element.dataset.gateDragged = String(started);
+            resolve({ posed: true, token: String(started), room, box: { x: box.left, y: box.top, width: box.width, height: box.height } });
+            return;
+          }
+          if (performance.now() - started > limit) {
+            resolve({ posed: false, seen: element === null ? 'aucune piste' : { connected: element.isConnected, room: Math.round(room), box: box && [Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height)], occupant: hit === null ? 'rien' : `${hit.tagName}${hit.className === '' ? '' : `.${String(hit.className).slice(0, 48)}`}` } });
+            return;
+          }
+          previous = { element, box, owns };
+          requestAnimationFrame(read);
+        };
+        read();
+      }),
+    [selector, index, edge, POSE_LIMIT],
+  );
+  if (!posed.posed) throw new Error(`la piste \`${selector}\`#${index} ne s'est jamais posée en ${POSE_LIMIT} ms — ${JSON.stringify(posed.seen)}`);
+  return posed;
+};
+
+/**
  * Glisse chaque piste qui déborde, de droite à gauche, et rend son `scrollLeft` avant/après.
  *
  * Le glissé ne dépasse pas ce que la piste peut défiler (#8619) : un doigt qui
@@ -401,40 +461,91 @@ const centerOfSelector = async (page, selector) => {
  * suivante, glissée une seconde plus tard (mesuré : `ClearCurrentlyScrollingNode`
  * en plein glissé, 7 glissés sur 10 perdus après la rangée de 54 px tirée de
  * 296 px, 0 sur 10 sans elle). Chaque invariant ne dépend ainsi que de sa piste.
+ *
+ * La lecture se fait sur le nœud glissé (#25697) : remplacé en route, il est
+ * dit (`replaced`) au lieu d'être lu sur son successeur.
  */
+const EDGE = 12;
+const readDragged = (page, selector, token) =>
+  page.evaluate(
+    ([target, mark]) =>
+      new Promise((resolve) => {
+        const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
+        if (element === null || !element.isConnected) {
+          resolve({ replaced: true, now: document.querySelectorAll(target).length });
+          return;
+        }
+        const started = performance.now();
+        const read = () => (element.scrollLeft > 4 || performance.now() - started > 1500 ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
+        read();
+      }),
+    [selector, token],
+  );
 const dragEach = async (page, cdp, selector) => {
   const count = await page.locator(selector).count();
   const results = [];
   for (let index = 0; index < count; index += 1) {
-    const track = page.locator(selector).nth(index);
-    /* Le carrousel vient de s'ouvrir : on attend qu'il ait posé ses vignettes (sa marge de défilement) avant de la mesurer — une mesure trop tôt lisait 0 et passait pour « rien à faire défiler ». */
-    await track.evaluate((element) => new Promise((resolve) => {
-      const started = performance.now();
-      const read = () => (element.scrollWidth - element.clientWidth > 1 || performance.now() - started > 3000 ? resolve(null) : requestAnimationFrame(read));
-      read();
-    })).catch(() => null);
-    const box = await track.boundingBox();
-    const room = await track.evaluate((element) => element.scrollWidth - element.clientWidth);
-    if (box === null || room <= 1) {
-      results.push({ index, room, moved: null });
-      continue;
-    }
-    await track.evaluate((element) => void (element.scrollLeft = 0));
+    const { token, room, box } = await poseTrack(page, selector, index, EDGE);
+    await page.evaluate(([target, at]) => void (document.querySelectorAll(target)[at].scrollLeft = 0), [selector, index]);
     const y = box.y + box.height / 2;
-    const start = box.x + box.width - 12;
-    const span = Math.min(box.width - 24, room * 0.8);
+    const start = box.x + box.width - EDGE;
+    const span = Math.min(box.width - 2 * EDGE, room * 0.8);
     await drag(cdp, { x: start, y }, { x: start - span, y });
-    const moved = await track
-      .evaluate((element) => new Promise((resolve) => {
-        const started = performance.now();
-        const read = () => (element.scrollLeft > 4 || performance.now() - started > 1500 ? resolve(Math.round(element.scrollLeft)) : requestAnimationFrame(read));
-        read();
-      }))
-      .catch(() => 0);
-    results.push({ index, room: Math.round(room), moved });
+    const read = await readDragged(page, selector, token);
+    results.push({ index, room: Math.round(room), moved: read.replaced ? null : read.moved, ...(read.replaced ? { replaced: true } : {}) });
   }
   return results;
 };
+
+/**
+ * UN GLISSÉ QUE L'ARRIVÉE D'UN CHUNK TRAVERSE (#25708) : le doigt se pose sur
+ * la première `selector`, parcourt la moitié du chemin, puis `meanwhile`
+ * s'exécute le doigt POSÉ (libérer un chunk retenu et attendre qu'il ait
+ * habillé la page) ; le doigt finit son chemin et se lève. Rend le défilement
+ * lu sur le nœud glissé au milieu (`atArrival`) et à la fin (`moved`), ou
+ * `replaced` si la page a remplacé la piste sous le doigt.
+ */
+const dragThrough = async (page, cdp, selector, meanwhile, steps = 14) => {
+  const { token, room, box } = await poseTrack(page, selector, 0, EDGE);
+  const rested = await page.evaluate(
+    (target) =>
+      new Promise((resolve) => {
+        const element = document.querySelector(target);
+        const started = performance.now();
+        let still = 0;
+        const read = () => {
+          element.scrollLeft = 0;
+          still = element.scrollLeft === 0 ? still + 1 : 0;
+          if (still >= 3 || performance.now() - started > 2000) resolve(still >= 3);
+          else requestAnimationFrame(read);
+        };
+        read();
+      }),
+    selector,
+  );
+  if (!rested) throw new Error(`\`${selector}\` ne se pose pas au début de sa piste`);
+  const y = box.y + box.height / 2;
+  const start = box.x + box.width - EDGE;
+  const span = Math.min(box.width - 2 * EDGE, room * 0.8);
+  const at = (step) => ({ x: start - (span * step) / steps, y });
+  await touch(cdp, 'touchStart', [at(0)]);
+  for (let step = 1; step <= steps / 2; step += 1) await touch(cdp, 'touchMove', [at(step)]);
+  const arrived = await meanwhile();
+  const middle = await page.evaluate((mark) => {
+    const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
+    return element === null || !element.isConnected ? null : Math.round(element.scrollLeft);
+  }, token);
+  for (let step = steps / 2 + 1; step <= steps; step += 1) await touch(cdp, 'touchMove', [at(step)]);
+  await touch(cdp, 'touchEnd', []);
+  const read = await readDragged(page, selector, token);
+  return { room: Math.round(room), arrived, atArrival: middle, moved: read.replaced ? null : read.moved, ...(read.replaced ? { replaced: true } : {}) };
+};
+
+/* L'atelier des cadres, chunk chargé par `import()` à l'ouverture du Montage (`call-screen-relay.ts`) — reconnu par son nom,
+   lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
+const FRAME_STUDIO_NAME = /\/assets\/frame-studio-[^/]*\.js(\?|$)/;
+const manifest = readChunkManifest(DIST);
+const FRAME_STUDIO_CHUNK = (url) => FRAME_STUDIO_NAME.test(manifest.designateUrl(String(url)));
 
 const browser = await launchChromium({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 try {
@@ -469,7 +580,10 @@ try {
       check(mineRail !== undefined && mineRail.keys.includes('camera') && mineRail.keys.every((key) => ['camera', 'screen'].includes(key)), `${label} : caméra éteinte, « mon image » : Caméra et Écran seuls (${mineRail?.keys.join(' · ')})`);
       check((await page.$('[data-call-control="capture"]')) === null, `${label} : en audio, pas de « Capturer »`);
       check(rails.every((rail) => rail.sizes.length > 0 && rail.sizes.every((size) => size >= TAP_FLOOR) && rail.disc && !rail.blur), `${label} : boutons de ${TAP_FLOOR}, chacun son disque de verre et pas de flou à lui (#17345)`);
-      check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, rails ouverts`);
+      {
+        const nested = await nestedGlass(page);
+        check(nested.length === 0, `${label} : aucun verre posé dans un verre, rails ouverts${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
+      }
       await capture(page, `controles-actions-${slug}`);
 
       // ------------------------------------------------ 2. réagir
@@ -481,7 +595,10 @@ try {
       check((await page.$eval('[data-call-react-panel] [data-call-row-scroll]', (row) => getComputedStyle(row).overflowX)) === 'auto', `${label} : ses réactions défilent à l'horizontale`);
       const emojis = await sizes(page, '[data-call-react]');
       check(emojis.length === 8 && emojis.every((button) => button.w >= TAP_FLOOR && button.h >= TAP_FLOOR), `${label} : huit réactions de ${TAP_FLOOR} au moins (${emojis.length})`);
-      check((await nestedGlass(page)) === 0, `${label} : aucun verre posé dans un verre, palette ouverte`);
+      {
+        const nested = await nestedGlass(page);
+        check(nested.length === 0, `${label} : aucun verre posé dans un verre, palette ouverte${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
+      }
       await page.click('[data-call-react="🎉"]');
       check(await appears(page, '[data-call-reaction="🎉"]', 1000), `${label} : ma réaction monte aussitôt`);
       check(await until(page, () => (window.__meeshyFixtureCallPeer?.controls ?? []).some((control) => control.event === 'call:reaction' && control.payload?.emoji === '🎉')), `${label} : 🎉 part sur le fil (call:reaction)`);
@@ -583,7 +700,7 @@ try {
       check((await page.$('[data-call-screen] button[aria-label="Couper le micro"]')) !== null, `${label} : mon micro est ouvert`);
       await page.evaluate(() => window.__meeshyFixtureCallPeer?.muteMe());
       check(await appears(page, '[data-call-screen] button[aria-label="Réactiver le micro"]'), `${label} : le pair coupe mon micro`);
-      check((await page.textContent('[data-call-control-notice="muted-by"]').catch(() => null)) === `${PEER_NAME} a coupé votre micro`, `${label} : « ${PEER_NAME} a coupé votre micro »`);
+      check((await page.textContent('[data-call-control-pill] [data-call-plaque="controls.notice"] [data-call-plaque-words]').catch(() => null)) === `${PEER_NAME} a coupé votre micro`, `${label} : « ${PEER_NAME} a coupé votre micro »`);
       await page.click('[data-call-screen] button[aria-label="Réactiver le micro"]');
       check(await appears(page, '[data-call-screen] button[aria-label="Couper le micro"]'), `${label} : je peux le rouvrir`);
 
@@ -724,6 +841,13 @@ try {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const cdp = await context.newCDPSession(page);
+    /* L'atelier des cadres est RETENU jusqu'au milieu d'un glissé du Montage (#25708). */
+    const studio = { released: false, held: [] };
+    await page.route(FRAME_STUDIO_CHUNK, (route) => (studio.released ? route.continue() : void studio.held.push(route)));
+    const releaseStudio = async () => {
+      studio.released = true;
+      await Promise.all(studio.held.splice(0).map((route) => route.continue()));
+    };
     try {
       check(await startVideo(page), 'doigt : l’appel vidéo se connecte à 320 × 568');
       check(!(await appears(page, '[data-call-chrome="hidden"]', 5200)), 'doigt : sans geste, rien ne s’efface — les commandes restent (#8988)');
@@ -799,8 +923,16 @@ try {
       await openActions(page);
       await page.click('[data-call-control="capture"]');
       check(await appears(page, '[data-call-mode="montage"]'), 'doigt : le mode Montage s’ouvre');
+      const moods = () => page.evaluate(() => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length);
+      check((await moods()) <= 1, `doigt : l'atelier des cadres retenu, le Montage s'ouvre sur les seuls classiques (${await moods()} puce)`);
+      const through = await dragThrough(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]', async () => {
+        await releaseStudio();
+        return until(page, () => document.querySelectorAll('[data-call-mode="montage"] [data-call-frame-mood]').length > 1);
+      });
+      check(through.atArrival !== null && through.atArrival > 4, `doigt : un glissé fait défiler le carrousel des montages avant l'arrivée de l'atelier des cadres (${JSON.stringify(through)})`);
+      check(through.arrived && !through.replaced && through.atArrival !== null && through.moved !== null && through.moved > through.atArrival + 4, `doigt : l'atelier des cadres arrive pendant un glissé — le même carrousel reste sous le doigt et continue de défiler (#25708 — ${JSON.stringify(through)})`);
       const montage = await dragEach(page, cdp, '[data-call-mode-carousel] [data-call-row-scroll]');
-      check(montage.length === 1 && montage[0].moved !== null && montage[0].moved > 4, `doigt : un glissé fait défiler le carrousel des montages (${JSON.stringify(montage)})`);
+      check(montage.length === 1 && montage[0].moved !== null && montage[0].moved > 4, `doigt : l'atelier arrivé, un glissé fait toujours défiler le carrousel des montages (${JSON.stringify(montage)})`);
       await page.click('[data-call-mode-quit]');
       await gone(page, '[data-call-mode]');
 

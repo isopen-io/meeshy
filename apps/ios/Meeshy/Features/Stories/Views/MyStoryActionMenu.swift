@@ -66,7 +66,7 @@ struct MyStoryActionMenu: View {
         Button {
             actions.onForward()
         } label: {
-            Label(String(localized: "story.mine.forward", defaultValue: "Transférer"), systemImage: "arrowshape.turn.up.right")
+            Label(String(localized: "story.viewer.action.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
         Button {
             actions.onRepost()

@@ -8,4 +8,5 @@ package me.meeshy.sdk.model.sticker
 enum class StickerTemplateFamily {
     LOCATION, TIME, LOVE, WEATHER, TEXT, LINK, JOY, SURPRISE, MOOD, GREETING, REACTION,
     PARTY, AVAILABILITY, NATURE, CHEER, ANSWER, FOOD, SPORT, TRAVEL, WORK, MUSIC,
+    LINK,
 }

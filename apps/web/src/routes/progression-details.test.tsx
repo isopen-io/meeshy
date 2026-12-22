@@ -392,6 +392,18 @@ describe('l’en-tête de la première page', () => {
     expect(surface.querySelector('[data-header-item="rank"]')?.getAttribute('aria-label')).toContain(standingLabel(shownRank(must(playing.game, 'game').glory), 'fr'));
   });
 
+  test('comme iOS : le blason est nu, seul le compteur est une capsule de verre du kit, teintée ambre, au chiffre dans la teinte (#25400)', () => {
+    const group = document.createElement('div');
+    group.innerHTML = renderToStaticMarkup(<ProgressionHeaderGroup progress={playing} />);
+    const surface = must(group.querySelector<HTMLElement>('[data-progression-header-group]'), 'groupe');
+    expect(surface.getAttribute('style') ?? '').not.toContain('background');
+    expect(surface.querySelector('[data-header-item="rank"] [data-glass-tone]')).toBeNull();
+    const capsule = must(surface.querySelector<HTMLElement>('[data-header-item="meesh"] [data-glass-tone="theme"][data-glass-tint="accent"]'), 'capsule');
+    expect(capsule.className).toContain('rounded-full');
+    expect(capsule.getAttribute('style') ?? '').toContain('--accent');
+    expect(must(capsule.querySelector<HTMLElement>('[data-header-meesh-count]'), 'chiffre').getAttribute('style') ?? '').toContain('var(--color-warn)');
+  });
+
   test('rien si la donnée n’est pas servie : ni blason sans le jeu, ni compteur sans solde, ni groupe vide', () => {
     const { meesh: _meesh, ...sansSolde } = before;
     expect(renderToStaticMarkup(<ProgressionHeaderGroup progress={sansSolde} />)).toBe('');

@@ -50,6 +50,7 @@ class ChatActAdvanceControllerTest {
             ),
         )
         var afterRefresh: GameMissions? = null
+        val announced = mutableListOf<GameActAdvance>()
         val controller = ChatActAdvanceController(
             cached = { cache },
             refresh = { refreshes += 1; afterRefresh?.let { cache = it } },
@@ -57,6 +58,7 @@ class ChatActAdvanceControllerTest {
             missionsUpdated = missionsUpdated,
             hidden = { hidden },
             clock = { now },
+            announce = { announced += it },
         ).also {
             it.attach(FakeHost(scope.backgroundScope, ui))
             scope.runCurrent()
@@ -75,6 +77,7 @@ class ChatActAdvanceControllerTest {
         rig.served.emit(day(3))
         runCurrent()
         assertThat(rig.controller.shown.value).isEqualTo(GameActAdvance(MissionDifficulty.Medium, 3, 5))
+        assertThat(rig.announced).containsExactly(GameActAdvance(MissionDifficulty.Medium, 3, 5))
         advanceTimeBy(GameActAdvanceWatch.SHOWN_MILLIS + 1)
         assertThat(rig.controller.shown.value).isNull()
     }

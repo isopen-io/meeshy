@@ -101,11 +101,6 @@ struct NotificationListSkeleton: View {
 /// n'est en cache. Distinct de l'état vide, et doté du seul geste qui vaille :
 /// réessayer.
 struct NotificationListErrorState: View {
-    // Feuille : pas d'`@ObservedObject` sur un singleton global (Instant App
-    // Principles § Zero Unnecessary Re-render). L'hôte observe déjà le thème,
-    // et ces vues se re-rendent avec lui. Même forme que `SkeletonView.swift`.
-    private var theme: ThemeManager { ThemeManager.shared }
-
     let brandColor: Color
     let retry: () -> Void
 
@@ -115,45 +110,24 @@ struct NotificationListErrorState: View {
     }
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.lg) {
-            Spacer()
-
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: MeeshyIconSize.hero))
-                .foregroundStyle(MeeshyColors.error.opacity(0.6))
-                .accessibilityHidden(true)
-
-            Text(
-                String(
-                    localized: "notifications.error.title",
-                    defaultValue: "Notifications indisponibles",
+        MeeshyStateBlock(
+            kind: .error,
+            title: String(
+                localized: "notifications.error.title",
+                defaultValue: "Notifications indisponibles",
+                bundle: .module
+            ),
+            primary: MeeshyStateBlockAction(
+                title: String(
+                    localized: "notifications.error.retry",
+                    defaultValue: "Réessayer",
                     bundle: .module
-                )
-            )
-            .font(MeeshyFont.relative(16, weight: .semibold))
-            .foregroundStyle(theme.textPrimary)
-            .multilineTextAlignment(.center)
-
-            Button(action: retry) {
-                Text(
-                    String(
-                        localized: "notifications.error.retry",
-                        defaultValue: "Réessayer",
-                        bundle: .module
-                    )
-                )
-                .meeshyScaledFont(14, weight: .semibold)
-                .foregroundStyle(.white)
-                .padding(.horizontal, MeeshySpacing.xl)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .background(Capsule().fill(brandColor))
-            }
-            .buttonStyle(.plain)
-            .meeshyTapTarget()
-
-            Spacer()
-        }
-        .padding(.horizontal, MeeshySpacing.xxl)
-        .frame(maxWidth: .infinity)
+                ),
+                perform: retry
+            ),
+            art: .glyph,
+            tint: brandColor,
+            systemImage: "wifi.exclamationmark"
+        )
     }
 }

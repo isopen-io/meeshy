@@ -2,7 +2,7 @@ package me.meeshy.sdk.model.sticker
 
 /**
  * Les gabarits livrés avec Android — les 203 identifiants, replis, échelles de pose et mouvements de
- * `StickerTemplateCatalog` (iOS), vingt familles de dix plus la carte de lieu et les deux liens (#25072), dans l'ordre de la palette. Constante du binaire : un
+ * `StickerTemplateCatalog` (iOS), vingt et une familles (dix gabarits chacune, onze au lieu, deux au lien), dans l'ordre de la palette. Constante du binaire : un
  * identifiant inconnu (gabarit d'une version plus récente) rend `null` et le lecteur sert l'emoji de repli — jamais un
  * gabarit fabriqué. Savoir qu'un gabarit EXISTE n'est pas savoir le DESSINER : le dessin vit dans `:sdk-ui`.
  */

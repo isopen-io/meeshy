@@ -40,6 +40,7 @@ import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureEffect
 import me.meeshy.sdk.model.accessibility.ReadingDirection
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassNesting
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.recording.ComposerHoldCapsule
 import me.meeshy.ui.component.recording.ComposerVoiceBand
@@ -70,8 +71,8 @@ internal fun rememberComposerHold(isRecording: Boolean): ComposerHoldState {
 }
 
 /** Le micro ne porte aucun geste lui-même : il dit où il est (iOS `ComposerMicHoldDoor`). */
-internal fun Modifier.composerMicHoldDoor(state: ComposerHoldState?): Modifier =
-    if (state == null) this else onGloballyPositioned { state.micBounds = it.boundsInWindow() }
+internal fun Modifier.composerMicHoldDoor(state: ComposerHoldState): Modifier =
+    onGloballyPositioned { state.micBounds = it.boundsInWindow() }
 
 /**
  * **La zone de maintien** (iOS `ComposerRecordingHoldArea`) : posée sur le CONTENEUR de la rangée, jamais sur le micro —
@@ -176,7 +177,8 @@ internal fun ComposerVoiceLine(
                 LiveVoiceBand(voice, mark = ComposerVoiceBandLaw.mark(fingerDown = track.isFingerDown, phase = track.phase))
             }
             formatBar()
-            row()
+            // La ligne flotte dans son propre verre, qu'une plaque soit derrière elle ou non (#25712).
+            ProvideMeeshyGlassNesting(nested = false, content = row)
         }
         AnimatedVisibility(
             visible = morphs,

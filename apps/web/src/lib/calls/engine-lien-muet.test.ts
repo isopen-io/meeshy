@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { DIRECT, harness, PEER, type FakeLink } from '@/test-support/call-engine-harness';
 
@@ -23,6 +23,8 @@ const connected = async () => {
   return h;
 };
 
+const asked = (h: ReturnType<typeof harness>): number => h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_REQUEST_ICE_SERVERS).length;
+
 const toggled = (mediaType: 'audio' | 'video' | 'screen', enabled: boolean) => ({ callId: 'call-1', participantId: 'p-2', mediaType, enabled });
 
 describe('le moteur soigne le lien muet (#24463)', () => {
@@ -31,6 +33,24 @@ describe('le moteur soigne le lien muet (#24463)', () => {
     h.qualityDeps()?.heal?.(PEER);
     h.qualityDeps()?.heal?.('u-inconnu');
     expect(h.links.map((link) => link.restarts)).toEqual([1]);
+  });
+
+  test('la relance demande des identifiants TURN frais AVANT de relancer, comme toute reprise (iOS attemptReconnection, #24464)', async () => {
+    const h = await connected();
+    const link = h.links[0] as FakeLink;
+    const askedAtRestart: number[] = [];
+    const restart = link.restartIce;
+    Object.assign(link, { restartIce: (options?: { readonly firstNegotiation?: boolean }) => void (askedAtRestart.push(asked(h)), restart(options)) });
+    const before = asked(h);
+    h.qualityDeps()?.heal?.(PEER);
+    expect(askedAtRestart).toEqual([before + 1]);
+  });
+
+  test('un pair inconnu ne demande rien : ni relance, ni identifiants', async () => {
+    const h = await connected();
+    const before = asked(h);
+    h.qualityDeps()?.heal?.('u-inconnu');
+    expect(asked(h)).toBe(before);
   });
 
   test('le pair qui parle n\'est pas muet ; micro ET caméra coupés, il l\'est', async () => {

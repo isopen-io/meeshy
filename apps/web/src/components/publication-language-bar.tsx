@@ -63,6 +63,7 @@ export function PublicationLanguageBar({ languages, active, language, onSelect, 
   return (
     <div
       ref={rootRef}
+      {...VIEWER_GLASS.attributes}
       data-story-language-bar
       {...(scrolls ? { 'data-story-language-bar-scroll': '' } : {})}
       role="group"
@@ -75,7 +76,7 @@ export function PublicationLanguageBar({ languages, active, language, onSelect, 
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
-      className={`${VIEWER_GLASS} pointer-events-auto flex origin-right items-center gap-2 rounded-full px-2 py-1.5 rtl:origin-left`}
+      className={`${VIEWER_GLASS.className} pointer-events-auto flex origin-right items-center gap-2 rounded-full px-2 py-1.5 rtl:origin-left`}
       {...layerMotion(leaving, scrolls ? { ...SPRING_FROM_BUTTON, ...SCROLLING } : SPRING_FROM_BUTTON)}
     >
       <button

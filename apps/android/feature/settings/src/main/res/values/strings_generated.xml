@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">Delete last digit</string>
     <string name="security_lock_dots_a11y">%1$d of %2$d</string>
     <string name="security_lock_error_pin_mismatch">The PINs don\'t match</string>
-    <string name="security_lock_locks">lock(s)</string>
     <string name="security_lock_master_pin">Master PIN</string>
     <string name="security_lock_not_configured">Not set up</string>
     <string name="security_lock_section">Locked conversations</string>
@@ -316,6 +315,14 @@
     <string name="settings_storage">Storage</string>
     <string name="settings_switch_account_message">Move between your accounts without signing out.</string>
     <string name="settings_switch_account_title">Switch account</string>
+    <string name="settings_sync_pill_close_ones">Updates from my close ones</string>
+    <string name="settings_sync_pill_connection">Connection and offline</string>
+    <string name="settings_sync_pill_game">Game act</string>
+    <string name="settings_sync_pill_outbox">Sending in progress</string>
+    <string name="settings_sync_pill_title">Sync pill</string>
+    <string name="settings_sync_pill_typing_communities">Typing in communities and channels</string>
+    <string name="settings_sync_pill_typing_direct">Typing in my private chats</string>
+    <string name="settings_sync_pill_typing_groups">Typing in groups</string>
     <string name="settings_terms_of_service">Terms of Service</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_dark">Dark</string>
@@ -350,7 +357,7 @@
     <string name="twofactor_disable_code_label">Verification code</string>
     <string name="twofactor_disable_confirm">Disable</string>
     <string name="twofactor_disable_password_label">Password</string>
-    <string name="twofactor_disable_title">Disable two-factor authentication</string>
+    <string name="twofactor_disable_title">Disable 2FA</string>
     <string name="twofactor_done_button">Done</string>
     <string name="twofactor_enter_code_instruction">Enter the 6-digit code shown in your app</string>
     <string name="twofactor_error_invalid_code">Invalid code. Check it and try again.</string>

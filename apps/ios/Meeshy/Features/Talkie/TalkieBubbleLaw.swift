@@ -1,18 +1,20 @@
 import CoreGraphics
 import Foundation
+import MeeshyUI
 import SwiftUI
 import MeeshyUI
 
 /// La palette de la voix, du grave à l'aigu (#20531) : orange au grave, ambre, bleu clair, bleu à l'aigu. Le talkie et
-/// le spectre du maintien du micro la lisent ici, et nulle part ailleurs (#24717).
+/// le spectre du maintien du micro la lisent ici (#24717) ; elle PROJETTE `TalkieSpectrumPalette` du SDK, que le
+/// lecteur audio lit aussi (#21694) — les arrêts ne sont déclarés qu'une fois.
 nonisolated enum VoiceSpectrumPalette {
-    static let lowToHigh: [Color] = [MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500]
+    static let lowToHigh: [Color] = TalkieSpectrumPalette.stops
 
     /// Du grave à gauche à l'aigu à droite.
-    static let gradient = Gradient(colors: lowToHigh)
+    static let gradient = TalkieSpectrumPalette.linear
 
     /// L'aigu reboucle sur le grave : la bulle fait le tour de l'avatar.
-    static let loop = Gradient(colors: lowToHigh + [MeeshyColors.orange500])
+    static let loop = TalkieSpectrumPalette.conic
 }
 
 /// Le gabarit de la bulle (#20531) : `baseRadius` est le bord extérieur de l'anneau ou du cadre du héros, et
@@ -96,9 +98,7 @@ nonisolated enum TalkieBubbleLaw {
     /// Le niveau d'ensemble de la voix sous « réduire les animations » : la moyenne des bandes, chacune bornée comme
     /// une pointe (non finie = 0, hors 0…1 bornée) ; aucune bande = silence.
     static func meanLevel(bands: [Float]) -> Float {
-        guard !bands.isEmpty else { return 0 }
-        let total = bands.reduce(CGFloat(0)) { $0 + clampedLevel($1) }
-        return Float(total / CGFloat(bands.count))
+        AudioSpectrumLaw.meanLevel(bands: bands)
     }
 
     /// Le même tracé SANS bornage : réservé aux tests, qui prouvent que c'est le bornage qui tient la borne.

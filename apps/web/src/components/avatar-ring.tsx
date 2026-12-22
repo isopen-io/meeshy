@@ -61,18 +61,30 @@ function useDecorFit(ring: AvatarRingDesign, box: number, room: number, decor: b
   return ringDecorFit({ box, reach: ring.decor.reach, room });
 }
 
-type BoxProps = { readonly ring: AvatarRingDesign; readonly box: number; readonly room: number; readonly decor: boolean; readonly className: string; readonly children: ReactNode; readonly overlay?: ReactNode };
+type BoxProps = {
+  readonly ring: AvatarRingDesign;
+  readonly box: number;
+  readonly room: number;
+  readonly decor: boolean;
+  readonly className: string;
+  readonly children: ReactNode;
+  readonly overlay?: ReactNode;
+  /** La marge entre la boîte et l'empreinte de l'avatar : `0` quand le contour est DANS l'empreinte, l'anneau autour sinon. */
+  readonly overlayInset?: number;
+};
 
-function RingBox({ ring, box, room, decor, className, children, overlay }: BoxProps) {
+function RingBox({ ring, box, room, decor, className, children, overlay, overlayInset = 0 }: BoxProps) {
   const fit = useDecorFit(ring, box, room, decor);
   const style: CSSProperties = { width: box, height: box };
   if (ring.decor === undefined || fit === null) {
+    /* ISOLÉE QUAND ELLE PORTE DES BADGES (#25388) : leur couche (z 2) se peint au-dessus de l'anneau, jamais au-dessus
+       de ce qui passe sur la ligne (un en-tête collant, une feuille). */
     return (
-      <span data-avatar-ring={ring.key} className={className} style={style}>
+      <span data-avatar-ring={ring.key} className={className} style={overlay === undefined || overlay === null ? style : { ...style, isolation: 'isolate' }}>
         <RingArt ring={ring} size={box} />
         <PackLottieLayer lottie={ring.lottie} />
         {children}
-        <RingOverlay overlay={overlay} />
+        <RingOverlay overlay={overlay} inset={overlayInset} />
       </span>
     );
   }
@@ -92,7 +104,7 @@ function RingBox({ ring, box, room, decor, className, children, overlay }: BoxPr
       <RingDecorLayer decor={ring.decor} fit={fit} side="back" />
       {inner}
       <RingDecorLayer decor={ring.decor} fit={fit} side="front" />
-      <RingOverlay overlay={overlay} />
+      <RingOverlay overlay={overlay} inset={overlayInset} />
     </span>
   );
 }
@@ -107,19 +119,25 @@ type RingProps = { readonly size: number; readonly room?: number; readonly decor
  * Ce que l'avatar PORTE (présence, humeur, cercle, batterie, écoute) : posé par le cadre AU-DESSUS de ses films, à
  * l'échelle de l'empreinte — jamais réduit avec le visage, jamais sous un masque (#22621).
  */
-function RingOverlay({ overlay }: { readonly overlay: ReactNode }) {
+function RingOverlay({ overlay, inset }: { readonly overlay: ReactNode; readonly inset: number }) {
   if (overlay === undefined || overlay === null) return null;
   return (
-    <span data-avatar-adornments="" className="pointer-events-none absolute inset-0 block" style={{ zIndex: 2 }}>
+    <span data-avatar-adornments="" className="pointer-events-none absolute block" style={{ inset, zIndex: 2 }}>
       {overlay}
     </span>
   );
 }
 
-export function AvatarRing({ ring, size, room = 0, decor = true, children }: RingProps & { readonly ring: AvatarRingDesign | null }) {
+/**
+ * Le contour posé AUTOUR de l'avatar (la boîte grandit de `1 / 0,84`). `overlay` : ce que l'avatar porte, que le cadre
+ * pose au-dessus de ses films, sur l'empreinte `size` centrée dans la boîte (#25388) — sans lui, un badge peint dans
+ * l'avatar passait sous le film de devant d'un cadre illustré.
+ */
+export function AvatarRing({ ring, size, room = 0, decor = true, overlay, children }: RingProps & { readonly ring: AvatarRingDesign | null; readonly overlay?: ReactNode }) {
   if (ring === null) return <>{children}</>;
+  const box = ringBoxSize(size);
   return (
-    <RingBox ring={ring} box={ringBoxSize(size)} room={room} decor={decor} className="relative inline-grid place-items-center">
+    <RingBox ring={ring} box={box} room={room} decor={decor} overlay={overlay} overlayInset={(box - size) / 2} className="relative inline-grid place-items-center">
       {children}
     </RingBox>
   );

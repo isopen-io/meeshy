@@ -15,7 +15,10 @@ public object ComposerOneLineGeometry {
     /** Une porte hors du champ : (+), et le bouton de droite (sticker, Envoyer, coche). */
     public const val SIDE_DOOR_DP: Float = 44f
 
-    /** Une porte du champ : micro, baguette, emoji, @, photo. */
+    /** L'écart entre le champ et la porte ronde posée à côté de lui, et entre deux de ces portes (caméra, micro, #25394). */
+    public const val BESIDE_GAP_DP: Float = 4f
+
+    /** Une porte du champ : baguette, emoji, @. Le micro et la caméra sont posés à côté de lui (#25394). */
     public const val FIELD_DOOR_DP: Float = 44f
 
     /** Le retrait du texte contre une porte du champ. */

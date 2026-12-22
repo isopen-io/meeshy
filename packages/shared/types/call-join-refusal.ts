@@ -121,3 +121,24 @@ export const refusProuveRienAQuitter = (code: string): boolean => {
  * ne renonce à une dette que sur preuve, et on n'en contracte une que faute de preuve.
  */
 export const refusPeutAvoirEcrit = (code: string): boolean => classerRefusDeJointure(code) === 'sans-preuve';
+
+/**
+ * **CE QU'UN `call:error` REÇU FAIT À L'APPEL EN COURS** (#18657) — la loi d'iOS
+ * (`CallErrorDisposition.resolve`, `CallResumePolicy.isTransientDuringResume`),
+ * écrite en littéraux pour la même raison que la table ci-dessus.
+ *
+ * - `ignorer` : une reprise en cours ne condamne pas la ligne sur `NOT_A_PARTICIPANT`
+ *   (la grâce l'a quittée) ni sur `CALL_STATE_CONFLICT` (deux `call:join` se croisent).
+ * - `avis` : le refus d'une requête ACCESSOIRE (`INVALID_SIGNAL`, débit, cible absente)
+ *   ne dit rien de l'appel : on le DIT, l'appel tient.
+ * - `fin` : `CALL_ENDED` est terminal, jamais transitoire.
+ * - `fatale` : toute autre erreur ; l'appelant décide si elle termine (phase de mise en relation).
+ */
+export type CallErrorDisposition = 'ignorer' | 'avis' | 'fin' | 'fatale';
+
+export const classerErreurAppel = (code: string, enReprise: boolean): CallErrorDisposition => {
+  if (code === 'INVALID_SIGNAL' || code === 'RATE_LIMIT_EXCEEDED' || code === 'TARGET_NOT_FOUND') return 'avis';
+  if (code === 'CALL_ENDED') return 'fin';
+  if (enReprise && (code === 'NOT_A_PARTICIPANT' || code === 'CALL_STATE_CONFLICT')) return 'ignorer';
+  return 'fatale';
+};

@@ -5,6 +5,7 @@
     <string name="call_stage_remote_live">Live video</string>
     <string name="call_stage_peer_muted">Contact muted</string>
     <string name="call_stage_peer_network">Poor network (contact)</string>
+    <string name="call_stage_peer_reconnecting">%1$s is reconnecting…</string>
     <string name="call_stage_signaling">Server disconnected</string>
     <string name="call_stage_network_lost">Network lost</string>
     <string name="call_stage_tile_swap">Swap videos</string>

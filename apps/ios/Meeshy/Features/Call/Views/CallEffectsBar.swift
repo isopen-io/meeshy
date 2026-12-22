@@ -204,43 +204,48 @@ struct CallEffectsAddButton: View {
     let onAdd: () -> Void
     let onShowApplied: () -> Void
 
-    @State private var isPressed = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.callChromeInteraction) private var reportInteraction
+    /// L'appui long a déjà parlé : le relâchement qui le suit n'ajoute rien.
+    /// Chaque doigt posé le réarme, même si le relâchement précédent est
+    /// sorti du bouton sans le déclencher.
+    @State private var longPressFired = false
 
     private static let fullOpacity = 0.5
 
+    /// #25705 — un vrai `Button` : focus clavier, pointeur d'iPad, et le retour
+    /// d'appui de ses voisins (`CallPressButtonStyle`, qui remonte aussi le doigt
+    /// au chrome). L'appui long est simultané, à la durée des modes d'appel.
     var body: some View {
-        CallPillButtonLabel(symbol: "plus", kind: .normal, caption: nil, diameter: MeeshyControlSize.tapTarget)
-            .opacity(isFull ? Self.fullOpacity : 1)
-            .scaleEffect(CallPressFeedback.scale(isPressed: isPressed, reduceMotion: reduceMotion))
-            .animation(CallPressFeedback.animation(isPressed: isPressed, reduceMotion: reduceMotion), value: isPressed)
-            .onTapGesture(perform: onAdd)
-            .onLongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration, maximumDistance: 24, perform: showApplied, onPressingChanged: pressing)
-            .onDisappear {
-                guard isPressed else { return }
-                reportInteraction?(.touchEnded)
+        Button(action: add) {
+            CallPillButtonLabel(symbol: "plus", kind: .normal, caption: nil, diameter: MeeshyControlSize.tapTarget)
+                .opacity(isFull ? Self.fullOpacity : 1)
+        }
+        .buttonStyle(CallPressButtonStyle())
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration, maximumDistance: 24)
+                .onChanged { _ in longPressFired = false }
+                .onEnded { _ in showApplied() }
+        )
+        .accessibilityLabel(isFull ? CallModeCopy.addLookFull : CallModeCopy.addLook)
+        .accessibilityHint(isFull ? CallModeCopy.addLookFullHint : CallModeCopy.addLookHint)
+        .accessibilityActions {
+            if hasLayers {
+                Button(CallEffectsCopy.appliedTitle, action: onShowApplied)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isFull ? CallModeCopy.addLookFull : CallModeCopy.addLook)
-            .accessibilityHint(isFull ? CallModeCopy.addLookFullHint : CallModeCopy.addLookHint)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(.default, onAdd)
-            .accessibilityActions {
-                if hasLayers {
-                    Button(CallEffectsCopy.appliedTitle, action: onShowApplied)
-                }
-            }
+        }
+    }
+
+    private func add() {
+        guard !longPressFired else {
+            longPressFired = false
+            return
+        }
+        onAdd()
     }
 
     private func showApplied() {
         guard hasLayers else { return }
+        longPressFired = true
         onShowApplied()
-    }
-
-    private func pressing(_ pressed: Bool) {
-        isPressed = pressed
-        reportInteraction?(pressed ? .touchBegan : .touchEnded)
     }
 }
 
@@ -293,6 +298,8 @@ private struct CallEffectsAppliedRow: View {
     let layer: CallEffectLayer
     let onCancel: () -> Void
 
+    @Environment(\.callChromeInteraction) private var reportInteraction
+
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
             Image(systemName: CallEffectsCopy.layerSymbol(layer.kind))
@@ -305,15 +312,14 @@ private struct CallEffectsAppliedRow: View {
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
             Spacer(minLength: 0)
-            Button(action: onCancel) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(MeeshyFont.relative(MeeshyIconSize.xl, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(MeeshyOpacity.intense))
-                    .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(CallPressButtonStyle())
-            .accessibilityLabel(CallEffectsCopy.cancelLayer(CallEffectsCopy.layerTitle(layer)))
+            // Dessiné à 32 pt, cible de 44 pt gardée par le kit (#25705).
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: CallEffectsCopy.cancelLayer(CallEffectsCopy.layerTitle(layer)),
+                size: .s32,
+                onPressChange: { reportInteraction?(.press($0)) },
+                action: onCancel
+            )
         }
         .frame(minHeight: MeeshyControlSize.tapTarget)
         .accessibilityElement(children: .contain)

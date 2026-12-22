@@ -148,6 +148,21 @@ final class ProfilePhoneReachabilityViewModelTests: XCTestCase {
 
         XCTAssertEqual(sut.settings?.isShared, true)
     }
+
+    /// #25705 — la fiche est faite du kit : la case, la ligne de partage et le bouton prennent la teinte passée.
+    func test_row_isMadeOfTheKit_andHonoursThePassedTint() throws {
+        let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/PhoneReachability/ProfilePhoneReachabilityRow.swift"))
+        XCTAssertFalse(row.contains("Toggle(isOn:"), "le partage est une MeeshyToggleRow, comme « Me prévenir »")
+        XCTAssertFalse(row.contains("checkmark.square.fill"), "la case est l'accessoire .checkbox du kit")
+        XCTAssertFalse(row.contains(".borderedProminent"), "le bouton est un MeeshyButton teinté")
+        XCTAssertFalse(row.contains(".tint(MeeshyColors.indigo500)"), "la teinte passée n'est plus ignorée")
+        XCTAssertTrue(row.contains("accessory: .checkbox(isChecked: viewModel.consentChecked)"))
+        XCTAssertTrue(row.contains("accessory: .toggle(isOn: settings.isShared)"))
+        XCTAssertTrue(row.contains("MeeshyButton(PhoneReachabilitySettingsWording.consentConfirm, kind: .tinted, size: .s44, tint: tint)"))
+        for identifier in ["phoneReachability.share.person", "phoneReachability.consent.checkbox", "phoneReachability.consent.confirm"] {
+            XCTAssertTrue(row.contains(identifier), "\(identifier) reste l'ancre des tests d'interface")
+        }
+    }
 }
 
 /// Le réglage global de l'émetteur : prévenir mes Proches si mon téléphone est injoignable.

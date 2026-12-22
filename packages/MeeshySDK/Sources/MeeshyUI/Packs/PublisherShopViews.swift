@@ -381,21 +381,11 @@ struct PublisherShopRetry: View {
     let retry: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            Text(String(localized: "shop.error.load", defaultValue: "La boutique n’a pas pu se charger.", bundle: .module))
-                .font(MeeshyFont.relative(13, weight: .medium))
-                .foregroundStyle(MeeshyColors.error)
-            Button {
-                retry()
-            } label: {
-                Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module))
-                    .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.bordered)
+        MeeshyStateBlock(kind: .error,
+                         title: String(localized: "shop.error.load", defaultValue: "La boutique n’a pas pu se charger.", bundle: .module),
+                         primary: MeeshyStateBlockAction(title: String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module),
+                                                         systemImage: "arrow.clockwise", perform: retry),
+                         art: .none, size: .compact)
             .accessibilityIdentifier("shop.retry")
-        }
     }
 }

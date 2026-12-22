@@ -33,6 +33,17 @@ test('iOS : le NOM de la famille ne fait pas une explication — `message-detail
   assert.deepEqual(measured, { 'ios:Meeshy/message-detail': counters(2, 4, 0, 1) });
 });
 
+test('iOS : un indice VoiceOver (`.a11y.`) ne fait pas une explication — il ne s’affiche pas à l’écran', () => {
+  const measured = measureIosCatalog('Meeshy', {
+    sourceLanguage: 'fr',
+    strings: {
+      'sync.pill.a11y.retry.hint': { localizations: { fr: { stringUnit: { value: 'Touchez pour réessayer.' } } } },
+      'sync.pill.retry.hint': { localizations: { fr: { stringUnit: { value: 'Réessayer plus tard' } } } },
+    },
+  });
+  assert.deepEqual(measured, { 'ios:Meeshy/sync': counters(2, 6, 0, 1) });
+});
+
 test('iOS : une clé sans point prend son premier segment souligné', () => {
   assert.equal(iosFamilyOf('2fa_activated_title'), '2fa');
   assert.equal(iosFamilyOf('Comptes sauvegardés'), '(phrases)');

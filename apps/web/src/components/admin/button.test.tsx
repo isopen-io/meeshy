@@ -41,6 +41,14 @@ describe('AdminButton — le bouton commun de l’administration', () => {
     expect(big?.className).not.toContain('whitespace-nowrap');
   });
 
+  test('un bouton qui se replie (`wrap`) tient dans une colonne de 195 px : borné à sa colonne, marge qui suit la largeur (#25402)', async () => {
+    const host = await mount(<AdminButton tone="primary" wrap>Réessayer</AdminButton>);
+    const style = buttonOf(host).style;
+    expect(style.maxWidth).toBe('100%');
+    expect(style.flexWrap).toBe('wrap');
+    expect(style.paddingInline).toContain('vw');
+  });
+
   test('secondaire et danger : une surface bordée, le danger porte le ton du danger', async () => {
     const host = await mount(
       <>
@@ -52,6 +60,12 @@ describe('AdminButton — le bouton commun de l’administration', () => {
     expect(secondary?.style.color).toBe('var(--color-ios-ink)');
     expect(danger?.style.color).toBe('var(--color-danger)');
     for (const button of [secondary, danger]) expect(button?.style.minHeight).toBe('44px');
+  });
+
+  test('le danger PLEIN (`filled`) : un aplat du danger, texte clair — la confirmation d’un geste irréversible (#25402)', async () => {
+    const host = await mount(<AdminButton tone="danger" filled>Supprimer</AdminButton>);
+    expect(buttonOf(host).style.backgroundColor).toBe('var(--color-danger)');
+    expect(buttonOf(host).className).toContain('text-ios-on-brand');
   });
 
   test('désactivé ou occupé : le bouton ne part pas, et l’occupation se dit', async () => {
@@ -106,7 +120,22 @@ describe('AdminButton répond à l’appui (#18412)', () => {
     expect(idle?.style.opacity).toBe('');
     expect(busy?.style.opacity).toBe('');
     expect(idle?.className.split(' ')).not.toContain('opacity-45');
-    expect(busy?.className.split(' ')).toContain('opacity-45');
+    expect(busy?.className.split(' ')).not.toContain('opacity-45');
+  });
+
+  test('un geste EN COURS ne se lit pas comme un geste interdit : anneau, curseur de progression, pas de voile', async () => {
+    const host = await mount(
+      <>
+        <AdminButton busy>Enregistrer</AdminButton>
+        <AdminButton disabled>Fermer</AdminButton>
+      </>,
+    );
+    const [busy, disabled] = [...host.querySelectorAll('button')];
+    expect(busy?.className.split(' ')).toContain('cursor-progress');
+    expect(busy?.querySelector('[data-admin-button-progress]')).not.toBeNull();
+    expect(busy?.textContent).toContain('Enregistrer');
+    expect(disabled?.className.split(' ')).toContain('opacity-45');
+    expect(disabled?.querySelector('[data-admin-button-progress]')).toBeNull();
   });
 });
 

@@ -28,6 +28,7 @@ export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCir
   return (
     <span
       data-avatar-circle={circle.level}
+      data-drawn-glyph={circle.icon}
       aria-hidden="true"
       className="pointer-events-none absolute grid place-items-center rounded-full leading-none"
       style={{
@@ -39,8 +40,6 @@ export function AvatarCircleBadge({ circle, size }: { readonly circle: AvatarCir
         backgroundColor: 'var(--color-ios-brand)',
         boxShadow: `0 0 0 ${rim}px var(--ios-surface)`,
       }}
-    >
-      {circle.icon}
-    </span>
+    />
   );
 }

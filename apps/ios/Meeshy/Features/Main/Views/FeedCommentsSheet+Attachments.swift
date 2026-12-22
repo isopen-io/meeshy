@@ -22,7 +22,7 @@ extension CommentsSheetView {
     func growSheetForComposer() {
         CommentSheetFit.trace("croissance demandée, détente=\(CommentSheetFit.name(sheetDetent))", nil)
         guard sheetDetent != .large else { return }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { sheetDetent = .large }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { sheetDetent = .large }
     }
 
     // MARK: - La zone

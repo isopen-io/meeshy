@@ -108,14 +108,13 @@ describe('studioTrailingFocus / studioTrailingOptions / studioTrailingFoot — l
  * iOS en édition du fond, #8847) — ses outils, ses gestes, puis le (x) qui
  * rend la scène ; l'historique reste au pied. */
 describe('studioTrailingFocus — l’édition du fond', () => {
-  const background = { sections: ['frame', 'filter', 'describe'] as const, open: 'filter' as const, actions: ['retake', 'remove'] as const };
+  const background = { sections: ['frame', 'describe'] as const, open: 'describe' as const, actions: ['retake', 'remove'] as const };
 
   test('ses outils (l’ouvert marqué), ses gestes, puis le (x) en dernier', () => {
     const focus = studioTrailingFocus({ toolOpen: false, object: null, effects: ['opening'], openEffect: 'opening', background });
     expect(studioTrailingOptions(focus)).toEqual([
       { kind: 'background-section', section: 'frame', open: false },
-      { kind: 'background-section', section: 'filter', open: true },
-      { kind: 'background-section', section: 'describe', open: false },
+      { kind: 'background-section', section: 'describe', open: true },
       { kind: 'background-action', action: 'retake' },
       { kind: 'background-action', action: 'remove' },
       { kind: 'exit-tool' },

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -57,6 +57,9 @@ export function EmailSentNotice({
   lead,
   status,
   children,
+  focusOnMount = false,
+  headingLevel: Heading = 'h2',
+  spamHint = true,
 }: {
   readonly email: string;
   /** La phrase sous le titre, quand l'e-mail envoyé porte AUTRE CHOSE qu'un
@@ -64,8 +67,17 @@ export function EmailSentNotice({
   readonly lead?: ReactNode;
   readonly status?: ReactNode;
   readonly children?: ReactNode;
+  /** Le titre prend le focus en paraissant : le bouton qui l'a fait naître
+   * vient de partir, et un lecteur d'écran entend ce que le geste a donné. */
+  readonly focusOnMount?: boolean;
+  readonly headingLevel?: 'h1' | 'h2';
+  readonly spamHint?: boolean;
 }) {
   const language = currentInterfaceLanguage();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focusOnMount) heading.current?.focus();
+  }, [focusOnMount]);
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 text-center">
       <div
@@ -73,17 +85,17 @@ export function EmailSentNotice({
         className="grid place-items-center rounded-full"
         style={{ width: 120, height: 120, backgroundColor: 'color-mix(in srgb, var(--ios-indigo-600) 10%, transparent)' }}
       >
-        <Glyph name="envelopeOpen" size={48} style={{ color: 'var(--ios-indigo-500)' }} />
+        <Glyph name="envelopeOpen" size={48} className="auth-wait-pulse" style={{ color: 'var(--ios-indigo-500)' }} />
       </div>
 
-      <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+      <Heading ref={heading} tabIndex={-1} className="text-screen font-bold outline-none" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'emailSent.title')}
-      </h2>
+      </Heading>
       <p style={{ color: 'var(--color-ios-ink-2)' }}>{lead ?? <OpenLinkSentence email={email} language={language} />}</p>
 
       {status}
 
-      <SpamFolderHint language={language} />
+      {spamHint ? <SpamFolderHint language={language} /> : null}
 
       {children}
     </div>

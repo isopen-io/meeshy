@@ -22,7 +22,7 @@ struct CallPreviewBackdrop: View {
                 .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: preview.previewVideoTrack != nil)
+        .meeshyMotion(.rise, value: preview.previewVideoTrack != nil)
     }
 }
 
@@ -40,7 +40,7 @@ struct CallPreviewCallerDisc<Disc: View>: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: playsVideo)
+        .meeshyMotion(.rise, value: playsVideo)
     }
 }
 
@@ -64,7 +64,7 @@ struct CallPreviewSoundButton: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: preview.offersSound)
+        .meeshyMotion(.rise, value: preview.offersSound)
     }
 
     private var label: String {
@@ -133,7 +133,7 @@ struct CallPreviewSeenLabel: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: exposure)
+        .meeshyMotion(.rise, value: exposure)
     }
 
     static func text(peerName: String, exposure: CallPreviewExposure) -> String? {
@@ -163,6 +163,7 @@ struct CallPreviewOutgoingControls: View {
             let consent = preview.outgoingConsent
             toggle(
                 isOn: consent.sendsAudio,
+                lightsUp: !consent.sendsAudio,
                 on: "mic.fill",
                 off: "mic.slash.fill",
                 caption: String(localized: "call.control.mute.caption", defaultValue: "Micro", bundle: .main),
@@ -173,6 +174,7 @@ struct CallPreviewOutgoingControls: View {
             if isVideoCall {
                 toggle(
                     isOn: consent.sendsVideo,
+                    lightsUp: consent.sendsVideo,
                     on: "video.fill",
                     off: "video.slash.fill",
                     caption: String(localized: "call.control.camera.caption", defaultValue: "Caméra", bundle: .main),
@@ -186,6 +188,7 @@ struct CallPreviewOutgoingControls: View {
 
     private func toggle(
         isOn: Bool,
+        lightsUp: Bool,
         on: String,
         off: String,
         caption: String,
@@ -197,13 +200,17 @@ struct CallPreviewOutgoingControls: View {
             action()
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: isOn ? on : off)
-                    // Le glyphe suit Dynamic Type, borné pour tenir dans son
-                    // cercle de 64 pt (règle du 264i : aucune taille figée neuve).
-                    .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .medium))
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(isOn ? MeeshyColors.indigo500 : Color.white.opacity(MeeshyOpacity.intense))
-                    .callControlGlass(diameter: CallRingingButtonMetrics.diameter, isActive: isOn, tint: MeeshyColors.indigo500)
+                // Loi 1, le sens d'`IncomingPreAnswerBar` : le disque blanc plein
+                // s'allume quand le micro est COUPÉ, quand la caméra FILME.
+                // Le glyphe suit Dynamic Type, borné pour tenir dans son
+                // cercle de 64 pt (règle du 264i : aucune taille figée neuve).
+                CallPillGlyph(
+                    symbol: isOn ? on : off,
+                    kind: CallPreviewToggleRule.kind(lightsUp: lightsUp),
+                    diameter: CallRingingButtonMetrics.diameter,
+                    font: MeeshyFont.relative(MeeshyFont.titleSize, weight: .medium)
+                )
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
                 Text(caption)
                     .font(.caption2.weight(.medium))
@@ -217,5 +224,14 @@ struct CallPreviewOutgoingControls: View {
         .accessibilityLabel(label)
         .accessibilityHint(hint)
         .toggleStateAccessibility(isToggle: true, isActive: isOn)
+    }
+}
+
+/// Loi 1 des boutons d'appel avant le décroché : allumé = disque blanc plein à
+/// glyphe sombre, jamais un verre teinté. Le sens de l'allumage est celui
+/// d'`IncomingPreAnswerBar` (micro COUPÉ, caméra qui FILME, effets actifs).
+enum CallPreviewToggleRule {
+    static func kind(lightsUp: Bool) -> CallPillButtonKind {
+        lightsUp ? .active : .normal
     }
 }

@@ -32,6 +32,8 @@ data class FocalCallNotice(
     /** Durée seulement pour un appel connecté qui a réellement duré. */
     val durationLabel: String?,
     val dataLabel: String?,
+    /** L'appel que la notice annonce : ce que l'identité de l'appareil compare pour dire « Vous êtes dans l'appel » (#24244). */
+    val callId: String? = null,
 )
 
 object FocalCallNoticePresenter {
@@ -47,6 +49,7 @@ object FocalCallNoticePresenter {
             isLive = confirmed.isLive,
             durationLabel = summary.durationLabel.takeIf { !summary.isLive && summary.outcome == Outcome.COMPLETED && summary.durationSeconds > 0 },
             dataLabel = confirmed.dataSpentLabel,
+            callId = summary.callId.takeIf { it.isNotBlank() },
         )
     }
 

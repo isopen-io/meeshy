@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { auth } from '@/lib/api/auth';
@@ -20,15 +20,16 @@ import { prefersReducedMotion } from '@/lib/view/effects-runner';
 import { secondClock, type IntervalClock } from '@/lib/view/interval-clock';
 import { type MagicLinkDeadline } from '@/lib/view/magic-link';
 import { useCountdown } from '@/lib/view/use-countdown';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
+import '@/styles/kit-motion.css';
 import { resolveVerifyEmailOutcome } from '@/lib/view/auth-feedback';
 import { href, Link, navigate } from '@/routes/route-table';
 
 import { AccountReplacementPrompt } from './account-replacement-prompt';
 import { ArrivalCelebration } from './arrival-celebration';
-import { AuthBrandFooter } from './auth-chrome';
+import { AuthBrandFooter, AuthRefusal } from './auth-chrome';
 import { AuthColumn } from './auth-column';
 import { AuthHeader } from './auth-header';
-import { SpamFolderHint } from './email-sent-notice';
 import { awaitsSecondFactor, EmailCodeForm, goToSecondFactor, verifyEmailErrorText, withStrongEmail } from './email-code-form';
 import { Glyph } from './glyph';
 import { LinkSignInConfirmation } from './link-sign-in-confirmation';
@@ -112,6 +113,13 @@ const defaultDeps: VerifyEmailFlowDeps = {
 
 type LinkPhase = 'idle' | 'handoff' | 'in-app' | 'checking' | 'ask' | 'confirm' | 'celebrating' | 'refused';
 
+function resendRefusalText(status: number): string {
+  const language = currentInterfaceLanguage();
+  if (status === 0) return translate(language, 'verifyEmail.error.offline');
+  if (status === 429) return translate(language, 'verifyEmail.error.rateLimited');
+  return translate(language, 'activation.email.failed');
+}
+
 const LINK_SPENT_OUTCOMES: ReadonlySet<ReturnType<typeof resolveVerifyEmailOutcome>['kind']> = new Set([
   'signed-in',
   'second-factor',
@@ -151,6 +159,7 @@ export function VerifyEmailFlow({
 
   const [resendSending, setResendSending] = useState(false);
   const [resendSent, setResendSent] = useState(false);
+  const [resendRefusal, setResendRefusal] = useState<string | null>(null);
   const [resendDeadline, setResendDeadline] = useState<MagicLinkDeadline | null>(null);
   const resendRemaining = useCountdown(resendDeadline, deps.clock, deps.now);
   const resendLocked = resendDeadline !== null && resendRemaining > 0;
@@ -222,8 +231,13 @@ export function VerifyEmailFlow({
     if (email === null || resendSending || resendLocked || !online) return;
     setResendSending(true);
     setResendSent(false);
-    await deps.resendVerification(email);
+    setResendRefusal(null);
+    const result = await deps.resendVerification(email);
     setResendSending(false);
+    if (!result.ok) {
+      setResendRefusal(resendRefusalText(result.status));
+      return;
+    }
     setResendSent(true);
     setResendDeadline({ startedAt: deps.now(), expiresInSeconds: RESEND_COOLDOWN_SECONDS });
   }
@@ -235,14 +249,18 @@ export function VerifyEmailFlow({
         <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
           <Glyph name="warningCircle" size={48} style={{ color: 'var(--ios-error)' }} />
           <p style={{ color: 'var(--color-ios-ink-2)' }}>{translateSignInLink(language, 'verifyEmail.noAddress')}</p>
-          <Link
-            to="login"
-            replace
-            className="grid place-items-center rounded-field px-6 font-semibold"
-            style={{ minHeight: 44, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', color: 'var(--color-ios-ink)' }}
-          >
-            {translate(language, 'verifyEmail.backToLogin')}
-          </Link>
+          {/* Hors session, l'adresse se saisit à la connexion par e-mail, qui la prouve (#25453). En session, la
+              connexion par e-mail renverrait à la liste : le chevron y suffit. */}
+          {session.status === 'authenticated' ? null : (
+            <Link
+              to="magicLink"
+              data-verify-enter-address
+              className="btn-press grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
+              style={{ minHeight: 52, background: VERIFY_TINT }}
+            >
+              {translateSignInLink(language, 'verifyEmail.noAddress.enterAddress')}
+            </Link>
+          )}
         </div>
         <AuthBrandFooter />
       </AuthColumn>
@@ -258,7 +276,7 @@ export function VerifyEmailFlow({
 
   return (
     <AuthColumn>
-      <AuthHeader back={closeTarget} title={translateSignInLink(language, 'verifyEmail.bar.title')} />
+      <AuthHeader {...(verified ? {} : { back: closeTarget })} title={translateSignInLink(language, 'verifyEmail.bar.title')} />
 
       {linkPhase === 'ask' && asked !== null && token !== null ? (
         <div className="flex flex-1 flex-col justify-center px-8">
@@ -291,8 +309,8 @@ export function VerifyEmailFlow({
       ) : linkPhase === 'celebrating' ? (
         <ArrivalCelebration deps={deps.arrival ?? browserArrival} language={language} onLand={() => arriveAfterLink(next)} />
       ) : verified ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status">
-          <span aria-hidden="true" style={{ color: 'var(--ios-success)' }}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status" {...layerMotion(false, INFORM_FADE)}>
+          <span aria-hidden="true" className={prefersReducedMotion() ? undefined : 'kit-toggle-pop'} style={{ color: 'var(--ios-success)' }}>
             <Glyph name="checks" size={48} />
           </span>
           <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
@@ -301,14 +319,14 @@ export function VerifyEmailFlow({
           <Link
             to={closeTarget}
             replace
-            className="grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
+            className="btn-press grid w-full place-items-center rounded-field px-8 font-bold text-ios-on-brand"
             style={{ minHeight: 52, background: VERIFY_TINT }}
           >
             {translateSignInLink(language, 'verifyEmail.continue')}
           </Link>
         </div>
       ) : linkPhase === 'in-app' ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status">
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status" {...layerMotion(false, INFORM_FADE)}>
           <span aria-hidden="true" style={{ color: VERIFY_TINT }}>
             <Glyph name="envelopeOpen" size={48} />
           </span>
@@ -318,15 +336,20 @@ export function VerifyEmailFlow({
           <button
             type="button"
             onClick={() => setLinkPhase('checking')}
-            className="grid w-full place-items-center rounded-field px-8 font-semibold"
+            className="btn-press grid w-full place-items-center rounded-field px-8 font-semibold"
             style={{ minHeight: 44, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', color: 'var(--color-ios-ink)' }}
           >
             {translateSignInLink(language, 'verifyEmail.handoff.stay')}
           </button>
         </div>
       ) : linkPhase === 'checking' || linkPhase === 'handoff' ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center" role="status" aria-live="polite">
-          <span aria-hidden="true" style={{ color: VERIFY_TINT }}>
+        <div
+          className="flex flex-1 flex-col items-center justify-center gap-5 px-8 text-center"
+          role="status"
+          aria-live="polite"
+          {...layerMotion(false, INFORM_FADE)}
+        >
+          <span aria-hidden="true" className="auth-wait-pulse" style={{ color: VERIFY_TINT }}>
             <Glyph name="envelopeOpen" size={48} />
           </span>
           <p className="text-title font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
@@ -339,7 +362,6 @@ export function VerifyEmailFlow({
             <Glyph name="envelopeOpen" size={48} />
           </span>
           <p style={{ color: 'var(--color-ios-ink-2)' }}>{withStrongEmail(lead, email)}</p>
-          <SpamFolderHint language={language} />
 
           <EmailCodeForm
             email={email}
@@ -359,18 +381,27 @@ export function VerifyEmailFlow({
               type="button"
               onClick={handleResend}
               disabled={resendSending || resendLocked || !online}
-              aria-label={translateSignInLink(language, 'verifyEmail.resend')}
-              className="text-caption font-medium"
+              data-verify-resend
+              className="btn-press-fade text-caption font-medium"
               style={{ color: VERIFY_TINT, opacity: resendSending || resendLocked ? 0.6 : 1, minHeight: 44 }}
             >
               {resendSending
                 ? translateSignInLink(language, 'verifyEmail.resend.busy')
                 : resendLocked
                   ? translateSignInLink(language, 'verifyEmail.resend.locked', { seconds: String(resendRemaining) })
-                  : resendSent
-                    ? translateSignInLink(language, 'verifyEmail.resend.done')
-                    : translateSignInLink(language, 'verifyEmail.resend')}
+                  : translateSignInLink(language, 'verifyEmail.resend')}
             </button>
+            {resendSent && resendLocked ? (
+              <p
+                role="status"
+                data-verify-resend-done
+                className="text-caption font-semibold"
+                {...layerMotion(false, { ...INFORM_FADE, color: 'var(--ios-success)' } as CSSProperties)}
+              >
+                {translateSignInLink(language, 'verifyEmail.resend.done')}
+              </p>
+            ) : null}
+            {resendRefusal !== null ? <AuthRefusal marker={{ 'data-verify-resend-refusal': '' }}>{resendRefusal}</AuthRefusal> : null}
           </div>
         </div>
       )}

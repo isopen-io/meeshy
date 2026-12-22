@@ -112,31 +112,27 @@ struct MyStoryCard: View {
             .overlay(thumbnailLayers)
             .clipped()
             .overlay(alignment: .topTrailing) { selectionBadge }
+            .meeshyMotion(.morph, value: selectionIndicator)
             .overlay(alignment: .topTrailing) { moreButton }
             .overlay { saveProgressOverlay }
             .contentShape(Rectangle())
-            .onTapGesture(perform: onOpen)
+            .modifier(OpensCard(onOpen: onOpen))
             .accessibilityAddTraits(.isButton)
             .accessibilityAddTraits(selectionIndicator == .selected ? .isSelected : [])
             .accessibilityLabel(thumbnailAccessibilityLabel)
             .accessibilityAction { onOpen() }
     }
 
-    /// Le « … » posé SUR la vignette (#16386) : un rond translucide lisible sur
-    /// toute couverture, cible de 44 pt. Son coin appartient à la pastille de
-    /// sélection quand la grille sélectionne.
+    /// Le « … » posé SUR la vignette (#16386) : le disque de verre du kit en
+    /// 32 pt (#25565), lisible sur toute couverture, dans une cible de 44 pt.
+    /// Son coin appartient à la pastille de sélection quand la grille sélectionne.
     @ViewBuilder
     private var moreButton: some View {
         if MyStoryCardPresentation.showsMoreOnThumbnail(hasMenu: moreMenu != nil, isSelecting: isSelecting),
            let moreMenu {
             Menu { moreMenu } label: {
-                Image(systemName: MyStoryGlyph.more.systemImage)
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.black.opacity(0.45)))
-                    .shadow(color: .black.opacity(0.3), radius: 2)
-                    .frame(width: 44, height: 44)
+                MeeshyGlassButtonFace(systemImage: MyStoryGlyph.more.systemImage, size: .s32, tone: .deep)
+                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel(MyStoryGlyph.more.accessibilityLabel)

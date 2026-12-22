@@ -12,7 +12,6 @@ import { announceRowEvent } from '@/lib/view/row-action-notice';
 import { cachedCardSeed } from './card-caches';
 import { ApiError, currentOwnerCredential } from './client';
 import { performCommentGesture, type CommentGestureRequest, type CommentGestureResult } from './comment-gestures';
-import { setCommentsDisabled, type CommentSettingOutcome } from './comment-settings';
 import { repliesInfiniteOptions } from './comment-replies';
 import { appRowGestures } from './app-row-gestures';
 import { performRowAction } from './conversation-actions';
@@ -38,20 +37,22 @@ import { joinThreadWindows } from './messages-window';
 import { useAnchoredThread } from './use-anchored-thread';
 import { appQueryClient } from './query-client';
 import { performReaction, type PerformReactionResult } from './reactions';
-import { deletePost, editPost, pinPost, type EditPostOutcome, type PostActionOutcome } from './publication-actions';
 import { reportComment, reportPost, type ReportOutcome, type ReportReason } from './reports';
-import {
-  STORIES_QUERY_PREFIX,
-  STORY_TRAY_QUERY_KEY,
-  markStoryViewed,
-  statusMoodsQueryOptions,
-  storyFeedQueryOptions,
-  storyPostQueryOptions,
-  storyTrayQueryOptions,
-} from './stories';
-import { storyFromCard } from './story-card-sync';
-import { performStoryReaction, type StoryReactionResult } from './story-reactions';
-import { storyViewedStore } from './story-viewed-store';
+import { STORIES_QUERY_PREFIX } from './stories';
+
+export {
+  commentSettingAction,
+  deletePostAction,
+  editPostAction,
+  markStoryViewedAction,
+  pinPostAction,
+  storyBookmarkAction,
+  storyReactionAction,
+  useStatusMoods,
+  useStoryFeed,
+  useStoryPost,
+  useStoryTray,
+} from './query-stories';
 
 /**
  * `useConversations` (#6195) — `useInfiniteQuery` : la Lentille défile
@@ -97,99 +98,6 @@ export function refreshListAction(): Promise<void> {
 }
 
 /**
- * **LE RAIL DE STORIES** (#6080) — même adaptateur, même `apiDeps`, donc la
- * même règle de source : fixtures ou passerelle, résolu à la CONSTRUCTION.
- *
- * `staleTime` de 60 s : une story vit vingt heures et le plateau n'a
- * aucune raison d'être refetché à chaque retour sur la liste. Au-delà, c'est
- * le socket qui doit prévenir — issue compagnon, comme pour les messages.
- */
-export function useStoryTray(options: { readonly enabled?: boolean } = {}) {
-  return useQuery({ ...storyTrayQueryOptions(apiDeps), staleTime: 60_000, enabled: options.enabled ?? true });
-}
-
-/**
- * **LE CORPUS DES HUMEURS** (#5652) — même `apiDeps`, même règle de source
- * que `useStoryTray`, un corpus DISTINCT (`?scope=statuses`, jamais
- * `stories`). Même `staleTime` : une humeur, comme une story, vit une
- * fenêtre courte (une heure — `PostType.STATUS`, `schema.prisma`) et n'a
- * aucune raison d'être refetchée à chaque retour sur la liste.
- */
-export function useStatusMoods(options: { readonly enabled?: boolean } = {}) {
-  return useQuery({ ...statusMoodsQueryOptions(apiDeps), staleTime: 60_000, enabled: options.enabled ?? true });
-}
-
-/**
- * **LE CORPUS COMPLET DU LECTEUR DE STORIES** (#5817) — même adaptateur,
- * même `apiDeps` que `useStoryTray`. `staleTime: 0` (contrairement au
- * plateau) : le lecteur doit voir une vue tout juste marquée par une AUTRE
- * fenêtre/onglet dès sa prochaine ouverture — cache-first (le rendu part du
- * cache existant sans jamais poser de spinner dessus), mais sans figer une
- * minute de fraîcheur sur un corpus qui change à chaque `markStoryViewed`.
- */
-export function useStoryFeed(options: { readonly enabled?: boolean } = {}) {
-  return useQuery({ ...storyFeedQueryOptions(apiDeps), staleTime: 0, enabled: options.enabled ?? true });
-}
-
-/**
- * **LA TROISIÈME MARCHE, CÔTÉ ÉCRAN** (#5817, revue-correction, défaut 4) —
- * `enabled` uniquement quand le corpus principal EST arrivé et n'y contient
- * pas la story ciblée (`stories.ts#loadStoryPost`, doc-comment). `retry:
- * false` : un 404 est un VERDICT (D-6, aucun oracle d'existence), jamais une
- * panne réseau à réessayer.
- */
-export function useStoryPost(postId: string, options: { readonly enabled: boolean }) {
-  const queryClient = useQueryClient();
-  const card = cachedCardSeed(queryClient, postId);
-  return useQuery({
-    ...storyPostQueryOptions({ ...apiDeps, postId }),
-    /* LA CARTE DÉJÀ EN MAIN (#22630) — une story reçue en conversation, citée
-       ou vue au fil est dans une caisse de cartes : le lecteur s'y ouvre tout
-       de suite, j'aime compris (`storyFromCard`), puis la marche se relit. */
-    initialData: () => {
-      const seed = card.initialData();
-      return seed === undefined ? undefined : storyFromCard(seed);
-    },
-    initialDataUpdatedAt: card.initialDataUpdatedAt,
-    enabled: options.enabled,
-    retry: false,
-    staleTime: 0,
-  });
-}
-
-/**
- * `markStoryViewedAction` (#5817) — RÉFÉRENCE DE MODULE STABLE (motif
- * `rowAction`), en TROIS temps dont l'ordre est la moitié du travail :
- *
- * 1. **L'AVANCE OPTIMISTE, tout de suite** (`storyViewedStore`) — l'anneau de
- *    la tuile s'éteint à l'instant où la story s'affiche, pas au retour du
- *    réseau (§ Optimistic Updates). C'est le SEUL retour visible du geste
- *    « j'ai regardé » : sans lui, l'anneau s'éteint « tout seul », plus tard.
- * 2. l'appel réel (`POST /posts/:postId/view`), dont l'échec est AVALÉ — un
- *    accusé de lecture perdu n'a jamais mérité de toast, iOS le journalise
- *    sans le montrer (`StoryViewModel+Viewing.swift:120-166`).
- * 3. l'invalidation du **PLATEAU SEUL** (`STORY_TRAY_QUERY_KEY`), jamais du
- *    préfixe entier.
- *
- * **Pourquoi pas le préfixe** (revue-correction) : `STORIES_QUERY_PREFIX`
- * couvre AUSSI `STORY_FEED_QUERY_KEY`, le corpus que le lecteur est en train
- * de LIRE — et il a un observateur actif, à `staleTime: 0`. L'invalider
- * relançait donc une requête de 50 posts À CHAQUE story affichée, et surtout
- * reclassait les groupes sous le lecteur (le rang dépend de `hasUnseen`, que
- * la lecture fait basculer) : arrivé au bout d'un auteur, `nextPosition` ne
- * trouvait plus de groupe suivant et FERMAIT le lecteur au lieu de passer à
- * l'auteur d'après. Le plateau, lui, n'a aucun observateur pendant la lecture
- * — l'invalidation le marque périmé et il repart frais au retour.
- */
-export function markStoryViewedAction(postId: string): Promise<void> {
-  storyViewedStore.getState().markViewed(postId);
-  return markStoryViewed({ ...apiDeps, postId })
-    .catch(() => undefined)
-    .then(() => appQueryClient.invalidateQueries({ queryKey: STORY_TRAY_QUERY_KEY }))
-    .then(() => undefined);
-}
-
-/**
  * `useFeed` (#5893) — `useInfiniteQuery` : le fil des publications défile
  * au-delà de la première page serveur, même motif que `useConversations`.
  * `.data` est APLATI par `select` (`flattenFeedPages`).
@@ -229,28 +137,6 @@ export function repostAction(postId: string, intent?: RepostIntent): Promise<Rep
   });
 }
 
-/** LES GESTES DU MENU « ⋯ » (#7533) — mêmes références de module stables,
- * sur l'instance partagée du cache : la suppression retire la carte de
- * CHAQUE caisse qui la peint (`removeCardPost`). */
-export function deletePostAction(postId: string, reason?: string): Promise<PostActionOutcome> {
-  return deletePost({ postId, deps: { ...apiDeps, queryClient: appQueryClient }, ...(reason === undefined ? {} : { reason }) });
-}
-
-export function pinPostAction(postId: string): Promise<PostActionOutcome> {
-  return pinPost({ postId, deps: { ...apiDeps, queryClient: appQueryClient } });
-}
-
-/** FERMER OU ROUVRIR LES COMMENTAIRES (#16541) — même motif : l'optimiste écrit les caisses que les écrans observent. */
-export function commentSettingAction(postId: string, disabled: boolean): Promise<CommentSettingOutcome> {
-  return setCommentsDisabled({ postId, disabled, deps: { ...apiDeps, queryClient: appQueryClient } });
-}
-
-/** MODIFIER LE TEXTE (#7534) — RÉFÉRENCE DE MODULE STABLE, même motif : le
- * cache que le fil observe est celui que le geste patche, optimiste ET
- * réponse servie compris. */
-export function editPostAction(postId: string, content: string): Promise<EditPostOutcome> {
-  return editPost({ postId, content, deps: { ...apiDeps, queryClient: appQueryClient } });
-}
 
 export function reportPostAction(postId: string, reason: ReportReason): Promise<ReportOutcome> {
   return reportPost({ postId, reason, deps: apiDeps });
@@ -446,6 +332,8 @@ export function useThreadData(id: string) {
       void conversation.refetch();
       void messages.refetch();
     },
+    /** Un nouvel essai est en vol : « Réessayer » se montre occupé (#25761). */
+    refetching: conversation.isFetching || messages.isFetching,
     /**
      * `typing` A DISPARU D'ICI (#5793) — c'était un BOOLÉEN DE SOURCE
      * (`apiConfig.source === 'fixtures'`), jamais une donnée : il valait
@@ -628,25 +516,3 @@ export function commentGestureAction(request: CommentGestureRequest): Promise<Co
   return performCommentGesture(request, { ...apiDeps, queryClient: appQueryClient });
 }
 
-/**
- * `storyReactionAction` — RÉFÉRENCE DE MODULE STABLE (motif `reactAction`) :
- * réagir à la story lue, sur l'instance PARTAGÉE `appQueryClient` — le corpus
- * que `useStoryFeed` observe est celui que le geste bascule, donc le cœur du
- * rail se remplit sans qu'aucun état local n'ait à s'en souvenir.
- */
-export function storyReactionAction(storyId: string, emoji?: string): Promise<StoryReactionResult> {
-  return performStoryReaction({
-    storyId,
-    ...(emoji === undefined ? {} : { emoji }),
-    deps: { ...apiDeps, queryClient: appQueryClient },
-  });
-}
-
-/**
- * `storyBookmarkAction` (#22636) — le marque-page du lecteur de stories, MÊME
- * geste que `postGestureAction` sur l'instance PARTAGÉE : `current` est l'état
- * que le lecteur peint, lu seulement si aucune caisse de cartes ne tient la story.
- */
-export function storyBookmarkAction(storyId: string, current: boolean): Promise<PostGestureResult> {
-  return performPostGesture({ postId: storyId, kind: 'bookmark', current, deps: { ...apiDeps, queryClient: appQueryClient } });
-}

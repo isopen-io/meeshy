@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { CALL_JOIN_REFUSAL_BY_CODE, type CallJoinRefusalProof } from '@meeshy/shared/types/call-join-refusal';
 
-import { createJoinFlights } from './join-flights';
+import { createJoinFlights, type JoinAckOutcome } from './join-flights';
 
 /** Les codes d'une classe, DÉRIVÉS de la table partagée — jamais recopiés ici. */
 const codesDe = (proof: CallJoinRefusalProof): ReadonlyArray<string> =>
@@ -579,5 +579,53 @@ describe('un appel vivant sans vol en cours ne prouve pas que le lecteur y est (
 
     const third = flights.begin('call-7', 'ferme-l-appel');
     expect(flights.settle(third, REFUSED, 'call-7')).toEqual({ kind: 'current', depart: null });
+  });
+});
+
+/**
+ * CÉDER L'APPEL À UN AUTRE APPAREIL DU COMPTE (#25701, `call:already-answered`). La passerelle
+ * clôt la participation PAR UTILISATEUR : un départ de cet onglet terminerait l'appel que le
+ * téléphone tient. Les vols cédés ne doivent donc rien, et ne doivent pas non plus tenir la dette
+ * d'une jointure ULTÉRIEURE du même appel — un vol cédé n'est plus une « autre jointure en vol ».
+ */
+describe('céder l’appel à un autre appareil du compte', () => {
+  const UNPROVEN: ReadonlyArray<readonly [string, JoinAckOutcome]> = [
+    ['accusé perdu', NO_ACK],
+    ['refus sans preuve', { ok: false, code: 'INTERNAL' }],
+  ];
+  UNPROVEN.forEach(([name, ack]) =>
+    test(`le vol cédé ne doit aucun départ à son accusé tardif (${name})`, () => {
+      const flights = createJoinFlights();
+      const ticket = flights.begin('call-7', 'ferme-l-appel');
+      flights.renounce('call-7');
+      expect(flights.settle(ticket, ack, null)).toEqual({ kind: 'abandoned', depart: null });
+    }),
+  );
+
+  test('une dette déjà inscrite pour cet appel tombe avec lui', () => {
+    const flights = createJoinFlights();
+    const ticket = flights.begin('call-7', 'ferme-l-appel');
+    flights.abandon('call:end');
+    flights.renounce('call-7');
+    expect(flights.settle(ticket, JOINED, null)).toEqual({ kind: 'abandoned', depart: null });
+  });
+
+  test('un vol cédé ne retient pas la dette d’une jointure ultérieure du même appel', () => {
+    const flights = createJoinFlights();
+    const ceded = flights.begin('call-7', 'ferme-l-appel');
+    flights.renounce('call-7');
+
+    const again = flights.begin('call-7', 'ferme-l-appel');
+    expect(flights.settle(again, NO_ACK, null)).toEqual({ kind: 'current', depart: 'call:end' });
+    expect(flights.settle(ceded, NO_ACK, null)).toEqual({ kind: 'abandoned', depart: null });
+  });
+
+  test('les vols et les dettes d’un AUTRE appel restent dus', () => {
+    const flights = createJoinFlights();
+    const other = flights.begin('call-8', 'ferme-l-appel');
+    flights.abandon('call:end');
+    flights.begin('call-7', 'ferme-l-appel');
+    flights.renounce('call-7');
+    expect(flights.settle(other, JOINED, null)).toEqual({ kind: 'abandoned', depart: 'call:end' });
   });
 });

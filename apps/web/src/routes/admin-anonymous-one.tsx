@@ -6,10 +6,11 @@ import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminEntityChip } from '@/components/admin/entity-chip';
 import { AdminFiche, AdminFicheSection, AdminIdentityHeader, AdminStatStrip } from '@/components/admin/fiche';
 import { AdminMetaPanel, AdminMetaRow, AdminMomentText, AdminTechnicalId } from '@/components/admin/meta';
+import { AdminFicheState, adminFicheStatusOf } from '@/components/admin/fiche-state';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminSummaryCard } from '@/components/admin/summary-card';
-import { AdminDeniedInline, AdminErrorState, AdminOfflineNotice, AdminSkeleton } from '@/components/admin/states';
+import { AdminOfflineNotice } from '@/components/admin/states';
 import { INK, INK2, TONE_COLOR } from '@/components/admin/tone';
 import { shareLinkStateOf } from '@/lib/admin/interpret/enums';
 import { languageName, sentenceCase } from '@/lib/admin/interpret/language';
@@ -27,7 +28,6 @@ import {
 } from '@/lib/admin/user-anonymous';
 import type { AdminDeps } from '@/lib/api/admin';
 import { adminAnonymousOneQueryOptions, type AdminAnonymousOne } from '@/lib/api/admin-anonymous';
-import { ApiError } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { currentAdminLanguage, suspendForAdminInterfaceCatalog, translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { useParams } from '@/lib/router';
@@ -54,17 +54,6 @@ import { AdminAnnouncement } from '@/components/admin/announcement';
  * Les puces ne sont cliquables que si le lecteur ouvre la section cible
  * (`AdminEntityChip` lit la portée) : jamais un lien vers un refus.
  */
-
-function FicheState({ language, onRetry, denied, notFound }: { readonly language: AdminLanguage; readonly onRetry: () => void; readonly denied: boolean; readonly notFound: boolean }) {
-  if (denied) return <AdminDeniedInline language={language} />;
-  return (
-    <AdminErrorState
-      language={language}
-      message={translateAdmin(language, notFound ? 'admin.people.anonymous.notFound' : 'admin.user.unavailable')}
-      onRetry={onRetry}
-    />
-  );
-}
 
 function PermissionList({ fiche, language }: { readonly fiche: AdminAnonymousOne; readonly language: AdminLanguage }) {
   return (
@@ -132,12 +121,19 @@ export function AdminAnonymousFiche({
      (spec 2026-10-04 § 3) ; la conversation et le lien d'entrée, une ligne chacun, restent en place. */
   const blocks = useAdminOpen(ANONYMOUS_BLOCKS);
 
-  if (query.isPending) return <AdminSkeleton rows={6} />;
-
   const fiche = query.data;
   if (fiche === undefined) {
-    const status = query.error instanceof ApiError ? query.error.status : 0;
-    return <FicheState language={language} denied={status === 403} notFound={status === 404} onRetry={() => void query.refetch()} />;
+    return (
+      <AdminFicheState
+        language={language}
+        section="anonymous"
+        status={adminFicheStatusOf(query)}
+        notFound={translateAdmin(language, 'admin.people.anonymous.notFound')}
+        rows={6}
+        failure={translateAdmin(language, 'admin.user.unavailable')}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const moment = now();
@@ -164,7 +160,7 @@ export function AdminAnonymousFiche({
         header={
           <AdminIdentityHeader
             language={language}
-            title={entity.label}
+            name={entity.label}
             secondary={translateAdmin(language, 'admin.people.anonymous.kind')}
             avatar={{
               initials: initialsOf(entity.label),
@@ -263,7 +259,7 @@ export function AdminAnonymousFiche({
           <PermissionList fiche={fiche} language={language} />
         </AdminFicheSection>
       </AdminDetailSheet>
-      <AdminAnnouncement text={announcer.text} />
+      <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
     </div>
   );
 }

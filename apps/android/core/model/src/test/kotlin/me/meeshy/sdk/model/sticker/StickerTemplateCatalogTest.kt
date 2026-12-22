@@ -58,13 +58,16 @@ class StickerTemplateCatalogTest {
     }
 
     @Test
-    fun `les vingt familles ont dix gabarits, la carte de lieu et le lien s'y ajoutent`() {
+    fun `les vingt et une familles portent dix gabarits, la carte de lieu et les deux liens en plus`() {
         assertThat(StickerTemplateFamily.entries).hasSize(21)
-        StickerTemplateFamily.entries
-            .filter { it != StickerTemplateFamily.LOCATION && it != StickerTemplateFamily.LINK }
-            .forEach { assertThat(StickerTemplateCatalog.templates(it)).hasSize(10) }
-        assertThat(StickerTemplateCatalog.templates(StickerTemplateFamily.LOCATION).map { it.id }).contains("location.card")
-        assertThat(StickerTemplateCatalog.templates(StickerTemplateFamily.LINK).map { it.id }).containsExactly("link.card", "link.pill").inOrder()
+        StickerTemplateFamily.entries.forEach {
+            val expected = when (it) {
+                StickerTemplateFamily.LOCATION -> 11
+                StickerTemplateFamily.LINK -> 2
+                else -> 10
+            }
+            assertThat(StickerTemplateCatalog.templates(it)).hasSize(expected)
+        }
         assertThat(StickerTemplateCatalog.all).hasSize(203)
         assertThat(StickerTemplateCatalog.all.map { it.family }.distinct()).containsExactlyElementsIn(StickerTemplateFamily.entries).inOrder()
     }
@@ -88,6 +91,13 @@ class StickerTemplateCatalogTest {
     }
 
     @Test
+    fun `la carte de lieu lit le nom et le detail, le lien lit son adresse, son titre et son hote`() {
+        assertThat(StickerTemplateCatalog.template("location.card")!!.slots.map { it.name }).containsExactly("placeName", "placeDetail").inOrder()
+        assertThat(StickerTemplateCatalog.template("link.card")!!.slots.map { it.name }).containsExactly("linkUrl", "linkTitle", "linkHost").inOrder()
+        assertThat(StickerTemplateCatalog.template("link.pill")!!.fallbackEmoji).isEqualTo("\uD83D\uDD17")
+    }
+
+    @Test
     fun `seuls les cadres de la famille texte portent un emplacement de prose`() {
         assertThat(StickerTemplateCatalog.wordFrames.map { it.id }).containsExactlyElementsIn(
             StickerTemplateCatalog.templates(StickerTemplateFamily.TEXT).map { it.id },
@@ -98,7 +108,7 @@ class StickerTemplateCatalogTest {
     @Test
     fun `l'index est la position dans la palette`() {
         assertThat(StickerTemplateCatalog.index("location.pill")).isEqualTo(0)
-        assertThat(StickerTemplateCatalog.index("music.note")).isEqualTo(193)
+        assertThat(StickerTemplateCatalog.index("music.note")).isEqualTo(191)
         assertThat(StickerTemplateCatalog.index("inconnu")).isNull()
     }
 

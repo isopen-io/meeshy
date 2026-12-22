@@ -12,6 +12,8 @@ import MeeshyUI
 struct ShareLinkDetailView: View {
     @StateObject var viewModel: ShareLinkDetailViewModel
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
     @Environment(\.dismiss) private var dismiss
     @Environment(\.meeshyRouter) var router
     @State private var showDeleteConfirm = false
@@ -19,7 +21,6 @@ struct ShareLinkDetailView: View {
     /// présenter pendant une fermeture.
     @State private var deleteAfterEdit = false
     @State private var showResetConfirm = false
-    @State private var showsMore = false
     @State private var isEditing = false
     @State private var enlargedQR: LinkQRPresentation?
     @State private var sharedLink: ShareableLink?
@@ -51,7 +52,11 @@ struct ShareLinkDetailView: View {
 
     var body: some View {
         LinksPage(title: ShareLinkDetailCopy.pageTitle, accent: Self.tint,
-                  action: LinksPageAction(label: ShareLinkDetailCopy.more, systemImage: "ellipsis") { showsMore = true }) {
+                  action: LinksPageAction(label: ShareLinkDetailCopy.more, menu: [
+                      LinksPageMenuItem(label: TrackingDetailCopy.deleteLink, systemImage: "trash", isDestructive: true) {
+                          showDeleteConfirm = true
+                      }
+                  ])) {
             VStack(spacing: MeeshySpacing.xl) {
                 heroTicket
                 activeRow
@@ -71,11 +76,6 @@ struct ShareLinkDetailView: View {
             .padding(.bottom, 60)
         }
         .task { await viewModel.loadStats() }
-        .confirmationDialog(link.displayName, isPresented: $showsMore, titleVisibility: .visible) {
-            Button(ShareLinkDetailCopy.edit) { isEditing = true }
-            Button(TrackingDetailCopy.deleteLink, role: .destructive) { showDeleteConfirm = true }
-            Button(ShareLinkDetailCopy.cancel, role: .cancel) {}
-        }
         .confirmationDialog(ShareLinkDetailCopy.deleteTitle, isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button(ShareLinkDetailCopy.delete, role: .destructive) { deleteLink() }
             Button(ShareLinkDetailCopy.cancel, role: .cancel) {}
@@ -282,7 +282,8 @@ struct ShareLinkDetailView: View {
                 FeedbackToastManager.shared.showError(ShareLinkDetailCopy.actionFailed)
                 return
             }
-            FeedbackToastManager.shared.showSuccess(ShareLinkDetailCopy.resetUsesDone)
+            HapticFeedback.success()
+            UIAccessibility.post(notification: .announcement, argument: ShareLinkDetailCopy.resetUsesDone)
         }
     }
 

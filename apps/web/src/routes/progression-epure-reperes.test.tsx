@@ -141,11 +141,7 @@ describe('Mon atmosphère', () => {
   test('hors de sa carte, le bouton se nomme avec son bloc : « Choisir Mon atmosphère »', async () => {
     const host = await mount(<GameSettings {...settings({ current: null, onChange: () => undefined })} />);
     const button = host.querySelector('[data-game-setting-atmosphere]') as Element;
-    const name = (button.getAttribute('aria-labelledby') ?? '')
-      .split(' ')
-      .map((id) => host.querySelector(`[id="${id}"]`)?.textContent?.trim() ?? '')
-      .join(' ');
-    expect(name).toBe('Choisir Mon atmosphère');
+    expect(button.getAttribute('aria-label')).toBe('Choisir Mon atmosphère');
   });
 
   test('avec un choix : le bouton dit « Changer »', async () => {

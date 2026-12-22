@@ -112,6 +112,28 @@ describe('la saison', () => {
     expect(next.game?.season?.nextReward?.step).toBe(5);
   });
 
+  test('réclamer une étape « points » crédite la lumière avant la réponse (#25400)', () => {
+    const plain = view();
+    const game = plain.game;
+    if (game === undefined) throw new Error('fixture sans jeu');
+    const v: EngagementWithGame = { ...plain, game: { ...game, level: { ...game.level, sparks: 1_000, sparksCycle: 2_000, sparksLifetime: 3_000, sparksDebt: 0 } } };
+    const step = 4;
+    const points = v.game?.season?.stepPoints ?? 0;
+    const next = afterSeasonClaim(v, step);
+    expect(points).toBeGreaterThan(0);
+    expect(next.game?.level.sparks).toBe(1_000 + points);
+    expect(next.game?.level.sparksLifetime).toBe(3_000 + points);
+  });
+
+  test('réclamer une étape « gel » ajoute un gel, sans passer le plafond (#25400)', () => {
+    const plain = view();
+    const game = plain.game;
+    if (game === undefined) throw new Error('fixture sans jeu');
+    const at = (freezes: number): EngagementWithGame => ({ ...plain, game: { ...game, flame: { ...game.flame, freezes, maxFreezes: 2 } } });
+    expect(afterSeasonClaim(at(1), 10).game?.flame.freezes).toBe(2);
+    expect(afterSeasonClaim(at(2), 10).game?.flame.freezes).toBe(2);
+  });
+
   test('une étape non atteinte ou déjà réclamée : même référence', () => {
     const v = view();
     expect(afterSeasonClaim(v, 40)).toBe(v);
