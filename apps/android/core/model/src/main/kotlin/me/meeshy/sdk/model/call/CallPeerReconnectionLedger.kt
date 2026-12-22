@@ -7,7 +7,8 @@ package me.meeshy.sdk.model.call
  * `CallParticipant.participantId` (résolu par la garde du serveur), celui de `call:participant-left` est l'identifiant de
  * la ligne — deux valeurs que rien n'égale. Un cadre sans `userId` ne nomme personne, il est inerte.
  *
- * L'état se lève à `call:peer-reconnected`, au départ du pair (`call:participant-left`), à la fin de l'appel (le
+ * L'état se lève à `call:peer-reconnected`, à son retour par un nouveau `call:join` (`call:participant-joined`, que la
+ * passerelle ne double d'aucun `peer-reconnected`), au départ du pair (`call:participant-left`), à la fin de l'appel (le
  * contrôleur repart d'un registre vide), et seul au bout de la grâce du SERVEUR si rien ne vient : c'est le contrôleur
  * qui l'arme, par pair, et chaque tentative la réarme (`CallPeerReconnectionGrace`, `:feature:calls`).
  */

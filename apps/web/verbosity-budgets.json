@@ -2,11 +2,11 @@
   "views": {
     "about": {
       "total": 1235,
-      "firstScreen": 105
+      "firstScreen": 108
     },
     "account-deletion": {
       "total": 312,
-      "firstScreen": 117
+      "firstScreen": 125
     },
     "admin": {
       "total": 14,
@@ -122,7 +122,7 @@
     },
     "child-safety": {
       "total": 727,
-      "firstScreen": 123
+      "firstScreen": 135
     },
     "communities": {
       "total": 33,
@@ -162,11 +162,11 @@
     },
     "help": {
       "total": 775,
-      "firstScreen": 99
+      "firstScreen": 100
     },
     "home": {
       "total": 297,
-      "firstScreen": 71
+      "firstScreen": 78
     },
     "links": {
       "total": 45,
@@ -222,7 +222,7 @@
     },
     "me-progression-badges": {
       "total": 161,
-      "firstScreen": 66
+      "firstScreen": 70
     },
     "me-progression-carnet": {
       "total": 37,
@@ -242,11 +242,11 @@
     },
     "me-progression-reglages": {
       "total": 144,
-      "firstScreen": 59
+      "firstScreen": 62
     },
     "me-progression-regles": {
       "total": 332,
-      "firstScreen": 100
+      "firstScreen": 129
     },
     "me-progression-saison": {
       "total": 136,
@@ -326,7 +326,7 @@
     },
     "settings-confidentialite": {
       "total": 149,
-      "firstScreen": 89
+      "firstScreen": 99
     },
     "settings-data-export": {
       "total": 5,
@@ -342,7 +342,7 @@
     },
     "settings-notifications-volet": {
       "total": 220,
-      "firstScreen": 45
+      "firstScreen": 50
     },
     "settings-packs": {
       "total": 34,
@@ -378,7 +378,7 @@
     },
     "terms": {
       "total": 1587,
-      "firstScreen": 91
+      "firstScreen": 97
     },
     "u-username": {
       "total": 120,

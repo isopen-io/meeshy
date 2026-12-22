@@ -8,6 +8,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import me.meeshy.sdk.model.call.CallParticipantArrival
 import me.meeshy.sdk.model.call.CallPeerReconnectedPayload
 import me.meeshy.sdk.model.call.CallPeerReconnectingPayload
 import me.meeshy.sdk.model.call.CallRules
@@ -19,15 +20,21 @@ import javax.inject.Singleton
  * #25359 — the gateway's `call:peer-reconnecting` / `call:peer-reconnected` (#24471): another participant lost their
  * network and comes back. A seam, like [CallRecordingMoments]: a gateway older than #24471 never emits them, and
  * [None] is the behaviour of a call that never hears of it.
+ *
+ * [returned] is the OTHER way back: a peer whose socket died rejoins through a fresh `call:join`, and the gateway
+ * announces it by `call:participant-joined` — never by `call:peer-reconnected`, which only follows a `call:reconnected`
+ * (`CallEventsHandler`). Without it, « X se reconnecte… » would stay up for the whole grace over someone already back.
  */
 interface CallPeerReconnectionSignals {
     val reconnecting: Flow<CallPeerReconnectingPayload>
     val reconnected: Flow<CallPeerReconnectedPayload>
+    val returned: Flow<CallParticipantArrival>
 
     companion object {
         val None: CallPeerReconnectionSignals = object : CallPeerReconnectionSignals {
             override val reconnecting: Flow<CallPeerReconnectingPayload> = emptyFlow()
             override val reconnected: Flow<CallPeerReconnectedPayload> = emptyFlow()
+            override val returned: Flow<CallParticipantArrival> = emptyFlow()
         }
     }
 }
@@ -58,6 +65,7 @@ class RealCallPeerReconnectionGrace @Inject constructor() : CallPeerReconnection
 class SocketCallPeerReconnectionSignals @Inject constructor(signals: CallSignalManager) : CallPeerReconnectionSignals {
     override val reconnecting: Flow<CallPeerReconnectingPayload> = signals.peerReconnecting
     override val reconnected: Flow<CallPeerReconnectedPayload> = signals.peerReconnected
+    override val returned: Flow<CallParticipantArrival> = signals.participantArrivals
 }
 
 @Module
