@@ -42,8 +42,8 @@ export type ConsentStorage = {
   readonly setItem: (key: string, value: string) => void;
 };
 
-/** Le stockage d'où l'accord se retire : celui de l'appareil, `localStorage` le satisfait. */
-export type WithdrawableConsentStorage = Pick<ConsentStorage, 'getItem'> & { readonly removeItem: (key: string) => void };
+/** Le stockage où l'accord se retient ET d'où il se retire : celui de l'appareil, `localStorage` le satisfait. */
+export type WithdrawableConsentStorage = ConsentStorage & { readonly removeItem: (key: string) => void };
 
 const CONSENT_GIVEN = '1';
 
