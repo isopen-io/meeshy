@@ -103,7 +103,7 @@ function useShellRoute(): void {
   useEffect(() => {
     if (!__SHELL__) return undefined;
     let alive = true;
-    void import('@/lib/calls/shell-call-runtime')
+    void import('@/lib/calls/shell-audio-route')
       .then(({ shellAudioRoutes }) => shellAudioRoutes())
       .then((routes) => {
         if (alive) callOutputStore.setState({ route: routes?.route ?? null });
