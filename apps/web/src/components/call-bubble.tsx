@@ -37,13 +37,14 @@ import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
 import { reducedFrameOf, type ReducedState } from '@/lib/calls/call-reduced-frame';
 import { CALL_STATE_ICON_KEY } from '@/lib/calls/call-state-icon';
 import { peerColor } from '@/lib/calls/call-speaker-color';
-import { ENDING_HOLD_MS, endingExit, endingFarewell, type EndingFarewell } from '@/lib/calls/call-reduced-ending';
+import { bubbleOwnsEnd, ENDING_HOLD_MS, endingExit, endingFarewell, type EndingFarewell } from '@/lib/calls/call-reduced-ending';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { initialsOf } from '@/lib/view/conversation';
 import { impact } from '@/lib/view/haptics';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **LA BULLE D'APPEL** (#8046, D9) — miroir de `CallBubbleView.swift` : la
@@ -175,8 +176,6 @@ function useTopLayer(ref: RefObject<HTMLDivElement | null>): void {
     };
   }, [ref]);
 }
-
-const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** #24394 — la fin dite SUR la vignette, à sa place : le motif de la carte de fin et la durée, au verre du kit. Rien ne se touche : la fin ne propose rien ici. */
 function BubbleFarewell({ farewell, language }: { readonly farewell: EndingFarewell; readonly language: InterfaceLanguage }) {
@@ -335,7 +334,7 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
           color: 'var(--color-on-media)',
           transform: leaving ? `scale(${exit.scale})` : pinch === null ? undefined : `scale(${Math.min(1.6, Math.max(0.6, pinch))})`,
           transformOrigin: leaving ? exit.origin : placement.edge === 'left' ? 'left center' : 'right center',
-          transition: leaving ? `transform ${exit.ms}ms var(--motion-morph), opacity ${exit.ms}ms ease-out` : drag === null && pinch === null ? `${BUBBLE_SETTLE_TRANSITION}, ${AWAY_FADE}` : 'none',
+          transition: leaving ? `transform ${exit.ms}ms ${exit.easing}, opacity ${exit.ms}ms ${exit.easing}` : drag === null && pinch === null ? `${BUBBLE_SETTLE_TRANSITION}, ${AWAY_FADE}` : 'none',
           touchAction: 'none',
           opacity: away || leaving ? exit.opacity : 1,
         }}
@@ -385,11 +384,18 @@ export function CallBubble({ call, away = false }: { readonly call: ActiveCall; 
  * Monté par `call-layer.tsx` en chunk à part, frère de l'écran d'appel : la
  * bulle ne pèse rien tant qu'on ne replie pas l'appel. La sonnerie reprend
  * toujours l'écran plein (`call-overlay.tsx`) ; la FIN d'un appel réduit en bulle
- * se dit sur la vignette puis la résorbe (#24394, `call-reduced-ending.ts`).
+ * se dit sur la vignette puis la résorbe (#24394, `call-reduced-ending.ts`), sauf
+ * quand elle propose « Réessayer » ou « Laisser un message » : l'écran de fin la reprend.
  */
+/** La bulle se montre pour un appel réduit en bulle, jamais pour la sonnerie ; sa fin, seulement quand elle la tient (`bubbleOwnsEnd`). */
+export const bubbleShows = (call: ActiveCall): boolean => {
+  if (call.display !== 'bubble' || call.phase.kind === 'incoming') return false;
+  return call.phase.kind !== 'ended' || bubbleOwnsEnd(call);
+};
+
 export function CallBubbleLayer() {
   const call = useStore(callStore, (state) => state.call);
   const pipOpen = useStore(pipOpenStore, (state) => state.open);
-  if (call === null || call.display !== 'bubble' || call.phase.kind === 'incoming') return null;
+  if (call === null || !bubbleShows(call)) return null;
   return <CallBubble call={call} away={pipOpen} />;
 }

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 
-import { CallBubble } from './call-bubble';
+import { bubbleShows, CallBubble } from './call-bubble';
 import { ActiveCallView } from './call-overlay';
 import { CallScreen, loadColdCallViews } from './call-screen';
 import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
@@ -116,6 +116,19 @@ describe('la bulle', () => {
     expect(html).toContain('aria-label="Amina Diallo · Appel terminé, 1:28"');
     expect(html).not.toContain('data-call-bubble-state');
     expect(html).not.toContain('data-call-bubble-share');
+  });
+
+  test('#24394 — une fin qui propose « Réessayer » ou « Laisser un message » reprend l’écran de fin : la vignette s’efface sans la taire', () => {
+    const lost = call({ display: 'bubble', phase: { kind: 'ended', reason: 'connectionLost', detail: null } });
+    const unanswered = call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null } });
+    for (const offered of [lost, unanswered]) {
+      expect(overlay(offered)).toContain('data-call-screen="ended"');
+      expect(bubbleShows(offered)).toBe(false);
+    }
+    expect(bubbleShows(call({ display: 'bubble', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(true);
+    expect(bubbleShows(call({ display: 'bubble' }))).toBe(true);
+    expect(bubbleShows(call({ display: 'bubble', phase: { kind: 'incoming' }, direction: 'incoming' }))).toBe(false);
+    expect(bubbleShows(call({ display: 'pill', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(false);
   });
 
   test('#24394 — sans durée (jamais décroché), seul le motif se lit', () => {
