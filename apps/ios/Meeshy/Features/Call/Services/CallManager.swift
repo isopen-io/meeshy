@@ -467,10 +467,10 @@ final class CallManager: ObservableObject, Sendable {
     /// is fulfilled. Calling reportOutgoingCall on the callee silently no-ops
     /// and the Phone-app Recents entry shows no duration.
     var lastCallWasOutgoing: Bool = false
-    /// The last OUTGOING call's dial context, captured at `startCall`. Powers
-    /// `retryCall()` (« Réessayer ») — `resetEndedStateForNewCall` clears the
-    /// live identity fields, so the retry must re-dial from this snapshot rather
-    /// than the (already-torn-down) call state. Parité web/Android retry.
+    /// The current OUTGOING call's dial context, captured at `startCall`. Powers `retryCall()`
+    /// (« Réessayer ») — `resetEndedStateForNewCall` clears the live identity fields, so the retry
+    /// re-dials from this snapshot; that reset clears it too, so it never outlives its call (#25575).
+    /// Parité web/Android retry.
     var lastOutgoingContext: OutgoingCallContext?
     /// `private(set)` (not `private`) so CallView can compute a "since call
     /// start" elapsed time for each live-caption row — the only other
