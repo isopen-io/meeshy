@@ -132,7 +132,7 @@ export const preloadTableByCoOccurrence = (code: string): string => {
  * des indices là où le préchargeur attend des noms.
  */
 const WRITTEN_MAP_DEPS_BODY = '=>i.map(i=>d[i])';
-const RANGED_MAP_DEPS_BODY = '=>i?i.split(",").flatMap(r=>{const[a,b=a]=r.split("-").map(Number);return Array.from({length:b-a+1},(_,k)=>d[a+k])}):[]';
+const RANGED_MAP_DEPS_BODY = '=>i?i.split(",").flatMap(r=>{let[a,b=a]=r.split("-").map(Number),o=[];for(;a<=b;)o.push(d[a++]);return o}):[]';
 
 const runsOf = (list: string): string => {
   const indices = listOf(list);
@@ -149,4 +149,14 @@ export const rangedPreloadIndexLists = (code: string): string => {
   if (!code.includes('__vite__mapDeps([')) return code;
   if (!code.includes(WRITTEN_MAP_DEPS_BODY)) throw new Error('rangedPreloadIndexLists : la définition de __vite__mapDeps n’est pas celle que Vite écrit');
   return code.replace(WRITTEN_MAP_DEPS_BODY, RANGED_MAP_DEPS_BODY).replace(MAP_DEPS_CALL, (_call, list: string) => `__vite__mapDeps("${runsOf(list)}")`);
+};
+
+/**
+ * Le décodeur coûte quelques dizaines d'octets à chaque chunk qui porte des `import()` : un chunk aux listes courtes y
+ * perdrait (`call-grid`, `call-transcript-panel`). On garde la forme la plus légère, mesurée par `sizeOf` (gzip -9 à la
+ * construction).
+ */
+export const lighterPreloadIndexLists = (code: string, sizeOf: (code: string) => number): string => {
+  const ranged = rangedPreloadIndexLists(code);
+  return sizeOf(ranged) < sizeOf(code) ? ranged : code;
 };

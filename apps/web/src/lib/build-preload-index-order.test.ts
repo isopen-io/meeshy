@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { preloadTableByCoOccurrence, rangedPreloadIndexLists, sortedPreloadIndexLists } from './build-preload-index-order';
+import { gzipSync } from 'node:zlib';
+
+import { lighterPreloadIndexLists, preloadTableByCoOccurrence, rangedPreloadIndexLists, sortedPreloadIndexLists } from './build-preload-index-order';
 
 describe('sortedPreloadIndexLists — une liste de préchargement est un ensemble, rangé dans l’ordre de la table (#25546)', () => {
   test('range chaque liste d’indices en ordre croissant', () => {
@@ -123,5 +125,22 @@ describe('rangedPreloadIndexLists — une suite d’indices voisins s’écrit p
 
   test('refuse un chunk dont la table ne se lit pas comme Vite l’écrit : il préchargerait des indices', () => {
     expect(() => rangedPreloadIndexLists('const __vite__mapDeps=(i)=>i;f(__vite__mapDeps([1,2,3]))')).toThrow();
+  });
+});
+
+describe('lighterPreloadIndexLists — un chunk aux listes courtes garde la forme de Vite (#25658)', () => {
+  const gzipped = (code: string): number => gzipSync(code, { level: 9 }).length;
+
+  test('un chunk à une liste courte n’embarque pas le décodeur', () => {
+    const short = chunkOf(['assets/a.js', 'assets/b.js'], [[0, 1]]);
+    expect(lighterPreloadIndexLists(short, gzipped)).toBe(short);
+  });
+
+  test('l’entrée, aux listes longues, prend les suites', () => {
+    const wide = Array.from({ length: 300 }, (_, at) => `assets/f${at}.js`);
+    const entry = chunkOf(wide, Array.from({ length: 40 }, (_, route) => Array.from({ length: 120 }, (_, at) => (route * 3 + at) % 300).sort((left, right) => left - right)));
+    const lighter = lighterPreloadIndexLists(entry, gzipped);
+    expect(lighter).toBe(rangedPreloadIndexLists(entry));
+    expect(gzipped(lighter)).toBeLessThan(gzipped(entry));
   });
 });
