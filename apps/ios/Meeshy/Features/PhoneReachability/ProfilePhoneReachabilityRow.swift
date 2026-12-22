@@ -60,33 +60,21 @@ struct ProfilePhoneReachabilityRow: View {
                 .font(.footnote)
                 .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
+            MeeshyToggleRow(
+                PhoneReachabilitySettingsWording.shareWith(name: displayName),
+                accessory: .checkbox(isChecked: viewModel.consentChecked),
+                tint: tint
+            ) {
                 viewModel.consentChecked.toggle()
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: viewModel.consentChecked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(viewModel.consentChecked ? MeeshyColors.indigo500 : theme.textSecondary)
-                    Text(PhoneReachabilitySettingsWording.shareWith(name: displayName))
-                        .font(.subheadline)
-                        .foregroundStyle(theme.textPrimary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(viewModel.consentChecked ? [.isSelected] : [])
             .accessibilityIdentifier("phoneReachability.consent.checkbox")
-            Button(PhoneReachabilitySettingsWording.consentConfirm) {
+            MeeshyButton(PhoneReachabilitySettingsWording.consentConfirm, kind: .tinted, size: .s44, tint: tint) {
                 Task { await viewModel.answerConsent() }
             }
-            .buttonStyle(.borderedProminent)
-            .frame(minHeight: MeeshyControlSize.tapTarget)
             .accessibilityIdentifier("phoneReachability.consent.confirm")
         }
         .padding(MeeshySpacing.md)
-        .background(MeeshyColors.indigo500.opacity(MeeshyOpacity.subtle))
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
     }
 
     private func alertToggle(_ alerts: Bool) -> some View {
@@ -98,23 +86,17 @@ struct ProfilePhoneReachabilityRow: View {
         .accessibilityIdentifier("phoneReachability.alert.person")
     }
 
+    /// Le partage est une ligne du kit, comme « Me prévenir » au-dessus : même verre, même teinte (#25705).
     private func shareToggle(_ settings: PhoneReachabilityPersonSettings) -> some View {
-        Toggle(isOn: Binding(
-            get: { settings.isShared },
-            set: { shared in Task { await viewModel.setShared(shared) } }
-        )) {
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                Text(PhoneReachabilitySettingsWording.shareWith(name: displayName))
-                    .font(.subheadline)
-                    .foregroundStyle(theme.textPrimary)
-                Text(PhoneReachabilitySettingsWording.shareFootnote)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        MeeshyToggleRow(
+            PhoneReachabilitySettingsWording.shareWith(name: displayName),
+            subtitle: PhoneReachabilitySettingsWording.shareFootnote,
+            accessory: .toggle(isOn: settings.isShared),
+            tint: tint
+        ) {
+            Task { await viewModel.setShared(!settings.isShared) }
         }
-        .tint(MeeshyColors.indigo500)
-        .frame(minHeight: MeeshyControlSize.tapTarget)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
         .accessibilityIdentifier("phoneReachability.share.person")
     }
 }

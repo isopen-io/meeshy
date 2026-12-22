@@ -20,13 +20,7 @@ extension ShareSheetView {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 if !publications.isEmpty || studio {
                     sectionHeader(ShareSheetCopy.publishZone).padding(.horizontal, -MeeshySpacing.lg)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: MeeshySpacing.sm) {
-                            ForEach(publications, id: \.self) { target in publicationChip(target) }
-                            if studio { studioChip }
-                        }
-                        .padding(.vertical, 1)
-                    }
+                    publicationRow(publications, studio: studio)
                 }
                 if !tools.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -34,6 +28,11 @@ extension ShareSheetView {
                             ForEach(tools, id: \.self) { tool in toolChip(tool, plan: plan) }
                         }
                         .padding(.vertical, 1)
+                        .meeshyMotion(.morph, value: copiedTool)
+                    }
+                    .task(id: copiedTool) {
+                        guard copiedTool != nil, await cancellableSleep(for: .seconds(2)) else { return }
+                        copiedTool = nil
                     }
                 }
                 if let reason {
@@ -76,27 +75,35 @@ extension ShareSheetView {
         return priority.first { reason in plan.withheld.contains { $0.reason == reason } }
     }
 
-    private func publicationChip(_ target: PublicationTarget) -> some View {
+    /// Story, Post, Reel : des puces du kit à choix multiple ; « Modifier dans le studio » est une puce
+    /// d'ACTION de la même rangée, qui ferme la feuille et ouvre le studio.
+    private func publicationRow(_ publications: [PublicationTarget], studio: Bool) -> some View {
+        let chips = publications.map { target in
+            MeeshyChip(id: SharePublishChip.target(target), title: ShareSheetCopy.publication(target),
+                       systemImage: Self.symbol(for: target), tint: accent, isEnabled: !model.hasSent)
+        } + (studio ? [MeeshyChip(id: SharePublishChip.studio, title: ShareSheetCopy.studio,
+                                  systemImage: FullscreenChromeSymbol.compose, kind: .action, tint: accent)] : [])
+        return MeeshyChipRow(
+            chips,
+            selection: Set(model.publications.map(SharePublishChip.target)),
+            label: ShareSheetCopy.publishZone,
+            mode: .multiple,
+            surface: .theme,
+            size: .compact,
+            onChange: { _, tapped in choosePublication(tapped) },
+            onAction: { _ in close(); actions.onCompose?() }
+        )
+    }
+
+    private func choosePublication(_ chip: SharePublishChip) {
+        guard case .target(let target) = chip else { return }
         let isOn = model.publications.contains(target)
-        return Button {
-            if !isOn, let piece = model.publishableAttachment,
-               PublicationTargetRule.needsCaptureConfirmation(capturedInApp: piece.capturedInApp, target: target) {
-                pendingCapture = target
-            } else {
-                model.togglePublication(target)
-            }
-        } label: {
-            Label(ShareSheetCopy.publication(target), systemImage: isOn ? "checkmark.circle.fill" : Self.symbol(for: target))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundColor(isOn ? .white : accent)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-                .background(Capsule().fill(isOn ? accent : accent.opacity(MeeshyOpacity.light)))
-                .contentShape(Capsule())
+        if !isOn, let piece = model.publishableAttachment,
+           PublicationTargetRule.needsCaptureConfirmation(capturedInApp: piece.capturedInApp, target: target) {
+            pendingCapture = target
+        } else {
+            model.togglePublication(target)
         }
-        .buttonStyle(.plain)
-        .disabled(model.hasSent)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private static func symbol(for target: PublicationTarget) -> String {
@@ -105,22 +112,6 @@ extension ShareSheetView {
         case .post: return "square.grid.2x2"
         case .reel: return "play.rectangle"
         }
-    }
-
-    private var studioChip: some View {
-        Button {
-            close()
-            actions.onCompose?()
-        } label: {
-            Label(ShareSheetCopy.studio, systemImage: FullscreenChromeSymbol.compose)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundColor(accent)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-                .background(Capsule().stroke(accent.opacity(0.4), lineWidth: 1))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -157,14 +148,16 @@ extension ShareSheetView {
         case .copyLink:
             Button {
                 if model.linkableCard != nil {
-                    Task { copy(await model.ensureCardLink()?.absoluteString) }
+                    Task { copy(await model.ensureCardLink()?.absoluteString, from: .copyLink) }
                 } else {
-                    copy(shareURL?.absoluteString ?? copyableText)
+                    copy(shareURL?.absoluteString ?? copyableText, from: .copyLink)
                 }
-            } label: { toolLabel(ShareSheetCopy.copyLink, "link") }
+            } label: { toolLabel(ShareSheetCopy.copyLink, copiedTool == .copyLink ? "checkmark" : "link") }
                 .buttonStyle(.plain)
         case .copyText:
-            Button { copy(copyableText) } label: { toolLabel(ShareSheetCopy.copyText, "doc.on.doc") }
+            Button { copy(copyableText, from: .copyText) } label: {
+                toolLabel(ShareSheetCopy.copyText, copiedTool == .copyText ? "checkmark" : "doc.on.doc")
+            }
                 .buttonStyle(.plain)
         case .save:
             Button { close(); actions.onSave?() } label: { toolLabel(ShareSheetCopy.save, "square.and.arrow.down") }
@@ -208,11 +201,12 @@ extension ShareSheetView {
             .contentShape(Capsule())
     }
 
-    private func copy(_ text: String?) {
+    private func copy(_ text: String?, from tool: ShareAction) {
         guard let text, !text.isEmpty else { return }
         UIPasteboard.general.string = text
         HapticFeedback.success()
         ShareSheetHostBridge.announce(ShareSheetCopy.copied, open: nil)
+        copiedTool = tool
     }
 
     /// L'URL d'un lien ou d'une carte.
@@ -239,6 +233,12 @@ extension ShareSheetView {
         case .piece: return nil
         }
     }
+}
+
+/// Une puce de la rangée « Publier » : une cible de publication, ou l'action « studio ».
+nonisolated enum SharePublishChip: Hashable, Sendable {
+    case target(PublicationTarget)
+    case studio
 }
 
 /// Le lien prêt à partir hors de Meeshy — l'identité de la feuille présentée.

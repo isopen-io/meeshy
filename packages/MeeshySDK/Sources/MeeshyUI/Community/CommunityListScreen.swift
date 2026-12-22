@@ -85,18 +85,14 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
             backgroundColor: theme.backgroundPrimary,
             trailing: {
                 if phase != .empty {
-                    Button { onCreateCommunity?() } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .meeshyScaledFont(MeeshyIconSize.xxl)
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                    }
-                    .accessibilityLabel(String(localized: "community.list.create.accessibilityLabel", defaultValue: "Créer une communauté", bundle: .module))
+                    MeeshyGlassButton(
+                        systemImage: "plus",
+                        label: String(localized: "community.list.create.accessibilityLabel", defaultValue: "Créer une communauté", bundle: .module),
+                        size: .s40,
+                        tone: .theme,
+                        glyphTint: MeeshyColors.indigo500,
+                        action: { onCreateCommunity?() }
+                    )
                 }
             }
         )
@@ -105,35 +101,15 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
 
     // MARK: - Search Bar
 
+    /// Le champ de recherche du kit (K36) : sa croix d'effacement a sa cible étendue.
     private var searchBar: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: MeeshyIconSize.sm))
-                .foregroundStyle(theme.textMuted)
-
-            TextField(String(localized: "community.list.search.placeholder", defaultValue: "Rechercher...", bundle: .module), text: $viewModel.searchText)
-                .textFieldStyle(.plain)
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, design: .rounded))
-                .foregroundStyle(theme.textPrimary)
-
-            if !viewModel.searchText.isEmpty {
-                Button {
-                    viewModel.searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: MeeshyIconSize.sm))
-                        .foregroundStyle(theme.textMuted)
-                }
-                .accessibilityLabel(String(localized: "common.clear_input", bundle: .module))
-                .meeshyTransition(.opacity)
-            }
-        }
-        .meeshyMotion(.morph, value: viewModel.searchText.isEmpty)
-        .padding(MeeshySpacing.smPlus)
-        .background(theme.backgroundSecondary.opacity(0.5))
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.bottom, MeeshySpacing.sm)
+        let placeholder = String(localized: "community.list.search.placeholder", defaultValue: "Rechercher...", bundle: .module)
+        return MeeshyField(placeholder, text: viewModel.searchText, input: .search, prompt: placeholder,
+                           leading: .icon(systemImage: "magnifyingglass"), tone: .theme,
+                           onChange: { viewModel.searchText = $0 })
+            .meeshyMotion(.morph, value: viewModel.searchText.isEmpty)
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.bottom, MeeshySpacing.sm)
     }
 
     // MARK: - Empty State
@@ -154,24 +130,8 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                 .meeshyScaledFont(MeeshyFont.subtitleSize, weight: .bold, design: .rounded)
                 .foregroundStyle(theme.textPrimary)
 
-            Button { onCreateCommunity?() } label: {
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    Image(systemName: "plus.circle.fill")
-                    Text(String(localized: "community.list.empty.createButton", defaultValue: "Créer une communauté", bundle: .module))
-                }
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, MeeshySpacing.xxl)
-                .padding(.vertical, MeeshySpacing.md)
-                .background(
-                    LinearGradient(
-                        colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .clipShape(Capsule())
-            }
+            MeeshyButton(String(localized: "community.list.empty.createButton", defaultValue: "Créer une communauté", bundle: .module),
+                         systemImage: "plus", kind: .primary, size: .s44, action: { onCreateCommunity?() })
         }
         .padding(.horizontal, 40)
     }

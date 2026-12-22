@@ -134,7 +134,7 @@ struct CallFrameMoodChips: View {
                 proxy.scrollTo(selected, anchor: .center)
             }
             .adaptiveOnChange(of: selected) { _, chip in
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                withAnimation(reduceMotion ? nil : MeeshyMotion.animation(.rise, reduce: false)) {
                     proxy.scrollTo(chip, anchor: .center)
                 }
             }
@@ -220,14 +220,11 @@ private struct CallFrameMoodChipLabel: View {
             Text(title)
         }
             .font(.footnote.weight(.semibold))
-            .foregroundColor(isSelected ? MeeshyColors.indigo950 : .white)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .frame(minWidth: Self.minimumTarget, minHeight: Self.capsuleHeight)
-            .background(Capsule().fill(isSelected ? Color.white : Color.clear))
-            .background(Capsule().fill(CallButtonFill.pressedHighlight(isPressed: isPressed)))
-            .callChipGlass(isActive: isSelected, tint: .white)
+            .modifier(CallSelectableChip(isSelected: isSelected, isPressed: isPressed))
             .padding(.vertical, (Self.minimumTarget - Self.capsuleHeight) / 2)
             .contentShape(Rectangle())
     }

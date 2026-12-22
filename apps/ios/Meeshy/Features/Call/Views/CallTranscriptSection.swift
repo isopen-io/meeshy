@@ -306,7 +306,7 @@ struct CallTranscriptSection: View {
                 Text(String(localized: "call.transcript.delete.confirm.message", defaultValue: "Cette action est définitive.", bundle: .main))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: retentionNotice)
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: retentionNotice)
         .task(id: transcript.conversationId) {
             let gate = await CallCaptionsGateResolver().gate(conversationId: transcript.conversationId)
             retentionNotice = CallJournalAfterCall.retentionNotice(for: gate)
@@ -324,7 +324,7 @@ struct CallTranscriptSection: View {
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                 .foregroundStyle(Color(hex: accentHex))
                 .contentTransition(.opacity)
-                .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2), value: showOriginalText)
+                .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: showOriginalText)
                 .meeshyTapTarget()
                 .padding(.vertical, -MeeshyTapTarget.inset(forVisualSide: 17))
         }
@@ -411,7 +411,7 @@ struct CallTranscriptSection: View {
                     sentenceLines(layer.lines, speakerColor: speakerColor)
                         .opacity(layer.isShown ? 1 : 0)
                         .accessibilityHidden(!layer.isShown)
-                        .animation(.easeInOut(duration: reduceMotion ? 0.12 : 0.2), value: showOriginalText)
+                        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: showOriginalText)
                 }
             }
         }

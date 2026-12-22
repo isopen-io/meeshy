@@ -174,7 +174,9 @@ extension ShareLinkDetailView {
         return VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             ShareLinkArrivalRow(entry: ShareLinkArrivalEntry(arrival), avatarURL: arrival.avatar, isDark: isDark,
                                 onPress: gestures.isEmpty ? nil : {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion,
+                                                                           userForced: forcedReduceMotion)
+                                    meeshyWithMotion(.morph, reduceMotion: reduce) {
                                         openedArrivalId = isOpen ? nil : arrival.participantId
                                     }
                                 })
