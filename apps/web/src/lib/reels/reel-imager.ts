@@ -1,5 +1,6 @@
 import type { FeedCardModel } from '@/lib/feed/card-model';
 import { openPublicationImage, type PublicationImageRequest } from '@/lib/export/publication-image-store';
+import { withQuickExport } from '@/lib/export/quick-export';
 import { safeLocalStorage, type SafeStorage } from '@/lib/storage';
 
 /**
@@ -24,11 +25,10 @@ export function reelImager(
   storage: () => Pick<SafeStorage, 'getItem'> = safeLocalStorage,
 ): (model: FeedCardModel, options?: ReelImagerOptions) => Promise<void> {
   return (model, options = {}) =>
-    Promise.all([import('@/lib/export/publication-image'), options.quick === true ? import('@/lib/export/message-card-format') : null]).then(([{ postImageRequestOf }, format]) => {
+    import('@/lib/export/publication-image').then(async ({ postImageRequestOf }) => {
       const request = postImageRequestOf(model);
       if (request === null) return;
-      const quick = format !== null && format.readDefaultMessageCardFormat(storage()) !== null;
-      open(quick ? { ...request, quick } : request);
+      open(options.quick === true ? await withQuickExport(request, storage) : request);
     });
 }
 
