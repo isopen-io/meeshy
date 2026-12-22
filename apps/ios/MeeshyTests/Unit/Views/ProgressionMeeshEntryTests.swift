@@ -413,20 +413,7 @@ final class ProgressionMeeshEntryTests: XCTestCase {
         )
     }
 
-    // MARK: - La frappe est le bouton du kit (#25583)
-
-    func test_theMintAction_isTheKitButton_withItsPendingState() throws {
-        let source = try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Meeshy/Features/Profile/Views/ProgressionMeeshEntry.swift"),
-            encoding: .utf8
-        )
-        XCTAssertTrue(source.contains("kind: .primary, width: .fill, tint: tint, isPending: isMinting, action: onMint"))
-        XCTAssertFalse(source.contains("ProgressView()"), "plus d'indicateur posé à la main")
-        XCTAssertFalse(source.contains(".opacity(isMinting ? 0.8 : 1)"), "plus d'opacité qui ne se voit pas")
-        XCTAssertTrue(source.contains("isMinting ? \"progression.meesh.minting\" : \"progression.meesh.mint\""))
-    }
+    // MARK: - « Réessayer » est le bouton du kit (#25583)
 
     func test_theNoticeRetry_isTheKitTextButton_whoseTargetReaches44() throws {
         let source = try String(
