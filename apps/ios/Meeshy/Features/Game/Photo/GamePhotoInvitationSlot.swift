@@ -357,28 +357,12 @@ private struct GamePhotoInvitationSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("game.photo.alert.resume")
             }
-            HStack(spacing: MeeshySpacing.sm) {
-                Button {
-                    onStart()
-                } label: {
-                    Text(GamePhotoInvitationCopy.start)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .frame(minHeight: 44)
-                        .background(Capsule().fill(MeeshyColors.brandPrimary))
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.photo.alert.start")
-                Button(action: onLater) {
-                    Text(GamePhotoInvitationCopy.later)
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundStyle(theme.textMuted)
-                        .padding(.horizontal, MeeshySpacing.sm)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("game.photo.alert.sheet_later")
+            MeeshyButtonPair {
+                MeeshyButton(GamePhotoInvitationCopy.start, kind: .primary, size: .s44, width: .fill, action: onStart)
+                    .accessibilityIdentifier("game.photo.alert.start")
+            } secondary: {
+                MeeshyButton(GamePhotoInvitationCopy.later, kind: .text, size: .s44, width: .fill, action: onLater)
+                    .accessibilityIdentifier("game.photo.alert.sheet_later")
             }
             Button(action: onNever) {
                 Text(GamePhotoInvitationCopy.never)

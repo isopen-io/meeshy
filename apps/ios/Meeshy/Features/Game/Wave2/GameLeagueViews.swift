@@ -155,7 +155,7 @@ struct GameLeagueConsentCard: View {
             GameErrorLine(message: model.errors.consent, identifier: "game.league.consent.error")
             GameActionButton(
                 title: GameText.leagueConsentAccept, busy: model.pending.consent, disabled: !model.isOnline,
-                tint: MeeshyColors.brandPrimary, identifier: "game.league.consent.accept"
+                style: .brand, identifier: "game.league.consent.accept"
             ) {
                 Task { await model.setConsent(true) }
             }
@@ -386,7 +386,7 @@ private struct GameLeagueAccountCard: View {
             GameErrorLine(message: model.errors.pseudonym, identifier: "game.league.pseudonym.error")
             GameActionButton(
                 title: GameText.leaguePseudonymSave, busy: model.pending.pseudonym,
-                disabled: !model.isOnline || trimmed.isEmpty || invalid, tint: MeeshyColors.brandPrimary,
+                disabled: !model.isOnline || trimmed.isEmpty || invalid, style: .brand,
                 identifier: "game.league.pseudonym.save"
             ) {
                 Task { await model.setPseudonym(trimmed) }

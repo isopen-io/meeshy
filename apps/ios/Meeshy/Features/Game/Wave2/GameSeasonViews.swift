@@ -193,7 +193,7 @@ private struct GameSeasonPath: View {
                     title: GameText.seasonClaim(step: GameCopy.formatCount(next.step)) + " · "
                         + GameText.seasonRewardLabel(SeasonReward(kind: next.reward.kind, amount: next.reward.amount)),
                     busy: model.pending.claimingStep != nil, disabled: !model.isOnline,
-                    tint: MeeshyColors.brandPrimary, identifier: "game.season.claim"
+                    style: .brand, identifier: "game.season.claim"
                 ) {
                     Task { await model.claim(step: next.step) }
                 }

@@ -116,7 +116,7 @@ struct GamePrestigeScreen: View {
             } else {
                 GameActionButton(
                     title: GameText.prestigeGo, busy: false, disabled: !model.isOnline || model.pending.prestige,
-                    tint: MeeshyColors.brandPrimary, identifier: "game.prestige.go"
+                    style: .brand, identifier: "game.prestige.go"
                 ) {
                     confirming = true
                 }
@@ -165,7 +165,7 @@ struct GamePrestigeScreen: View {
             }
             GameActionButton(
                 title: GameText.prestigeGo, busy: model.pending.prestige, disabled: !model.isOnline,
-                tint: MeeshyColors.brandPrimary, identifier: "game.prestige.confirm.go"
+                style: .brand, identifier: "game.prestige.confirm.go"
             ) {
                 confirming = false
                 passed = next

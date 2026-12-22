@@ -274,4 +274,35 @@ final class ProgressionChromeGuardTests: XCTestCase {
                           "\(file.name) ne lit que le réglage système de « Réduire les animations »")
         }
     }
+
+    /// L'action principale indigo du jeu est le bouton du kit ; les paires « geste + Plus tard » sont la paire du kit.
+    func test_theGameBrandActions_andPairs_areTheKitButtons() throws {
+        let app = try sources(under: "Meeshy/Features/Game")
+        let surface = try XCTUnwrap(app.first { $0.name == "GameSurface.swift" }?.code)
+        XCTAssertTrue(surface.contains("MeeshyButton(title, kind: .primary, size: .s50, width: .fill, isPending: busy"))
+        for file in app {
+            for call in file.code.components(separatedBy: "GameActionButton(").dropFirst() {
+                let head = call.prefix(400)
+                XCTAssertFalse(head.contains("tint: MeeshyColors.brandPrimary"),
+                               "\(file.name) : une action indigo passe par style: .brand (le bouton du kit)")
+            }
+        }
+        for name in ["GameGuideCardView.swift", "GamePhotoOfferView.swift", "GamePhotoInvitationSlot.swift"] {
+            let code = try XCTUnwrap(app.first { $0.name == name }?.code, name)
+            XCTAssertTrue(code.contains("MeeshyButtonPair {"), "\(name) : la paire « geste + Plus tard » est celle du kit")
+        }
+    }
+
+    /// Le déroulé photo : ses gestes sont les boutons du kit, et l'avis « plus de place » ne redouble pas
+    /// « Enregistrer » d'un second bouton vers le même enregistrement (#25750).
+    func test_thePhotoFlow_usesTheKitButtons_andSaysSaveOnce() throws {
+        let app = try sources(under: "Meeshy/Features/Game/Photo")
+        let flow = try XCTUnwrap(app.first { $0.name == "GamePhotoFlowView.swift" }?.code)
+        XCTAssertFalse(flow.contains("game.photo.no_space_save"), "un seul bouton Enregistrer")
+        XCTAssertTrue(flow.contains("PhotoNotice.highlightsSave(session.notice"))
+        XCTAssertTrue(flow.contains("MeeshyLabeledAction("))
+        XCTAssertTrue(flow.contains("MeeshyGlassButton(systemImage: \"xmark\""))
+        XCTAssertFalse(flow.contains("Capsule().fill("), "plus de capsule redessinée")
+        XCTAssertFalse(flow.contains("PhotosPicker(selection:"), "la galerie s'ouvre depuis le verre du kit")
+    }
 }

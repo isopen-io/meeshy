@@ -74,6 +74,12 @@ struct GameChip: View {
     }
 }
 
+/// La tenue d'un bouton d'action du jeu : l'indigo du kit, ou l'ambre des gestes payés.
+enum GameActionStyle: Equatable {
+    case brand
+    case amber
+}
+
 /// Le bouton d'un geste du jeu : il RESTE pendant le geste, avec son état dit (un
 /// indicateur d'activité) — le faire disparaître au tap donnerait l'impression
 /// d'un échec. Désactivé, il se tait en disant pourquoi (l'hôte pose la phrase) ;
@@ -87,6 +93,10 @@ struct GameActionButton: View {
     var busy = false
     var disabled = false
     var tint: Color = MeeshyColors.warning
+    /// `.brand` : l'action principale indigo, le bouton du kit (`MeeshyButton .primary`), encre blanche lisible.
+    /// `.amber` : les gestes payés en Meeshes, encore dessinés ici — le kit n'a pas d'encre SOMBRE sur une teinte
+    /// claire, et l'encre blanche du kit tomberait à 1,6:1 sur l'ambre.
+    var style: GameActionStyle = .amber
     var identifier: String
     let action: () -> Void
 
@@ -94,7 +104,19 @@ struct GameActionButton: View {
     /// #FBBF24 tombe à 1,6:1 en thème clair — sous le seuil de lisibilité.
     private static let ink = MeeshyColors.indigo950
 
+    @ViewBuilder
     var body: some View {
+        switch style {
+        case .brand:
+            MeeshyButton(title, kind: .primary, size: .s50, width: .fill, isPending: busy, action: action)
+                .disabled(disabled || busy)
+                .accessibilityIdentifier(identifier)
+        case .amber:
+            amberBody
+        }
+    }
+
+    private var amberBody: some View {
         Button {
             action()
         } label: {
