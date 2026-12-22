@@ -1,46 +1,101 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.composer.ComposerPlateStyle
+import me.meeshy.sdk.model.accessibility.MotionSpecs
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.kit.ProvideMeeshyGlassNesting
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
- * La plaque de verre UNIQUE de la barre de composition : bandeaux, plateau, rails, barre d'outils
- * et rangée de saisie y vivent ensemble (iOS `ComposerBarSlot`). Le flou (API 31+) ou le repli
- * opaque est celui de [MeeshyGlassSurface] ; la forme suit [ComposerPlateStyle]. L'hôte peut poser
- * un [foldSlot] (chevron de repli) dans l'angle haut droit. Une protection armée voile toute la
- * plaque de sa teinte ([protectionTint]) ; la recette liquid glass ajoute reflet et liseré.
+ * La plaque de verre UNIQUE de la barre de composition : bandeaux, plateau, rails et panneaux y vivent ensemble
+ * (iOS `ComposerPlate`). [shown] vient de [ComposerPlateLaw] : sans bande ni panneau, la barre est transparente, au repos
+ * comme au focus (#25712) ; la plaque paraît et s'efface en fondu. Le flou (API 31+) ou le repli opaque est celui de
+ * [MeeshyGlassSurface] ; la forme suit [ComposerPlateStyle]. La plaque est DERRIÈRE le contenu, jamais son hôte : le
+ * champ et les boutons ronds de la ligne gardent leur propre verre, qu'elle soit là ou non ([ComposerVoiceLine]).
  */
 @Composable
 internal fun ComposerGlassPlate(
     modifier: Modifier = Modifier,
     foldSlot: (@Composable () -> Unit)? = null,
     protectionTint: Color? = null,
+    shown: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(ComposerPlateStyle.CORNER_RADIUS_DP.dp)
-    MeeshyGlassSurface(
+    val still = LocalReduceMotion.current
+    val presence by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = if (still) tween(MotionSpecs.REDUCED_FADE_MILLIS) else composerRise(),
+        label = "composerPlate",
+    )
+    val drawn by remember { derivedStateOf { presence > 0f } }
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = MeeshySpacing.sm, end = MeeshySpacing.sm, bottom = MeeshySpacing.xs),
-        shape = shape,
-        tint = protectionTint,
-        liquid = true,
     ) {
-        Column(Modifier.fillMaxWidth()) { content() }
+        if (drawn) {
+            MeeshyGlassSurface(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { alpha = presence.coerceIn(0f, 1f) }
+                    .testTag(COMPOSER_PLATE_TAG),
+                shape = shape,
+                tint = protectionTint,
+                liquid = true,
+            ) {}
+        }
+        ProvideMeeshyGlassNesting(nested = true) { Column(Modifier.fillMaxWidth()) { content() } }
         if (foldSlot != null) ComposerFoldSlot(Modifier.align(Alignment.TopEnd), foldSlot)
     }
 }
+
+internal const val COMPOSER_PLATE_TAG = "composer-plate"
+
+/**
+ * Un bandeau posé au-dessus de la ligne (réponse, modification, pièces en attente, collage) : il paraît et s'en va
+ * doucement, du même mouvement que la plaque. Pendant la sortie, le dernier [value] se dessine encore.
+ */
+@Composable
+internal fun <T : Any> ComposerContextBand(value: T?, content: @Composable (T) -> Unit) {
+    val still = LocalReduceMotion.current
+    val last = remember { RetainedBand<T>() }
+    if (value != null) last.value = value
+    AnimatedVisibility(
+        visible = value != null,
+        enter = meeshyEnter(still, fadeIn(composerRise()) + expandVertically(composerRise(), expandFrom = Alignment.Top)),
+        exit = meeshyExit(still, fadeOut(composerRise()) + shrinkVertically(composerRise(), shrinkTowards = Alignment.Top)),
+    ) {
+        last.value?.let { content(it) }
+    }
+}
+
+private class RetainedBand<T>(var value: T? = null)
 
 /** L'emplacement du chevron de repli fourni par l'hôte, posé dans l'angle haut droit de la plaque. */
 @Composable
