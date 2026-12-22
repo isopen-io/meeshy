@@ -84,6 +84,25 @@ class CallResumePolicyTest {
     }
 
     @Test
+    fun `une reprise s'accorde la grace du serveur plus un battement avant de renoncer (iOS minimumReconnectWindow, 70 s)`() {
+        assertThat(CallResumePolicy.MINIMUM_RECONNECT_WINDOW_MS).isEqualTo(CallRules.REJOIN_GRACE_MS + CallRules.HEARTBEAT_INTERVAL_MS)
+        assertThat(CallResumePolicy.connectingBudgetMs(ordinaryMs = 25_000, isResuming = true)).isEqualTo(70_000)
+        assertThat(CallResumePolicy.connectingBudgetMs(ordinaryMs = 45_000, isResuming = true)).isEqualTo(70_000)
+    }
+
+    @Test
+    fun `hors reprise le budget de liaison reste l'ordinaire, et une reprise ne raccourcit jamais un budget plus long`() {
+        assertThat(CallResumePolicy.connectingBudgetMs(ordinaryMs = 25_000, isResuming = false)).isEqualTo(25_000)
+        assertThat(CallResumePolicy.connectingBudgetMs(ordinaryMs = 90_000, isResuming = true)).isEqualTo(90_000)
+    }
+
+    @Test
+    fun `une reprise qui echoue se tait - call end la terminerait pour celui qui attend (iOS resumeFailure)`() {
+        assertThat(CallResumePolicy.failureTellsWire(isResuming = true)).isFalse()
+        assertThat(CallResumePolicy.failureTellsWire(isResuming = false)).isTrue()
+    }
+
+    @Test
     fun `un pair parti n'est jamais le pair a rejoindre`() {
         val s = session(participant("me"), participant("gone", leftAt = "x"), participant("bob"))
         assertThat(s.remoteParticipant("me")?.userId).isEqualTo("bob")

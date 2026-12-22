@@ -24,6 +24,7 @@ import {
   setPackInstalled,
 } from '@/lib/api/sticker-packs';
 import { purchasePack } from '@/lib/api/packs-shop';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import type { PlainStickerPacksKey } from '@/lib/i18n-sticker-packs-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -197,15 +198,14 @@ function SubmissionsFooter({
 }) {
   return (
     <>
-      <button
-        type="button"
-        data-shop-submit
-        onClick={onSubmit}
-        className="min-h-11 self-start rounded-full px-4 text-body font-semibold"
-        style={{ backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 14%, transparent)', color: 'var(--color-ios-ink)' }}
-      >
-        {translateStickerPacks(language, 'stickerPacks.submit.open')}
-      </button>
+      <MeeshyButton
+        title={translateStickerPacks(language, 'stickerPacks.submit.open')}
+        kind="tinted"
+        size={44}
+        className="self-start"
+        onPress={onSubmit}
+        data={{ 'data-shop-submit': '' }}
+      />
       {mine.length > 0 ? (
         <section data-shop-submissions className="flex flex-col gap-2">
           <h3 className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>

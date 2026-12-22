@@ -228,9 +228,7 @@ struct VoiceProfileManageView: View {
     /// La durée dite par le système dans la langue de l'appareil (« 1 min 5 s »,
     /// « 45 seconds ») : plus de nombre interpolé dans une valeur par défaut.
     nonisolated static func durationText(seconds: Int, locale: Locale = .current) -> String {
-        Duration.seconds(seconds).formatted(
-            .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated).locale(locale)
-        )
+        MediaFormat.duration(seconds, style: .twoUnitsAbbreviated, locale: locale)
     }
 
     private func infoRow(icon: String, label: String, value: String) -> some View {

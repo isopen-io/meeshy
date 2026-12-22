@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -36,11 +37,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.ReactionAnimationGate
 import me.meeshy.sdk.model.reading.focal.FocalFocusChipsLaw
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.ui.R
 import me.meeshy.ui.component.bubble.FlatRowMetrics
 import me.meeshy.ui.component.bubble.ReactionEntry
+import me.meeshy.ui.component.bubble.reactionComet
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
@@ -64,6 +67,8 @@ internal data class FocalChipsBandState(
     val reactions: List<ReactionEntry>,
     /** La date complète de l'élu (`FocalFocusTimestamp`). */
     val timestampLabel: String,
+    /** Le message élu : ce que `ReactionAnimationGate` connaît pour faire trembler une réaction posée à l'instant. */
+    val messageId: String = "",
 )
 
 @Immutable
@@ -194,13 +199,15 @@ internal fun FocalChipsBand(
                     ) { Text(text = flag.glyph, fontSize = 12.sp) }
                 }
             }
-            state.reactions.forEach { reaction ->
+            state.reactions.forEach { reaction -> key(reaction.emoji) {
                 FocusChip(
                     accent = accent,
                     filled = reaction.includesMe,
                     onClick = actions.onReactionToggle?.let { toggle -> { haptics.light(); toggle(reaction.emoji) } },
                     onLongClick = actions.onReactionWho?.let { who -> { haptics.medium(); who() } },
-                    modifier = Modifier.semantics { contentDescription = "${reaction.emoji} ${reaction.count}" },
+                    modifier = Modifier
+                        .reactionComet(ReactionAnimationGate.Shared.impact(state.messageId, reaction.emoji))
+                        .semantics { contentDescription = "${reaction.emoji} ${reaction.count}" },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
                         Text(reaction.emoji, fontSize = 11.sp)
@@ -214,7 +221,7 @@ internal fun FocalChipsBand(
                         }
                     }
                 }
-            }
+            } }
         }
         Spacer(Modifier.weight(1f))
         FocusChip(

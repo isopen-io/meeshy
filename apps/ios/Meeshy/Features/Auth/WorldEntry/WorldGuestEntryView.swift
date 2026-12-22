@@ -11,7 +11,11 @@ struct WorldGuestEntryView: View {
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     @FocusState private var nameFocused: Bool
 
     let onEntered: (AnonymousSessionContext) -> Void
@@ -58,19 +62,18 @@ struct WorldGuestEntryView: View {
 
     private var topBar: some View {
         HStack {
-            Button {
+            // Le retour des écrans d'entrée (#25800) : un disque de verre de
+            // 36 pt au coin haut-leading, comme celui de la connexion. Sa cible
+            // déborde le disque sans prendre de place.
+            MeeshyGlassButton(systemImage: "chevron.backward",
+                              label: viewModel.step == .language ? WorldGuestEntryCopy.back : WorldGuestEntryCopy.close,
+                              size: .s36, tone: .theme) {
                 if viewModel.step == .language {
-                    withAnimation(stepAnimation) { viewModel.back() }
+                    meeshyWithMotion(.travel, reduceMotion: reduceMotion) { viewModel.back() }
                 } else {
                     dismiss()
                 }
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .semibold))
-                    .foregroundStyle(MeeshyColors.indigo500)
-                    .meeshyTapTarget()
             }
-            .accessibilityLabel(viewModel.step == .language ? WorldGuestEntryCopy.back : WorldGuestEntryCopy.close)
 
             Spacer()
 
@@ -86,7 +89,7 @@ struct WorldGuestEntryView: View {
 
             Spacer()
 
-            Color.clear.frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            Color.clear.frame(width: Self.backDiameter, height: Self.backDiameter)
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.top, MeeshySpacing.sm)
@@ -94,9 +97,13 @@ struct WorldGuestEntryView: View {
 
     // MARK: - Étapes
 
-    private var stepAnimation: Animation? {
-        reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.9)
-    }
+    /// Le disque du retour, que l'équilibre de droite reprend pour garder les
+    /// points d'étape centrés.
+    private static let backDiameter: CGFloat = 36
+
+    /// UNE colonne pour les deux étapes : le bouton principal ne change pas de
+    /// largeur en passant du nom à la langue (#25800).
+    private static let columnMargin: CGFloat = MeeshySpacing.xxl
 
     @ViewBuilder
     private var content: some View {
@@ -181,7 +188,7 @@ struct WorldGuestEntryView: View {
 
             primaryButton(WorldGuestEntryCopy.continueAction, isEnabled: viewModel.canContinue, isBusy: false, action: advance)
         }
-        .padding(.horizontal, MeeshySpacing.xxxl)
+        .padding(.horizontal, Self.columnMargin)
         .padding(.top, MeeshySpacing.xxxl)
         .padding(.bottom, MeeshySpacing.xxxl)
         .onAppear { nameFocused = viewModel.name.isEmpty }
@@ -222,7 +229,7 @@ struct WorldGuestEntryView: View {
                 action: enter
             )
         }
-        .padding(.horizontal, MeeshySpacing.xxl)
+        .padding(.horizontal, Self.columnMargin)
         .padding(.bottom, MeeshySpacing.xxxl)
     }
 
@@ -251,10 +258,6 @@ struct WorldGuestEntryView: View {
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize))
                     .foregroundStyle(theme.textPrimary)
                 Spacer()
-                Text(verbatim: language.code.uppercased())
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                    .foregroundStyle(theme.textMuted)
-                    .accessibilityHidden(true)
                 Image(systemName: "checkmark")
                     .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .bold))
                     .foregroundStyle(MeeshyColors.indigo500)
@@ -282,10 +285,7 @@ struct WorldGuestEntryView: View {
                 .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxxl)
-            Button(WorldGuestEntryCopy.close) { dismiss() }
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.indigo500)
-                .meeshyTapTarget()
+            // Aucun second « Fermer » ici : le disque du haut ferme déjà (#25800).
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -320,7 +320,7 @@ struct WorldGuestEntryView: View {
     private func advance() {
         guard viewModel.canContinue else { return }
         nameFocused = false
-        withAnimation(stepAnimation) { viewModel.continueToLanguage() }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { viewModel.continueToLanguage() }
     }
 
     private func enter() {

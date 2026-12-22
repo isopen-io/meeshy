@@ -306,6 +306,7 @@ missing-key :feature:calls ar call_quality_poor
 missing-key :feature:calls ar call_spoken_hours
 missing-key :feature:calls ar call_spoken_minutes
 missing-key :feature:calls ar call_spoken_seconds
+missing-key :feature:calls ar call_stage_network_lost
 missing-key :feature:calls ar call_stage_peer_muted
 missing-key :feature:calls ar call_stage_peer_network
 missing-key :feature:calls ar call_stage_peer_reconnecting
@@ -394,6 +395,7 @@ missing-key :feature:calls de call_quality_poor
 missing-key :feature:calls de call_spoken_hours
 missing-key :feature:calls de call_spoken_minutes
 missing-key :feature:calls de call_spoken_seconds
+missing-key :feature:calls de call_stage_network_lost
 missing-key :feature:calls de call_stage_peer_muted
 missing-key :feature:calls de call_stage_peer_network
 missing-key :feature:calls de call_stage_peer_reconnecting
@@ -482,6 +484,7 @@ missing-key :feature:calls it call_quality_poor
 missing-key :feature:calls it call_spoken_hours
 missing-key :feature:calls it call_spoken_minutes
 missing-key :feature:calls it call_spoken_seconds
+missing-key :feature:calls it call_stage_network_lost
 missing-key :feature:calls it call_stage_peer_muted
 missing-key :feature:calls it call_stage_peer_network
 missing-key :feature:calls it call_stage_peer_reconnecting

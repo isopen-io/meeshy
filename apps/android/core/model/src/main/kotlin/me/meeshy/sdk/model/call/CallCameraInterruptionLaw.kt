@@ -14,7 +14,10 @@ enum class CallCameraReaction {
     /** La capture a repris : le pair apprend `call:toggle-video(true)`. */
     Resume,
 
-    /** L'appel est passé en attente pendant la reprise : la capture se recoupe, rien n'est dit, on reprendra après l'attente. */
+    /**
+     * L'appel est passé en attente, ou s'est caché, pendant la reprise : la capture se recoupe, rien n'est dit, on reprendra
+     * après l'attente ou au retour de l'appel.
+     */
     Defer,
 
     /** La reprise a échoué : l'appel continue en audio et le dit. */
@@ -45,9 +48,14 @@ object CallCameraInterruptionLaw {
      */
     fun mayRetry(cameraAvailable: Boolean, visible: Boolean, onHold: Boolean): Boolean = cameraAvailable && visible && !onHold
 
-    fun onRecovery(onHold: Boolean, interrupted: Boolean, restarted: Boolean): CallCameraReaction = when {
+    /**
+     * Le verdict d'une reprise. Un appel en attente ou caché ([hidden] : ni à l'écran ni en fenêtre flottante) ne rallume
+     * jamais la caméra : une capture rouverte juste avant ne filme pas l'utilisateur à son insu, et un échec n'y vaut pas
+     * repli en audio (une application cachée n'a pas le droit d'ouvrir la caméra).
+     */
+    fun onRecovery(onHold: Boolean, hidden: Boolean, interrupted: Boolean, restarted: Boolean): CallCameraReaction = when {
         !interrupted -> CallCameraReaction.Ignore
-        onHold -> CallCameraReaction.Defer
+        onHold || hidden -> CallCameraReaction.Defer
         !restarted -> CallCameraReaction.FallBackToAudio
         else -> CallCameraReaction.Resume
     }

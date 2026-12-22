@@ -30,7 +30,8 @@ import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 import { CompactAudioPlayer } from './compact-audio-player';
 import { confirmSendGesture } from './composer-send-rebound';
 import { impact, warning } from '@/lib/view/haptics';
-import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { MeeshyButton } from './kit/meeshy-button';
+import { MeeshyGlassButton, MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 
 /**
  * LE TIROIR DU COMPOSEUR (#5668) — CHARGÉ À LA DEMANDE (`composer.tsx` le
@@ -243,11 +244,10 @@ function RecordingBar({
             onCancelRecording();
           }}
           className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--ios-error-strong) 14%, transparent)' }}
           aria-label={translate(language, 'composer.recording.cancel')}
           title={translate(language, 'composer.recording.cancel.hint')}
         >
-          <Glyph name="x" size={14} style={{ color: 'var(--ios-error-strong)' }} />
+          <MeeshyGlassButtonFace glyph={<Glyph name="x" size={14} />} kind="soft" size={32} fill="var(--ios-error-strong)" glyphTint="var(--ios-error-strong)" />
         </button>
 
         <Waveform levels={recorderState.levels} ink={gaugeInk} />
@@ -292,11 +292,11 @@ function RecordingBar({
           }
           aria-disabled={canSend ? undefined : true}
           className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
-          style={{ backgroundColor: 'var(--recording-fill)', opacity: canSend ? 1 : 0.4 }}
+          style={{ opacity: canSend ? 1 : 0.4 }}
           aria-label={translate(language, 'composer.recording.stop')}
           title={canSend ? translate(language, 'composer.recording.stop.hint') : holdOn}
         >
-          <GlyphSvg glyph={COMPOSER_GLYPHS.stop} size={14} style={{ color: 'var(--recording-ink)' }} />
+          <MeeshyGlassButtonFace glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.stop} size={14} />} kind="confirm" size={32} fill="var(--recording-fill)" glyphTint="var(--recording-ink)" />
         </button>
 
         <button
@@ -311,14 +311,11 @@ function RecordingBar({
           }
           aria-disabled={canSend ? undefined : true}
           className="send-accent-fill tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
-          style={{
-            background: 'var(--send-accent-fill)',
-            opacity: canSend ? 1 : 0.4,
-          }}
+          style={{ opacity: canSend ? 1 : 0.4 }}
           aria-label={translate(language, 'composer.recording.send')}
           title={canSend ? translate(language, 'composer.recording.send.hint') : holdOn}
         >
-          <Glyph name="arrowUp" size={16} className="text-ios-on-brand" />
+          <MeeshyGlassButtonFace glyph={<Glyph name="arrowUp" size={16} />} kind="confirm" size={32} fill="var(--send-accent-fill)" glyphTint="var(--color-ios-on-brand)" />
         </button>
       </div>
     </div>
@@ -628,19 +625,19 @@ function NoticeBanner({ notice }: { readonly notice: ComposerNotice }) {
         {notice.message}
       </span>
       {notice.onRetry !== undefined ? (
-        <button
-          type="button"
-          onClick={notice.onRetry}
-          className="tap-target-32 h-8 shrink-0 rounded-chip px-2 text-title font-semibold"
-          style={{ color: 'var(--accent)' }}
-        >
-          {notice.retryLabel ?? translate(currentInterfaceLanguage(), 'common.retry')}
-        </button>
+        <MeeshyButton
+          title={notice.retryLabel ?? translate(currentInterfaceLanguage(), 'common.retry')}
+          kind="text"
+          size={36}
+          tint="var(--accent)"
+          onPress={notice.onRetry}
+          data={{ 'data-composer-notice-retry': '' }}
+        />
       ) : null}
       <button
         type="button"
         onClick={notice.onDismiss}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(currentInterfaceLanguage(), 'composer.notice.dismiss')}
       >
         <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
@@ -689,7 +686,7 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
           impact('light');
           onRemove();
         }}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(language, 'composer.location.remove')}
       >
         <span

@@ -133,8 +133,12 @@ const sourcesOfTree = () =>
  * l'arbre fusionné avec dev (b9184219922).
  * Les rangées de la recherche générale nomment leur réponse d'appui (`ROW_PRESS_LINK`) et l'onglet Communautés
  * arrive (#25788) : 505 et 10 sur l'arbre fusionné avec dev (3f4ea57ff0f), qui portait 508 (#25762).
+ * Les actions libellées et les croix du studio et du composeur passent par `MeeshyButton` et `btn-icon`
+ * (#25792) : 495 et 10.
+ * « Terminé » du rognage audio, Créer / Coller / Gérer et « Plus dans la boutique » des stickers passent par
+ * `MeeshyButton` et sa tenue de lien (#25804) : 491 et 10 sur l'arbre fusionné avec dev (938fd19e98b).
  */
-const PLAFOND = { mute: 505, durations: 10 } as const;
+const PLAFOND = { mute: 491, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

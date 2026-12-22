@@ -166,14 +166,14 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         XCTAssertTrue(row.contains("actions.onOpenReactPicker?(content.messageId)"), "le (+) emoji, toujours")
         XCTAssertTrue(row.contains("onShowReadStatus: actions.onShowReadStatus.map"), "les coches ouvrent les détails de lecture")
         _ = try normalized("Meeshy/Features/Focal/Row/FocalMetaRow.swift")
-        // Ordre (directive 2026-08-22) : traduction → drapeaux → (+) → réactions.
+        // Ordre (#25759) : (+) → traduction → drapeaux → réactions.
         let strip = try XCTUnwrap(row.range(of: "private var focusStrip: some View {"))
         let tail = row[strip.lowerBound...]
         let iTranslate = try XCTUnwrap(tail.range(of: "\"translate\"")).lowerBound
         let iFlags = try XCTUnwrap(tail.range(of: "FocalRow.focusFlagCodes(")).lowerBound
-        let iPlus = try XCTUnwrap(tail.range(of: "\"face.smiling\"")).lowerBound
+        let iPlus = try XCTUnwrap(tail.range(of: "AddReactionGlyph()")).lowerBound
         let iReactions = try XCTUnwrap(tail.range(of: "focusReactionChip(reaction)")).lowerBound
-        XCTAssertTrue(iTranslate < iFlags && iFlags < iPlus && iPlus < iReactions, "ordre : traduction, drapeaux, (+), réactions")
+        XCTAssertTrue(iPlus < iTranslate && iTranslate < iFlags && iFlags < iReactions, "ordre : (+), traduction, drapeaux, réactions")
         XCTAssertTrue(row.contains("focusChip(filled: mine)"), "fond PLEIN quand j'ai réagi")
         XCTAssertTrue(row.contains(".fill(filled ? focusAccent : MeeshyColors.backgroundSecondary(isDark: input.isDark))"), "une seule coquille de chip")
         let controller = try normalizedController()
@@ -252,10 +252,12 @@ final class FocalFocusedRowDetailsGuardTests: XCTestCase {
         // de la barre de composition — le vrai verre d'iOS 26, sans teinte ni
         // filet d'accent (le filet à `glassRimOpacity` en faisait une carte bordée).
         let glass = try normalized("Meeshy/Features/Focal/Row/FocalGlassBlock.swift")
-        // La plaque du composer passe par l'entrée du kit, `meeshyGlass` : le vrai verre sur iOS 26 aussi (#25712).
-        let composer = try normalized("Meeshy/Features/Main/Components/ComposerPlate.swift")
-        XCTAssertTrue(composer.contains(".meeshyGlass(in: shape, tone: .theme"), "référence : la plaque du composer")
-        XCTAssertTrue(glass.contains(".adaptiveLiquidGlass(in: Self.shape)"), "le vrai verre du système, non teinté")
+        let composer = try normalized("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        // #25712 : ce panneau est une plaque, vêtue du verre du kit.
+        XCTAssertTrue(composer.contains(".modifier(ComposerPlate(context: plateContext, shape: Self.panelShape"), "référence : le panneau du composer")
+        let plate = try normalized("Meeshy/Features/Main/Components/ComposerPlate.swift")
+        XCTAssertTrue(plate.contains(".meeshyGlass(in: shape"), "la plaque du composer reste du verre")
+        XCTAssertTrue(glass.contains(".adaptiveLiquidGlass(in: Self.shape)"), "même atome, même verre non teinté")
         XCTAssertFalse(glass.contains("strokeBorder"), "aucun filet superposé au verre")
         XCTAssertFalse(glass.contains("glassRimOpacity"), "le filet d'accent a disparu")
         XCTAssertFalse(glass.contains("Color.clear .adaptiveLiquidGlass"), "le verre se pose sur une forme remplie, pas sur un Color.clear nu")

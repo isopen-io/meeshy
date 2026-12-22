@@ -42,6 +42,9 @@ public struct AuthInfoHintButton: View {
     private let tint: Color
     private let showsLabel: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
     /// - Parameter showsLabel: écrit la question À CÔTÉ du glyphe. Un (i) seul
     ///   suffit quand la rangée qu'il explique dit déjà de quoi il parle (un
     ///   titre, un champ) ; il ne suffit plus quand la question EST
@@ -57,7 +60,8 @@ public struct AuthInfoHintButton: View {
 
     public var body: some View {
         Button {
-            isExpanded.toggle()
+            let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+            meeshyWithMotion(.rise, reduceMotion: reduce) { isExpanded.toggle() }
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 if showsLabel {

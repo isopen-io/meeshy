@@ -160,6 +160,29 @@ describe('une fin pré-réponse d’un appelé qui n’a fait que REJOINDRE LA S
     expect(state.session.endReason).toBe(CallEndReason.missed);
   });
 
+  it('#25503 : `endCall` avec la raison `failed` se grave `ended`/`failed`, sans appel manqué', async () => {
+    const { prisma, state } = fakePrisma(ringingCall([CALLER, ringingCallee()]), 'direct');
+
+    await serviceOver(prisma).endCall('call-24453', 'user-callee', 'part-callee', false, CallEndReason.failed);
+
+    expect(state.session.status).toBe(CallStatus.ended);
+    expect(state.session.endReason).toBe(CallEndReason.failed);
+  });
+
+  it('#25503 : `leaveCall` avec la raison `failed` se grave `ended`/`failed` aussi (loi partagée des deux verbes)', async () => {
+    const { prisma, state } = fakePrisma(ringingCall([CALLER, ringingCallee()]), 'direct');
+
+    await serviceOver(prisma).leaveCall({
+      callId: 'call-24453',
+      userId: 'user-callee',
+      participantId: 'part-callee',
+      endReasonHint: CallEndReason.failed
+    } as never);
+
+    expect(state.session.status).toBe(CallStatus.ended);
+    expect(state.session.endReason).toBe(CallEndReason.failed);
+  });
+
   it('reste `missed` par `leaveCall` aussi (socket perdue)', async () => {
     const { prisma, state } = fakePrisma(ringingCall([CALLER, ringingCallee()]), 'direct');
 
@@ -270,6 +293,21 @@ describe('la loi pure et son relevé de destinataires', () => {
     const base = { wasPreAnswered: true, effectiveReason: CallEndReason.completed };
     expect(preAnswerEndOutcome({ ...base, pickup: { ...pickup, reporterIsRingJoinOnly: true } }).isMissed).toBe(true);
     expect(preAnswerEndOutcome({ ...base, pickup }).isMissed).toBe(false);
+  });
+
+  it('#25503 : une sonnerie seule qui annonce un échec garde sa raison et ne se range pas « manqué »', () => {
+    const ringOnly = { ...pickup, reporterIsRingJoinOnly: true };
+    expect(preAnswerEndOutcome({ wasPreAnswered: true, effectiveReason: CallEndReason.failed, pickup: ringOnly }))
+      .toEqual({ isMissed: false, endReason: CallEndReason.failed });
+    expect(preAnswerEndOutcome({ wasPreAnswered: true, effectiveReason: CallEndReason.connectionLost, pickup: ringOnly }).isMissed).toBe(true);
+  });
+
+  it('#25503 : sans échec annoncé, ou hors tête-à-tête, ou initiateur, la sonnerie seule reste « manquée »', () => {
+    const ringOnly = { ...pickup, reporterIsRingJoinOnly: true };
+    const missed = { isMissed: true, endReason: CallEndReason.missed };
+    expect(preAnswerEndOutcome({ wasPreAnswered: true, effectiveReason: CallEndReason.completed, pickup: ringOnly })).toEqual(missed);
+    expect(preAnswerEndOutcome({ wasPreAnswered: true, effectiveReason: CallEndReason.failed, pickup: { ...ringOnly, isDirectCall: false } })).toEqual(missed);
+    expect(preAnswerEndOutcome({ wasPreAnswered: true, effectiveReason: CallEndReason.failed, pickup: { ...ringOnly, reporterIsInitiator: true } })).toEqual(missed);
   });
 
   it('un appelé en sonnerie seule reste destinataire de l’« appel manqué »', async () => {

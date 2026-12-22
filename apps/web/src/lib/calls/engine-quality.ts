@@ -83,7 +83,12 @@ export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
         const member = read()?.members[userId];
         return member !== undefined && member.micMuted && !member.cameraOn && !member.screenSharing;
       },
-      heal: (userId) => ctx.session().links.get(userId)?.restartIce(),
+      heal: (userId) => {
+        const link = ctx.session().links.get(userId);
+        if (link === undefined) return;
+        ctx.refreshTurn();
+        link.restartIce();
+      },
     });
     const unwatchTelemetry = deps.watchNetwork(() => void (ctx.session().telemetry = markNetworkChange(ctx.session().telemetry)));
     const recover = createNetworkRecovery({ now: deps.now, beforeRestart: ctx.refreshTurn, reconnect: () => deps.transport()?.reconnect?.(), links: () => ctx.session().links.values() });

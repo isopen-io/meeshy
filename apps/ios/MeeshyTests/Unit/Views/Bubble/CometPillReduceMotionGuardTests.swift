@@ -111,6 +111,15 @@ final class CometPillReduceMotionGuardTests: XCTestCase {
         XCTAssertLessThan(add.lowerBound, pills.lowerBound, "le (+) précède les pastilles de réaction")
     }
 
+    /// #25759 — l'icône du bouton est un emoji ET son « + ».
+    func test_addButton_drawsASmileyWithAPlus() throws {
+        let source = try strippedSource()
+        XCTAssertTrue(source.contains("AddReactionGlyph()"))
+        let glyph = try XCTUnwrap(source.range(of: "struct AddReactionGlyph: View"))
+        XCTAssertTrue(source[glyph.lowerBound...].contains("\"face.smiling\""))
+        XCTAssertTrue(source[glyph.lowerBound...].contains("\"plus\""))
+    }
+
     /// #25456 — une pastille DÉJÀ posée rejoue l'impact quand un nouvel ajout
     /// la touche : l'apparition ne suffit pas, il faut écouter le numéro.
     func test_alreadyMountedPill_replaysTheImpact_onANewAddition() throws {

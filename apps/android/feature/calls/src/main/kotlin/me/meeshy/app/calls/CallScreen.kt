@@ -76,6 +76,7 @@ fun CallScreen(
     // Le principal parti d'un groupe qui continue, l'appel se nomme par ceux qui restent (#13754, iOS #9091) : le
     // ViewModel le sert déjà dans `peerName`, que la pilule et la notification lisent aussi (#13768).
     val groupMesh by viewModel.groupMesh.collectAsStateWithLifecycle()
+    val networkLost by viewModel.networkLost.collectAsStateWithLifecycle()
     val state = callState.withCaptions(captionsChip)
     val liveSeconds = remember(viewModel) { viewModel.state.map { it.durationSeconds }.distinctUntilChanged() }
         .collectAsStateWithLifecycle(initialValue = viewModel.state.value.durationSeconds)
@@ -89,6 +90,11 @@ fun CallScreen(
     DisposableEffect(pipViewModel) {
         pipViewModel.callScreenShown(true)
         onDispose { pipViewModel.callScreenShown(false) }
+    }
+    // #24381 — « Transcrire » dans la plaque, ou mon panneau sans micro, passe par la porte unique de cet écran.
+    DisposableEffect(captionsViewModel, permissionGate) {
+        val takeBack = captionsViewModel.lendMicrophoneDoor { permissionGate.microphone() }
+        onDispose { takeBack() }
     }
 
     LaunchedEffect(config.peerId, config.isOutgoing, config.isVideo) {
@@ -411,6 +417,7 @@ fun CallScreen(
                         isPictureInPictureActive = inPip,
                         onEnterPictureInPicture = pipViewModel::enter,
                         onOpenConversation = onOpenConversation,
+                        networkLost = networkLost,
                     )
                 }
             }
