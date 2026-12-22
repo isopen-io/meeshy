@@ -19,7 +19,17 @@ const es = {
   'soundsMine.remove.body.other': '{count} publicaciones aún lo usan y lo seguirán reproduciendo. Desaparecerá de tu biblioteca y ya no podrá añadirse a una nueva publicación.',
   'soundsMine.remove.success': 'Sonido quitado de tu biblioteca',
   'soundsMine.remove.failure': 'No se pudo quitar el sonido. Inténtalo de nuevo.',
-  'soundsMine.offline': 'Sin conexión: podrás quitarlo cuando vuelva la red.',
+  'soundsMine.offline': 'Sin conexión: podrás quitar o renombrar cuando vuelva la red.',
+  'soundsMine.preview.play': 'Escuchar',
+  'soundsMine.preview.stop': 'Detener',
+  'soundsMine.preview.preparing': 'Preparando…',
+  'soundsMine.preview.failure': 'Este sonido no se puede reproducir.',
+  'soundsMine.action.rename': 'Cambiar nombre',
+  'soundsMine.rename.field': 'Título del sonido',
+  'soundsMine.rename.public': 'Visible para todos',
+  'soundsMine.rename.failure': 'No se pudo cambiar el nombre del sonido. Inténtalo de nuevo.',
+  'soundsMine.plays.one': '{count} reproducción',
+  'soundsMine.plays.other': '{count} reproducciones',
 } satisfies SoundsMineCatalog;
 
 export default es;
