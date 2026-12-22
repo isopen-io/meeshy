@@ -109,7 +109,7 @@ function FilterTray({ language, onClose }: { readonly language: InterfaceLanguag
                 className="call-button-press min-h-11 shrink-0 rounded-full px-4 text-body font-semibold"
                 style={{
                   background: preset === entry ? INK : 'var(--color-media-fill)',
-                  color: preset === entry ? 'var(--color-ios-on-brand-ink, #000)' : INK,
+                  color: preset === entry ? 'var(--color-media-backdrop)' : INK,
                 }}
                 data-call-banner-look={entry}
               >
