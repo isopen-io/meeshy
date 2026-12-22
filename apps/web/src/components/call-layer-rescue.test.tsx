@@ -1,13 +1,14 @@
 import { act, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { useStore } from 'zustand/react';
 
 import { callActions } from '@/lib/calls/call-actions';
 import { callStore, type ActiveCall, type WaitingCall } from '@/lib/calls/call-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { CallOverlaySlot, retryableView } from './call-layer';
+import { CallOverlaySlot, CallPeerAudioSlot, retryableView } from './call-layer';
 
 /**
  * L'ÉCRAN D'APPEL DONT LE CHUNK NE VIENT PAS (#25499) — le moteur vit (sonnerie, micro d'un appel sortant) : la coquille
@@ -235,5 +236,73 @@ describe("l'écran d'appel dont le chunk ne vient pas (#25499)", () => {
       expect(actions.counts()).toEqual([1, 1, 1]);
       actions.restore();
       await slot.unmount();
+    }));
+
+  test("le retour du réseau retente aussitôt, sans attendre l'intervalle", () =>
+    silencingChunkErrors(async () => {
+      const attempts: string[] = [];
+      const overlay = retryableView(() => {
+        attempts.push('import');
+        return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Screen });
+      });
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={overlay} retryMs={100000} />);
+      expect(slot.rescue()).not.toBeNull();
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+      });
+      await settle();
+      expect(attempts).toEqual(['import', 'import']);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await slot.unmount();
+    }));
+
+  test("un écran déjà peint qui tombe en cours d'appel rend le secours : un micro ouvert garde son bouton", () =>
+    silencingChunkErrors(async () => {
+      const Fragile = () => {
+        const phase = useStore(callStore, (state) => state.call?.phase.kind);
+        if (phase === 'connected') throw new Error('écran cassé');
+        return <Screen />;
+      };
+      callStore.setState({ call: callIn('outgoing'), waiting: null });
+      const slot = await mounted(<CallOverlaySlot overlay={retryableView(() => Promise.resolve({ default: Fragile }))} retryMs={100000} />);
+      expect(slot.screen()).not.toBeNull();
+      expect(slot.rescue()).toBeNull();
+      await act(async () => {
+        callStore.setState({ call: callIn('connected') });
+      });
+      await settle();
+      expect(slot.rescue()?.getAttribute('aria-label')).toBe('Raccrocher');
+      await slot.unmount();
+    }));
+});
+
+describe("le son des pairs ne dépend pas de l'écran d'appel (#25559)", () => {
+  test("son chunk rejeté se retente pendant l'appel : l'autre redevient audible sans raccrocher", () =>
+    silencingChunkErrors(async () => {
+      const attempts: string[] = [];
+      const Peers = () => <audio data-call-audio="" />;
+      const audio = retryableView(() => {
+        attempts.push('import');
+        return attempts.length === 1 ? Promise.reject(new Error('chunk indisponible')) : Promise.resolve({ default: Peers });
+      });
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      await act(async () => {
+        root.render(<CallPeerAudioSlot view={audio} retryMs={60} />);
+      });
+      await settle();
+      expect(host.querySelector('audio')).toBeNull();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+      expect(attempts).toEqual(['import', 'import']);
+      expect(host.querySelector('audio[data-call-audio]')).not.toBeNull();
+      await act(async () => {
+        root.unmount();
+      });
+      host.remove();
     }));
 });

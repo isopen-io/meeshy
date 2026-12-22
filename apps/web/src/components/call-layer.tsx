@@ -26,8 +26,9 @@ import { maybeDrivingStore } from '@/lib/motion/maybe-driving-store';
 const loadCallControlsCatalog = () => import('@/lib/i18n-call-controls-catalog').then((catalog) => catalog.loadCallControlsCatalog(currentInterfaceLanguage()));
 /**
  * L'écran lui-même, dans un `lazy()` qui peut OUBLIER son échec (#25499) : `lazy()` garde le rejet de son `import()`
- * jusqu'au rechargement. `forget` ne se joue qu'une fois l'échec rendu (au montage du secours) — oublier pendant le
- * rendu relancerait l'`import()` dans le rejeu, sans fin (#24632) — et l'appel suivant retente.
+ * jusqu'au rechargement. `forget` ne se joue qu'une fois l'échec rendu (`ChunkFailed`) — oublier pendant le rendu
+ * relancerait l'`import()` dans le rejeu, sans fin (#24632) — et la tentative suivante, dans le même appel (#25559),
+ * lit un `lazy()` neuf.
  */
 export type RetryableView = { View: ComponentType; readonly forget: () => void };
 
@@ -83,13 +84,20 @@ function ScreenShown({ onShown }: { readonly onShown: () => void }) {
   return null;
 }
 
-/** Rendu à la place d'un chunk rejeté : oublie l'échec (une fois rendu, #24632), annonce le secours et fixe la prochaine tentative. */
-function ChunkFailed({ forget, onFailed, retryIn, retry }: { readonly forget: () => void; readonly onFailed: () => void; readonly retryIn: number; readonly retry: () => void }) {
+/**
+ * Rendu à la place d'une vue qui a levé : oublie l'échec (une fois rendu, #24632), l'annonce et fixe la prochaine
+ * tentative — à l'échéance, ou dès le retour du réseau.
+ */
+function ChunkFailed({ forget, onFailed, retryIn, retry }: { readonly forget: () => void; readonly onFailed?: (() => void) | undefined; readonly retryIn: number; readonly retry: () => void }) {
   useEffect(() => {
     forget();
-    onFailed();
+    onFailed?.();
     const timer = setTimeout(retry, retryIn);
-    return () => clearTimeout(timer);
+    window.addEventListener('online', retry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('online', retry);
+    };
   }, [forget, onFailed, retryIn, retry]);
   return null;
 }
@@ -97,13 +105,28 @@ function ChunkFailed({ forget, onFailed, retryIn, retry }: { readonly forget: ()
 const RETRY_CEILING_MS = 15000;
 
 /**
+ * **UNE VUE À LA DEMANDE QUI SE RETENTE TANT QU'ELLE EST MONTÉE** (#25559) — l'échec d'un `import()` ne dure pas tout
+ * l'appel : chaque tentative remonte une frontière neuve, `retryMs` doublé jusqu'à 15 s, ou aussitôt le réseau revenu.
+ * `children` vivent dans la même frontière, après la vue.
+ */
+function RetriedChunk({ view, retryMs, onFailed, children }: { readonly view: RetryableView; readonly retryMs: number; readonly onFailed?: () => void; readonly children?: ReactNode }) {
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  return (
+    <OptionalChunk key={attempt} failed={<ChunkFailed forget={view.forget} onFailed={onFailed} retryIn={Math.min(retryMs * 2 ** attempt, RETRY_CEILING_MS)} retry={retry} />}>
+      <view.View />
+      {children}
+    </OptionalChunk>
+  );
+}
+
+/**
  * L'écran d'appel, ou son secours quand son chunk tarde ou ne vient pas. `overlay` : la vue servie (injectable pour le
- * témoin). Le secours paraît au rejet, ou si l'`import()` n'a rien rendu après `lateAfterMs` ; il reste monté pendant
- * les tentatives suivantes (`retryMs`, doublé jusqu'à 15 s) et se retire quand l'écran est peint — l'appel n'est jamais
+ * témoin). Le secours paraît au rejet, si l'`import()` n'a rien rendu après `lateAfterMs`, ou si l'écran déjà peint
+ * tombe ; il reste monté pendant les tentatives suivantes et se retire quand l'écran est peint — l'appel n'est jamais
  * raccroché pour autant.
  */
 export function CallOverlaySlot({ overlay = callOverlay, lateAfterMs = 1000, retryMs = 3000 }: { readonly overlay?: RetryableView; readonly lateAfterMs?: number; readonly retryMs?: number }) {
-  const [attempt, setAttempt] = useState(0);
   const [rescued, setRescued] = useState(false);
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -115,20 +138,27 @@ export function CallOverlaySlot({ overlay = callOverlay, lateAfterMs = 1000, ret
     setShown(true);
     setRescued(false);
   }, []);
-  const onFailed = useCallback(() => setRescued(true), []);
-  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const onFailed = useCallback(() => {
+    setShown(false);
+    setRescued(true);
+  }, []);
   return (
     <>
-      <OptionalChunk
-        key={attempt}
-        failed={<ChunkFailed forget={overlay.forget} onFailed={onFailed} retryIn={Math.min(retryMs * 2 ** attempt, RETRY_CEILING_MS)} retry={retry} />}
-      >
-        <overlay.View />
+      <RetriedChunk view={overlay} retryMs={retryMs} onFailed={onFailed}>
         <ScreenShown onShown={onShown} />
-      </OptionalChunk>
+      </RetriedChunk>
       {rescued && !shown ? <CallOverlayRescue /> : null}
     </>
   );
+}
+
+/* Le son des pairs (#25559) : à côté de l'écran, jamais dedans — un écran qui tarde ne rend pas l'appel muet. Dans SA
+   frontière, qui se retente : ni l'image dans l'image ni la bulle ne le retiennent, et une coupure ne le coupe pas
+   jusqu'à la fin de l'appel. `view` : injectable pour le témoin. */
+const peerAudio = retryableView(() => import('./call-peer-audio').then((module) => ({ default: module.CallPeerAudio })));
+
+export function CallPeerAudioSlot({ view = peerAudio, retryMs = 3000 }: { readonly view?: RetryableView; readonly retryMs?: number }) {
+  return <RetriedChunk view={view} retryMs={retryMs} />;
 }
 
 /* #8046 — la bulle et l'image dans l'image sont des FRÈRES de l'écran, pas
@@ -136,8 +166,6 @@ export function CallOverlaySlot({ overlay = callOverlay, lateAfterMs = 1000, ret
    pas en partager les modules sans l'importer statiquement (budgets.json ›
    dynamic_only). Chargés d'ici, leurs modules communs (éléments média,
    glyphes) forment un chunk partagé. */
-/* Le son des pairs (#25559) : à côté de l'écran, jamais dedans — un écran qui tarde ne rend pas l'appel muet. */
-const CallPeerAudio = lazy(() => import('./call-peer-audio').then((module) => ({ default: module.CallPeerAudio })));
 const CallBubbleLayer = lazy(() => import('./call-bubble').then((module) => ({ default: module.CallBubbleLayer })));
 const CallPipLayer = lazy(() => import('./call-pip-window').then((module) => ({ default: module.CallPipLayer })));
 /* « Reprendre l'appel » (#3586) — son propre chunk, chargé APRÈS la première
@@ -286,9 +314,9 @@ function StagedLayers({
           <CallFeedbackLayer />
         </OptionalChunk>
       ) : null}
+      {hasCall ? <CallPeerAudioSlot /> : null}
       {hasCall ? (
         <OptionalChunk>
-          <CallPeerAudio />
           <CallPipLayer />
           {bubble ? <CallBubbleLayer /> : null}
         </OptionalChunk>
