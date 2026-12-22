@@ -4,6 +4,10 @@ import me.meeshy.sdk.model.call.CallPreflightDecision
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.PermissionNature
 import org.junit.Test
 
 /** The gate runs a media action now when the mic is granted, otherwise asks and runs it on the grant. */
@@ -155,5 +159,26 @@ class CallPermissionGateTest {
         assertThat(decision).isEqualTo(
             CallPreflightDecision.Proceed(isVideo = false, fallback = CallVideoFallback.CameraPermissionDenied),
         )
+    }
+
+    @Test
+    fun `the microphone asked during the call goes through the single door, its answer is returned`() = runTest {
+        val asked = mutableListOf<Pair<PermissionNature, Boolean>>()
+        val gate = CallPermissionGate(
+            isMicGranted = { false },
+            request = {},
+            pending = CallPermissionGate.PendingAction(),
+            preflight = CallPermissionPreflight { nature, announces -> asked += nature to announces; true },
+            scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+        )
+
+        assertThat(gate.microphone()).isTrue()
+        assertThat(asked).containsExactly(PermissionNature.MICROPHONE to true)
+    }
+
+    @Test
+    fun `without the single door the microphone asked during the call reads its grant`() = runTest {
+        assertThat(Harness(micGranted = true).gate.microphone()).isTrue()
+        assertThat(Harness(micGranted = false).gate.microphone()).isFalse()
     }
 }

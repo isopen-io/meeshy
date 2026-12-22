@@ -31,6 +31,18 @@ export const PLAYER_BANNER_EXIT_REDUCED_MS = 400;
 /** En deçà, c'est un onglet ou une notification, pas une ouverture. */
 export const PLAYER_BANNER_AWAY_MS = 5 * 60_000;
 
+/**
+ * CE QUI FAIT PASSER LE TEMPS DE LA VISITE (#25826) — `setTimeout` dans l'application ; une horloge que le témoin
+ * avance lui-même dans les témoins, pour que la présence, le rappel et la sortie ne se mesurent jamais à la charge du
+ * poste. Rend de quoi annuler l'échéance.
+ */
+export type VisitSchedule = (run: () => void, ms: number) => () => void;
+
+export const scheduleOnTimers: VisitSchedule = (run, ms) => {
+  const id = setTimeout(run, ms);
+  return () => clearTimeout(id);
+};
+
 export type VisitPhase = 'armed' | 'shown' | 'leaving' | 'gone';
 export type VisitEvent = 'shown' | 'missed' | 'expired' | 'exited' | 'reopened';
 

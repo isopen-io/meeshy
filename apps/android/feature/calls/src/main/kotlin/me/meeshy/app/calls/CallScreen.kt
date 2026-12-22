@@ -91,6 +91,11 @@ fun CallScreen(
         pipViewModel.callScreenShown(true)
         onDispose { pipViewModel.callScreenShown(false) }
     }
+    // #24381 — « Transcrire » dans la plaque, ou mon panneau sans micro, passe par la porte unique de cet écran.
+    DisposableEffect(captionsViewModel, permissionGate) {
+        val takeBack = captionsViewModel.lendMicrophoneDoor { permissionGate.microphone() }
+        onDispose { takeBack() }
+    }
 
     LaunchedEffect(config.peerId, config.isOutgoing, config.isVideo) {
         if (config.isOutgoing) {

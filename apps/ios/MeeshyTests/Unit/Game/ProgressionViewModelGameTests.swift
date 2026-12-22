@@ -312,6 +312,14 @@ final class ProgressionViewModelGameTests: XCTestCase {
                           "annoncée, elle se dit « demain » ; commencée, non")
     }
 
+    /// La veille est rare : au repos, seul son bouton ; les durées et l'annonce ne paraissent que dépliées (#25750).
+    func test_showsPauseChooser_whenFolded_showsNothing_andWhenUnfolded_onlyOnAChooser() {
+        XCTAssertFalse(GameFlamePanelView.showsPauseChooser(.chooser, open: false), "au repos, la carte ne déroule pas sept durées")
+        XCTAssertTrue(GameFlamePanelView.showsPauseChooser(.chooser, open: true))
+        XCTAssertFalse(GameFlamePanelView.showsPauseChooser(.hidden, open: true))
+        XCTAssertFalse(GameFlamePanelView.showsPauseChooser(.next("x"), open: true))
+    }
+
     func test_flamePanel_quarterTaken_saysWhenTheNextPauseOpens_insteadOfOfferingIt() {
         let lit = GameFixture.game(flameStatus: .lit).flame
         let taken = lit.replacing(nextPauseFrom: .some("2027-01-01"))

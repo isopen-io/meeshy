@@ -137,13 +137,7 @@ struct SavedAccountEnvironmentChip: View {
     let label: String
 
     var body: some View {
-        Text(verbatim: label)
-            .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-            .foregroundStyle(MeeshyColors.warning)
-            .lineLimit(1)
-            .padding(.horizontal, MeeshySpacing.sm)
-            .padding(.vertical, MeeshySpacing.xs / 2)
-            .background(Capsule().fill(MeeshyColors.warning.opacity(0.15)))
+        MeeshyBadge(.label(label), kind: .warn)
             .accessibilityIdentifier("accounts.row.environment")
     }
 }

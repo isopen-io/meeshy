@@ -319,4 +319,4 @@ setAttachmentReactionEmitter((request) => sendAttachmentReaction(connection?.soc
  * `call:*` arrivé avant lui et appelle ceci ; le moteur (WebRTC, écrans) n'est
  * donc jamais payé par qui ne reçoit ni ne passe d'appel.
  */
-setCallEngineWake(() => void import('@/lib/calls/call-actions').then((module) => module.loadCallEngine()));
+setCallEngineWake(() => void import('@/lib/calls/call-actions').then((module) => module.loadCallEngine()).catch(() => undefined));

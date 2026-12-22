@@ -52,7 +52,7 @@ struct GameDuoCard: View {
         if duo.role == .invitee, let duoId = duo.duoId {
             GameActionButton(
                 title: GameText.duoAccept, busy: model.pending.accept, disabled: !model.isOnline,
-                tint: MeeshyColors.brandPrimary, identifier: "game.duo.accept"
+                style: .brand, identifier: "game.duo.accept"
             ) {
                 Task { await model.accept(duoId: duoId) }
             }
@@ -132,7 +132,7 @@ struct GameDuoCard: View {
                     ForEach(Array(model.friends.prefix(Self.friendLimit)), id: \.id) { friend in
                         GameActionButton(
                             title: GameText.duoInvite(name: friend.displayName), busy: model.pending.invite,
-                            disabled: !model.isOnline, tint: MeeshyColors.brandPrimary, identifier: "game.duo.invite"
+                            disabled: !model.isOnline, style: .brand, identifier: "game.duo.invite"
                         ) {
                             Task { await model.invite(friend) }
                         }

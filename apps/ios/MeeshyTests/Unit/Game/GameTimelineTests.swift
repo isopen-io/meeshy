@@ -1,5 +1,6 @@
 import XCTest
 @testable import Meeshy
+import MeeshyUI
 
 /// Les chorégraphies sont des FONCTIONS du temps (#9381) : « à 0,45 s, le marteau est
 /// en bas » se prouve sans écran, et le haptique tombe sur les mêmes instants.
@@ -81,6 +82,38 @@ final class GameTimelineTests: XCTestCase {
 
     func test_chest_everyRewardIsOutBeforeTheChoreographyEnds() {
         XCTAssertLessThanOrEqual(GameTimeline.rewardStart(2) + 0.3, GameTimeline.chestDuration + 1e-9)
+    }
+
+    func test_reducedDuration_isTheKitShortFade() {
+        XCTAssertEqual(GameTimeline.reducedDuration, Double(MeeshyMotionRecipe.reducedFadeMilliseconds) / 1000, accuracy: 1e-9)
+    }
+
+    func test_levelRingScale_whenAGainIsCelebrated_growsTheRing_andNeverUnderReducedMotion() {
+        XCTAssertGreaterThan(GameTimeline.levelRingScale(celebrating: true, reduceMotion: false), 1)
+        XCTAssertEqual(GameTimeline.levelRingScale(celebrating: false, reduceMotion: false), 1)
+        XCTAssertEqual(GameTimeline.levelRingScale(celebrating: true, reduceMotion: true), 1, "réduit : aucun rebond")
+        XCTAssertLessThanOrEqual(GameTimeline.levelRingCelebrationHoldMilliseconds, MeeshyMotionRecipe.nonLoopCeilingMilliseconds)
+    }
+
+    func test_rewardRise_overshootsItsPlace_thenSettles_onTheChestClock() {
+        let start = GameTimeline.rewardStart(1)
+        XCTAssertEqual(GameTimeline.rewardRise(1, at: start), 0, accuracy: 1e-9)
+        XCTAssertEqual(GameTimeline.rewardRise(1, at: start + 0.3), 1, accuracy: 1e-9)
+        let peak = stride(from: start, through: start + 0.3, by: 0.01).map { GameTimeline.rewardRise(1, at: $0) }.max() ?? 0
+        XCTAssertGreaterThan(peak, 1, "une récompense se célèbre : elle dépasse sa place avant de s'y poser")
+        XCTAssertLessThan(peak, 1.2, "le dépassement reste discret")
+        XCTAssertEqual(GameTimeline.rewardRise(4, at: GameTimeline.rewardStart(4) + 0.3), 1, accuracy: 1e-9,
+                       "un coffre de cinq lignes pose aussi la dernière")
+    }
+
+    func test_chestDuration_keepsTheBoardForThreeRewards_andLetsAFifthOneOut() {
+        XCTAssertEqual(GameTimeline.chestDuration(rewards: 3), GameTimeline.chestDuration)
+        XCTAssertEqual(GameTimeline.chestDuration(rewards: 0), GameTimeline.chestDuration)
+        let four = GameTimeline.chestDuration(rewards: 4)
+        XCTAssertGreaterThan(four, GameTimeline.chestDuration)
+        XCTAssertEqual(GameTimeline.reward(3, at: four), 1, accuracy: 1e-9, "la quatrième ligne sort avant que l'horloge s'arrête")
+        let five = GameTimeline.chestDuration(rewards: 5)
+        XCTAssertEqual(GameTimeline.reward(4, at: five), 1, accuracy: 1e-9, "la cinquième ligne sort avant que l'horloge s'arrête")
     }
 
     func test_window_isClampedToZeroAndOne() {

@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import MeeshyUI
 
 /// LES CHORÉGRAPHIES DU JEU (#9381) — conception, partie V : « une animation
 /// explique ce qui arrive. Elle tient 120 images par seconde sur iPhone
@@ -17,8 +18,8 @@ nonisolated enum GameTimeline {
     static let levelLossDuration: TimeInterval = 0.8
     static let badgeDuration: TimeInterval = 0.7
     static let chestDuration: TimeInterval = 1.4
-    /// Sous « réduire les animations » : un fondu, pas un mouvement.
-    static let reducedDuration: TimeInterval = 0.25
+    /// Sous « réduire les animations » : le fondu court du kit (K26), pas un mouvement.
+    static let reducedDuration: TimeInterval = Double(MeeshyMotionRecipe.reducedFadeMilliseconds) / 1000
 
     /// La fraction de `from` à `to` parcourue à l'instant `t`, bornée à [0, 1].
     static func window(_ t: Double, from: Double, to: Double) -> Double {
@@ -94,6 +95,16 @@ nonisolated enum GameTimeline {
         from + (to - from) * smooth(window(seconds, from: 0, to: duration))
     }
 
+    /// Un niveau GAGNÉ se célèbre sur l'ÉCHELLE de l'anneau (et de son chiffre), jamais sur l'arc : l'arc borné à
+    /// [0, 1] ne dépasse pas, l'anneau grossit puis se repose.
+    static let levelRingCelebrationScale: CGFloat = 1.12
+    /// Le temps que l'anneau reste grossi avant de se reposer : le second temps de la cascade du kit.
+    static let levelRingCelebrationHoldMilliseconds = MeeshyMotion.delayMilliseconds(index: 2)
+
+    static func levelRingScale(celebrating: Bool, reduceMotion: Bool) -> CGFloat {
+        celebrating && !reduceMotion ? levelRingCelebrationScale : 1
+    }
+
     // MARK: - Badge : la matière remonte du bas (0,7 s)
 
     static func badgeFill(lighting: Bool, at seconds: Double) -> Double {
@@ -118,5 +129,31 @@ nonisolated enum GameTimeline {
     /// 0 : la récompense `index` est encore dans le coffre ; 1 : elle est sortie.
     static func reward(_ index: Int, at seconds: Double) -> Double {
         smooth(window(seconds, from: rewardStart(index), to: rewardStart(index) + 0.3))
+    }
+
+    /// Les lignes que la durée de la planche laisse toutes sortir.
+    static let boardRewards = 3
+
+    /// La durée du coffre selon son nombre de lignes : celle de la planche (1,4 s) pour trois récompenses au plus,
+    /// prolongée pour que la quatrième et la cinquième (fragment, Veilleuse) sortent aussi, au lieu de rester au
+    /// fond du coffre quand l'horloge s'arrête.
+    static func chestDuration(rewards: Int) -> TimeInterval {
+        guard rewards > boardRewards else { return chestDuration }
+        return rewardStart(rewards - 1) + 0.3
+    }
+
+    /// Le dépassement d'une montée qui se célèbre : la valeur passe un peu AU-DELÀ de 1 puis s'y pose.
+    static let overshootAmount: Double = 1.70158
+
+    /// Une montée à DÉPASSEMENT (« back out ») : 0 au départ, 1 à l'arrivée, un peu plus de 1 entre les deux.
+    static func overshoot(_ x: Double) -> Double {
+        let c = min(1, max(0, x)) - 1
+        return 1 + (overshootAmount + 1) * c * c * c + overshootAmount * c * c
+    }
+
+    /// La HAUTEUR d'une récompense qui monte : sur l'horloge du coffre (même départ, même tape), mais elle dépasse sa
+    /// place avant de s'y poser — une récompense se célèbre, elle ne glisse pas.
+    static func rewardRise(_ index: Int, at seconds: Double) -> Double {
+        overshoot(window(seconds, from: rewardStart(index), to: rewardStart(index) + 0.3))
     }
 }

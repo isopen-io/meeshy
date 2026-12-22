@@ -120,6 +120,11 @@ enum GameCopy {
         String(localized: "game.mission.reroll", defaultValue: "Changer · \(meeshes(GameMissions.rerollPrice))", bundle: .main)
     }
 
+    /// « Photographier — <le moment> » : le nom du bouton caméra dit QUEL moment il photographie, sur toutes les rangées.
+    static func photographLabel(_ moment: String) -> String {
+        "\(String(localized: "game.photo.offer.start", defaultValue: "Photographier", bundle: .main)) — \(moment)"
+    }
+
     static func levels(_ count: Int) -> String {
         let number = formatCount(count)
         return isSingular(count)

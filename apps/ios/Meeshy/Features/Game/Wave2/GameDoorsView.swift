@@ -23,7 +23,7 @@ struct GameHiddenCard: View {
             GameNote(text: GameText.settingsHiddenReopenNote)
             GameErrorLine(message: errorMessage, identifier: "game.hidden.error")
             GameActionButton(
-                title: GameText.settingsHiddenShow, busy: busy, tint: MeeshyColors.brandPrimary, identifier: "game.hidden.show"
+                title: GameText.settingsHiddenShow, busy: busy, style: .brand, identifier: "game.hidden.show"
             ) {
                 show()
             }

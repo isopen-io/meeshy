@@ -47,13 +47,16 @@ interface CallTranscriptionPermissions {
 }
 
 /**
- * Sur Android la reconnaissance se lit sur RECORD_AUDIO, que la porte de l'appel ([CallPermissionGate]) a déjà
- * demandée avant de composer ou de répondre : la demande système d'ici relit donc l'état, sans second dialogue.
+ * Sur Android la reconnaissance se lit sur RECORD_AUDIO. La porte de l'appel ([CallPermissionGate]) l'a d'ordinaire
+ * déjà accordé avant de composer ou de répondre, et la route est alors la capture ; mais un appel décroché hors de
+ * l'écran (Telecom, la notification) peut se tenir sans micro. La demande système passe alors par la MÊME porte que
+ * l'écran prête ([CallMicrophoneDoor]) : « Transcrire » ouvre quelque chose, comme sur iOS.
  */
 @Singleton
 class PlaqueCallTranscriptionPermissions @Inject constructor(
     @ApplicationContext private val context: Context,
     private val toasts: CallToastBus,
+    private val door: CallMicrophoneDoor,
 ) : CallTranscriptionPermissions {
     override fun read(): TranscriptionPermission = TranscriptionPermission.fromRecordAudio(
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -63,7 +66,10 @@ class PlaqueCallTranscriptionPermissions @Inject constructor(
         },
     )
 
-    override suspend fun requestSystem(): TranscriptionPermission = read()
+    override suspend fun requestSystem(): TranscriptionPermission {
+        if (read() != TranscriptionPermission.AUTHORIZED) door.open()
+        return read()
+    }
 
     override fun ask(answer: (Boolean) -> Unit) {
         val plaque = CallPlaque(

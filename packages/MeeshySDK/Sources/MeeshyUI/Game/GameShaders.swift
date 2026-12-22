@@ -102,7 +102,9 @@ struct GameSpecularSheenModifier: ViewModifier, Animatable {
         set { progress = newValue }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -161,7 +163,9 @@ struct GameStrikeWaveModifier: ViewModifier, Animatable {
         set { progress = newValue }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -215,7 +219,9 @@ struct GamePrismIridescenceModifier: ViewModifier, Animatable {
         set { tilt = newValue }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// Sous Reduce Motion l'irisation reste, figée à une inclinaison de repos.
     private var effectiveTilt: Double { reduceMotion ? 0.25 : tilt }

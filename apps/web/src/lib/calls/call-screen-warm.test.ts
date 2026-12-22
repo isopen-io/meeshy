@@ -39,7 +39,8 @@ describe('l’écran d’un appel sortant se charge dès l’intention (#25561)'
   });
 
   test('ni répondre ni les autres gestes ne le demandent : seul un appel sortant paie ce préchargement', () => {
-    const run = /const run = [^]*?\n};/.exec(ACTIONS)?.[0] ?? '';
+    const run = /const run = [^]*?\n}\)?;/.exec(ACTIONS)?.[0] ?? '';
+    expect(run).toContain('gestureRunner');
     expect(run).not.toContain('warmCallScreen');
   });
 
