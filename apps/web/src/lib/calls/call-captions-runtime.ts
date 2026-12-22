@@ -11,6 +11,7 @@ import { monotonicClock } from './call-captions';
 import { createCaptions, type CaptionsContext, type CaptionsDeps, type CaptionsPort } from './call-captions-controller';
 import { recognitionFor } from './call-shell-speech';
 import { askTranscription, cancelTranscriptionAsk } from './call-transcription-ask';
+import { transcriptionConsentScope } from './call-transcription-consent-scope';
 import { browserTranscriptionConsent, type ConsentStorage } from './call-transcription-permission';
 import { browserSpeech, recognitionOf, type RecognitionConstructor } from './call-speech';
 
@@ -47,10 +48,6 @@ function recognition(): RecognitionConstructor | null {
   return __SHELL__ ? recognitionFor(scope, coqueCourante()) : recognitionOf(scope);
 }
 
-function viewerScope(): string {
-  return resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? 'guest';
-}
-
 function consentStorage(): ConsentStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
@@ -69,7 +66,7 @@ function utteranceId(): string {
 
 /** Ce que le navigateur remet au contrôleur ; son horloge est `monotonicClock`, celle que le panneau lit par défaut (#20320). */
 export function browserCaptionsDeps(): CaptionsDeps {
-  const consent = browserTranscriptionConsent({ storage: consentStorage(), scope: viewerScope() });
+  const consent = browserTranscriptionConsent({ storage: consentStorage(), scope: transcriptionConsentScope() });
   return {
     speech: browserSpeech(recognition()),
     language: spokenLanguage,
