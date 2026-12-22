@@ -2,6 +2,7 @@ import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags'
 
 import type { FeedAuthor } from './feed-pages';
 import { VIEWER_HANDLE, VIEWER_ID, minutesAgo } from './fixtures-base';
+import { MEDIA_VIDEO_DATA_URI } from './fixtures-media-grid';
 import type { ApiResult } from './http';
 import { COMMENTS_PAGE_SIZE, type CommentPage, type PostComment } from './publication-comments';
 
@@ -90,6 +91,16 @@ const FILS: Readonly<Record<string, readonly PostComment[]>> = {
     comment('cm-st-3', TARIQ, 'On y retourne quand ?', 52, { originalLanguage: 'fr' }),
   ],
   'st-mienne': [comment('cm-mienne-1', NOA, 'Ça fait plaisir de te lire !', 9, { originalLanguage: 'fr' })],
+  /* LA VIDÉO D'UN COMMENTAIRE (#21662) — la WebM de 7 s du corpus (`fixtures-media-grid.ts`), lue par la tuile du fil
+     (`comment-media.tsx`) et ouverte en plein écran sous le nom de son auteur. Deux commentaires, comme
+     `POST_VIDEO.commentCount` l'annonce. */
+  'post-video': [
+    comment('cm-video-1', INES, 'Le même couloir, vu depuis l’autre bout.', 14, {
+      originalLanguage: 'fr',
+      media: [{ id: 'cm-video-1-media', mimeType: 'video/webm', fileUrl: MEDIA_VIDEO_DATA_URI, width: 160, height: 90, duration: 7_000, order: 0 }],
+    }),
+    comment('cm-video-2', NOA, 'On reconnaît la lumière du matin.', 31, { originalLanguage: 'fr' }),
+  ],
   /* LE RÉEL DU GATE NAVIGATEUR (#6484, `scripts/check-reels.mjs`, `SEED =
      'reel-portrait'`) — DEUX commentaires, jamais onze : `REEL_PORTRAIT.
      commentCount` (`fixtures-feed.ts`) est passé de 11 à 2 dans le MÊME lot,
