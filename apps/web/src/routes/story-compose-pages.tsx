@@ -212,13 +212,13 @@ const StudioPageDelete = memo(function StudioPageDelete({
     >
       <span
         aria-hidden="true"
-        className="absolute grid place-items-center rounded-full text-white"
+        className="absolute grid place-items-center rounded-full text-on-media"
         style={{
           width: BADGE,
           height: BADGE,
           top: 0,
           insetInlineStart: -((TARGET - TILE_VISUAL_WIDTH) / 2 + BADGE_BITE),
-          backgroundColor: 'rgba(0,0,0,0.55)',
+          backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)',
         }}
       >
         <Glyph name="x" size={8} />

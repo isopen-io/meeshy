@@ -312,8 +312,8 @@ describe("le bouton d'envoi — un fond de marque UNIQUE, une encre qui se LIT d
   // srgb, var(--accent) 65%, white))` et l'encre `text-white` de son glyphe
   // étaient recopiés dans `composer.tsx` (envoi), `composer-tray.tsx` (envoi
   // d'un vocal) et `message-edit-composer.tsx` (soumission d'une édition). Les
-  // deux premiers sont hors périmètre du gate (`composer*`) ; le troisième est
-  // scanné, et ses deux littéraux (`, white` dans le color-mix, `text-white`)
+  // deux premiers étaient alors hors périmètre du gate (`composer*`, lus depuis
+  // #8936) ; le troisième était scanné, et ses deux littéraux (`, white` dans le color-mix, `text-white`)
   // comptaient au gate. Même bouton ⇒ trois fonds qui dériveraient en silence
   // si la marque changeait. Source unique désormais : le jeton composé
   // `--send-accent-fill` (app.css, dérivé de `var(--accent)`), et l'encre sur
