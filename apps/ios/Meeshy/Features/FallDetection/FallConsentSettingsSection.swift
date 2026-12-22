@@ -114,7 +114,7 @@ struct FallConsentSettingsSection: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             SettingsSectionHeader(
                 title: FallDetectionWording.sectionTitle,
-                icon: FallDetectionWording.stateIconName, color: MeeshyColors.tileRoseHex
+                icon: "applewatch", color: MeeshyColors.tileRoseHex
             )
             SettingsCard(tint: MeeshyColors.tileRoseHex) {
                 SettingsRow(
@@ -168,12 +168,8 @@ private struct FallDetectionInactiveRow: View {
                 .font(.footnote.weight(.semibold))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(action: authorize) {
-                Text(FallDetectionWording.authorizeHealth)
-                    .font(.footnote.weight(.bold))
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
-            }
-            .accessibilityIdentifier("fall.consent.authorizeHealth")
+            MeeshyButton(FallDetectionWording.authorizeHealth, kind: .tinted, size: .s36, action: authorize)
+                .accessibilityIdentifier("fall.consent.authorizeHealth")
         }
         .padding(.horizontal, MeeshySpacing.md)
         .accessibilityElement(children: .contain)
@@ -207,21 +203,14 @@ private struct FallConsentSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: MeeshySpacing.sm) {
-                    Button(action: accept) {
-                        Text(FallDetectionWording.consentAccept)
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("fall.consent.accept")
-                    Button(action: cancel) {
-                        Text(FallDetectionWording.consentCancel)
-                            .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
-                    }
-                    .accessibilityIdentifier("fall.consent.cancel")
+                    MeeshyButton(FallDetectionWording.consentAccept, kind: .primary, size: .s50,
+                                 width: .fill, action: accept)
+                        .accessibilityIdentifier("fall.consent.accept")
+                    MeeshyButton(FallDetectionWording.consentCancel, kind: .text, width: .fill, action: cancel)
+                        .accessibilityIdentifier("fall.consent.cancel")
                 }
                 .padding(MeeshySpacing.lg)
-                .background(.bar)
+                .meeshyGlass(in: Rectangle(), tone: .theme)
             }
         }
         .accessibilityIdentifier("fall.consent.sheet")

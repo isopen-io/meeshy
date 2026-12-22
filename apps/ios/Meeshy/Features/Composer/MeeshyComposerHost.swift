@@ -193,6 +193,8 @@ struct MeeshyComposerHost: View {
     /// Téléphone ou tablette : sur mobile, un panneau ouvert en bas efface le
     /// socle (`ComposerChromeOwnership.socleZones`, `panelIsOpen`).
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    /// Réduire les animations : le système ou la préférence de l'app.
+    @MeeshyReduceMotion var reduceMotion
 
     @State var documentText = ""
 

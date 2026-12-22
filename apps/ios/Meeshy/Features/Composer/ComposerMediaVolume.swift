@@ -120,22 +120,8 @@ struct ComposerMediaVolumeDial: View {
     }
 
     private var resetControl: some View {
-        Button(action: reset) {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: "arrow.uturn.backward").font(MeeshyFont.relative(13, weight: .semibold))
-                Text(ComposerAdjustCopy.reset)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .foregroundStyle(Color.white.opacity(0.85))
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .frame(minHeight: 44)
-            .background(Capsule().fill(Color.white.opacity(0.12)))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(ComposerAdjustCopy.reset))
+        MeeshyButton(ComposerAdjustCopy.reset, systemImage: "arrow.uturn.backward", kind: .tinted, size: .s36,
+                     tint: .white, action: reset)
     }
 
     private func reset() {

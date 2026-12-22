@@ -43,7 +43,7 @@ struct InactivityCheckSettingsSection: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             SettingsSectionHeader(
                 title: InactivityCheckWording.sectionTitle,
-                icon: "hand.wave.fill", color: MeeshyColors.tileEmeraldHex
+                icon: "hourglass", color: MeeshyColors.tileEmeraldHex
             )
             SettingsCard(tint: MeeshyColors.tileEmeraldHex) {
                 SettingsRow(

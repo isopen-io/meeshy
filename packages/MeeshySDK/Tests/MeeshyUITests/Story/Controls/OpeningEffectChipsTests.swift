@@ -26,4 +26,10 @@ struct OpeningEffectChipsTests {
         let titles = StoryTransitionEffect.allCases.map(OpeningEffectChips.title(for:))
         #expect(Set(titles).count == titles.count)
     }
+
+    @Test("la rangée propose « Aucune » d'abord, puis chaque effet une fois")
+    func choices_startWithNone_thenEveryEffect() {
+        #expect(OpeningEffectChips.choices.first == .some(nil))
+        #expect(OpeningEffectChips.choices.compactMap { $0 } == StoryTransitionEffect.allCases)
+    }
 }

@@ -128,6 +128,23 @@ struct ComposerHashtagSheet: View {
         saisie = ""
     }
 
+    /// Posé, un hashtag est la puce choisie, avec sa croix ; proposé, une puce
+    /// d'action. Le toucher dit la même chose des deux côtés : `onToggle`.
+    private func chips(titre: String, tags: [String], posees: Bool) -> some View {
+        MeeshyChipRow(
+            tags.map {
+                MeeshyChip(id: $0, title: "#\($0)", systemImage: posees ? nil : "plus",
+                           trailing: posees ? .remove : .none, kind: posees ? .choice : .action)
+            },
+            selection: posees ? Set(tags) : [],
+            label: titre,
+            mode: posees ? .multiple : .actions,
+            layout: .wrap,
+            onChange: { _, tag in onToggle(tag) },
+            onAction: { tag in onToggle(tag) }
+        )
+    }
+
     @ViewBuilder
     private func bloc(titre: String, tags: [String], posees: Bool) -> some View {
         if !tags.isEmpty {
@@ -136,31 +153,7 @@ struct ComposerHashtagSheet: View {
                     .font(MeeshyFont.relative(9.5, weight: .semibold))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.5))
-                FlowingChips(items: tags) { tag in
-                    Button {
-                        onToggle(tag)
-                    } label: {
-                        HStack(spacing: MeeshySpacing.xsPlus) {
-                            Text("#\(tag)")
-                                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                                .foregroundStyle(posees
-                                                 ? MeeshyColors.hashtagColor(isDark: true)
-                                                 : .white.opacity(0.85))
-                            Image(systemName: posees ? "xmark" : "plus")
-                                .font(MeeshyFont.relative(9, weight: .bold))
-                                .foregroundStyle(.white.opacity(0.5))
-                        }
-                        .padding(.horizontal, MeeshySpacing.smPlus)
-                        .frame(minHeight: 36)
-                        .background(Capsule().fill(Color.white.opacity(posees ? 0.10 : 0.05)))
-                        .overlay(Capsule().strokeBorder(
-                            posees ? MeeshyColors.brandPrimary.opacity(0.4) : Color.white.opacity(0.12),
-                            lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("#\(tag)")
-                    .accessibilityAddTraits(posees ? [.isSelected] : [])
-                }
+                chips(titre: titre, tags: tags, posees: posees)
             }
             .padding(.top, MeeshySpacing.smPlus)
         }

@@ -14,7 +14,7 @@ struct ComposerSceneRailsLayer: View {
     /// rail droit ne garde que l'historique.
     var objectSelection: ComposerSelectionRail?
     var selectionIsShown: Bool = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     var slideRow: AnyView?
     var showsSlideRow: Bool = false
     let isServed: Bool
@@ -38,7 +38,7 @@ struct ComposerSceneRailsLayer: View {
         .opacity(isServed ? 1 : 0)
         .allowsHitTesting(isServed)
         .accessibilityHidden(!isServed)
-        .animation(.easeOut(duration: 0.18), value: isServed)
+        .meeshyMotion(.rise, value: isServed)
         .animation(ComposerSelectionChrome.transition(reduceMotion: reduceMotion), value: objectSelection != nil)
     }
 

@@ -77,7 +77,7 @@ extension EnvironmentValues {
 struct ComposerTriggerOutlineStyle: ViewModifier {
     let recording: Bool
     var shown = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @Environment(\.composerCaptureProgress) private var progress
     @State private var startedAt = Date()
 
@@ -96,7 +96,7 @@ struct ComposerTriggerOutlineStyle: ViewModifier {
         .padding(-ComposerTriggerOutline.outset)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: capturing)
+        .meeshyMotion(.rise, value: capturing)
         .adaptiveOnChange(of: capturing) { _, enregistre in
             if enregistre { startedAt = Date() }
         }

@@ -84,7 +84,7 @@ struct ComposerDrawingBar: View, Equatable {
             }
         }
         .padding(.horizontal, MeeshySpacing.xs)
-        .adaptiveGlass(in: Capsule(), tint: Color.black.opacity(ComposerSceneRoundGlyph.veil))
+        .meeshyGlass(in: Capsule(), tone: .deep)
         .padding(.horizontal, MeeshySpacing.smPlus)
         .padding(.bottom, MeeshySpacing.sm)
         .accessibilityElement(children: .contain)

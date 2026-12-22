@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { callStore, isCallLive } from '@/lib/calls/call-store';
 import { pendingAttachmentOf, type PendingAttachment } from '@/lib/send/attachments';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
 
@@ -200,6 +201,10 @@ export function useRecorder(params?: {
    * défaut ne fait rien hors de la coque Android. */
   readonly microphone?: MicrophoneHold;
   readonly limit?: RecordingLimit;
+  /** Où va la prise que l'arrivée d'un appel arrête (#25901) ; à défaut, là où va celle que la limite arrête. */
+  readonly onCallTake?: (attachment: PendingAttachment) => void;
+  /** Injectable : le magasin d'appel que l'enregistreur écoute (défaut : celui de l'application). */
+  readonly callStoreApi?: Pick<typeof callStore, 'getState' | 'subscribe'>;
 }): {
   readonly state: RecorderState;
   /** `take.voicemailCallId` (#21180) : cette prise est la messagerie de cet appel manqué, la suivante redevient un vocal. */
@@ -415,6 +420,30 @@ export function useRecorder(params?: {
       });
     },
   });
+
+  /**
+   * **UN APPEL QUI COMMENCE ARRÊTE L'ENREGISTREMENT, EN GARDANT LA PRISE** (#25901, jumelle de
+   * `RecorderCallGuard.stopAllForCall()` iOS, `CallManager.swift:128`) : un vocal en cours capterait la sonnerie puis la
+   * voix de l'autre. Seul le passage de « pas d'appel » à « un appel vit » (sonnerie comprise) arrête ; la prise, si elle
+   * dépasse le seuil, va où va celle que la limite arrête.
+   */
+  const callStoreApi = params?.callStoreApi ?? callStore;
+  const latestRef = useRef({ state, stop, cancel, keep: params?.onCallTake ?? limit?.onReached });
+  latestRef.current = { state, stop, cancel, keep: params?.onCallTake ?? limit?.onReached };
+  useEffect(() => {
+    let live = isCallLive(callStoreApi.getState().call);
+    return callStoreApi.subscribe((next) => {
+      const was = live;
+      live = isCallLive(next.call);
+      if (was || !live) return;
+      const { state: current, stop: stopTake, cancel: cancelTake, keep } = latestRef.current;
+      if (current.status === 'requesting') cancelTake();
+      if (current.status !== 'recording') return;
+      void stopTake().then((attachment) => {
+        if (attachment !== null) keep?.(attachment);
+      });
+    });
+  }, [callStoreApi]);
 
   return { state, start, cancel, stop, reset };
 }

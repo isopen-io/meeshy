@@ -243,7 +243,7 @@ export function CommentComposer({
   const writing = useComposerWriting(formRef, onWritingChange, canWrite);
   /* LE MICRO DU COMPOSEUR DU FIL (#9318) — le même hook, la même barre
      d'enregistrement (`ComposerTray`, variante `recording-bar`). */
-  const recorder = useRecorder(recording);
+  const recorder = useRecorder({ ...recording, onCallTake: (piece) => setPending((current) => withCommentPiece(current, piece)) });
   const canRecord = recording !== undefined || recordingSupported();
   const isRecording = recorder.state.status === 'recording';
   const micNotice = MIC_NOTICE[recorder.state.status];

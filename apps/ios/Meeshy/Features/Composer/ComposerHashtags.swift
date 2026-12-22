@@ -213,6 +213,10 @@ nonisolated enum ComposerAudienceCopy {
         String(localized: "composer.audience.hashtags", defaultValue: "HASHTAGS", bundle: .main)
     }
 
+    static var removeHashtagHint: String {
+        String(localized: "composer.audience.hashtag.remove", defaultValue: "Retirer ce hashtag", bundle: .main)
+    }
+
     /// **L'avertissement qui justifie que les mentions vivent SUR cet écran.**
     ///
     /// Une personne mentionnée hors de l'audience ne verra jamais sa mention :

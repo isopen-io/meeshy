@@ -380,7 +380,7 @@ struct ComposerSceneSurface: View {
     /// et tout le reste du chrome s'efface : la
     /// place reste celle où l'on agit, l'outil en cours en est le seul
     /// occupant — `ComposerToolFocus` en porte la règle.
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @MeeshyReduceMotion var reduceMotion
 
     /// **L'écran LARGE** — la loi `ComposerSceneArrangement` a posé les rails
     /// (#13839, L6) : la place libre décide, jamais la classe de taille. Marges

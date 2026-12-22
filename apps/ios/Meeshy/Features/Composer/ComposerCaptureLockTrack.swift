@@ -18,7 +18,7 @@ import MeeshyUI
 struct ComposerCaptureLockTrack: View {
     let progress: Double
     var sealed = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     /// La longueur de la flèche pointillée qui mène du déclencheur au cadenas (A9).
     static let arrowLength: CGFloat = 36

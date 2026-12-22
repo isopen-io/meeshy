@@ -45,7 +45,7 @@ nonisolated enum ComposerShutterFeedback {
 /// Le flash du cadre, posé SUR l'image de la prise — à chaque tic de l'obturateur.
 struct ComposerShutterFlash: View {
     let tick: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @State private var opacity: Double = 0
 
     var body: some View {
@@ -81,7 +81,7 @@ struct ComposerShutterRing: View {
     static let ringWidth: CGFloat = 5
     static let stopSide: CGFloat = 28
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -101,7 +101,7 @@ struct ComposerShutterRing: View {
             }
         }
         .frame(width: Self.diameter, height: Self.diameter)
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8), value: recording)
+        .meeshyMotion(.morph, value: recording)
         .animation(reduceMotion ? nil : .linear(duration: 0.2), value: progress)
         .accessibilityHidden(true)
     }
@@ -110,7 +110,7 @@ struct ComposerShutterRing: View {
 /// Le déclencheur se contracte puis revient, à chaque toucher qui photographie.
 struct ComposerShutterPulse: ViewModifier {
     let tick: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
     @State private var pressed = false
 
     func body(content: Content) -> some View {
@@ -124,7 +124,7 @@ struct ComposerShutterPulse: ViewModifier {
         withAnimation(.easeOut(duration: 0.07)) { pressed = true }
         Task { @MainActor in
             _ = await cancellableSleep(for: .milliseconds(70))
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.6)) { pressed = false }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { pressed = false }
         }
     }
 }
