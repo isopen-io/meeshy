@@ -47,24 +47,17 @@ struct SecurityPhoneSection: View {
         .adaptiveOnChange(of: reduceMotion) { _, reduce in phoneFlow.reducesMotion = reduce }
     }
 
+    /// Le numéro lui-même et son badge : l'en-tête dit déjà « Téléphone ».
     private var currentPhoneRow: some View {
         HStack(spacing: MeeshySpacing.md) {
-            SecurityFieldIcon("phone.fill", color: MeeshyColors.indigo400Hex)
-
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(String(localized: "settings.security.phone.current", defaultValue: "Téléphone actuel", bundle: .main))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(theme.textMuted)
-
-                Text({
-                    if let phone = user?.phoneNumber, !phone.isEmpty {
-                        return "\(CountryPicker.flag(forPhoneNumber: phone)) \(phone)"
-                    }
-                    return String(localized: "settings.security.not_set", defaultValue: "Non défini", bundle: .main)
-                }())
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(user?.phoneNumber != nil ? theme.textPrimary : theme.textMuted)
-            }
+            Text({
+                if let phone = user?.phoneNumber, !phone.isEmpty {
+                    return "\(CountryPicker.flag(forPhoneNumber: phone)) \(phone)"
+                }
+                return String(localized: "settings.security.not_set", defaultValue: "Non défini", bundle: .main)
+            }())
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(user?.phoneNumber != nil ? theme.textPrimary : theme.textMuted)
 
             Spacer()
 
@@ -74,6 +67,8 @@ struct SecurityPhoneSection: View {
         }
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "settings.security.phone.current", defaultValue: "Téléphone actuel", bundle: .main))
     }
 
     private var idleActions: some View {
@@ -90,6 +85,7 @@ struct SecurityPhoneSection: View {
                 .foregroundColor(MeeshyColors.indigo400)
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .padding(.vertical, MeeshySpacing.sm)
+                .contentShape(SettingsVerticalSlackShape.compactText)
             }
 
             if let phone = user?.phoneNumber, !phone.isEmpty, user?.phoneVerifiedAt == nil {
@@ -104,6 +100,7 @@ struct SecurityPhoneSection: View {
                     .foregroundColor(MeeshyColors.success)
                     .padding(.horizontal, MeeshySpacing.mdPlus)
                     .padding(.vertical, MeeshySpacing.sm)
+                    .contentShape(SettingsVerticalSlackShape.compactText)
                 }
                 .disabled(phoneFlow.isSending)
             }
@@ -115,16 +112,9 @@ struct SecurityPhoneSection: View {
     }
 
     private var cancelButton: some View {
-        Button {
-            phoneFlow.cancel()
-        } label: {
-            Text(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(theme.textMuted)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .padding(.vertical, MeeshySpacing.sm)
-                .background(Capsule().fill(theme.textMuted.opacity(MeeshyOpacity.light)))
-        }
+        MeeshyButton(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main),
+                     kind: .tinted, size: .s36, width: .fill, tint: theme.textMuted,
+                     action: { phoneFlow.cancel() })
     }
 
     private var phoneEditContent: some View {
@@ -141,31 +131,13 @@ struct SecurityPhoneSection: View {
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.vertical, MeeshySpacing.sm)
 
-            HStack(spacing: MeeshySpacing.smPlus) {
-                cancelButton
-
-                Button {
-                    Task { await phoneFlow.sendCode() }
-                } label: {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        if phoneFlow.isSending {
-                            ProgressView().scaleEffect(0.7).tint(.white)
-                        }
-                        Text(String(localized: "settings.security.phone.send_code", defaultValue: "Envoyer le code", bundle: .main))
-                            .font(.footnote.weight(.bold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(
-                        Capsule().fill(
-                            phoneFlow.canSend
-                                ? MeeshyColors.indigo400
-                                : MeeshyColors.indigo400.opacity(0.4)
-                        )
-                    )
-                }
+            MeeshyButtonPair {
+                MeeshyButton(String(localized: "settings.security.phone.send_code", defaultValue: "Envoyer le code", bundle: .main),
+                             kind: .primary, size: .s36, width: .fill, isPending: phoneFlow.isSending,
+                             action: { Task { await phoneFlow.sendCode() } })
                 .disabled(!phoneFlow.canSend)
+            } secondary: {
+                cancelButton
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.bottom, MeeshySpacing.smPlus)
@@ -195,31 +167,13 @@ struct SecurityPhoneSection: View {
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.vertical, MeeshySpacing.sm)
 
-            HStack(spacing: MeeshySpacing.smPlus) {
-                cancelButton
-
-                Button {
-                    Task { await phoneFlow.verifyCode() }
-                } label: {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        if phoneFlow.isVerifying {
-                            ProgressView().scaleEffect(0.7).tint(.white)
-                        }
-                        Text(String(localized: "common.verify", defaultValue: "Vérifier", bundle: .main))
-                            .font(.footnote.weight(.bold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(
-                        Capsule().fill(
-                            phoneFlow.canVerify
-                                ? MeeshyColors.indigo400
-                                : MeeshyColors.indigo400.opacity(0.4)
-                        )
-                    )
-                }
+            MeeshyButtonPair {
+                MeeshyButton(String(localized: "common.verify", defaultValue: "Vérifier", bundle: .main),
+                             kind: .primary, size: .s36, width: .fill, isPending: phoneFlow.isVerifying,
+                             action: { Task { await phoneFlow.verifyCode() } })
                 .disabled(!phoneFlow.canVerify)
+            } secondary: {
+                cancelButton
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.bottom, MeeshySpacing.smPlus)

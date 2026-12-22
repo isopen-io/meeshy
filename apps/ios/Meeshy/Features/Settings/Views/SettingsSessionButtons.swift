@@ -41,10 +41,10 @@ struct SettingsLogoutButton: View {
         // et le `.disabled` ci-dessous empêche le double toucher.
         MeeshyButton(String(localized: "settings.logout.title", bundle: .main),
                      systemImage: "rectangle.portrait.and.arrow.forward",
-                     kind: .danger, width: .fill) {
+                     kind: .danger, width: .fill, action: {
             HapticFeedback.heavy()
             action()
-        }
+        })
         .disabled(isDisabled)
         .accessibilityLabel(String(localized: "settings.logout.a11y", bundle: .main))
         .accessibilityHint(String(localized: "settings.logout.hint", bundle: .main))
@@ -63,10 +63,10 @@ struct SettingsDeleteAccountButton: View {
     var body: some View {
         MeeshyButton(String(localized: "settings.delete_account", bundle: .main),
                      systemImage: "person.crop.circle.badge.minus",
-                     kind: .outline, width: .fill, tint: MeeshyColors.error) {
+                     kind: .outline, width: .fill, tint: MeeshyColors.error, action: {
             HapticFeedback.heavy()
             action()
-        }
+        })
         .disabled(isDisabled)
         .accessibilityLabel(String(localized: "settings.delete_account", bundle: .main))
         .accessibilityHint(String(localized: "settings.delete_account.hint", bundle: .main))

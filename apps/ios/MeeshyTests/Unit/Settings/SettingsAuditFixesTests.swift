@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -270,4 +271,72 @@ final class SettingsKitPassTests: XCTestCase {
         }.map(\.lastPathComponent)
         XCTAssertEqual(copies, [], "l'en-tête de section est SettingsSectionHeader (MeeshyUI/Settings)")
     }
+
+    // MARK: - Sécurité
+
+    func test_twoFactor_statusRow_saysOnlyTheState_andItsButtonsAreKit() throws {
+        let section = try code(Self.views + "SecurityTwoFactorSection.swift")
+        XCTAssertFalse(section.contains("2fa_status_label"), "« Statut 2FA » redisait l'en-tête")
+        XCTAssertFalse(section.contains("SecurityFieldIcon(\"shield.lefthalf.filled\""), "le bouclier de l'en-tête n'est pas redit")
+        XCTAssertTrue(section.contains(".accessibilityLabel(title)"))
+        XCTAssertEqual(section.components(separatedBy: "size: .s36").count - 1, 3)
+        XCTAssertFalse(section.contains("Capsule()"))
+    }
+
+    func test_conversationLock_moreMenu_existsOnlyWithSomethingToOffer() {
+        XCTAssertFalse(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: false))
+        XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 2, offersRemoval: false))
+        XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: true))
+    }
+
+    func test_conversationLock_countIsAPluralOfTheCatalog_writtenOnce() throws {
+        XCTAssertTrue(SecurityLockWords.locksText(count: 3).contains("3"))
+        XCTAssertFalse(SecurityLockWords.locksText(count: 3).contains("(s)"))
+        let section = try code(Self.views + "SecurityConversationLockSection.swift")
+        XCTAssertFalse(section.contains("verrou(s)"))
+        XCTAssertFalse(section.contains("checkmark.shield.fill"), "« Configuré » se dit sans bouclier qui le redouble")
+        XCTAssertFalse(section.contains("(\\(lockedCount))"), "le compte n'est plus redit sur le bouton")
+        XCTAssertEqual(section.components(separatedBy: "SecurityLockWords.locksText(count: lockedCount)").count - 1, 1)
+    }
+
+    func test_conversationLock_rareActionsLiveBehindTheMore_andInVoiceOverActions() throws {
+        let section = try code(Self.views + "SecurityConversationLockSection.swift")
+        XCTAssertTrue(section.contains("SettingsMoreMenu("))
+        XCTAssertTrue(section.contains(".accessibilityActions {"))
+        XCTAssertTrue(section.contains("if lockManager.offersMasterPinRemoval {"), "offersMasterPinRemoval gouverne toujours Supprimer")
+        XCTAssertFalse(section.contains("adaptiveGlassProminent"))
+        XCTAssertFalse(section.contains("Capsule().fill(MeeshyColors.warning)"))
+        XCTAssertTrue(section.contains("kind: .accent, size: .s36, tint: MeeshyColors.error"))
+    }
+
+    func test_securityScreen_rowsAreNavigationRows_whoseTilesDoNotRepeatTheirHeaders() throws {
+        let view = try code(Self.views + "SecurityView.swift")
+        XCTAssertEqual(view.components(separatedBy: "SettingsNavigationRow(").count - 1, 2)
+        XCTAssertTrue(view.contains("\"settings.security.change_password.a11y\", defaultValue: \"Changer le mot de passe\""))
+        XCTAssertEqual(view.components(separatedBy: "\"laptopcomputer.and.iphone\"").count - 1, 1, "le glyphe des sessions n'est plus redit")
+        XCTAssertTrue(view.contains("meeshyWithMotion(.travel, reduceMotion: reduce)"))
+        XCTAssertFalse(view.contains("MeeshyAnimation."))
+    }
+
+    func test_verticalTouchSlack_reaches44pt_withoutWidening() {
+        let path = SettingsVerticalSlackShape.compactText
+            .path(in: CGRect(x: 0, y: 0, width: 80, height: 32))
+        XCTAssertEqual(path.boundingRect.height, 44, accuracy: 0.001)
+        XCTAssertEqual(path.boundingRect.width, 80, accuracy: 0.001, "deux voisins d'une même ligne ne se chevauchent pas")
+    }
+
+    func test_emailAndPhone_rowsShowTheValue_andTheirButtonsAreKitOrSlackened() throws {
+        for (name, slackened) in [("SecurityEmailSection.swift", 3), ("SecurityPhoneSection.swift", 2)] {
+            let section = try code(Self.views + name)
+            XCTAssertFalse(section.contains("Capsule()"), name)
+            XCTAssertFalse(section.contains("ProgressView().scaleEffect"), "\(name) : l'attente se lit sur le bouton du kit")
+            XCTAssertTrue(section.contains("MeeshyButtonPair {"), name)
+            XCTAssertEqual(section.components(separatedBy: ".contentShape(SettingsVerticalSlackShape.compactText)").count - 1, slackened, name)
+            XCTAssertFalse(section.contains("SecurityFieldIcon(\"envelope.fill\"") || section.contains("SecurityFieldIcon(\"phone.fill\""), name)
+        }
+        let email = try code(Self.views + "SecurityEmailSection.swift")
+        XCTAssertTrue(email.contains("isPending: confirmation.isConfirming"))
+        XCTAssertTrue(email.contains(".accessibilityIdentifier(\"settings.security.email.confirmLink\")"))
+    }
 }
+

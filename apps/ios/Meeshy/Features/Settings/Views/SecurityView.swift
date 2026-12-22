@@ -169,7 +169,7 @@ struct SecurityView: View {
         landing = target
         let reduce = reduceMotion
         Task { await DelayedUI.perform(after: MeeshyMotion.pushSettle) {
-            meeshyWithAnimation(MeeshyAnimation.springDefault, reduceMotion: reduce) { proxy.scrollTo(target.rawValue, anchor: .center) }
+            meeshyWithMotion(.travel, reduceMotion: reduce) { proxy.scrollTo(target.rawValue, anchor: .center) }
         } }
     }
 
@@ -179,24 +179,11 @@ struct SecurityView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             SettingsSectionHeader(title: String(localized: "settings.security.password", defaultValue: "Mot de passe", bundle: .main), icon: "lock.fill", color: MeeshyColors.brandPrimaryHex)
 
-            Button {
+            SettingsNavigationRow(icon: "key.fill",
+                                  title: String(localized: "settings.security.change_password", defaultValue: "Changer", bundle: .main),
+                                  color: MeeshyColors.brandPrimaryHex,
+                                  accessibilityLabel: String(localized: "settings.security.change_password.a11y", defaultValue: "Changer le mot de passe", bundle: .main)) {
                 showChangePassword = true
-            } label: {
-                HStack(spacing: MeeshySpacing.md) {
-                    SecurityFieldIcon("key.fill", color: MeeshyColors.brandPrimaryHex)
-
-                    Text(String(localized: "settings.security.change_password", defaultValue: "Changer", bundle: .main))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(theme.textPrimary)
-
-                    Spacer()
-
-                    Image(systemName: "chevron.forward")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.textMuted)
-                }
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.md)
             }
             .background(SettingsSectionBackground(tint: MeeshyColors.brandPrimaryHex))
         }
@@ -209,24 +196,10 @@ struct SecurityView: View {
             SettingsSectionHeader(title: String(localized: "security_sessions_header", defaultValue: "Sessions"), icon: "laptopcomputer.and.iphone", color: MeeshyColors.indigo400Hex)
             SettingsSentence(text: String(localized: "security_sessions_summary", defaultValue: "Les appareils connectés à votre compte."))
 
-            Button {
+            SettingsNavigationRow(icon: "list.bullet.rectangle.portrait",
+                                  title: String(localized: "security_sessions_manage", defaultValue: "Voir les sessions"),
+                                  color: MeeshyColors.indigo400Hex) {
                 showActiveSessions = true
-            } label: {
-                HStack(spacing: MeeshySpacing.md) {
-                    SecurityFieldIcon("laptopcomputer.and.iphone", color: MeeshyColors.indigo400Hex)
-
-                    Text(String(localized: "security_sessions_manage", defaultValue: "Voir les sessions"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(theme.textPrimary)
-
-                    Spacer()
-
-                    Image(systemName: "chevron.forward")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(theme.textMuted)
-                }
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.md)
             }
             .background(SettingsSectionBackground(tint: MeeshyColors.indigo400Hex))
         }
