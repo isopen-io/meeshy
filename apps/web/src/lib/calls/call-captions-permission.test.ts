@@ -18,22 +18,38 @@ const call = (overrides: Partial<ActiveCall> = {}): ActiveCall =>
     transcription: 'idle', initiatorId: null, invitedBy: null, quality: null, ...overrides,
   }) as ActiveCall;
 
-function harness(options: { readonly permission: TranscriptionPermission; readonly grant?: boolean | TranscriptionPermission; readonly speech?: boolean; readonly known?: Promise<unknown>; readonly consent?: ReturnType<typeof browserTranscriptionConsent> }) {
+function harness(options: { readonly permission: TranscriptionPermission; readonly grant?: boolean | TranscriptionPermission; readonly speech?: boolean; readonly known?: Promise<unknown>; readonly consent?: ReturnType<typeof browserTranscriptionConsent>; readonly refuseSpeech?: boolean }) {
   const store = createCallStore();
   store.setState({ call: call() });
   let permission = options.permission;
   const captures: string[] = [];
   const asks: Array<(accepted: boolean) => void> = [];
   const requests: string[] = [];
-  const speech: SpeechSource | null = options.speech === false ? null : ({ language }) => { captures.push(language); return { stop: () => undefined }; };
+  const speech: SpeechSource | null =
+    options.speech === false
+      ? null
+      : ({ language, onFailure }) => {
+          if (options.refuseSpeech === true) {
+            onFailure('denied');
+            return { stop: () => undefined };
+          }
+          captures.push(language);
+          return { stop: () => undefined };
+        };
   const port = createCaptions(
     { callId: 'call-1', read: () => store.getState().call, update: (fn) => { const c = store.getState().call; if (c !== null) store.setState({ call: fn(c) }); }, emit: () => undefined, viewerId: () => 'u-me', now: () => 1, repeat: () => 0, stopRepeat: () => undefined, shown: () => undefined, bye: () => undefined },
     {
       speech, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w', elapsed: () => 0, serverMayHearCaptions: () => true,
       permission: () => options.consent?.read() ?? permission,
       requestPermission: async () => {
-        if (options.consent !== undefined) { requests.push('consent'); return options.consent.request(); }
- requests.push('system'); permission = options.grant === false ? 'denied' : options.grant === undefined || options.grant === true ? 'authorized' : options.grant; return permission; },
+        if (options.consent !== undefined) {
+          requests.push('consent');
+          return options.consent.request();
+        }
+        requests.push('system');
+        permission = options.grant === false ? 'denied' : options.grant === undefined || options.grant === true ? 'authorized' : options.grant;
+        return permission;
+      },
       ask: (answer) => void asks.push(answer),
       ...(options.known === undefined ? {} : { permissionKnown: options.known }),
     },
@@ -232,6 +248,28 @@ describe('l’accord retenu par l’utilisateur sur le web (D-270)', () => {
     await h.settle();
     expect(h.captures).toEqual([]);
     expect(consent(held).read()).toBe('notDetermined');
+  });
+
+  test('ouvrir mes propres sous-titres vaut accord : pas de plaque, l’accord est retenu, la capture démarre', async () => {
+    const held = storage();
+    const h = harness({ permission: 'notDetermined', consent: consent(held) });
+    h.port.toggle();
+    await h.settle();
+    expect(h.asks).toHaveLength(0);
+    expect(h.requests).toEqual(['consent']);
+    expect(h.captures).toEqual(['fr']);
+    expect(consent(held).read()).toBe('authorized');
+  });
+
+  test('accord donné, puis le moteur de reconnaissance refuse : l’état dit « refusé » et plus rien ne se demande', async () => {
+    const held = storage();
+    held.setItem('meeshy.call.transcription-consent.u-me', '1');
+    const h = harness({ permission: 'notDetermined', consent: consent(held), refuseSpeech: true });
+    h.peerListens();
+    expect(h.state()).toBe('denied');
+    h.port.micChanged();
+    expect(h.asks).toHaveLength(0);
+    expect(h.requests).toEqual([]);
   });
 
   test('accord déjà donné : la capture démarre sans plaque ni nouvelle demande', () => {

@@ -2,6 +2,7 @@ import '@/styles/call-button-press.css';
 import { useEffect } from 'react';
 
 import type { CallPlaque } from '@/lib/calls/call-plaque';
+import { TRANSCRIPTION_PERMISSION_SYMBOL } from '@/lib/calls/call-transcription-permission';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
@@ -38,10 +39,10 @@ function Chip({ title, accent, onPress, data }: { readonly title: string; readon
   );
 }
 
-/** `captions.bubble` (iOS) : une bulle de dialogue à deux lignes de sous-titre ; un autre nom reste un glyphe de texte. */
+/** `captions.bubble` (iOS, `TRANSCRIPTION_PERMISSION_SYMBOL`) : une bulle de dialogue à deux lignes de sous-titre ; un autre nom reste un glyphe de texte. */
 function PlaqueSymbol({ symbol }: { readonly symbol: string | null | undefined }) {
   if (symbol === undefined || symbol === null) return null;
-  if (symbol !== 'captions.bubble') return <span aria-hidden="true">{symbol} </span>;
+  if (symbol !== TRANSCRIPTION_PERMISSION_SYMBOL) return <span aria-hidden="true">{symbol} </span>;
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="me-1.5 inline-block align-[-2px]" data-call-plaque-symbol={symbol}>
       <path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
