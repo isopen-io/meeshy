@@ -52,6 +52,18 @@ const screenGlyph = (name: keyof typeof CALL_SCREEN_GLYPHS, size: number): React
 
 type Tray = 'filters' | 'replies' | null;
 
+/**
+ * L'étage ne passe en modale qu'au-dessus d'une modale étrangère (`use-call-presentation.ts`) : la bannière qu'il porte
+ * en modale sonne donc sur un écran COUVERT, sous lequel un appel réduit se peindrait vivant et invisible (#25914).
+ */
+const stageRaisedOverModal = (element: Element | null): boolean => {
+  try {
+    return element?.closest('dialog')?.matches(':modal') === true;
+  } catch {
+    return false;
+  }
+};
+
 function Preview({ call }: { readonly call: ActiveCall }) {
   const playing = hasLiveVideo(call.preview);
   return (
@@ -204,7 +216,7 @@ function useArrival(card: { readonly current: HTMLElement | null }): void {
   }, []);
 }
 
-export default function CallIncomingBanner({ call }: { readonly call: ActiveCall }) {
+export default function CallIncomingBanner({ call, screenCovered }: { readonly call: ActiveCall; readonly screenCovered?: () => boolean }) {
   const language = currentInterfaceLanguage();
   const video = call.media === 'video';
   const [choice, setChoice] = useState<IncomingChoice>({
@@ -231,7 +243,8 @@ export default function CallIncomingBanner({ call }: { readonly call: ActiveCall
     impact('medium');
     callActions.accept(incomingAcceptOptions(choice));
     if (full) return;
-    const landing = bannerAnswerLanding(video);
+    const landing = bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
+    if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();
     else callActions.minimize();
   };
