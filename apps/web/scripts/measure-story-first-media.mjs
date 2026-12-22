@@ -18,6 +18,7 @@
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { networkNamed } from './lib/network-profiles.mjs';
 
@@ -29,10 +30,12 @@ const STORIES = (process.env.STORIES ?? 'st-video,st-amie-2').split(',');
 const VIEWPORT = { width: 390, height: 844 };
 /** `NET=4g` ou `NET=slow4g` (`lib/network-profiles.mjs`) ; absent = réseau local. */
 const NET = networkNamed(process.env.NET);
-/** Le chunk qui porte le catalogue des dessins de décor, quel que soit le nom que la construction lui donne. */
+/** Le chunk qui porte le catalogue des dessins de décor, quel que soit le nom que la construction lui donne — lu sur sa désignation, l'URL n'en portant que l'empreinte (#25747). */
 const DECOR_CHUNK = /\/assets\/(use-decor-designs|catalog)-[A-Za-z0-9_-]{7}\.js$/;
 
-const servers = await Promise.all(DISTS.map(async (name) => ({ name, served: await startDistServer(join(APP, name, '/'), { serviceWorker: false }) })));
+const servers = await Promise.all(
+  DISTS.map(async (name) => ({ name, manifest: readChunkManifest(join(APP, name)), served: await startDistServer(join(APP, name, '/'), { serviceWorker: false }) })),
+);
 const browser = await launchChromium();
 
 const watch = (minWidth) => {
@@ -47,7 +50,7 @@ const watch = (minWidth) => {
   }).observe(document, { subtree: true, childList: true, attributes: true });
 };
 
-async function pass(base, story) {
+async function pass(base, story, manifest) {
   const context = await browser.newContext({ viewport: VIEWPORT, locale: 'en-US', serviceWorkers: 'block' });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -59,16 +62,15 @@ async function pass(base, story) {
   await page.addInitScript(watch, VIEWPORT.width * 0.8);
   await page.goto(`${base}/story/${story}`, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.__firstMedia !== undefined, null, { timeout: 30000 });
-  const result = await page.evaluate((decorChunk) => {
+  const { paths, ...result } = await page.evaluate(() => {
     const at = window.__firstMedia;
     const nav = performance.getEntriesByType('navigation')[0];
     const before = performance.getEntriesByType('resource').filter((entry) => entry.responseEnd <= at);
     const bytes = before.reduce((sum, entry) => sum + entry.encodedBodySize, nav?.encodedBodySize ?? 0);
-    const decor = before.some((entry) => new RegExp(decorChunk).test(new URL(entry.name).pathname));
-    return { at, bytes, files: before.length + 1, decor };
-  }, DECOR_CHUNK.source);
+    return { at, bytes, files: before.length + 1, paths: before.map((entry) => entry.name) };
+  });
   await context.close();
-  return result;
+  return { ...result, decor: paths.some((url) => DECOR_CHUNK.test(manifest.designateUrl(url).split('?')[0])) };
 }
 
 const median = (values) => {
@@ -79,9 +81,9 @@ const median = (values) => {
 const rows = new Map();
 for (let run = 0; run < RUNS; run += 1) {
   for (const story of STORIES) {
-    for (const { name, served } of servers) {
+    for (const { name, served, manifest } of servers) {
       const key = `${story} · ${name}`;
-      const sample = await pass(served.base, story);
+      const sample = await pass(served.base, story, manifest);
       rows.set(key, [...(rows.get(key) ?? []), sample]);
     }
   }

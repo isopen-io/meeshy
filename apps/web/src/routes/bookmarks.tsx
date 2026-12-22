@@ -9,6 +9,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { FeedPostCard } from '@/components/feed-post-card';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
+import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
@@ -41,7 +42,8 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
-import { Link } from '@/routes/route-table';
+import { href, Link } from '@/routes/route-table';
+import { navigate } from '@/lib/router';
 
 import { FeedSkeleton } from './feed';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
@@ -103,10 +105,12 @@ export function BookmarksHeader() {
         replace
         onClick={returnToOrigin}
         aria-label={translate(language, 'reels.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+        <ChromeActionDisc>
+          <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
+        </ChromeActionDisc>
       </Link>
       <h1 className="min-w-0 flex-1 truncate text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
         {translate(language, 'bookmarks.title')}
@@ -132,26 +136,22 @@ export function BookmarksHeader() {
 export function BookmarksEmpty() {
   const language = currentInterfaceLanguage();
   return (
-    <li className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)', opacity: 0.4 }}>
-        <GlyphSvg glyph={FEED_GLYPHS.bookmark} size={44} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, 'bookmarks.empty.title')}
-      </p>
+    <li className="grid flex-1 content-center justify-items-center gap-3">
+      <MeeshyStateBlock
+        kind="empty"
+        title={translate(language, 'bookmarks.empty.title')}
+        glyph={<GlyphSvg glyph={FEED_GLYPHS.bookmark} size={28} />}
+        primary={{ title: translate(language, 'bookmarks.empty.cta'), perform: openFeed }}
+        announces={false}
+      />
       <InfoAlone
         hint={{ label: translate(language, 'bookmarks.empty.question'), text: translate(language, 'bookmarks.empty.subtitle'), glyph: SETTINGS_GLYPHS.info }}
       />
-      <Link
-        to="feed"
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'bookmarks.empty.cta')}
-      </Link>
     </li>
   );
 }
+
+const openFeed = (): void => navigate(href('feed'));
 
 /** `status === 'error'`, à CACHE VIDE — miroir `FeedError` (`feed.tsx`) : le
  * hors-ligne dit autre chose que la panne, et la reprise reste offerte dans

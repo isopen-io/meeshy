@@ -72,6 +72,18 @@ const PRECACHE_ADMIN_CODE = [/^src\/routes\/admin[^/]*$/, /^src\/lib\/api\/admin
 
 export const isAdminCode = (module: string): boolean => isAdminModule(module) || PRECACHE_ADMIN_CODE.some((pattern) => pattern.test(module));
 
+/**
+ * JAMAIS À L'INSTALLATION, même atteints statiquement par le socle : le flou
+ * d'arrière-plan par segmentation (#8471 — MediaPipe, au premier flou que la
+ * caméra ne fait pas) et les noms de recherche des emojis (#10531 — sept
+ * langues, lus seulement par qui CHERCHE un emoji). Ils sont désignés par le
+ * NOM de leur chunk : leur URL n'en porte plus que l'empreinte (#25747), et
+ * un motif `globIgnores` sur le nom ne les verrait plus.
+ */
+export const NEVER_PRECACHED_CHUNKS: readonly RegExp[] = [/^video-effects-segmentation$/, /^emoji-names-[a-z]{2}$/];
+
+const neverPrecached = (chunk: BuiltChunk | undefined): boolean => chunk !== undefined && NEVER_PRECACHED_CHUNKS.some((pattern) => pattern.test(chunk.name));
+
 /** Les fichiers du socle : l'entrée du document et les écrans nommés, avec leur fermeture statique et leurs feuilles. */
 export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonly string[] = SOCLE_MODULES): SocleSelection {
   const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
@@ -93,7 +105,7 @@ export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonl
   const admin = [...reached].flatMap((file) =>
     (byFile.get(file)?.modules ?? []).filter(isAdminCode).map((module) => `${module} (${file})`),
   );
-  return { files: new Set([...reached, ...css]), missing, admin };
+  return { files: new Set([...reached, ...css].filter((file) => !neverPrecached(byFile.get(file)))), missing, admin };
 }
 
 /** Un script ou une feuille du bundle : la seule famille d'entrées que ce filtre tranche. */
