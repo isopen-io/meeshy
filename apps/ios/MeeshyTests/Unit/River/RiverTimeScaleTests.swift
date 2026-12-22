@@ -84,4 +84,21 @@ final class RiverTimeScaleTests: XCTestCase {
         XCTAssertEqual(months.unit, .month)
         XCTAssertEqual(months.label(atFraction: 0), "août 2026")
     }
+
+    // MARK: - VoiceOver règle l'axe cran par cran (#25874, sang-27)
+
+    func test_steppedFraction_forward_landsOnTheNextTick() throws {
+        let threeDays = try XCTUnwrap(scale([0, 3 * RiverTimeScale.dayMs - 1]))
+        let first = try XCTUnwrap(threeDays.ticks.first)
+        XCTAssertEqual(threeDays.steppedFraction(from: 0, forward: true), first.fraction, accuracy: 1e-9)
+        XCTAssertEqual(threeDays.steppedFraction(from: first.fraction, forward: false), 0, accuracy: 1e-9)
+    }
+
+    func test_steppedFraction_atTheEnds_staysOnTheTrack() throws {
+        let threeDays = try XCTUnwrap(scale([0, 3 * RiverTimeScale.dayMs - 1]))
+        XCTAssertEqual(threeDays.steppedFraction(from: 1, forward: true), 1)
+        XCTAssertEqual(threeDays.steppedFraction(from: 0, forward: false), 0)
+        let last = try XCTUnwrap(threeDays.ticks.last)
+        XCTAssertEqual(threeDays.steppedFraction(from: last.fraction, forward: true), 1, accuracy: 1e-9)
+    }
 }

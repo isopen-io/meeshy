@@ -112,7 +112,11 @@ struct RiverStreamHost: View {
     /// #9617 — reçoit les cadres mesurés : une capture y lit ce qui est à l'écran.
     var captureSurface: MeasuredCaptureSurface? = nil
     @ObservedObject var navigation: RiverNavigationController
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -337,16 +341,22 @@ struct RiverStreamHost: View {
         let animated = landingIsAnimated
         scroll(animated: animated) { proxy.scrollTo(target.rank, anchor: UnitPoint(x: 0, y: landingAnchor.y)) }
         let x = columns.horizontalOffset(centeringLane: target.laneIndex, paneWidth: paneWidth)
-        DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.4 : 0)) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? Self.landingSettleDelay : 0)) {
             horizontalRequest = RiverHorizontalOffsetWriter.Request(
                 token: (horizontalRequest?.token ?? 0) + 1, x: x, animated: animated
             )
         }
     }
 
+    /// La glissade horizontale part quand le voyage vertical (`travel`, K26) s'est posé : sa durée, jamais un
+    /// littéral recopié à côté du ressort.
+    static var landingSettleDelay: Double {
+        Double(MeeshyMotionRecipe.resolve(token: .travel).durationMilliseconds) / 1000
+    }
+
     private func scroll(animated: Bool, _ body: () -> Void) {
         if animated {
-            withAnimation(.easeInOut(duration: RiverMetrics.Motion.landingDuration)) { body() }
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion) { body() }
         } else {
             body()
         }
@@ -484,7 +494,7 @@ struct RiverStreamHost: View {
         // sur la bande où le curseur ancré en bas (`landingAnchor`) fait
         // reposer la bulle la plus récente : sans surface propre, la pastille
         // d'avatar et les trois points se peignaient à nu par-dessus le texte
-        // de cette bulle. `.background(.ultraThinMaterial, in: Capsule())`
+        // de cette bulle. `.meeshyGlass(in: Capsule(), tone: .theme)`
         // donne au bandeau la même lisibilité que la tenue capsule, sans
         // changer sa tenue mandatée (`isFlat: true`).
         .overlay(alignment: .bottom) {
@@ -497,13 +507,15 @@ struct RiverStreamHost: View {
                 )
                 .padding(.horizontal, MeeshySpacing.smPlus)
                 .padding(.vertical, MeeshySpacing.xs)
-                .background(.ultraThinMaterial, in: Capsule())
+                .meeshyGlass(in: Capsule(), tone: .theme)
                 .padding(.bottom, bottomInset)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
                 // Décoration : elle ne prend jamais un doigt destiné à la
                 // bulle qui passe dessous.
                 .allowsHitTesting(false)
             }
         }
+        .meeshyMotion(.rise, value: typingParticipants.isEmpty)
         // Les cadres publiés bougent à chaque défilement : c'est le signal
         // qui montre la poignée, sans second lecteur d'offset.
         .adaptiveOnChange(of: frames) { _, _ in noteScrollActivity() }

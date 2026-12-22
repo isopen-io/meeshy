@@ -155,6 +155,7 @@ struct FallDetailSection: View {
 struct OwnFallBanner: View {
     let answer: @MainActor () async -> Bool
     @State private var isAnswering = false
+    @State private var hasFailed = false
 
     var body: some View {
         HStack(spacing: MeeshySpacing.md) {
@@ -165,26 +166,25 @@ struct OwnFallBanner: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(FallDetectionWording.ownBannerTitle)
                     .font(.subheadline.weight(.semibold))
-                Text(FallDetectionWording.ownBannerSubtitle)
+                Text(hasFailed ? FallDetectionWording.imOkFailed : FallDetectionWording.ownBannerSubtitle)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(hasFailed ? AnyShapeStyle(MeeshyColors.error) : AnyShapeStyle(.secondary))
+                    .meeshyMotion(.morph, value: hasFailed)
+                    .accessibilityIdentifier("fall.own.subtitle")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
+            MeeshyButton(FallDetectionWording.imOk, kind: .accent, size: .s44,
+                         tint: MeeshyColors.successDeep, isPending: isAnswering) {
                 isAnswering = true
                 Task {
                     let sent = await answer()
                     isAnswering = false
-                    if !sent { FeedbackToastManager.shared.showError(FallDetectionWording.imOkFailed) }
+                    hasFailed = !sent
+                    if !sent {
+                        UIAccessibility.post(notification: .announcement, argument: FallDetectionWording.imOkFailed)
+                    }
                 }
-            } label: {
-                Text(FallDetectionWording.imOk)
-                    .font(.subheadline.weight(.bold))
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
-                    .padding(.horizontal, MeeshySpacing.md)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(MeeshyColors.success)
             .disabled(isAnswering)
             .accessibilityIdentifier("fall.own.ok")
         }
@@ -204,6 +204,11 @@ struct OwnFallBannerOverlay: ViewModifier {
     let answer: @MainActor () async -> Bool
     @State private var detectedAt: Date?
     @State private var expired = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     func body(content: Content) -> some View {
         content
@@ -211,15 +216,18 @@ struct OwnFallBannerOverlay: ViewModifier {
                 if let expiresAt = OwnFallEpisode.expiry(of: detectedAt), !expired {
                     OwnFallBanner(answer: answer)
                         .padding(.top, MeeshySpacing.sm)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                         .task(id: expiresAt) {
                             do { try await Task.sleep(for: .seconds(max(0, expiresAt.timeIntervalSinceNow))) } catch { return }
-                            expired = true
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { expired = true }
                         }
                 }
             }
             .onReceive(episodes) { next in
-                detectedAt = next
-                expired = OwnFallEpisode.expiry(of: next).map { $0 <= Date() } ?? false
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                    detectedAt = next
+                    expired = OwnFallEpisode.expiry(of: next).map { $0 <= Date() } ?? false
+                }
             }
     }
 }

@@ -190,7 +190,7 @@ final class RiverTypingIndicatorTests: XCTestCase {
             "tenue PLATE — la capsule reste le rendu du mode bulles (matrice §5)."
         )
         XCTAssertTrue(
-            overlay.contains(".background(.ultraThinMaterial, in: Capsule())"),
+            overlay.contains(".meeshyGlass(in: Capsule(), tone: .theme)"),
             "le bandeau doit porter sa PROPRE surface (F3, revue adversariale 2026-08-25) : sans " +
             "elle, la tenue plate (pastille d'avatar + trois points) se peint à nu sur la dernière " +
             "bulle — le curseur ancré en bas (`landingAnchor`) la fait reposer exactement là. Corps " +

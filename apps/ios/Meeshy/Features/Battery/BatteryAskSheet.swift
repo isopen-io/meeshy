@@ -11,20 +11,15 @@ struct BatteryAskSheet: View {
     let close: () -> Void
 
     @State private var sending: BatteryAskAnswer?
+    @State private var failure: String?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: MeeshySpacing.lg) {
             HStack {
                 Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(BatteryAskWording.close)
-                .accessibilityIdentifier("battery.ask.close")
+                MeeshyGlassButton(systemImage: "xmark", label: BatteryAskWording.close, size: .s36, action: close)
+                    .accessibilityIdentifier("battery.ask.close")
             }
             avatar
             Text(BatteryAskWording.title(name: ask.asker.name))
@@ -40,9 +35,19 @@ struct BatteryAskSheet: View {
                 answerButton(.no, kind: .glass)
                 answerButton(.yes, kind: .primary)
             }
+            if let failure {
+                Text(failure)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(MeeshyColors.error)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityIdentifier("battery.ask.failure")
+            }
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.bottom, MeeshySpacing.xl)
+        .meeshyMotion(.rise, value: failure)
         .presentationDetents([.medium])
         .accessibilityIdentifier("battery.ask.sheet")
     }
@@ -71,10 +76,16 @@ struct BatteryAskSheet: View {
                      isPending: sending == value) {
             guard sending == nil else { return }
             sending = value
+            failure = nil
             Task {
                 let outcome = await answer(value)
                 sending = nil
-                if let notice = BatteryAskWording.notice(for: outcome) { FeedbackToastManager.shared.showError(notice) }
+                failure = BatteryAskWording.inlineFailure(for: outcome)
+                if let failure {
+                    UIAccessibility.post(notification: .announcement, argument: failure)
+                } else if let notice = BatteryAskWording.notice(for: outcome) {
+                    FeedbackToastManager.shared.showError(notice)
+                }
             }
         }
         .disabled(sending != nil)
@@ -161,6 +172,12 @@ nonisolated enum BatteryAskWording {
         case .gone: return gone
         case .invalid, .rateLimited, .failed: return answerFailed
         }
+    }
+
+    /// L'échec qui se lit SOUS Oui/Non : seulement quand la modale reste ouverte (`closesTheAsk == false`). Une
+    /// modale qui se ferme n'a plus de place où l'écrire : son avis part en toast, faute d'autre lieu.
+    static func inlineFailure(for outcome: BatteryAskAnswerOutcome) -> String? {
+        closesTheAsk(outcome) ? nil : notice(for: outcome)
     }
 
     /// Ce que l'écran dit d'une demande refusée ; `nil` quand elle est partie.
