@@ -422,4 +422,15 @@ final class ProfileOnceTests: XCTestCase {
         XCTAssertTrue(decor.contains("adaptiveOnChange(of: model.failedSide)"), "l'annonce VoiceOver suit le côté")
         XCTAssertFalse(decor.contains("foregroundStyle(MeeshyColors.error)"), "plus de texte d'échec au pied de la feuille")
     }
+
+    // MARK: - Les filtres de publications (profil-28, profil-29)
+
+    func test_publicationFilters_toggleWithTheDiscreetK26Rise() throws {
+        for path in ["Meeshy/Features/Profile/Views/ProfileOtherPublicationsGrid.swift",
+                     "Meeshy/Features/Profile/Views/ProfileUserPostsList.swift"] {
+            let source = try code(path)
+            XCTAssertFalse(source.contains("MeeshyAnimation.springFast"), "\(path) : plus de ressort redéclaré au site")
+            XCTAssertTrue(source.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"), path)
+        }
+    }
 }
