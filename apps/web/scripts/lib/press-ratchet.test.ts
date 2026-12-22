@@ -110,8 +110,10 @@ const sourcesOfTree = () =>
  * diffusion passent sur AdminButton : 582 et 10 sur l'arbre fusionné avec dev.
  * Publications et lens (#25450) : « retirer le filtre d'auteur » passe sur AdminButton : 581 et 10 sur l'arbre
  * fusionné avec dev.
+ * La fiche membre (#25496) : la rangée d'une conversation répond à l'appui (`btn-press-fade`) : 580 et 10 sur l'arbre
+ * fusionné avec dev (fdeefe95d66).
  */
-const PLAFOND = { mute: 581, durations: 10 } as const;
+const PLAFOND = { mute: 580, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
