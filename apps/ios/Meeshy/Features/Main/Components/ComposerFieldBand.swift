@@ -165,6 +165,7 @@ struct ComposerFieldBandContent<Options: View>: View {
                 EmptyView()
             }
         }
+        .preference(key: ComposerBandOpenKey.self, value: occupant != .empty)
         .animation(MeeshyMotion.animation(.rise, reduce: still), value: occupant)
     }
 
