@@ -29,10 +29,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "settings.security.locks",
           "androidName": "security_lock_locks",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",
