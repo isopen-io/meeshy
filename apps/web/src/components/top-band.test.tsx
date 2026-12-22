@@ -18,9 +18,10 @@ import { isRecallingPlayerBanner, recallPlayerBanner } from '@/lib/view/player-b
 import { BannerRecallMount } from '@/lib/view/use-banner-recall';
 import { reportCallResumeShown } from '@/lib/view/top-band';
 import { createActMounter } from '@/test-support/act-mount';
+import { createManualClock } from '@/test-support/manual-clock';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { TopBand } from './top-band';
+import { TopBand, type VisitTiming } from './top-band';
 
 /**
  * LE BANDEAU DU HAUT (#9494) — l'appel prime, puis l'audio ; la bannière du
@@ -205,10 +206,23 @@ describe('quand la bannière n’a pas de place', () => {
  * les témoins les réduisent à quelques millisecondes.
  */
 const TIMING = { holdMs: 40, exitMs: 40 } as const;
-const sleep = async (ms: number): Promise<void> => {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-  });
+
+/**
+ * L'HORLOGE DE LA VISITE ET DU RAPPEL (#25826) — leurs durées ne passent que quand le témoin le dit, une milliseconde
+ * à la fois sous `act` : chaque échéance armée par un effet (la présence arme la sortie, la sortie le retrait) l'est
+ * avant la milliseconde suivante, comme dans le navigateur, et jamais la charge du poste ne décide de ce qu'on lit.
+ */
+const ticking = () => {
+  const clock = createManualClock();
+  return {
+    schedule: clock.schedule,
+    timing: (durations: VisitTiming): VisitTiming => ({ ...durations, schedule: clock.schedule }),
+    elapse: async (ms: number): Promise<void> => {
+      for (let elapsed = 0; elapsed < ms; elapsed += 1) {
+        await act(async () => clock.advance(1));
+      }
+    },
+  };
 };
 
 /**
@@ -220,19 +234,21 @@ describe('la bannière rappelée', () => {
   type Cached = { game: { missions: { unlocked: boolean; items: { completedAt: string | null }[] } } };
 
   test('tirer la liste la rappelle : elle revient le temps du rappel, puis repart', async () => {
-    const host = await mount(<TopBand routeKey="list" signedIn timing={RECALL} />);
+    const clock = ticking();
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(RECALL)} />);
     expect(await waitForBanner(host)).not.toBeNull();
-    await sleep(160);
+    await clock.elapse(160);
     expect(host.querySelector('[data-player-slot]')).toBeNull();
-    await act(async () => recallPlayerBanner({ ms: 60 }));
+    await act(async () => recallPlayerBanner({ ms: 60, schedule: clock.schedule }));
     expect(await waitForBanner(host)).not.toBeNull();
     expect(isRecallingPlayerBanner()).toBe(true);
-    await sleep(200);
+    await clock.elapse(200);
     expect(host.querySelector('[data-player-slot]')).toBeNull();
     expect(playerBannerVisitStore.getState().phase).toBe('gone');
   });
 
   test('un acte réalisé, arrivé dans le cache, la rappelle sans aucune requête', async () => {
+    const clock = ticking();
     const before = appQueryClient.getQueryData<Cached>(ENGAGEMENT_PROGRESS_QUERY_KEY);
     if (before === undefined) throw new Error('progression de démonstration attendue');
     const day = (done: number): Cached => ({
@@ -243,12 +259,12 @@ describe('la bannière rappelée', () => {
       appQueryClient.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, day(1));
       const host = await mount(
         <>
-          <TopBand routeKey="list" signedIn timing={RECALL} />
-          <BannerRecallMount signedIn />
+          <TopBand routeKey="list" signedIn timing={clock.timing(RECALL)} />
+          <BannerRecallMount signedIn schedule={clock.schedule} />
         </>,
       );
       expect(await waitForBanner(host)).not.toBeNull();
-      await sleep(160);
+      await clock.elapse(160);
       expect(host.querySelector('[data-player-slot]')).toBeNull();
       await act(async () => appQueryClient.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, day(2)));
       expect(await waitForBanner(host)).not.toBeNull();
@@ -259,9 +275,10 @@ describe('la bannière rappelée', () => {
   });
 
   test('« Jeu masqué » : ni le geste ni un acte ne la rappellent', async () => {
+    const clock = ticking();
     gamePrefs.set({ hidden: true });
-    const host = await mount(<TopBand routeKey="list" signedIn timing={RECALL} />);
-    await act(async () => recallPlayerBanner({ ms: 60 }));
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(RECALL)} />);
+    await act(async () => recallPlayerBanner({ ms: 60, schedule: clock.schedule }));
     await settle();
     expect(host.querySelector('[data-player-banner]')).toBeNull();
   });
@@ -269,44 +286,48 @@ describe('la bannière rappelée', () => {
 
 describe('la bannière n’est là qu’à l’ouverture de l’application', () => {
   test('peinte, elle reste pendant la présence puis sort en remontant (inerte), puis le bandeau se vide', async () => {
-    const host = await mount(<TopBand routeKey="list" signedIn timing={{ holdMs: 60, exitMs: 80 }} />);
+    const clock = ticking();
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing({ holdMs: 60, exitMs: 80 })} />);
     expect(await waitForBanner(host)).not.toBeNull();
     expect(host.querySelector('[data-player-slot]')?.getAttribute('data-player-slot')).toBe('shown');
-    await sleep(90);
+    await clock.elapse(90);
     const slot = host.querySelector('[data-player-slot]');
     expect(slot?.getAttribute('data-player-slot')).toBe('expiring');
     expect(slot?.hasAttribute('inert')).toBe(true);
     expect(slot?.className).toContain('player-banner-slot-expiring');
-    await sleep(120);
+    await clock.elapse(120);
     expect(host.querySelector('[data-player-slot]')).toBeNull();
     expect(playerBannerVisitStore.getState().phase).toBe('gone');
   });
 
   test('retirée, elle ne revient ni au changement de route ni à un nouveau rendu', async () => {
-    const host = await mount(<TopBand routeKey="list" signedIn timing={TIMING} />);
+    const clock = ticking();
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(TIMING)} />);
     expect(await waitForBanner(host)).not.toBeNull();
-    await sleep(160);
+    await clock.elapse(160);
     expect(host.querySelector('[data-player-slot]')).toBeNull();
-    const again = await mount(<TopBand routeKey="calls" signedIn timing={TIMING} />);
+    const again = await mount(<TopBand routeKey="calls" signedIn timing={clock.timing(TIMING)} />);
     await settle();
     expect(again.querySelector('[data-player-banner]')).toBeNull();
   });
 
   test('une nouvelle ouverture de l’application (retour après une vraie absence) la rappelle', async () => {
-    const host = await mount(<TopBand routeKey="list" signedIn timing={TIMING} />);
+    const clock = ticking();
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(TIMING)} />);
     expect(await waitForBanner(host)).not.toBeNull();
-    await sleep(160);
+    await clock.elapse(160);
     expect(host.querySelector('[data-player-slot]')).toBeNull();
     await act(async () => playerBannerVisitStore.getState().send('reopened'));
     expect(await waitForBanner(host)).not.toBeNull();
   });
 
   test('un appel tient la place moins longtemps que la fenêtre d’ouverture : la bannière paraît à son départ, ses 30 s entières', async () => {
+    const clock = ticking();
     callStore.setState({
       waiting: { callId: 'c1', conversationId: 'conv-1', media: 'audio', callerName: 'Amina', callerAvatar: null, isGroup: false, title: 'Amina' },
     });
-    const host = await mount(<TopBand routeKey="list" signedIn timing={{ holdMs: 2_000, exitMs: 40 }} />);
-    await sleep(60);
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing({ holdMs: 2_000, exitMs: 40 })} />);
+    await clock.elapse(60);
     expect(playerBannerVisitStore.getState().phase).toBe('armed');
     await act(async () => callStore.setState({ waiting: null }));
     expect(await waitForBanner(host)).not.toBeNull();
@@ -314,47 +335,52 @@ describe('la bannière n’est là qu’à l’ouverture de l’application', ()
   });
 
   test('jamais peinte pendant la fenêtre d’ouverture (un appel qui dure) : la visite se ferme, la bannière ne surgit pas en pleine session', async () => {
+    const clock = ticking();
     callStore.setState({
       waiting: { callId: 'c1', conversationId: 'conv-1', media: 'audio', callerName: 'Amina', callerAvatar: null, isGroup: false, title: 'Amina' },
     });
-    const host = await mount(<TopBand routeKey="list" signedIn timing={TIMING} />);
-    await sleep(160);
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(TIMING)} />);
+    await clock.elapse(160);
     expect(playerBannerVisitStore.getState().phase).toBe('gone');
     await act(async () => callStore.setState({ waiting: null }));
-    await sleep(60);
+    await clock.elapse(60);
     expect(host.querySelector('[data-player-banner]')).toBeNull();
   });
 
   test('ouverte sur un écran sans bandeau (le fil) : revenir à la liste après la fenêtre ne la fait pas surgir', async () => {
-    await mount(<TopBand routeKey="thread" signedIn timing={TIMING} />);
-    await sleep(160);
+    const clock = ticking();
+    await mount(<TopBand routeKey="thread" signedIn timing={clock.timing(TIMING)} />);
+    await clock.elapse(160);
     expect(playerBannerVisitStore.getState().phase).toBe('gone');
-    const list = await mount(<TopBand routeKey="list" signedIn timing={TIMING} />);
-    await sleep(60);
+    const list = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(TIMING)} />);
+    await clock.elapse(60);
     expect(list.querySelector('[data-player-banner]')).toBeNull();
   });
 
   test('sans session, la fenêtre d’ouverture n’est pas entamée : la connexion ouvre la visite', async () => {
-    await mount(<TopBand routeKey="list" signedIn={false} timing={TIMING} />);
-    await sleep(160);
+    const clock = ticking();
+    await mount(<TopBand routeKey="list" signedIn={false} timing={clock.timing(TIMING)} />);
+    await clock.elapse(160);
     expect(playerBannerVisitStore.getState().phase).toBe('armed');
   });
 
   test('une réouverture pendant qu’elle est encore là (minuteries gelées à l’arrière-plan) relance ses 30 s, puis elle sort — jamais une bannière qui reste', async () => {
-    const host = await mount(<TopBand routeKey="list" signedIn timing={{ holdMs: 80, exitMs: 40 }} />);
+    const clock = ticking();
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing({ holdMs: 80, exitMs: 40 })} />);
     expect(await waitForBanner(host)).not.toBeNull();
     await act(async () => playerBannerVisitStore.getState().send('reopened'));
-    await sleep(20);
+    await clock.elapse(20);
     expect(playerBannerVisitStore.getState().phase).toBe('shown');
-    await sleep(260);
+    await clock.elapse(260);
     expect(host.querySelector('[data-player-slot]')).toBeNull();
     expect(playerBannerVisitStore.getState().phase).toBe('gone');
   });
 
   test('sans donnée du jeu : aucune bannière, et la visite reste armée', async () => {
+    const clock = ticking();
     const cached = appQueryClient.getQueryData<{ game?: unknown }>(ENGAGEMENT_PROGRESS_QUERY_KEY);
     await act(async () => appQueryClient.setQueryData(ENGAGEMENT_PROGRESS_QUERY_KEY, { ...cached, game: undefined }));
-    const host = await mount(<TopBand routeKey="list" signedIn timing={{ holdMs: 2_000, exitMs: 40 }} />);
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing({ holdMs: 2_000, exitMs: 40 })} />);
     await settle();
     expect(host.querySelector('[data-player-banner]')).toBeNull();
     expect(playerBannerVisitStore.getState().phase).toBe('armed');
@@ -363,6 +389,7 @@ describe('la bannière n’est là qu’à l’ouverture de l’application', ()
   });
 
   test('la bannière de profil de l’utilisateur est le fond translucide de la bannière du joueur', async () => {
+    const clock = ticking();
     const profile: MyProfile = {
       id: 'u1',
       username: 'amina',
@@ -380,7 +407,7 @@ describe('la bannière n’est là qu’à l’ouverture de l’application', ()
       createdAt: null,
     };
     appQueryClient.setQueryData(MY_PROFILE_QUERY_KEY, profile);
-    const host = await mount(<TopBand routeKey="list" signedIn timing={TIMING} />);
+    const host = await mount(<TopBand routeKey="list" signedIn timing={clock.timing(TIMING)} />);
     expect(await waitForBanner(host)).not.toBeNull();
     expect(host.querySelector('[data-player-banner-backdrop]')?.getAttribute('src')).toBe('https://cdn.example/banners/amina.jpg');
     unmountAll();

@@ -70,7 +70,7 @@ struct EmailVerificationGateView: View {
                         .font(.subheadline)
                         .foregroundStyle(theme.textSecondary)
                 }
-                ActivationEmailStep(email: email, sendsOnAppear: true) { onSettle(true) }
+                ActivationEmailStep(email: email, sendsOnAppear: true, showsLabel: false) { onSettle(true) }
                 Button {
                     onSettle(false)
                 } label: {

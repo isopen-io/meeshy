@@ -121,7 +121,9 @@ struct ArrivalCelebrationView: View {
         .accessibilityIdentifier("arrival.celebration")
         .onAppear {
             startDate = Date()
-            withAnimation(motion == .fade ? .easeOut(duration: 0.4) : .spring(response: 0.55, dampingFraction: 0.62)) {
+            // Le rebond franc de K26 (`morph`) ; son fondu court sous
+            // « Réduire les animations » (#25800).
+            meeshyWithMotion(.morph, reduceMotion: motion == .fade) {
                 appeared = true
             }
             if motion.showsParticles { HapticFeedback.success() }

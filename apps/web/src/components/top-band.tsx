@@ -12,7 +12,9 @@ import {
   PLAYER_BANNER_EXIT_REDUCED_MS,
   PLAYER_BANNER_HOLD_MS,
   playerBannerVisitStore,
+  scheduleOnTimers,
   watchPlayerBannerAbsence,
+  type VisitSchedule,
 } from '@/lib/view/player-banner-visit';
 import {
   BANNER_EXIT_MS,
@@ -67,7 +69,8 @@ const occupants = (slots: TopBandSlots): string =>
  * comme iOS, où « seul le viewport bouge ». Ailleurs, la pile se pose
  * par-dessus, comme avant.
  */
-export type VisitTiming = { readonly holdMs: number; readonly exitMs: number };
+/** Les durées de la visite et l'horloge qui les fait passer (`scheduleOnTimers` par défaut, #25826). */
+export type VisitTiming = { readonly holdMs: number; readonly exitMs: number; readonly schedule?: VisitSchedule };
 
 const DEFAULT_TIMING: VisitTiming = { holdMs: PLAYER_BANNER_HOLD_MS, exitMs: PLAYER_BANNER_EXIT_MS };
 
@@ -152,26 +155,17 @@ export function TopBand({
  * `lib/view/player-banner-visit.ts` ; l'horloge, ici, parce qu'elle suit la
  * vie du bandeau.
  */
-function useBannerVisitClock({ holdMs, exitMs }: VisitTiming, signedIn: boolean): void {
+function useBannerVisitClock({ holdMs, exitMs, schedule = scheduleOnTimers }: VisitTiming, signedIn: boolean): void {
   const phase = useStore(playerBannerVisitStore, (state) => state.phase);
   const visit = useStore(playerBannerVisitStore, (state) => state.visit);
   useEffect(() => watchPlayerBannerAbsence(), []);
   useEffect(() => {
     const { send } = playerBannerVisitStore.getState();
-    if (phase === 'armed' && signedIn) {
-      const id = setTimeout(() => send('missed'), holdMs);
-      return () => clearTimeout(id);
-    }
-    if (phase === 'shown') {
-      const id = setTimeout(() => send('expired'), holdMs);
-      return () => clearTimeout(id);
-    }
-    if (phase === 'leaving') {
-      const id = setTimeout(() => send('exited'), prefersReducedMotion() ? Math.min(exitMs, PLAYER_BANNER_EXIT_REDUCED_MS) : exitMs);
-      return () => clearTimeout(id);
-    }
+    if (phase === 'armed' && signedIn) return schedule(() => send('missed'), holdMs);
+    if (phase === 'shown') return schedule(() => send('expired'), holdMs);
+    if (phase === 'leaving') return schedule(() => send('exited'), prefersReducedMotion() ? Math.min(exitMs, PLAYER_BANNER_EXIT_REDUCED_MS) : exitMs);
     return undefined;
-  }, [phase, visit, signedIn, holdMs, exitMs]);
+  }, [phase, visit, signedIn, holdMs, exitMs, schedule]);
 }
 
 /**
