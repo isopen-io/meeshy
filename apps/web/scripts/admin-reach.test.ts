@@ -210,6 +210,14 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       },
     ],
     [
+      'import() de la table qu’aucune route, ni le niveau module, ni une liaison exportée ne revendique',
+      { 'src/routes/route-table.ts': table({ tail: "function unclaimed() { return import('@/routes/admin-users'); }" }) },
+    ],
+    [
+      'relais de la table exporté par défaut, sans import() qui lui soit propre',
+      { 'src/routes/route-table.ts': table({ tail: "export default () => adminRelay('admin-users');" }) },
+    ],
+    [
       'chargeur exporté par défaut',
       { 'src/routes/route-table.ts': table({ tail: "export default () => import('@/routes/admin-users');" }) },
     ],

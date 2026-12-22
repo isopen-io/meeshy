@@ -77,12 +77,16 @@ export const isAdminRoute = (key: string, pattern: string | null): boolean =>
 
 type Step = { readonly module: string; readonly via: string | null };
 
-/** La fermeture d'un ensemble de modules, avec le chemin qui mène à chacun. La table ne se suit que par ses arêtes statiques. */
-function closure(graph: BuiltGraph, table: string, starts: readonly string[]): ReadonlyMap<string, Step> {
+/**
+ * La fermeture d'un ensemble de modules, avec le chemin qui mène à chacun. La table ne se suit que par ses arêtes
+ * statiques. `known` est une fermeture déjà calculée (le socle) : ce qui en part y est déjà, on ne le redescend pas.
+ */
+function closure(graph: BuiltGraph, table: string, starts: readonly string[], known: ReadonlySet<string> = new Set()): ReadonlyMap<string, Step> {
   const reached = new Map<string, Step>(starts.map((module) => [module, { module, via: null }]));
   const queue = [...starts];
   for (let index = 0; index < queue.length; index += 1) {
     const module = queue[index] as string;
+    if (known.has(module)) continue;
     const node = graph.modules.get(module);
     const chunk = graph.chunkOf.get(module);
     const next = [
@@ -107,8 +111,8 @@ const pathTo = (reached: ReadonlyMap<string, Step>, module: string): string => {
 };
 
 /** Les modules d'administration atteints, chacun avec son chemin. */
-const adminReached = (graph: BuiltGraph, table: string, starts: readonly string[]): ReadonlyMap<string, string> => {
-  const reached = closure(graph, table, starts);
+const adminReached = (graph: BuiltGraph, table: string, starts: readonly string[], known: ReadonlySet<string> = new Set()): ReadonlyMap<string, string> => {
+  const reached = closure(graph, table, starts, known);
   return new Map([...reached.keys()].filter(isAdminModule).map((module) => [module, pathTo(reached, module)]));
 };
 
@@ -147,9 +151,10 @@ const sourceExtension = (path: string): string | null => SOURCE_EXTENSION.exec(p
  * extraite d'un chunk à son module façade (`admin-users.tsx` pour `admin-users-….css`), d'où l'extension.
  */
 export function adminAssetViolations(assets: readonly EmittedAsset[], chunks: readonly ChunkReference[], judged: (chunk: ChunkReference) => boolean): readonly string[] {
-  const holders = (fileName: string): readonly ChunkReference[] => chunks.filter((chunk) => chunk.assets.includes(fileName));
+  const holders = new Map<string, ChunkReference[]>();
+  chunks.forEach((chunk) => chunk.assets.forEach((asset) => holders.set(asset, [...(holders.get(asset) ?? []), chunk])));
   return assets
-    .filter(({ fileName }) => holders(fileName).length === 0 || holders(fileName).some(judged))
+    .filter(({ fileName }) => (holders.get(fileName) ?? []).length === 0 || (holders.get(fileName) ?? []).some(judged))
     .flatMap(({ fileName, originals }) =>
       originals
         .filter((original) => isAdminModule(original) && sourceExtension(original) !== null && sourceExtension(original) === sourceExtension(fileName))
@@ -214,7 +219,7 @@ export function holderAccessViolations(table: ResolvedTable, accesses: readonly 
 }
 
 /** Les manquements, un par ligne ; vide quand aucune route publique n'atteint l'administration. */
-export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | null, accesses: readonly HolderAccess[] = []): readonly string[] {
+export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | null): readonly string[] {
   if (table === null || !graph.modules.has(table.id)) {
     return ["la table des routes n'a pas été lue : sans elle, aucune route ne serait vérifiée"];
   }
@@ -224,7 +229,9 @@ export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | n
     relayed.length === 0 ? ["aucune route /adm… n'atteint l'administration : la lecture de la table est aveugle"] : [];
   const unresolved = (label: string, reach: ResolvedReach): readonly string[] =>
     reach.unresolved.map((specifier) => `${label} : import() non résolu (${specifier}) — un spécificateur doit être un littéral`);
-  const baseAdmin = adminReached(graph, table.id, [...graph.entries, ...table.moduleLevel.modules]);
+  const base = closure(graph, table.id, [...graph.entries, ...table.moduleLevel.modules]);
+  const baseAdmin = new Map([...base.keys()].filter(isAdminModule).map((module) => [module, pathTo(base, module)]));
+  const known = new Set(base.keys());
   const socle = [
     ...unresolved('le niveau module de la table', table.moduleLevel),
     ...leakReport(baseAdmin).map((path) => `le socle atteint l'administration : ${path}`),
@@ -234,10 +241,10 @@ export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | n
     .filter(({ key, pattern }) => !isAdminRoute(key, pattern))
     .flatMap(({ key, pattern, reach }) => {
       const label = `la route publique « ${key} » (${pattern ?? 'adresse non littérale'})`;
-      const own = new Map([...adminReached(graph, table.id, reach.modules)].filter(([module]) => !baseAdmin.has(module)));
+      const own = new Map([...adminReached(graph, table.id, reach.modules, known)].filter(([module]) => !baseAdmin.has(module)));
       return [...unresolved(label, reach), ...leakReport(own).map((path) => `${label} atteint l'administration : ${path}`)];
     });
-  return [...blind, ...socle, ...routes, ...holderAccessViolations(table, accesses, routeSets(graph, table).publicModules)];
+  return [...blind, ...socle, ...routes];
 }
 
 type ResolveFn = (specifier: string, importer: string) => Promise<{ readonly id: string } | null>;
@@ -421,7 +428,8 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
       const sets = table === null || !graph.modules.has(table.id) ? null : routeSets(graph, table);
       const judged = sets === null ? () => true : chunkJudge(sets.publicModules, sets.adminRouteModules);
       const failure = failureOf([
-        ...adminReachViolations(graph, table, scan.accesses),
+        ...adminReachViolations(graph, table),
+        ...(table === null || sets === null ? [] : holderAccessViolations(table, scan.accesses, sets.publicModules)),
         ...adminAssetViolations(assets, references, judged),
         ...publicChunkAssetViolations(references, assets, judged),
         ...adminUrlViolations(scan.targets),
