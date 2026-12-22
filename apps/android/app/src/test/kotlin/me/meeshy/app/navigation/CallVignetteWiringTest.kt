@@ -19,12 +19,14 @@ class CallVignetteWiringTest {
     fun `the pill collapses into the vignette and the two never show together`() {
         assertThat(app).contains("onCollapse = { callVignette = true }")
         assertThat(app).contains("val showsCallPill = callReduced && !callVignette")
-        assertThat(app).contains("if (callReduced && callVignette) MinimizedCallVignette(")
+        assertThat(app).contains("CallReducedVignetteHost(callReduced, callVignette,")
+        assertThat(source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt"))
+            .contains("if (vignetteShown || farewell.shown) {")
     }
 
     @Test
     fun `the vignette is mounted above the navigation and the in-app banners`() {
-        val vignetteAt = app.indexOf("MinimizedCallVignette(callViewModel")
+        val vignetteAt = app.indexOf("CallReducedVignetteHost(callReduced")
         assertWithMessage("après la navigation").that(vignetteAt).isGreaterThan(app.indexOf("NavHost("))
         assertWithMessage("après la bannière in-app").that(vignetteAt).isGreaterThan(app.indexOf("NotificationBannerHost("))
     }
@@ -71,10 +73,22 @@ class CallVignetteWiringTest {
     fun `the chosen size holds for the whole call, across a reopen (#24472)`() {
         val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
         assertThat(app).contains("callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }")
-        assertThat(app).contains("MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })")
+        assertThat(app).contains("callVignetteTier) { callVignetteTier = it }")
         assertThat(host).contains("sizeTier = sizeTier")
         assertThat(host).contains("onSizeTierChange = onTierChange")
         assertWithMessage("la taille ne vit pas dans la vignette, qui quitte la composition à la réouverture")
             .that(vignette).doesNotContain("var tierIndex")
+    }
+
+    @Test
+    fun `the vignette that ends keeps its place, says the end, then resorbs (#24395)`() {
+        val farewell = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt")
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(farewell).contains("CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended)")
+        assertThat(farewell).contains("delay(CallReducedEnding.HOLD_MILLIS)")
+        assertThat(farewell).contains("CallReducedEnding.exitMillis(reduceMotion)")
+        assertThat(host).contains("farewell = farewell?.let { CallVignetteFarewell(callState.endReason, callState.durationLabel, it.leaving) }")
+        assertThat(vignette).contains("CallReducedEnding.motive(it.reason)")
+        assertThat(vignette).contains("callVignetteResorbs(")
     }
 }

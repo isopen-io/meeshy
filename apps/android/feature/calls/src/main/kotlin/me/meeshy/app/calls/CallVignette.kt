@@ -36,7 +36,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +53,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallHeaderNames
 import me.meeshy.sdk.model.call.CallReducedCaption
+import me.meeshy.sdk.model.call.CallReducedEnding
 import me.meeshy.sdk.model.call.CallReducedFrame
 import me.meeshy.sdk.model.call.CallStateIcon
 import me.meeshy.sdk.model.call.CallVignetteGlide
@@ -93,6 +96,7 @@ fun CallVignetteLayer(
     isSharingScreen: Boolean = false,
     onStopScreenShare: () -> Unit = {},
     signalingDegraded: Boolean = false,
+    farewell: CallVignetteFarewell? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val density = LocalDensity.current
@@ -139,9 +143,13 @@ fun CallVignetteLayer(
             }
             settle(velocity)
         }
+        // Lu seulement à l'adieu : un glissé ne recompose pas la vignette à chaque image.
+        val onTrailingSide = farewell != null &&
+            position.value.x + with(density) { dims.width.dp.toPx() } / 2f > constraints.maxWidth / 2f
         CallVignette(
             state = state,
             onClick = onClick,
+            farewell = farewell,
             peerAvatarUrl = peerAvatarUrl,
             peerUserId = peerUserId,
             names = names,
@@ -156,14 +164,22 @@ fun CallVignetteLayer(
             sizeActions = callVignetteSizeActions(sizeTier, onSizeTierChange),
             modifier = Modifier
                 .offset { IntOffset(position.value.x.roundToInt(), position.value.y.roundToInt()) }
-                .pointerInput(Unit) {
-                    detectVignetteGestures(
-                        onStart = { scope.launch { position.stop() } },
-                        onPan = { drag -> scope.launch { position.snapTo(position.value + drag) } },
-                        onPinch = { scale -> pinchTo(scale) },
-                        onEnd = { velocity, pinchVelocity, pinched -> release(velocity, pinchVelocity, pinched) },
-                    )
-                },
+                .callVignetteResorbs(farewell?.leaving == true, onTrailingSide, reduceMotion)
+                // #24395 — la vignette qui dit la fin ne se porte plus ni ne se règle : elle s'en va.
+                .then(
+                    if (farewell != null) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(Unit) {
+                            detectVignetteGestures(
+                                onStart = { scope.launch { position.stop() } },
+                                onPan = { drag -> scope.launch { position.snapTo(position.value + drag) } },
+                                onPinch = { scale -> pinchTo(scale) },
+                                onEnd = { velocity, pinchVelocity, pinched -> release(velocity, pinchVelocity, pinched) },
+                            )
+                        }
+                    },
+                ),
         )
     }
 }
@@ -191,6 +207,7 @@ fun CallVignette(
     height: Dp = 160.dp,
     sizeLabel: String? = null,
     sizeActions: List<CustomAccessibilityAction> = emptyList(),
+    farewell: CallVignetteFarewell? = null,
 ) {
     val frame = CallReducedFrame.resolve(
         CallReducedFrame.Input(
@@ -211,7 +228,9 @@ fun CallVignette(
     val ongoing = stringResource(R.string.call_pill_ongoing, title ?: state.peerName)
     val abnormalSpeech = frame.abnormal?.let { callStateIconSpeech(it, state.reconnectAttempt, state.peerReconnectingName) }
     val sharingSpeech = stringResource(R.string.call_reduced_sharing_a11y).takeIf { frame.showsShareBadge }
-    val spoken = listOfNotNull(ongoing, abnormalSpeech, sharingSpeech).joinToString(", ")
+    val farewellTitle = farewell?.let { endedMotiveLabel(CallReducedEnding.motive(it.reason)) }
+    val spoken = farewellTitle?.let { CallReducedEnding.spoken(it, farewell?.duration) }
+        ?: listOfNotNull(ongoing, abnormalSpeech, sharingSpeech).joinToString(", ")
     val reopenLabel = stringResource(R.string.call_pill_reopen)
     val accent = hexColor(CallTileRim.peerAvatar(peerUserId, state.peerName))
     val rim = CallTileRim.reducedRim(peerUserId, state.peerName, MeeshyTheme.tokens.warning)
@@ -223,9 +242,10 @@ fun CallVignette(
                 .clip(shape)
                 .background(MeeshyTheme.tokens.backgroundSecondary)
                 .border(rim, shape)
-                .clickable(onClickLabel = reopenLabel, onClick = onClick)
+                .then(if (farewell == null) Modifier.clickable(onClickLabel = reopenLabel, onClick = onClick) else Modifier)
                 .semantics {
                     contentDescription = spoken
+                    if (farewell != null) liveRegion = LiveRegionMode.Polite
                     sizeLabel?.let { stateDescription = it }
                     if (sizeActions.isNotEmpty()) customActions = sizeActions
                 },
@@ -242,7 +262,7 @@ fun CallVignette(
                     modifier = Modifier.clearAndSetSemantics { },
                 )
             }
-            if (frame.showsSelfInset && selfVideo != null) {
+            if (frame.showsSelfInset && selfVideo != null && farewell == null) {
                 selfVideo(
                     Modifier
                         .align(Alignment.BottomEnd)
@@ -254,7 +274,10 @@ fun CallVignette(
                 )
             }
         }
-        frame.abnormal?.let { icon ->
+        if (farewell != null && farewellTitle != null) {
+            CallVignetteFarewellFace(farewellTitle, farewell.duration, shape, Modifier.fillMaxSize())
+        }
+        frame.abnormal?.takeIf { farewell == null }?.let { icon ->
             CallStateIconBadge(
                 icon = icon,
                 reconnectAttempt = state.reconnectAttempt,
@@ -265,7 +288,7 @@ fun CallVignette(
                 modifier = Modifier.align(Alignment.TopEnd).padding(BADGE_MARGIN),
             )
         }
-        if (frame.showsShareBadge) {
+        if (frame.showsShareBadge && farewell == null) {
             CallVignetteShareBadge(onStopScreenShare, Modifier.align(Alignment.TopStart))
         }
     }
