@@ -4,7 +4,7 @@ import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 import { followDucking } from '@/lib/view/interruption-duck';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { bindCallRingPlayback, callPlaybackStateOf, callRingPlaybackEffect, type CallPlaybackState, type CallRingPlaybackEffect } from './call-ring-playback';
+import { bindCallRingPlayback, callPlaybackStateOf, callRingPlaybackEffect } from './call-ring-playback';
 import { baseCall } from './engine-session';
 import { CALL_WAITING_HANDOFF_MS } from '@meeshy/shared/types/call-rules';
 
@@ -24,7 +24,7 @@ const ended = (): ActiveCall => ({ ...callIn('connected'), phase: { kind: 'ended
 const settle = (): Promise<void> => Promise.resolve();
 
 describe('la loi : état d’avant → état d’après → effet', () => {
-  const cases: readonly (readonly [CallPlaybackState, CallPlaybackState, CallRingPlaybackEffect])[] = [
+  const cases = [
     ['idle', 'ringing-in', 'duck'],
     ['idle', 'active', 'interrupt'],
     ['idle', 'idle', 'none'],
@@ -34,7 +34,7 @@ describe('la loi : état d’avant → état d’après → effet', () => {
     ['active', 'active', 'none'],
     ['active', 'idle', 'none'],
     ['active', 'ringing-in', 'none'],
-  ];
+  ] as const;
   for (const [from, to, effect] of cases) {
     test(`${from} → ${to} : ${effect}`, () => {
       expect(callRingPlaybackEffect(from, to)).toBe(effect);
