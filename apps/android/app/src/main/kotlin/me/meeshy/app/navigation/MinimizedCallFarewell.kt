@@ -80,8 +80,7 @@ internal fun CallReducedVignetteHost(
  * vanished (ENDED is not a pill status); this only resets the state machine, after the vignette's farewell.
  *
  * #25692 — une fin qui PROPOSE (« Réessayer », « Laisser un message ») ne se règle pas à la tenue courte : la vignette
- * ne dit pas la fin, l'écran de fin se REPREND (une fois par appel), et c'est lui qui tient 12 s puis ferme (le web :
- * `bubbleOwnsEnd`). Repris puis quitté sans fermer, l'appel se règle comme tout autre.
+ * ne dit pas la fin, l'écran de fin se REPREND, et c'est lui qui tient 12 s puis ferme (le web : `bubbleOwnsEnd`).
  */
 @Composable
 internal fun SettleEndedMinimisedCall(
@@ -90,17 +89,46 @@ internal fun SettleEndedMinimisedCall(
     callViewModel: CallViewModel,
     navController: NavHostController,
 ) {
-    var reopenedFor by remember { mutableStateOf<String?>(null) }
+    SettleEndedCall(
+        callStatus = callStatus,
+        onCallScreen = onCallScreen,
+        endProposes = { callViewModel.endProposes() },
+        onReopen = { navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true } },
+        onSettle = { callViewModel.dismiss() },
+    )
+}
+
+/**
+ * La règle de [SettleEndedMinimisedCall], sans l'appel ni la navigation : l'écran de fin se reprend UNE fois par fin, et
+ * seulement s'il ne l'a pas déjà montrée — vue (reprise, ou fin sur le plein écran) puis quittée sans fermer, l'appel se
+ * règle comme tout autre. La reprise se réarme dès que l'appel quitte
+ * `ENDED`, jamais sur son identifiant : un échec d'initiation n'en a pas, et deux échecs de suite le partageraient vide.
+ */
+@Composable
+internal fun SettleEndedCall(
+    callStatus: CallStatus,
+    onCallScreen: Boolean,
+    endProposes: () -> Boolean,
+    onReopen: () -> Unit,
+    onSettle: () -> Unit,
+) {
+    var reopened by remember { mutableStateOf(false) }
     LaunchedEffect(callStatus, onCallScreen) {
-        if (callStatus != CallStatus.ENDED || onCallScreen) return@LaunchedEffect
-        val callId = callViewModel.activeCallId
-        if (callViewModel.endProposes() && reopenedFor != callId) {
-            reopenedFor = callId
-            navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true }
+        if (callStatus != CallStatus.ENDED) {
+            reopened = false
+            return@LaunchedEffect
+        }
+        if (onCallScreen) {
+            reopened = true
+            return@LaunchedEffect
+        }
+        if (!reopened && endProposes()) {
+            reopened = true
+            onReopen()
             return@LaunchedEffect
         }
         delay(CALL_ENDED_MINIMISED_SETTLE_MS)
-        callViewModel.dismiss()
+        onSettle()
     }
 }
 

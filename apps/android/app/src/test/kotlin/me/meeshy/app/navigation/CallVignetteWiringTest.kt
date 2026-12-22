@@ -84,7 +84,7 @@ class CallVignetteWiringTest {
     fun `the vignette that ends keeps its place, says the end, then resorbs (#24395)`() {
         val farewell = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt")
         val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
-        assertThat(farewell).contains("CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended)")
+        assertThat(farewell).contains("CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended, endProposes)")
         assertThat(farewell).contains("delay(CallReducedEnding.HOLD_MILLIS)")
         assertThat(farewell).contains("CallReducedEnding.exitMillis(reduceMotion)")
         assertWithMessage("la remise à zéro de l'appel réduit lit la tenue de ENDED que la loi d'adieu respecte, pas une copie")
@@ -97,8 +97,9 @@ class CallVignetteWiringTest {
     @Test
     fun `a minimised end that proposes reopens the end screen once, otherwise settles (25692)`() {
         val farewell = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt")
-        assertThat(farewell).contains("callViewModel.endProposes() && reopenedFor != callId")
-        assertThat(farewell).contains("navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true }")
+        assertThat(farewell).contains("if (!reopened && endProposes()) {")
+        assertThat(farewell).contains("endProposes = { callViewModel.endProposes() },")
+        assertThat(farewell).contains("onReopen = { navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true } },")
         assertThat(farewell).contains("val endProposes = callStatus == CallStatus.ENDED && callViewModel.endProposes()")
         assertThat(app).contains("SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel, navController)")
     }
