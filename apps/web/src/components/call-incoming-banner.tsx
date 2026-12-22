@@ -16,7 +16,6 @@ import { bannerAnswerLanding, bannerDragOutcome, bannerPredicted, bannerShownCon
 import { personTint } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
 import { callStatusKey } from '@/lib/calls/call-view';
-import { stageCoveredByForeignModal } from '@/lib/calls/use-call-presentation';
 import { hasLiveVideo, incomingAcceptOptions, type IncomingChoice } from '@/lib/calls/incoming-self-preview';
 import { setVideoEffects, VIDEO_PRESET_CATALOG, videoEffectsStore, type VideoPreset } from '@/lib/calls/video-effects';
 import { loadCallStudioCatalog, translateCallStudio } from '@/lib/i18n-call-studio-catalog';
@@ -52,6 +51,18 @@ const DeclineSheet = lazy(() => import('./call-decline-relay').then((relay) => r
 const screenGlyph = (name: keyof typeof CALL_SCREEN_GLYPHS, size: number): ReactNode => <GlyphSvg glyph={CALL_SCREEN_GLYPHS[name]} size={size} />;
 
 type Tray = 'filters' | 'replies' | null;
+
+/**
+ * L'étage ne passe en modale qu'au-dessus d'une modale étrangère (`use-call-presentation.ts`) : la bannière qu'il porte
+ * en modale sonne donc sur un écran COUVERT, sous lequel un appel réduit se peindrait vivant et invisible (#25914).
+ */
+const stageRaisedOverModal = (element: Element | null): boolean => {
+  try {
+    return element?.closest('dialog')?.matches(':modal') === true;
+  } catch {
+    return false;
+  }
+};
 
 function Preview({ call }: { readonly call: ActiveCall }) {
   const playing = hasLiveVideo(call.preview);
@@ -232,7 +243,7 @@ export default function CallIncomingBanner({ call, screenCovered }: { readonly c
     impact('medium');
     callActions.accept(incomingAcceptOptions(choice));
     if (full) return;
-    const landing = bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageCoveredByForeignModal(card.current) });
+    const landing = bannerAnswerLanding({ isVideo: video, screenCovered: screenCovered?.() ?? stageRaisedOverModal(card.current) });
     if (landing === 'full') return;
     if (landing === 'bubble') callActions.collapse();
     else callActions.minimize();

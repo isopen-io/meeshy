@@ -38,12 +38,6 @@ const isModal = (dialog: HTMLDialogElement): boolean => {
 const foreignModalOpen = (dialog: HTMLDialogElement): boolean =>
   [...document.querySelectorAll('dialog')].some((other) => other !== dialog && !dialog.contains(other) && other.open && isModal(other));
 
-/** L'étage qui porte `element` a-t-il une modale étrangère ouverte sous lui ? Réduit, l'appel s'y peindrait dessous (#25914). */
-export function stageCoveredByForeignModal(element: Element | null): boolean {
-  const layer = element?.closest('dialog') ?? null;
-  return layer !== null && foreignModalOpen(layer);
-}
-
 function leaveForeignFullscreen(dialog: HTMLDialogElement): void {
   const element = document.fullscreenElement;
   if (element === null || element === undefined || dialog.contains(element)) return;
