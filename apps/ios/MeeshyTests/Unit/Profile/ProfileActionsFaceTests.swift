@@ -433,4 +433,13 @@ final class ProfileOnceTests: XCTestCase {
             XCTAssertTrue(source.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"), path)
         }
     }
+
+    // MARK: - « sans compte » (profil-34)
+
+    func test_noAccountMention_isTheKitBadge() throws {
+        let sheet = try code("Meeshy/Features/Profile/Views/ParticipantProfileSheet.swift")
+        XCTAssertTrue(sheet.contains("leading: .systemImage(\"theatermasks\"), tint: .purple, size: .s22)"))
+        XCTAssertFalse(sheet.contains("Capsule().fill(Color.purple"), "plus de capsule redessinée")
+        XCTAssertTrue(sheet.contains("participant-profile-no-account"))
+    }
 }

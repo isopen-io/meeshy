@@ -166,3 +166,32 @@ final class ProfileRelationOnceTests: XCTestCase {
         XCTAssertTrue(parts.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil : qrZoom"))
     }
 }
+
+/// L'action de relation d'une rangée (#25583, règles 1 et 6) : les boutons et pastilles du kit, et la paire ✗ ✓ assez
+/// écartée pour que leurs zones de toucher invisibles ne se chevauchent pas.
+@MainActor
+final class ConnectionActionKitTests: XCTestCase {
+
+    func test_pendingPairSpacing_leavesRoomForBothTouchMargins() {
+        let overflow = MeeshyTapTarget.margin(forVisualSide: ConnectionActionView.pendingPairSide)
+        XCTAssertGreaterThanOrEqual(ConnectionActionView.pendingPairSpacing, 2 * overflow)
+        XCTAssertGreaterThanOrEqual(ConnectionActionView.pendingPairSpacing, 12)
+    }
+
+    func test_connectionAction_isMadeOfTheKit_andKeepsTheNamedLabels() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Profile/ConnectionActionView.swift")
+        let code = try String(contentsOf: url, encoding: .utf8)
+        for drawn in ["Capsule().fill", "Capsule().stroke", "Circle().fill", ".font(.system(size:"] {
+            XCTAssertFalse(code.contains(drawn), "\(drawn) : aucun bouton ni pastille redessinés")
+        }
+        XCTAssertTrue(code.contains("MeeshyBadge(.label(text)"), "Contact et Bloqué sont K41")
+        XCTAssertEqual(code.components(separatedBy: "MeeshyGlassButton(").count - 1, 2, "✗ et ✓ sont K02")
+        XCTAssertTrue(code.contains("size: .s32"))
+        for named in ["\"\\(declineLabel) — \\(userName)\"", "\"\\(acceptLabel) — \\(userName)\"",
+                      "\"\\(cancelLabel) — \\(userName)\"", "\"\\(addLabel) — \\(userName)\""] {
+            XCTAssertTrue(code.contains(named), "\(named) : le nom accessible dit à qui")
+        }
+    }
+}
