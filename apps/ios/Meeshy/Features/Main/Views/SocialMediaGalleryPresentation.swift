@@ -60,7 +60,7 @@ extension View {
         startSceneIndex: Int = 0,
         accentColor: String,
         preferredContentLanguages: [String] = [],
-        zoomSourceID: String? = nil
+        zoomSourceID: String? = nil, zoomSurface: MediaZoomLaw.Surface = .post
     ) -> some View {
         modifier(SocialMediaGalleryLayer(
             post: post,
@@ -69,7 +69,7 @@ extension View {
             startSceneIndex: startSceneIndex,
             accentColor: accentColor,
             preferredContentLanguages: preferredContentLanguages,
-            zoomSourceID: zoomSourceID
+            zoomSourceID: zoomSourceID, zoomSurface: zoomSurface
         ))
     }
 }
@@ -90,6 +90,8 @@ private struct SocialMediaGalleryLayer: ViewModifier {
     let accentColor: String
     let preferredContentLanguages: [String]
     let zoomSourceID: String?
+    /// La famille de vignettes où chercher la pièce montrée, au retour.
+    let zoomSurface: MediaZoomLaw.Surface
 
     /// **Le fil que l'hôte a chargé** (#16322), quand il a déclaré
     /// `.commentMediaGallery(…, post:)` pour CE post : la pellicule porte alors
@@ -100,9 +102,6 @@ private struct SocialMediaGalleryLayer: ViewModifier {
         guard let commentThread, let post, commentThread.post?.id == post.id else { return [] }
         return commentThread.thread()
     }
-
-    /// Le namespace de la transition zoom, posé par la racine (#8598).
-    @Environment(\.zoomTransitionNamespace) private var zoomNamespace
 
     /// **Le publieur de « Composer »** — valeur d'environnement, jamais
     /// `@EnvironmentObject` : les hôtes de ce modificateur sont montés dans des
@@ -134,9 +133,13 @@ private struct SocialMediaGalleryLayer: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: $isPresented, onDismiss: promote) {
+            // Tout ce qu'on feuillette est à CE post : le retour vise la
+            // vignette de la pièce montrée, sinon la carte d'où l'on est entré.
+            .modifier(ZoomCover(isPresented: $isPresented,
+                                route: MediaZoomRoute(source: { _ in zoomSourceID }, surface: zoomSurface),
+                                onDismiss: promote) {
                 galerie.closesForConversationOpening(.mediaGallery).environment(\.kernelKeep, .publication())
-            }
+            })
             // **La porte vit sur un HÔTE À ELLE** — SwiftUI ne présente qu'UNE
             // modale par vue, et celle du dessus occupe déjà la place de cet
             // hôte. Un `Color.clear` en arrière-plan lui en donne une autre ;
@@ -237,7 +240,6 @@ private struct SocialMediaGalleryLayer: ViewModifier {
             }
         }
         .environment(\.meeshyStoryComposer, storyComposer)
-        .sceneZoomDestination(zoomSourceID, in: zoomNamespace)
     }
 }
 

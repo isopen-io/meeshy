@@ -23,7 +23,7 @@ extension UniversalComposerBar {
     // MARK: - Plus de bouton d'envoi (retour porteur 10)
     // ========================================================================
     //
-    // La touche Retour du clavier ENVOIE, toujours (`ComposerReturnKey`) : la
+    // La touche Retour du clavier ENVOIE, sauf devant du texte (`ComposerReturnKey`) : la
     // barre ne porte plus de bouton d'envoi. À droite du champ ne reste que le
     // sticker suggéré (loi 11).
 

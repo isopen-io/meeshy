@@ -52,7 +52,7 @@ struct ConversationMediaHubView: View {
         .task { model.select(model.selectedKind) }
         .adaptiveOnChange(of: query) { _, text in model.updateQuery(text) }
         .onDisappear { model.close() }
-        .fullScreenCover(item: $galleryStart) { start in
+        .modifier(ZoomCover(item: $galleryStart, route: MediaZoomRoute(source: { MediaZoomLaw.id(.hub, $0.id) }, surface: .hub)) { start in
             MediaHubGalleryCover(
                 conversationId: conversationId,
                 start: start,
@@ -60,7 +60,8 @@ struct ConversationMediaHubView: View {
                 accentColor: accentColor
             )
             .closesForConversationOpening(.mediaGallery)
-        }
+        })
+        .modifier(MediaZoomScope())
     }
 
     // MARK: - Recherche
@@ -207,6 +208,7 @@ struct ConversationMediaHubView: View {
         }
         .buttonStyle(MeeshyPointerButtonStyle(shape: .rectangle))
         .modifier(ElasticPress())
+        .modifier(MediaZoomSource(id: item.attachment.map { MediaZoomLaw.id(.hub, $0.id) }, cornerRadius: 0))
         .modifier(GoToMessageAffordance(messageId: item.messageId, goToMessage: actions.goToMessage))
     }
 

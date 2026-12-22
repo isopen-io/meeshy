@@ -94,15 +94,17 @@ final class ProfileBatteryViewModel: ObservableObject {
         }
     }
 
-    /// « Tu as la charge ? » : la demande part avec mon niveau ; « déjà demandé » vaut une demande en cours.
-    func askCharge() async {
-        guard askState != .sending else { return }
+    /// « Tu as la charge ? » : la demande part avec mon niveau ; « déjà demandé » vaut une demande en cours. L'issue est
+    /// rendue à l'écran, qui la dit dans la pilule du haut (#25932) ; `nil` : une demande est déjà en vol.
+    @discardableResult
+    func askCharge() async -> BatteryAskOutcome? {
+        guard askState != .sending else { return nil }
         askState = .sending
         let outcome = await asker.ask(userId: userId)
         switch outcome {
         case .asked, .tooSoon: askState = .requested
         case .forbidden, .rateLimited, .failed: askState = .idle
         }
-        notice = BatteryAskWording.notice(for: outcome)
+        return outcome
     }
 }

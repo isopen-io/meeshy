@@ -62,7 +62,7 @@ struct ProfileBatteryRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             MeeshyButton(BatteryAskWording.action, systemImage: "battery.100.bolt", kind: .tinted, size: .s36,
                          tint: tint) {
-                Task { await viewModel.askCharge() }
+                Task { if let outcome = await viewModel.askCharge() { GestureOutcomePill.show(outcome) } }
             }
             .disabled(viewModel.askState != .idle)
             .accessibilityHint(BatteryAskWording.hint(name: displayName))

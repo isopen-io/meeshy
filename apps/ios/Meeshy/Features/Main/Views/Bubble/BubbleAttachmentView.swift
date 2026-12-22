@@ -118,10 +118,9 @@ struct BubbleAttachmentView: View {
                         name: attachment.originalName.isEmpty ? nil : attachment.originalName
                     ),
                     accentColor: accentHex,
-                    onTapFullscreen: {
-                        onTapLocation?(attachment)
-                    }
+                    onTapFullscreen: { onTapLocation?(attachment) }
                 )
+                .modifier(MediaZoomSource(id: MediaZoomLaw.placeID(latitude: lat, longitude: lon), cornerRadius: LocationCardMetrics.cornerRadius))
             }
         }
     }

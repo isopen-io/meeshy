@@ -183,8 +183,9 @@ final class GallerySceneScrubberTests: XCTestCase {
     func test_zoom_seulementQuandLaGalerieSOuvreSurLaScene() {
         XCTAssertEqual(SceneZoomTransition.destinationID(postId: "p1", hasScene: true, startMediaId: nil),
                        SceneZoomTransition.sourceID(postId: "p1"))
-        XCTAssertNil(SceneZoomTransition.destinationID(postId: "p1", hasScene: true, startMediaId: "m1"),
-                     "un média ouvert depuis le carrousel n'a pas de source enregistrée")
+        XCTAssertEqual(SceneZoomTransition.destinationID(postId: "p1", hasScene: true, startMediaId: "m1"),
+                       MediaZoomLaw.id(.post, "m1"),
+                       "un média touché est sa propre source (#25934)")
         XCTAssertNil(SceneZoomTransition.destinationID(postId: "p1", hasScene: false, startMediaId: nil))
     }
 
@@ -229,6 +230,6 @@ final class GallerySceneScrubberTests: XCTestCase {
         XCTAssertEqual(carte.components(separatedBy: ".sceneZoomSource(postId: post.id)").count - 1, 2,
                        "la scène seule ET la mosaïque sont des sources")
         XCTAssertTrue(carte.contains("zoomSourceID: SceneZoomTransition.destinationID("))
-        XCTAssertTrue(couche.contains(".sceneZoomDestination(zoomSourceID, in: zoomNamespace)"))
+        XCTAssertTrue(couche.contains("MediaZoomRoute(source: { _ in zoomSourceID }, surface: zoomSurface)"))
     }
 }

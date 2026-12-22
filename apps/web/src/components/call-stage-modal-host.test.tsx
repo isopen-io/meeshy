@@ -114,6 +114,15 @@ const setDisplay = async (display: ActiveCall['display']): Promise<void> => {
   await settle();
 };
 
+const pillHangUp = async (): Promise<HTMLElement> => {
+  for (let i = 0; i < 50; i += 1) {
+    const button = document.querySelector<HTMLElement>('[data-call-pill-bar] button[aria-label="Raccrocher"]');
+    if (button !== null) return button;
+    await settle();
+  }
+  throw new Error('le bandeau de l’appel réduit ne se monte pas');
+};
+
 const stage = (): HTMLDialogElement | null => document.querySelector<HTMLDialogElement>('dialog[data-call-stage]');
 const isModal = (dialog: HTMLDialogElement | null): boolean => dialog?.matches(':modal') === true;
 
@@ -171,6 +180,65 @@ describe('l’appel réduit et les modales', () => {
     await act(async () => root.unmount());
     expect(stage()).toBeNull();
     expect(sheet.childElementCount).toBe(0);
+    root = createRoot(host);
+  });
+
+  test('raccroché depuis le bandeau qui avait le focus : le focus revient au dernier champ focalisé de la recherche, pas au bouton traversé pour l’atteindre', async () => {
+    const sheet = await openSheet();
+    const other = document.createElement('input');
+    const field = document.createElement('input');
+    field.type = 'search';
+    const tab = document.createElement('button');
+    sheet.append(other, field, tab);
+    field.focus();
+    await mountStage('pill');
+    const hangUp = await pillHangUp();
+    tab.focus();
+    hangUp.focus();
+    expect(document.activeElement).toBe(hangUp);
+
+    await act(async () => callStore.setState({ call: null }));
+    await settle();
+    expect(document.activeElement).toBe(field);
+  });
+
+  test('sans dernier champ focalisé dans la recherche, le focus revient à son premier champ', async () => {
+    const sheet = await openSheet();
+    const first = document.createElement('input');
+    sheet.append(document.createElement('button'), first, document.createElement('input'));
+    await mountStage('pill');
+    const hangUp = await pillHangUp();
+    hangUp.focus();
+
+    await act(async () => callStore.setState({ call: null }));
+    await settle();
+    expect(document.activeElement).toBe(first);
+  });
+
+  test('le focus posé ailleurs que dans l’appel n’est pas déplacé quand l’appel finit', async () => {
+    const sheet = await openSheet();
+    const first = document.createElement('input');
+    const second = document.createElement('input');
+    sheet.append(first, second);
+    await mountStage('pill');
+    await pillHangUp();
+    second.focus();
+
+    await act(async () => callStore.setState({ call: null }));
+    await settle();
+    expect(document.activeElement).toBe(second);
+  });
+
+  test('l’étage démonté avec l’appel pendant que son bandeau a le focus : le focus revient au champ de la recherche', async () => {
+    const sheet = await openSheet();
+    const field = document.createElement('input');
+    sheet.append(document.createElement('button'), field);
+    field.focus();
+    await mountStage('pill');
+    (await pillHangUp()).focus();
+
+    await act(async () => root.unmount());
+    expect(document.activeElement).toBe(field);
     root = createRoot(host);
   });
 });
