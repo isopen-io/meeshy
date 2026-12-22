@@ -855,9 +855,9 @@ class CallViewModel @Inject constructor(
         videoFallbackAnnouncer.announce(fallback)
     }
 
-    /** Basculer la caméra avant/arrière (iOS `switchCamera`) : sans effet caméra coupée, jamais signalé. */
+    /** Basculer la caméra avant/arrière (iOS `switchCamera`) : sans effet caméra coupée ou retirée, jamais signalé. */
     fun flipCamera() {
-        if (!media.isCameraOn) return
+        if (!media.isCameraOn || lifecycle.isInterrupted) return
         val before = media.isFrontCamera
         media = media.copy(isFrontCamera = !before)
         publish()
@@ -870,11 +870,11 @@ class CallViewModel @Inject constructor(
     }
 
     /**
-     * « Choisir la caméra » (iOS `selectCamera(id:)`) quand une caméra est branchée : sans effet caméra coupée,
-     * jamais signalé. Le miroir de mon aperçu suit la face que la capture a réellement ouverte.
+     * « Choisir la caméra » (iOS `selectCamera(id:)`) quand une caméra est branchée : sans effet caméra coupée ou retirée
+     * par le système, jamais signalé. Le miroir de mon aperçu suit la face que la capture a réellement ouverte.
      */
     fun selectCamera(id: String) {
-        if (!media.isCameraOn) return
+        if (!media.isCameraOn || lifecycle.isInterrupted) return
         val zoom = coordinator.cameraZoom
         if (!zoom.selectCamera(id)) return
         val facing = zoom.state.value.facing ?: return
