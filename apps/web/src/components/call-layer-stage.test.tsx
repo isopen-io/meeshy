@@ -18,7 +18,7 @@ import { CallLayer, retryableView } from './call-layer';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-const avant = callStore.getState();
+const callStateAvant = callStore.getState();
 
 beforeAll(async () => {
   await loadInterfaceCatalog('fr');
@@ -28,7 +28,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await act(async () => {
-    callStore.setState({ call: avant.call, waiting: avant.waiting, notice: avant.notice });
+    callStore.setState({ call: callStateAvant.call, waiting: callStateAvant.waiting, notice: callStateAvant.notice });
   });
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
