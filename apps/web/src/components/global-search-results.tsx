@@ -4,6 +4,8 @@ import { Avatar } from '@/components/avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALLS_GLYPHS } from '@/components/glyphs-calls';
 import { GLOBAL_SEARCH_GLYPHS } from '@/components/glyphs-global-search';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { RingedAvatar } from '@/components/peer-avatar';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { postSearchTarget } from '@/lib/api/global-search';
@@ -11,11 +13,13 @@ import type { FeedPost } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { resolveFeedText } from '@/lib/feed/text';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
+import { translate } from '@/lib/i18n-catalog';
 import { globalSearchText, type GlobalSearchCatalogKey } from '@/lib/i18n-global-search-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { shortRelativeTime } from '@/lib/relative-time';
+import { compactCount } from '@/lib/view/compact-count';
 import { initialsOf } from '@/lib/view/conversation';
-import type { SearchState } from '@/lib/view/global-search-state';
+import type { CommunitySearchResult, SearchState } from '@/lib/view/global-search-state';
 import type { MessageSearchRowModel } from '@/lib/view/message-search-row';
 import { BLUR_RADIUS_PX, surrogateOf } from '@/lib/reading-mode/protection';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
@@ -23,15 +27,17 @@ import { snippetOf } from '@/lib/view/thread-search';
 import { Link } from '@/routes/route-table';
 
 /**
- * **LES RÉSULTATS DE LA RECHERCHE GÉNÉRALE** (#14619, #14620) — trois listes
- * PRÉSENTATIONNELLES (messages, posts, personnes) et l'état qui les entoure.
+ * **LES RÉSULTATS DE LA RECHERCHE GÉNÉRALE** (#14619, #14620) — des listes
+ * PRÉSENTATIONNELLES (messages, posts, personnes, communautés — #25788) et
+ * l'état qui les entoure.
  * Elles ne lisent ni le réseau ni le cache : la section de la liste
  * (`list-message-search.tsx`) et l'écran `/search` les alimentent, et un
  * témoin les rend sans harnais.
  *
  * Un résultat est un LIEN, jamais un bouton qui navigue : un message ouvre son
  * fil SUR lui (`?message=`, comme les messages favoris), un post ouvre
- * `/post`, un réel `/reel`, une story `/story`, une personne son profil.
+ * `/post`, un réel `/reel`, une story `/story`, une personne son profil, une
+ * communauté son détail.
  */
 
 const text = (language: InterfaceLanguage, key: GlobalSearchCatalogKey) => globalSearchText(language, key);
@@ -42,7 +48,7 @@ const POST_TYPE_GLYPH = { POST: GLOBAL_SEARCH_GLYPHS.pencilSimple, REEL: GLOBAL_
 
 const postTypeGlyph = (type: string) => (type === 'REEL' || type === 'STORY' ? POST_TYPE_GLYPH[type] : POST_TYPE_GLYPH.POST);
 
-const ROW_LINK = 'btn-press flex min-w-0 gap-3 rounded-[12px] px-4 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2';
+const ROW_PRESS_LINK = 'btn-press flex min-w-0 gap-3 rounded-[12px] px-4 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2';
 
 function SearchExcerpt({ text: excerpt, query }: { readonly text: string; readonly query: string }) {
   if (query.trim() === '') return <>{excerpt}</>;
@@ -148,7 +154,7 @@ export function MessageSearchRow({ model, language, query = '' }: { readonly mod
         to="thread"
         params={{ conversation: model.conversationId }}
         search={{ [THREAD_ANCHOR_PARAM]: model.messageId }}
-        className={ROW_LINK}
+        className={ROW_PRESS_LINK}
         style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
       >
         <span aria-hidden="true" className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: model.accent }} />
@@ -202,7 +208,7 @@ export function PostSearchRow({
   const createdAt = new Date(post.createdAt);
   return (
     <li data-search-post={post.id} data-search-post-type={post.type}>
-      <Link to={target.to} params={target.params} className={ROW_LINK} style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}>
+      <Link to={target.to} params={target.params} className={ROW_PRESS_LINK} style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}>
         <RingedAvatar initials={initialsOf(author)} color={colorForName(author)} size={40} name={author} {...(avatar === null ? {} : { src: avatar })} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex items-baseline gap-2">
@@ -239,7 +245,7 @@ export function PersonSearchRow({ person }: { readonly person: PersonSummary }) 
       <Link
         to="userProfile"
         params={{ username: person.username }}
-        className={`${ROW_LINK} items-center`}
+        className={`${ROW_PRESS_LINK} items-center`}
         style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
       >
         <Avatar initials={initialsOf(name)} color={colorForName(name)} size={40} name={name} {...(person.avatar === null ? {} : { src: person.avatar })} {...(ring === null ? {} : { ring })} />
@@ -251,5 +257,93 @@ export function PersonSearchRow({ person }: { readonly person: PersonSummary }) 
         </span>
       </Link>
     </li>
+  );
+}
+
+const membersText = (language: InterfaceLanguage, count: number): string =>
+  translate(language, count === 1 ? 'community.members.one' : 'community.members.other', { count: compactCount(count, language) });
+
+/** #25788 — miroir `communityResultRow` (iOS) : avatar, nom, cadenas d'une privée, membres. */
+export function CommunitySearchRow({ result, language }: { readonly result: CommunitySearchResult; readonly language: InterfaceLanguage }) {
+  const members = membersText(language, result.memberCount);
+  const label = [result.name, ...(result.isPrivate ? [translate(language, 'community.privacy.private')] : []), members].join(', ');
+  return (
+    <li>
+      <Link
+        to="community"
+        params={{ community: result.id }}
+        data-search-community={result.id}
+        aria-label={label}
+        className={`${ROW_PRESS_LINK} min-h-11 items-center`}
+        style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Avatar initials={initialsOf(result.name)} color={colorForName(result.name)} size={40} name={result.name} {...(result.avatar === null ? {} : { src: result.avatar })} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="truncate text-body font-semibold">{result.name}</span>
+            {result.isPrivate ? (
+              <span aria-hidden="true" className="shrink-0" style={{ color: 'var(--color-ios-ink-2)' }}>
+                <Glyph name="lock" size={12} />
+              </span>
+            ) : null}
+          </span>
+          <span className="truncate text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+            {members}
+          </span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function CommunitySkeletonRows({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <div data-search-state="loading" aria-busy="true" aria-label={text(language, 'search.loading')} className="grid gap-0.5">
+      {[0, 1, 2].map((index) => (
+        <span key={index} className="flex min-h-11 items-center gap-3 px-4 py-2.5">
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="grid min-w-0 flex-1 gap-1.5">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.55, height: 14 }} />
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: 0.3, height: 11 }} />
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * #25788 — les états de l'onglet Communautés : rien à montrer ⇒ squelettes,
+ * puis le bloc d'état du kit (vide, échec, hors ligne). Quand mes communautés
+ * restent affichées, une panne se dit en bandeau sous elles, sans les effacer.
+ */
+export function CommunitySearchStatus({
+  language,
+  state,
+  isEmpty,
+  onRetry,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly state: SearchState;
+  readonly isEmpty: boolean;
+  readonly onRetry: () => void;
+}) {
+  if (!isEmpty || state === 'idle') return <SearchStatus language={language} state={state} isEmpty={isEmpty} emptyKey="communities.empty" onRetry={onRetry} />;
+  if (state === 'loading') return <CommunitySkeletonRows language={language} />;
+  if (state === 'ready') {
+    return (
+      <div data-search-state="empty" className="px-4 py-3">
+        <MeeshyStateBlock kind="empty" size="compact" title={text(language, 'communities.empty')} />
+      </div>
+    );
+  }
+  return (
+    <div data-search-state={state} className="px-4 py-6">
+      <MeeshyStateBlock
+        kind={state}
+        title={text(language, state === 'offline' ? 'search.offline' : 'search.error')}
+        primary={{ title: text(language, 'search.retry'), perform: onRetry }}
+      />
+    </div>
   );
 }
