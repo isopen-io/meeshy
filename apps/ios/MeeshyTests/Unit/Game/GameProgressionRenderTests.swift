@@ -274,6 +274,25 @@ final class GameProgressionRenderTests: XCTestCase {
         ))
     }
 
+    func test_anOldServerX1_secondInProcess_repairs() async {
+        let vm = await oldServerVM()
+        let rendu = monter(ProgressionConceptPage(concept: .meesh, viewModel: vm))
+        let avant = rendu.frame(of: "progression.meesh.mint", borne: 4)
+        let arbreAvant = diagTree(rendu.root)
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        let apresLayoutChanged = rendu.frame(of: "progression.meesh.mint", borne: 4)
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+        let apresScreenChanged = rendu.frame(of: "progression.meesh.mint", borne: 4)
+        rendu.root.setNeedsLayout(); rendu.root.layoutIfNeeded()
+        let apresLayout = rendu.frame(of: "progression.meesh.mint", borne: 4)
+        XCTFail("DIAG[X1] avant=\(avant.map { "\($0)" } ?? "nil") layoutChanged=\(apresLayoutChanged.map { "\($0)" } ?? "nil") screenChanged=\(apresScreenChanged.map { "\($0)" } ?? "nil") relayout=\(apresLayout.map { "\($0)" } ?? "nil") ids=\(rendu.identifiers) TREE-AVANT\n\(arbreAvant)")
+    }
+
+    func test_anOldServerX2_thirdInProcess() async {
+        let vm = await oldServerVM()
+        diagReport("X2-third", monter(ProgressionConceptPage(concept: .meesh, viewModel: vm)), vm)
+    }
+
     func test_diagA_page() async {
         let vm = await oldServerVM()
         diagReport("A-page", monter(ProgressionConceptPage(concept: .meesh, viewModel: vm)), vm)
