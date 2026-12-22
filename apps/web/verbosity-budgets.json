@@ -120,6 +120,26 @@
       "total": 253,
       "firstScreen": 79
     },
+    "chats-global-search": {
+      "total": 9,
+      "firstScreen": 9
+    },
+    "chats-global-search-communities": {
+      "total": 10,
+      "firstScreen": 10
+    },
+    "chats-global-search-messages": {
+      "total": 21,
+      "firstScreen": 21
+    },
+    "chats-global-search-people": {
+      "total": 12,
+      "firstScreen": 12
+    },
+    "chats-global-search-posts": {
+      "total": 35,
+      "firstScreen": 35
+    },
     "child-safety": {
       "total": 727,
       "firstScreen": 135
