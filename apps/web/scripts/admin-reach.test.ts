@@ -120,6 +120,64 @@ const sharedBy = (module: string, specifier: string): Files => ({
   'src/routes/admin-posts.tsx': `import { shared } from '${specifier}';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminPosts() { return AdminTable(shared('p')); }\n`,
 });
 
+/* CE QUI LIT LA ROUTE ENTIÈRE, sous toutes ses écritures (#25732) : un alias du porteur, le porteur parcouru par un
+   module public, la table chargée par `import()` littéral, une lecture qui prend `pattern` ET autre chose, et une
+   image d'administration désignée par `image-set(…)` d'une feuille publique. */
+const homeReading = (body: string, head = "import { ROUTES } from '@/routes/route-table';\n"): Files => ({ 'src/routes/home.tsx': `${head}${body}` });
+const ROUTE = "prend la route d'administration « adminUsers » dans ROUTES";
+const WHOLE = 'prend le porteur ROUTES en entier';
+const HOLDER_LEAKS: ReadonlyArray<readonly [string, Files, string]> = [
+  ['alias local du porteur dans un écran public', homeReading('const r = ROUTES;\nexport default function Home() { return r.adminUsers.screen(); }\n'), ROUTE],
+  ['alias d’alias du porteur dans un écran public', homeReading('const r = ROUTES;\nconst s = r;\nexport default function Home() { return s.adminUsers.screen(); }\n'), ROUTE],
+  ['porteur parcouru par Object.values dans un écran public', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => r.screen()); }\n'), WHOLE],
+  ['porteur passé entier à une fonction dans un écran public', homeReading('const all = (table: object) => table;\nexport default function Home() { return all(ROUTES); }\n'), WHOLE],
+  ['porteur parcouru, la route rendue telle quelle', homeReading('export default function Home() { return Object.values(ROUTES).find((r) => r.pattern === "/adm/users")?.screen(); }\n'), WHOLE],
+  ['espace de noms de la table parcouru dans un écran public', homeReading('export default function Home() { return Object.values(table).length; }\n', "import * as table from '@/routes/route-table';\n"), WHOLE],
+  ['table chargée par import() littéral, route lue dans then', homeReading("export default function Home() { return import('@/routes/route-table').then((t) => t.ROUTES.adminUsers.screen()); }\n", ''), ROUTE],
+  ['table chargée par import() littéral, porteur déstructuré dans then', homeReading("export default function Home() { return import('@/routes/route-table').then(({ ROUTES: R }) => R.adminUsers.screen()); }\n", ''), ROUTE],
+  ['table chargée par await import() littéral', homeReading("export default async function Home() { const t = await import('@/routes/route-table'); return t.ROUTES.adminUsers.screen(); }\n", ''), ROUTE],
+  ['adresse ET chargeur déstructurés de la route', homeReading('const { pattern, screen } = ROUTES.adminUsers;\nexport default function Home() { return [pattern, screen()]; }\n'), ROUTE],
+  ['route d’administration enveloppée (cast, non-null) puis appelée', homeReading('export default function Home() { return [(ROUTES.adminUsers as { screen: () => unknown }).screen(), ROUTES.adminUsers!.screen()]; }\n'), ROUTE],
+  ['route d’administration nommée, lue par son adresse puis appelée', homeReading('const u = ROUTES.adminUsers;\nexport default function Home() { return [u.pattern, u.screen()]; }\n'), ROUTE],
+  ['porteur parcouru, adresse et chargeur lus dans le rappel', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => [r.pattern, r.screen]); }\n'), WHOLE],
+  [
+    'image de moins de 4 Ko de components/admin désignée par image-set() d’une feuille publique',
+    {
+      'src/components/admin/small.png': 'tiny',
+      'src/styles/public.css': '.leak { background-image: image-set("../components/admin/small.png" 1x) }\n',
+      'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+    },
+    'src/routes/home.tsx → src/styles/public.css → src/components/admin/small.png',
+  ],
+];
+
+/* CE QUI NE LIT QUE L'ADRESSE, sous toutes ses écritures (#25732) : le verdict se lit sur l'USAGE, pas sur la forme
+   `ROUTES.x.pattern`. */
+const HOLDER_ADDRESSES: ReadonlyArray<readonly [string, Files]> = [
+  ['adresse déstructurée de la route d’administration', homeReading('const { pattern } = ROUTES.adminUsers;\nexport default function Home() { return pattern; }\n')],
+  ['adresse lue derrière un non-null', homeReading('export default function Home() { return ROUTES.adminUsers!.pattern; }\n')],
+  ['adresse lue derrière des parenthèses', homeReading('export default function Home() { return (ROUTES.adminUsers).pattern; }\n')],
+  ['adresse lue derrière un cast', homeReading('export default function Home() { return (ROUTES.adminUsers as { readonly pattern: string }).pattern; }\n')],
+  ['adresse lue derrière satisfies', homeReading('export default function Home() { return (ROUTES.adminUsers satisfies { readonly pattern: string }).pattern; }\n')],
+  ['adresse déstructurée du porteur', homeReading('const { adminUsers: { pattern } } = ROUTES;\nexport default function Home() { return pattern; }\n')],
+  ['route d’administration nommée, lue par sa seule adresse', homeReading('const u = ROUTES.adminUsers;\nexport default function Home() { return u.pattern; }\n')],
+  ['porteur parcouru pour ses seules adresses (app-paths)', homeReading('export default function Home() { return [Object.values(ROUTES).map((route) => route.pattern), Object.keys(ROUTES)]; }\n')],
+  ['porteur parcouru, adresse déstructurée dans le rappel', homeReading('export default function Home() { return Object.values(ROUTES).some(({ pattern }) => pattern === "/"); }\n')],
+  ['porteur nommé seulement dans un type', homeReading('type Key = keyof typeof ROUTES;\nexport default function Home() { const k: Key = "home"; return k; }\n', "import type { ROUTES } from '@/routes/route-table';\n")],
+  ['adresse lue par une table chargée à la demande', homeReading("export default function Home() { return import('@/routes/route-table').then((t) => t.ROUTES.adminUsers.pattern); }\n", '')],
+  ['la table qui compile ses propres adresses au niveau module', { 'src/routes/route-table.ts': table({ tail: 'export const PATTERNS = Object.values(ROUTES).map((r) => r.pattern);\nexport const isKnown = (path: string) => Object.values(ROUTES).some(({ pattern }) => pattern === path);' }) }],
+  [
+    'feuille publique dont image-set() désigne des images publiques, typées',
+    {
+      'src/assets/a.png': 'a',
+      'src/assets/b.avif': 'b',
+      'src/styles/public.css': '.pub { background-image: image-set("../assets/b.avif" type("image/avif"), url("../assets/a.png") 1x) }\n',
+      'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+    },
+  ],
+  ['la table qui lit l’adresse d’une route d’administration au niveau module', { 'src/routes/route-table.ts': table({ tail: 'const ADMIN = ROUTES.adminUsers.pattern;\nexport const isAdminPath = (path: string) => path === ADMIN;' }) }],
+];
+
 describe('le graphe construit : une route publique n’atteint aucun module d’administration (#25657)', () => {
   test('la base est verte — relais, catalogue d’administration, glyphs-admin et lib/admin légitimes', async () => {
     expect(await buildApp({})).toBeNull();
@@ -376,11 +434,18 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       'route /adm… seule mais adresse publique non littérale',
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
+    ...HOLDER_LEAKS.map(([label, files]) => [label, files] as const),
   ];
 
   MUTATIONS.forEach(([label, files]) => {
     test(`${label} : la construction échoue`, async () => {
       expect(await buildApp(files)).toContain(LEAKS);
+    }, 60_000);
+  });
+
+  HOLDER_LEAKS.forEach(([label, files, named]) => {
+    test(`${label} : le refus nomme ce qui est pris`, async () => {
+      expect(await buildApp(files)).toContain(named);
     }, 60_000);
   });
 
@@ -483,6 +548,8 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
     ],
   );
 
+  LEGITIMATE.push(...HOLDER_ADDRESSES);
+
   LEGITIMATE.forEach(([label, files]) => {
     test(`${label} : la construction reste verte`, async () => {
       expect(await buildApp(files)).toBeNull();
@@ -533,6 +600,12 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
   test('un module d’administration RANGÉ dans un chunk qu’une route publique télécharge est atteint, sans arête qui le nomme', async () => {
     const together = (id: string): string | undefined => (/components\/admin\/table|components\/glyphs-admin/.test(id) ? 'shared' : undefined);
     expect(await buildApp({}, { manualChunks: together })).toContain("la route publique « home » (/) atteint l'administration");
+  }, 60_000);
+
+  test('la table qui lit ses routes entières au niveau module nomme la liaison fautive', async () => {
+    const failure = await buildApp({ 'src/routes/route-table.ts': table({ tail: 'export const LOADERS = Object.values(ROUTES).map((r) => r.screen);' }) });
+    expect(failure).toContain("le socle atteint l'administration");
+    expect(failure).toContain('ROUTES lu en entier par « export const LOADERS = Object.values(ROUTES).map((r) => r.screen); »');
   }, 60_000);
 
   test('une table que le bundler ne lit pas est refusée, jamais tenue pour vide', async () => {
