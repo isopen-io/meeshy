@@ -201,6 +201,22 @@ final class ComposerSlideRailTests: XCTestCase {
         XCTAssertTrue(code[tuile.lowerBound...].contains(".contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.xxs))"))
     }
 
+    /// **La croix passe par la pastille du kit (K57, #25840)** : plus aucun rond
+    /// dessiné à la main dans la rangée, le nom dit reste celui de la scène.
+    func test_laCorbeille_passeParLaPastilleDuKit() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Composer/ComposerSlideRail.swift")
+        let code = try String(contentsOf: url, encoding: .utf8)
+        let corbeille = try XCTUnwrap(code.range(of: "private func corbeille("))
+        let tuile = try XCTUnwrap(code.range(of: "private func tuile("))
+        let corps = code[corbeille.lowerBound..<tuile.lowerBound]
+        XCTAssertTrue(corps.contains("MeeshyDeleteDot(label: ComposerSlideRailCopy.delete(index: index + 1))"))
+        XCTAssertFalse(corps.contains("Image(systemName: \"xmark\")"))
+        XCTAssertFalse(corps.contains("Color.black.opacity(0.55)"))
+    }
+
     // MARK: - La corbeille demande toujours confirmation (#13617)
 
     /// **Toucher la corbeille ne supprime RIEN** : il ouvre la confirmation de
