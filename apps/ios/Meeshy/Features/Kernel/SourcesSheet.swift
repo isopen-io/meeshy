@@ -13,7 +13,7 @@ import SwiftUI
 /// l'espace n'en tient aucun à lui. Chaque choix arrive à l'hôte sous forme de
 /// fichiers temporaires prêts à joindre ; l'hôte les fait passer par son pipeline habituel.
 struct SourcesSheet: View {
-    enum Source: String, CaseIterable, Identifiable {
+    nonisolated enum Source: String, CaseIterable, Identifiable, Sendable {
         case scenes, conversations
         var id: String { rawValue }
         var title: String {
@@ -58,10 +58,8 @@ struct SourcesSheet: View {
     }
 
     private var sourcePicker: some View {
-        Picker(String(localized: "sources.title", defaultValue: "Sources"), selection: $source) {
-            ForEach(Source.allCases) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.segmented)
+        MeeshySegmented(String(localized: "sources.title", defaultValue: "Sources"), selection: $source,
+                        options: Source.allCases.map { MeeshySegmentedOption(id: $0, title: $0.title) }, tone: .theme)
     }
 
     @ViewBuilder private var content: some View {
@@ -425,6 +423,16 @@ nonisolated enum SourcesJoin: Equatable, Sendable {
         return true
     }
 
+    /// Ce que le contrôle média du kit montre SUR la tuile `id` (règle 9) : l'anneau pendant la jonction, ↻ après un
+    /// échec, rien sinon — jamais une face « lecture » : la tuile se coche, elle ne se joue pas.
+    func transferState(of id: String) -> MeeshyMediaTransferState? {
+        switch self {
+        case .downloading(let current, let fraction) where current == id: return .downloading(progress: fraction)
+        case .failed(let current) where current == id: return .failed
+        default: return nil
+        }
+    }
+
     /// `nil` quand un téléchargement est déjà en vol : un second toucher n'en lance pas un autre.
     func starting(_ id: String) -> SourcesJoin? {
         isBusy ? nil : .downloading(id: id, fraction: nil)
@@ -444,8 +452,8 @@ nonisolated enum SourcesJoin: Equatable, Sendable {
     }
 }
 
-/// Joindre un média distant, une seule loi pour les Scènes et les Conversations : la tuile avance, l'échec se dit par
-/// un toast — la feuille porte son hôte de toast, elle couvre la racine.
+/// Joindre un média distant, une seule loi pour les Scènes et les Conversations : la tuile avance, l'échec s'écrit SUR
+/// la tuile (↻) et se dit à VoiceOver.
 enum SourcesJoining {
     static func join(_ id: String, address: String, name: String, mimeType: String = "", key: String? = nil,
                      state: Binding<SourcesJoin>, onPick: ([URL]) -> Void) async {
@@ -457,7 +465,7 @@ enum SourcesJoining {
         }
         let end = state.wrappedValue.finishing(id, with: url)
         state.wrappedValue = end.join
-        if end.join.announcesFailure { FeedbackToastManager.shared.showError(failureMessage) }
+        if end.join.announcesFailure { UIAccessibility.post(notification: .announcement, argument: failureMessage) }
         if !end.pieces.isEmpty { onPick(end.pieces) }
     }
 
@@ -467,14 +475,14 @@ enum SourcesJoining {
     }
 }
 
-/// La part reçue d'un média en téléchargement, posée sur sa tuile : l'anneau du kit, nommé, inactif au toucher.
-struct SourcesJoinProgress: View {
-    let fraction: Double?
+/// La jonction d'un média, posée sur sa tuile : UN contrôle du kit, l'anneau qui avance puis ↻ qui la rejoue.
+struct SourcesJoinControl: View {
+    let state: MeeshyMediaTransferState
+    let onRetry: () -> Void
 
     var body: some View {
-        MeeshyProgressRing(progress: fraction,
-                           label: String(localized: "common.downloading", defaultValue: "Téléchargement…"),
-                           scrim: true)
+        MeeshyMediaTransferControl(state: state, isPlayable: false, onRetry: onRetry)
+            .accessibilityIdentifier("sources.join.control")
     }
 }
 

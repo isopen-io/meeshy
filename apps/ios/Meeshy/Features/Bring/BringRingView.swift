@@ -10,8 +10,13 @@ struct BringRingView: View {
     let onStop: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var pulsing = false
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     private var known: KnownPerson? { KnownPeopleCache.shared.person(for: incoming.ring.fromUserId) }
 
@@ -37,7 +42,8 @@ struct BringRingView: View {
                     )
                 }
             }
-            .scaleEffect(pulsing ? 1.06 : 1)
+            .scaleEffect(pulsing && !reduceMotion ? 1.06 : 1)
+            .animation(MeeshyMotion.loopAnimation(.float, isRunning: pulsing, reduce: reduceMotion), value: pulsing)
             .accessibilityHidden(true)
             Text(verbatim: "🔔")
                 .font(.largeTitle)
@@ -52,14 +58,8 @@ struct BringRingView: View {
                 .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
                 .multilineTextAlignment(.center)
             Spacer(minLength: MeeshySpacing.xl)
-            Button(action: onStop) {
-                Text(String(localized: "bring.incoming.stop", defaultValue: "Arrêter", bundle: .main))
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Capsule().fill(MeeshyColors.error))
-            }
-            .accessibilityIdentifier("bring.incoming.stop")
+            MeeshyButton(BringRingWording.stop, kind: .danger, size: .s56, width: .fill, action: onStop)
+                .accessibilityIdentifier("bring.incoming.stop")
         }
         .padding(.horizontal, MeeshySpacing.xxl)
         .padding(.bottom, MeeshySpacing.xl)
@@ -69,13 +69,22 @@ struct BringRingView: View {
         .accessibilityAddTraits(.isModal)
         .onAppear {
             guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { pulsing = true }
+            pulsing = true
         }
+    }
+}
+
+/// Les mots de l'écran de sonnerie. Le geste qui la coupe nomme ce qu'il arrête (écran de sécurité).
+nonisolated enum BringRingWording {
+    static var stop: String {
+        String(localized: "bring.incoming.stopRinging", defaultValue: "Arrêter la sonnerie", bundle: .main)
     }
 }
 
 private struct BringRingOverlay: ViewModifier {
     @ObservedObject var center: BringCenter
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     func body(content: Content) -> some View {
         content.overlay {
@@ -85,7 +94,9 @@ private struct BringRingOverlay: ViewModifier {
                     .id(incoming.id)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: center.incoming?.id)
+        .animation(MeeshyMotion.animation(.rise, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion,
+                                                                                    userForced: forcedReduceMotion)),
+                   value: center.incoming?.id)
     }
 }
 

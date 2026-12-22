@@ -13,9 +13,11 @@ struct ProfileBatteryRow: View {
     let asksConsent: Bool
     /// Faux sous « Son téléphone » (#19433) : la tuile Batterie dit déjà son relevé.
     let showsDetail: Bool
+    let tint: Color
     private var theme: ThemeManager { ThemeManager.shared }
 
-    init(userId: String, displayName: String, canPull: Bool, asksConsent: Bool, showsDetail: Bool = true) {
+    init(userId: String, displayName: String, canPull: Bool, asksConsent: Bool, showsDetail: Bool = true,
+         tint: Color = MeeshyColors.indigo500) {
         _viewModel = StateObject(wrappedValue: ProfileBatteryViewModel(
             userId: userId,
             service: BatteryService.shared,
@@ -26,6 +28,7 @@ struct ProfileBatteryRow: View {
         self.canPull = canPull
         self.asksConsent = asksConsent
         self.showsDetail = showsDetail
+        self.tint = tint
     }
 
     var body: some View {
@@ -57,15 +60,10 @@ struct ProfileBatteryRow: View {
                 .foregroundStyle(theme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
+            MeeshyButton(BatteryAskWording.action, systemImage: "battery.100.bolt", kind: .tinted, size: .s36,
+                         tint: tint) {
                 Task { await viewModel.askCharge() }
-            } label: {
-                Label(BatteryAskWording.action, systemImage: "battery.100.bolt")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
             }
-            .buttonStyle(.bordered)
             .disabled(viewModel.askState != .idle)
             .accessibilityHint(BatteryAskWording.hint(name: displayName))
             .accessibilityIdentifier("battery.ask")
@@ -81,52 +79,29 @@ struct ProfileBatteryRow: View {
                 .font(.footnote)
                 .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button {
+            MeeshyToggleRow(BatteryProfileWording.shareWith(name: displayName),
+                            accessory: .checkbox(isChecked: viewModel.consentChecked), tint: tint) {
                 viewModel.consentChecked.toggle()
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: viewModel.consentChecked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(viewModel.consentChecked ? MeeshyColors.indigo500 : theme.textSecondary)
-                    Text(BatteryProfileWording.shareWith(name: displayName))
-                        .font(.subheadline)
-                        .foregroundStyle(theme.textPrimary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(viewModel.consentChecked ? [.isSelected] : [])
             .accessibilityIdentifier("battery.consent.checkbox")
-            Button(BatteryProfileWording.consentConfirm) {
+            MeeshyButton(BatteryProfileWording.consentConfirm(isChecked: viewModel.consentChecked, name: displayName),
+                         kind: .primary, size: .s44, width: .fill) {
                 Task { await viewModel.answerConsent() }
             }
-            .buttonStyle(.borderedProminent)
-            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .meeshyMotion(.morph, value: viewModel.consentChecked)
             .accessibilityIdentifier("battery.consent.confirm")
         }
         .padding(MeeshySpacing.md)
-        .background(MeeshyColors.indigo500.opacity(MeeshyOpacity.subtle))
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme, tint: tint)
     }
 
     private func shareToggle(_ settings: BatteryPersonSettings) -> some View {
-        Toggle(isOn: Binding(
-            get: { settings.isShared },
-            set: { shared in Task { await viewModel.setShared(shared) } }
-        )) {
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                Text(BatteryProfileWording.shareWith(name: displayName))
-                    .font(.subheadline)
-                    .foregroundStyle(theme.textPrimary)
-                Text(BatteryProfileWording.shareFootnote)
-                    .font(.caption)
-                    .foregroundStyle(theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        MeeshyToggleRow(BatteryProfileWording.shareWith(name: displayName), systemImage: "battery.25",
+                        subtitle: BatteryProfileWording.shareFootnote,
+                        accessory: .toggle(isOn: settings.isShared), tint: tint) {
+            Task { await viewModel.setShared(!settings.isShared) }
         }
-        .tint(MeeshyColors.indigo500)
-        .frame(minHeight: MeeshyControlSize.tapTarget)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
         .accessibilityIdentifier("battery.share.person")
     }
 }
@@ -169,7 +144,11 @@ enum BatteryProfileWording {
     static var consentBody: String {
         String(localized: "battery.consent.body", defaultValue: "Tu peux lui montrer quand ta batterie est basse, pour qu'il sache pourquoi tu ne réponds plus. Ce réglage reste modifiable ici.", bundle: .main)
     }
-    static var consentConfirm: String {
-        String(localized: "battery.consent.confirm", defaultValue: "Continuer", bundle: .main)
+    /// « Continuer » cachait ce qu'il faisait, alors que l'offre ne revient jamais (`markOffered`) : le bouton dit
+    /// la conséquence de la case, telle qu'elle est cochée à l'instant.
+    static func consentConfirm(isChecked: Bool, name: String) -> String {
+        isChecked
+            ? String(format: String(localized: "battery.consent.confirm.share", defaultValue: "Partager avec %@", bundle: .main), name)
+            : String(localized: "battery.consent.confirm.skip", defaultValue: "Ne pas partager", bundle: .main)
     }
 }

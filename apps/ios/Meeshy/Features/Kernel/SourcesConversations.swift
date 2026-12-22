@@ -161,8 +161,8 @@ struct ConversationSourceView: View {
                     }
                 }
                 Spacer(minLength: MeeshySpacing.sm)
-                if join.isDownloading(item.id) {
-                    SourcesJoinProgress(fraction: join.fraction)
+                if let state = join.transferState(of: item.id) {
+                    SourcesJoinControl(state: state) { Task { await touch(item, key: key) } }
                 } else if let number {
                     Text("\(number)")
                         .font(.caption2.weight(.bold))

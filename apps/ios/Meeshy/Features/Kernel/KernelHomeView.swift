@@ -11,12 +11,15 @@ import SwiftUI
 struct KernelHomeView: View {
     @ObservedObject var model: KernelVaultModel
     var mode: KernelRootView.Mode = .browse
+    var showsExit = true
     let onExit: () -> Void
     @State private var shown: KernelHomeChip = .home
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     private var deliver: (@MainActor (KernelPickEvent) -> Void)? {
         if case .pick(let deliver) = mode { return deliver }
@@ -58,11 +61,13 @@ struct KernelHomeView: View {
     @ViewBuilder private var bottomBar: some View {
         if selection.isActive {
             KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
-                               onCancel: { selection.end() }, onSend: sendSelection, onDelete: deleteSelection)
-        } else {
+                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if showsExit {
             MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .padding(.bottom, MeeshySpacing.sm)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -80,7 +85,11 @@ struct KernelHomeView: View {
 
     private func hold(_ entry: KernelEntry) {
         HapticFeedback.medium()
-        selection.begin(with: entry.id)
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
+    }
+
+    private func endSelection() {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.end() }
     }
 
     /// Tout ce qui est listé, toutes puces confondues : une coche survit au changement de filtre.
@@ -100,13 +109,13 @@ struct KernelHomeView: View {
     private func sendSelection() {
         guard let deliver else { return }
         let picked = selection.picked(from: listed, id: \.id)
-        selection.end()
+        endSelection()
         model.send(picked, deliver: deliver)
     }
 
     private func deleteSelection() {
         let picked = selection.picked(from: listed, id: \.id)
-        selection.end()
+        endSelection()
         Task { for entry in picked { await model.delete(entry) } }
     }
 }
