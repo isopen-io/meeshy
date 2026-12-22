@@ -548,4 +548,23 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(list.contains(".disabled(model.loadState == .offline)"))
         XCTAssertTrue(list.contains("e2ee.devices.scan.hint"))
     }
+
+    // MARK: - Support et stockage : les rangées du SDK
+
+    func test_supportOpensHint_carriesTheTitle_neverAPlaceholder() {
+        let hint = SupportView.opensHint("FAQ")
+        XCTAssertTrue(hint.contains("FAQ"), hint)
+        XCTAssertFalse(hint.contains("%"), hint)
+    }
+
+    func test_supportAndStorage_useTheSDKRows_neverALocalCopy() throws {
+        for file in ["SupportView.swift", "DataStorageView.swift"] {
+            let view = try code(Self.views + file)
+            XCTAssertTrue(view.contains("SettingsCard(tint:"), file)
+            XCTAssertTrue(view.contains("SettingsRow(icon:"), file)
+            XCTAssertFalse(view.contains("func fieldIcon("), file)
+            XCTAssertFalse(view.contains("SettingsSectionBackground("), file)
+        }
+        XCTAssertFalse(try code(Self.views + "SupportView.swift").contains("defaultValue: \"Ouvre \\("))
+    }
 }
