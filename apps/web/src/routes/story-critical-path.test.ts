@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { chainTo, staticClosure, WEB_SRC } from '@/test-support/static-import-graph';
@@ -39,5 +40,10 @@ describe('le chemin critique de /story (#25632)', () => {
   test('le témoin voit ce qu’il garde là où c’est chargé statiquement : le fil d’une conversation', () => {
     const thread = staticClosure(join(WEB_SRC, 'routes/thread.tsx'));
     expect(GUARDED.map(([target]) => thread.has(join(WEB_SRC, target)))).toEqual(GUARDED.map(() => true));
+  });
+
+  test('la coque n’ouvre pas `viewability` comme entrée à la demande : un chunk de plus dans la cascade du lecteur (#25751)', () => {
+    const main = readFileSync(join(WEB_SRC, 'main.tsx'), 'utf8');
+    expect(main.match(/import\(['"]@\/lib\/view\/viewability['"]\)/g) ?? []).toEqual([]);
   });
 });

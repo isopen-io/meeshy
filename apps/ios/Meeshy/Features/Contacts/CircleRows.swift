@@ -40,7 +40,7 @@ struct CircleRowView: View {
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
-        .animation(.easeOut(duration: 0.2), value: viewModel.pendingLevel(for: row.id))
+        .meeshyMotion(.morph, value: viewModel.pendingLevel(for: row.id))
     }
 
     private var texts: some View {
@@ -68,17 +68,13 @@ struct CircleRowView: View {
                 .frame(maxWidth: 120, alignment: .trailing)
         } else if case .available(let target) = row.link.raiseOffer() {
             let targetTitle = viewModel.title(of: target)
-            Button {
-                Task { await viewModel.requestRaise(row.link) }
-            } label: {
-                Text(String(format: String(localized: "circles.action.request", defaultValue: "Demander %@", bundle: .main), targetTitle))
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
-                    .background(Capsule().fill(CircleLevelColor.color(for: target)))
-            }
-            .buttonStyle(.plain)
+            MeeshyButton(
+                String(format: String(localized: "circles.action.request", defaultValue: "Demander %@", bundle: .main), targetTitle),
+                kind: .accent,
+                size: .s36,
+                tint: CircleLevelColor.color(for: target),
+                action: { Task { await viewModel.requestRaise(row.link) } }
+            )
             .accessibilityLabel(String(format: String(localized: "circles.action.request.a11y", defaultValue: "Demander le niveau %1$@ à %2$@", bundle: .main), targetTitle, name))
         }
     }

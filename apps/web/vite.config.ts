@@ -17,6 +17,7 @@ import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnec
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
 import { buildOutcome } from './vite/build-outcome.js';
+import { assetFileNames, CHUNK_FILE_NAMES, chunkManifest } from './vite/chunk-manifest.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -565,6 +566,8 @@ export default defineConfig({
   },
   plugins: [
     productionBuildGuard(),
+    /* LE NOM DE CHAQUE CHUNK, que son URL ne porte plus (#25747) — écrit à côté du dossier construit. */
+    chunkManifest(fileURLToPath(new URL('.', import.meta.url))),
     /* AUCUNE ROUTE PUBLIQUE N'ATTEINT L'ADMINISTRATION (#25657) — mesuré sur le
        graphe construit ; la construction échoue sinon (`vite/admin-reach.ts`). */
     adminReach(),
@@ -647,18 +650,22 @@ export default defineConfig({
       },
       output: {
         /**
-         * L'EMPREINTE DES MORCEAUX À SEPT CARACTÈRES (#9706). L'entrée porte la
-         * table de préchargement de TOUS les morceaux d'écran — plus de cinq
-         * cents noms, payés à la première peinture de chaque lecteur, et
-         * l'empreinte en est la seule partie que gzip ne comprime pas.
-         * Sept caractères (42 bits) suffisent à distinguer quelques milliers
-         * de fichiers et à invalider le cache ; huit n'achetaient rien de plus
-         * (mesuré : 90,26 → 89,58 Ko ; rolldown refuse six).
+         * L'EMPREINTE SEULE (#9706, #25668, #25747). L'entrée porte la table de
+         * préchargement de TOUS les morceaux et feuilles d'écran — un millier
+         * de noms, payés à la première peinture de chaque lecteur. Sept
+         * caractères (42 bits) suffisent à distinguer quelques milliers de
+         * fichiers et à invalider le cache ; huit n'achetaient rien de plus
+         * (mesuré : 90,26 → 89,58 Ko ; rolldown refuse six). Le nom lisible
+         * n'est plus dans l'URL : il vit dans le manifeste de construction,
+         * à côté du dossier construit (`vite/chunk-manifest.ts`), où les
+         * gates le lisent.
          */
-        chunkFileNames: 'assets/[name]-[hash:7].js',
+        chunkFileNames: CHUNK_FILE_NAMES,
+        assetFileNames,
         /**
          * Le socle et les ecrans sont separes pour que le gate DESIGNE un
-         * coupable quand un poids monte (§ 8.4 de la conception v3), et pour
+         * coupable quand un poids monte (§ 8.4 de la conception v3 ; le nom
+         * se lit dans le manifeste de construction depuis #25747), et pour
          * qu'un ecran neuf ne renchérisse pas la premiere peinture.
          */
         /**

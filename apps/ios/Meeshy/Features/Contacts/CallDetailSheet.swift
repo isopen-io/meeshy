@@ -92,8 +92,16 @@ struct CallDetailSheet: View {
             }
             .foregroundColor(record.isMissed ? MeeshyColors.error : theme.textMuted)
             .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(callType), \(statusLine)")
         }
         .padding(.top, MeeshySpacing.sm)
+    }
+
+    /// Le type d'appel s'écrit une fois, par l'icône de la ligne d'état ; VoiceOver le lit dans la même ligne.
+    private var callType: String {
+        record.isVideo
+            ? String(localized: "calls.type.video", defaultValue: "Appel vidéo", bundle: .main)
+            : String(localized: "calls.type.audio", defaultValue: "Appel vocal", bundle: .main)
     }
 
     private var statusLine: String {
@@ -110,7 +118,7 @@ struct CallDetailSheet: View {
     }
 
     private func redialButton(isVideo: Bool, title: String, icon: String) -> some View {
-        Button {
+        MeeshyButton(title, systemImage: icon, kind: .accent, size: .s50, width: .fill, tint: accentColor) {
             guard let peer = record.peer else { return }
             CallStarter.start(
                 userId: peer.userId,
@@ -119,30 +127,13 @@ struct CallDetailSheet: View {
                 conversationId: record.conversationId
             )
             dismiss()
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: icon)
-                Text(title).font(.subheadline.weight(.semibold))
-            }
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.md)
-            .background(Capsule().fill(accentColor))
         }
-        .accessibilityLabel(title)
     }
 
     // MARK: - Details
 
     private var details: some View {
         VStack(spacing: 0) {
-            detailRow(
-                icon: record.isVideo ? "video.fill" : "phone.fill",
-                label: String(localized: "calls.detail.type", defaultValue: "Type", bundle: .main),
-                value: record.isVideo
-                    ? String(localized: "calls.type.video", defaultValue: "Appel vidéo", bundle: .main)
-                    : String(localized: "calls.type.audio", defaultValue: "Appel vocal", bundle: .main)
-            )
             detailRow(
                 icon: "calendar",
                 label: String(localized: "calls.detail.date", defaultValue: "Date", bundle: .main),

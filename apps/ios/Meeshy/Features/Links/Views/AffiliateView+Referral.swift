@@ -240,6 +240,7 @@ extension AffiliateView {
                 MeeshyGroupCard(layout: .group) {
                     MeeshyGroupCardRows(invitations) { invitation in invitationRow(invitation) }
                 }
+                .meeshyMotion(.morph, value: resentInvitationId)
             }
             .accessibilityIdentifier("referral.invitations")
         }
@@ -250,7 +251,12 @@ extension AffiliateView {
             MeeshyMedallion(systemImage: invitation.phase == .sent ? "envelope" : "envelope.open", kind: .neutral,
                             size: .s36)
         } trailing: {
-            if invitation.canResend == true, invitation.phase != .joined {
+            if resentInvitationId == invitation.id {
+                Label(ReferralCopy.resent, systemImage: "checkmark.circle.fill")
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                    .foregroundStyle(MeeshyColors.success)
+                    .meeshyTransition(.opacity)
+            } else if invitation.canResend == true, invitation.phase != .joined {
                 MeeshyButton(ReferralCopy.resend, kind: .outline, size: .s36, tint: accent,
                              action: { resend(invitation) })
             }
@@ -274,7 +280,9 @@ extension AffiliateView {
                 FeedbackToastManager.shared.showError(ReferralCopy.resendFailed)
                 return
             }
-            FeedbackToastManager.shared.showSuccess(ReferralCopy.resent)
+            HapticFeedback.success()
+            UIAccessibility.post(notification: .announcement, argument: ReferralCopy.resent)
+            resentInvitationId = invitation.id
         }
     }
 

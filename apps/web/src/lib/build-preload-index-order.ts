@@ -152,11 +152,33 @@ export const rangedPreloadIndexLists = (code: string): string => {
 };
 
 /**
+ * LE DOSSIER COMMUN DES NOMS S'ÉCRIT UNE FOIS (#25668). Chaque nom de la table commence par `assets/` : sur l'entrée,
+ * ~1 000 fois sept octets que gzip réduit mal, parce que chaque occurrence s'intercale entre deux empreintes qu'il ne
+ * comprime pas. La table perd ce dossier, et le rend à chaque nom à sa première lecture (`.map(f=>"assets/"+f)`) :
+ * `__vite__mapDeps`, ses deux formes de liste et le préchargeur lisent les mêmes chaînes qu'avant. Mesuré sur l'entrée :
+ * voir `budgets.json › first_paint`. Une table dont les noms ne partagent pas un dossier reste telle quelle.
+ */
+const directoryOf = (name: string): string => name.slice(0, name.lastIndexOf('/') + 1);
+
+export const factoredPreloadDirectory = (code: string): string => {
+  const table = TABLE.exec(code);
+  if (table === null) return code;
+  const names = [...(table[2] ?? '').matchAll(QUOTED)].map((match) => match[1] ?? '');
+  const directory = directoryOf(names[0] ?? '');
+  if (directory === '' || !names.every((name) => name.startsWith(directory) && !name.slice(directory.length).includes('/'))) return code;
+  const bare = names.map((name) => `"${name.slice(directory.length)}"`).join(',');
+  return code.replace(TABLE, () => `m.f=[${bare}].map(f=>${JSON.stringify(directory)}+f)`);
+};
+
+/**
  * Le décodeur coûte quelques dizaines d'octets à chaque chunk qui porte des `import()` : un chunk aux listes courtes y
- * perdrait (`call-grid`, `call-transcript-panel`). On garde la forme la plus légère, mesurée par `sizeOf` (gzip -9 à la
- * construction).
+ * perdrait (`call-grid`, `call-transcript-panel`), comme une table courte perdrait au dossier factorisé. On garde la
+ * forme la plus légère, mesurée par `sizeOf` (gzip -9 à la construction).
  */
 export const lighterPreloadIndexLists = (code: string, sizeOf: (code: string) => number): string => {
   const ranged = rangedPreloadIndexLists(code);
-  return sizeOf(ranged) < sizeOf(code) ? ranged : code;
+  return [ranged, factoredPreloadDirectory(code), factoredPreloadDirectory(ranged)].reduce(
+    (lightest, candidate) => (sizeOf(candidate) < sizeOf(lightest) ? candidate : lightest),
+    code,
+  );
 };

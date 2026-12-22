@@ -50,11 +50,11 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
                         }
                         conversationList
                     }
-                    .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.errorMessage)
+                    .meeshyMotion(.rise, value: viewModel.errorMessage)
                     .meeshyTransition(.opacity)
                 }
             }
-            .meeshyAnimation(MeeshyAnimation.springFast, value: phase)
+            .meeshyMotion(.rise, value: phase)
             .navigationTitle(String(localized: "community.addChannel.title", defaultValue: "Ajouter une conversation", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $viewModel.searchText, prompt: String(localized: "community.addChannel.search.prompt", defaultValue: "Rechercher une conversation...", bundle: .module))
@@ -116,7 +116,7 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .meeshyAnimation(MeeshyAnimation.springFast, value: filtered.map(\.id))
+        .meeshyMotion(.morph, value: filtered.map(\.id))
     }
 
     private func channelRow(_ conversation: APIConversation) -> some View {

@@ -18,7 +18,8 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
             .joined(separator: "\n")
     }
 
-    private static let files = ["CommunityListScreen.swift", "CommunityCreateScreen.swift", "CommunitySettingsScreen.swift"]
+    private static let files = ["CommunityListScreen.swift", "CommunityCreateScreen.swift", "CommunitySettingsScreen.swift",
+                                 "CommunityDetailScreen.swift", "CommunityAddChannelScreen.swift"]
 
     func test_listHeaderPlus_hidesExactlyWhenTheEmptyStateOffersCreation() {
         let source = Self.source("CommunityListScreen.swift")
@@ -33,6 +34,7 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
             XCTAssertFalse(source.contains(".spring("), "\(file) déclare encore un ressort local")
             XCTAssertFalse(source.contains("withAnimation"), "\(file) anime encore hors des jetons")
             XCTAssertFalse(source.contains("animation: .default"), "\(file) relâche encore sur une courbe locale")
+            XCTAssertFalse(source.contains("MeeshyAnimation.springFast"), "\(file) lit encore l'ancienne table")
         }
     }
 
@@ -48,5 +50,45 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
             XCTAssertTrue(source.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"),
                           "\(file) anime sans lire « Réduire les animations »")
         }
+    }
+
+    // MARK: - Passe « contacts » (#25669) : les gestes de communauté sont ceux du kit
+
+    func test_detailActions_whenDrawn_areKitTilesInAGrid() {
+        let source = Self.source("CommunityDetailScreen.swift")
+        XCTAssertTrue(source.contains("MeeshyActionGrid {"))
+        XCTAssertTrue(source.contains("MeeshyLabeledAction(title:"))
+        XCTAssertFalse(source.contains("func actionButton("), "la tuile dessinée à la main est retirée")
+        XCTAssertTrue(source.contains("isPending: viewModel.isJoining"), "« Rejoindre » dit son attente par le bouton du kit")
+    }
+
+    func test_list_whenDrawn_createsAndSearchesThroughTheKit() {
+        let source = Self.source("CommunityListScreen.swift")
+        XCTAssertTrue(source.contains("MeeshyGlassButton("), "« + » est un disque de verre du kit")
+        XCTAssertTrue(source.contains("MeeshyField(placeholder, text: viewModel.searchText, input: .search"))
+        let searchBar = source.components(separatedBy: "private var searchBar").dropFirst().first?
+            .components(separatedBy: "\n    private ").first ?? ""
+        XCTAssertTrue(searchBar.contains("tone: .theme"),
+                      "sans ton, le champ hérite de `.deep` et écrit blanc sur le fond clair du thème")
+        XCTAssertFalse(source.contains("\"plus.circle.fill\""), "aucun « + » en dégradé posé à la main")
+    }
+
+    func test_create_whenDrawn_submitsThroughTheKitAndRemovesByTheWholeCapsule() {
+        let source = Self.source("CommunityCreateScreen.swift")
+        XCTAssertTrue(source.contains("isPending: isCreating"))
+        XCTAssertFalse(source.contains(".font(.system(size: 8"), "la croix de 8 pt n'est plus la seule cible")
+    }
+
+    func test_settings_whenDrawn_editsThroughNamedGlassFaces() {
+        let source = Self.source("CommunitySettingsScreen.swift")
+        XCTAssertTrue(source.contains("community.settings.avatar.edit"), "le crayon de l'avatar a un nom")
+        XCTAssertFalse(source.contains("\"pencil.circle.fill\""))
+        XCTAssertTrue(source.contains("MeeshyGlassButtonFace(systemImage: \"photo.fill\""))
+    }
+
+    func test_joinRequestsAndInvites_whenDrawn_useTheKit() {
+        XCTAssertTrue(Self.source("CommunityJoinRequestsSection.swift").contains("MeeshyGlassButton(systemImage: systemImage"))
+        XCTAssertFalse(Self.source("CommunityJoinRequestsSection.swift").contains(".opacity(busy ? 0.4 : 1)"))
+        XCTAssertTrue(Self.source("CommunityInviteScreen.swift").contains(".meeshyMotion(.morph, value: alreadyInvited)"))
     }
 }

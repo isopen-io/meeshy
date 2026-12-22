@@ -44,6 +44,9 @@ nonisolated enum ShareMessagePreview {
 /// flamme porte sa rangée de durée (V7) ; une pièce seule offre « Tout le
 /// message » (V2).
 struct ShareContentZone: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @ObservedObject var model: ShareSheetViewModel
     let plan: SharePlan
     let accentColor: String
@@ -70,7 +73,7 @@ struct ShareContentZone: View {
             Spacer()
             if plan.limits.trimCount > 0, case .incoming = model.subject {
                 Button(ShareSheetCopy.removeLast(plan.limits.trimCount)) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.trimOverflow() }
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.trimOverflow() }
                 }
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                 .foregroundColor(MeeshyColors.error)
@@ -78,7 +81,7 @@ struct ShareContentZone: View {
             }
             if case .piece = model.subject {
                 Button(ShareSheetCopy.wholeMessage) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.widenToWholeMessage() }
+                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.widenToWholeMessage() }
                 }
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                 .foregroundColor(Color(hex: accentColor))
@@ -133,8 +136,8 @@ struct ShareContentZone: View {
                     fittingCount: incoming.media.count - plan.limits.trimCount,
                     accentColor: accentColor,
                     isDark: isDark,
-                    onRemove: { id in withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.removeIncoming(id) } },
-                    onMove: { id, offset in withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.moveIncoming(id, by: offset) } }
+                    onRemove: { id in meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.removeIncoming(id) } },
+                    onMove: { id, offset in meeshyWithMotion(.travel, reduceMotion: reduceMotion) { model.moveIncoming(id, by: offset) } }
                 )
             }
             if let text = incoming.text, !text.isEmpty {
@@ -194,7 +197,7 @@ struct ShareContentZone: View {
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 if plan.kept.count > 1, withdrawn == nil {
-                    Button { withAnimation { model.removeMessage(message.id) } } label: {
+                    Button { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.removeMessage(message.id) } } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(theme.textMuted)
                             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)

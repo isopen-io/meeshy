@@ -517,10 +517,9 @@ if (__SHELL__) {
     void Promise.all([
       import('@/lib/telemetry/content-capture'),
       import('@/lib/view/reading-telemetry'),
-      import('@/lib/view/viewability'),
       import('@/lib/view/telemetry-context'),
       import('@/lib/native-shell'),
-    ]).then(([{ startContentCaptureReports, captureSurfaceOf }, { readingTelemetry }, { visibleTargets }, { noteCaptureDetection }, { coqueCourante }]) =>
+    ]).then(([{ startContentCaptureReports, captureSurfaceOf }, { readingTelemetry, visibleTargets }, { noteCaptureDetection }, { coqueCourante }]) =>
       startContentCaptureReports({
         coque: coqueCourante(),
         record: (event) => readingTelemetry.recordV2(event),

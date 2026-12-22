@@ -13,7 +13,10 @@ struct CommunityLinkDetailView: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.routerCommands) var router
-    @State private var showsMore = false
+    /// L'identifiant vient d'être copié : le ⋯ qui l'a copié le dit par sa coche, le temps d'un regard.
+    @State private var identifierJustCopied = false
+    /// Combien d'invitations viennent de partir : la ligne sous « Inviter » le dit, jamais un toast.
+    @State var invitedCount: Int?
     @State private var isEditing = false
     @State private var enlargedQR: LinkQRPresentation?
     @State private var sharedLink: ShareableLink?
@@ -29,7 +32,12 @@ struct CommunityLinkDetailView: View {
 
     var body: some View {
         LinksPage(title: CommunityLinkDetailCopy.pageTitle, accent: Self.accent,
-                  action: LinksPageAction(label: ShareLinkDetailCopy.more, systemImage: "ellipsis") { showsMore = true }) {
+                  action: LinksPageAction(label: ShareLinkDetailCopy.more, systemImage: identifierJustCopied ? "checkmark" : "ellipsis", menu: [
+                      LinksPageMenuItem(label: CommunityLinkDetailCopy.copyIdentifier, systemImage: "doc.on.doc") {
+                          LinksClipboard.copy(link.identifier, confirmation: .inline, message: CommunityLinkDetailCopy.identifierCopied)
+                          identifierJustCopied = true
+                      }
+                  ])) {
             VStack(spacing: MeeshySpacing.xl) {
                 heroTicket
                 joinLinkRow
@@ -46,14 +54,9 @@ struct CommunityLinkDetailView: View {
             .padding(.bottom, 60)
         }
         .task { await viewModel.load() }
-        .confirmationDialog(link.name, isPresented: $showsMore, titleVisibility: .visible) {
-            Button(CommunityLinkDetailCopy.copyIdentifier) {
-                LinksClipboard.copy(link.identifier, message: CommunityLinkDetailCopy.identifierCopied)
-            }
-            if viewModel.details?.settingsCommunity != nil {
-                Button(ShareLinkDetailCopy.edit) { isEditing = true }
-            }
-            Button(ShareLinkDetailCopy.cancel, role: .cancel) {}
+        .task(id: identifierJustCopied) {
+            guard identifierJustCopied, await cancellableSleep(for: .seconds(2)) else { return }
+            identifierJustCopied = false
         }
         .sheet(isPresented: $isEditing) { editSheet }
         .sheet(item: $enlargedQR) { qr in LinkQRSheet(presentation: qr, tint: Self.accent) }

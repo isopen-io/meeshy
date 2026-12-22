@@ -58,6 +58,18 @@ describe('le socle hors ligne du précache (#25664, D-269)', () => {
     expect(isAdminCode('src/routes/thread.tsx')).toBe(false);
   });
 
+  test('le flou par segmentation et les noms des emojis ne sont jamais précachés, même atteints par le socle — désignés par leur nom de chunk, que l’URL ne porte plus (#25747)', () => {
+    const atteints = [
+      ...bundle().map((c) => (c.fileName === 'assets/thread-c.js' ? { ...c, imports: [...c.imports, 'assets/Seg1234.js', 'assets/Emo1234.js'] } : c)),
+      chunk({ fileName: 'assets/Seg1234.js', name: 'video-effects-segmentation' }),
+      chunk({ fileName: 'assets/Emo1234.js', name: 'emoji-names-fr' }),
+    ];
+    const { files } = selectSocle(atteints, ['src/routes/thread.tsx']);
+    expect(files.has('assets/Seg1234.js')).toBe(false);
+    expect(files.has('assets/Emo1234.js')).toBe(false);
+    expect(files.has('assets/bubble-d.js')).toBe(true);
+  });
+
   test('un module du socle introuvable est NOMMÉ, jamais ignoré', () => {
     expect(selectSocle(bundle(), ['src/routes/disparu.tsx']).missing).toEqual(['src/routes/disparu.tsx']);
   });

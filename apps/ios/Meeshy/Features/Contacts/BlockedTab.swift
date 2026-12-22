@@ -10,6 +10,8 @@ struct BlockedTab: View {
     private var theme: ThemeManager { ThemeManager.shared }
 
     @State private var unblockTarget: BlockedUser?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         Group {
@@ -51,6 +53,7 @@ struct BlockedTab: View {
                 }
             }
             .padding(.top, MeeshySpacing.sm)
+            .meeshyMotion(.morph, value: viewModel.blockedUsers.map(\.id))
         }
         .reportsContactsScroll(active: isActive, onChange: onScrollOffsetChange)
         .refreshable { await viewModel.loadBlocked(forceNetwork: true) }
@@ -82,23 +85,22 @@ struct BlockedTab: View {
 
             Spacer()
 
-            Button {
-                unblockTarget = user
-            } label: {
-                Text(String(localized: "contacts.blocked.unblock", defaultValue: "Débloquer", bundle: .main))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(MeeshyColors.warning)
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.xsPlus)
-                    .background(
-                        Capsule().stroke(MeeshyColors.warning.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                    )
-            }
+            MeeshyButton(
+                String(localized: "contacts.blocked.unblock", defaultValue: "Débloquer", bundle: .main),
+                kind: .outline,
+                size: .s36,
+                tint: MeeshyColors.warning,
+                action: { unblockTarget = user }
+            )
             .accessibilityLabel(String(format: String(localized: "contacts.blocked.unblock-a11y", defaultValue: "Débloquer %@", bundle: .main), user.name))
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)
-        .animation(.spring(response: 0.4, dampingFraction: 0.8).delay(Double(index) * 0.04), value: viewModel.blockedUsers.count)
+        .animation(
+            MeeshyMotion.animation(.rise, reduce: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))?
+                .delay(MeeshyMotion.delay(index: index)),
+            value: viewModel.blockedUsers.count
+        )
     }
 
     // MARK: - Empty State

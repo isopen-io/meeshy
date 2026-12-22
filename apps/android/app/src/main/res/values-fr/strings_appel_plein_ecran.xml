@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lot: appel-entrant-plein-ecran-autorise (#25753) — l'invitation, faite une seule fois, à rétablir le plein écran des appels (Android 14+). -->
+<resources>
+    <string name="call_full_screen_invite_title">Afficher les appels sur l’écran verrouillé</string>
+    <string name="call_full_screen_invite_body">Autorisez les appels en plein écran pour qu’un appel s’ouvre même téléphone verrouillé. Touchez pour autoriser.</string>
+</resources>
