@@ -188,6 +188,16 @@ describe('la plaque dans la pilule', () => {
     view.done();
   });
 
+  test('« Autoriser » se peint aux jetons de la charte, comme `CallPlaqueChip` d’iOS : fond `on-media`, encre `indigo-950` (#25630)', async () => {
+    const view = await mount();
+    await act(async () => postPlaque(request('r', 'Autoriser ?')));
+    const face = (action: string) => view.host.querySelector(`[data-call-plaque-action="${action}"] span`)?.className.split(/\s+/) ?? [];
+    expect(face('accept')).toEqual(expect.arrayContaining(['bg-on-media', 'text-[var(--ios-indigo-950)]']));
+    expect(face('accept').filter((name) => /^(bg-white|bg-black|text-neutral-|text-white)/.test(name))).toEqual([]);
+    expect(face('decline')).toEqual(expect.arrayContaining(['glass-call-disc', 'text-on-media']));
+    view.done();
+  });
+
   test('le magasin vide, la pilule ne garde rien', async () => {
     const view = await mount();
     await act(async () => postPlaque(announcement('a', 'Un')));
