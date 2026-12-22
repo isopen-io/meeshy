@@ -126,11 +126,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "game.photo.notice.no_space_save",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "game.notebook.pending",
           "status": "adopted"
         },
