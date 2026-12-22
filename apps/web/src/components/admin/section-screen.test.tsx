@@ -82,6 +82,7 @@ describe('AdminSectionScreen — la garde de tout écran de section', () => {
     );
     expect(host.querySelector('[data-admin-back]')?.getAttribute('href')).toBe('/chats');
     expect(host.querySelector('[data-admin-back-label]')?.textContent).toBe('Retour à l\'application');
+    expect(host.querySelector('[data-admin-back]')?.getAttribute('aria-label')).toBe('Retour à l\'application');
   });
 
   test('un `back` explicite est respecté, libellé par le titre', async () => {

@@ -31,27 +31,22 @@ struct ActiveUploadRow: View {
                         .stroke(isFailed ? MeeshyColors.error : MeeshyColors.indigo400, lineWidth: 1)
                 )
 
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                Text(StoryUploadPresentation.statusTitle(for: upload.phase))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                if !isFailed, !isWaiting {
-                    Text("\(Int(progress.fraction(for: upload.id) * 100))%")
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                        .foregroundStyle(Color.secondary)
-                }
-            }
+            Text(StoryUploadPresentation.statusTitle(for: upload.phase))
+                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
 
             Spacer()
 
+            // UNE place, un seul occupant (#25565) : l'anneau DÉTERMINÉ du kit
+            // pendant l'envoi (il porte lui-même le pourcentage), « Réessayer »
+            // à sa place quand l'envoi a échoué.
             if isFailed {
-                Button(action: onRetry) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(MeeshyFont.relative(13, weight: .semibold))
-                }
-                .buttonStyle(.bordered)
-                .accessibilityLabel(String(localized: "story.tray.retry", defaultValue: "Réessayer", bundle: .main))
+                MeeshyGlassButton(systemImage: "arrow.clockwise",
+                                  label: String(localized: "story.tray.retry", defaultValue: "Réessayer", bundle: .main),
+                                  size: .s36, action: onRetry)
             } else if !isWaiting {
-                ProgressView()
+                MeeshyProgressRing(progress: progress.fraction(for: upload.id), label: nil,
+                                   diameter: MeeshyControlSize.compact,
+                                   tint: .gradient([MeeshyColors.indigo500, MeeshyColors.indigo700]))
             }
             if StoryUploadPresentation.offersCancelSend(upload.phase) {
                 WaitingStoryCancelButton(onCancel: onCancel)
@@ -69,13 +64,8 @@ struct WaitingStoryCancelButton: View {
     let onCancel: () -> Void
 
     var body: some View {
-        Button(role: .destructive, action: onCancel) {
-            Text(WaitingStoryCopy.cancel)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-        }
-        .buttonStyle(.bordered)
-        .frame(minHeight: 44)
-        .accessibilityIdentifier("story.mine.waiting.cancel")
+        MeeshyButton(WaitingStoryCopy.cancel, kind: .outline, size: .s36, isDestructive: true, action: onCancel)
+            .accessibilityIdentifier("story.mine.waiting.cancel")
     }
 }
 
@@ -126,19 +116,13 @@ struct FailedStoryRow: View {
 
             Spacer()
 
-            Button(action: onResume) {
-                Label(MyStoriesView.resumeActionTitle, systemImage: "square.and.pencil")
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(isResuming)
+            MeeshyButton(MyStoriesView.resumeActionTitle, systemImage: "square.and.pencil", kind: .primary,
+                         size: .s36, isPending: isResuming, action: onResume)
+                .disabled(isResuming)
 
-            Button(action: onRetry) {
-                Image(systemName: "arrow.clockwise")
-                    .font(MeeshyFont.relative(13, weight: .semibold))
-            }
-            .buttonStyle(.bordered)
-            .accessibilityLabel(String(localized: "story.tray.retry", defaultValue: "Réessayer", bundle: .main))
+            MeeshyGlassButton(systemImage: "arrow.clockwise",
+                              label: String(localized: "story.tray.retry", defaultValue: "Réessayer", bundle: .main),
+                              size: .s36, action: onRetry)
         }
         .padding(.vertical, MeeshySpacing.xs)
         .accessibilityElement(children: .combine)

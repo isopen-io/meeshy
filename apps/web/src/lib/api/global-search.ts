@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 
+import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities';
 import * as messagesEndpoints from '@meeshy/shared/api/endpoints/messages';
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 import type { MessageSearchHit, MessageSearchTranscript } from '@meeshy/shared/types/global-search';
@@ -9,6 +10,7 @@ import {
   MESSAGE_SEARCH_MEDIA_KINDS,
 } from '@meeshy/shared/types/global-search-constants';
 
+import { decodeCommunity, type CommunitySummary } from './communities';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
 import type { ApiResult, HttpTransport } from './http';
@@ -27,6 +29,11 @@ import type { ApiResult, HttpTransport } from './http';
  * `GET /posts/search` sert la forme des listes du fil, sous la loi d'audience
  * du fil (`buildFeedVisibilityFilter`) ; son texte se résout chez le client
  * par la famille posts du Prisme (`resolveFeedText`).
+ *
+ * `GET /communities/search` (#25788) ne sert que des communautés PUBLIQUES
+ * (`services/gateway/src/routes/communities/search.ts`). Ce port écarte en
+ * plus toute ligne qui ne se DIT pas publique : une privée ne se nomme que
+ * depuis les communautés du lecteur, jamais depuis la recherche.
  *
  * **LE VOILE VOYAGE AVEC LE RÉSULTAT** (#16957) : ce port déclare
  * `X-Search-Caps` — il sait voiler un flouté et peindre une transcription
@@ -136,6 +143,24 @@ export async function searchEverywherePosts(params: SearchParams): Promise<ApiRe
   if (!result.ok) return result;
   const rows = Array.isArray(result.data) ? result.data : [];
   return { ...result, data: { posts: rows.filter(isPost), nextCursor: nextCursorOf(result.pagination) } };
+}
+
+const publicCommunity = (raw: unknown): readonly CommunitySummary[] => {
+  const community = decodeCommunity(raw);
+  return community === null || community.isPrivate ? [] : [community];
+};
+
+export async function searchPublicCommunities(
+  params: GlobalSearchDeps & { readonly query: string; readonly signal?: AbortSignal },
+): Promise<ApiResult<readonly CommunitySummary[]>> {
+  if (__FIXTURES__ && params.source === 'fixtures') return { ok: true, data: [] };
+  const result = await params.transport.request<readonly unknown[]>({
+    method: 'GET',
+    path: `${communitiesEndpoints.search}?${searchString({ q: params.query.trim(), offset: '0', limit: String(GLOBAL_SEARCH_LIMIT) })}`,
+    ...(params.signal !== undefined ? { signal: params.signal } : {}),
+  });
+  if (!result.ok) return result;
+  return { ...result, data: (Array.isArray(result.data) ? result.data : []).flatMap(publicCommunity) };
 }
 
 export type PostSearchTarget = { readonly to: 'post' | 'reel' | 'story'; readonly params: { readonly post: string } };

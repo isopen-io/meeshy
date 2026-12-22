@@ -2,13 +2,15 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'rea
 import { useStore } from 'zustand/react';
 
 import { CallButton } from '@/components/call-glass-button';
+import { CallPlaqueSlot } from '@/components/call-plaque-slot';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
 import { callActions } from '@/lib/calls/call-actions';
 import { callOutputButtonTone } from '@/lib/calls/call-button-glass';
 import { callOutputRouting, callOutputStore } from '@/lib/calls/call-output';
-import { PILL_TEXT_WIDTH_CLASS, pillTakesBound, type CallPillText } from '@/lib/calls/call-pill-text';
+import { callPlaqueStore } from '@/lib/calls/call-plaque-store';
+import { PILL_TEXT_WIDTH_CLASS, pillHasBaseRow, pillTakesBound, type CallPillText } from '@/lib/calls/call-pill-text';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
 import { useGlassTone, usePillGlass } from '@/lib/calls/use-pill-motion';
 import type { CallPanels } from '@/lib/calls/call-screen-layer';
@@ -101,7 +103,7 @@ function useShellRoute(): void {
   useEffect(() => {
     if (!__SHELL__) return undefined;
     let alive = true;
-    void import('@/lib/calls/shell-call-runtime')
+    void import('@/lib/calls/shell-audio-route')
       .then(({ shellAudioRoutes }) => shellAudioRoutes())
       .then((routes) => {
         if (alive) callOutputStore.setState({ route: routes?.route ?? null });
@@ -150,6 +152,8 @@ type PillProps = {
 
 export function CallControlPill({ call, language, rows, expanded, grown, onToggle, prominent, text, captions, panels, kit, panel, stowed = false }: PillProps) {
   const [devicesOpen, setDevicesOpen] = useState(false);
+  const baseRow = pillHasBaseRow(text);
+  const plaqueShown = useStore(callPlaqueStore, (state) => state.queue.length > 0) && baseRow;
   const output = useOutputFace(language, call.media === 'video');
   const box = useRef<HTMLDivElement>(null);
   const skin = useRef<HTMLSpanElement>(null);
@@ -162,7 +166,7 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
     <>
       <div
         ref={box}
-        className={`relative isolate mx-auto flex flex-col rounded-sheet p-1.5 before:absolute before:-inset-2 before:-z-10 before:rounded-[34px] ${pillTakesBound(text, grown) ? PILL_TEXT_WIDTH_CLASS : 'w-fit'}`}
+        className={`relative isolate mx-auto flex flex-col rounded-sheet p-1.5 before:absolute before:-inset-2 before:-z-10 before:rounded-[34px] ${pillTakesBound(text, grown) || plaqueShown ? PILL_TEXT_WIDTH_CLASS : 'w-fit'}`}
         data-call-control-pill={grown ? 'grown' : 'pill'}
         data-call-pill-stowed={stowed ? '' : undefined}
         data-call-chrome-keep=""
@@ -174,6 +178,7 @@ export function CallControlPill({ call, language, rows, expanded, grown, onToggl
             <Deck call={call} language={language} rows={rows} panels={panels} kit={kit} panel={panel} text={text} box={box} away={away} compact={compact} />
           </Suspense>
         ) : null}
+        <CallPlaqueSlot language={language} shown={baseRow} />
         <div className="flex items-center justify-center gap-2" {...away}>
           <CallButton
             label={translate(language, expanded ? 'call.more.hide' : 'call.more.show')}

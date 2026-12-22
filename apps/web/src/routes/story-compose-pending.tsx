@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type RefObject } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -123,7 +124,9 @@ export function StudioPendingStatus({ pending, label }: { readonly pending: Pick
  * ligne sans rien d'armé, il le dit ; une publication armée ou en vol n'y
  * paraît pas, son retrait est dans la rangée ; une publication NON
  * ENVOYÉE d'une session précédente (#13416), et son abandon — la reprise
- * est Publier, réarmé sur son choix ; un appareil
+ * est Publier, réarmé sur son choix ; hors ligne, cette même plaque dit
+ * aussi l'absence de réseau, seule voix puisque la pastille se tait sur le
+ * studio (#25509) ; un appareil
  * qui ne garde pas les médias (navigation privée, quota), dit tant qu'il y en
  * a. */
 export function StudioPendingBand(props: {
@@ -138,11 +141,9 @@ export function StudioPendingBand(props: {
   const unsent = cancellable ? null : (props.unsent ?? null);
   if (unsent !== null) {
     return (
-      <MeeshyGlass tone="theme" role="status" data-studio-unsent className={BAND} style={{ color: 'var(--color-ios-ink)' }}>
-        <p className="min-w-0 flex-1">{translate(props.lang, 'story.studio.unsent')}</p>
-        <button type="button" data-studio-unsent-discard onClick={unsent.discard} className="btn-press min-h-11 min-w-11 shrink-0 font-semibold" style={{ color: 'var(--color-danger)' }}>
-          {translate(props.lang, 'story.studio.unsent.discard')}
-        </button>
+      <MeeshyGlass tone="theme" role="status" data-studio-unsent {...(props.online ? {} : { 'data-studio-offline': '' })} className={BAND} style={{ color: 'var(--color-ios-ink)' }}>
+        <p className="min-w-0 flex-1">{translate(props.lang, props.online ? 'story.studio.unsent' : 'story.studio.unsent.offline')}</p>
+        <MeeshyButton title={translate(props.lang, 'story.studio.unsent.discard')} kind="danger" size={44} onPress={unsent.discard} data={{ 'data-studio-unsent-discard': '' }} />
       </MeeshyGlass>
     );
   }

@@ -150,6 +150,9 @@ const esStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'Publicar historia y reel',
   'story.studio.unsent': 'Publicación no enviada.',
   'story.studio.unsent.discard': 'Eliminar',
+  'story.studio.unsent.offline': 'Publicación no enviada — sin conexión.',
+  'story.studio.sound.posed': 'Sonido añadido',
+  'story.studio.publish.waiting.short': 'En espera…',
   'story.studio.volatile': 'Este dispositivo no guarda tus archivos: no recargues la página antes de publicar.',
 } satisfies StudioChromeCatalogSlice;
 

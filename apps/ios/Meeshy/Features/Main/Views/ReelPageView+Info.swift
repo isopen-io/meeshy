@@ -94,7 +94,8 @@ extension ReelPageView {
     var infoOverlay: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
             HStack(spacing: MeeshySpacing.smPlus) {
-                // Avatar tap → author's story (if active) else profile.
+                // Avatar tap → author's story (if active) else profile ; le nom
+                // accessible dit où il mène (#25461).
                 Button(action: onTapAvatar) {
                     LivePresence { MeeshyAvatar(
                         name: reel.author,
@@ -106,7 +107,7 @@ extension ReelPageView {
                     ) }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "reels.author.avatar", defaultValue: "Story de l'auteur", bundle: .main))
+                .accessibilityLabel(ReelAvatarDestination(opensStory: avatarOpensStory).accessibilityLabel)
 
                 // Name tap → author profile.
                 Button(action: onTapAuthorName) {
@@ -151,7 +152,7 @@ extension ReelPageView {
                 translationLanguages: metaTranslationLanguages,
                 selectedLanguage: selectedLanguage,
                 onSelectLanguage: { code in
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         selectedLanguage = (selectedLanguage?.lowercased() == code.lowercased()) ? nil : code
                     }
                 }
@@ -225,10 +226,26 @@ extension ReelPageView {
                     // hôte jumeau, pas d'un pari.
                     dimsBackgroundWhenExpanded: false,
                     onToggle: {
-                        withAnimation(.easeInOut(duration: 0.2)) { descriptionExpanded.toggle() }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { descriptionExpanded.toggle() }
                     }
                 )
             }
+        }
+    }
+}
+
+/// Où mène l'avatar de l'auteur d'un réel (#25461) : sa story quand il en a
+/// une, sinon son profil — et VoiceOver dit la destination réelle.
+enum ReelAvatarDestination: Equatable {
+    case story
+    case profile
+
+    init(opensStory: Bool) { self = opensStory ? .story : .profile }
+
+    var accessibilityLabel: String {
+        switch self {
+        case .story: return String(localized: "reels.author.avatar", defaultValue: "Story de l'auteur", bundle: .main)
+        case .profile: return String(localized: "reels.author.profile", defaultValue: "Profil de l'auteur", bundle: .main)
         }
     }
 }
@@ -261,6 +278,8 @@ extension ReelPageView: Equatable {
             && lhs.revealCompleted == rhs.revealCompleted
             && lhs.chromeHidden == rhs.chromeHidden
             && lhs.isWithinPreloadWindow == rhs.isWithinPreloadWindow
+            && lhs.safeAreaTop == rhs.safeAreaTop
+            && lhs.avatarOpensStory == rhs.avatarOpensStory
             && FeedPost.rendersSameReelPage(lhs.reel, rhs.reel)
     }
 }

@@ -88,6 +88,8 @@ const until = async (probe, timeout = 8000) => {
 /* Le pair est armé ; la reconnaissance vocale est une doublure que le gate fait parler. */
 const ARM_PEER_AND_SPEECH = (withSpeech) => {
   localStorage.setItem('meeshy.fixtures.callPeer', '1');
+  /* #25691 — l'accord de transcrire MA voix est retenu par le lecteur (D-270), plus lu du micro : le gate le pose, le lecteur de fixture est `u-viewer`. */
+  if (withSpeech) localStorage.setItem('meeshy.call.transcription-consent.u-viewer', '1');
   window.__gateSpeech = { started: 0, aborted: 0, langs: [], current: null };
   if (!withSpeech) {
     Object.defineProperty(window, 'SpeechRecognition', { value: undefined, configurable: true });

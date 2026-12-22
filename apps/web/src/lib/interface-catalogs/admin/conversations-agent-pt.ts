@@ -9,6 +9,7 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'O conteúdo das mensagens só se lê com um motivo escrito, a partir da ficha.',
+  'admin.conversation.list.readQuestion': 'É possível ler as mensagens?',
   'admin.conversation.search': 'Pesquisar por título ou identificador',
   'admin.conversation.list.caption': 'Lista de conversas',
   'admin.conversation.list.empty': 'Nenhuma conversa',
@@ -34,7 +35,6 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Carregando a conversa',
   'admin.conversation.fiche.notFound': 'Esta conversa não existe mais',
-  'admin.conversation.fiche.back': 'Voltar às conversas',
   'admin.conversation.fiche.configure': 'Configurar',
 
   'admin.conversation.stat.members': 'Membros ativos',
@@ -73,7 +73,6 @@ const f = {
 
   'admin.conversation.members.title': 'Membros',
   'admin.conversation.members.caption': 'Participantes da conversa',
-  'admin.conversation.members.count': '{count} participante(s)',
   'admin.conversation.members.empty': 'Nenhum participante',
   'admin.conversation.members.col.member': 'Membro',
   'admin.conversation.members.col.role': 'Função',
@@ -111,7 +110,6 @@ const f = {
 
   'admin.agentPanel.tracked.caption': 'Conversas acompanhadas pelo agente',
   'admin.agentPanel.tracked.search': 'Pesquisar uma conversa',
-  'admin.agentPanel.tracked.count': '{count} conversa(s)',
   'admin.agentPanel.tracked.empty': 'Nenhuma conversa acompanhada',
   'admin.agentPanel.tracked.filteredEmpty': 'Nenhuma conversa para esta pesquisa',
   'admin.agentPanel.tracked.col.conversation': 'Conversa',
@@ -126,7 +124,6 @@ const f = {
   'admin.agentPanel.lastResponse.never': 'Nenhuma resposta',
 
   'admin.agentPanel.logs.caption': 'Registro das análises do agente',
-  'admin.agentPanel.logs.count': '{count} análise(s)',
   'admin.agentPanel.logs.empty': 'Nenhuma análise registrada',
   'admin.agentPanel.logs.filteredEmpty': 'Nenhuma análise com estes filtros',
   'admin.agentPanel.logs.filter.outcome': 'Resultado',

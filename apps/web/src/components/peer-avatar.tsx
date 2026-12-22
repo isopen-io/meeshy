@@ -1,9 +1,12 @@
-import type { ComponentProps } from 'react';
+import { useLayoutEffect, type ComponentProps } from 'react';
 
+import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
+import type { UserPresenceStatus } from '@/lib/api/types';
+
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
-import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
+import { usePersonAvatarSignals, type PersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { usePresenceOfUser } from '@/lib/view/use-presence';
 
 import { Avatar } from './avatar';
@@ -48,6 +51,37 @@ export function PeerAvatar({
   const presence = usePresenceOfUser(presenceKey);
   const signals = usePersonAvatarSignals(personKey, { mood: withMood });
   return <RingedAvatar {...signals} {...props} presence={presence} />;
+}
+
+/** Ce qu'un `PeerAvatar` lit de la personne : sa présence, ses signaux et son contour résolu. */
+export type PeerAvatarArrival = PersonAvatarSignals & { readonly presence: UserPresenceStatus; readonly ring: AvatarRingDesign | null };
+
+/**
+ * **LES SIGNAUX D'UN `PeerAvatar`, SANS L'AVATAR** (#25659) — la sonde que `DeferredPeerAvatar` monte à l'arrivée de ce
+ * chunk : elle lit ce que `PeerAvatar` lirait et le remonte à l'hôte, qui garde son `Avatar` monté. Elle ne remonte
+ * qu'un changement de VALEUR : les signaux sont des objets reconstruits à chaque rendu.
+ */
+export function PeerAvatarSignals({
+  presenceKey,
+  personKey = presenceKey,
+  withMood = true,
+  ringRef,
+  onArrival,
+}: {
+  readonly presenceKey: string | undefined;
+  readonly personKey?: string | undefined;
+  readonly withMood?: boolean;
+  readonly ringRef?: ServedProfileDecorItem | null | undefined;
+  readonly onArrival: (arrival: PeerAvatarArrival) => void;
+}) {
+  const presence = usePresenceOfUser(presenceKey);
+  const signals = usePersonAvatarSignals(personKey, { mood: withMood });
+  const ring = useRingDesign(ringRef ?? null);
+  const worn = JSON.stringify(signals);
+  useLayoutEffect(() => {
+    onArrival({ ...(JSON.parse(worn) as PersonAvatarSignals), presence, ring });
+  }, [worn, presence, ring, onArrival]);
+  return null;
 }
 
 /**

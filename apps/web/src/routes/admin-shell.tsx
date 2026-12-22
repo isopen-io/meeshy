@@ -87,7 +87,7 @@ function AdminNavItem({
         aria-current={actif ? 'page' : undefined}
         title={folded ? libelle : undefined}
         {...(onNavigate === undefined ? {} : { onClick: onNavigate })}
-        className={`flex items-center gap-3 rounded-chip px-3 text-body focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
+        className={`btn-press-fade flex items-center gap-3 rounded-chip px-3 text-body focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
         style={{
           minHeight: 44,
           outlineColor: BRAND,
@@ -271,7 +271,7 @@ function BackToApp({ language, folded }: { readonly language: AdminLanguage; rea
       to="list"
       data-admin-leave
       title={folded ? libelle : undefined}
-      className={`mx-2 mb-3 flex items-center gap-3 rounded-chip px-3 text-caption focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
+      className={`btn-press-fade mx-2 mb-3 flex items-center gap-3 rounded-chip px-3 text-caption focus-visible:outline-2 focus-visible:outline-offset-2 ${folded ? 'justify-center' : ''}`}
       style={{ minHeight: 44, color: INK2, outlineColor: BRAND }}
     >
       <Glyph name="caretLeft" size={16} />
@@ -297,6 +297,11 @@ function useAdminMenu() {
  * (« Créer un compte »), comme une barre de navigation iOS.
  */
 export type AdminHeading = 'header' | 'content';
+
+function backNameOf(language: AdminLanguage, label: string): string {
+  const app = translateAdmin(language, 'admin.shell.backToApp');
+  return label === app ? app : translateAdmin(language, 'admin.shell.backTo', { label });
+}
 
 export function AdminHeader({
   language,
@@ -330,7 +335,7 @@ export function AdminHeader({
   return (
     <header
       data-admin-header
-      className={`flex shrink-0 items-center gap-1 px-2 md:px-6 ${barreSurTelephoneSeule}`.trim()}
+      className={`flex shrink-0 items-center gap-2 px-2 md:px-6 ${barreSurTelephoneSeule}`.trim()}
       style={{ height: ADMIN_HEADER_HEIGHT, borderBottom: `1px solid ${EDGE}` }}
     >
       {onMenu === undefined ? null : (
@@ -347,25 +352,40 @@ export function AdminHeader({
           </ChromeActionDisc>
         </button>
       )}
-      <Link
-        to={back}
-        aria-label={translate(language, 'pending.back')}
-        data-admin-back
-        className={`${CHROME_ACTION_HIT_CLASS} ${retourSurTelephoneSeul} focus-visible:outline-2 focus-visible:outline-offset-2`}
-        style={{ color: BRAND, outlineColor: BRAND }}
-      >
-        <ChromeActionDisc>
-          <Glyph name="caretLeft" size={16} />
-        </ChromeActionDisc>
-      </Link>
       {titreDansLeContenu ? (
-        <span data-admin-back-label className={`min-w-0 flex-1 truncate text-body font-semibold ${retourSurTelephoneSeul}`} style={{ color: BRAND }}>
-          {backLabel ?? title}
-        </span>
+        <Link
+          to={back}
+          aria-label={backNameOf(language, backLabel ?? title)}
+          data-admin-back
+          className={`chrome-action relative flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-chip ${retourSurTelephoneSeul} focus-visible:outline-2 focus-visible:outline-offset-2`}
+          style={{ color: BRAND, outlineColor: BRAND }}
+        >
+          <span className="grid size-11 shrink-0 place-items-center">
+            <ChromeActionDisc>
+              <Glyph name="caretLeft" size={16} />
+            </ChromeActionDisc>
+          </span>
+          <span data-admin-back-label className={`min-w-0 flex-1 truncate text-body font-semibold ${retourSurTelephoneSeul}`}>
+            {backLabel ?? title}
+          </span>
+        </Link>
       ) : (
-        <h1 className="min-w-0 flex-1 truncate text-center text-body font-semibold md:text-start md:text-title" style={{ color: INK }}>
-          {title}
-        </h1>
+        <>
+          <Link
+            to={back}
+            aria-label={translate(language, 'pending.back')}
+            data-admin-back
+            className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2`}
+            style={{ color: BRAND, outlineColor: BRAND }}
+          >
+            <ChromeActionDisc>
+              <Glyph name="caretLeft" size={16} />
+            </ChromeActionDisc>
+          </Link>
+          <h1 className="min-w-0 flex-1 truncate text-center text-body font-semibold md:text-start md:text-title" style={{ color: INK }}>
+            {title}
+          </h1>
+        </>
       )}
       {actions === undefined ? (
         titreDansLeContenu ? null : <span aria-hidden="true" className="block shrink-0 md:hidden" style={{ width: 44 }} />
@@ -486,7 +506,7 @@ function AdminDrawer({
         aria-label={translateAdmin(language, 'admin.shell.close')}
         tabIndex={-1}
         onClick={onClose}
-        className="flex-1"
+        className="flex-1 active:opacity-80"
         style={{ backgroundColor: 'var(--color-scrim-soft)' }}
       />
     </div>

@@ -8,12 +8,12 @@ import { apiDeps } from '@/lib/api/deps';
 import { departureStore } from '@/lib/conversation-departure';
 import { sessionStore } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { conversationPreviewStore } from '@/lib/notifications/conversation-preview';
-import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
+import { inAppBannerStore } from '@/lib/notifications/in-app-banner-store';
 import { skipLinkLabel } from '@/lib/skip-link';
 import { contentFlowReturnArmed } from '@/lib/view/content-flow-armed';
+import { appContentFirst } from '@/lib/view/content-first';
 import { departureNoticeArmed, subscribeDepartureNotice } from '@/lib/view/departure-notice';
 import { floatingMenusHost, floatingMenusRouteKey } from '@/lib/view/floating-gate';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
@@ -132,7 +132,9 @@ const AppUpdateBanner = lazy(chargerBanniereMaj);
  * dans la colonne de la bande du haut — la bande, dans l'entrée, n'en paie
  * rien.
  */
-const chargerChromeDiffere = () => import('./deferred-chrome').then((m) => ({ default: m.DeferredChrome }));
+/* Une story ouverte à froid montre son média d'abord (#25632, `content-first.ts`) : le chrome différé, la pastille, les
+   menus et la file d'envoi attendent que le lecteur libère la coquille — ils n'ont aucun pixel à y peindre. */
+const chargerChromeDiffere = () => appContentFirst.shown.then(() => import('./deferred-chrome')).then((m) => ({ default: m.DeferredChrome }));
 const DeferredChrome = lazy(chargerChromeDiffere);
 
 /**
@@ -167,11 +169,18 @@ const EmailGateHost = lazy(chargerGardeEmail);
  * (la connexion l'alimente) ; sa première bannière va chercher la peinture et
  * les libellés.
  */
+/* Les libellés d'une ligne de notification ne se chargent qu'avec la bannière ou l'aperçu : leur chargeur
+   (sept langues) quitte la première peinture (#21663). */
+const chargerLibellesNotification = () =>
+  import('@/lib/i18n-notification-row-catalog').then(({ loadNotificationRowCatalog }) =>
+    loadNotificationRowCatalog(currentInterfaceLanguage()),
+  );
+
 const chargerBanniereNotification = () =>
   Promise.all([
     import('./notification-toast'),
     loadInterfaceCatalog(currentInterfaceLanguage()),
-    loadNotificationRowCatalog(currentInterfaceLanguage()),
+    chargerLibellesNotification(),
   ]).then(([m]) => ({
     default: m.NotificationToastHost,
   }));
@@ -182,7 +191,7 @@ const NotificationToastHost = lazy(chargerBanniereNotification);
  * bannière qui l'a ouvert, d'où son propre magasin et son propre hôte.
  */
 const ConversationPreviewHost = lazy(() =>
-  Promise.all([loadConversationPreviewHost(), loadNotificationRowCatalog(currentInterfaceLanguage())]).then(([m]) => ({
+  Promise.all([loadConversationPreviewHost(), chargerLibellesNotification()]).then(([m]) => ({
     default: m.ConversationPreviewHost,
   })),
 );
@@ -240,8 +249,10 @@ export default function Shell({ children }: { children: ReactNode }) {
      paie rien ; et `import()` est idempotent — le rendu de la pastille réutilise
      le module déjà résolu au lieu de rouvrir une requête. */
   useEffect(() => {
-    void chargerPastille();
-    void loadFloatingMenus();
+    void appContentFirst.shown.then(() => {
+      void chargerPastille();
+      void loadFloatingMenus();
+    });
   }, []);
 
   return (

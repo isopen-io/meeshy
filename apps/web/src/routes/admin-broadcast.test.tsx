@@ -996,6 +996,7 @@ describe('les états', () => {
 
     expect(host.querySelector('[data-admin-broadcast-loading]')).not.toBeNull();
     expect(host.querySelector('[data-admin-broadcast-loading]')?.getAttribute('aria-busy')).toBe('true');
+    expect(host.querySelector('[data-admin-page-title]')?.textContent).toBe('Diffusion');
   });
 
   test('une diffusion qui n’existe plus se dit, avec le chemin du retour', async () => {
@@ -1003,7 +1004,8 @@ describe('les états', () => {
     const host = await open({ deps: { source: 'gateway', transport }, calls: [], state: { broadcast: {} } });
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Cette diffusion n’existe plus');
-    expect(host.querySelector('[data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/broadcasts');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/broadcasts').length).toBeGreaterThan(0);
   });
 
   test('un 403 se rend comme un refus, pas comme une panne', async () => {

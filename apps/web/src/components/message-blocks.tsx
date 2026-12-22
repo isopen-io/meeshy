@@ -27,6 +27,9 @@ import { QuoteFrame } from './quote-frame';
 import { QUOTE_GLYPH } from './quote-glyphs';
 import { QuoteAudioPreview, QuoteOpenZone, QuoteVideoStill } from './quote-media';
 import { EmbeddedLinkText } from './embedded-link-text';
+import { prismToggleLabel, TRANSLATED_KEY, type PrismSubject } from './prism-labels';
+
+export { prismToggleLabel, type PrismSubject } from './prism-labels';
 
 /* LA CARTE DU CONTENU CITÉ, à la demande : `message-blocks` est importé par des routes
    (story, fil) qui ne citent jamais — la carte et son moteur de scène n'entrent pas
@@ -89,40 +92,6 @@ export { statusLabel };
  * information vraie. Seul le GESTE disparaît : une `<span>`, donc ni halte de
  * tabulation, ni `aria-pressed`, ni verbe à l'infinitif.
  */
-/**
- * CE QUE LA PASTILLE QUALIFIE (#7141). « Afficher le message dans sa langue
- * d'origine » sur un commentaire serait traduit et FAUX : le vocabulaire fait
- * partie de la justesse, pas de la décoration. Trois sujets, neuf clés plates —
- * l'accord (« traduit » / « traduite ») ne se paramètre pas d'une langue à
- * l'autre.
- */
-export type PrismSubject = 'message' | 'comment' | 'post';
-
-/* Des tables FERMÉES (`Record<PrismSubject, …>`) plutôt qu'une clé composée :
-   un sujet de plus fait rougir `tsc` ICI, au lieu de rendre une clé absente que
-   le catalogue servirait telle quelle. */
-const TRANSLATED_KEY = {
-  message: 'prism.translated.message',
-  comment: 'prism.translated.comment',
-  post: 'prism.translated.post',
-} as const satisfies Record<PrismSubject, string>;
-
-const SHOW_KEY = {
-  message: 'prism.original.show.message',
-  comment: 'prism.original.show.comment',
-  post: 'prism.original.show.post',
-} as const satisfies Record<PrismSubject, string>;
-
-const HIDE_KEY = {
-  message: 'prism.original.hide.message',
-  comment: 'prism.original.hide.comment',
-  post: 'prism.original.hide.post',
-} as const satisfies Record<PrismSubject, string>;
-
-export function prismToggleLabel(language: InterfaceLanguage, subject: PrismSubject, originalShown: boolean): string {
-  return translate(language, (originalShown ? HIDE_KEY : SHOW_KEY)[subject]);
-}
-
 export function PrismPastille({
   servedLanguage,
   originalLanguage,

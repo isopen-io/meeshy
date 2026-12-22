@@ -101,7 +101,7 @@ export default function CallDetailScreen() {
     ) : detail !== null ? (
       <CallDetailCard language={language} detail={detail} now={now} onCall={onCall} viewerId={viewerId} online={online} />
     ) : cold === 'error' ? (
-      <CallDetailState language={language} kind="error" onRetry={() => void served.refetch()} />
+      <CallDetailState language={language} kind="error" onRetry={() => void served.refetch()} isPending={served.isFetching} />
     ) : cold === 'offline' ? (
       <CallDetailState language={language} kind="offline" />
     ) : (

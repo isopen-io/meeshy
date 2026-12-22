@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **Un lien de publication ou de story refusé se présente comme un RÉEL
@@ -47,5 +48,38 @@ final class PostDetailRefusalLooksLikeReelTests: XCTestCase {
     func test_reelRefusal_saysTheSameWordsForForbiddenAndNotFound() {
         XCTAssertEqual(ContentFetchFailure.forbidden.title, ContentFetchFailure.notFound.title)
         XCTAssertEqual(ContentFetchFailure.forbidden.message, ContentFetchFailure.notFound.message)
+    }
+
+    // MARK: - #25461 (reels-22, 23) — l'échec d'un réel est le bloc d'état du kit
+
+    func test_presentation_network_isOffline_withRetryThenBack() {
+        XCTAssertEqual(ReelOpenFailurePresentation.kind(for: .network), .offline)
+        XCTAssertEqual(ReelOpenFailurePresentation.primaryExit(for: .network), .retry)
+        XCTAssertEqual(ReelOpenFailurePresentation.secondaryExit(for: .network), .back)
+    }
+
+    func test_presentation_server_isError_withRetryThenBack() {
+        XCTAssertEqual(ReelOpenFailurePresentation.kind(for: .server), .error)
+        XCTAssertEqual(ReelOpenFailurePresentation.primaryExit(for: .server), .retry)
+    }
+
+    func test_presentation_refusal_isDenied_backIsTheOnlyExit() {
+        for failure in [ContentFetchFailure.forbidden, .notFound] {
+            XCTAssertEqual(ReelOpenFailurePresentation.kind(for: failure), .denied)
+            XCTAssertEqual(ReelOpenFailurePresentation.primaryExit(for: failure), .back)
+            XCTAssertNil(ReelOpenFailurePresentation.secondaryExit(for: failure))
+        }
+    }
+
+    func test_bothReelFailures_mountTheKitStateBlock_withAPendingRetry() throws {
+        for path in ["Meeshy/Features/Main/Views/ReelOpenFailureView.swift",
+                     "Meeshy/Features/Main/Views/ReelsPlayerView+EmptyState.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains("MeeshyStateBlock("), path)
+            XCTAssertTrue(source.contains("isPending: isRetrying"), "\(path) : deux appuis ne lancent pas deux relances")
+            XCTAssertFalse(source.contains(".borderedProminent"), path)
+            XCTAssertFalse(source.contains("Capsule().fill(Color.white)"), path)
+            XCTAssertFalse(source.contains("ProgressView()"), path)
+        }
     }
 }

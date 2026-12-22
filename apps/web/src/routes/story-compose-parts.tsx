@@ -1,6 +1,7 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MEESHY_EDGE_RAILS_RECIPE } from '@/components/kit/meeshy-edge-rails-recipe';
 import type { GlyphName } from '@/components/glyphs';
 import { translate } from '@/lib/i18n-catalog';
@@ -84,7 +85,7 @@ export function StudioDoorButton({
   door,
   onSelect,
   disabled = false,
-  posed = false,
+  posed = null,
 }: {
   readonly label: string;
   readonly glyph: GlyphName | 'layer';
@@ -95,9 +96,11 @@ export function StudioDoorButton({
    * au premier clic sur Publier ; poser un média après n'atteindrait jamais
    * la publication en cours, et laisserait croire à l'auteur qu'il compte. */
   readonly disabled?: boolean;
-  /** Un média est déjà posé par cette porte : le point de marque du kit le dit. */
-  readonly posed?: boolean;
+  /** Un média est déjà posé par cette porte : le point de marque du kit le
+   * montre, et cette phrase courte le DIT au lecteur d'écran (#25517). */
+  readonly posed?: string | null;
 }) {
+  const posedId = useId();
   return (
     <label
       title={label}
@@ -112,13 +115,19 @@ export function StudioDoorButton({
         disabled={disabled}
         className="sr-only"
         aria-label={label}
+        {...(posed === null ? {} : { 'aria-describedby': posedId })}
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
           if (file !== undefined) onSelect(file);
         }}
       />
-      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} badge={posed ? POSED_DOT : null} />
+      {posed === null ? null : (
+        <span id={posedId} className="sr-only">
+          {posed}
+        </span>
+      )}
+      <StudioRoundFace glyph={glyph === 'layer' ? <LayerMark size={20} /> : <Glyph name={glyph} size={20} />} disabled={disabled} badge={posed === null ? null : POSED_DOT} />
     </label>
   );
 }
@@ -166,7 +175,7 @@ export function StudioChip({
         minWidth: TARGET,
         minHeight: TARGET,
         outlineColor: 'var(--color-ios-brand)',
-        color: pressed ? '#fff' : 'var(--color-ios-ink)',
+        color: pressed ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',
         backgroundColor: pressed ? 'var(--color-ios-brand)' : 'var(--color-ios-card)',
         opacity: disabled ? 0.4 : 1,
         ...style,
@@ -246,15 +255,14 @@ export function StudioAssetRow({
         </span>
         {children}
         {upload.phase === 'failed' && onRetry !== undefined ? (
-          <button
-            type="button"
-            onClick={onRetry}
+          <MeeshyButton
+            title={translate(lang, 'story.studio.upload.retry')}
+            kind="text"
+            size={44}
+            tint="var(--color-ios-brand)"
             disabled={locked}
-            className="btn-press rounded-chip px-3 font-semibold"
-            style={{ minHeight: TARGET, color: 'var(--color-ios-brand)', opacity: locked ? 0.4 : 1 }}
-          >
-            {translate(lang, 'story.studio.upload.retry')}
-          </button>
+            onPress={onRetry}
+          />
         ) : null}
         <button
           type="button"
@@ -262,8 +270,8 @@ export function StudioAssetRow({
           disabled={locked}
           aria-label={removeLabel}
           title={removeLabel}
-          className="btn-press grid shrink-0 place-items-center rounded-full"
-          style={{ width: TARGET, height: TARGET, color: 'var(--color-ios-ink-2)', opacity: locked ? 0.4 : 1 }}
+          className="btn-icon"
+          style={{ color: 'var(--color-ios-ink-2)' }}
         >
           <Glyph name="x" size={16} />
         </button>
@@ -340,8 +348,7 @@ export function StudioRefusal({ lang }: { readonly lang: InterfaceLanguage }) {
       </p>
       <Link
         to="login"
-        className="grid place-items-center rounded-chip px-5 font-semibold text-white"
-        style={{ minHeight: TARGET, backgroundColor: 'var(--color-ios-brand)' }}
+        className="btn-primary"
       >
         {translate(lang, 'story.studio.refusal.login')}
       </Link>

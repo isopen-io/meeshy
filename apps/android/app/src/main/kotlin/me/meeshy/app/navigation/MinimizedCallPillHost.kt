@@ -16,6 +16,7 @@ import me.meeshy.app.calls.CallPillPresenter
 import me.meeshy.app.calls.CallScreenShareViewModel
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.CallHeaderNamesViewModel
+import me.meeshy.app.calls.CallVignetteFarewell
 import me.meeshy.app.calls.CallVignetteLayer
 import me.meeshy.app.calls.VideoRenderer
 import me.meeshy.app.calls.rememberCallHeaderNames
@@ -123,6 +124,7 @@ internal fun MinimizedCallVignette(
     navController: NavHostController,
     sizeTier: CallVignetteTier,
     onTierChange: (CallVignetteTier) -> Unit,
+    farewell: CallFarewell? = null,
     namesSource: CallHeaderNamesViewModel = hiltViewModel(),
     screenShare: CallScreenShareViewModel = hiltViewModel(),
 ) {
@@ -162,5 +164,6 @@ internal fun MinimizedCallVignette(
         isSharingScreen = share.phase == CallScreenSharePhase.Sharing,
         onStopScreenShare = screenShare::stop,
         signalingDegraded = signalingDegraded,
+        farewell = farewell?.let { CallVignetteFarewell(callState.endReason, callState.durationLabel, it.leaving) },
     )
 }

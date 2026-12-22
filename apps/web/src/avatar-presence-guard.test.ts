@@ -71,8 +71,8 @@ const EXEMPTIONS: readonly Exemption[] = [
   },
   {
     fichier: 'components/global-search-results.tsx',
-    combien: 2,
-    pourquoi: 'la recherche de personnes ne peint aucun point, comme Découvrir : `decodePerson` ne projette aucune présence (#14620) ; l’auteur d’un post trouvé est un `FeedAuthor`, sans champ de présence (#21983)',
+    combien: 3,
+    pourquoi: 'la recherche de personnes ne peint aucun point, comme Découvrir : `decodePerson` ne projette aucune présence (#14620) ; l’auteur d’un post trouvé est un `FeedAuthor`, sans champ de présence (#21983) ; une communauté trouvée n’est pas une personne (#25788)',
   },
   {
     fichier: 'routes/onboarding-cards.tsx',
@@ -114,7 +114,8 @@ const RELAIS = [
   /* L'AVATAR QUI RÉSOUT SON CONTOUR (#10946) : son hôte dit la présence. */
   { fichier: 'components/peer-avatar.tsx', balise: '<RingedAvatar' },
 ] as const;
-const BALISES = ['<Avatar', ...RELAIS.map((relais) => relais.balise)];
+/** `AvatarFace` (#25659) : le corps d'`Avatar` sans le module du contour, il dit sa présence comme lui. */
+const BALISES = ['<Avatar', '<AvatarFace', ...RELAIS.map((relais) => relais.balise)];
 
 const fichiers = (): readonly string[] => {
   const found: string[] = [];

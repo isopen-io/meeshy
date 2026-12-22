@@ -124,7 +124,7 @@ export function AdminReportActBar(props: ReportActsProps) {
   const { language, report } = props;
   const online = useOnline();
   const acts = useReportActs(props);
-  if (acts.items.length === 0) return null;
+  if (acts.items.length === 0) return acts.sheet;
   return (
     <div
       {...(acts.mine ? { 'aria-describedby': acts.selfId } : {})}

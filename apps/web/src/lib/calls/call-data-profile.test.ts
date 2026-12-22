@@ -61,7 +61,7 @@ describe('le profil de données d’un appel (#8697)', () => {
     expect(profiledEncoding(TIER_ENCODING.excellent, 'degraded')).toEqual({ active: true, maxBitrate: 150_000, scaleResolutionDownBy: 2, maxFramerate: 15 });
     expect(profiledEncoding(TIER_ENCODING.critical, 'wifi')).toEqual(TIER_ENCODING.critical);
     expect(profiledEncoding(TIER_ENCODING.frozen, 'wifi')).toEqual(TIER_ENCODING.frozen);
-    expect(profiledEncoding(TIER_ENCODING.suspended, 'economy')).toEqual(TIER_ENCODING.suspended);
+    expect(profiledEncoding(TIER_ENCODING.frozen, 'economy')).toEqual(TIER_ENCODING.frozen);
   });
 
   /** `CallDataProfile.resolve` (iOS) : un lien mauvais dégrade, seul un lien bon lève ; sur les frontières, pas sur le premier palier. */

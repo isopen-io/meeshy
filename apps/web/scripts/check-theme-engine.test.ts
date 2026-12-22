@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 
-import { ENGINE_FILES, auditSources, isInScope, scanSource } from './check-theme-engine.mjs';
+import { DEFAULT_SRC, ENGINE_FILES, auditSources, auditTree, formatReport, isInScope, scanSource } from './check-theme-engine.mjs';
 
 /**
  * LE TÉMOIN DU GATE « UN SEUL MOTEUR DE THÈME » (#6020).
@@ -79,6 +79,17 @@ describe('scanSource — ce que le gate laisse passer à dessein', () => {
   });
 });
 
+describe('scanSource — un commentaire blanchi ne rend pas le balayage cubique', () => {
+  test('une source au long commentaire se balaie en quelques millisecondes, sur tous les runtimes', () => {
+    const comment = `/*\n${' * Une ligne de documentation assez longue pour peser.\n'.repeat(12)} */`;
+    const source = `${comment}\nconst on = el.classList.contains('dark');\n${comment}\nmatchMedia('(prefers-color-scheme: dark)');\n`;
+    const started = performance.now();
+    const found = kinds(source);
+    expect(found).toEqual(['system-query']);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
 describe('auditSources — le périmètre', () => {
   test('les deux fichiers du moteur sont les seuls autorisés', () => {
     expect([...ENGINE_FILES]).toEqual(['lib/scheme.ts', 'lib/inline-scheme-bootstrap.js']);
@@ -136,9 +147,18 @@ describe('le pilote — une mutation le fait tomber', () => {
     expect(result.stdout).toContain('components/bad.tsx');
   });
 
-  test('vert sur le vrai src/ de l’application', () => {
-    const result = spawnSync('node', [SCRIPT], { encoding: 'utf8' });
-    expect(result.stdout).toContain('un seul moteur');
-    expect(result.status).toBe(0);
+  test('le pilote rapporte ce que auditTree mesure sur le même arbre', () => {
+    const root = tree({ 'components/bad.tsx': "el.classList.add('dark');" });
+    const result = run(root);
+    expect(result.stdout).toBe(`${formatReport(auditTree(root))}\n`);
+  });
+});
+
+describe('le vrai src/ de l’application', () => {
+  test('n’a qu’un seul moteur', () => {
+    const report = auditTree(DEFAULT_SRC);
+    expect(report.files).toEqual([]);
+    expect(report.missingEngineFiles).toEqual([]);
+    expect(formatReport(report)).toContain('un seul moteur');
   });
 });

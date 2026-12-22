@@ -33,6 +33,11 @@ const fr = {
   'restore': "Rétablir",
   'field.restoreSlug': "Nom d’une lens retirée (identifiant)",
   'done.restored': "Rétablie. Ceux qui l’avaient installée la réinstallent eux-mêmes.",
+  'more': "Plus d’actions pour {name}",
+  'confirm.withdraw.title': "Retirer « {name} » ?",
+  'confirm.withdraw.body': "La lens quitte la boutique et les installations sont retirées. La rétablir ne les rend pas.",
+  'confirm.reject.title': "Refuser « {name} » ?",
+  'confirm.reject.body': "La proposition quitte la file ; le partenaire reçoit votre mot.",
   'refusal.self-review': "Vous ne pouvez pas trancher votre propre proposition.",
   'refusal.invalid-window': "La fenêtre est refusée par le serveur.",
   'refusal.audit': "Le journal d’audit est indisponible : rien n’a changé.",
@@ -40,6 +45,7 @@ const fr = {
   'refusal.forbidden': "Ce geste demande le droit de modérer.",
   'refusal.failed': "Le geste n’a pas abouti. Réessayez.",
   'load.failed': "La file n’a pas pu être lue.",
+  'load.publishedFailed': "Les lens publiées n’ont pas pu être lues.",
 } as const;
 
 export type LensModerationTextKey = keyof typeof fr;
@@ -74,6 +80,11 @@ const en = {
   'restore': "Restore",
   'field.restoreSlug': "Name of a withdrawn lens (identifier)",
   'done.restored': "Restored. Those who had installed it reinstall it themselves.",
+  'more': "More actions for {name}",
+  'confirm.withdraw.title': "Withdraw “{name}”?",
+  'confirm.withdraw.body': "The lens leaves the store and its installations are removed. Restoring it does not bring them back.",
+  'confirm.reject.title': "Reject “{name}”?",
+  'confirm.reject.body': "The submission leaves the queue; the partner receives your note.",
   'refusal.self-review': "You cannot decide on your own submission.",
   'refusal.invalid-window': "The server refused the window.",
   'refusal.audit': "The audit log is unavailable: nothing changed.",
@@ -81,6 +92,7 @@ const en = {
   'refusal.forbidden': "This action requires the right to moderate.",
   'refusal.failed': "The action failed. Try again.",
   'load.failed': "The queue could not be read.",
+  'load.publishedFailed': "Published lenses could not be read.",
 } satisfies Texts;
 
 const es = {
@@ -111,6 +123,11 @@ const es = {
   'restore': "Restablecer",
   'field.restoreSlug': "Nombre de una lente retirada (identificador)",
   'done.restored': "Restablecida. Quienes la tenían instalada la reinstalan ellos mismos.",
+  'more': "Más acciones para {name}",
+  'confirm.withdraw.title': "¿Retirar «{name}»?",
+  'confirm.withdraw.body': "La lens sale de la tienda y se retiran sus instalaciones. Restablecerla no las devuelve.",
+  'confirm.reject.title': "¿Rechazar «{name}»?",
+  'confirm.reject.body': "La propuesta sale de la cola; el socio recibe su nota.",
   'refusal.self-review': "No puede decidir sobre su propia propuesta.",
   'refusal.invalid-window': "El servidor rechazó la ventana.",
   'refusal.audit': "El registro de auditoría no está disponible: nada cambió.",
@@ -118,6 +135,7 @@ const es = {
   'refusal.forbidden': "Esta acción requiere el derecho de moderar.",
   'refusal.failed': "La acción falló. Inténtelo de nuevo.",
   'load.failed': "No se pudo leer la cola.",
+  'load.publishedFailed': "No se pudieron leer las lens publicadas.",
 } satisfies Texts;
 
 const pt = {
@@ -148,6 +166,11 @@ const pt = {
   'restore': "Restabelecer",
   'field.restoreSlug': "Nome de uma lente retirada (identificador)",
   'done.restored': "Restabelecida. Quem a tinha instalado reinstala-a por conta própria.",
+  'more': "Mais ações para {name}",
+  'confirm.withdraw.title': "Retirar «{name}»?",
+  'confirm.withdraw.body': "A lens sai da loja e as instalações são removidas. Restabelecê-la não as devolve.",
+  'confirm.reject.title': "Recusar «{name}»?",
+  'confirm.reject.body': "A proposta sai da fila; o parceiro recebe a sua nota.",
   'refusal.self-review': "Você não pode decidir sobre a sua própria proposta.",
   'refusal.invalid-window': "O servidor recusou a janela.",
   'refusal.audit': "O registro de auditoria está indisponível: nada mudou.",
@@ -155,6 +178,7 @@ const pt = {
   'refusal.forbidden': "Esta ação exige o direito de moderar.",
   'refusal.failed': "A ação falhou. Tente novamente.",
   'load.failed': "Não foi possível ler a fila.",
+  'load.publishedFailed': "Não foi possível ler as lens publicadas.",
 } satisfies Texts;
 
 const TEXTS: Readonly<Record<AdminLanguage, Texts>> = { fr, en, es, pt };

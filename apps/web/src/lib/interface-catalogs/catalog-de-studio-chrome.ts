@@ -150,6 +150,9 @@ const deStudioChrome = {
   'story.studio.publish.as.storyAndReel': 'Story und Reel veröffentlichen',
   'story.studio.unsent': 'Beitrag nicht gesendet.',
   'story.studio.unsent.discard': 'Löschen',
+  'story.studio.unsent.offline': 'Beitrag nicht gesendet — offline.',
+  'story.studio.sound.posed': 'Ton hinzugefügt',
+  'story.studio.publish.waiting.short': 'Warten…',
   'story.studio.volatile': 'Dieses Gerät kann deine Medien nicht speichern: Lade die Seite vor dem Veröffentlichen nicht neu.',
 } satisfies StudioChromeCatalogSlice;
 

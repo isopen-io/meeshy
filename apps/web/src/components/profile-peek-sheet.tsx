@@ -9,6 +9,7 @@ import { profileFailureOf } from '@/lib/profile/failure';
 import { relationActionsOf } from '@/lib/profile/relation-face';
 import { peekSignInHref } from '@/lib/view/visitor-sign-in';
 import { Link, navigate } from '@/routes/route-table';
+import { ProfileBlockedSharedRow, useBlockedSharedConversations } from '@/routes/user-profile-blocked-shared';
 import { useRelationCircleVerdict } from '@/routes/user-profile-circle-verdict';
 import { useProfileController } from '@/routes/user-profile-controller';
 import { ProfileHero } from '@/routes/user-profile-header';
@@ -54,6 +55,7 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
   const restingKinds = useMemo(() => actions.filter((kind) => kind !== 'write' && !isTuckedAction(kind)), [actions]);
   const safetyKinds = useMemo(() => actions.filter(isTuckedAction), [actions]);
   const write = signedIn && !isSelf && relation.kind !== 'blocked' ? openWriteOf(items, actions) : null;
+  const blockedShared = useBlockedSharedConversations({ subjectId: person?.id ?? subjectId, enabled: signedIn && !isSelf && relation.kind === 'blocked' });
 
   return (
     <Sheet title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} bodyAs="div" onClose={onClose}>
@@ -77,7 +79,9 @@ export function ProfilePeekSheet({ username, onClose }: { readonly username: str
                 }
               />
               {relation.kind === 'blocked' ? (
-                <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={profile.announce} />
+                <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={profile.announce}>
+                  <ProfileBlockedSharedRow language={language} conversations={blockedShared.conversations} viewerId={blockedShared.viewerId} />
+                </ProfileBlockedCard>
               ) : isSelf ? (
                 <ProfileSelfSection language={language} />
               ) : (

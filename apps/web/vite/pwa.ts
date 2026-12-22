@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { Plugin, PluginOption } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -14,7 +15,10 @@ import { EMAIL_TOKEN_NAVIGATIONS } from '../src/lib/net/email-token-navigations.
 import { mediaCacheFreshnessPlugin } from '../src/lib/net/media-cache-freshness.js';
 import { NETWORK_ONLY_NAVIGATIONS } from '../src/lib/net/network-only-navigations.js';
 import { SHARE_TARGET } from '../src/lib/share-incoming/share-target.js';
-import { SW_RUNTIME_CACHES } from '../src/lib/sw-caches.js';
+import { SW_CODE_CACHE, SW_RUNTIME_CACHES } from '../src/lib/sw-caches.js';
+
+import type { BuildOutcome } from './build-outcome.js';
+import { precacheSocle } from './precache-socle.js';
 
 /**
  * LE SERVICE WORKER ET LA PWA, HORS DE `vite.config.ts` (#11326).
@@ -49,7 +53,7 @@ import { SW_RUNTIME_CACHES } from '../src/lib/sw-caches.js';
  *    adresse ; la coque Android reçoit le même partage par un intent, pas par
  *    ce worker.
  */
-export const SERVICE_WORKER_SCRIPTS = ['sw-institutional.js', 'sw-legacy-purge.js', 'sw-retired-caches.js', 'sw-push.js', 'sw-push-talkie.js', 'sw-push-circle-signal.js', 'sw-share-target.js', 'sw-recent-media.js'] as const;
+export const SERVICE_WORKER_SCRIPTS = ['sw-institutional.js', 'sw-legacy-purge.js', 'sw-retired-caches.js', 'sw-push.js', 'sw-push-talkie.js', 'sw-push-circle-signal.js', 'sw-push-call-recording.js', 'sw-share-target.js', 'sw-recent-media.js'] as const;
 
 /**
  * LE SEUL SCRIPT QUE LA COQUE GARDE (#11326) : `sw-recent-media.js` resert
@@ -85,8 +89,12 @@ export const dropServiceWorkerScripts = (): Plugin => ({
 });
 
 /** LA VARIANTE A (PWA) — le worker généré, son manifeste et ses seaux. */
-export function meeshyPwa(): PluginOption {
-  return VitePWA({
+export function meeshyPwa(outcome: BuildOutcome): PluginOption {
+  /* LE PRÉCACHE NE PORTE QUE LE SOCLE HORS LIGNE (#25664, D-269) — lu sur le
+     graphe construit par le greffon, appliqué au manifeste par
+     `manifestTransforms` ci-dessous. */
+  const socle = precacheSocle(fileURLToPath(new URL('..', import.meta.url)), outcome.written);
+  return [socle.plugin, VitePWA({
     /**
      * `prompt`, ET NON `autoUpdate` (#6936) — LA VERSION NEUVE ATTEND
      * QU'ON LA DEMANDE.
@@ -180,7 +188,12 @@ export function meeshyPwa(): PluginOption {
        * (`PRECACHED_DOCUMENT_HEADERS_REVISION`, `scripts/lib/csp.mjs`) ;
        * `check-csp-hashes.mjs` le vérifie sur le `sw.js` construit.
        */
-      manifestTransforms: [(entries) => ({ manifest: withDocumentHeadersRevision(entries), warnings: [] })],
+      /* `globPatterns` nomme `js` et `css`, mais seul le SOCLE HORS LIGNE en
+         reste au manifeste (#25664, D-269) : sans ce filtre, tout visiteur
+         téléchargeait à l'installation les 2 019 scripts du bundle,
+         administration comprise. Le reste du code se range à l'usage dans le
+         seau `meeshy-code` (`runtimeCaching`, plus bas). */
+      manifestTransforms: [(entries) => ({ manifest: withDocumentHeadersRevision(socle.filter(entries)), warnings: [] })],
       /**
        * Chaque page institutionnelle est écrite dans DEUX formes —
        * `about.html` et `about/index.html` — parce qu'un serveur
@@ -267,21 +280,22 @@ export function meeshyPwa(): PluginOption {
         'sw-push.js',
         'sw-push-talkie.js',
         'sw-push-circle-signal.js',
+        'sw-push-call-recording.js',
         'sw-share-target.js',
         'sw-recent-media.js',
         'assets/*.woff2',
         /* Le flou d'arrière-plan par segmentation (#8471) : MediaPipe
            et son chargeur WebAssembly ne se téléchargent qu'au premier
-           flou que la caméra ne fait pas — jamais à l'installation. */
+           flou que la caméra ne fait pas — jamais à l'installation. Ce
+           motif ne voit que les fichiers du WORKER, qui gardent leur nom ;
+           le chunk de l'application et LES NOMS DE RECHERCHE DES EMOJIS
+           (#10531) ne portent plus que leur empreinte (#25747) et sont
+           écartés par leur nom de chunk (`NEVER_PRECACHED_CHUNKS`,
+           `vite/precache-socle.ts`). La table des emojis, elle, reste
+           précachée (la feuille s'ouvre hors ligne ; seule sa recherche
+           demande le réseau la première fois). */
         'assets/video-effects-segmentation-*.js',
         'assets/vision_wasm_*',
-        /* LES NOMS DE RECHERCHE DES EMOJIS (#10531) — sept langues,
-           une trentaine de Ko chacune, dont un lecteur ne lit qu'une
-           et seulement s'il CHERCHE un emoji : jamais à
-           l'installation. La table des emojis, elle, reste précachée
-           (la feuille s'ouvre hors ligne ; seule sa recherche demande
-           le réseau la première fois). */
-        'assets/emoji-names-*.js',
       ],
       /**
        * Chargés EN TÊTE du service worker généré, donc leurs écouteurs
@@ -456,7 +470,28 @@ export function meeshyPwa(): PluginOption {
            après coup — jamais avant la première image ; le script importé
            `sw-recent-media.js` y découpe les plages, et ne sert que ce qui
            s'y trouve. */
+        {
+          /* LE CODE VU SE RELIT HORS LIGNE (#25664, D-269). Le précache ne
+             porte que le socle (`vite/precache-socle.ts`) ; tout autre script
+             ou feuille de `/assets/` se range ICI à son premier chargement
+             sous contrôle du worker. Cache-First et non
+             Stale-While-Revalidate : le nom de ces fichiers porte l'empreinte
+             de leur contenu (nginx les sert `immutable`), une revalidation
+             retéléchargerait des octets qui ne peuvent pas avoir changé.
+             Même origine seulement, et la fonction est AUTONOME : Workbox la
+             stringifie dans `dist/sw.js`. 600 entrées couvrent un usage
+             étendu de l'application (2 027 scripts en tout, dont un lecteur
+             n'ouvre qu'une partie) ; trente jours et `purgeOnQuotaError` en
+             font un seau entièrement regénérable. */
+          urlPattern: ({ url }) => url.origin === self.location.origin && /^\/assets\/[^/]+\.(?:js|css)$/.test(url.pathname),
+          handler: 'CacheFirst',
+          options: {
+            cacheName: SW_CODE_CACHE,
+            cacheableResponse: { statuses: [200] },
+            expiration: { maxEntries: 600, maxAgeSeconds: 60 * 60 * 24 * 30, purgeOnQuotaError: true },
+          },
+        },
       ],
     },
-  });
+  })];
 }

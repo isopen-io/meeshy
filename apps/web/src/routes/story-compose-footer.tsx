@@ -1,6 +1,8 @@
 import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
 import type { ReactNode } from 'react';
 
+import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -99,9 +101,17 @@ export function StudioPageAssets({
   );
 }
 
-/** **LE LIBELLÉ DE PUBLIER** — extrait de `story-compose.tsx` (budget de taille, #13422) sans changement :
- * « Publication k/N… » pendant une séquence, l'attente du réseau, sinon le format armé. */
-export function studioPublishLabel(params: {
+/** **LE LIBELLÉ DE PUBLIER** — extrait de `story-compose.tsx` (budget de taille, #13422) :
+ * « Publication k/N… » pendant une séquence, l'attente du réseau, sinon le format armé.
+ * `spoken` est la phrase entière, lue par le statut ; `capsule` celle que la capsule
+ * peint — l'attente y est COURTE, pour tenir sur une ligne à 320 px (#25518). */
+export function studioPublishLabels(params: Parameters<typeof studioPublishLabel>[0]): { readonly spoken: string; readonly capsule: string } {
+  const spoken = studioPublishLabel(params);
+  const waiting = !params.publishing && params.awaitingNetwork;
+  return { spoken, capsule: waiting ? translate(params.lang, 'story.studio.publish.waiting.short') : spoken };
+}
+
+function studioPublishLabel(params: {
   readonly lang: InterfaceLanguage;
   readonly publishing: boolean;
   readonly progress: { readonly published: number; readonly total: number } | null;
@@ -221,16 +231,15 @@ export function StudioRetouchDoneRow({
           {translate(lang, 'story.studio.retouch.failed')}
         </p>
       ) : null}
-      <button
-        type="button"
-        data-story-retouch-done
-        disabled={finishing}
-        onClick={onDone}
-        className="btn-press h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
-      >
-        {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
-      </button>
+      <MeeshyButton
+        title={translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
+        glyph={<Glyph name="check" size={16} />}
+        kind="primary"
+        size={44}
+        isPending={finishing}
+        onPress={onDone}
+        data={{ 'data-story-retouch-done': '' }}
+      />
     </div>
   );
 }

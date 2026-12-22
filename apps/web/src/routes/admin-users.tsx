@@ -26,7 +26,7 @@ import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 import { AdminAnnouncement } from '@/components/admin/announcement';
 import { AdminUserCreateSheet } from './admin-user-create-sheet';
-import { AdminUserRowActions, rowGesturesOf } from './admin-user-row-actions';
+import { AdminUserRowActions, rowGesturesOf, type RowGestureId } from './admin-user-row-actions';
 import { href, navigate } from './route-table';
 
 /**
@@ -125,6 +125,12 @@ export function AdminUsersPanel({
   const { state } = list;
   const moment = now();
   const announcer = useLiveAnnouncer();
+  const [inFlight, setInFlight] = useState<Readonly<Record<string, RowGestureId>>>({});
+  const onRunning = (id: string, gesture: RowGestureId | null) =>
+    setInFlight((current) => {
+      const rest = Object.fromEntries(Object.entries(current).filter(([key]) => key !== id));
+      return gesture === null ? rest : { ...rest, [id]: gesture };
+    });
   const all = { value: '', label: translateAdmin(language, 'admin.list.all') };
   const yesNo = [
     all,
@@ -236,7 +242,17 @@ export function AdminUsersPanel({
             header: translateAdmin(language, 'admin.people.col.actions'),
             priority: 1 as const,
             cell: (row: AdminUserRow) =>
-              rowGesturesOf(row, now()).length === 0 ? null : <AdminUserRowActions row={row} language={language} onAnnounce={announcer.announce} deps={deps} now={now} />,
+              rowGesturesOf(row, now()).length === 0 && inFlight[row.id] === undefined ? null : (
+                <AdminUserRowActions
+                  row={row}
+                  language={language}
+                  onAnnounce={announcer.announce}
+                  running={inFlight[row.id] ?? null}
+                  onRunning={onRunning}
+                  deps={deps}
+                  now={now}
+                />
+              ),
           },
         ]
       : []),
@@ -293,7 +309,6 @@ export default function AdminUsersScreen() {
           <AdminPageHeader
             language={language}
             title={title}
-            subtitle={translateAdmin(language, 'admin.nav.users.hint')}
             place={{ section: 'users' }}
             actions={
               /* CRÉER UN COMPTE (#8217) — en haut à droite de l'en-tête (#8289) ; le compte créé

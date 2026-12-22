@@ -122,8 +122,7 @@ de chacun est dans `EXEMPT_PATHS` : `lib/api/fixtures*` (utilisateurs fictifs), 
 `lib/calls/face-effects*`, `lib/calls/call-recording-compositor` (canvas), `lib/calls/call-speaker-color`
 (identité dérivée), `lib/effects-playback`, `lib/view/effects-runner` (effet choisi par
 l'expéditeur), `lib/export/` (modèles choisis par l'utilisateur), `lib/accent.ts` (accent dérivé),
-`lib/languages.ts` (couleur d'une langue). **Hors périmètre** (autre milestone) : `story-compose-*`,
-`use-studio-*`, `publication-compose*`, `composer*`, `status-compose*`, les tests, `test-support/`.
+`lib/languages.ts` (couleur d'une langue). **Hors périmètre** : les tests et `test-support/`. Le studio de story (`story-compose*`) et le composeur (`composer*`) sont lus depuis #8936 : leurs seules couleurs de tiers (rose de la ligne d'aimantation et jaune du flash, miroirs d'iOS ; échantillon qui figure le média) sont marquées à la ligne.
 
 **Une ligne de tiers dans un fichier de chrome** se déclare en commentaire, sur la ligne ou la
 précédente — la raison est obligatoire :

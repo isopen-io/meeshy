@@ -97,14 +97,12 @@ export function AdminShareLinksPanel({ language, deps = apiDeps, now = defaultNo
     { id: 'created', header: translateAdmin(language, 'admin.shareLink.col.created'), priority: 3, cell: (row) => moment(row.createdAt) },
   ];
 
-  const total = list.query.data?.total;
 
   return (
     <div className="grid gap-6" data-admin-share-links>
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.shareLinks')}
-        subtitle={translateAdmin(language, 'admin.shareLink.subtitle')}
         place={{ section: 'shareLinks' }}
       />
       <AdminOfflineNotice language={language} />
@@ -122,7 +120,6 @@ export function AdminShareLinksPanel({ language, deps = apiDeps, now = defaultNo
             search={{ label: translateAdmin(language, 'admin.shareLink.search.label'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.shareLink.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.shareLink.list.empty') }}

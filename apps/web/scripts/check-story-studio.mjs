@@ -178,7 +178,9 @@ async function measureCard(page) {
 }
 
 async function targetSizesOf(page, selectors) {
-  await auRepos(page);
+  /* Une cible mesurée en plein rebond (`studio-rebound`, mis à l'échelle) rend
+     43,3 px au lieu de 44 : le repos attendu est celui des cibles elles-mêmes. */
+  await auRepos(page, { selecteur: `dialog, [data-layer-motion], ${selectors.join(', ')}` });
   return page.evaluate((sels) => {
     return Object.fromEntries(
       sels.map((sel) => {
@@ -1008,9 +1010,13 @@ for (const viewport of [
  * `data-studio-pending="sending"`, et ne dure qu'un instant en fixtures),
  * publication non envoyée d'une session précédente (intention `failed` semée
  * dans le magasin de l'appareil) et appareil qui ne garde pas les médias :
- * à 320 et 390 px, clair et sombre, plus l'arabe (RTL) à 390. Le socle ne
+ * à 320 et 390 px, clair et sombre, plus l'arabe (RTL) aux deux. Le socle ne
  * défile jamais horizontalement, et chaque geste du bandeau (« Retirer »,
- * « Supprimer ») garde sa cible de 44 px. Images sous STORY_STUDIO_CAPTURES. */
+ * « Supprimer ») garde sa cible de 44 px. Hors ligne, une seule plaque dit
+ * le réseau, même quand une publication non envoyée l'occupe (#25509), et
+ * l'invitation de la scène vide ne recouvre pas l'invite d'écriture
+ * (#25468) ; armée, la capsule tient sur une ligne de 44 px, d'aplomb avec
+ * ✕ et la puce (#25518). Images sous STORY_STUDIO_CAPTURES. */
 const seedUnsent = (viewerId) =>
   new Promise((resolve, reject) => {
     const open = indexedDB.open('meeshy-send-queue', 1);
@@ -1030,6 +1036,7 @@ const PENDING_STATES = [
   { name: 'hors-ligne', band: '[data-studio-offline]', gestures: [] },
   { name: 'armee', band: '[data-studio-pending="awaiting"]', gestures: ['[data-studio-cancel-send]'] },
   { name: 'non-envoyee', band: '[data-studio-unsent]', gestures: ['[data-studio-unsent-discard]'] },
+  { name: 'non-envoyee-hors-ligne', band: '[data-studio-unsent][data-studio-offline]', gestures: ['[data-studio-unsent-discard]'] },
   { name: 'volatile', band: '[data-studio-volatile]', gestures: [] },
 ];
 
@@ -1039,6 +1046,7 @@ for (const { colorScheme, viewport, language } of [
   { colorScheme: 'light', viewport: { width: 390, height: 844 }, language: 'fr' },
   { colorScheme: 'dark', viewport: { width: 390, height: 844 }, language: 'fr' },
   { colorScheme: 'light', viewport: { width: 390, height: 844 }, language: 'ar' },
+  { colorScheme: 'light', viewport: { width: 320, height: 568 }, language: 'ar' },
 ]) {
   for (const state of PENDING_STATES) {
     const tag = `[socle ${state.name} ${colorScheme} ${viewport.width}×${viewport.height} ${language}]`;
@@ -1053,13 +1061,13 @@ for (const { colorScheme, viewport, language } of [
     );
     if (state.name === 'volatile') await context.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined, configurable: true }));
     const page = await context.newPage();
-    if (state.name === 'non-envoyee') {
+    if (state.name.startsWith('non-envoyee')) {
       await page.goto(`${BASE}/`, { waitUntil: 'load' });
       await page.evaluate(seedUnsent, viewerId);
     }
     await page.goto(`${BASE}/stories/new`, { waitUntil: 'load' });
     await page.waitForSelector('[data-story-studio]', { timeout: 8000 });
-    if (state.name === 'hors-ligne') await context.setOffline(true);
+    if (state.name === 'hors-ligne' || state.name === 'non-envoyee-hors-ligne') await context.setOffline(true);
     if (state.name === 'armee') {
       await writeAsAuthor(page, 'En attente du réseau', tag);
       await auRepos(page);
@@ -1089,13 +1097,30 @@ for (const { colorScheme, viewport, language } of [
         };
       }, state.gestures);
       check(measured.pageScroll <= 0 && measured.socleScroll <= 0, `${tag} : le socle ne doit pas défiler horizontalement — ${JSON.stringify(measured)}`);
-      if (state.name === 'hors-ligne') {
+      if (state.name === 'hors-ligne' || state.name === 'non-envoyee-hors-ligne') {
+        const invitation = await page.evaluate(() => {
+          const box = (node) => {
+            if (node === null) return null;
+            const r = node.getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+          };
+          const block = box(document.querySelector('[data-story-empty-scene]'));
+          const field = document.querySelector('#story-studio-text');
+          const prompt = field === null || field.value !== '' ? null : box(field);
+          const overlap = block === null || prompt === null ? 0 : Math.max(0, Math.min(block.bottom, prompt.bottom) - Math.max(block.top, prompt.top)) * Math.max(0, Math.min(block.right, prompt.right) - Math.max(block.left, prompt.left));
+          return { block, prompt, overlap };
+        });
+        check(invitation.block !== null && invitation.prompt !== null, `${tag} : la scène vide montre son invitation et l'invite d'écriture — ${JSON.stringify(invitation)}`);
+        check(invitation.overlap <= 0, `${tag} : l'invitation de la scène vide ne recouvre pas l'invite d'écriture (#25468) — ${JSON.stringify(invitation)}`);
+      }
+      if (state.name === 'hors-ligne' || state.name === 'non-envoyee-hors-ligne') {
         const voices = await page.evaluate(() => {
           const rect = (node) => {
             const r = node.getBoundingClientRect();
             return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
           };
-          const band = document.querySelector('[data-studio-offline]');
+          const bands = [...document.querySelectorAll('[data-studio-offline]')];
+          const band = bands.length === 1 ? bands[0] : null;
           const pills = [...document.querySelectorAll('.sync-pill')].filter((node) => (node.textContent ?? '').trim() !== '');
           return { band: band === null ? null : rect(band), pills: pills.map((node) => ({ text: node.textContent, rect: rect(node.firstElementChild ?? node) })) };
         });
@@ -1115,6 +1140,19 @@ for (const { colorScheme, viewport, language } of [
         });
         check(!publish.clipped && publish.text !== '', `${tag} : armée, Publier porte son état entier — ${JSON.stringify(publish)}`);
         check(!publish.wordShown, `${tag} : armée, la puce d'audience cède son mot à Publier — ${JSON.stringify(publish)}`);
+        const row = await page.evaluate(() => {
+          const r = (sel) => {
+            const node = document.querySelector(sel);
+            if (node === null) return null;
+            const b = node.getBoundingClientRect();
+            return { top: b.top, height: b.height, mid: b.top + b.height / 2 };
+          };
+          return { capsule: r('[data-publish-split]'), cancel: r('[data-studio-cancel-send]'), audience: r('[data-story-audience]') };
+        });
+        check(
+          row.capsule !== null && row.cancel !== null && row.capsule.height <= MIN_TARGET + 0.5 && Math.abs(row.capsule.mid - row.cancel.mid) <= 1 && (row.audience === null || Math.abs(row.audience.mid - row.capsule.mid) <= 1),
+          `${tag} : armée, la capsule tient sur une ligne à 44 px et la rangée du socle reste d'aplomb (#25518) — ${JSON.stringify(row)}`,
+        );
       }
       for (const target of measured.targets) {
         check(target.width >= MIN_TARGET - 0.5 && target.height >= MIN_TARGET - 0.5, `${tag} : ${target.sel} doit garder une cible de 44 px — ${JSON.stringify(target)}`);

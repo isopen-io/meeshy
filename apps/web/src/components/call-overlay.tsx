@@ -2,10 +2,10 @@ import { lazy } from 'react';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
-import { StreamAudio } from '@/components/call-media-elements';
 import { CallScreen, isLivePhase, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
-import { callStore, type ActiveCall } from '@/lib/calls/call-store';
+import { bubbleOwnsEnd } from '@/lib/calls/call-reduced-ending';
+import { bannerShown, callStore, incomingFormOf, stowedRinging, type ActiveCall } from '@/lib/calls/call-store';
 import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
 
 /**
@@ -29,15 +29,37 @@ const SecondCallLayer = lazy(() => import('./call-waiting-banner').then((module)
 /* La pastille de l'appel réduit (`FloatingCallPillView.swift`) : son chunk, chargé dès que l'appel vit (`call-screen.tsx`), si bien que réduire ne l'attend pas. */
 const CallPill = lazy(() => import('./call-floating-pill').then((module) => ({ default: module.CallPill })));
 
+/** Ce que l'écran d'un appel sortant attend au plus la rangée des icônes d'état : au-delà, il se peint sans elle (#25500). */
+export const STATE_ICONS_BUDGET_MS = 150;
+
+/** Ce que l'attente bornée de la rangée reçoit : son plafond, et le chargeur du chunk (injectable pour le témoin du chunk qui ne vient pas). */
+export type FirstRenderWait = { readonly budgetMs?: number; readonly loadIcons?: () => Promise<void> };
+
 /**
  * Ce que l'overlay attend avant son premier rendu (#24632) : la rangée des icônes d'état, quand l'appel VIT déjà — un appel sortant se peint
- * « live » dès son premier rendu, sa rangée y compris. La sonnerie ne l'attend pas : elle ne la peint pas, et l'écran monté la précharge.
+ * « live » dès son premier rendu, sa rangée y compris. L'attente est BORNÉE (#25500) : sur un réseau lent, ou une requête pendue, l'écran
+ * et Raccrocher se peignent au plus `budgetMs` plus tard, la rangée suit dans son `OptionalChunk` quand elle arrive. Chunk déjà là : aucun délai.
+ * La sonnerie ne l'attend pas : elle ne la peint pas, et l'écran monté la précharge.
  */
-export const readyForFirstRender = (call: ActiveCall | null): Promise<void> => (call !== null && isLivePhase(call.phase.kind) ? loadStateIcons() : Promise.resolve());
+export const readyForFirstRender = (call: ActiveCall | null, { budgetMs = STATE_ICONS_BUDGET_MS, loadIcons = loadStateIcons }: FirstRenderWait = {}): Promise<void> => {
+  if (call === null || !isLivePhase(call.phase.kind)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, budgetMs);
+    void loadIcons().then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+};
 
-/** Ce que la couche montre pour cet appel : la sonnerie et la fin reprennent toujours l'écran plein ; la bulle est un chunk frère (`call-layer.tsx`), elle ne montre ni l'un ni l'autre. */
+/** Ce que la couche montre pour cet appel : la sonnerie reprend toujours l'écran plein, la fin aussi — sauf celle d'un appel réduit en bulle, que la vignette dit elle-même (#24394) ; la bulle est un chunk frère (`call-layer.tsx`). */
 const viewOf = (call: ActiveCall): CallView | null => {
-  const reduced = call.phase.kind !== 'incoming' && call.phase.kind !== 'ended';
+  if (bubbleOwnsEnd(call)) return null;
+  /* Onglet visible, la sonnerie est une bannière (#23184, chunk frère de l'écran, `call-stage-layer.tsx`) : pas d'écran plein, et rangée elle reprend la pastille. */
+  const form = incomingFormOf(call);
+  if (bannerShown(call, form)) return null;
+  if (stowedRinging(call, form)) return 'pill';
+  const reduced = isLivePhase(call.phase.kind);
   if (reduced && call.display === 'pill') return 'pill';
   return reduced && call.display === 'bubble' ? null : 'screen';
 };
@@ -72,12 +94,8 @@ export function CallOverlay() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   const notice = useStore(callStore, (state) => state.notice);
-  const streams = call === null ? [] : Object.entries(call.remoteStreams);
   return (
     <>
-      {streams.map(([userId, stream]) => (
-        <StreamAudio key={userId} stream={stream} />
-      ))}
       {call === null ? null : <ActiveCallView call={call} />}
       {waiting === null && notice === null ? null : (
         <OptionalChunk>

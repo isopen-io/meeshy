@@ -300,7 +300,8 @@ describe('les membres — nommés, avec leurs gestes', () => {
     for (const expected of ['Awa Diop', '@membre1', 'Créateur', 'Modérateur', 'Membre', 'Visiteur', 'Actif', 'A quitté la conversation', 'En ligne', 'Hors ligne']) {
       expect(text).toContain(expected);
     }
-    expect(text).toContain('5 participant(s)');
+    expect(document.querySelector('[data-admin-fiche-section="members"] [data-admin-toolbar-count]')).toBeNull();
+    expect(document.querySelector('[data-admin-fiche-section="members"] [data-admin-list-range]')?.textContent).toContain('5');
     expectNoRawIdentifiers(host);
   });
 
@@ -699,7 +700,8 @@ describe('les états dessinés et l’accès', () => {
     const host = await open(deps);
 
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('n’existe plus');
-    expect(host.querySelector('[data-admin-link="back-to-list"]')?.getAttribute('href')).toBe('/admin/conversations');
+    expect(host.querySelector('[data-admin-empty] a')).toBeNull();
+    expect([...host.querySelectorAll('a')].filter((link) => link.getAttribute('href') === '/admin/conversations').length).toBeGreaterThan(0);
     expect(host.querySelector('[data-admin-reading-gate]')).toBeNull();
   });
 

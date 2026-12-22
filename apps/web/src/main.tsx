@@ -20,6 +20,7 @@ import { useRoute } from '@/lib/router';
 import { followSystem } from '@/lib/scheme';
 import { landingAfterSession, resolveRouteAccess } from '@/lib/session-guard';
 import { useAnonymousScope } from '@/lib/view/use-anonymous-scope';
+import { appContentFirst } from '@/lib/view/content-first';
 import { installSealedExitGuard } from '@/lib/view/sealed-exit-guard';
 import { shellStartHref } from '@/lib/links/shell-start';
 import { installHapticsDriver, shellHapticsDriver } from '@/lib/view/haptics';
@@ -195,8 +196,11 @@ createRoot(root).render(
       lancer();
     });
   };
-  if (document.readyState === 'complete') precharger();
-  else window.addEventListener('load', precharger, { once: true });
+  const apresChargement = (): void => {
+    if (document.readyState === 'complete') precharger();
+    else window.addEventListener('load', precharger, { once: true });
+  };
+  void appContentFirst.shown.then(apresChargement);
 }
 
 /**
@@ -242,7 +246,8 @@ void import('@/lib/view/keyboard-viewport').then(({ installKeyboardViewport }) =
  * c'est ce qui le tient hors de `first_paint` (`budgets.json`,
  * `scripts/measure-weight.mjs`).
  */
-void import('@/lib/api/realtime');
+/* Une story ouverte à froid montre d'abord son média (#25632, `content-first.ts`). */
+void appContentFirst.shown.then(() => import('@/lib/api/realtime'));
 
 /**
  * L'APPAREIL FINIT CE QU'UN RETRAIT RATÉ A LAISSÉ (audit #10237) — un compte
@@ -382,10 +387,35 @@ if (__SHELL__ && 'serviceWorker' in navigator) {
 }
 
 if (!__SHELL__ && import.meta.env.PROD && 'serviceWorker' in navigator) {
+  /**
+   * LE RÉCHAUFFAGE LIT LA LISTE DES RESSOURCES CHARGÉES (#25664, D-269), et
+   * le navigateur n'en garde que 250 par défaut : un fil ouvert à froid en
+   * charge davantage, et les suivantes ne seraient rangées nulle part. Le
+   * tampon double chaque fois qu'il se remplit, tant que la page n'est pas
+   * contrôlée — ce que le gestionnaire agrandit garde les entrées en attente.
+   * Une horloge truquée (Playwright `clock`) remplace `performance` par un
+   * objet sans événements : rien ne se réchauffe alors, rien ne lève.
+   */
+  if (navigator.serviceWorker.controller === null && typeof performance.addEventListener === 'function') {
+    performance.addEventListener('resourcetimingbufferfull', () => {
+      if (navigator.serviceWorker.controller !== null) return;
+      performance.setResourceTimingBufferSize(performance.getEntriesByType('resource').length * 2);
+    });
+  }
   const inscrire = (): void => {
     void import('@/lib/app-update/service-worker').then(({ appUpdateController }) =>
       appUpdateController().register(),
     );
+    /**
+     * ET LE CODE CHARGÉ AVANT LE WORKER REJOINT SON SEAU (#25664, D-269) : le
+     * précache ne porte que le socle hors ligne, le reste se range à l'usage —
+     * une page que personne ne contrôlait n'a encore rien rangé.
+     */
+    if (navigator.serviceWorker.controller === null) {
+      void import('@/lib/net/code-cache-warmup').then(({ browserCodeCacheWarmup, warmCodeCache }) =>
+        warmCodeCache(browserCodeCacheWarmup()),
+      );
+    }
     /**
      * ET LE WORKER ZOMBIE DU PUSH LEGACY SE DÉSINSCRIT (#7305). `meeshy.me`
      * sert la v2 depuis le 2026-09-15 ; tout navigateur qui a connu le legacy
@@ -487,10 +517,9 @@ if (__SHELL__) {
     void Promise.all([
       import('@/lib/telemetry/content-capture'),
       import('@/lib/view/reading-telemetry'),
-      import('@/lib/view/viewability'),
       import('@/lib/view/telemetry-context'),
       import('@/lib/native-shell'),
-    ]).then(([{ startContentCaptureReports, captureSurfaceOf }, { readingTelemetry }, { visibleTargets }, { noteCaptureDetection }, { coqueCourante }]) =>
+    ]).then(([{ startContentCaptureReports, captureSurfaceOf }, { readingTelemetry, visibleTargets }, { noteCaptureDetection }, { coqueCourante }]) =>
       startContentCaptureReports({
         coque: coqueCourante(),
         record: (event) => readingTelemetry.recordV2(event),

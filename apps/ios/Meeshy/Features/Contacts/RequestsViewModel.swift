@@ -248,7 +248,7 @@ final class RequestsViewModel: ObservableObject {
         )
         do {
             try await offlineQueue.enqueue(.respondFriendRequest, payload: payload, conversationId: nil)
-            FeedbackToastManager.shared.showSuccess(String(localized: "contacts.requests.accept.success", defaultValue: "Connexion acceptée", bundle: .main))
+            Self.confirmQuietly(String(localized: "contacts.requests.accept.success", defaultValue: "Connexion acceptée", bundle: .main))
         } catch {
             restoreReceived(removal)
             if let senderId {
@@ -286,7 +286,7 @@ final class RequestsViewModel: ObservableObject {
         )
         do {
             try await offlineQueue.enqueue(.respondFriendRequest, payload: payload, conversationId: nil)
-            FeedbackToastManager.shared.showSuccess(String(localized: "contacts.requests.reject.success", defaultValue: "Demande refusée", bundle: .main))
+            Self.confirmQuietly(String(localized: "contacts.requests.reject.success", defaultValue: "Demande refusée", bundle: .main))
         } catch {
             restoreReceived(removal)
             if let senderId {
@@ -335,7 +335,7 @@ final class RequestsViewModel: ObservableObject {
             try await friendService.deleteRequest(requestId: requestId)
             // La ligne retirée côté serveur décale d'un rang la page suivante (#8026).
             if receiverId != nil { sentOffset = max(0, sentOffset - 1) }
-            FeedbackToastManager.shared.showSuccess(String(localized: "contacts.requests.cancel.success", defaultValue: "Demande annulée", bundle: .main))
+            Self.confirmQuietly(String(localized: "contacts.requests.cancel.success", defaultValue: "Demande annulée", bundle: .main))
         } catch {
             if let removal { sentRequests = OptimisticRollback.restoring(removal.request, at: removal.index, into: sentRequests) }
             if let receiverId {
@@ -386,5 +386,13 @@ final class RequestsViewModel: ObservableObject {
         let key = FriendshipCache.PersistenceKeys.friendsList
         let merged = PeopleOrder.friends(known.filter { $0.id != user.id } + [user])
         await bestEffort("requestsViewModel.store.save", category: .cache) { try await store.save(merged, for: key) }
+    }
+
+    /// Une réponse partie : la ligne quitte déjà la liste (retrait optimiste animé par l'hôte),
+    /// donc aucun toast ne le redit en haut de l'écran — un retour haptique et la phrase pour
+    /// VoiceOver seulement. Un échec garde son toast d'erreur.
+    private static func confirmQuietly(_ sentence: String) {
+        HapticFeedback.success()
+        UIAccessibility.post(notification: .announcement, argument: sentence)
     }
 }

@@ -207,8 +207,10 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // le menu ⋯ `FullscreenMoreMenu` : il ne garde que le contour de participation,
         // posé sur le glyphe de l'atome à la MÊME taille figée. `ReelsPlayerView.swift`
         // sort de la liste (règle 4) : sa croix monte `FullscreenTopBar`.
-        "Features/Main/Views/ReelsPlayerView+ActionRail.swift",
-        "Features/Stories/Views/StoryTrayView.swift",
+        // #25461 — le contour de participation passe par `outlineTint` de l'atome :
+        // `ReelsPlayerView+ActionRail.swift` n'a plus de site figé et sort de la liste.
+        // #25565 — `StoryTrayView.swift` sort à son tour : l'envoi en cours du plateau
+        // monte l'anneau et la pastille du kit.
         "Features/Main/Views/WebRTCVideoView.swift",
     ]
 
@@ -232,7 +234,10 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // de la recherche globale montent `MeeshyBadge`.
     // 18 → 17 (#21691) : le micro-libellé de 9 pt de la rangée d'actions de la
     // barre de réaction rapide, jamais rendue, part avec elle.
-    private static let textCeiling = 17
+    // 17 → 15 (#25565) : le pourcentage et le « +N » de l'envoi en cours du
+    // plateau de stories passent à l'anneau et à la pastille du kit
+    // (`StoryTrayView.swift` sort de `bearingFiles`).
+    private static let textCeiling = 15
 
     /// Tous receveurs confondus. **Ne doit que DESCENDRE.** 247 avant le
     /// correctif du 264i, 245 après (le glyphe et le chiffre de la tuile de
@@ -372,7 +377,13 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // bouton de verre du kit (`FeedComposerPlaceholder.swift` sort).
     // 78 → 77 (#21859) : la croix de la feuille des commentaires passe au
     // bouton de verre du kit (`FeedCommentsSheet.swift` sort).
-    private static let totalCeiling = 77
+    // 77 → 75 (#25461) : le contour de participation du rail des réels part ; l'atome
+    // `FullscreenActionButton(outlineTint:)` le dessine. `ReelsPlayerView+ActionRail.swift`
+    // sort de `bearingFiles`. Et le ▶ de la carte d'un réel repartagé devient la
+    // pastille `MeeshyPlayBadge` du kit.
+    // 75 → 73 (#25565) : les deux textes figés de l'envoi en cours du plateau de
+    // stories passent au kit (`StoryTrayView.swift` sort).
+    private static let totalCeiling = 73
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 
@@ -470,8 +481,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
     ]
 
     private static let exactSizeTextExceptions: Set<ExactSizeTextSite> = [
-        ExactSizeTextSite(file: "Features/Stories/Views/StoryTrayView.swift",
-                          head: #"Text("\(Int(displayedProgress * 100))%")"#),
         ExactSizeTextSite(file: "Features/Main/Views/ConversationHelperViews.swift",
                           head: "Text(Self.displayedUnread(unreadCount))"),
         ExactSizeTextSite(file: "Features/Main/Components/ConversationDashboardView.swift",

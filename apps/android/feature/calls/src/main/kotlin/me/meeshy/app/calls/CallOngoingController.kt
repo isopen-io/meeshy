@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.ongoing.CallActivityCaption
 import me.meeshy.sdk.model.ongoing.CallActivityLaw
 import me.meeshy.sdk.model.ongoing.CallActivitySnapshot
@@ -54,6 +55,11 @@ class CallOngoingController @Inject constructor(
     private var commands: ActiveCallCommands? = null
     private var running: CallActivitySnapshot? = null
     private var connectedSince: Long? = null
+    private var callIds: () -> Pair<String, String> = { "" to "" }
+    private var lastStatus: CallStatus? = null
+
+    /** L'appel de l'appareil pour les surfaces qui l'annoncent (ligne de liste, bulle du fil). */
+    val identity: StateFlow<ActiveCallIdentity> get() = holder.identity
 
     fun attach(
         scope: CoroutineScope,
@@ -62,8 +68,10 @@ class CallOngoingController @Inject constructor(
         onToggleMute: () -> Unit,
         onAnswer: () -> Unit = {},
         onDecline: () -> Unit = {},
+        callIds: () -> Pair<String, String> = { "" to "" },
     ) {
         detach()
+        this.callIds = callIds
         val bound = object : ActiveCallCommands {
             override fun hangUp() = onHangUp()
             override fun toggleMute() = onToggleMute()
@@ -83,7 +91,9 @@ class CallOngoingController @Inject constructor(
         val last = running
         running = null
         connectedSince = null
+        lastStatus = null
         holder.setMicrophoneMuted(false)
+        holder.publishIdentity(ActiveCallIdentity.NONE)
         if (last != null) {
             holder.publish(null)
             services.sync(null)
@@ -93,12 +103,33 @@ class CallOngoingController @Inject constructor(
     /** Le micro coupé atteint la capture de ma parole à l'instant du geste, avant l'anti-rebond de la notification. */
     fun microphoneMuted(muted: Boolean) = holder.setMicrophoneMuted(muted)
 
+    /**
+     * L'ACK de `call:initiate` nomme l'appel sans changer l'écran (la sonnerie sortante reste la sonnerie) : l'identité
+     * relit l'id aussitôt, sans quoi la bulle de l'appelant proposerait de rejoindre son propre appel (#24244).
+     */
+    fun callIdsChanged() {
+        lastStatus?.let(::publishIdentity)
+    }
+
     private suspend fun onState(ui: CallUiState) {
         holder.setMicrophoneMuted(ui.isMuted)
+        lastStatus = ui.status
+        publishIdentity(ui.status)
         val input = inputOf(ui)
         val step = CallActivityLaw.step(running, input, wording.current())
         if (step.action is CallActivityLaw.Action.Update) delay(DEBOUNCE_MS)
         commit(CallActivityLaw.step(running, input, wording.current()))
+    }
+
+    private fun publishIdentity(status: CallStatus) {
+        val (callId, conversationId) = callIds()
+        holder.publishIdentity(
+            ActiveCallIdentity(
+                callId = callId.takeIf { it.isNotBlank() },
+                conversationId = conversationId.takeIf { it.isNotBlank() },
+                phase = phaseOf(status),
+            ),
+        )
     }
 
     private fun commit(step: CallActivityLaw.Step) {

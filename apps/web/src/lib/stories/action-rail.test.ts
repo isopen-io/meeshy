@@ -23,22 +23,29 @@ const autrui = (patch: Partial<StoryActionRailInputs> = {}): StoryActionRailInpu
 });
 
 describe('resolveStoryActionRailPlan — StoryActionRailPlan.resolve (StoryViewerView+Sidebar.swift:45-73)', () => {
-  test('porte 1 — la story d’AUTRUI porte réagir, répondre, republier ; jamais vues ni export', () => {
+  test('porte 1 — la story d’AUTRUI porte réagir, répondre, republier ; jamais vues', () => {
     const plan = resolveStoryActionRailPlan(autrui());
     expect(plan.showsReact).toBe(true);
     expect(plan.showsReply).toBe(true);
     expect(plan.showsRepost).toBe(true);
     expect(plan.showsViews).toBe(false);
-    expect(plan.showsExport).toBe(false);
   });
 
-  test('porte 2 — MA story inverse exactement ces cinq-là : vues et export apparaissent, les trois autres tombent', () => {
+  test('porte 2 — MA story inverse exactement ces quatre-là : vues apparaît, les trois autres tombent', () => {
     const plan = resolveStoryActionRailPlan(autrui({ isOwnStory: true }));
     expect(plan.showsReact).toBe(false);
     expect(plan.showsReply).toBe(false);
     expect(plan.showsRepost).toBe(false);
     expect(plan.showsViews).toBe(true);
-    expect(plan.showsExport).toBe(true);
+  });
+
+  test('le plan suit celui d’iOS : ni « Composer » ni « Enregistrer » au rail, ils vivent au menu « … » (#25787, #25565)', () => {
+    for (const plan of [resolveStoryActionRailPlan(autrui()), resolveStoryActionRailPlan(autrui({ isOwnStory: true }))]) {
+      expect(Object.keys(plan)).not.toContain('showsCompose');
+      expect(Object.keys(plan)).not.toContain('showsExport');
+    }
+    expect(STORY_ACTION_RAIL_ORDER as readonly string[]).not.toContain('compose');
+    expect(STORY_ACTION_RAIL_ORDER as readonly string[]).not.toContain('share');
   });
 
   test('porte 3 — « répondre » exige les DEUX : une story d’autrui ET un chemin de réponse', () => {
@@ -153,29 +160,22 @@ describe('reconcileStoryActionRailComments — la SECONDE remontée à sens uniq
   });
 });
 
-describe('resolveStoryExportRailButtons — les DEUX faces de `showsExport` (StoryExportRailButtons.resolve)', () => {
-  test('`showsExport: false` ⇒ les trois tombent, même avec une progression en cours', () => {
-    expect(resolveStoryExportRailButtons({ showsExport: false, saveProgress: 0.5 })).toEqual({
-      showsShareButton: false,
-      showsSaveButton: false,
-      showsSaveProgressRing: false,
-    });
+describe('resolveStoryExportRailButtons — le rail ne garde que l’ANNEAU d’un export (StoryExportRailButtons.resolve, #25565)', () => {
+  test('aucun export en cours ⇒ rien au rail', () => {
+    expect(resolveStoryExportRailButtons({ saveProgress: null })).toEqual({ showsSaveProgressRing: false });
   });
 
-  test('`showsExport: true` + `saveProgress: null` ⇒ Partager ET Enregistrer, jamais l’anneau', () => {
-    expect(resolveStoryExportRailButtons({ showsExport: true, saveProgress: null })).toEqual({
-      showsShareButton: true,
-      showsSaveButton: true,
-      showsSaveProgressRing: false,
-    });
+  test('un export en cours ⇒ l’anneau, sur TOUTE story : le menu « … » enregistre pour tout lecteur (#13871)', () => {
+    expect(resolveStoryExportRailButtons({ saveProgress: 0.4 })).toEqual({ showsSaveProgressRing: true });
+    expect(resolveStoryExportRailButtons({ saveProgress: 0 })).toEqual({ showsSaveProgressRing: true });
   });
 
-  test('`showsExport: true` + une progression ⇒ Partager reste, Enregistrer bascule vers l’anneau', () => {
-    expect(resolveStoryExportRailButtons({ showsExport: true, saveProgress: 0.4 })).toEqual({
-      showsShareButton: true,
-      showsSaveButton: false,
-      showsSaveProgressRing: true,
-    });
+  test('l’anneau se pose à la place qu’occupait « Enregistrer », après Imager et avant Commentaires', () => {
+    const plan = resolveStoryActionRailPlan(autrui());
+    expect(storyActionRailButtons(plan)).not.toContain('save');
+    const pendant = storyActionRailButtons(plan, { exporting: true });
+    expect(pendant.indexOf('save')).toBe(pendant.indexOf('imager') + 1);
+    expect(pendant.indexOf('comments')).toBe(pendant.indexOf('save') + 1);
   });
 });
 
@@ -192,7 +192,6 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
       'bookmark',
       'forward',
       'repost',
-      'compose',
       'imager',
       'comments',
       'translations',
@@ -207,20 +206,13 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
     expect(ordre.indexOf('forward')).toBe(ordre.indexOf('bookmark') + 1);
   });
 
-  test('« Composer » ne se pose que sur la story d’autrui, comme iOS (#9953)', () => {
-    expect(resolveStoryActionRailPlan(autrui()).showsCompose).toBe(true);
-    expect(resolveStoryActionRailPlan(autrui({ isOwnStory: true })).showsCompose).toBe(false);
-  });
-
-  test('MA story rend le plan RÉDUIT : vues et export prennent la place de réagir/répondre/republier', () => {
+  test('MA story rend le plan RÉDUIT : vues prend la place de réagir/répondre/republier, aucun bouton d’export', () => {
     expect(storyActionRailButtons(resolveStoryActionRailPlan(autrui({ isOwnStory: true })))).toEqual([
       'sound',
       'bookmark',
       'forward',
       'views',
       'imager',
-      'share',
-      'save',
       'comments',
       'translations',
     ]);
@@ -239,6 +231,6 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
           autrui({ isOwnStory: false, canReply: false, hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false }),
         ),
       ),
-    ).toEqual(['react', 'bookmark', 'forward', 'repost', 'compose', 'imager']);
+    ).toEqual(['react', 'bookmark', 'forward', 'repost', 'imager']);
   });
 });

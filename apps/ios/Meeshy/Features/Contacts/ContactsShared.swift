@@ -250,41 +250,22 @@ nonisolated enum PeopleOrder {
 // MARK: - Briques partagées de l'annuaire
 
 /// Champ de recherche de l'annuaire. Trois écrans le posaient à l'identique
-/// (contacts, répertoire, affiliés) : une seule définition, un seul style.
+/// (contacts, répertoire, affiliés) : une seule définition, le champ du kit
+/// (K08), dont la croix d'effacement porte sa cible de 44 pt et son nom.
 struct ContactsSearchField: View {
     let placeholder: String
     @Binding var query: String
 
-    private var theme: ThemeManager { ThemeManager.shared }
-
     var body: some View {
-        HStack(spacing: MeeshySpacing.smPlus) {
-            Image(systemName: "magnifyingglass")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(theme.textMuted)
-                .accessibilityHidden(true)
-
-            TextField(placeholder, text: $query)
-                .font(.subheadline)
-                .foregroundStyle(theme.textPrimary)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(theme.textMuted)
-                }
-                .accessibilityLabel(String(localized: "common.clear-search", defaultValue: "Effacer la recherche", bundle: .main))
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.sm)
-        .background(theme.inputBackground)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+        MeeshyField(
+            placeholder,
+            text: query,
+            input: .search,
+            prompt: placeholder,
+            leading: .icon(systemImage: "magnifyingglass"),
+            tone: .theme,
+            onChange: { query = $0 }
+        )
     }
 }
 
@@ -352,32 +333,6 @@ enum SectionRailCopy {
     }
 }
 
-/// La pastille de filtre de l'annuaire — trois onglets la dessinaient chacun
-/// (contacts, répertoire, affiliés).
-struct ContactsFilterChip: View {
-    let title: String
-    let isSelected: Bool
-    /// `true` sur CallsTab : cible 44 pt DANS le label (la zone sensible d'un
-    /// Button est son label) ; la capsule reste visuellement compacte.
-    var hitTarget: Bool = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(isSelected ? Color.white : MeeshyColors.indigo500)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .background(Capsule().fill(isSelected ? MeeshyColors.indigo500 : Color.clear))
-                .overlay(Capsule().stroke(isSelected ? Color.clear : MeeshyColors.indigo900.opacity(MeeshyOpacity.medium), lineWidth: 1))
-                .frame(minHeight: hitTarget ? 44 : nil)
-                .contentShape(Rectangle())
-        }
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-    }
-}
-
 /// Un onglet de la barre supérieure d'un hub — icône, titre, badge optionnel,
 /// soulignement animé. Partagé par `ContactsHubView.tabButton` et
 /// `PeopleDiscoveryView.subTabButton`, qui le peignaient à l'identique.
@@ -418,11 +373,22 @@ struct HubTabButton<Selection: Equatable>: View {
                 Rectangle()
                     .fill(isSelected ? MeeshyColors.indigo500 : Color.clear)
                     .frame(height: 2)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.7), value: selection)
+                    .meeshyMotion(.morph, value: selection)
             }
             .frame(maxWidth: .infinity)
             .padding(.top, MeeshySpacing.smPlus)
         }
+    }
+}
+
+/// La recette commune des gestes « écrire, appeler, photo » d'une ligne de personne (#25669) : le
+/// journal d'appels, le clavier, les amis et les suggestions posent le MÊME disque de verre du kit
+/// (taille, ton) et le même écart, qui tient les zones de toucher de deux voisins séparées.
+nonisolated enum ContactReachRecipe {
+    static let size: MeeshyGlassButtonSize = .s32
+    static let tone: MeeshyGlassTone = .theme
+    static var spacing: CGFloat {
+        MeeshyTapTarget.inset(forVisualSide: CGFloat(size.diameter)) * 2
     }
 }
 
@@ -514,23 +480,13 @@ struct DirectoryPersonRow: View, Equatable {
 
             Spacer(minLength: 8)
 
-            Button(action: onAction) {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: action.icon).font(.caption2.weight(.bold))
-                    Text(action.title).font(.caption.weight(.semibold))
-                }
-                .foregroundColor(action.isFilled ? .white : MeeshyColors.indigo500)
-                .padding(.horizontal, MeeshySpacing.md)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .background(
-                    Capsule().fill(action.isFilled ? MeeshyColors.indigo500 : Color.clear)
-                )
-                .overlay(
-                    Capsule().stroke(action.isFilled ? Color.clear : MeeshyColors.indigo500.opacity(MeeshyOpacity.strong), lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(action.title)
+            MeeshyButton(
+                action.title,
+                systemImage: action.icon,
+                kind: action.isFilled ? .primary : .outline,
+                size: .s36,
+                action: onAction
+            )
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.vertical, MeeshySpacing.md)

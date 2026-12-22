@@ -91,55 +91,55 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
                     }
                 )
             }
-
-            if viewModel.unreadCount > 0 {
-                Text(NotificationListCopy.unreadLabel(count: viewModel.unreadCount))
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .foregroundColor(brandColor)
-                    .padding(.bottom, MeeshySpacing.xs)
-            }
         }
     }
 
     // MARK: - Filter Bar
 
+    /// #7169 puis #8958 — la puce s'allume et la liste se redessine TOUT DE
+    /// SUITE, depuis ce qui est déjà chargé ; la page serveur de la catégorie
+    /// arrive ensuite, sans spinner (`select`). Le compte des non lues se lit
+    /// SUR la puce « Non lues », nulle part ailleurs (#25399).
     private var filterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(NotificationCategory.allCases, id: \.self) { category in
-                    filterChip(category: category)
+        let unreadCount = viewModel.unreadCount
+        return MeeshyChipRow(
+            NotificationCategory.allCases.map { filterChip(category: $0, unreadCount: unreadCount) },
+            selection: [viewModel.selectedCategory.rawValue],
+            label: String(localized: "notifications.filters.label", defaultValue: "Filtrer les notifications", bundle: .module),
+            mode: .single,
+            layout: .scroll,
+            surface: .theme,
+            inset: MeeshySpacing.lg,
+            chipLabel: { chip, ink in
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(verbatim: chip.title)
+                    if let category = NotificationCategory(rawValue: chip.id),
+                       let count = NotificationListRecipe.chipCount(for: category, unreadCount: unreadCount) {
+                        MeeshyBadge(.count(count), surface: .tonal, tint: ink, size: .s18)
+                            .accessibilityHidden(true)
+                    }
                 }
+            },
+            onChange: { _, tapped in
+                guard let category = NotificationCategory(rawValue: tapped) else { return }
+                Task { await viewModel.select(category) }
             }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.sm)
-        }
+        )
+        .padding(.vertical, MeeshySpacing.sm)
     }
 
-    private func filterChip(category: NotificationCategory) -> some View {
-        let isSelected = viewModel.selectedCategory == category
-        let chipColor = category.color
-
-        return Button {
-            // #7169 puis #8958 — la puce s'allume et la liste se redessine
-            // TOUT DE SUITE, depuis ce qui est déjà chargé ; la page serveur
-            // de la catégorie arrive ensuite, sans spinner (`select`).
-            Task { await viewModel.select(category) }
-        } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: category.icon)
-                    .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
-                Text(category.label)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-            }
-            .foregroundStyle(isSelected ? .white : Color(hex: chipColor))
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.xsPlus)
-            .background(
-                Capsule()
-                    .fill(isSelected ? Color(hex: chipColor) : Color(hex: chipColor).opacity(MeeshyOpacity.light))
-            )
-        }
-        .buttonStyle(.plain)
+    /// La puce porte la VALEUR BRUTE de la catégorie : `MeeshyChip` exige un
+    /// identifiant `Sendable` non isolé, ce que la catégorie (isolée au
+    /// MainActor par défaut dans MeeshyUI) ne fournit pas.
+    private func filterChip(category: NotificationCategory, unreadCount: Int) -> MeeshyChip<String> {
+        let count = NotificationListRecipe.chipCount(for: category, unreadCount: unreadCount)
+        return MeeshyChip(
+            id: category.rawValue,
+            title: category.label,
+            systemImage: category.icon,
+            tint: Color(hex: category.color),
+            accessibilityLabel: count.map { NotificationListCopy.unreadLabel(count: $0) }
+        )
     }
 
     // MARK: - List
@@ -190,7 +190,7 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 0)
-                .animation(.easeInOut(duration: 0.25), value: filteredNotifications.map(\.id))
+                .meeshyMotion(.rise, value: filteredNotifications.map(\.id))
                 .coordinateSpace(name: "scroll")
                 .onPreferenceChange(ScrollOffsetPreferenceKey.self) { scrollRelay.offset = $0 }   // iOS 16–17
                 .trackScrollContentOffset { scrollRelay.offset = -$0 }                            // iOS 18+ (preference path is dead there)
@@ -256,33 +256,50 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
 
     private var emptyState: some View {
         let category = viewModel.selectedCategory
-        let emptyMessage: String = {
-            switch category {
-            case .all: return String(localized: "notifications.empty.all", defaultValue: "Aucune notification", bundle: .module)
-            case .unread: return String(localized: "notifications.empty.unread", defaultValue: "Aucune notification non lue", bundle: .module)
-            case .messages: return String(localized: "notifications.empty.messages", defaultValue: "Aucune notification de message", bundle: .module)
-            case .reactions: return String(localized: "notifications.empty.reactions", defaultValue: "Aucune réaction", bundle: .module)
-            case .mentions: return String(localized: "notifications.empty.mentions", defaultValue: "Aucune mention", bundle: .module)
-            case .social: return String(localized: "notifications.empty.social", defaultValue: "Aucune notification sociale", bundle: .module)
-            case .engagement: return String(localized: "notifications.empty.engagement", defaultValue: "Aucun engagement", bundle: .module)
-            case .contacts: return String(localized: "notifications.empty.contacts", defaultValue: "Aucune notification de contact", bundle: .module)
-            case .groups: return String(localized: "notifications.empty.groups", defaultValue: "Aucune notification de groupe", bundle: .module)
-            case .calls: return String(localized: "notifications.empty.calls", defaultValue: "Aucun appel manqué", bundle: .module)
-            case .translations: return String(localized: "notifications.empty.translations", defaultValue: "Aucune traduction", bundle: .module)
-            case .system: return String(localized: "notifications.empty.system", defaultValue: "Aucune notification système", bundle: .module)
+        return MeeshyStateBlock(
+            kind: .empty,
+            title: emptyMessage(for: category),
+            primary: emptyExit(for: category),
+            art: .glyph,
+            tint: Color(hex: category.color),
+            systemImage: category.icon
+        )
+    }
+
+    /// La sortie du vide (`NotificationListRecipe.emptyExit`) : revenir à
+    /// « Toutes » depuis un filtre, actualiser quand « Toutes » est vide.
+    private func emptyExit(for category: NotificationCategory) -> MeeshyStateBlockAction {
+        switch NotificationListRecipe.emptyExit(for: category) {
+        case .showAll:
+            return MeeshyStateBlockAction(
+                title: String(localized: "notifications.empty.showAll", defaultValue: "Tout voir", bundle: .module)
+            ) {
+                Task { await viewModel.select(.all) }
             }
-        }()
+        case .refresh:
+            return MeeshyStateBlockAction(
+                title: String(localized: "notifications.empty.refresh", defaultValue: "Actualiser", bundle: .module),
+                systemImage: "arrow.clockwise"
+            ) {
+                Task { await viewModel.refresh() }
+            }
+        }
+    }
 
-        return VStack(spacing: MeeshySpacing.lg) {
-            Spacer()
-            Image(systemName: category.icon)
-                .meeshyScaledFont(MeeshyIconSize.hero)
-                .foregroundStyle(Color(hex: category.color).opacity(0.4))
-
-            Text(emptyMessage)
-                .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
-            Spacer()
+    private func emptyMessage(for category: NotificationCategory) -> String {
+        switch category {
+        case .all: return String(localized: "notifications.empty.all", defaultValue: "Aucune notification", bundle: .module)
+        case .unread: return String(localized: "notifications.empty.unread", defaultValue: "Aucune notification non lue", bundle: .module)
+        case .messages: return String(localized: "notifications.empty.messages", defaultValue: "Aucune notification de message", bundle: .module)
+        case .reactions: return String(localized: "notifications.empty.reactions", defaultValue: "Aucune réaction", bundle: .module)
+        case .mentions: return String(localized: "notifications.empty.mentions", defaultValue: "Aucune mention", bundle: .module)
+        case .social: return String(localized: "notifications.empty.social", defaultValue: "Aucune notification sociale", bundle: .module)
+        case .engagement: return String(localized: "notifications.empty.engagement", defaultValue: "Aucun engagement", bundle: .module)
+        case .contacts: return String(localized: "notifications.empty.contacts", defaultValue: "Aucune notification de contact", bundle: .module)
+        case .groups: return String(localized: "notifications.empty.groups", defaultValue: "Aucune notification de groupe", bundle: .module)
+        case .calls: return String(localized: "notifications.empty.calls", defaultValue: "Aucun appel manqué", bundle: .module)
+        case .translations: return String(localized: "notifications.empty.translations", defaultValue: "Aucune traduction", bundle: .module)
+        case .system: return String(localized: "notifications.empty.system", defaultValue: "Aucune notification système", bundle: .module)
         }
     }
 }

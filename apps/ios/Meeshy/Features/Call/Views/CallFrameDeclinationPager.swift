@@ -106,7 +106,7 @@ private struct CallFrameDeclinationDragPages: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
-            .animation(reduceMotion ? .easeInOut(duration: 0.15) : .easeInOut(duration: 0.25), value: selected)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: selected)
             .simultaneousGesture(swipe(height: geo.size.height))
         }
     }

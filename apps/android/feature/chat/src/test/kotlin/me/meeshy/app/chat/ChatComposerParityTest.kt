@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
@@ -395,7 +396,10 @@ class ChatComposerParityTest {
         compose.onNode(hasContentDescription(string(UiR.string.composer_attach_camera_tile)) and !hasAnyAncestor(hasTestTag(COMPOSER_BESIDE_TAG)))
             .assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNode(isDialog()).assertExists()
+        // Le viseur s'ouvre en fenêtre, puis demande la permission Caméra dans un LaunchedEffect : sa feuille d'explication
+        // est une SECONDE fenêtre, présente ou non au moment de l'assertion (#24952). « Exactement une » rendait le
+        // témoin vert une fois sur deux ; ce qu'il garde est qu'au moins une fenêtre de caméra s'ouvre.
+        assertThat(compose.onAllNodes(isDialog()).fetchSemanticsNodes()).isNotEmpty()
     }
 
     @Test
@@ -689,5 +693,45 @@ class ChatComposerParityTest {
         compose.setContent { Composer(draft = "a".repeat(1_950), configuration = ComposerConfiguration.COMMENT) }
         compose.onNodeWithTag(COMPOSER_CHARACTER_COUNTER_TAG).assertExists()
         compose.onNodeWithText("50").assertExists()
+    }
+
+    // #25712 — la barre est transparente au repos comme au focus ; la plaque porte ce qui s'ouvre avec la ligne.
+
+    private fun assertPlate(shown: Boolean) {
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(COMPOSER_PLATE_TAG).assertCountEquals(if (shown) 1 else 0)
+    }
+
+    @Test
+    fun `at rest, focused and with typed text, the bar has no glass plate`() {
+        compose.setContent { Composer(draft = "zzz") }
+        assertPlate(shown = false)
+        compose.onNodeWithTag(COMPOSER_FIELD_TAG).performClick()
+        assertPlate(shown = false)
+    }
+
+    @Test
+    fun `a reply brings the plate, and cancelling it takes both away`() {
+        var banner by mutableStateOf<ComposerReplyBanner?>(null)
+        compose.setContent { Composer(replyBanner = banner) }
+        assertPlate(shown = false)
+        banner = ComposerReplyBanner(ReplyBannerAuthor.Me, "Citation", ReplyBannerKind.Text)
+        assertPlate(shown = true)
+        banner = null
+        assertPlate(shown = false)
+        compose.onAllNodesWithContentDescription(string(R.string.chat_cancel_reply)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a word that calls the emoji rail brings the plate with it`() {
+        compose.setContent { Composer(draft = "Bonjour") }
+        assertPlate(shown = true)
+    }
+
+    @Test
+    fun `the effects menu brings the plate`() {
+        compose.setContent { Composer() }
+        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performClick()
+        assertPlate(shown = true)
     }
 }

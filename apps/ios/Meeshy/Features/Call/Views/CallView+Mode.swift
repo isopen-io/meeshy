@@ -74,14 +74,14 @@ extension CallView {
     }
 
     func enterMode(_ mode: CallScreenMode) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3)) {
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
             layer = layer.entering(mode)
         }
         UIAccessibility.post(notification: .screenChanged, argument: CallModeCopy.title(mode))
     }
 
     func exitMode() {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3)) {
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
             layer = layer.exitingMode()
             showControls = true
         }

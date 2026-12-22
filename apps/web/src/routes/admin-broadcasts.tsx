@@ -141,16 +141,12 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
     },
   ];
 
-  const total = list.query.data?.total;
-  const count =
-    total === undefined ? undefined : total === 1 ? translateAdmin(language, 'admin.broadcast.list.countOne') : translateAdmin(language, 'admin.broadcast.list.count', { count: formatCount(total, language) });
 
   return (
     <div className="grid gap-6" data-admin-broadcasts>
       <AdminPageHeader
         language={language}
         title={translateAdmin(language, 'admin.nav.broadcasts')}
-        subtitle={translateAdmin(language, 'admin.broadcast.list.subtitle')}
         place={{ section: 'broadcasts' }}
         actions={
           <AdminButton tone="primary" disabled={!online} data={{ 'data-admin-action': 'new' }} onClick={compose}>
@@ -182,7 +178,6 @@ export function AdminBroadcastsPanel({ language, deps = apiDeps, now = defaultNo
               },
             ]}
             onReset={list.reset}
-            {...(count === undefined ? {} : { trailing: count })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.broadcast.list.empty') }}

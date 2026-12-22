@@ -332,3 +332,47 @@ describe('VideoTile — le muet est celui de la session (#21530)', () => {
     expect(videoSoundMuted()).toBe(true);
   });
 });
+
+describe('VideoTile — les contrôles de tête sont la face du kit (#21550)', () => {
+  const headOf = async (id: string) => {
+    const host = mountTile(video(id));
+    await click(host.querySelector('[data-video-control="play-pause"]'));
+    return {
+      host,
+      expand: host.querySelector<HTMLElement>('[data-video-control="expand"]')!,
+      mute: host.querySelector<HTMLElement>('[data-video-control="mute"]')!,
+    };
+  };
+
+  test('agrandir et son sont le bouton de verre du kit, 36 visibles et 44 sous le doigt', async () => {
+    const { expand, mute } = await headOf('a-30');
+    for (const control of [expand, mute]) {
+      expect(control.classList.contains('kit-btn')).toBe(true);
+      expect(control.getAttribute('data-kit-btn-glass')).toBe('neutral');
+      expect(control.style.getPropertyValue('--kit-btn-d')).toBe('36px');
+      expect(control.style.getPropertyValue('--kit-btn-slack')).toBe('4px');
+      expect(control.className).not.toContain('tap-target-34');
+    }
+  });
+
+  test('ils rebondissent à l’appui par le verre du kit, que le mouvement réduit fige', async () => {
+    const { expand, mute } = await headOf('a-31');
+    expect(expand.classList.contains('glass-touch')).toBe(true);
+    expect(mute.classList.contains('glass-touch')).toBe(true);
+  });
+
+  test('ils apparaissent sur `--motion-rise` quand la lecture part, la fin de leur bord tenue', async () => {
+    const { expand, mute } = await headOf('a-32');
+    expect(expand.parentElement?.hasAttribute('data-video-head')).toBe(true);
+    expect(expand.parentElement?.className).toContain('start-1.5');
+    expect(mute.parentElement?.className).toContain('end-1.5');
+    expect(expand.parentElement?.className).toContain('video-tile-head');
+  });
+
+  test('le ▶︎ central garde son disque d’accent et prend le rebond de l’appui', async () => {
+    const host = mountTile(video('a-33'));
+    const play = host.querySelector<HTMLElement>('[data-video-control="play-pause"]')!;
+    expect(play.className).toContain('video-tile-play');
+    expect(play.getAttribute('data-play-diameter')).toBe('64');
+  });
+});

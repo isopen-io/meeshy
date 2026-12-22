@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { createGaugeMemory } from '@/lib/view/gauge-memory';
 import { progressPercent } from '@/lib/view/progression';
 
 import { GAME_BRAND } from './game-surface';
@@ -11,20 +12,20 @@ import '@/styles/game.css';
  * amendement n° 2) : à la première ouverture elle monte de zéro, après un geste
  * elle avance de l'ancienne valeur à la nouvelle, et au retour arrière — même
  * valeur — elle ne rejoue rien. La valeur précédente est gardée par `gaugeKey`
- * le temps de la visite ; `prefers-reduced-motion` la pose sans transition
+ * le temps de la visite, dans une table bornée (`gauge-memory.ts`, #25516) ; `prefers-reduced-motion` la pose sans transition
  * (`[data-game-gauge-fill]`, `styles/game.css`).
  *
  * `role="progressbar"` avec ses trois valeurs, comme `ProgressBar` : la jauge
  * EST une information, et `aria-valuenow` dit la valeur vraie dès le premier
  * rendu, pas celle que l'œil voit monter.
  */
-const previousGauge = new Map<string, number>();
+const previousGauge = createGaugeMemory();
 
 export function ConceptGauge({ gaugeKey, progress, label, tint = GAME_BRAND }: { readonly gaugeKey: string; readonly progress: number; readonly label: string; readonly tint?: string }) {
   const percent = progressPercent(progress);
-  const [shown, setShown] = useState(() => previousGauge.get(gaugeKey) ?? 0);
+  const [shown, setShown] = useState(() => previousGauge.recall(gaugeKey) ?? 0);
   useEffect(() => {
-    previousGauge.set(gaugeKey, percent);
+    previousGauge.remember(gaugeKey, percent);
     setShown(percent);
   }, [gaugeKey, percent]);
   return (

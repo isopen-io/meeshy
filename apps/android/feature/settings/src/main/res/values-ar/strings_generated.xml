@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">حذف آخر رقم</string>
     <string name="security_lock_dots_a11y">%1$d من %2$d</string>
     <string name="security_lock_error_pin_mismatch">رمزا PIN غير متطابقين</string>
-    <string name="security_lock_locks">أقفال</string>
     <string name="security_lock_master_pin">رمز PIN الرئيسي</string>
     <string name="security_lock_not_configured">غير مُهيّأ</string>
     <string name="security_lock_section">محادثات مقفلة</string>
@@ -316,6 +315,14 @@
     <string name="settings_storage">التخزين</string>
     <string name="settings_switch_account_message">انتقل من حساب إلى آخر دون تسجيل الخروج.</string>
     <string name="settings_switch_account_title">تبديل الحساب</string>
+    <string name="settings_sync_pill_close_ones">إشعارات المقربين مني</string>
+    <string name="settings_sync_pill_connection">الاتصال وعدم الاتصال</string>
+    <string name="settings_sync_pill_game">فصل اللعبة</string>
+    <string name="settings_sync_pill_outbox">الإرسال الجاري</string>
+    <string name="settings_sync_pill_title">شارة المزامنة</string>
+    <string name="settings_sync_pill_typing_communities">الكتابة في المجتمعات والقنوات</string>
+    <string name="settings_sync_pill_typing_direct">الكتابة في محادثاتي الخاصة</string>
+    <string name="settings_sync_pill_typing_groups">الكتابة في المجموعات</string>
     <string name="settings_terms_of_service">شروط الاستخدام</string>
     <string name="settings_theme">المظهر</string>
     <string name="settings_theme_dark">داكن</string>

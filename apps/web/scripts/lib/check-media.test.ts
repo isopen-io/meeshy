@@ -168,3 +168,21 @@ describe('aucune mesure de rangée ne suit une attente dont le verdict est jeté
     expect(source).toContain('export async function requireRowSettled(');
   });
 });
+
+describe('la remontée vers une rangée vise la rangée, sans délai fixe (#25572)', () => {
+  test('`reachRow` défile vers la rangée et attend un fait, jamais `waitForTimeout` ni le haut du fil', async () => {
+    const source = await readFile(SSOT, 'utf8');
+    const corps = /export async function reachRow\([\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
+    expect(corps).toContain("scrollIntoView({ block: 'center' })");
+    expect(corps).toContain('awaitCondition(');
+    expect(corps).not.toContain('waitForTimeout');
+    expect(corps).not.toContain('scrollTop = 0');
+  });
+
+  test('le fil des médias atteint `media-1` par `reachRow`', async () => {
+    const source = await readFile(SSOT, 'utf8');
+    const ouverture = source.slice(source.indexOf('export async function checkThreadMedia('), source.indexOf('const attachmentOf = '));
+    expect(ouverture).toContain("await reachRow(mediaPage, MEDIA_IMAGE_ATTACHMENT_ID.split('-a')[0], expect);");
+    expect(ouverture).not.toContain('waitForTimeout');
+  });
+});

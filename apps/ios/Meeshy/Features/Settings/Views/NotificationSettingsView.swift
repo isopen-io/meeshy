@@ -240,6 +240,18 @@ struct NotificationSettingsView: View {
             notifToggle(icon: "moon.zzz.fill", title: String(localized: "settings.notifications.dnd_enable", defaultValue: "Activer", bundle: .main), color: MeeshyColors.trackingAccentHex,
                         keyPath: \.dndEnabled)
 
+            if prefs.notification.dndEnabled {
+                dndWindow
+                    .transition(.opacity)
+            }
+        }
+        .meeshyMotion(.rise, value: prefs.notification.dndEnabled)
+    }
+
+    /// Début, Fin et Jours n'ont de sens que si « Ne pas déranger » est activé :
+    /// coupé, ils quittent l'écran (leurs valeurs restent enregistrées).
+    private var dndWindow: some View {
+        VStack(spacing: 0) {
             settingsRow(icon: "clock.fill", title: String(localized: "settings.notifications.dnd_start", defaultValue: "Début", bundle: .main), color: MeeshyColors.infoHex) {
                 DatePicker("", selection: dndTimeBinding(\.dndStartTime), displayedComponents: .hourAndMinute)
                     .labelsHidden()
@@ -258,41 +270,38 @@ struct NotificationSettingsView: View {
             }
 
             settingsRow(icon: "calendar", title: String(localized: "settings.notifications.dnd_days", defaultValue: "Jours", bundle: .main), color: MeeshyColors.warningHex) {
-                dndDaysSelector
+                EmptyView()
             }
+            dndDaysSelector
+                .padding(.horizontal, SettingsRowMetrics.horizontalPadding)
+                .padding(.bottom, MeeshySpacing.smPlus)
         }
     }
 
     // MARK: - DnD Days Selector
 
+    /// Les sept jours en puces du kit SOUS la rangée « Jours » : sept capsules
+    /// de 28 pt en fin de rangée auraient chevauché leurs zones de toucher.
+    /// Chaque puce porte l'initiale et se dit par le jour en toutes lettres.
     private var dndDaysSelector: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            ForEach(DndDay.allCases, id: \.self) { day in
-                let isSelected = prefs.notification.dndDays.contains(day)
-                Button {
-                    prefs.updateNotification { notif in
-                        if isSelected {
-                            notif.dndDays.removeAll { $0 == day }
-                        } else {
-                            notif.dndDays.append(day)
-                        }
-                    }
-                } label: {
-                    Text(dayLabel(day))
-                        // Fixed size: single-letter label constrained inside a fixed
-                        // 28×28 capsule — a scalable font would overflow the pill (doctrine 86i/93i).
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.white : theme.textMuted)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Capsule()
-                                .fill(isSelected ? Color(hex: accentColor) : Color(hex: accentColor).opacity(0.15))
-                        )
-                }
-                .accessibilityLabel(dayAccessibilityLabel(day))
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+        MeeshyChipRow(
+            DndDay.allCases.map { MeeshyChip(id: $0, title: dayLabel($0), accessibilityLabel: dayAccessibilityLabel($0)) },
+            selection: Set(prefs.notification.dndDays),
+            label: String(localized: "settings.notifications.dnd_days", defaultValue: "Jours", bundle: .main),
+            mode: .multiple,
+            layout: .equal,
+            surface: .theme,
+            size: .compact,
+            onChange: { next, _ in
+                prefs.updateNotification { $0.dndDays = Self.orderedDays(next) }
             }
-        }
+        )
+    }
+
+    /// Les jours retenus, dans l'ordre de la semaine (l'ordre enregistré ne
+    /// dépend pas de l'ordre des touchers).
+    nonisolated static func orderedDays(_ days: Set<DndDay>) -> [DndDay] {
+        DndDay.allCases.filter(days.contains)
     }
 
     // MARK: - DnD Time (DatePicker ↔ "HH:mm" persistence)
@@ -380,6 +389,8 @@ struct NotificationSettingsView: View {
 
     // MARK: - Reusable Components
 
+    /// La section des Réglages du SDK : l'en-tête unique et la carte groupée
+    /// teintée (#25634), plus de copie locale.
     private func settingsSection<Content: View>(
         title: String,
         icon: String,
@@ -387,31 +398,8 @@ struct NotificationSettingsView: View {
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: icon)
-                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    .foregroundStyle(Color(hex: color))
-                    .accessibilityHidden(true)
-                Text(title.uppercased())
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                    .foregroundColor(Color(hex: color))
-                    .tracking(1.2)
-            }
-            .padding(.leading, MeeshySpacing.xs)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-
-            VStack(spacing: 0) {
-                content()
-            }
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                    .fill(theme.surfaceGradient(tint: color))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                            .stroke(theme.border(tint: color), lineWidth: 1)
-                    )
-            )
+            SettingsSectionHeader(title: title, icon: icon, color: color)
+            SettingsCard(tint: color, content: content)
         }
     }
 
@@ -421,28 +409,6 @@ struct NotificationSettingsView: View {
         color: String,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
-        HStack(spacing: MeeshySpacing.md) {
-            Image(systemName: icon)
-                // Fixed size: decorative glyph constrained inside a fixed 28×28 badge —
-                // a scalable font would overflow the tinted square (doctrine 74i/86i).
-                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                .foregroundStyle(Color(hex: color))
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                        .fill(Color(hex: color).opacity(0.12))
-                )
-                .accessibilityHidden(true)
-
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
-
-            Spacer()
-
-            trailing()
-        }
-        .padding(.horizontal, MeeshySpacing.mdPlus)
-        .padding(.vertical, MeeshySpacing.smPlus)
+        SettingsRow(icon: icon, title: title, color: color, trailing: trailing)
     }
 }

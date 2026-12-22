@@ -3,72 +3,46 @@ import XCTest
 
 // MARK: - StoryViewerExportRailTests
 //
-// Le rail de l'auteur porte « Enregistrer », que l'anneau de progression
-// remplace pendant un job de sauvegarde. Son bouton « Partager » (export vidéo)
-// est parti (#9953) : le menu « … » offre « Partager ▸ Exporter en vidéo » à
-// TOUT lecteur, la même feuille au choix de la langue. « Envoyer » reste au
-// rail, pour tous.
+// Le rail ne porte plus « Enregistrer » (#25565) : la même clé y rangeait la
+// story dans la photothèque quand l'entrée du menu « … » la rend habillée puis
+// ouvre la feuille du système — deux effets sous un même mot. Le rail garde
+// l'ANNEAU d'un enregistrement en cours, pour toute story, et son annulation.
 //
-// `StoryExportRailButtons.resolve` est un résolveur PUR extrait de
-// `StoryActionSidebarView.sidebarContent` précisément pour être testé sans
-// monter de vue SwiftUI (pas de cible UI-test dans ce projet).
+// `StoryExportRailButtons.resolve` est un résolveur PUR, testé sans monter de
+// vue SwiftUI (pas de cible UI-test dans ce projet).
 final class StoryViewerExportRailTests: XCTestCase {
 
-    // MARK: - Story de l'auteur
-
-    func test_authorStory_noSaveInFlight_showsSaveButton() {
-        let buttons = StoryExportRailButtons.resolve(showsExport: true, saveProgress: nil)
-
-        XCTAssertTrue(buttons.showsSaveButton)
-        XCTAssertFalse(buttons.showsSaveProgressRing)
+    func test_resolve_noSaveInFlight_showsNothing() {
+        XCTAssertFalse(StoryExportRailButtons.resolve(saveProgress: nil).showsSaveProgressRing)
     }
 
-    // MARK: - Story qui n'est pas de l'auteur
-
-    func test_notAuthorStory_atRest_showsNeitherSaveNorRing() {
-        let idle = StoryExportRailButtons.resolve(showsExport: false, saveProgress: nil)
-        XCTAssertFalse(idle.showsSaveButton)
-        XCTAssertFalse(idle.showsSaveProgressRing)
+    /// #13871 : le menu « … » enregistre ou image la story — son anneau doit
+    /// tourner au rail, sinon ni progression ni annulation.
+    func test_resolve_exportInFlight_showsTheRing() {
+        XCTAssertTrue(StoryExportRailButtons.resolve(saveProgress: 0.5).showsSaveProgressRing)
     }
 
-    /// #13871 : le menu « … » enregistre ou image la story d'un AUTRE — son
-    /// anneau doit tourner au rail, sinon ni progression ni annulation.
-    func test_notAuthorStory_exportInFlight_showsTheRing_butNeverTheSaveButton() {
-        let exporting = StoryExportRailButtons.resolve(showsExport: false, saveProgress: 0.5)
-        XCTAssertFalse(exporting.showsSaveButton, "« Enregistrer » reste au menu pour la story d'un autre")
-        XCTAssertTrue(exporting.showsSaveProgressRing)
+    func test_resolve_progressAtBounds_stillShowsTheRing() {
+        XCTAssertTrue(StoryExportRailButtons.resolve(saveProgress: 0).showsSaveProgressRing)
+        XCTAssertTrue(StoryExportRailButtons.resolve(saveProgress: 1).showsSaveProgressRing)
     }
 
-    func test_theRailReadsTheProgress_ofEveryStory_notOnlyTheAuthors() throws {
-        // Le contrôle d'enregistrement vit sous son nom ; le rail ne fait que le monter,
-        // avec la membership du plan et la story affichée.
+    func test_theRailReadsTheProgress_ofEveryStory_andOffersNoSecondSave() throws {
         let control = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryExportRailControl.swift")
         XCTAssertTrue(control.contains("let exportSaveProgress = story.flatMap { saveService.progress(for: $0.id) }"))
-        XCTAssertFalse(control.contains("let exportSaveProgress = showsExport"))
+        XCTAssertTrue(control.contains("saveService.cancel(storyId: story.id)"), "L'anneau du rail reste annulable.")
+        XCTAssertFalse(control.contains("saveService.save(story:"), "Un seul « Enregistrer » par écran : celui du menu.")
+        XCTAssertFalse(control.contains("\"story.viewer.action.save\""))
         let rail = MyStoriesSourceCorpus.strippingComments(try sidebar())
-        XCTAssertTrue(rail.contains("StoryExportRailControl(story: currentStory, showsExport: railPlan.showsExport, saveService: saveService)"))
+        XCTAssertTrue(rail.contains("StoryExportRailControl(story: currentStory, saveService: saveService)"))
         XCTAssertFalse(rail.contains("let exportSaveProgress"), "la progression se lit dans le contrôle, pas dans le rail")
+        XCTAssertFalse(rail.contains("\"story.viewer.action.save\""))
     }
 
-    // MARK: - Job de sauvegarde en vol
-
-    func test_authorStory_saveInFlight_replacesSaveButtonWithRing() {
-        let buttons = StoryExportRailButtons.resolve(showsExport: true, saveProgress: 0.42)
-
-        XCTAssertFalse(buttons.showsSaveButton,
-                       "Enregistrer est remplacé par l'anneau de progression tant que le job tourne")
-        XCTAssertTrue(buttons.showsSaveProgressRing)
-    }
-
-    /// Bornes de progression (0 et 1) : toujours l'anneau, jamais le bouton.
-    func test_authorStory_saveProgressAtBounds_stillShowsRingNotButton() {
-        let atStart = StoryExportRailButtons.resolve(showsExport: true, saveProgress: 0)
-        XCTAssertTrue(atStart.showsSaveProgressRing)
-        XCTAssertFalse(atStart.showsSaveButton)
-
-        let atEnd = StoryExportRailButtons.resolve(showsExport: true, saveProgress: 1)
-        XCTAssertTrue(atEnd.showsSaveProgressRing)
-        XCTAssertFalse(atEnd.showsSaveButton)
+    /// « Mes stories » garde l'enregistrement en photothèque et son anneau.
+    func test_myStories_keepsThePhotoLibrarySave() {
+        XCTAssertTrue(MyStoriesSourceCorpus.text().contains("StoryPhotoSaveService.shared.save(story: story)"),
+                      "« Mes stories » enregistre toujours en photothèque.")
     }
 
     // MARK: - #9953 : plus de « Partager » au rail de l'auteur, « Envoyer » reste

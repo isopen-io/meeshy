@@ -16,6 +16,9 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { budgetCap, budgetCapPath, buildTarget } from './lib/budget-cap.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 
@@ -29,10 +32,30 @@ const asJson = args.includes('--json');
 
 const BUDGETS_PATH = join(ROOT, 'budgets.json');
 
+/** La cible mesurée : le web, ou la coque Capacitor dont un plafond peut être propre (`capacitor: { value }`, #25751). */
+const target = buildTarget(process.env);
+const capPath = (path, entry) => budgetCapPath(path, entry, target);
+
 if (!existsSync(dist)) {
   console.error(`Rien a mesurer : ${dist} n'existe pas. Lancer d'abord \`bun run build\`.`);
   process.exit(1);
 }
+
+/**
+ * LE NOM D'UN CHUNK SE LIT DANS LE MANIFESTE (#25747) — l'URL n'en porte plus
+ * que l'empreinte. Chaque motif de `budgets.json` se lit sur la DÉSIGNATION
+ * du fichier (le chemin qu'il aurait porté avec son nom), et chaque fichier
+ * se rapporte sous elle : le gate désigne toujours un coupable par son nom.
+ * Un manifeste absent ou périmé fait échouer la mesure, jamais la rassurer.
+ */
+let manifest;
+try {
+  manifest = readChunkManifest(dist);
+} catch (error) {
+  console.error(`measure-weight : ${error.message}`);
+  process.exit(1);
+}
+const named = (file) => manifest.designationOf(file);
 
 const gz = (path) => gzipSync(readFileSync(path), { level: 9 }).length;
 const kb = (bytes) => Math.round((bytes / 1024) * 100) / 100;
@@ -103,7 +126,7 @@ const AUDIO_PLAYER_LITERAL = 'data-voice-card';
 const audioPlayerLeaks = critical
   .filter((c) => c.file.endsWith('.js'))
   .filter((c) => readFileSync(join(dist, c.file), 'utf8').includes(AUDIO_PLAYER_LITERAL))
-  .map((c) => c.file);
+  .map((c) => named(c.file));
 
 const criticalJs = critical.filter((c) => c.file.endsWith('.js')).reduce((s, c) => s + c.gzip, 0);
 const criticalCss = critical.filter((c) => c.file.endsWith('.css')).reduce((s, c) => s + c.gzip, 0);
@@ -132,7 +155,7 @@ const seconds = (bytes) => Math.round(((bytes * 8) / profile.download_bps) * 100
 const fontsSpec = budgets.story_fonts ?? {};
 const fontPattern = new RegExp(fontsSpec.pattern ?? '^$');
 
-const storyFonts = fontFiles.filter((f) => fontPattern.test(f.file));
+const storyFonts = fontFiles.filter((f) => fontPattern.test(named(f.file)));
 const storyFontsBytes = storyFonts.reduce((s, f) => s + f.bytes, 0);
 const fontFailures = [];
 
@@ -160,7 +183,7 @@ if (typeof declaredBytes === 'number' && storyFontsBytes !== declaredBytes) {
  */
 const gloryFontsSpec = budgets.glory_fonts ?? {};
 const gloryFontPattern = new RegExp(gloryFontsSpec.pattern ?? '^$');
-const gloryFonts = fontFiles.filter((f) => gloryFontPattern.test(f.file));
+const gloryFonts = fontFiles.filter((f) => gloryFontPattern.test(named(f.file)));
 const gloryFontsBytes = gloryFonts.reduce((s, f) => s + f.bytes, 0);
 if (gloryFonts.length > 0 && typeof gloryFontsSpec.files?.value === 'number' && gloryFonts.length !== gloryFontsSpec.files.value) {
   fontFailures.push(
@@ -178,7 +201,7 @@ if (gloryFonts.length > 0 && typeof gloryFontsSpec.bytes?.value === 'number' && 
 const criticalFontFaces = critical
   .filter((c) => c.file.endsWith('.css'))
   .filter((c) => readFileSync(join(dist, c.file), 'utf8').includes('@font-face'))
-  .map((c) => c.file);
+  .map((c) => named(c.file));
 
 /**
  * ET LE PRECACHE, qui est la facon la plus chere de se tromper : `globPatterns`
@@ -194,8 +217,8 @@ const precachedFonts = existsSync(swPath)
 
 /**
  * LES CHUNKS À LA DEMANDE, PAR NOM (#5695) — chaque entrée de
- * `budgets.json › on_demand_chunks` borne un `pattern` (préfixe du fichier
- * produit par Vite) : un `lazy()` cassé INLINE le module dans un chunk
+ * `budgets.json › on_demand_chunks` borne un `pattern` (préfixe de la
+ * DÉSIGNATION du fichier produit par Vite, lue dans le manifeste — #25747) : un `lazy()` cassé INLINE le module dans un chunk
  * voisin plutôt que d'échouer bruyamment — le chunk nommé disparaît SANS
  * ERREUR ailleurs. C'est pour ça que l'ABSENCE de fichier correspondant est
  * un échec au même titre qu'un dépassement.
@@ -227,7 +250,7 @@ const staticImportEdges = new Map(
     ]),
 );
 const staticImportersOf = (file) =>
-  [...staticImportEdges.entries()].filter(([, targets]) => targets.includes(file)).map(([importer]) => importer);
+  [...staticImportEdges.entries()].filter(([, targets]) => targets.includes(file)).map(([importer]) => named(importer));
 
 /**
  * LA LISTE DE PRÉCHARGEMENT D'UN CHUNK (#24828) — chaque `import()` laisse
@@ -248,16 +271,18 @@ const onDemandChunks = {};
 const onDemandChunkFailures = [];
 for (const [name, spec] of onDemandChunkEntries) {
   const pattern = new RegExp(spec.pattern);
-  const matches = allAssets.filter((a) => pattern.test(a.file));
+  const matches = allAssets.filter((a) => pattern.test(named(a.file)));
   const gzip = matches.reduce((s, a) => s + a.gzip, 0);
-  onDemandChunks[name] = { pattern: spec.pattern, files: matches.map((m) => m.file), gzip_9_bytes: gzip, kb: kb(gzip) };
-  const cap = spec.kb?.value;
+  onDemandChunks[name] = { pattern: spec.pattern, files: matches.map((m) => named(m.file)), gzip_9_bytes: gzip, kb: kb(gzip) };
+  const cap = budgetCap(spec.kb, target);
   if (matches.length === 0) {
     onDemandChunkFailures.push(`  AUCUN FICHIER : « ${name} » (motif ${spec.pattern}) — le lazy() est-il cassé ?`);
   } else if (typeof cap === 'number' && onDemandChunks[name].kb > cap) {
-    onDemandChunkFailures.push(`  DEPASSEMENT : « ${name} » ${onDemandChunks[name].kb} Ko > plafond ${cap} Ko`);
+    onDemandChunkFailures.push(
+      `  DEPASSEMENT : « ${name} » ${onDemandChunks[name].kb} Ko > plafond ${cap} Ko (budgets.json › ${capPath(`on_demand_chunks.${name}.kb`, spec.kb)})`,
+    );
   }
-  const preloadCap = spec.preload_entries?.value;
+  const preloadCap = budgetCap(spec.preload_entries, target);
   if (typeof preloadCap === 'number' && matches.length > 0) {
     const counts = matches.map((m) => preloadEntriesOf(m.file));
     onDemandChunks[name].preload_entries = counts.includes(null) ? null : counts.reduce((s, n) => s + n, 0);
@@ -266,7 +291,28 @@ for (const [name, spec] of onDemandChunkEntries) {
     } else if (onDemandChunks[name].preload_entries > preloadCap) {
       onDemandChunkFailures.push(
         `  LISTE DE PRECHARGEMENT : « ${name} » ${onDemandChunks[name].preload_entries} entrees > plafond ${preloadCap}` +
-          ` (budgets.json › on_demand_chunks.${name}.preload_entries) — un import() de ce chunk vise un module qui atteint du code partage : le faire passer par un relais`,
+          ` (budgets.json › ${capPath(`on_demand_chunks.${name}.preload_entries`, spec.preload_entries)}) — un import() de ce chunk vise un module qui atteint du code partage : le faire passer par un relais`,
+      );
+    }
+  }
+  /** `static_chunks` (#25632) — le nombre de chunks que ce chunk fait charger AVANT de s'exécuter : sa fermeture par
+   * imports STATIQUES, lui compris, hors ceux de la première peinture (déjà là). C'est la CASCADE, pas le poids, qui
+   * bornait le premier média d'une story : 215 chunks pour 450 fichiers avant lui. */
+  const staticChunksCap = budgetCap(spec.static_chunks, target);
+  if (typeof staticChunksCap === 'number' && matches.length > 0) {
+    const reached = new Set();
+    const queue = matches.map((m) => m.file);
+    while (queue.length > 0) {
+      const file = queue.pop();
+      if (reached.has(file) || criticalNames.has(file)) continue;
+      reached.add(file);
+      queue.push(...(staticImportEdges.get(file) ?? []));
+    }
+    onDemandChunks[name].static_chunks = reached.size;
+    if (reached.size > staticChunksCap) {
+      onDemandChunkFailures.push(
+        `  CASCADE : « ${name} » fait charger ${reached.size} chunks statiques > plafond ${staticChunksCap}` +
+          ` (budgets.json › ${capPath(`on_demand_chunks.${name}.static_chunks`, spec.static_chunks)}) — ce qui ne se peint pas au premier rendu passe par un import()`,
       );
     }
   }
@@ -285,7 +331,7 @@ for (const [name, spec] of onDemandChunkEntries) {
 }
 
 const measure = {
-  target: process.env.MEESHY_TARGET === 'capacitor' ? 'capacitor' : 'web',
+  target,
   document_gzip_9_bytes: documentGzip,
   critical_js_gzip_9_bytes: criticalJs,
   critical_css_gzip_9_bytes: criticalCss,
@@ -294,13 +340,13 @@ const measure = {
   requests_before_first_pixel: 1 + critical.length,
   download_3g_s: seconds(firstPaint),
   on_demand_gzip_9_bytes: onDemand.reduce((s, a) => s + a.gzip, 0),
-  critical_detail: Object.fromEntries(critical.map((c) => [c.file, c.gzip])),
+  critical_detail: Object.fromEntries(critical.map((c) => [named(c.file), c.gzip])),
   on_demand_detail: onDemandChunks,
   /** En octets BRUTS : un WOFF2 est deja compresse, le regzipper l'alourdit. */
   story_fonts_bytes: storyFontsBytes,
   story_fonts_files: storyFonts.length,
   story_fonts_precached: precachedFonts.length,
-  story_fonts_detail: Object.fromEntries(storyFonts.map((f) => [f.file, f.bytes])),
+  story_fonts_detail: Object.fromEntries(storyFonts.map((f) => [named(f.file), f.bytes])),
   glory_fonts_bytes: gloryFontsBytes,
   glory_fonts_files: gloryFonts.length,
 };
@@ -309,7 +355,7 @@ if (asJson) {
   console.log(JSON.stringify(measure, null, 2));
 } else {
   console.log(`\n  cible ${measure.target}\n`);
-  for (const c of critical) console.log(`  ${String(kb(c.gzip)).padStart(8)} Ko  ${c.file}`);
+  for (const c of critical) console.log(`  ${String(kb(c.gzip)).padStart(8)} Ko  ${named(c.file)}`);
   console.log(`  ${String(kb(documentGzip)).padStart(8)} Ko  index.html`);
   console.log(`  ${'-'.repeat(48)}`);
   console.log(`  ${String(measure.first_paint_kb).padStart(8)} Ko  AVANT LE PREMIER PIXEL`);
@@ -326,13 +372,13 @@ if (asJson) {
   );
 }
 
-const cap = budgets.first_paint?.kb?.value;
+const cap = budgetCap(budgets.first_paint?.kb, target);
 let rc = 0;
 if (typeof cap === 'number') {
   if (measure.first_paint_kb > cap) {
     console.error(
       `\n  DEPASSEMENT : ${measure.first_paint_kb} Ko > plafond ${cap} Ko` +
-        ` (budgets.json › first_paint.kb)\n`,
+        ` (budgets.json › ${capPath('first_paint.kb', budgets.first_paint?.kb)})\n`,
     );
     rc = 1;
   }

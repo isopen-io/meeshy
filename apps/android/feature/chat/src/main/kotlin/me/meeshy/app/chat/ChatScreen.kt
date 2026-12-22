@@ -118,8 +118,6 @@ fun ChatScreen(
     val engagement = remember(engagementSnapshot, engagementController) {
         ChatEngagementBinding(engagementSnapshot, engagementController?.sent ?: NO_SENT)
     }
-    val actAdvanceController = remember(viewModel) { viewModel.controllers.find<ChatActAdvanceController>() }
-    val actAdvance by (actAdvanceController?.shown ?: NO_ACT_ADVANCE).collectAsStateWithLifecycle()
     val readingModeController = remember(viewModel) { viewModel.controllers.find<ReadingModeController>()?.let(::ThreadReadingModeViewModel) }
     val readingModeState by (readingModeController?.state ?: NO_READING_MODE).collectAsStateWithLifecycle()
     val summaryController = remember(viewModel) { viewModel.controllers.find<LivingSummaryController>() }
@@ -262,11 +260,6 @@ fun ChatScreen(
                     onDismiss = { id -> if (host.chrome.headerNotice?.id == id) host.chrome.headerNotice = null },
                     modifier = Modifier.padding(top = headerHeight),
                     edge = MeeshyStatusCapsuleEdge.Top,
-                )
-                // L'acte du Rêve qui avance (#17367) : sous la bande de l'en-tête, jamais sur la saisie.
-                ChatActAdvancePill(
-                    advance = actAdvance.takeUnless { chromeHidden },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = headerHeight + MeeshySpacing.sm),
                 )
                 // Ce que le fil dit d'un geste fait près de la saisie se pose juste au-dessus du composeur.
                 MeeshyStatusCapsuleHost(

@@ -9,17 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,10 +33,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.CallEndedChoices
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
 import me.meeshy.sdk.model.call.ConnectingLabel
 import me.meeshy.sdk.model.call.OutgoingRingingLabel
@@ -229,8 +225,10 @@ internal fun CallConnectingScreen(
 
 /**
  * Le panneau de fin : avatar à 60 %, nom, motif parmi les six, durée finale PARLÉE par TalkBack,
- * et « Réessayer » en capsule verte libellée — seulement pour un échec transitoire ([CallUiState.canRetry]).
- * Sans réessai, l'hôte ferme le panneau de lui-même après 1,5 s ; avec l'offre « Laisser un message » (#21180), après 10 s.
+ * et UNE rangée de deux capsules ([CallEndedChoicesRow]) : « Laisser un message · Fermer » ou, pour l'échec transitoire d'un
+ * appel composé ([CallUiState.canRetry]), « Réessayer · Fermer » (#24222, la messagerie prime).
+ * L'hôte ferme le panneau de lui-même après 1,5 s, 12 s quand « Réessayer » est offert (#25562) ; avec l'offre « Laisser un
+ * message » (#21180), après la plus longue de cette durée et de 10 s.
  */
 @Composable
 internal fun CallEndedPanel(
@@ -284,25 +282,11 @@ internal fun CallEndedPanel(
                 },
             )
         }
-        if (state.canRetry) {
-            CallEndedGlassCapsule(
-                label = stringResource(R.string.call_action_retry),
-                icon = Icons.Filled.Refresh,
-                tint = CallPalette.Accept,
-                onClick = onRetry,
-            )
-        }
-        if (voicemailOffer != null) CallVoicemailOfferRow(onLeave = onLeaveVoicemail, onHangUp = onClose)
-        if (state.canRetry && voicemailOffer == null) {
-            Text(
-                text = stringResource(R.string.call_action_close),
-                style = MaterialTheme.typography.bodyMedium,
-                color = CallPalette.InkMuted,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clickable(role = Role.Button, onClick = onClose)
-                    .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-            )
-        }
+        CallEndedChoicesRow(
+            choices = CallEndedChoices.resolve(canRetry = state.canRetry, offersVoicemail = voicemailOffer != null),
+            onRetry = onRetry,
+            onLeave = onLeaveVoicemail,
+            onClose = onClose,
+        )
     }
 }

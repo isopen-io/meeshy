@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 
+import { ADMIN_SCREEN_NAMES } from './admin-screens';
 import { ROUTES } from './route-table';
 
 /**
@@ -49,15 +50,18 @@ import { ROUTES } from './route-table';
    est une PASSE SÉPARÉE dans ce chantier). Un témoin vert sous bun et rouge
    sous tsc bloquerait la chaîne sans qu'aucun test n'échoue. */
 const SOURCE = readFileSync(fileURLToPath(new URL('./route-table.tsx', import.meta.url)), 'utf8');
+/* Le RELAIS des écrans d'administration (#25590) : c'est LUI qui charge le
+   catalogue, pour chaque écran qu'il sert ; la table des routes n'y renvoie. */
+const RELAY = readFileSync(fileURLToPath(new URL('./admin-screens.ts', import.meta.url)), 'utf8');
+const RELAY_LOADER = /export const loadAdminScreen = [\s\S]*?;\n/.exec(RELAY)?.[0] ?? '';
 
-/** Les chargeurs qui attendent VRAIMENT le catalogue d'administration. */
+/** Les chargeurs qui attendent VRAIMENT le catalogue d'administration : le relais, si lui-même l'attend. */
 function chargeursAvecCatalogue(source: string): ReadonlySet<string> {
   const noms = new Set<string>();
-  const declaration = /const\s+(\w+)\s*=\s*\(\)\s*=>\s*([\s\S]*?);\n/g;
-  for (const correspondance of source.matchAll(declaration)) {
-    const nom = correspondance[1];
-    const corps = correspondance[2];
-    if (nom !== undefined && corps !== undefined && corps.includes('loadAdminInterfaceCatalog')) noms.add(nom);
+  if (!RELAY_LOADER.includes('loadAdminInterfaceCatalog')) return noms;
+  const declaration = /const\s+(\w+)\s*=\s*\(\)\s*=>\s*adminRelay\('([\w-]+)'\);\n/g;
+  for (const [, nom, ecran] of source.matchAll(declaration)) {
+    if (nom !== undefined && (ADMIN_SCREEN_NAMES as readonly string[]).includes(String(ecran))) noms.add(nom);
   }
   return noms;
 }
@@ -99,12 +103,9 @@ describe('le catalogue d’administration est chargé par CHAQUE route qui en a 
    * et ar. Lecture textuelle, pour la raison donnée plus haut.
    */
   test('chaque chargeur charge la langue d’ADMINISTRATION, jamais la langue d’interface brute', () => {
-    const corps = [...SOURCE.matchAll(/const\s+(\w+)\s*=\s*\(\)\s*=>\s*([\s\S]*?);\n/g)]
-      .filter(([, , body]) => body?.includes('loadAdminInterfaceCatalog') === true)
-      .map(([, nom, body]) => ({ nom: String(nom), body: String(body) }));
-
-    expect(corps.length).toBeGreaterThanOrEqual(4);
-    expect(corps.filter(({ body }) => !body.includes('loadAdminInterfaceCatalog(currentAdminLanguage())')).map(({ nom }) => nom)).toEqual([]);
+    expect(RELAY_LOADER).toContain('loadAdminInterfaceCatalog(currentAdminLanguage())');
+    expect([...RELAY.matchAll(/loadAdminInterfaceCatalog\(/g)]).toHaveLength(1);
+    expect(SOURCE).not.toContain('loadAdminInterfaceCatalog');
   });
 
   test('toute route d’administration déclarée dans ROUTES est vue par l’extraction', () => {

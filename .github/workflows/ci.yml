@@ -511,6 +511,10 @@ jobs:
           # le disque » était annoncée par `vite.config.ts` sans être appliquée
           # par `dist/sw.js`. Lit `dist/sw.js`, donc après le build ci-dessus.
           node scripts/check-sw-api-cache.mjs
+          # #25664 — le précache ne porte que le socle hors ligne, sous les
+          # plafonds de `budgets.json › precache`, et aucun écran
+          # d'administration. Lit `dist/sw.js`, donc après le build ci-dessus.
+          node scripts/check-precache.mjs
           # #18986 — les condensats de la politique de sécurité du contenu
           # (`nginx.conf`) sont EXACTEMENT ceux des scripts en ligne des
           # documents construits : un script changé sans eux casserait la page
@@ -844,6 +848,11 @@ jobs:
       # l'état réel du run 38105794544.
       - name: Staging deploy verdict self-test
         run: node infrastructure/scripts/staging-deploy-verdict.mjs --self-test
+
+      # #19249, #12235 — la lecture de la paire élue d'un appel forcé en relais
+      # (le verdict de la recette TURN de staging) : logique pure, sans navigateur.
+      - name: TURN relay call probe witnesses
+        run: node --test infrastructure/scripts/turn-relay-call/pair.test.mjs infrastructure/scripts/turn-relay-call/probe.test.mjs
 
       # #9668 — la sauvegarde nocturne publie son verdict (etat.json) en succès
       # ET en échec, y compris hors de tout `|| fail` ; la dernière réussite
@@ -1260,6 +1269,18 @@ jobs:
           cd apps/web
           node scripts/check-calls-captions.mjs
 
+      # #25672 — un appel en cours ne remonte pas son étage quand la coquille se
+      # repeint, sur le build Preact : le chunk de l'étage retenu, la coquille
+      # le monte avec son secours ; libéré, l'appel se connecte et ses commandes
+      # se rangent ; deux navigations repeignent la coquille, et c'est le même
+      # <dialog data-call-stage>, un seul jamais inséré, commandes toujours
+      # rangées. Horloge en pause, clair et sombre, 390 × 844.
+      - name: Gate étage d'appel (identité conservée quand la coquille se repeint)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-stage-identity.mjs
+
       # #6363 / #6321 — découvrir des personnes : trois onglets (Découvrir,
       # Demandes, Bloqués), chaque relation par son geste, accepter/refuser
       # retirent la ligne et font baisser le compte de l'onglet ET du barreau au
@@ -1492,6 +1513,14 @@ jobs:
           cd apps/web
           node scripts/check-list-actions.mjs
 
+      # #21773 — le menu de l'aperçu tenu se voit : au cran compact la poignée et
+      # trois actions, étendu toutes, dans l'écran, à 390×844 et 1280×900.
+      - name: Gate menu de l'aperçu de conversation (dans l'écran)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-conversation-peek.mjs
+
       # #8694 — une section repliée porte le compte de non-lus qu'elle cache,
       # à jour sans la déplier (le câblage, que les témoins `bun test` ne voient pas).
       - name: Gate section repliée (compte de non-lus)
@@ -1499,6 +1528,14 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-list-folded-unread.mjs
+
+      # #25569 — la pastille de retour en bas : un vocal arrivé sous la fenêtre s'y écoute
+      # sans faire défiler, puis l'appel manqué y montre son glyphe (fixture c-live).
+      - name: Gate pastille de retour en bas (vocal et appel)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
+        run: |
+          cd apps/web
+          node scripts/check-thread-unread-pill.mjs
 
       # #12885 — la liste virtualisée ne se fige pas sous « animations réduites » :
       # une cale ne s'anime jamais, chaque saut de défilement reste où on l'a posé.
@@ -1639,7 +1676,11 @@ jobs:
           cd apps/web
           node scripts/check-phone-frame.mjs
 
-      - name: Gate dist de la coque Capacitor (variante B)
+      # #25751 — ce pas porte aussi la mesure de POIDS de la coque :
+      # `check-shell-dist` passe son `dist-capacitor` à `measure-weight.mjs`
+      # (MEESHY_TARGET=capacitor), sans seconde construction. Le
+      # `measure-weight` du job `quality` ne mesure que le web.
+      - name: Gate dist de la coque Capacitor (variante B, plafonds de poids)
         if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web

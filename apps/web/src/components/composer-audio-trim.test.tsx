@@ -205,7 +205,8 @@ describe('l’encre des boutons pleins suit l’accent de la conversation', () =
     const done = host.querySelector<HTMLButtonElement>('[data-audio-trim-done]')!;
     expect(chosen.style.backgroundColor).toContain('--accent');
     expect(chosen.style.color).toContain('--accent-ink');
-    expect(done.style.backgroundColor).toContain('--accent');
-    expect(done.style.color).toContain('--accent-ink');
+    expect(done.hasAttribute('data-kit-button')).toBe(true);
+    expect(done.style.getPropertyValue('--kit-button-fill')).toContain('--accent');
+    expect(done.style.getPropertyValue('--kit-button-ink')).toContain('--accent-ink');
   });
 });

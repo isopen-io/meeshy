@@ -1,6 +1,10 @@
 #!/usr/bin/env node
 /**
- * **LA BANDE DU COMPOSEUR OCCULTE CE QUI PASSE DESSOUS** (#7143).
+ * **LA BARRE EST TRANSPARENTE, ET CE QU'ON Y LIT OCCULTE CE QUI PASSE DESSOUS** (#7143, #25712).
+ *
+ * Depuis #25712 (directive porteur), la bande n'a plus de plaque de verre, ni au repos ni au focus : le champ et les
+ * portes rondes portent chacun leur matière. L'occultation se mesure donc SUR CHACUN D'EUX, plus sur la bande ; et la
+ * plaque, qui paraît quand un rail s'ouvre au-dessus de la ligne, est mesurée le rail ouvert. L'histoire de #7143 :
  *
  * Le fil a DEUX bords flottants depuis #6213. Celui du HAUT porte le verre
  * (`thread-header glass`) ; celui du BAS n'a jamais rien porté — ni fond, ni
@@ -39,6 +43,7 @@ import { fileURLToPath } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos as reposDe } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP, 'dist');
@@ -191,20 +196,49 @@ const poserAuBas = async (page) => {
   });
 };
 
+const ilots = async (page, etat, scheme) => {
+  const prises = {};
+  for (const [i, selecteur] of ILOTS.entries()) prises[selecteur] = await bande(page, `composeur-ilot-${i}-${etat}-${scheme}`, selecteur, INSCRIT);
+  return prises;
+};
+
+/** Un ÉTAT, jamais un délai (#25719) : vrai dès qu'il tient, faux s'il ne tient pas dans le temps imparti. */
+const tient = (page, predicat) =>
+  page.waitForFunction(predicat, null, { timeout: 5000, polling: 'raf' }).then(
+    () => true,
+    () => false,
+  );
+
+/** L'opacité RENDUE de la plaque, son fondu fini : la loi du repos, restreinte à la plaque (#25719). */
+const plaque = async (page) => {
+  await reposDe(page, { selecteur: '.thread-composer-plate', timeout: 5000 });
+  return page.evaluate(() => {
+    const el = document.querySelector('.thread-composer-plate');
+    if (el === null) return null;
+    const style = getComputedStyle(el);
+    return style.visibility === 'hidden' ? 0 : Number(style.opacity);
+  });
+};
+
 const close = async (page) => {
   await page.close();
   await page.__context.close();
 };
 
-/** La bande telle qu'on la LIT : chrome révélé, au repos. */
-const bande = async (page, nom) => {
-  const boite = await page.evaluate(() => {
-    const el = document.querySelector('.thread-composer-chrome');
+/** Le carré inscrit dans un rond de 44 px : l'arrondi ne montre rien de ce qui est derrière. */
+const INSCRIT = 7;
+const BANDE = '.thread-composer-chrome';
+const ILOTS = ['[data-composer-field]', '[data-composer-reduce]', '[data-composer-beside-door]:has([data-composer-mic])', '[data-composer-beside-door]:has([data-composer-photo])', '[data-composer-send-slot]'];
+
+/** La bande (ou un de ses îlots) telle qu'on la LIT : chrome révélé, au repos. */
+const bande = async (page, nom, selecteur = BANDE, marge = 0) => {
+  const boite = await page.evaluate(({ selecteur, marge }) => {
+    const el = document.querySelector(selecteur);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
-    return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
-  });
-  if (boite === null || boite.height === 0) return null;
+    return { x: Math.round(r.x) + marge, y: Math.round(r.y) + marge, width: Math.round(r.width) - 2 * marge, height: Math.round(r.height) - 2 * marge };
+  }, { selecteur, marge });
+  if (boite === null || boite.height <= 0 || boite.width <= 0) return null;
   const png = await page.screenshot({ clip: boite });
   await writeFile(join(CAPTURES, `${nom}.png`), png);
   return { png, base64: png.toString('base64') };
@@ -437,9 +471,12 @@ for (const scheme of ['light', 'dark']) {
 
   const auRepos = await bande(page, `composeur-repos-${scheme}`);
   expect(auRepos !== null, `${scheme} · la bande du composeur est mesurable au repos`);
+  const ilotsAuRepos = await ilots(page, 'repos', scheme);
+  expect((await plaque(page)) === 0, `${scheme} · au repos, aucune plaque de verre derrière la barre (#25712)`);
   expect((await texteSousLaBande(page)) === 0, `${scheme} · au repos, la réserve basse laisse la bande vide (contre-épreuve)`);
 
-  /* LE REPOS, pas l'escamotage : on lit la bande telle qu'elle se pose. */
+  /* LE REPOS, pas l'escamotage : on lit la bande telle qu'elle se pose. Le geste part d'un fil au repos (#25719). */
+  await reposDe(page, { selecteur: 'main, .thread-composer-chrome', timeout: 5000 });
   await remonterJusquAuTexte(page);
 
   const sousLaBande = await texteSousLaBande(page);
@@ -447,11 +484,15 @@ for (const scheme of ['light', 'dark']) {
 
   const remonte = await bande(page, `composeur-remonte-${scheme}`);
   expect(remonte !== null, `${scheme} · la bande reste mesurable le fil remonté`);
-  const ecart = auRepos !== null && remonte !== null ? await ecartLuminance(page, auRepos.base64, remonte.base64) : null;
-  expect(
-    ecart !== null && ecart.max <= ECART_MAX && ecart.moyen <= ECART_MOYEN,
-    `${scheme} · GESTE : ce qui passe sous la bande n'y est plus LISIBLE — écart ${JSON.stringify(ecart)} (plafonds ${ECART_MAX} / ${ECART_MOYEN})`,
-  );
+  const ilotsRemontes = await ilots(page, 'remonte', scheme);
+  for (const selecteur of ILOTS) {
+    const [avant, apres] = [ilotsAuRepos[selecteur], ilotsRemontes[selecteur]];
+    const ecart = avant !== null && apres !== null ? await ecartLuminance(page, avant.base64, apres.base64) : null;
+    expect(
+      ecart !== null && ecart.max <= ECART_MAX && ecart.moyen <= ECART_MOYEN,
+      `${scheme} · GESTE : ce qui passe sous ${selecteur} n'y est plus LISIBLE — écart ${JSON.stringify(ecart)} (plafonds ${ECART_MAX} / ${ECART_MOYEN})`,
+    );
+  }
 
   /* ------------------------------------- 2. le texte reste ATTEIGNABLE dessus */
   const atteignable = await page.evaluate(() => {
@@ -496,7 +537,25 @@ for (const scheme of ['light', 'dark']) {
     `${scheme} · la rangée prend ${cout?.autour} px autour de la capsule, et la loi de la ligne en suppose ${attendu} (${LINE_ROW_CHROME} + portes à côté + droite, #24670) — ${JSON.stringify(cout)}`,
   );
 
-  /* ------------------------- 3. les icônes prennent la teinte de l'effet armé */
+  /* ------- 3. au focus et texte tapé, toujours transparente ; un rail la fait paraître, sa fermeture l'efface (#25712) */
+  const champ = page.locator('[aria-label="Écrire un message"]');
+  const menu = page.locator('[data-composer-door="wand"]');
+  await menu.click();
+  await page.waitForSelector('[data-composer-wand-menu]');
+  expect((await plaque(page)) === 1, `${scheme} · le menu des effets ouvert : la plaque le porte`);
+  await bande(page, `composeur-rail-${scheme}`);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-composer-wand-menu]', { state: 'detached' });
+  expect((await plaque(page)) === 0, `${scheme} · le menu refermé : la plaque s'est effacée`);
+  expect(await tient(page, () => document.querySelector('.composer-band-leaving > *') === null), `${scheme} · la bande sortie a quitté la page`);
+  await champ.focus();
+  expect((await plaque(page)) === 0, `${scheme} · au focus, aucune plaque de verre`);
+  await champ.fill('Bonjour');
+  expect((await plaque(page)) === 0, `${scheme} · texte tapé, aucune plaque de verre`);
+  await bande(page, `composeur-focus-${scheme}`);
+  await champ.fill('');
+
+  /* ------------------------- 4. les icônes prennent la teinte de l'effet armé */
   await teinteDesIcones(page, scheme);
 
   await close(page);
@@ -511,5 +570,5 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log('\n  check-composer-band : vert — la bande du composeur occulte ce qui passe dessous, dans les deux schémas,');
+console.log('\n  check-composer-band : vert — la barre est transparente sans rail, le champ et ses portes occultent ce qui passe dessous, dans les deux schémas,');
 console.log('  le texte qui la borde reste atteignable au doigt, et ses icônes prennent la teinte de l’effet armé à 3:1 au moins (#9121).');

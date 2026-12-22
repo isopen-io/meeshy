@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:calls": {
+      "resDir": "feature/calls/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "call.transcription.permission.peer",
+          "androidName": "call_transcription_permission_peer",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.transcription.permission.accept",
+          "androidName": "call_transcription_permission_accept",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "call.transcription.permission.decline",
+          "androidName": "call_transcription_permission_decline",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

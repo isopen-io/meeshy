@@ -90,11 +90,12 @@ function pushDedie(type) {
 
 function estToucherDedie(data) {
   const type = texte(data.type);
-  return type === TALKIE_PUSH_TYPE || estDemandeDeCharge(data) || (OUVRENT_LA_PERSONNE.indexOf(type) >= 0 && texte(data.userId) !== '');
+  return type === TALKIE_PUSH_TYPE || estDemandeEnregistrement(data) || estDemandeDeCharge(data) || (OUVRENT_LA_PERSONNE.indexOf(type) >= 0 && texte(data.userId) !== '');
 }
 
 function toucherDedie(data, action) {
   if (texte(data.type) === TALKIE_PUSH_TYPE) return ouvrirTalkie(data, action);
+  if (estDemandeEnregistrement(data)) return repondreEnregistrement(data, action);
   if (estDemandeDeCharge(data)) return ouvrirDemandeDeCharge(data);
   return ouvrir(data, '/u/' + encodeURIComponent(texte(data.userId)));
 }

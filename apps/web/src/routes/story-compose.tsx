@@ -90,7 +90,7 @@ import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
-import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, StudioSocleCard, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabels, StudioRetouchDoneRow, StudioSocleCard, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
 import { StudioAddPanel } from '@/routes/story-compose-add';
 import { chromeFade, FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
@@ -734,7 +734,7 @@ function StoryStudio({
    * s'applique aux trois formats identiquement ; sans choix, chacun a son
    * propre défaut serveur. */
   const audienceOf = (candidate: PublicationKind) => draft.visibility ?? defaultAudienceOf(candidate);
-  const publishLabel = studioPublishLabel({ lang, publishing, progress: publishProgress, awaitingNetwork: pending.awaitingNetwork, editing: reopened !== undefined, armed });
+  const { spoken: publishLabel, capsule: capsuleLabel } = studioPublishLabels({ lang, publishing, progress: publishProgress, awaitingNetwork: pending.awaitingNetwork, editing: reopened !== undefined, armed });
 
   const objectName = (id: string): string =>
     id === 'overlay'
@@ -1112,7 +1112,7 @@ function StoryStudio({
             <PublishSplitButton
               language={lang}
               kind={kind}
-              label={publishLabel}
+              label={capsuleLabel}
               disabled={!canPublish || publishing || kindRefusal !== null}
               menuDisabled={!canPublish || publishing || reopened !== undefined}
               busy={publishing || pending.awaitingNetwork}

@@ -322,6 +322,19 @@ try {
       const onglets = await page.$$eval('[role="tab"]', (els) => els.map((el) => `${el.getAttribute('data-profile-tab')}:${el.getAttribute('aria-selected')}`));
       check(JSON.stringify(onglets) === JSON.stringify(['details:true', 'posts:false']), `${label} : deux onglets, Détails ouvert (${JSON.stringify(onglets)})`);
       check((await page.$$('[data-profile-circle]')).length === 5, `${label} : Mes cercles porte cinq pastilles`);
+      /* #21918 : aucun libellé de « Mes cercles » ne déborde de sa colonne — un libellé qui en sort s'imprime sur son voisin. */
+      const cerclesDebordants = await page.$$eval('[data-profile-circle]', (links) =>
+        links.flatMap((link) => {
+          const label = link.querySelector('[data-circle-label]');
+          if (label === null) return [`${link.getAttribute('data-profile-circle')} : sans libellé`];
+          const column = (link.closest('li') ?? link).getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const ink = range.getBoundingClientRect();
+          return ink.left < column.left - 0.5 || ink.right > column.right + 0.5 ? [`${label.textContent} [${Math.round(ink.left)}–${Math.round(ink.right)}] hors de [${Math.round(column.left)}–${Math.round(column.right)}]`] : [];
+        }),
+      );
+      check(cerclesDebordants.length === 0, `${label} : Mes cercles — chaque libellé tient dans sa colonne — ${JSON.stringify(cerclesDebordants)}`);
       check(
         ((await textOf(page, '[data-profile-circle-requests]')) ?? '').startsWith('3 '),
         `${label} : les demandes à répondre se lisent dans Mes cercles (« ${await textOf(page, '[data-profile-circle-requests]')} »)`,
@@ -358,6 +371,21 @@ try {
 
       // ------------------------------------------------ 2. atteignabilité
       await settled(page);
+      /* #21919 : les trophées de la bannière (rang, gloire, niveau, points) ne passent sous aucun disque flottant de la coque. */
+      await page.waitForSelector('[data-profile-banner-glory]');
+      const tropheesVoles = await page.$$eval('[data-profile-banner-game] [data-profile-banner-rank-name], [data-profile-banner-glory], [data-profile-banner-level-name], [data-profile-banner-points]', (els) =>
+        els.flatMap((el) => {
+          const r = el.getBoundingClientRect();
+          const points = [
+            [r.left + r.width / 2, r.top + r.height / 2],
+            [r.left + 2, r.top + r.height / 2],
+            [r.right - 2, r.top + r.height / 2],
+          ];
+          const par = points.map(([x, y]) => document.elementFromPoint(x, y)).find((hit) => hit?.closest('.floating-menus') != null);
+          return par === undefined ? [] : [`${(el.textContent ?? '').trim()} sous ${par.closest('[data-disc-face], [data-floating-menu]')?.getAttribute('data-disc-face') ?? 'un disque'}`];
+        }),
+      );
+      check(tropheesVoles.length === 0, `${label} : /me — aucun trophée de la bannière n'est masqué par un disque flottant — ${JSON.stringify(tropheesVoles)}`);
       const rest = await reachAtRest(page, REACH);
       const blocked = rest.controls.filter((c) => !c.ok);
       /* Au repos, hors édition, l'écran n'expose que le retour et « Modifier » :
@@ -606,9 +634,13 @@ try {
         region.style.pointerEvents = 'auto';
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         region.style.pointerEvents = before;
+        /* #21917 : le BORD BAS de la pastille passe au-dessus du HAUT de la barre des faces — une barre plus haute qui
+           la couvrirait en partie la laisserait gagner au centre. */
+        const barTop = document.querySelector('[data-profile-faces-bar] > div')?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+        if (r.bottom > barTop) return `bord bas ${Math.round(r.bottom)} sous le haut de la barre ${Math.round(barTop)}`;
         return hit === region || region.contains(hit) ? 'elle-même' : `${hit?.tagName.toLowerCase() ?? 'rien'}.${String(hit?.className ?? '').slice(0, 60)}`;
       });
-      check(annonceVisible === 'elle-même', `${label} : /u/ Actions — « Copier son lien » : la pastille d'issue se voit, devant la barre des faces (${annonceVisible})`);
+      check(annonceVisible === 'elle-même', `${label} : /u/ Actions — « Copier son lien » : la pastille d'issue se voit, au-dessus de la barre des faces (${annonceVisible})`);
       await capture(page, `profil-public-annonce-${scheme}-${width}x${height}`);
 
       // ------------------------------------------------ 9 a. la Vitrine : les compteurs, puis les onglets de `UserProfileSheet` (#6330)
@@ -625,6 +657,26 @@ try {
       check(
         (await page.$('[data-in-common] [data-profile-conversations]')) !== null && (await page.$('[data-profile-posts-section]')) !== null,
         `${label} : /u/ Vitrine — les conversations ouvrent « En commun », les publications suivent`,
+      );
+      /* #21942 : la rangée d'actions d'une publication du profil — « Imager » en fin — s'atteint au doigt à chaque gabarit. */
+      await page.waitForSelector('[data-profile-posts-section] [data-feed-actions] button');
+      await settled(page);
+      const rangeePosts = await page.evaluate(async () => {
+        const out = [];
+        for (const el of document.querySelectorAll('[data-profile-posts-section] [data-feed-actions] button')) {
+          el.scrollIntoView({ block: 'center' });
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          out.push({ nom: el.getAttribute('aria-label') ?? (el.textContent ?? '').trim().slice(0, 30), hauteur: r.height, atteint: hit !== null && (hit === el || el.contains(hit)) });
+        }
+        document.getElementById('contenu')?.scrollTo({ top: 0 });
+        return out;
+      });
+      const rangeeRatee = rangeePosts.filter((c) => !c.atteint || c.hauteur < TAP_FLOOR);
+      check(
+        rangeePosts.some((c) => c.nom === 'Imager') && rangeeRatee.length === 0,
+        `${label} : /u/ Vitrine — chaque contrôle de la rangée d'actions s'atteint, « Imager » compris (${rangeePosts.length}) — ${JSON.stringify(rangeeRatee)}`,
       );
       /* LE DÉFAUT D'iOS QU'ON NE COPIE PAS : `servedUserStats` retire quatre
          compteurs à un tiers ; iOS les décode en 0 et annonce « 0 Messages ». */

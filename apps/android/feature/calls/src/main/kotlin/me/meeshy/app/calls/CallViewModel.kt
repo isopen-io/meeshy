@@ -8,13 +8,16 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.group.GroupCallRoster
 import me.meeshy.sdk.model.call.CallEndedSignal
+import me.meeshy.sdk.model.call.CallResumePolicy
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
@@ -34,6 +37,8 @@ import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.CallStateMachine
+import me.meeshy.sdk.call.CallCameraEvent
+import me.meeshy.sdk.model.call.CallCameraInterruptionLaw
 import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallTurnCredentialsLaw
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
@@ -95,10 +100,14 @@ class CallViewModel @Inject constructor(
     private val conversationBinding: CallConversationBinding = CallConversationBinding(),
     private val ringIceServers: RingIceServers = RingIceServers(),
     private val ringWarmup: CallRingWarming = CallRingWarming.Inert,
+    private val resumeLedger: CallResumeLedger = CallResumeLedger(),
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
     val signalingDegraded: StateFlow<Boolean> get() = reliability.signalingDegraded
+
+    /** #24140 — le réseau de l'appareil est absent pendant l'appel (après l'antirebond de [CallNetworkWatcher]) : l'icône « réseau perdu ». */
+    val networkLost: StateFlow<Boolean> get() = reliability.networkLost
 
     /** The local user id used as the `from` on every outbound WebRTC signal. */
     private val selfId: String get() = sessionRepository.currentUser.value?.id.orEmpty()
@@ -152,7 +161,11 @@ class CallViewModel @Inject constructor(
         inPictureInPicture = { pictureInPicture.inPip.value },
         setCapture = { enabled -> coordinator.setCameraEnabled(enabled) },
         announceVideo = { enabled -> emitIfIdentified { signalManager.emitToggleVideo(it, enabled = enabled) } },
+        fallBackToAudio = ::continueAudioOnlyAfterCameraLoss,
     )
+
+    /** La reprise de la caméra retirée par le système, confirmée par sa première image (iOS : fin d'interruption). */
+    private val cameraRecovery = CallCameraRecovery(viewModelScope)
 
     /** La mise en attente lit l'appel et lui commande la vidéo sortante (jamais l'intention de l'utilisateur). */
     private val holdHost = object : CallHoldHost {
@@ -194,6 +207,7 @@ class CallViewModel @Inject constructor(
     private var mediaReleased = false
 
     private fun releaseMedia() {
+        cameraRecovery.cancel()
         selfPreview.handedOff()
         if (mediaReleased) return
         mediaReleased = true
@@ -208,7 +222,10 @@ class CallViewModel @Inject constructor(
         rejoinJob = null
     }
 
-    private val errors = CallErrorController(signalManager, turnCredentials) { rejoinJob?.isActive == true }
+    /** iOS `isResumingCall` : l'appel REPRIS au lancement ([CallResumeLedger]) tant que son média n'est pas rétabli. */
+    private val isResumingCall: Boolean get() = resumeLedger.isResuming(callId) && !mediaEstablished
+
+    private val errors = CallErrorController(signalManager, turnCredentials) { rejoinJob?.isActive == true || isResumingCall }
 
     /** What the collaborators may read of this session, and the one door back into it. */
     private val host = object : CallSessionHost {
@@ -220,7 +237,11 @@ class CallViewModel @Inject constructor(
         override val elapsedSeconds: Long get() = this@CallViewModel.elapsedSeconds
         override fun dispatch(event: CallEvent) = this@CallViewModel.dispatch(event)
         override fun endMedia() = releaseMedia()
-        override fun endOnWire(reason: String?) = this@CallViewModel.endOnWire(reason)
+        // Une fin décidée par un collaborateur est un échec : celui d'une reprise se tait, la grâce du serveur décide (iOS `abandonOnServer`).
+        override fun endOnWire(reason: String?) {
+            if (CallResumePolicy.failureTellsWire(isResumingCall)) this@CallViewModel.endOnWire(reason)
+        }
+        override val isResumingCall: Boolean get() = this@CallViewModel.isResumingCall
         override fun cancelSessionJobs() = this@CallViewModel.cancelSessionJobs()
         override fun restartMediaIce() = coordinator.retryIceRestart()
         override fun publish() = this@CallViewModel.publish()
@@ -275,7 +296,8 @@ class CallViewModel @Inject constructor(
         reliability.observeNetworkEdges(analytics::onNetworkEdge)
         turnCredentials.attach(host)
         errors.attach(host)
-        ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline)
+        ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline,
+            callIds = { activeCallId to activeConfig.conversationId })
         viewModelScope.launch {
             signalManager.events.collect(::onRemoteEvent)
         }
@@ -294,6 +316,7 @@ class CallViewModel @Inject constructor(
         viewModelScope.launch {
             appStatePresence.foreground.collect(::onAppStateChanged)
         }
+        coordinator.watchCamera(viewModelScope, ::onCameraEvent)
         viewModelScope.launch {
             extensions.videoHealth.isVideoAutoPaused.collect(::onVideoHealthChanged)
         }
@@ -344,7 +367,7 @@ class CallViewModel @Inject constructor(
         rejoinJob = viewModelScope.launch {
             val result = signalManager.emitJoinAwaitingAck(joining)
             if (!callState.isActive || callId != joining) return@launch
-            CallSignalingRejoinLaw.plan(result, CallRejoinMedia(isMuted = media.isMuted, isCameraOn = media.isCameraOn))
+            CallSignalingRejoinLaw.plan(result, rejoinMedia())
                 .forEach { applyRejoin(joining, it) }
             // iOS cancels the periodic refresh and asks for a fresh set on the return; Android already holds the
             // ACK's fresh set, so the deadline restarts from it (an empty set asks now, the room being joined).
@@ -375,6 +398,47 @@ class CallViewModel @Inject constructor(
         if (notice == videoNotice) return
         videoNotice = notice
         publish()
+    }
+
+    /** Ce que le retour de la socket redit au pair : l'état EFFECTIF de la caméra (iOS `effectiveVideoOn`), pas seulement le choix. */
+    private fun rejoinMedia() = CallRejoinMedia(
+        isMuted = media.isMuted,
+        isCameraOn = media.isCameraOn,
+        isCameraSuspended = lifecycle.isSuspended || hold.isOnHold.value,
+    )
+
+    /**
+     * Le système retire la caméra en plein appel (autre application, erreur, gel) : la capture s'arrête et le pair apprend
+     * `call:toggle-video(false)` sans que le choix de l'utilisateur change (iOS `applyCameraSuspension`). La caméra se
+     * rouvre quand elle est libre, l'appel visible et hors attente ; sa première image le redit, sinon l'appel passe en audio.
+     */
+    private fun onCameraEvent(event: CallCameraEvent) {
+        if (!event.isLoss) return cameraRecovery.onFirstFrame()
+        if (!callState.isActive) return
+        if (!lifecycle.onCameraLost(config.isVideo, media.isCameraOn, hold.isOnHold.value)) return
+        cameraRecovery.start(
+            retryAllowed = combine(coordinator.cameraAvailability(), callVisible(), hold.isOnHold) { free, visible, onHold ->
+                CallCameraInterruptionLaw.mayRetry(free, visible, onHold)
+            },
+            restart = coordinator::resumeCamera,
+            settle = { restarted -> lifecycle.onCameraRecovery(restarted, hold.isOnHold.value) },
+        )
+    }
+
+    /** L'appel se voit : à l'écran (un état encore inconnu compte pour visible, comme le cycle de vie) ou en fenêtre flottante. */
+    private fun callVisible() =
+        combine(appStatePresence.foreground, pictureInPicture.inPip) { foreground, pip -> foreground != false || pip }
+
+    /**
+     * La reprise a échoué : la caméra reste coupée, le pair le sait déjà, l'appel continue en audio et la plaque le dit.
+     * Mon intention bascule (la rallumer redevient mon geste), donc mon journal la note (#24130).
+     */
+    private fun continueAudioOnlyAfterCameraLoss() {
+        coordinator.setCameraEnabled(false)
+        media = media.copy(isCameraOn = false)
+        peers.noteMyMedia(CallMediaChannel.VIDEO, false)
+        publish()
+        videoFallbackAnnouncer.announce(CallVideoFallback.CameraLost)
     }
 
     /** L'appareil est trop chaud : la caméra se coupe, le pair le voit comme une caméra coupée, l'appel continue en audio. */
@@ -481,6 +545,7 @@ class CallViewModel @Inject constructor(
         // iOS parity (`isSpeaker = isVideo`): video defaults to the loudspeaker.
         this.media = CallMedia(isCameraOn = config.isVideo, isSpeakerOn = config.isVideo)
         lifecycle.reset()
+        cameraRecovery.cancel()
         videoUpgradedMidCall = false
         localCameraPending = false
         this.callId = config.callId
@@ -552,6 +617,7 @@ class CallViewModel @Inject constructor(
             when (result) {
                 is CallInitiateResult.Success -> {
                     callId = result.ack.callId
+                    ongoing.callIdsChanged()
                     coordinator.startOutgoing(
                         viewModelScope, callId, result.ack.iceServers, config.peerId, selfId,
                         config.isVideo, ::onMediaConnected, ::onMediaStalled, conversationId = config.conversationId,
@@ -714,6 +780,9 @@ class CallViewModel @Inject constructor(
     /** Le serveur-id de l'appel en cours (vide avant que l'ACK ne le donne) : la clé par appel des surfaces. */
     val activeCallId: String get() = callId
 
+    /** L'appel de cet appareil pour les surfaces qui l'annoncent (ligne de liste, bulle du fil) — #24244. */
+    val activeCallIdentity: StateFlow<ActiveCallIdentity> get() = ongoing.identity
+
     /** L'appel en cours (ou qui vient de finir) est un appel de groupe : aucune messagerie ne s'y laisse (#21180). */
     val isGroupCall: Boolean get() = coordinator.isGroupCall
     val localVideoTrack get() = coordinator.localVideoTrack
@@ -732,6 +801,7 @@ class CallViewModel @Inject constructor(
     fun toggleCamera() {
         if (hold.refusesCameraActivation(enabling = !media.isCameraOn)) return
         lifecycle.reset()
+        cameraRecovery.cancel()
         if (!config.isVideo || localCameraPending) return upgradeToVideo()
         if (media.isCameraOn && videoUpgradedMidCall) return downgradeFromVideo()
         media = media.copy(isCameraOn = !media.isCameraOn)
@@ -905,12 +975,14 @@ class CallViewModel @Inject constructor(
     }
 
     /**
-     * A call ended remotely (`call:ended` / `call:missed`), gated on identity: the
+     * A call ended remotely (`call:ended` / `call:missed` / `call:force-leave`), or was taken by another device of the
+     * account (`call:already-answered`, [onAnsweredElsewhere]), gated on identity: the
      * **active** call's id reduces the FSM; the **waiting** call's id is
      * [waiting]'s to dismiss (the gateway fans every teardown out to every member
      * room); any other id is inert.
      */
     private fun onRemoteEnded(signal: CallEndedSignal) {
+        if (signal.answeredElsewhere) return onAnsweredElsewhere(signal.callId)
         if (callId.isNotBlank() && signal.callId == callId) {
             extensions.controllers.notifyRemoteEvent(signal.event, session())
             dispatch(signal.event)
@@ -918,6 +990,23 @@ class CallViewModel @Inject constructor(
             return
         }
         waiting.onRemotelyEnded(signal.callId)
+    }
+
+    /**
+     * `call:already-answered` (#25700, iOS `observeAnsweredElsewhere`): another device took [answeredId]. Only the call
+     * this device rings or connects yields — silently, nothing goes on the wire, not even `call:analytics`; the waiting
+     * call's banner is dismissed without an `emitEnd`; the active call (or any other id) is untouched.
+     */
+    private fun onAnsweredElsewhere(answeredId: String) {
+        if (callId.isBlank() || answeredId != callId) {
+            waiting.onRemotelyEnded(answeredId)
+            return
+        }
+        if (!CallResumePolicy.yieldsToAnotherDevice(callState)) return
+        analytics.forgo()
+        extensions.controllers.notifyRemoteEvent(CallEvent.RemoteHangUp, session())
+        dispatch(CallEvent.RemoteHangUp)
+        releaseMedia()
     }
 
     /** In-band `bye` from the peer: instant cut; the `call:ended` fanout that follows finds the call already ended. */

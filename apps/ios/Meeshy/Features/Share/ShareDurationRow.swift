@@ -40,16 +40,19 @@ struct ShareDurationRow: View, Equatable {
                     .foregroundStyle(theme.textMuted)
                     .accessibilityAddTraits(.isHeader)
 
-                // Défilement horizontal : aux tailles Dynamic Type accessibles,
+                // Défilement horizontal (layout `.scroll` du kit) : aux tailles Dynamic Type accessibles,
                 // six paliers dépassent la largeur d'un iPhone.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: MeeshySpacing.sm) {
-                        ForEach(choices) { choice in
-                            chip(choice)
-                        }
-                    }
-                    .padding(.vertical, 1)
-                }
+                MeeshyChipRow(
+                    choices.map { choice in
+                        MeeshyChip(id: choice.seconds, title: choice.label, tint: Color(hex: accentColor),
+                                   accessibilityLabel: MediaFormat.duration(choice.seconds, style: .spoken))
+                    },
+                    selection: selectedSeconds.map { [$0] } ?? [],
+                    label: title,
+                    surface: .theme,
+                    size: .compact,
+                    onChange: { _, tapped in onSelect(tapped) }
+                )
 
                 Text(String(
                     localized: "forward.duration.note",
@@ -65,26 +68,5 @@ struct ShareDurationRow: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(MeeshyColors.surfaceFill(isDark: isDark))
         }
-    }
-
-    private func chip(_ choice: ForwardDurationChoice) -> some View {
-        let isSelected = choice.seconds == selectedSeconds
-        let spoken: String = [title, MediaFormat.duration(choice.seconds, style: .spoken)].joined(separator: ", ")
-        return Button {
-            onSelect(choice.seconds)
-        } label: {
-            Text(choice.label)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: isSelected ? .semibold : .medium))
-                .foregroundStyle(isSelected ? Color.white : Color(hex: accentColor))
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                .background(
-                    Capsule().fill(isSelected ? Color(hex: accentColor) : Color(hex: accentColor).opacity(MeeshyOpacity.light))
-                )
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(spoken)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

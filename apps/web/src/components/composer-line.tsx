@@ -1,7 +1,6 @@
 import { useEffect, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 
-import { SEND_SLOT_HOLD_MS, aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
-import { COMPOSER_REST_FIELD_SHARE } from '@/lib/send/composer-rest';
+import { LINE_FIELD_BORDER, SEND_SLOT_HOLD_MS, aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
 import { photoDoor } from '@/lib/send/composer-voice-band';
 import type { CharacterCounter } from '@/lib/send/compose-protection';
 import { translate } from '@/lib/i18n-catalog';
@@ -22,8 +21,6 @@ export type ComposerLineRight = 'send' | 'sticker' | 'none';
 export type ComposerLineProps = {
   readonly language: InterfaceLanguage;
   readonly placement: LinePlacement;
-  /** La barre est au repos (`composerAtRest`) : le champ compact au centre, les portes rondes flottent autour (#25394). */
-  readonly atRest: boolean;
   readonly focused: boolean;
   readonly recording: boolean;
   readonly plus: {
@@ -152,9 +149,9 @@ function RightSlot({
   return (
     <div className="flex shrink-0 flex-col items-center justify-end">
       {counter ? (
-        <span data-composer-counter className="pb-1 text-caption tabular-nums" style={{ color: counter.overflow ? 'var(--color-error)' : 'var(--color-ios-ink-2)' }}>
+        <MeeshyGlass as="span" tone="theme" density="dense" data-composer-counter="" className="mb-1 rounded-full px-1 text-caption tabular-nums" style={{ color: counter.overflow ? 'var(--color-error)' : 'var(--color-ios-ink-2)' }}>
           {counter.text}
-        </span>
+        </MeeshyGlass>
       ) : null}
       <div
         ref={sendSlotRef}
@@ -175,80 +172,86 @@ function RightSlot({
             <Glyph name="arrowUp" size={20} className="text-ios-on-brand" />
           </button>
         ) : right === 'sticker' ? (
-          <ComposerHoldDoor
-            label={translate(language, 'composer.line.sticker')}
-            holdHint={translate(language, 'composer.line.sticker.hold')}
-            onTap={sticker.onTap}
-            onHold={sticker.onHold}
-            data={{ 'data-composer-sticker': '' }}
-          >
-            <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.sticker} size={22} />
-          </ComposerHoldDoor>
+          <MeeshyGlass as="span" tone="theme" tint="card" interactive className="grid size-11 shrink-0 place-items-center rounded-full">
+            <ComposerHoldDoor
+              label={translate(language, 'composer.line.sticker')}
+              holdHint={translate(language, 'composer.line.sticker.hold')}
+              onTap={sticker.onTap}
+              onHold={sticker.onHold}
+              data={{ 'data-composer-sticker': '' }}
+            >
+              <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.sticker} size={22} />
+            </ComposerHoldDoor>
+          </MeeshyGlass>
         ) : null}
       </div>
     </div>
   );
 }
 
-/** Une porte ronde de verre posée À CÔTÉ du champ (#25394, iOS `ComposerFieldSideDoors`). */
-const BESIDE_DOOR = 'grid size-11 shrink-0 place-items-center rounded-full';
-
 /**
- * LA CAMÉRA ET LE MICRO SORTENT DU CHAMP (#25394, iOS #25386) : deux portes rondes posées à côté de la capsule, hors
- * d'elle, au repos comme au focus. La caméra ouvre la caméra au toucher et la photothèque à l'appui long ; pendant une
- * prise, elle devient la photothèque (I5). Le pointeur posé ne retire pas le focus au champ : la barre ne se replie pas
- * sous le doigt.
+ * LA CAMÉRA ET LE MICRO SORTENT DU CHAMP (#25394, iOS #25386) : une porte ronde posée à côté de la capsule, du même verre
+ * que (+). Le pointeur posé ne retire pas le focus au champ : la barre ne se replie pas sous le doigt.
  */
-function BesideDoors({ language, placement, recording, mic, photo }: Pick<ComposerLineProps, 'language' | 'placement' | 'recording' | 'mic' | 'photo'>) {
-  const showsMic = placement.mic && mic !== null;
-  if (!placement.camera && !showsMic) return null;
+function BesideDoor({ children }: { readonly children: ReactNode }) {
   return (
-    <div data-composer-beside="" className="flex shrink-0 items-end gap-2" onPointerDown={keepFocus} onMouseDown={keepFocus}>
-      {placement.camera ? (
-        <MeeshyGlass as="span" interactive data-composer-beside-door="" className={BESIDE_DOOR}>
-          {photoDoor(recording) === 'library' ? (
-            <ComposerHoldDoor label={translate(language, 'composer.line.library')} onTap={photo.onLibrary} data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}>
-              <Glyph name="image" size={20} />
-            </ComposerHoldDoor>
-          ) : (
-            <ComposerHoldDoor
-              label={translate(language, 'composer.line.photo')}
-              holdHint={translate(language, 'composer.line.photo.hold')}
-              onTap={photo.onCamera}
-              onHold={photo.onLibrary}
-              data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}
-            >
-              <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.camera} size={20} />
-            </ComposerHoldDoor>
-          )}
-        </MeeshyGlass>
-      ) : null}
-      {showsMic ? (
-        <MeeshyGlass as="span" interactive data-composer-beside-door="" className={BESIDE_DOOR}>
-          <button
-            type="button"
-            data-composer-door="mic"
-            data-composer-mic=""
-            onPointerDown={mic.onPointerDown}
-            onClick={mic.onClick}
-            aria-busy={mic.busy}
-            aria-label={translate(language, 'composer.attach.voice.action')}
-            aria-description={translate(language, 'composer.line.mic.hold')}
-            className="grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
-            style={{ color: 'var(--composer-icon)', touchAction: 'none' }}
-          >
-            <Glyph name="microphone" size={18} {...(mic.busy ? { className: 'animate-pulse' } : {})} />
-          </button>
-        </MeeshyGlass>
-      ) : null}
+    <div data-composer-beside="" className="flex shrink-0" onPointerDown={keepFocus} onMouseDown={keepFocus}>
+      <MeeshyGlass as="span" tone="theme" tint="card" interactive data-composer-beside-door="" className="grid size-11 shrink-0 place-items-center rounded-full">
+        {children}
+      </MeeshyGlass>
     </div>
+  );
+}
+
+/** Le micro, à GAUCHE du champ (#25553). */
+function MicDoor({ language, mic }: { readonly language: InterfaceLanguage; readonly mic: NonNullable<ComposerLineProps['mic']> }) {
+  return (
+    <BesideDoor>
+      <button
+        type="button"
+        data-composer-door="mic"
+        data-composer-mic=""
+        onPointerDown={mic.onPointerDown}
+        onClick={mic.onClick}
+        aria-busy={mic.busy}
+        aria-label={translate(language, 'composer.attach.voice.action')}
+        aria-description={translate(language, 'composer.line.mic.hold')}
+        className="grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
+        style={{ color: 'var(--composer-icon)', touchAction: 'none' }}
+      >
+        <Glyph name="microphone" size={18} {...(mic.busy ? { className: 'animate-pulse' } : {})} />
+      </button>
+    </BesideDoor>
+  );
+}
+
+/** La caméra, à droite du champ : la caméra au toucher, la photothèque à l'appui long ; pendant une prise, la photothèque (I5). */
+function CameraDoor({ language, recording, photo }: Pick<ComposerLineProps, 'language' | 'recording' | 'photo'>) {
+  return (
+    <BesideDoor>
+      {photoDoor(recording) === 'library' ? (
+        <ComposerHoldDoor label={translate(language, 'composer.line.library')} onTap={photo.onLibrary} data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}>
+          <Glyph name="image" size={20} />
+        </ComposerHoldDoor>
+      ) : (
+        <ComposerHoldDoor
+          label={translate(language, 'composer.line.photo')}
+          holdHint={translate(language, 'composer.line.photo.hold')}
+          onTap={photo.onCamera}
+          onHold={photo.onLibrary}
+          data={{ 'data-composer-door': 'photo', 'data-composer-photo': '' }}
+        >
+          <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.camera} size={20} />
+        </ComposerHoldDoor>
+      )}
+    </BesideDoor>
   );
 }
 
 /**
  * LA LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md` § A, iOS `UniversalComposerBar+OneLine`) —
- * `(+)` puis le champ : la baguette avant le texte, @ (et la langue au focus) après, puis la caméra et le micro À CÔTÉ
- * du champ (#25394) — aucune porte emoji
+ * `(+)`, le micro, le champ sur toute la largeur restante (la baguette avant le texte, @ ou la langue après), puis la
+ * caméra (#25394, #25553) — aucune porte emoji
  * (iOS #24592) : le sticker de droite ouvre la rangée d'emojis. Ce composant ne
  * DÉCIDE rien : `linePlacement` dit où va chaque porte, le composeur dit ce qu'elle fait.
  *
@@ -256,25 +259,29 @@ function BesideDoors({ language, placement, recording, mic, photo }: Pick<Compos
  * le retrouve à la même verticale.
  */
 export function ComposerLine(props: ComposerLineProps) {
-  const { language, placement, recording, focused, atRest } = props;
+  const { language, placement, recording, focused } = props;
   const above = aboveAddOf(placement);
   return (
     <div
       ref={props.rowRef}
       data-composer-line=""
-      data-at-rest={atRest ? 'true' : 'false'}
-      className={`flex items-end gap-2 px-3 py-2.5${atRest ? ' justify-center' : ''}`}
+      className="flex items-end gap-2 px-3 py-2.5"
     >
       <div className="flex shrink-0 flex-col items-center gap-1">
         {above.length === 0 ? null : (
-          <div data-composer-above-add="" className="flex flex-col items-center">
+          /* Ce qui n'a pas de verre à lui partage une capsule : la barre est transparente (#25712). */
+          <MeeshyGlass data-composer-above-add="" tone="theme" tint="card" className="flex flex-col items-center rounded-full">
             {above.map((door) => (door === 'mention' ? <MentionDoor key={door} language={language} onMention={props.onMention} /> : <span key={door}>{props.wand}</span>))}
-          </div>
+          </MeeshyGlass>
         )}
         <PlusDoor language={language} plus={props.plus} recording={recording} reduce={props.reduce} />
       </div>
 
-      <div
+      {placement.mic && props.mic !== null ? <MicDoor language={language} mic={props.mic} /> : null}
+
+      <MeeshyGlass
+        tone="theme"
+        density="dense"
         data-composer-field=""
         onBlur={(event) => {
           const next = event.relatedTarget;
@@ -282,10 +289,11 @@ export function ComposerLine(props: ComposerLineProps) {
         }}
         className="field-box composer-capsule flex min-w-0 items-end"
         style={{
-          flex: atRest ? `0 1 ${COMPOSER_REST_FIELD_SHARE * 100}%` : '1 1 0%',
+          flex: '1 1 0%',
           minHeight: 44,
+          /* Le trait déborde de la rangée : le champ et les portes de 44 px gardent le même centre (#25553). */
+          marginBlock: -LINE_FIELD_BORDER / 2,
           borderRadius: 22,
-          backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
           borderWidth: 1.5,
           borderStyle: 'solid',
           borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
@@ -299,9 +307,9 @@ export function ComposerLine(props: ComposerLineProps) {
             {props.languagePill}
           </span>
         ) : null}
-      </div>
+      </MeeshyGlass>
 
-      <BesideDoors language={language} placement={placement} recording={recording} mic={props.mic} photo={props.photo} />
+      {placement.camera ? <CameraDoor language={language} recording={recording} photo={props.photo} /> : null}
 
       <RightSlot
         language={language}

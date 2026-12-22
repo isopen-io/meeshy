@@ -45,6 +45,7 @@ const f = {
   'admin.kit.copyFailed': 'Copy failed',
   'admin.kit.cancel': 'Cancel',
   'admin.kit.confirm.motiveCount': '{count} of {min} characters minimum',
+  'admin.kit.confirm.motiveCountMax': '{count} of {max} characters',
   'admin.kit.confirm.busy': 'In progress…',
   'admin.kit.motiveOptional': 'Reason (optional)',
   'admin.kit.motiveDefault': 'Random check, feature test and customer follow-up',

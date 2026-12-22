@@ -101,34 +101,13 @@ struct StorySentinelView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Le seul geste qui répare : le bouton plein du kit, en 56 pt (#25565).
     private var boutonMettreAJour: some View {
-        Button(action: onUpdate) {
-            Text(StorySentinelCopy.update)
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .tracking(1.4)
-                .foregroundStyle(MeeshyColors.indigo950)
-                .frame(maxWidth: .infinity)
-                // 52 pt : au-delà des 44 pt minimum, parce que c'est le seul
-                // geste qui répare (dimension 5).
-                .frame(height: 52)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
-                        .fill(MeeshyColors.indigo400)
-                )
-        }
-        .buttonStyle(.plain)
+        MeeshyButton(StorySentinelCopy.update, kind: .primary, size: .s56, width: .fill, action: onUpdate)
     }
 
     private var boutonPasser: some View {
-        Button(action: onSkip) {
-            Text(StorySentinelCopy.skip)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .tracking(1.2)
-                .foregroundStyle(.white.opacity(0.66))
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-        }
-        .buttonStyle(.plain)
+        MeeshyButton(StorySentinelCopy.skip, kind: .text, size: .s44, width: .fill, tint: .white, action: onSkip)
     }
 }
 

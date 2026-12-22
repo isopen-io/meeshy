@@ -60,16 +60,12 @@ struct ShareIncomingStrip: View {
                 }
                 .opacity(isOver ? 0.6 : 1)
             if media.count > 1 {
-                Button { onRemove(piece.id) } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.black.opacity(0.6))
-                        .font(.title3)
-                        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget, alignment: .topTrailing)
-                }
-                .buttonStyle(.plain)
-                .offset(x: MeeshySpacing.xs, y: -MeeshySpacing.xs)
-                .accessibilityHidden(true)
+                // Disque de verre du kit, posé sur la vignette (ton `.deep`, sur média) ; sa cible s'étend à 44.
+                // Masqué à VoiceOver : la tuile porte déjà l'action « Retirer ».
+                MeeshyGlassButton(systemImage: "xmark", label: ShareSheetCopy.remove, size: .s32, tone: .deep,
+                                  action: { onRemove(piece.id) })
+                    .offset(x: MeeshySpacing.xs, y: -MeeshySpacing.xs)
+                    .accessibilityHidden(true)
             }
         }
         .accessibilityElement(children: .ignore)

@@ -8,6 +8,7 @@ import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { callRoundTone } from '@/test-support/call-round';
 
 import { CallScreen } from './call-screen';
 
@@ -114,9 +115,8 @@ const mount = (overrides: Partial<ActiveCall> = {}) => {
 
 /** Le ton que le bouton porte : le disque de verre dessiné, ou le disque blanc plein de l'enclenché. */
 const toneOf = (button: HTMLElement | null): 'disc' | 'active' | null => {
-  if (button === null) return null;
-  if (button.className.split(' ').includes('glass-call-disc')) return 'disc';
-  return button.style.background === 'var(--color-on-media)' ? 'active' : null;
+  const tone = callRoundTone(button);
+  return tone === 'disc' || tone === 'active' ? tone : null;
 };
 
 describe('« Sortie » s’allume quand le son part vers un appareil externe (P1.6)', () => {

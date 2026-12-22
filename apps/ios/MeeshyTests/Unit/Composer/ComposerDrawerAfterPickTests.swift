@@ -263,7 +263,7 @@ final class ComposerToolbarRowLawTests: XCTestCase {
         let side = try source("Meeshy/Features/Main/Components/ComposerFieldSideDoors.swift")
         XCTAssertTrue(side.contains("if placement.mic { ComposerMicHoldDoor("), "le micro suit le palier du texte, à côté du champ (#25386)")
         XCTAssertTrue(line.contains("ComposerFieldSideDoors(placement: linePlacement"), "la ligne remet sa loi aux boutons à côté du champ")
-        XCTAssertTrue(field.contains("if placement.wand == .field { wandButton"), "la baguette vit dans le champ au palier court")
+        XCTAssertTrue(field.contains("if placement.wand == .field {") && field.contains("wandButton.padding("), "la baguette vit dans le champ au palier court")
         XCTAssertFalse(field.contains("emojiDoor"), "#24592 : plus de porte emoji dans le champ")
         XCTAssertFalse(field.contains("resolvedShowVoice && !isFocused"), "plus de micro décidé par le seul focus")
     }
