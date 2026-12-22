@@ -161,6 +161,15 @@ describe('répondre depuis la bannière réduit l’appel', () => {
     expect(names()).toEqual(['accept', 'collapse']);
   });
 
+  test('sous une modale qui couvre l’écran (#25914), l’appel décroché reste en plein écran : rien ne le réduit sous elle', () => {
+    for (const media of ['audio', 'video'] as const) {
+      said.length = 0;
+      act(() => root.render(<CallIncomingBanner key={media} call={ringing({ media })} screenCovered={() => true} />));
+      act(() => control('answer').click());
+      expect(names()).toEqual(['accept']);
+    }
+  });
+
   test('Refuser refuse, sans rien réduire ; un second toucher ne refait rien', () => {
     mount(ringing());
     act(() => control('decline').click());

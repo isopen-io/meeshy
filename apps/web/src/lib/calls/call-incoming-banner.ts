@@ -39,5 +39,12 @@ export function bannerDragOutcome(translation: number, predicted: number): Banne
   return 'settle';
 }
 
-/** Décroché depuis la bannière, l'appel se réduit : audio ⇒ bandeau, vidéo ⇒ vignette (`CallReducedForm`, iOS). */
-export const bannerAnswerLanding = (isVideo: boolean): Extract<CallDisplay, 'pill' | 'bubble'> => (isVideo ? 'bubble' : 'pill');
+/**
+ * Décroché depuis la bannière, l'appel se réduit : audio ⇒ bandeau, vidéo ⇒ vignette (`CallReducedForm`, iOS). Sauf
+ * sous une modale qui couvre l'écran (#25914) : réduit, il se peindrait sous elle, vivant et invisible — l'écran
+ * d'appel est alors le seul point de retour qui passe au-dessus (iOS : `CallReturnPoint.showsBubble`).
+ */
+export const bannerAnswerLanding = ({ isVideo, screenCovered }: { readonly isVideo: boolean; readonly screenCovered: boolean }): Extract<CallDisplay, 'pill' | 'bubble' | 'full'> => {
+  if (screenCovered) return 'full';
+  return isVideo ? 'bubble' : 'pill';
+};

@@ -64,6 +64,8 @@ export type FixtureCallPeerProbe = {
   readonly react: (emoji: string) => void;
   /** Une AUTRE personne rejoint l'appel, caméra coupée (`call:participant-joined`) : l'appel passe à trois (#8743). */
   readonly join: (person: { readonly userId: string; readonly name: string }) => void;
+  /** Le pair APPELLE le lecteur (#25914) : `call:initiated` tel que la passerelle le diffuse à l'appelé. */
+  readonly ring: (call: { readonly conversationId: string; readonly media: 'audio' | 'video' }) => void;
 };
 
 export type FixtureCallPeer = {
@@ -156,6 +158,7 @@ export function createFixtureCallPeer(deps: FixtureCallPeerDeps): FixtureCallPee
   const TRANSCRIPTS: ReadonlySet<string> = new Set([CLIENT_EVENTS.CALL_TRANSCRIPTION_SEGMENT, CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE]);
   const CONTROLS: ReadonlySet<string> = new Set([CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, CLIENT_EVENTS.CALL_MUTE_PARTICIPANT, CLIENT_EVENTS.CALL_REACTION]);
   let spoken = 0;
+  let rings = 0;
 
   const inbound = async (kind: 'audio' | 'video', field: 'framesDecoded' | 'packetsReceived'): Promise<number> => {
     const report = await pc?.getStats();
@@ -254,6 +257,13 @@ export function createFixtureCallPeer(deps: FixtureCallPeerDeps): FixtureCallPee
       },
       react: (emoji) => {
         if (callId !== null) deps.fire(SERVER_EVENTS.CALL_REACTION_RECEIVED, { callId, userId: CALL_PEER_USER_ID, emoji, timestamp: Date.now() });
+      },
+      ring: (call) => {
+        rings += 1;
+        const id = `call-fixture-ring-${call.conversationId}-${rings}`;
+        callId = id;
+        const initiator = { userId: CALL_PEER_USER_ID, username: 'nadia', displayName: CALL_PEER_NAME };
+        deps.fire(SERVER_EVENTS.CALL_INITIATED, { callId: id, conversationId: call.conversationId, type: call.media, conversationType: 'direct', initiator, participants: [{ id: CALL_PEER_PARTICIPANT_ID, ...initiator, isAudioEnabled: true, isVideoEnabled: call.media === 'video' }] });
       },
       join: (person) => {
         if (callId !== null) deps.fire(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId, participant: { id: `p-${person.userId}`, userId: person.userId, displayName: person.name, isAudioEnabled: true, isVideoEnabled: false } });
