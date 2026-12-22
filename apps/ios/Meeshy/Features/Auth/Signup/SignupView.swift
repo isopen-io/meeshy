@@ -427,8 +427,8 @@ struct SignupView: View {
 
     private var legalNotice: some View {
         Text(legalSentence)
-            .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-            .foregroundStyle(theme.textMuted)
+            .font(MeeshyFont.relative(MeeshyFont.bodySize))
+            .foregroundStyle(theme.textSecondary)
             .tint(MeeshyColors.indigo500)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in
@@ -463,12 +463,12 @@ struct SignupView: View {
         Button {
             onSwitchToLogin?(viewModel.loginEmail)
         } label: {
-            Text(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
+            Text(String(localized: "auth.signup.haveAccount", defaultValue: "Je me connecte à mon compte", bundle: .main))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .accessibilityLabel(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
+        .accessibilityLabel(String(localized: "auth.signup.haveAccount", defaultValue: "Je me connecte à mon compte", bundle: .main))
     }
 
     // MARK: - Action

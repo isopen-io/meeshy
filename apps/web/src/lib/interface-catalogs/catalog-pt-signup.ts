@@ -49,7 +49,7 @@ const ptSignup = {
   'signup.legal': 'Ao continuar, você aceita os {terms} e a {privacy}.',
   'signup.legal.terms': 'termos de uso',
   'signup.legal.privacy': 'política de privacidade',
-  'signup.haveAccount': 'Já tenho uma conta',
+  'signup.haveAccount': 'Entrar na minha conta',
   'signup.country.title': 'País',
   'signup.country.search': 'Buscar um país',
   'signup.country.none': 'Nenhum país corresponde a “{query}”.',

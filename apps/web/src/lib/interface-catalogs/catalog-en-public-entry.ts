@@ -27,6 +27,7 @@ const enPublicEntry = {
   'login.submit': 'Sign in',
   'login.submit.busy': 'Signing in…',
   'login.continue': 'Sign me in',
+  'login.sendEmailLink': 'Send a sign-in link by email',
   'login.password.requiredOrEmail': 'Enter your password, or your email to receive a code.',
   'login.forgotPassword': 'Forgot password?',
   'login.forgotPassword.label': 'Forgot password',

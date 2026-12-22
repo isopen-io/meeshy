@@ -14,7 +14,7 @@ class LoginDoorTest {
 
     @Test
     fun resolve_withAPasswordMadeOfSpaces_stillOpensThePasswordDoor() {
-        assertThat(LoginDoor.resolve("ada@meeshy.me", " ")).isEqualTo(LoginDoor.Password)
+        assertThat(LoginDoor.resolve("ada@meeshy.me", "      ")).isEqualTo(LoginDoor.Password)
     }
 
     @Test
@@ -46,15 +46,34 @@ class LoginDoorTest {
     }
 
     @Test
-    fun canContinue_isTrueAsSoonAsTheIdentifierExists_withoutAnyPassword() {
-        assertThat(LoginDoor.canContinue("ada", isSubmitting = false)).isTrue()
+    fun resolve_withAStartedPassword_waitsForTheServerMinimumMinusTwo() {
+        assertThat(LoginDoor.PASSWORD_UNLOCK_LENGTH).isEqualTo(SignupForm.PASSWORD_MIN_LENGTH - 2)
+        listOf("ada", "ada@meeshy.me", "+33612345678").forEach { identifier ->
+            assertThat(LoginDoor.resolve(identifier, "abc")).isEqualTo(LoginDoor.NeedsPasswordOrEmail)
+            assertThat(LoginDoor.resolve(identifier, "abcd")).isEqualTo(LoginDoor.Password)
+        }
+    }
+
+    @Test
+    fun canContinue_withoutAPassword_onlyForAnEmail() {
+        assertThat(LoginDoor.canContinue("ada@meeshy.me", "", isSubmitting = false)).isTrue()
+        assertThat(LoginDoor.canContinue("ada", "", isSubmitting = false)).isFalse()
+        assertThat(LoginDoor.canContinue("+33612345678", "", isSubmitting = false)).isFalse()
+    }
+
+    @Test
+    fun canContinue_withAPassword_forEveryIdentifier() {
+        listOf("ada", "ada@meeshy.me", "+33612345678").forEach { identifier ->
+            assertThat(LoginDoor.canContinue(identifier, "abc", isSubmitting = false)).isFalse()
+            assertThat(LoginDoor.canContinue(identifier, "abcd", isSubmitting = false)).isTrue()
+        }
     }
 
     @Test
     fun canContinue_isFalseOnABlankIdentifierOrWhileSubmitting() {
-        assertThat(LoginDoor.canContinue("", isSubmitting = false)).isFalse()
-        assertThat(LoginDoor.canContinue("   ", isSubmitting = false)).isFalse()
-        assertThat(LoginDoor.canContinue("ada", isSubmitting = true)).isFalse()
+        assertThat(LoginDoor.canContinue("", "secret", isSubmitting = false)).isFalse()
+        assertThat(LoginDoor.canContinue("   ", "secret", isSubmitting = false)).isFalse()
+        assertThat(LoginDoor.canContinue("ada", "secret", isSubmitting = true)).isFalse()
     }
 
     @Test
