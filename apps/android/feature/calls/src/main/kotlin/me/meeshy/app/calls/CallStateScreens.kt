@@ -36,13 +36,19 @@ internal fun CallCaption(text: String) {
 }
 
 @Composable
-internal fun endedLabel(reason: CallEndReason?): String = when (CallStatusLabelLaw.motive(reason)) {
+internal fun endedLabel(reason: CallEndReason?): String = when (val motive = CallStatusLabelLaw.motive(reason)) {
+    CallEndMotive.Failed -> failureLabel(reason)
+    else -> endedMotiveLabel(motive)
+}
+
+/** #24395 — le motif de fin seul, UNE source pour la carte du plein écran et pour la vignette réduite. */
+@Composable
+internal fun endedMotiveLabel(motive: CallEndMotive): String = when (motive) {
     CallEndMotive.Local -> stringResource(R.string.call_ended_local)
-    CallEndMotive.Remote -> stringResource(R.string.call_ended_remote)
+    CallEndMotive.Remote, CallEndMotive.Failed -> stringResource(R.string.call_ended_remote)
     CallEndMotive.Rejected -> stringResource(R.string.call_ended_declined)
     CallEndMotive.Missed -> stringResource(R.string.call_ended_missed)
     CallEndMotive.ConnectionLost -> stringResource(R.string.call_ended_connection_lost)
-    CallEndMotive.Failed -> failureLabel(reason)
 }
 
 @Composable
