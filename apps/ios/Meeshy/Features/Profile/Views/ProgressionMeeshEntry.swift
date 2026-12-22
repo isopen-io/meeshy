@@ -190,6 +190,7 @@ struct ProgressionMeeshDetail: View {
                         : ProgressionCopy.meeshMintAction(meesh.mintCost),
                     kind: .primary, width: .fill, tint: tint, isPending: isMinting, action: onMint
                 )
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(isMinting ? "progression.meesh.minting" : "progression.meesh.mint")
                 .padding(.top, MeeshySpacing.xs)
 
