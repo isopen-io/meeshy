@@ -1,13 +1,16 @@
 import { currentCredential } from '@/lib/api/client';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { Attachment } from '@/lib/api/types';
-import { currentGallerySaver } from '@/lib/gallery/gallery-saver';
+import { currentGallerySaver, galleryMediaEssence, type GallerySaver } from '@/lib/gallery/gallery-saver';
+import { galleryDigest, idbGallerySavedRegistry, type GallerySavedRegistry } from '@/lib/gallery/saved-registry';
 import { saveToGallery } from '@/lib/gallery/save-to-gallery';
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { browserFileDeliveryHost } from '@/lib/media/file-delivery-host';
 import type { StoreApi } from 'zustand/vanilla';
+import type { FileDeliveryPortal } from './deliver-file';
 import { downloadProgressStore, type DownloadProgressState } from './download-progress';
 import type { DownloadFileDeps } from './download-file';
+import type { SaveAgainAnswer, SaveAgainPlace } from './save-again-copy';
 
 /**
  * ENREGISTRER UNE PIÈCE (#6303 ; extrait de `viewer-media-actions.tsx` au
@@ -67,17 +70,68 @@ export async function fetchPiece(attachment: SavableMedia, options: FetchPieceOp
   }
 }
 
-export async function savePiece(attachment: SavableMedia): Promise<NoticeKey> {
+/** Ce dont l'enregistrement dépend — injectable pour les témoins. */
+export type SavePieceDoors = {
+  readonly saver: GallerySaver | null;
+  readonly saved: GallerySavedRegistry;
+  readonly ask: (place: SaveAgainPlace) => Promise<SaveAgainAnswer>;
+  readonly portal: () => Promise<FileDeliveryPortal | null>;
+  readonly fetch?: FetchPieceOptions;
+};
+
+const appDoors = (): SavePieceDoors => ({
+  saver: currentGallerySaver(),
+  saved: idbGallerySavedRegistry(),
+  ask: (place) =>
+    import('@/components/save-again-dialog').then(
+      ({ askSaveAgain }) => askSaveAgain(place),
+      () => 'unasked' as const,
+    ),
+  portal: () => import('@/lib/media/deliver-file').then(({ fileDeliveryPortal }) => fileDeliveryPortal(browserFileDeliveryHost())),
+});
+
+/**
+ * UNE SECONDE FOIS, ON DEMANDE (#25951) — jumelle d'Android et d'iOS (#25143).
+ *
+ * - Dans la GALERIE de la coque, c'est elle qui dit si le média y est encore :
+ *   supprimé, il se réenregistre sans question.
+ * - AILLEURS, seul le souvenir de ce que Meeshy a livré existe : l'identifiant
+ *   de la pièce, lu avant tout téléchargement, puis l'empreinte des octets, qui
+ *   reconnaît la même image transférée. Question impossible à afficher : le
+ *   fichier part, comme avant.
+ */
+export async function savePiece(attachment: SavableMedia, doors: SavePieceDoors = appDoors()): Promise<NoticeKey> {
+  const { saver, saved, ask } = doors;
   try {
-    const fetched = await fetchPiece(attachment);
+    const byGallery = saver !== null && galleryMediaEssence(attachment.mimeType) !== null;
+    const pieceKey = `delivered:piece:${attachment.id}`;
+    const knownPiece = !byGallery && (await saved.lookup(pieceKey)) !== null;
+    if (knownPiece && (await ask('app')) === 'keep') return 'media.viewer.already_saved';
+
+    const fetched = await fetchPiece(attachment, doors.fetch);
     if (fetched.status === 'failed') return fetched.notice;
-    const mimeType = fetched.blob.type !== '' ? fetched.blob.type : attachment.mimeType;
-    const gallery = await saveToGallery({ saver: currentGallerySaver(), blob: fetched.blob, fileName: fetched.fileName, mimeType });
+    const { blob, fileName } = fetched;
+    const mimeType = blob.type !== '' ? blob.type : attachment.mimeType;
+
+    const gallery = await saveToGallery({ saver, blob, fileName, mimeType });
+    if (gallery === 'media.viewer.already_saved' && (await ask('gallery')) === 'copy') {
+      return (await saveToGallery({ saver, blob, fileName, mimeType, copy: true })) ?? 'media.viewer.save_failed';
+    }
     if (gallery !== null) return gallery;
-    const { fileDeliveryPortal } = await import('@/lib/media/deliver-file');
-    const portal = fileDeliveryPortal(browserFileDeliveryHost());
-    const outcome = portal === null ? 'unavailable' : await portal.deliver(fetched.blob, fetched.fileName, mimeType);
-    if (outcome === 'delivered') return 'media.viewer.saved';
+
+    const contentKey = await galleryDigest(blob).then(
+      (digest) => `delivered:${digest}`,
+      () => null,
+    );
+    if (!knownPiece && contentKey !== null && (await saved.lookup(contentKey)) !== null && (await ask('app')) === 'keep') {
+      return 'media.viewer.already_saved';
+    }
+    const portal = await doors.portal();
+    const outcome = portal === null ? 'unavailable' : await portal.deliver(blob, fileName, mimeType);
+    if (outcome === 'delivered') {
+      await Promise.all([pieceKey, ...(contentKey === null ? [] : [contentKey])].map((key) => saved.mark(key, null)));
+      return 'media.viewer.saved';
+    }
     return outcome === 'expired' ? 'media.viewer.retry' : 'media.viewer.save_failed';
   } catch {
     return 'media.viewer.offline';
