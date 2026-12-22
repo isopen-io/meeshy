@@ -5,7 +5,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { callActions } from '@/lib/calls/call-actions';
 import { callJournalMemory } from '@/lib/calls/call-journal-memory';
 import { callIdentityOf, callNoticeGesture, callNoticeOffer, callParticipantsLine, type CallNoticeGesture, type CallNoticeOffer, type CallNoticeTarget } from '@/lib/calls/call-notice';
-import { useCallPresence } from '@/lib/calls/call-presence';
+import { useCallPresence, type CallPresence } from '@/lib/calls/call-presence';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { conversationActiveCallQuery } from '@/lib/calls/conversation-active-call-query';
 import { repairEndedCall } from '@/lib/calls/ended-call-repair';
@@ -50,8 +50,8 @@ export function CallNotice({
   readonly language: InterfaceLanguage;
 }) {
   const target = callTarget !== null && callsAvailable() ? callTarget : null;
-  const gesture = useCallNoticeGesture(target);
-  const presence = useCallPresence({ callId: target?.callId ?? '' });
+  const presence = useCallPresence({ callId: target?.callId ?? null });
+  const gesture = useCallNoticeGesture(target, presence);
   const offer = target === null ? null : callNoticeOffer(gesture, { live: target.live, presence });
   const participants = callTarget === null ? null : callParticipantsLine({ participants: callTarget.participants, viewerId: callTarget.viewerId, language });
   const shown = target?.live === true && offer === 'call-back' ? { ...row, text: translate(language, 'call.ended.remote') } : row;
@@ -71,15 +71,16 @@ const repairedCalls = new Set<string>();
 /**
  * Le geste de la carte (#19778, `callNoticeGesture`) : une carte « en cours » reconfirme le sondage du fil à
  * chaque montage (`staleTime: 0`, requête partagée avec la pastille de l'en-tête) ; quand la passerelle ne voit
- * plus cet appel, la carte répare ce que le client en tenait pour vivant (`repairEndedCall`).
+ * plus cet appel, la carte répare ce que le client en tenait pour vivant (`repairEndedCall`) — sauf si l'onglet
+ * EST dans cet appel (#24243) : il en sait plus qu'un sondage qui ne le nomme pas encore.
  */
-function useCallNoticeGesture(target: CallNoticeTarget | null): CallNoticeGesture | null {
+function useCallNoticeGesture(target: CallNoticeTarget | null, presence: CallPresence): CallNoticeGesture | null {
   const live = target?.live === true;
   const probe = useQuery({ ...conversationActiveCallQuery(target?.conversationId ?? ''), enabled: live, staleTime: 0 }, appQueryClient);
   const gesture = target === null ? null : callNoticeGesture(target, { served: probe.data, confirming: probe.isFetching });
   const conversationId = target?.conversationId ?? null;
   const callId = target?.callId ?? null;
-  const ended = live && gesture === 'call-back';
+  const ended = live && gesture === 'call-back' && presence !== 'in-the-call';
   useEffect(() => {
     if (!ended || conversationId === null || callId === null || repairedCalls.has(callId)) return;
     repairedCalls.add(callId);
@@ -159,7 +160,14 @@ function CallNoticeAction({ target, offer, languages, language }: { readonly tar
   return (
     <>
       {offer === null ? null : (
-        <button type="button" data-call-notice-action={offer} onClick={onClick} className="min-h-11 rounded-chip px-3 text-[12.5px] font-semibold" style={{ color: 'var(--accent)' }}>
+        <button
+          type="button"
+          data-call-notice-action={offer}
+          onClick={onClick}
+          {...(offer === 'in-the-call' ? { 'aria-description': translate(language, 'call.action.return') } : {})}
+          className="min-h-11 rounded-chip px-3 text-[12.5px] font-semibold"
+          style={{ color: 'var(--accent)' }}
+        >
           {translate(language, OFFER_WORDS[offer])}
         </button>
       )}

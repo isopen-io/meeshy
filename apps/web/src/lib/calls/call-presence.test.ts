@@ -38,6 +38,11 @@ describe('callPresence — par callId', () => {
   test('un appel sortant dont la passerelle n’a pas encore servi l’identifiant ne ressemble à aucun appel annoncé', () => {
     expect(callPresence(callIn({ kind: 'outgoing' }, { callId: null }), { callId: 'call-1' })).toBe('not-in');
   });
+
+  test('une surface sans identifiant servi ne ressemble à aucun appel, même à un appel sortant encore sans identifiant', () => {
+    expect(callPresence(callIn({ kind: 'connected' }), { callId: null })).toBe('not-in');
+    expect(callPresence(callIn({ kind: 'outgoing' }, { callId: null }), { callId: null })).toBe('not-in');
+  });
 });
 
 describe('callPresence — par conversationId', () => {

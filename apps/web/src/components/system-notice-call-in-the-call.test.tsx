@@ -2,8 +2,12 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { conversationActiveCallQueryKey } from '@/lib/api/call-sessions';
+import { conversationQueryKey } from '@/lib/api/conversations';
+import type { ListConversation } from '@/lib/api/list-preview';
+import type { Conversation } from '@/lib/api/types';
 import { FIXTURE_ACTIVE_CALL_KEY, FIXTURE_LIVE_CALL_ID } from '@/lib/api/fixtures-calls';
 import { appQueryClient } from '@/lib/api/query-client';
+import { callActions } from '@/lib/calls/call-actions';
 import { callNoticeOffer, type CallNoticeTarget } from '@/lib/calls/call-notice';
 import { callStore, type ActiveCall, type CallPhase } from '@/lib/calls/call-store';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -44,8 +48,8 @@ afterEach(() => {
   localStorage.removeItem(FIXTURE_ACTIVE_CALL_KEY);
 });
 
-const mount = async () => {
-  localStorage.setItem(FIXTURE_ACTIVE_CALL_KEY, FIXTURE_LIVE_CALL_ID);
+const mount = async ({ served = true }: { readonly served?: boolean } = {}) => {
+  if (served) localStorage.setItem(FIXTURE_ACTIVE_CALL_KEY, FIXTURE_LIVE_CALL_ID);
   const host = await mounter.mount(<SystemNotice row={liveRow} timeString="12:40" surface="bubble" callTarget={target} language="fr" />);
   await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 30))));
   return host.querySelector<HTMLButtonElement>('[data-call-notice-action]');
@@ -63,6 +67,35 @@ describe('la bulle d’un appel en cours selon la présence de l’onglet (#2424
     const action = await mount();
     expect(action?.getAttribute('data-call-notice-action')).toBe('in-the-call');
     expect(action?.textContent).toBe('Vous êtes dans l’appel');
+    expect(action?.getAttribute('aria-description')).toBe('Revenir à l’appel');
+  });
+
+  test('dans cet appel : le toucher ramène l’écran d’appel, jamais un second join', async () => {
+    callStore.setState({ call: callIn({ kind: 'connected' }) });
+    const seen: string[] = [];
+    const original = { expand: callActions.expand, join: callActions.join, start: callActions.start };
+    callActions.expand = () => void seen.push('expand');
+    callActions.join = () => void seen.push('join');
+    callActions.start = () => void seen.push('start');
+    try {
+      const action = await mount();
+      act(() => action?.click());
+      expect(seen).toEqual(['expand']);
+    } finally {
+      Object.assign(callActions, original);
+    }
+  });
+
+  test('dans cet appel, un sondage qui ne le nomme pas encore ne « répare » rien : la rangée de liste garde son appel', async () => {
+    callStore.setState({ call: callIn({ kind: 'connected' }) });
+    appQueryClient.setQueryData(conversationQueryKey(CONVERSATION), { id: CONVERSATION, activeCall: { id: FIXTURE_LIVE_CALL_ID, kind: 'video' } } as unknown as Conversation);
+    try {
+      const action = await mount({ served: false });
+      expect(action?.getAttribute('data-call-notice-action')).toBe('in-the-call');
+      expect(appQueryClient.getQueryData<ListConversation>(conversationQueryKey(CONVERSATION))?.activeCall?.id).toBe(FIXTURE_LIVE_CALL_ID);
+    } finally {
+      appQueryClient.removeQueries({ queryKey: conversationQueryKey(CONVERSATION) });
+    }
   });
 
   test('dans un AUTRE appel : « Rejoindre » reste proposé', async () => {

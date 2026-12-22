@@ -70,6 +70,7 @@ const ptCall = {
   'call.bubble.callBack': 'Ligar de volta',
   'call.bubble.join': 'Entrar',
   'call.live.self.in': 'Você está na chamada',
+  'call.list.inside': 'Dentro',
   'call.card.participants.you': 'você',
   'call.callBack.named': 'Ligar de volta a {name}',
   'call.you': 'Você',

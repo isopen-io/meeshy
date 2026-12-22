@@ -14,7 +14,8 @@ import { callStore, type ActiveCall } from './call-store';
  */
 export type CallPresence = 'not-in' | 'in-the-call' | 'ringing-here' | 'ended-here';
 
-export type CallPresenceTarget = { readonly callId: string } | { readonly conversationId: string };
+/** Un `callId` absent (`null` : la bulle n'en a pas reçu) ne ressemble à aucun appel, pas même à un appel sortant encore sans identifiant. */
+export type CallPresenceTarget = { readonly callId: string | null } | { readonly conversationId: string };
 
 const presenceWhenMatching = (call: ActiveCall): CallPresence => {
   if (call.phase.kind === 'ended') return 'ended-here';
@@ -23,7 +24,7 @@ const presenceWhenMatching = (call: ActiveCall): CallPresence => {
 
 export function callPresence(call: ActiveCall | null, target: CallPresenceTarget): CallPresence {
   if (call === null) return 'not-in';
-  const matches = 'callId' in target ? call.callId === target.callId : call.conversationId === target.conversationId;
+  const matches = 'callId' in target ? target.callId !== null && call.callId === target.callId : call.conversationId === target.conversationId;
   return matches ? presenceWhenMatching(call) : 'not-in';
 }
 

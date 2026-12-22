@@ -70,6 +70,7 @@ const frCall = {
   'call.bubble.callBack': 'Rappeler',
   'call.bubble.join': 'Rejoindre',
   'call.live.self.in': 'Vous êtes dans l’appel',
+  'call.list.inside': 'Dedans',
   'call.card.participants.you': 'vous',
   'call.callBack.named': 'Rappeler {name}',
   'call.you': 'Vous',

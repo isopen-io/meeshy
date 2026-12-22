@@ -277,7 +277,7 @@ export function LensJoinCallButton({
   request,
   label,
   text,
-  insideText,
+  inside,
   onJoin,
   onReturn,
   outOfTabOrder,
@@ -287,8 +287,11 @@ export function LensJoinCallButton({
   readonly label: string;
   /** Le mot visible — « Rejoindre ». */
   readonly text: string;
-  /** Le mot quand l'onglet EST dans l'appel (#24243) — « Vous êtes dans l'appel » : le geste ramène l'écran d'appel. */
-  readonly insideText: string;
+  /**
+   * Quand l'onglet EST dans l'appel (#24243, iOS `LiveCallSelfCopy`) : la pastille dit un mot (« Dedans »), le
+   * lecteur d'écran entend la phrase (« Vous êtes dans l'appel ») puis ce que fait le geste (« Revenir à l'appel »).
+   */
+  readonly inside: { readonly text: string; readonly label: string; readonly hint: string };
   readonly onJoin: (request: JoinCallRequest) => void;
   /** Le retour à l'écran d'appel (#24243), jamais un second `join`. */
   readonly onReturn: () => void;
@@ -297,15 +300,16 @@ export function LensJoinCallButton({
 }) {
   const presence = useCallPresence({ conversationId: request.conversationId });
   if (presence === 'ringing-here' || presence === 'ended-here') return null;
-  const inside = presence === 'in-the-call';
+  const isInside = presence === 'in-the-call';
   return (
     <button
       type="button"
       data-lens-join={request.callId}
       data-lens-join-state={presence}
       {...(outOfTabOrder === true ? { tabIndex: -1 } : {})}
-      aria-label={inside ? insideText : label}
-      onClick={() => (inside ? onReturn() : onJoin(request))}
+      aria-label={isInside ? inside.label : label}
+      {...(isInside ? { 'aria-description': inside.hint } : {})}
+      onClick={() => (isInside ? onReturn() : onJoin(request))}
       className="relative z-10 grid min-h-11 min-w-11 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ outlineColor: 'var(--color-success)' }}
     >
@@ -316,7 +320,7 @@ export function LensJoinCallButton({
         style={{ height: 28, color: 'var(--color-success)', backgroundColor: 'color-mix(in srgb, var(--color-success) 8%, transparent)' }}
       >
         <PreviewGlyph icon={request.media === 'video' ? 'call-video' : 'call-audio'} />
-        {inside ? insideText : text}
+        {isInside ? inside.text : text}
       </span>
     </button>
   );
