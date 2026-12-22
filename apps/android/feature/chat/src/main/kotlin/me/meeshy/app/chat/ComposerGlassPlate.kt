@@ -1,6 +1,5 @@
 package me.meeshy.app.chat
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -27,8 +26,7 @@ import me.meeshy.sdk.model.accessibility.MotionSpecs
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.kit.ProvideMeeshyGlassNesting
-import me.meeshy.ui.motion.meeshyEnter
-import me.meeshy.ui.motion.meeshyExit
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -83,19 +81,13 @@ internal const val COMPOSER_PLATE_TAG = "composer-plate"
  */
 @Composable
 internal fun <T : Any> ComposerContextBand(value: T?, content: @Composable (T) -> Unit) {
-    val still = LocalReduceMotion.current
-    val last = remember { RetainedBand<T>() }
-    if (value != null) last.value = value
-    AnimatedVisibility(
-        visible = value != null,
-        enter = meeshyEnter(still, fadeIn(composerRise()) + expandVertically(composerRise(), expandFrom = Alignment.Top)),
-        exit = meeshyExit(still, fadeOut(composerRise()) + shrinkVertically(composerRise(), shrinkTowards = Alignment.Top)),
-    ) {
-        last.value?.let { content(it) }
-    }
+    MeeshyAnimatedVisibility(
+        value = value,
+        enter = fadeIn(composerRise()) + expandVertically(composerRise(), expandFrom = Alignment.Top),
+        exit = fadeOut(composerRise()) + shrinkVertically(composerRise(), shrinkTowards = Alignment.Top),
+        label = "composerContextBand",
+    ) { shown -> content(shown) }
 }
-
-private class RetainedBand<T>(var value: T? = null)
 
 /** L'emplacement du chevron de repli fourni par l'hôte, posé dans l'angle haut droit de la plaque. */
 @Composable
