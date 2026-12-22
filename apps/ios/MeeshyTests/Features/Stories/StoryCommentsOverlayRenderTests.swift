@@ -314,3 +314,14 @@ final class StoryBackgroundAudioCreditTests: XCTestCase {
         XCTAssertTrue(card.contains(".lineLimit(2)"), "le message tient deux lignes")
     }
 }
+
+/// La fiche « Vues » ouverte depuis le rail de l'auteur attend par l'anneau du kit.
+final class PublicationViewersSheetWaitGuardTests: XCTestCase {
+
+    func test_theViewersSheet_waitsWithTheKitRing() throws {
+        let sheet = MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(
+            of: "Meeshy/Features/Main/Views/PublicationViewersSheet.swift"))
+        XCTAssertFalse(sheet.contains("ProgressView("))
+        XCTAssertTrue(sheet.contains("MeeshyProgressRing(progress: nil"))
+    }
+}
