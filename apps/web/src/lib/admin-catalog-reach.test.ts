@@ -35,7 +35,11 @@ import { KIT_ROUTES, ROUTES } from '@/routes/route-table';
  * d'administration. Ni la branche `__SHELL__ = true` qu'il ne résout pas, ni un
  * écran d'administration enveloppé ou rangé sous `components/admin` (#25654).
  * Le graphe CONSTRUIT est gardé en plus par `measure-weight.mjs`
- * (`dynamic_only: true`) : un import statique du chunk y est rouge.
+ * (`dynamic_only: true`) : un import statique du chunk y est rouge ; et, pour
+ * toute la famille que ce texte ne lit pas (chargeur `function`/`let`/annoté,
+ * `$x`, spécificateur relatif ou en gabarit, alias importé, écran public qui
+ * importe lui-même l'administration), par `vite/admin-reach.ts` (#25657) : la
+ * construction échoue.
  */
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const LOADER_FILE = 'lib/i18n-admin-catalog.ts';

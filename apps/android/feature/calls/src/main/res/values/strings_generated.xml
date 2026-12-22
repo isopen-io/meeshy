@@ -306,6 +306,9 @@
     <string name="call_transcript_show_translated">Show translation</string>
     <string name="call_transcript_toggle_show_original">Show original</string>
     <string name="call_transcript_toggle_show_translation">Show translation</string>
+    <string name="call_transcription_permission_accept">Transcribe</string>
+    <string name="call_transcription_permission_decline">Not now</string>
+    <string name="call_transcription_permission_peer">The other person is reading captions. Transcribe your voice?</string>
     <string name="call_unknown_peer">Unknown</string>
     <string name="call_video_hold_blocked">Video unavailable while the call is on hold</string>
     <string name="call_video_permission_denied">Camera: access denied — tap to open Settings</string>
