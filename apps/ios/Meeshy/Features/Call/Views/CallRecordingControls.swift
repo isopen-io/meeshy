@@ -320,9 +320,19 @@ struct CallRecordingOverlay: View, Equatable {
     }
 
     private var recordingDot: some View {
+        CallRecordingDot()
+    }
+}
+
+/// #25705 — le point rouge d'un enregistrement en cours : UN dessin, pour la plaque d'enregistrement
+/// de l'appel comme pour le chrono du mode caméra. Muet : les mots qui l'accompagnent disent l'état.
+struct CallRecordingDot: View {
+    var diameter: CGFloat = 10
+
+    var body: some View {
         Circle()
             .fill(MeeshyColors.error)
-            .frame(width: 10, height: 10)
+            .frame(width: diameter, height: diameter)
             .accessibilityHidden(true)
     }
 }

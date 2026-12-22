@@ -47,12 +47,7 @@ struct CallQualitySheet: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             if let overall = model.overall {
-                Text(overall.label)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(overall.tint)
-                    .padding(.horizontal, MeeshySpacing.sm)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(overall.tint.opacity(MeeshyOpacity.light)))
+                MeeshyBadge(.label(overall.label), surface: .tonal, tint: overall.tint)
             }
             Spacer()
             MeeshyGlassButton(

@@ -660,16 +660,14 @@ struct CallModeRecordingStop: View {
         VStack(spacing: MeeshySpacing.md) {
             TimelineView(.periodic(from: startedAt, by: 1)) { context in
                 HStack(spacing: MeeshySpacing.xsPlus) {
-                    Circle()
-                        .fill(MeeshyColors.error)
-                        .frame(width: 8, height: 8)
+                    CallRecordingDot(diameter: 8)
                     Text(CallModeGestureRule.clock(context.date.timeIntervalSince(startedAt)))
                         .font(.footnote.weight(.semibold).monospacedDigit())
                         .foregroundStyle(Color.white)
                 }
                 .padding(.horizontal, MeeshySpacing.smPlus)
                 .padding(.vertical, MeeshySpacing.xs)
-                .background(Capsule().fill(Color.black.opacity(MeeshyOpacity.strong)))
+                .meeshyGlass(in: Capsule(), tone: .deep)
                 .accessibilityHidden(true)
             }
             Button(action: onStop) {

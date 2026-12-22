@@ -891,4 +891,34 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertTrue(source.contains("struct CallTextOnMediaOutline: ViewModifier"))
         XCTAssertTrue(source.contains("MeeshyColors.mediaBackdrop"), "le contour vient de la palette, jamais d'une couleur codée en dur")
     }
+
+    /// #25705 — la puce choisie a UNE recette : le bandeau et les ambiances du cadre l'appellent tous deux.
+    func test_selectedChip_hasOneRecipe_sharedByTheBannerAndTheMoods() throws {
+        for path in ["Meeshy/Features/Call/Views/CallInAppBannerView.swift", "Meeshy/Features/Call/Views/CallFrameMoodChips.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains(".callSelectableChip(isSelected: isSelected"), "\(path) appelle la recette")
+            XCTAssertFalse(source.contains("Capsule().fill(isSelected ? Color.white : Color.clear)"), "\(path) ne redessine pas la puce choisie")
+        }
+    }
+
+    /// #25705 — le chrono du mode caméra est du verre du kit, et son point rouge est celui de la plaque d'enregistrement.
+    func test_cameraRecordingClock_isKitGlass_andSharesTheRecordingDot() throws {
+        let carousel = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallModeCarousel.swift"))
+        XCTAssertTrue(carousel.contains("CallRecordingDot(diameter: 8)"))
+        XCTAssertTrue(carousel.contains(".meeshyGlass(in: Capsule(), tone: .deep)"))
+        XCTAssertFalse(carousel.contains(".background(Capsule().fill(Color.black.opacity(MeeshyOpacity.strong)))"), "aucune capsule sombre faite main")
+        let recording = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
+        XCTAssertTrue(recording.contains("CallRecordingDot()"))
+    }
+
+    /// #25705 — les pastilles d'état de l'appel sont du kit : le verre sur la vignette réduite, la pastille K41 dans le détail de la qualité.
+    func test_statePills_areKitSurfaces() throws {
+        let badges = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallReducedFrameBadges.swift"))
+        XCTAssertTrue(badges.contains(".meeshyGlass(in: Circle(), tone: .deep)"))
+        XCTAssertFalse(badges.contains("Circle().fill(Color.black.opacity("), "aucun disque sombre fait main")
+        let quality = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallQualitySheet.swift"))
+        XCTAssertTrue(quality.contains("MeeshyBadge(.label(overall.label), surface: .tonal, tint: overall.tint)"))
+        XCTAssertFalse(quality.contains("Capsule().fill(overall.tint.opacity("), "aucune capsule teintée faite main")
+    }
 }
+

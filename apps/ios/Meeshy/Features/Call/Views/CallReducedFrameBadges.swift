@@ -42,7 +42,7 @@ struct CallReducedStateBadge: View {
             .font(.caption.weight(.bold))
             .foregroundStyle(CallStateIconColor.color(icon.tone))
             .padding(MeeshySpacing.xsPlus)
-            .background(Circle().fill(Color.black.opacity(MeeshyOpacity.strong)))
+            .meeshyGlass(in: Circle(), tone: .deep)
             .allowsHitTesting(false)
             .accessibilityLabel(icon.accessibilityLabel)
     }
