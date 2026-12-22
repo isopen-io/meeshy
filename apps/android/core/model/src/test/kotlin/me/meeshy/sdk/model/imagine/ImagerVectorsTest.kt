@@ -22,6 +22,7 @@ class ImagerVectorsTest {
         val header: Boolean,
         val names: Boolean,
         val visuals: Int,
+        val withdrawn: Int,
         val framable: Int,
         val audio: Int,
         val languages: Int,
@@ -33,8 +34,8 @@ class ImagerVectorsTest {
         val linkForm: String,
     ) {
         fun toFacts() = ImagerFacts(
-            composes = composes, quote = quote, header = header, names = names, visuals = visuals, framable = framable,
-            audio = audio, languages = languages, moving = moving, scrolls = scrolls, link = link,
+            composes = composes, quote = quote, header = header, names = names, visuals = visuals,
+            withdrawn = withdrawn, framable = framable, audio = audio, languages = languages, moving = moving, scrolls = scrolls, link = link,
             mediaPlace = named(CardMediaPlace.entries, mediaPlace) { it.id },
             arrangement = named(CardMediaArrangement.entries, arrangement) { it.id },
             linkForm = named(CardLinkForm.entries, linkForm) { it.id },

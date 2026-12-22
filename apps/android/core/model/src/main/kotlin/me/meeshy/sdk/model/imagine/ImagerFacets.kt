@@ -86,8 +86,11 @@ data class ImagerFacts(
     /** Un titre ou une date est peint. */
     val header: Boolean = false,
     val names: Boolean = false,
+    /** Les visuels gardés avec la réponse ; le média de tête d'un commentaire n'en est pas. */
     val visuals: Int = 0,
-    /** Les visuels recadrés : un sticker s'inscrit en entier et ne se cadre pas. */
+    /** Ceux que « Choix » a retirés. */
+    val withdrawn: Int = 0,
+    /** Les visuels recadrés, média de tête compris : un sticker s'inscrit en entier et ne se cadre pas. */
     val framable: Int = 0,
     val audio: Int = 0,
     val languages: Int = 1,
@@ -135,7 +138,7 @@ object ImagerFacets {
         ImagerFacet.LANGUAGE -> facts.languages > 1
         ImagerFacet.MEDIA_PLACE -> facts.visuals > 0
         ImagerFacet.ARRANGEMENT -> facts.visuals > 1 && facts.mediaPlace != CardMediaPlace.BACKDROP
-        ImagerFacet.PICK -> facts.visuals > 1
+        ImagerFacet.PICK -> facts.visuals + facts.withdrawn > 1
         ImagerFacet.FRAMING -> facts.framable > 0
         ImagerFacet.SOUND -> facts.audio > 0
         ImagerFacet.CLIP -> facts.moving && facts.visuals + facts.audio > 0
