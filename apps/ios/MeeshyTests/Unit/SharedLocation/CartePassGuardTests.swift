@@ -116,10 +116,6 @@ final class CartePassGuardTests: XCTestCase {
     func test_outcomes_stayNextToTheirGesture_insteadOfAGlobalToast() throws {
         let cases: [(String, String)] = [
             ("Meeshy/Features/UnifiedMap/UnifiedMapSelfCard.swift", ".modifier(AnchoredOutcomeNoteModifier(note: $ghostNote))"),
-            ("Meeshy/Features/UnifiedMap/UnifiedMapKnownCard.swift", ".modifier(AnchoredOutcomeNoteModifier(note: $askNote, alignment: .leading))"),
-            ("Meeshy/Features/Together/ProfileSendContentSheet.swift", "InlineOutcomeNote(note: $sendNote)"),
-            ("Meeshy/Features/Together/ProfileTogetherRow.swift", "InlineOutcomeNote(note: $inviteNote)"),
-            ("Meeshy/Features/SharedLocation/Map/BloodLocationSheet.swift", "InlineOutcomeNote(note: $pullNote)"),
             ("Meeshy/Features/SharedLocation/Map/BloodLocationSheet.swift", "InlineOutcomeNote(note: $stopNote)"),
             ("Meeshy/Features/LocalTime/LocalTimeSharingSettingsSection.swift", "InlineOutcomeNote(note: $saveNote)"),
         ]
@@ -129,6 +125,21 @@ final class CartePassGuardTests: XCTestCase {
         XCTAssertFalse(try code("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift").contains("ProfileActionsCopy.ghostFailed"))
         XCTAssertFalse(try code("Meeshy/Features/SharedLocation/Map/BloodLocationSheet.swift").contains("FeedbackToastManager"))
         XCTAssertFalse(try code("Meeshy/Features/LocalTime/LocalTimeSharingSettingsSection.swift").contains("FeedbackToastManager"))
+    }
+
+    /// #25932 — un message ou une demande envoyés à quelqu'un se disent dans la pilule de la Dynamic Island, jamais sous
+    /// le composant : la fenêtre de la pilule passe au-dessus des feuilles.
+    func test_sentGestures_sayTheirOutcomeInThePill() throws {
+        for path in ["UnifiedMap/UnifiedMapKnownCard.swift", "Together/ProfileSendContentSheet.swift",
+                     "Together/ProfileTogetherRow.swift", "SharedLocation/Map/BloodLocationSheet.swift",
+                     "Battery/ProfileBatteryRow.swift", "Contacts/FriendPreview.swift", "Contacts/ProfileQuickComposer.swift",
+                     "RelationCheck/RelationCheckGestures.swift", "LocationAsk/LocationKnownPins.swift"] {
+            XCTAssertTrue(try code("Meeshy/Features/\(path)").contains("GestureOutcomePill.show("), path)
+        }
+        for path in ["UnifiedMap/UnifiedMapKnownCard.swift", "Together/ProfileSendContentSheet.swift",
+                     "Together/ProfileTogetherRow.swift"] {
+            XCTAssertFalse(try code("Meeshy/Features/\(path)").contains("OutcomeNote"), path)
+        }
     }
 
     func test_knownCard_withdrawLivesBehindMore_andSharesTheRowVocabulary() throws {

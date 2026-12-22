@@ -205,6 +205,7 @@ struct ConversationMediaGalleryView: View {
     let lotShape: GalleryLotShape
 
     @Environment(\.dismiss) var dismiss
+    @Environment(\.mediaZoomFocus) var zoomFocus // ce qui a ouvert la galerie se referme vers la pièce montrée (#25934)
     /// Les marges sûres de la fenêtre qui porte la vue, mesurées par sa racine (hors de `body`).
     @Environment(\.sceneSafeAreaInsets) var sceneSafeAreaInsets
     /// Publiées par la racine, sinon MESURÉES hors de `body` (`GallerySafeArea`, #12422).

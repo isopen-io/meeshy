@@ -22,7 +22,7 @@ struct RootFloatingChrome: View {
     let onPush: (Route) -> Void
     /// « Jeu masqué » : le barreau du jeu quitte l'échelle (#17769), comme le bandeau quitte l'écran.
     @ObservedObject var gamePrefs: GameDevicePrefsStore = .current()
-    /// L'anneau des actes du jour autour du disque du menu (#17768), lu dans le cache du jeu.
+    /// L'anneau des actes du jour autour du barreau du jeu (#17768, #25931), lu dans le cache du jeu.
     @StateObject var actsRingStore = MenuActsRingStore()
     /// La course VIVE du bouton Menu pendant un glisser, `nil` au repos : l'échelle
     /// la suit image par image (#18201) au lieu d'attendre la position persistée,
@@ -57,17 +57,11 @@ struct RootFloatingChrome: View {
     /// « Jeu masqué » : aucun anneau, comme aucun barreau du jeu.
     private var actsRing: GameActsRing? { gamePrefs.prefs.hidden ? nil : actsRingStore.ring }
 
-    /// Ce que VoiceOver lit après « Menu » : les notifications en attente, puis les actes du jour, menu fermé.
+    /// Ce que VoiceOver lit après « Menu » : les notifications en attente.
     private var menuA11yValue: String? {
-        let notifications = unreadCount > 0
+        unreadCount > 0
             ? String(format: String(localized: "a11y.floating.menu.notifications-value", defaultValue: "%d notifications en attente", bundle: .main), unreadCount)
             : nil
-        let acts = showMenu ? nil : actsRing.map { ring in
-            String(format: String(localized: "a11y.floating.menu.acts", defaultValue: "Actes du jour : %1$lld sur %2$lld", bundle: .main),
-                   ring.done, ring.total)
-        }
-        let parts = [notifications, acts].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     /// Ce que le jeu signale au barreau « Ma Légende » (#18165) — rien sous « Jeu masqué ».
@@ -196,7 +190,8 @@ struct RootFloatingChrome: View {
         }
     }
 
-    /// Le disque du menu : l'avatar dans l'anneau dégradé, l'anneau des actes du jour autour, et le badge.
+    /// Le disque du menu : l'avatar dans l'anneau dégradé, et le badge. L'anneau des actes du jour entoure le barreau
+    /// du jeu, dans l'échelle dépliée (#25931).
     private var menuButtonContent: some View {
         // Menu button content — porte l'avatar de l'utilisateur (ou ses
         // initiales) à l'intérieur de l'anneau dégradé. L'anneau vire au
@@ -218,12 +213,6 @@ struct RootFloatingChrome: View {
                 ring: AuthManager.shared.currentUser?.profileDecor?.avatarRing
             )
             .allowsHitTesting(false)
-
-            // L'anneau des actes du jour (#17768) entoure le disque, sans le toucher ; immobile (#17381).
-            if let actsRing {
-                MenuActsRingView(ring: actsRing, diameter: FloatingButtonGeometry.buttonSize)
-                    .frame(width: FloatingButtonGeometry.buttonSize, height: FloatingButtonGeometry.buttonSize)
-            }
 
             // Badge
             if !showMenu && unreadCount > 0 {
@@ -276,6 +265,7 @@ struct RootFloatingChrome: View {
                     hint: String(localized: "a11y.menu.item.hint", defaultValue: "Ouvrir cette section", bundle: .main),
                     badge: menuBadgeCount(entry.badge),
                     showsDot: entry.showsAttentionDot(gameAttention),
+                    ring: entry.actsRing(actsRing),
                     // L'échelle est montée EN PERMANENCE (opacité 0, zIndex −1
                     // menu fermé) pour que le ressort d'ouverture parte d'un
                     // état existant : le glow/pulse ne doit vivre que menu

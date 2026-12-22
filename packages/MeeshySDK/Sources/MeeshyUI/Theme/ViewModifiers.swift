@@ -410,6 +410,14 @@ public extension View {
         }
     }
 
+    /// La même source, au rayon de la vue touchée : pendant le vol, le système
+    /// interpole la forme de ce rayon vers le plein écran, et y revient en se
+    /// refermant. Modificateur NOMINAL, pour ne pas dédoubler le type de l'hôte.
+    /// `id` nul : la vue n'est la source de rien.
+    func zoomTransitionSource(id: String?, in namespace: Namespace.ID?, cornerRadius: CGFloat) -> some View {
+        modifier(ZoomTransitionShapedSource(id: id, namespace: namespace, cornerRadius: cornerRadius))
+    }
+
     /// Applique la transition zoom à la DESTINATION présentée (sheet/cover).
     /// No-op < iOS 18 ou sans namespace ; si aucune source enregistrée pour
     /// `sourceID`, iOS retombe sur la transition système standard.
@@ -419,6 +427,22 @@ public extension View {
             self.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             self
+        }
+    }
+}
+
+private struct ZoomTransitionShapedSource: ViewModifier {
+    let id: String?
+    let namespace: Namespace.ID?
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), let id, let namespace {
+            content.matchedTransitionSource(id: id, in: namespace) { source in
+                source.clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            }
+        } else {
+            content
         }
     }
 }

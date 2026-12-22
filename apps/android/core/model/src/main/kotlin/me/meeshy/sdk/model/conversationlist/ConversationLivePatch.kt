@@ -39,6 +39,13 @@ object ConversationLivePatch {
         return merged.takeUnless { it == conversation }
     }
 
+    /**
+     * L'appel qu'un « Rejoindre » a trouvé fini quitte sa ligne (#25892) : la pastille disparaît sans attendre la trame
+     * `conversation:updated` en retard. Seul CET appel s'efface — un appel plus récent déjà posé sur la ligne reste.
+     */
+    fun applyCallEnded(conversation: ApiConversation, callId: String): ApiConversation? =
+        conversation.takeIf { it.activeCall?.id == callId }?.copy(activeCall = null)
+
     /** `conversation:unread-updated` : le compteur absolu du serveur. */
     fun applyUnread(
         conversation: ApiConversation,

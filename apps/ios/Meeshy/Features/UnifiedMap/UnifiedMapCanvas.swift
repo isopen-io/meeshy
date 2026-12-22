@@ -39,6 +39,8 @@ struct UnifiedMapCanvas: UIViewRepresentable {
     /// Le doigt déplace ou zoome la carte (`true`), puis elle s'arrête (`false`) : le chrome secondaire s'estompe
     /// entre les deux. Un cadrage posé par l'app ne compte pas.
     var onMotion: (Bool) -> Void = { _ in }
+    /// La carte s'est ouverte en grandissant depuis un lieu touché : elle garde le doigt (`MapTouchHold`).
+    var holdsTouches = false
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
@@ -58,6 +60,7 @@ struct UnifiedMapCanvas: UIViewRepresentable {
         tap.cancelsTouchesInView = false
         tap.delegate = context.coordinator
         map.addGestureRecognizer(tap)
+        if holdsTouches { map.addGestureRecognizer(MapTouchHold()) }
         return map
     }
 

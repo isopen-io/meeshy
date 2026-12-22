@@ -169,7 +169,7 @@ export function ReelsMoreMenu({
   readonly onShare: (postId: string) => void;
   readonly onGesture: (postId: string, kind: PostToggleKind) => void;
 }) {
-  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail face={REELS_MENU_FACE} />;
+  return <ModelPostMenu model={model} isDetail={false} tone="overlay" menu={menu} onShare={onShare} onGesture={onGesture} bookmarkInRail imagerInRail face={REELS_MENU_FACE} />;
 }
 
 /** Le « ⋯ » de la barre a le disque de son voisin « Retour » (#21863, `ReelFeedCard.swift:297`) : même cible, même verre. */

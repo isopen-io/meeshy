@@ -22,7 +22,9 @@ extension RootView {
             startId: launch.startId,
             commentTargetId: launch.commentId,
             commentParentTargetId: launch.parentCommentId,
-            revealCompleted: reelsRevealCompleted,
+            // Né d'une carte, le lecteur n'est sous aucun masque : la vidéo
+            // reprend pendant qu'il grandit.
+            revealCompleted: reelsRevealCompleted || (reelsPresenter.origin != .button && !reelsRevealClosing),
             safeArea: safeArea,
             onClose: { closeReels() },
             onOpenProfile: { userId, username in
@@ -51,13 +53,31 @@ extension RootView {
         )
     }
 
+    /// Le lecteur, ou l'échec du réel qu'on n'a pas pu charger.
+    @ViewBuilder
+    func reelsContent(_ launch: ReelsPresenter.Launch, safeArea: EdgeInsets) -> some View {
+        if let failure = launch.failure, let postId = launch.startId {
+            ReelOpenFailureView(
+                failure: failure,
+                onRetry: {
+                    await notificationNavigator.revealReelFromNotification(postId: postId, commentId: launch.commentId,
+                                                     parentCommentId: launch.parentCommentId)
+                },
+                onClose: { closeReels() }
+            )
+        } else {
+            reelsPlayer(launch, safeArea: safeArea)
+        }
+    }
+
     func openReels() {
         reelsRevealCompleted = false
         reelsRevealClosing = false
         reelsRevealMasked = true
         reelsRevealProgress = 0
         let duration = ReelsRevealMotion.duration(opening: true, reduceMotion: reduceMotionEnabled)
-        ReelsRevealMotion.animate(opening: true, reduceMotion: reduceMotionEnabled) {
+        ReelsRevealMotion.animate(opening: true, reduceMotion: reduceMotionEnabled,
+                                  fromCard: reelsPresenter.origin != .button) {
             reelsRevealProgress = 1
         }
         // Wait for the reveal to FINISH before the first reel plays. Starting
@@ -88,6 +108,7 @@ extension RootView {
 
     /// Closes the reels overlay with the reverse wave: pause the reel, re-apply
     /// the mask, shrink the disc back toward the feed button (1→0), THEN dismiss.
+    /// Né d'une carte, le lecteur se referme sur celle du réel qu'on regarde.
     /// Reduce Motion cross-fades.
     func closeReels() {
         guard !reelsRevealClosing else { return }
@@ -103,7 +124,9 @@ extension RootView {
         // laissant le moteur vidéo (repris par la surface de fond du feed).
         PlaybackCoordinator.shared.stopAllAudio()
         let duration = ReelsRevealMotion.duration(opening: false, reduceMotion: reduceMotionEnabled)
-        ReelsRevealMotion.animate(opening: false, reduceMotion: reduceMotionEnabled) {
+        reelsPresenter.aimClosing()
+        ReelsRevealMotion.animate(opening: false, reduceMotion: reduceMotionEnabled,
+                                  fromCard: reelsPresenter.origin != .button) {
             reelsRevealProgress = 0
         }
         Task {

@@ -6,7 +6,11 @@ import MeeshyUI
 /// draws them. The heart stays first: it is the "like" every older client and
 /// the REST fallback know.
 nonisolated enum CommentQuickReactions {
-    static let all: [String] = [MeeshyQuickReactions.heart, "\u{1F923}", "\u{1F44D}", "\u{1F44E}"]
+    static let all: [String] = [MeeshyQuickReactions.heart, "\u{1F923}", "\u{1F44D}", "\u{1F610}"]
+
+    /// No longer offered, still shown while someone has it on the comment
+    /// (#25961): 😐 took the place of 👎, and a posted 👎 is never converted.
+    static let retired: [String] = ["\u{1F44E}"]
 }
 
 /// One reaction of a comment row as it must be drawn: its count with my
@@ -81,13 +85,19 @@ nonisolated struct CommentHeartLedger: Equatable, Sendable {
         max(0, comment.reactionCount(of: emoji) + (delta[Mark(commentId: comment.id, emoji: emoji)] ?? 0))
     }
 
-    /// What the row of `comment` draws: the four quick reactions, in order.
+    /// What the row of `comment` draws: the four quick reactions, in order,
+    /// then a retired one that is still posted.
     func tally(of comment: FeedComment) -> CommentReactionTally {
-        CommentReactionTally(entries: CommentQuickReactions.all.map { emoji in
-            CommentReactionTally.Entry(
-                emoji: emoji, count: displayedCount(of: comment, emoji: emoji),
-                isMine: isLiked(comment.id, emoji: emoji), isInFlight: isInFlight(comment.id, emoji: emoji))
-        })
+        let stillPosted = CommentQuickReactions.retired
+            .map { entry($0, of: comment) }
+            .filter { $0.count > 0 || $0.isMine }
+        return CommentReactionTally(entries: CommentQuickReactions.all.map { entry($0, of: comment) } + stillPosted)
+    }
+
+    private func entry(_ emoji: String, of comment: FeedComment) -> CommentReactionTally.Entry {
+        CommentReactionTally.Entry(
+            emoji: emoji, count: displayedCount(of: comment, emoji: emoji),
+            isMine: isLiked(comment.id, emoji: emoji), isInFlight: isInFlight(comment.id, emoji: emoji))
     }
 
     /// Flips the reaction optimistically and locks it until `settle`. Returns

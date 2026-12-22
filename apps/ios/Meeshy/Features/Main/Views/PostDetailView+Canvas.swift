@@ -142,6 +142,7 @@ extension PostDetailView {
                     onTapScene: { openDetailScene(at: $0) }
                 )
             )
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, Self.zoomedScene), cornerRadius: MeeshyRadius.lg))
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.top, MeeshySpacing.sm)
         } else {
@@ -156,10 +157,14 @@ extension PostDetailView {
                                                                 viewerPaused: isCanvasPaused)
                 )
             }
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, Self.zoomedScene), cornerRadius: MeeshyRadius.lg))
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.top, MeeshySpacing.sm)
         }
     }
+
+    /// La scène du détail, comme source du plein écran : une par écran.
+    static let zoomedScene = "scene"
 
     /// **Toucher la scène du détail ouvre le plein écran, comme depuis le fil**
     /// (#6696).

@@ -370,7 +370,7 @@ struct PostDetailView: View {
     }
 
     var body: some View {
-        detailPresentations(heartLiveSync(detailScreen))
+        detailPresentations(heartLiveSync(detailScreen)).modifier(MediaZoomScope())
     }
 
     private var detailScreen: some View {
