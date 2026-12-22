@@ -480,5 +480,33 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertTrue(view.contains(".meeshyMotion(.rise, value: viewModel.otherSessions.map(\\.id))"))
         XCTAssertFalse(view.contains("MeeshyAnimation."))
     }
+
+    // MARK: - Profil vocal
+
+    func test_voiceDuration_isSaidByTheSystem_withTheNumber_neverAnInterpolatedDefault() {
+        let text = VoiceProfileManageView.durationText(seconds: 65, locale: Locale(identifier: "en_US"))
+        XCTAssertTrue(text.contains("1"), text)
+        XCTAssertTrue(text.contains("5"), text)
+        XCTAssertFalse(VoiceProfileManageView.durationText(seconds: 0, locale: Locale(identifier: "fr_FR")).isEmpty)
+    }
+
+    func test_voiceManage_deleteLivesBehindTheMore_onlyWithAProfile() throws {
+        let view = try code(Self.views + "VoiceProfileManageView.swift")
+        XCTAssertTrue(view.contains("trailing: { moreMenu }"))
+        XCTAssertTrue(view.contains("if viewModel.profile != nil {"))
+        XCTAssertTrue(view.contains("SettingsMoreMenu("))
+        XCTAssertTrue(view.contains("showDeleteConfirmation = true"))
+        XCTAssertTrue(view.contains("voice.profile.deleteAlert.message"), "l'alerte de confirmation reste")
+        XCTAssertFalse(view.contains("actionsSection"))
+    }
+
+    func test_voiceManage_cardsAreTheSettingsCards_andAddIsASmallKitButtonOfItsRow() throws {
+        let view = try code(Self.views + "VoiceProfileManageView.swift")
+        XCTAssertTrue(view.contains("systemImage: \"plus\", kind: .tinted, size: .s36, tint: accent"))
+        XCTAssertFalse(view.contains(".adaptiveGlass(in: Capsule()"))
+        XCTAssertEqual(view.components(separatedBy: "SettingsCard(tint: accentColor)").count - 1, 2)
+        XCTAssertFalse(view.contains("voice.profile.totalDuration.value"))
+        XCTAssertTrue(view.contains("if profile.isReady {"), "le partage public n'existe qu'avec un profil prêt")
+    }
 }
 
