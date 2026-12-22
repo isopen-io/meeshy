@@ -7,7 +7,7 @@ import type { PackRegistryOverride } from '@meeshy/shared/types/pack-registry-ov
 import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
-import { AdminErrorState, AdminSkeleton } from '@/components/admin/states';
+import { AdminEmptyState, AdminErrorState, AdminSkeleton } from '@/components/admin/states';
 import { formOfRow, patchOfForm, type RegistryForm } from '@/lib/admin/packs-registry-form';
 import { registryDomainText, registryFailureText, registryText, type RegistryTextKey } from '@/lib/admin/packs-registry-texts';
 import {
@@ -216,7 +216,7 @@ export function AdminPacksRegistryPanel({
           {registryText(language, 'audit')}
         </a>
       ) : null}
-      {rows.length === 0 ? <p style={{ color: INK2 }}>{registryText(language, 'empty')}</p> : null}
+      {rows.length === 0 ? <AdminEmptyState title={registryText(language, 'empty')} data={{ 'data-packs-registry-empty': '' }} /> : null}
       {domains.map((domain: PackDomain) => (
         <section key={domain} aria-label={registryDomainText(language, domain)} className="grid gap-2">
           <h3 className="text-body font-semibold">{registryDomainText(language, domain)}</h3>

@@ -108,8 +108,10 @@ const sourcesOfTree = () =>
  * passent sur AdminButton : 584 et 10 sur l'arbre fusionné avec dev.
  * Communautés, diffusions et classement (#25442, #25444, #25445) : « élargir la période » et le retrait d'un choix de
  * diffusion passent sur AdminButton : 582 et 10 sur l'arbre fusionné avec dev.
+ * Publications et lens (#25450) : « retirer le filtre d'auteur » passe sur AdminButton : 581 et 10 sur l'arbre
+ * fusionné avec dev.
  */
-const PLAFOND = { mute: 582, durations: 10 } as const;
+const PLAFOND = { mute: 581, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

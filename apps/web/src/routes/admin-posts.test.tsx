@@ -198,9 +198,10 @@ describe('AdminPostsPanel — la liste : de vrais noms, des métadonnées interp
     expect([...host.querySelectorAll('nav[aria-label] li')].map((item) => item.textContent?.trim())).toEqual(['Contenus', 'Publications']);
   });
 
-  test('le compteur de résultats dit le total servi', async () => {
+  test('le total se dit une fois, au pied de la liste (#25450)', async () => {
     const { host } = await ouvrir();
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('Résultats : 57');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(host.querySelector('[data-admin-list-range]')?.textContent).toContain('57');
   });
 });
 
@@ -530,6 +531,7 @@ describe('AdminPostsPanel — onglets de type, filtres, recherche, pagination da
     const { host } = await ouvrir(defaultReply, `/admin/posts?authorId=${ID(1)}`);
     const notice = host.querySelector('[data-admin-notice="info"]');
     expect(notice?.textContent).toContain('Publications de Awa Diop');
+    expect(host.querySelector<HTMLElement>('[data-admin-author-clear]')?.className.split(' ')).toContain('btn-press');
     await click(host.querySelector('[data-admin-author-clear]'));
     expect(window.location.search).toBe('');
     expect(host.querySelector('[data-admin-notice="info"]')).toBeNull();

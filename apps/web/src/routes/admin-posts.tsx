@@ -12,7 +12,7 @@ import { AdminSectionScreen } from '@/components/admin/section-screen';
 import { AdminInlineNotice, AdminOfflineNotice } from '@/components/admin/states';
 import { AdminDetailSheet } from '@/components/admin/detail-sheet';
 import { AdminGlyph } from '@/components/admin/admin-glyph';
-import { BRAND, EDGE, INK2, SURFACE } from '@/components/admin/tone';
+import { EDGE, INK2, SURFACE } from '@/components/admin/tone';
 import { interpretPostState, interpretPostType, interpretPostVisibility } from '@/lib/admin/interpret/enums';
 import { personLabel } from '@/lib/admin/interpret/labels';
 import { formatCount } from '@/lib/admin/interpret/numbers';
@@ -116,7 +116,6 @@ export function AdminPostsPanel({
 
   const all = { value: '', label: translateAdmin(language, 'admin.list.all') };
   const listKey = adminPostsQueryKey(list.address);
-  const total = list.query.data?.total;
   const periodFilter = periodOf(list.state.filters.period);
   const authorId = list.state.ids.authorId;
   const authorRow = authorId === undefined ? undefined : list.query.data?.rows.find((row) => row.author?.id === authorId);
@@ -205,15 +204,9 @@ export function AdminPostsPanel({
           tone="info"
           text={authorName === null ? translateAdmin(language, 'admin.posts.filter.authorUnknown') : translateAdmin(language, 'admin.posts.filter.author', { name: authorName })}
           action={
-            <button
-              type="button"
-              data-admin-author-clear
-              onClick={clearAuthor}
-              className="rounded-chip px-3 text-caption font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
-            >
+            <AdminButton data={{ 'data-admin-author-clear': '' }} onClick={clearAuthor}>
               {translateAdmin(language, 'admin.posts.filter.authorClear')}
-            </button>
+            </AdminButton>
           }
         />
       )}
@@ -283,7 +276,6 @@ export function AdminPostsPanel({
                   },
                 ]}
                 onReset={list.reset}
-                {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.posts.count', { count: formatCount(total, language) }) })}
               />
               <AdminFilterChips
                 label={translateAdmin(language, 'admin.posts.tabs.label')}
