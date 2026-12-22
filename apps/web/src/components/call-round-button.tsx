@@ -1,12 +1,14 @@
 import '@/styles/call-button-press.css';
 import type { ReactNode } from 'react';
 
+import { MeeshyGlassButtonFace, type MeeshyGlassButtonSize } from '@/components/kit/meeshy-glass-button';
 import { impact } from '@/lib/view/haptics';
 
 /**
  * **LE BOUTON ROND DE L'APPEL ENTRANT ET DE L'ÉCRAN DE FIN** (#6382) — neutre,
- * il porte le verre d'appel comme tout bouton qui flotte seul (#8432) ;
- * Refuser est rouge, Accepter vert. Sa légende se lit sous lui ; son nom
+ * c'est le bouton de verre du kit, isolé (#8432, #21990) ;
+ * Refuser est rouge, Accepter vert : leur diamètre (68) et le vert n'ont pas
+ * encore de tenue au kit, ils gardent leur disque de signal. Sa légende se lit sous lui ; son nom
  * accessible peut en dire plus (« Répondre sans vidéo » sous « Sans vidéo »).
  */
 
@@ -18,29 +20,19 @@ const ANSWER = 'var(--ios-success)';
 /* Refuser et Accepter gardent leur couleur de signal ; le neutre prend le verre d'appel. */
 const SIGNAL_TONE = { danger: { background: HANGUP, color: INK }, accept: { background: ANSWER, color: INK } } as const;
 
-export function RoundButton({
-  label,
-  glyph,
-  onPress,
-  tone = 'plain',
-  size = 56,
-  caption,
-  popup = false,
-  control,
-  data,
-}: {
+type RoundButtonProps = {
   readonly label: string;
   readonly glyph: ReactNode;
   readonly onPress: () => void;
-  readonly tone?: 'plain' | 'danger' | 'accept';
-  readonly size?: number;
   readonly caption?: string;
   readonly popup?: boolean;
   readonly control?: string;
   /** Le nom par lequel un témoin, une capture ou un style le trouve. */
   readonly data?: Readonly<Record<`data-${string}`, string>>;
-}) {
-  const glass = tone === 'plain';
+} & ({ readonly tone?: 'plain'; readonly size?: MeeshyGlassButtonSize } | { readonly tone: 'danger' | 'accept'; readonly size?: number });
+
+export function RoundButton(props: RoundButtonProps) {
+  const { label, glyph, onPress, caption, popup = false, control, data } = props;
   return (
     <div className="flex flex-col items-center gap-1.5">
       <button
@@ -53,10 +45,10 @@ export function RoundButton({
           impact('medium');
           onPress();
         }}
-        className={`${glass ? 'glass-call ' : ''}call-button-press grid place-items-center rounded-full`}
-        style={tone === 'plain' ? { width: size, height: size } : { width: size, height: size, ...SIGNAL_TONE[tone] }}
+        className="call-button-press grid place-items-center rounded-full"
+        style={props.tone === undefined || props.tone === 'plain' ? undefined : { width: props.size ?? 56, height: props.size ?? 56, ...SIGNAL_TONE[props.tone] }}
       >
-        {glyph}
+        {props.tone === undefined || props.tone === 'plain' ? <MeeshyGlassButtonFace glyph={glyph} size={props.size ?? 56} /> : glyph}
       </button>
       {caption === undefined ? null : (
         <span className="text-mini" style={{ color: INK_2 }}>

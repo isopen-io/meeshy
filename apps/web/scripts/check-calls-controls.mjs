@@ -82,6 +82,8 @@ const check = (ok, what) => {
 };
 
 const TAP_FLOOR = 44;
+/** Le disque d'un bouton posé DANS un verre : le `soft` du kit (#21990), ou le disque d'appel dessiné d'un bouton qui n'y est pas encore passé. */
+const DISC = '.glass-call-disc, .kit-btn[data-kit-btn-kind="soft"]';
 const PEER_ID = 'u-fixture-call-peer';
 const PEER_NAME = 'Nadia Benali';
 
@@ -112,13 +114,17 @@ const ARM_PEER_AND_ZOOM = () => {
 
 const sizes = async (page, selector) => {
   await auRepos(page);
-  return page.$$eval(selector, (elements) => elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: ['glass-call', 'glass-call-prominent'].some((token) => element.classList.contains(token)), disc: element.classList.contains('glass-call-disc') || element.querySelector('.glass-call-disc') !== null })));
+  return page.$$eval(selector, (elements, disc) => {
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    return elements.map((element) => ({ w: element.getBoundingClientRect().width, h: element.getBoundingClientRect().height, blur: blurs(element) || [...element.querySelectorAll('*')].some(blurs), disc: element.matches(disc) || element.querySelector(disc) !== null }));
+  }, DISC);
 };
 
 const nestedGlass = (page) =>
   page.evaluate(() => {
-    const GLASS = '.glass-call, .glass-call-prominent';
-    return [...document.querySelectorAll(GLASS)].filter((glass) => glass.parentElement?.closest(GLASS) != null).length;
+    const blurs = (node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none';
+    const glasses = [...document.querySelectorAll('*')].filter(blurs);
+    return glasses.filter((glass) => glasses.some((other) => other !== glass && other.contains(glass))).length;
   });
 
 /** Chaque rangée : sa légende, son défilement horizontal, ses boutons sur UNE ligne, au-dessus de la ligne de base. */
@@ -165,7 +171,7 @@ const replacesRows = (page, selector) =>
 /** Chaque rail : sa famille, son bord, ses boutons, sa place au milieu de l'écran (#17327). */
 const railsOf = async (page) => {
   await auRepos(page, { selecteur: '[data-call-rail]' });
-  return page.evaluate(() => {
+  return page.evaluate((DISC) => {
     const keyOfButton = (button) => button.getAttribute('data-call-control') ?? (button.hasAttribute('data-call-record') ? 'record' : button.hasAttribute('data-call-captions') ? 'captions' : button.hasAttribute('data-call-screen-share') ? 'screen' : (button.getAttribute('aria-label') ?? '?'));
     const pill = document.querySelector('[data-call-control-pill]')?.getBoundingClientRect();
     const width = window.innerWidth;
@@ -188,8 +194,8 @@ const railsOf = async (page) => {
         })(),
         keys: buttons.map(keyOfButton),
         sizes: boxes.map((b) => Math.round(Math.min(b.width, b.height))),
-        disc: buttons.every((button) => button.classList.contains('glass-call-disc') || button.querySelector('.glass-call-disc') !== null),
-        blur: buttons.some((button) => ['glass-call', 'glass-call-prominent'].some((token) => button.classList.contains(token))),
+        disc: buttons.every((button) => button.matches(DISC) || button.querySelector(DISC) !== null),
+        blur: buttons.some((button) => [button, ...button.querySelectorAll('*')].some((node) => (getComputedStyle(node).backdropFilter || 'none') !== 'none')),
         onStart: box.right <= width / 2,
         onEnd: box.left >= width / 2,
         edge: Math.round(Math.min(box.left, width - box.right)),
@@ -199,7 +205,7 @@ const railsOf = async (page) => {
         box: { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top), bottom: Math.round(box.bottom) },
       };
     });
-  });
+  }, DISC);
 };
 
 const panelFrame = async (page, label) => {

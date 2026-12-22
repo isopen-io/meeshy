@@ -6566,3 +6566,13 @@ Directive porteur : « si le contenu est lourd, le détail de l'upload doit se f
 ## D-265 — L'écran de fin d'un appel offre « Réessayer » après `failed` ou `connectionLost` seulement, et se ferme à 1,5 s (12 s avec « Réessayer ») comme iOS et Android (2026-12-21, #25523)
 
 Le web offrait « Réessayer » aussi après `missed` et `busy`, et tenait l'écran 2,5 s (8 s). Il suit désormais iOS (`CallRetryPolicy.swift`, `callEndSettleSeconds` 1,5 s, `callEndRetryableSettleSeconds` 12 s) et Android (`CallRetryPolicy.kt`). La règle vit à UN site, `canRetry` (`lib/calls/call-view.ts`), que le moteur relit pour la durée de l'écran au lieu de sa seconde liste. La fenêtre « Laisser un message » reste celle de la passerelle (10 s) : `endedScreenMs` suit iOS `CallEndedHold.seconds`, la plus longue de la tenue (1,5 s ou 12 s) et de cette fenêtre — un appel 1:1 sans réponse tient 10 s, un échec qui offre les deux tient 12 s, un appel de groupe sans réponse 1,5 s. Rétrocompatible : aucun événement socket ne change. Poids : `call_engine` 15,82 Ko sur l'arbre du lot (`dev` `f02079384af` contenue), inchangé, sous son plafond de 16.
+
+## D-266 — Les boutons de l'écran d'appel sont le bouton de verre du kit ; le disque posé dans une pilule est le `soft` du kit (2026-12-22, #21990)
+
+`CallButton`, la bascule de la barre de l'appel entrant, le bouton de modération d'une tuile et le bouton neutre de `RoundButton` rendent leur rond par `MeeshyGlassButtonFace`, dans leur propre `<button>` qui garde le nom accessible, la légende, l'infobulle, l'enfoncement `call-button-press` et le rebond `MEESHY_MOTION_REBOUND`. Les tenues se traduisent ainsi : `disc` → `soft`, `glass` → `normal` (ton `deep`, `onLight` sur un écran clair), `active` → `active`, `danger` → `destructive`.
+
+**Pourquoi `soft` et non `normal` sous un hôte imbriqué**, comme l'issue le proposait : un `normal` imbriqué du kit est TRANSPARENT au repos (ni fond, ni liseré), et le disque d'une pilule ne l'est jamais (#17345). Le `soft` du kit pose le même voile blanc que `glass-call-disc` (12 % au repos, 22 % sous le doigt), sans `backdrop-filter` à lui : la pilule garde son seul flou, que les gates relisent désormais sur le style CALCULÉ (`backdrop-filter`), plus sur une classe.
+
+Le ton du bouton isolé change par la transition du verre du kit (`--glass-tone-fade`) et non plus par le voile animé de `playGlassTone` : le bouton ne se remonte pas, seul son ton bascule.
+
+Reste hors du kit : Refuser (68 px) et Accepter (vert, 68 et 60 px). Le kit n'a ni diamètre 68 ni tenue verte ; l'issue de suivi le porte.
