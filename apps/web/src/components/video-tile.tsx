@@ -20,8 +20,12 @@ import {
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
+import '@/styles/kit-motion.css';
+import '@/styles/video-tile.css';
+
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { Glyph, GlyphSvg } from './glyph';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MEDIA_GLYPHS } from './glyphs-media';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
@@ -60,8 +64,14 @@ const intrinsicRatio = (attachment: Attachment): number | undefined =>
     ? attachment.width / attachment.height
     : undefined;
 
-/** Le diamètre des deux petits contrôles de tête (son, plein écran) — `28 × 28` d'iOS (`MeeshyVideoPlayer+Controls.swift`, `topBar`). */
-const HEAD_CONTROL_PX = 28;
+/**
+ * Les deux contrôles de tête (plein écran, son) sont le bouton de verre du kit
+ * en 36, la plus petite face que tiennent les trois miroirs ; le kit porte la
+ * cible à 44 (#21550, décision porteur du 2026-12-22, qui préfère la face du
+ * kit aux `28 × 28` du `topBar` iOS de `MeeshyVideoPlayer+Controls.swift`).
+ */
+const HEAD_CONTROL_SIZE = 36;
+const HEAD_GLYPH_PX = 16;
 
 /**
  * `VideoTile` (#6221, #8234) — LA VIDÉO REÇUE DANS LE FIL, miroir de
@@ -193,12 +203,6 @@ export function VideoTile({
     onExpand();
   };
 
-  const headControlStyle = {
-    width: HEAD_CONTROL_PX,
-    height: HEAD_CONTROL_PX,
-    backgroundColor: 'var(--color-scrim)',
-  };
-
   return (
     <div
       data-attachment={attachment.id}
@@ -256,7 +260,7 @@ export function VideoTile({
           data-play-diameter={diameter}
           onClick={toggle}
           aria-label={translate(language, isPlaying ? 'media.video.pause' : 'media.video.play')}
-          className="tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
+          className="video-tile-play tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
           style={{
             width: diameter,
             height: diameter,
@@ -273,28 +277,26 @@ export function VideoTile({
 
       {started ? (
         <>
-          <button
-            type="button"
-            data-video-control="expand"
-            data-video-edge="start"
-            onClick={expand}
-            aria-label={translate(language, 'media.viewer.open_fullscreen')}
-            className="tap-target-34 absolute start-1.5 top-1.5 grid place-items-center rounded-full text-on-media"
-            style={headControlStyle}
-          >
-            <GlyphSvg glyph={MEDIA_GLYPHS.arrowsOutSimple} size={13} />
-          </button>
-          <button
-            type="button"
-            data-video-control="mute"
-            data-video-edge="end"
-            onClick={() => setMuted(!muted)}
-            aria-label={translate(language, muted ? 'media.video.unmute' : 'media.video.mute')}
-            className="tap-target-34 absolute end-1.5 top-1.5 grid place-items-center rounded-full text-on-media"
-            style={headControlStyle}
-          >
-            <GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={13} />
-          </button>
+          <span data-video-head="" className="video-tile-head absolute start-1.5 top-1.5">
+            <MeeshyGlassButton
+              label={translate(language, 'media.viewer.open_fullscreen')}
+              size={HEAD_CONTROL_SIZE}
+              tone="deep"
+              onPress={expand}
+              data={{ 'data-video-control': 'expand', 'data-video-edge': 'start' }}
+              glyph={<GlyphSvg glyph={MEDIA_GLYPHS.arrowsOutSimple} size={HEAD_GLYPH_PX} />}
+            />
+          </span>
+          <span data-video-head="" className="video-tile-head absolute end-1.5 top-1.5">
+            <MeeshyGlassButton
+              label={translate(language, muted ? 'media.video.unmute' : 'media.video.mute')}
+              size={HEAD_CONTROL_SIZE}
+              tone="deep"
+              onPress={() => setMuted(!muted)}
+              data={{ 'data-video-control': 'mute', 'data-video-edge': 'end' }}
+              glyph={<GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={HEAD_GLYPH_PX} />}
+            />
+          </span>
         </>
       ) : durationLabel !== undefined ? (
         <span
