@@ -36,7 +36,6 @@ struct LoginView: View {
 
     // UI state
     @State private var glowPulse = false
-    @State var showFields = false
     @State private var showError = false
     @State private var showRegister = false
     @State private var showForgotPassword = false
@@ -81,7 +80,7 @@ struct LoginView: View {
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    private var reduceMotion: Bool {
+    var reduceMotion: Bool {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
 
@@ -142,14 +141,18 @@ struct LoginView: View {
 
                 brandHeader
                     .padding(.bottom, MeeshySpacing.xxxl + MeeshySpacing.lg)
+                    .meeshyCascade(rank: 0)
 
-                if authManager.requires2FA {
-                    twoFactorSection
-                } else if showPicker {
-                    accountPickerSection
-                } else {
-                    normalLoginSection
+                Group {
+                    if authManager.requires2FA {
+                        twoFactorSection
+                    } else if showPicker {
+                        accountPickerSection
+                    } else {
+                        normalLoginSection
+                    }
                 }
+                .meeshyCascade(rank: 1)
 
                 Spacer()
 
@@ -169,7 +172,7 @@ struct LoginView: View {
                 .accessibilityLabel(String(localized: "auth.login.create_account", bundle: .main))
                 .padding(.top, MeeshySpacing.xl)
                 .padding(.bottom, MeeshySpacing.lg)
-                .opacity(showFields ? 1 : 0)
+                .meeshyCascade(rank: 2)
 
                 // Sélecteur d'environnement (Production/Staging/Localhost/Custom +
                 // « Connecté à … ») : au SIMULATEUR seulement, décidé à la
@@ -177,7 +180,7 @@ struct LoginView: View {
                 if LoginServerPicker.isAvailable {
                     environmentSelector
                         .padding(.bottom, MeeshySpacing.md)
-                        .opacity(showFields ? 1 : 0)
+                        .meeshyCascade(rank: 3)
                 }
 
                 // Signature de marque partagée avec le splash (BrandSignature) :
@@ -185,7 +188,7 @@ struct LoginView: View {
                 // plateforme, #10096) + logo.
                 BrandSignature()
                     .padding(.top, MeeshySpacing.md)
-                    .opacity(showFields ? 1 : 0)
+                    .meeshyCascade(rank: 3)
 
                 // 3e spacer (avec ceux du haut et du milieu) : remonte l'ensemble de
                 // la page et décolle la signature du bord bas.
@@ -195,6 +198,7 @@ struct LoginView: View {
             // `MeeshyApp` autour de l'écran entier, la borne rétrécissait aussi
             // le fond et les halos à 600 pt, et `LoginView` montée seule — la
             // seule façon de mesurer son étape 2FA — s'étirait sur l'iPad.
+            .meeshyCascadeFace()
             .iPadFormWidth()
         }
         .sheet(isPresented: $showForgotPassword, onDismiss: accessPresentationDismissed) {
@@ -260,19 +264,12 @@ struct LoginView: View {
             if entry == .signUp { showRegister = true }
         }
         .onAppear {
-            // Halo décoratif, même traitement que l'écran de démarrage : sous
-            // Reduce Motion il n'a pas de valeur de repos à rejoindre, il ne
-            // démarre pas. L'apparition des champs juste en dessous, elle,
-            // reste animée — c'est une transition qui se TERMINE, pas
-            // l'ambiance sans fin que Reduce Motion vise.
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {
-                    glowPulse = true
-                }
-            }
-            withAnimation(.spring(response: 0.7, dampingFraction: 0.8).delay(0.2)) {
-                showFields = true
-            }
+            // Halo décoratif, la boucle d'ambiance de K26 (`float`, 9 s) : sous
+            // « Réduire les animations » elle n'a pas de valeur de repos à
+            // rejoindre, elle ne démarre pas. L'arrivée des blocs, elle, est la
+            // cascade de la face (`meeshyCascadeFace`).
+            guard let loop = MeeshyMotion.loopAnimation(.float, isRunning: true, reduce: reduceMotion) else { return }
+            withAnimation(loop) { glowPulse = true }
         }
         .onDisappear {
             withTransaction(Transaction(animation: nil)) {
@@ -281,7 +278,7 @@ struct LoginView: View {
         }
         .adaptiveOnChange(of: authManager.errorMessage) { _, newValue in
             if newValue != nil {
-                withAnimation(MeeshyAnimation.springDefault) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     showError = true
                 }
             }
@@ -351,22 +348,12 @@ struct LoginView: View {
     private var normalLoginSection: some View {
         VStack(spacing: MeeshySpacing.xl) {
             if showNormalLogin && !authManager.savedAccounts.isEmpty {
-                // Back to picker button
+                // Le retour vers les comptes enregistrés : le même disque de
+                // verre, au même coin, que le retour du compte choisi (#25800).
                 HStack {
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                            showNormalLogin = false
-                        }
-                    } label: {
-                        HStack(spacing: MeeshySpacing.sm - 2) {
-                            Image(systemName: "chevron.backward")
-                                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                            Text(String(localized: "auth.login.saved_accounts", bundle: .main))
-                                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                        }
-                        .foregroundColor(theme.textMuted)
+                    loginBackButton(label: String(localized: "auth.login.saved_accounts", bundle: .main)) {
+                        showNormalLogin = false
                     }
-                    .bounceOnTap(scale: 0.94)
                     Spacer()
                 }
             }
@@ -471,8 +458,6 @@ struct LoginView: View {
             }
         }
         .padding(.horizontal, MeeshySpacing.xxxl)
-        .opacity(showFields ? 1 : 0)
-        .offset(y: showFields ? 0 : MeeshySpacing.xxxl)
     }
 
     private var identifierPlaceholder: String {
@@ -508,40 +493,29 @@ struct LoginView: View {
         }
     }
 
+    /// L'action principale de la connexion, dans ses trois états (formulaire,
+    /// compte choisi, code 2FA) : le bouton du kit, plein, de la largeur de la
+    /// colonne. Pendant l'envoi il garde son titre et dit « en cours » (#25800).
     func loginButton(
         title: String = String(localized: "auth.login.submit", bundle: .main),
         isBusy: Bool = false,
         action: @escaping () -> Void,
         disabled: Bool
     ) -> some View {
-        Button(action: action) {
-            ZStack {
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(
-                        LinearGradient(
-                            colors: [MeeshyColors.error, MeeshyColors.indigo400],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(height: 52) // Standard action height
-                    .shadow(color: MeeshyColors.error.opacity(isDark ? 0.4 : 0.2), radius: MeeshyShadow.strong.radius, y: MeeshyShadow.strong.y)
+        MeeshyButton(title, kind: .primary, size: .s50, width: .fill,
+                     isPending: authManager.isLoading || isBusy, action: action)
+            .disabled(disabled)
+            .padding(.top, MeeshySpacing.lg)
+            .accessibilityIdentifier("auth.login.submit")
+    }
 
-                if authManager.isLoading || isBusy {
-                    ProgressView().tint(.white)
-                } else {
-                    Text(title)
-                        .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                        .foregroundStyle(Color.white)
-                }
-            }
+    /// Le retour de la connexion — vers la liste des comptes, ou du compte
+    /// choisi vers la liste : UN disque de verre de 36 pt, au coin haut-leading
+    /// de la colonne dans les deux états. La cible tactile déborde le disque.
+    func loginBackButton(label: String, perform: @escaping () -> Void) -> some View {
+        MeeshyGlassButton(systemImage: "chevron.backward", label: label, size: .s36, tone: .theme) {
+            meeshyWithMotion(.travel, reduceMotion: reduceMotion, perform)
         }
-        .disabled(authManager.isLoading || isBusy || disabled)
-        .opacity(disabled ? 0.6 : 1)
-        .bounceOnTap()
-        .padding(.top, MeeshySpacing.lg)
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("auth.login.submit")
     }
 
     func accountAvatar(_ account: SavedAccount, size: CGFloat) -> some View {
@@ -561,7 +535,7 @@ struct LoginView: View {
             HStack(spacing: MeeshySpacing.sm) {
                 ForEach(MeeshyConfig.ServerEnvironment.allCases, id: \.rawValue) { env in
                     Button {
-                        withAnimation(MeeshyAnimation.springFast) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             selectedEnv = env
                             showCustomInput = env == .custom
                         }
@@ -680,7 +654,7 @@ struct LoginView: View {
         Task {
             let outcome = await authManager.login(username: username, password: password, keepSignedIn: keepsNewSession)
             if outcome == .failed {
-                withAnimation(MeeshyAnimation.springDefault) { passwordWasRefused = true }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { passwordWasRefused = true }
             }
             presentCodeEntryIfNeeded(outcome, password: password)
         }
@@ -707,7 +681,7 @@ struct LoginView: View {
 
     private func refuseDoor(_ message: String) {
         HapticFeedback.error()
-        withAnimation(MeeshyAnimation.springDefault) { doorError = message }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { doorError = message }
         UIAccessibility.post(notification: .announcement, argument: message)
     }
 
@@ -787,7 +761,7 @@ struct LoginView: View {
                 loginButton(action: attempt2FALogin, disabled: twoFactorCode.count < 6)
                 
                 Button {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                         authManager.requires2FA = false
                         authManager.twoFactorToken = nil
                         twoFactorCode = ""
@@ -803,8 +777,6 @@ struct LoginView: View {
             }
         }
         .padding(.horizontal, MeeshySpacing.xxxl)
-        .opacity(showFields ? 1 : 0)
-        .offset(y: showFields ? 0 : MeeshySpacing.xxxl)
         .onAppear(after: .milliseconds(350)) { focusedField = .twoFactorCode }
     }
 

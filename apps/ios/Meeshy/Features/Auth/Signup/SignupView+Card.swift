@@ -231,7 +231,6 @@ extension SignupView {
                     .frame(minHeight: MeeshyControlSize.tapTarget)
             }
             .disabled(viewModel.isSubmitting)
-            .accessibilityHint(Self.claimNote)
             .accessibilityIdentifier("auth.signup.email.notMe")
 
             Text(Self.claimNote)
