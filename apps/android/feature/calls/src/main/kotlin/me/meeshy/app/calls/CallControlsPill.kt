@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -45,6 +47,7 @@ import me.meeshy.sdk.model.call.CallAction
 import me.meeshy.sdk.model.call.CallControlsDisposition
 import me.meeshy.sdk.model.call.CallGroupStageSizing
 import me.meeshy.sdk.model.call.CallPillMotion
+import me.meeshy.sdk.model.call.CallPlaque
 import me.meeshy.sdk.model.call.CallPillRowContent
 import me.meeshy.sdk.model.call.CallPillText
 import me.meeshy.sdk.model.call.CallPillWidth
@@ -100,6 +103,8 @@ internal fun CallControlsPill(
     outputState: String? = null,
     rowsMaxHeight: Dp = ROWS_MAX_HEIGHT,
     captions: @Composable () -> Unit = {},
+    plaque: CallPlaque? = null,
+    plaqueRow: @Composable (CallPlaque) -> Unit = {},
     panelContent: @Composable (CallScreenPanel) -> Unit = {},
 ) {
     val reduceMotion = rememberCallReduceMotion()
@@ -140,6 +145,13 @@ internal fun CallControlsPill(
             }
         }
         CaptionsBand(pillText, millis, CallGlassFollow(anchor, reduceMotion), captions)
+        PlaqueBand(
+            plaque = plaque?.takeIf { pillText.hasBaseRow },
+            millis = millis,
+            scales = CallPillMotion.scalesOnUnfold(reduceMotion),
+            follow = CallGlassFollow(anchor, reduceMotion),
+            row = plaqueRow,
+        )
         AnimatedVisibility(
             visible = pillText.hasBaseRow,
             enter = fadeIn(tween(millis)) + unfoldScale,
@@ -191,6 +203,36 @@ private fun ColumnScope.CaptionsBand(pillText: CallPillText, millis: Int, follow
         enter = fadeIn(tween(millis)),
         exit = fadeOut(tween(millis)),
     ) { Box(Modifier.followingCell(follow)) { CallPillHairline() } }
+}
+
+/**
+ * #24220 — LA PLAQUE, dans le verre de la pilule sous les sous-titres et au-dessus des boutons, suivie de sa ligne (iOS
+ * `CallView+Pill`). Elle naît par un fondu et un agrandissement depuis le bas ; la suivante de la file prend sa place de
+ * même, le verre grandissant par morphe ; « Réduire les animations » ne garde que le fondu (loi 17.10). Le conteneur, qui
+ * reste, est une région vivante : TalkBack lit la plaque qui paraît sans prendre le focus, en alerte pour l'échec de mon
+ * geste.
+ */
+@Composable
+private fun ColumnScope.PlaqueBand(plaque: CallPlaque?, millis: Int, scales: Boolean, follow: CallGlassFollow, row: @Composable (CallPlaque) -> Unit) {
+    val grow = if (scales) scaleIn(initialScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 1f)) else EnterTransition.None
+    val shrink = if (scales) scaleOut(targetScale = 0.94f, transformOrigin = TransformOrigin(0.5f, 1f)) else ExitTransition.None
+    AnimatedContent(
+        targetState = plaque,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = if (plaque?.urgent == true) LiveRegionMode.Assertive else LiveRegionMode.Polite },
+        // Loi 17.2 : aucune taille animée ; la mise en page prend sa forme d'un coup et c'est le verre qui morphe.
+        transitionSpec = { (fadeIn(tween(millis)) + grow) togetherWith (fadeOut(tween(millis)) + shrink) using null },
+        contentKey = { it?.id },
+        label = "callPlaque",
+    ) { shown ->
+        if (shown != null) {
+            Column(Modifier.fillMaxWidth().followingCell(follow)) {
+                row(shown)
+                CallPillHairline()
+            }
+        }
+    }
 }
 
 /**
