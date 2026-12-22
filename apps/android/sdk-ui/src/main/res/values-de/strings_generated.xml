@@ -266,6 +266,8 @@
     <string name="focal_call_outgoing_suffix">ausgehend</string>
     <string name="focal_call_rejected_received">Anruf abgewiesen</string>
     <string name="focal_call_rejected_sent">Anruf abgelehnt</string>
+    <string name="focal_call_ringing_here">Klingelt …</string>
+    <string name="focal_call_self_in">Du bist im Anruf</string>
     <string name="focal_call_video">Videoanruf</string>
     <string name="focal_call_video_failed">Videoanruf unterbrochen</string>
     <string name="focal_call_video_missed">Verpasster Videoanruf</string>

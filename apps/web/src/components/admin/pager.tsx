@@ -1,12 +1,11 @@
 import { formatCount } from '@/lib/admin/interpret/numbers';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
+import { AdminButton } from './button';
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
 
 /** 44 px : la cible tactile minimale (WCAG 2.5.5) — le choix de taille de page n'y fait pas exception. */
 const FIELD = { minHeight: 44, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, color: INK, outlineColor: BRAND } as const;
-
-const STEP = { minHeight: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 16%, transparent)', color: INK, outlineColor: BRAND } as const;
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
@@ -36,7 +35,6 @@ export function AdminPager({
   readonly pageSizes: readonly number[];
   readonly onPage: (page: { readonly offset?: number; readonly limit?: number }) => void;
 }) {
-  const step = `rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
       <p className="text-caption tabular-nums" style={{ color: INK2 }} data-admin-list-range>
@@ -67,12 +65,12 @@ export function AdminPager({
             </select>
           </label>
         )}
-        <button type="button" data-admin-list-prev disabled={offset === 0} onClick={() => onPage({ offset: offset - limit })} className={step} style={STEP}>
+        <AdminButton data={{ 'data-admin-list-prev': '' }} disabled={offset === 0} onClick={() => onPage({ offset: offset - limit })}>
           {translateAdmin(language, 'admin.users.previous')}
-        </button>
-        <button type="button" data-admin-list-next disabled={!hasMore} onClick={() => onPage({ offset: offset + limit })} className={step} style={STEP}>
+        </AdminButton>
+        <AdminButton data={{ 'data-admin-list-next': '' }} disabled={!hasMore} onClick={() => onPage({ offset: offset + limit })}>
           {translateAdmin(language, 'admin.users.next')}
-        </button>
+        </AdminButton>
       </div>
     </div>
   );

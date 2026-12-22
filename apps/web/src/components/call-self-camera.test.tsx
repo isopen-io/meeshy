@@ -8,6 +8,7 @@ import type { SpotlightChoice } from '@/lib/calls/call-spotlight';
 import { setLocalZoom, useLocalZoom } from '@/lib/calls/self-zoom';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { callRoundDiameter } from '@/test-support/call-round';
 
 import { CallStage, callGridView } from './call-stage';
 
@@ -149,7 +150,7 @@ describe('mon image pendant un appel', () => {
     await view.settle();
     const step = view.find('[data-call-corner-frame] [data-call-self-zoom] [data-call-self-control="zoom"]') as HTMLElement | null;
     expect(step?.textContent).toBe('1×');
-    expect(step?.style.width).toBe('44px');
+    expect(callRoundDiameter(step)).toBe('44px');
     expect(view.find('[data-call-corner] [data-call-self-control]')).toBeNull();
     expect(view.find('[data-call-self-zoom]')?.className).toContain('top-1');
     view.done();
