@@ -12,7 +12,6 @@ import { useAuditList } from '@/lib/admin/audit-use-list';
 import { useAdminOpen } from '@/lib/admin/use-admin-open';
 import { AUDIT_FILTER_FAMILIES, interpretAuditAction, isAuditFilterFamily } from '@/lib/admin/audit-vocabulary';
 import { excerptOf } from '@/lib/admin/interpret/labels';
-import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { ADMIN_PERIODS } from '@/lib/admin/period';
 import type { AdminDeps } from '@/lib/api/admin';
@@ -123,7 +122,6 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
     },
   ];
 
-  const total = list.query.data?.total;
   const adminId = list.state.ids.admin;
   const subjectId = list.state.ids.subject;
   const namedAdmin = adminId === undefined ? null : (rows.find((row) => row.admin?.id === adminId)?.admin ?? null);
@@ -197,7 +195,6 @@ export function AdminAuditPanel({ language, deps = apiDeps, now = defaultNow }: 
             language={language}
             filters={filters}
             onReset={list.reset}
-            {...(total === undefined ? {} : { trailing: translateAdmin(language, 'admin.audit.list.count', { count: formatCount(total, language) }) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.audit.list.empty') }}
