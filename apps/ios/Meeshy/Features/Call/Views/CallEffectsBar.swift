@@ -205,6 +205,8 @@ struct CallEffectsAddButton: View {
     let onShowApplied: () -> Void
 
     /// L'appui long a déjà parlé : le relâchement qui le suit n'ajoute rien.
+    /// Chaque doigt posé le réarme, même si le relâchement précédent est
+    /// sorti du bouton sans le déclencher.
     @State private var longPressFired = false
 
     private static let fullOpacity = 0.5
@@ -220,6 +222,7 @@ struct CallEffectsAddButton: View {
         .buttonStyle(CallPressButtonStyle())
         .simultaneousGesture(
             LongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration, maximumDistance: 24)
+                .onChanged { _ in longPressFired = false }
                 .onEnded { _ in showApplied() }
         )
         .accessibilityLabel(isFull ? CallModeCopy.addLookFull : CallModeCopy.addLook)

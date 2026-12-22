@@ -231,7 +231,7 @@ final class CallShareCapsuleTests: XCTestCase {
         let button = try source("Meeshy/Features/Call/Views/CallShareStopButton.swift")
         XCTAssertTrue(button.contains("Capsule().fill(Color.white)"), "blanc PLEIN, jamais un verre teinté blanc")
         XCTAssertTrue(button.contains("MeeshyColors.errorInk"))
-        XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallStopButton("))
+        XCTAssertTrue(try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift").contains("CallStopButton.screenShare("))
         // #24128 — sur la vignette, « Arrêter le partage » n'est plus posé d'office : l'icône du
         // partage le propose, avec le même blanc sur verre et la même action d'arrêt.
         let bubble = try source("Meeshy/Features/Call/Views/CallBubbleView.swift")

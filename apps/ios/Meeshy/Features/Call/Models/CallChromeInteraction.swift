@@ -19,7 +19,7 @@ enum CallChromeInteraction: Equatable, Sendable {
 
     /// L'appui d'un bouton du kit (`onPressChange`), dit au chrome comme le dit
     /// `CallPressButtonStyle` : doigt posé, doigt levé (#25705).
-    static func press(_ isPressed: Bool) -> CallChromeInteraction {
+    nonisolated static func press(_ isPressed: Bool) -> CallChromeInteraction {
         isPressed ? .touchBegan : .touchEnded
     }
 }
