@@ -74,7 +74,7 @@ import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
-import { awaitCondition } from './lib/await-fact.mjs';
+import { FACT_CEILING_MS, awaitCondition, awaitFact } from './lib/await-fact.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /** Les captures de recette (#8643), quand `CAPTURE_DIR` le demande — jamais par défaut. */
@@ -630,14 +630,21 @@ async function runScheme(colorScheme) {
 
        Aucun des trois n'est visible à un témoin de DOM : il faut un vrai
        clavier, sur un vrai navigateur, avec un vrai focus. */
+    /* LA STORY NE DURE QUE SIX SECONDES, ET LA FEUILLE EST PARESSEUSE (#25828) : sous charge, son chunk arrivait après
+       plus de trois secondes, et la story pouvait s'achever avant qu'elle ne la fasse boucler. Espace sur le lecteur la
+       FIGE le temps de ce premier chargement ; la feuille refermée, Espace la relance et la feuille, déjà chargée,
+       se rouvre aussitôt : la suite se mesure sur la story en BOUCLE, comme avant. */
+    await twoFrames(page);
+    await page.focus('[role="dialog"][aria-modal="true"]');
+    await page.keyboard.press(' ');
+    const figeeAvantFeuille = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === 'true');
+    check(figeeAvantFeuille, `${tag} st-amie-2 : Espace sur le lecteur doit figer la story`);
+    await twoFrames(page);
     await page.focus('[data-story-action="comments"]');
     await page.keyboard.press(' ');
     /* Un FAIT attendu, jamais un délai (#25789) : la feuille paresseuse arrivait après les 350 ms d'avant, le rail
        passait `inert` sous elle, et le clic de repli attendait trente secondes un bouton que la feuille couvrait. */
-    const openedBySpace = await page
-      .waitForSelector('[data-story-comments-sheet]', { timeout: 3000 })
-      .then(() => true)
-      .catch(() => false);
+    const openedBySpace = await awaitFact(page.locator('[data-story-comments-sheet]'));
     check(
       openedBySpace,
       `${tag} st-amie-2 : ESPACE sur un bouton du rail qui a le focus doit l'ACTIVER — le raccourci de pause ne prend pas la touche d'un contrôle`,
@@ -649,8 +656,16 @@ async function runScheme(colorScheme) {
        témoin vert, et c'est le compte d'invariants qui l'aurait dit tout bas. */
     if (!openedBySpace) {
       await page.click('[data-story-action="comments"]');
-      await page.waitForSelector('[data-story-comments-sheet]', { timeout: 3000 }).catch(() => {});
+      await awaitFact(page.locator('[data-story-comments-sheet]'));
     }
+    await page.click('[data-story-comments-close]');
+    await awaitCondition(page, () => document.querySelector('[data-story-comments-sheet]') === null && document.querySelector('[data-story-action-rail]')?.inert === false);
+    await page.focus('[role="dialog"][aria-modal="true"]');
+    await page.keyboard.press(' ');
+    const relanceeAvantFeuille = await awaitCondition(page, () => document.querySelector('[data-story-scene]')?.getAttribute('data-story-paused') === null);
+    check(relanceeAvantFeuille, `${tag} st-amie-2 : Espace sur le lecteur doit relancer la story figée`);
+    await page.click('[data-story-action="comments"]');
+    await awaitFact(page.locator('[data-story-comments-sheet]'));
     await page.click('[data-comment-field]');
     await page.keyboard.type('a b c');
     const typed = await page.$eval('[data-comment-field]', (el) => el.value);
@@ -683,7 +698,7 @@ async function runScheme(colorScheme) {
             return sheet?.getAttribute('data-comments-zone') === stage && sheet.getAnimations().length === 0;
           },
           want,
-          { timeout: 1500 },
+          { timeout: FACT_CEILING_MS },
         )
         .catch(() => undefined);
     await zoneSettled('open');
@@ -846,7 +861,7 @@ async function runScheme(colorScheme) {
     check(declencheurPresent, `${tag} st-amie-2 : le « … » du commentaire cm-st-2 doit être visible dans la feuille (#8734) — ${JSON.stringify(etatFeuille)}`);
     if (declencheurPresent) {
     await page.click(plus);
-    await page.waitForSelector('[data-comment-menu]', { timeout: 3000 }).catch(() => undefined);
+    await page.waitForSelector('[data-comment-menu]', { timeout: FACT_CEILING_MS }).catch(() => undefined);
     await auRepos(page);
     const menu = await page.evaluate((selecteur) => {
       const panneau = document.querySelector('[data-comment-menu]');
@@ -879,7 +894,7 @@ async function runScheme(colorScheme) {
     check(menu.dessus && menu.dansEcran, `${tag} st-amie-2 : le menu se pose AU-DESSUS de la feuille, dans l'écran (#8734) — ${JSON.stringify(menu)}`);
     if (SHOT_DIR !== null) await page.screenshot({ path: `${SHOT_DIR}/story-comment-menu-${colorScheme}-${viewport.width}.png` });
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.querySelector('[data-comment-menu]') === null, null, { timeout: 1500 }).catch(() => undefined);
+    await page.waitForFunction(() => document.querySelector('[data-comment-menu]') === null, null, { timeout: FACT_CEILING_MS }).catch(() => undefined);
     const apresEchap = await page.evaluate(() => ({
       menu: document.querySelector('[data-comment-menu]') !== null,
       feuille: document.querySelector('[data-story-comments-sheet]') !== null,
@@ -891,10 +906,10 @@ async function runScheme(colorScheme) {
     );
     await page.click(plus);
     await page.click('[data-comment-menu] [data-comment-gesture="report"]');
-    await page.waitForSelector('[data-report-reason]', { timeout: 3000 }).catch(() => undefined);
+    await page.waitForSelector('[data-report-reason]', { timeout: FACT_CEILING_MS }).catch(() => undefined);
     const motifs = await page.evaluate(() => document.querySelectorAll('[data-report-reason]').length);
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.querySelector('[data-report-reason]') === null, null, { timeout: 1500 }).catch(() => undefined);
+    await page.waitForFunction(() => document.querySelector('[data-report-reason]') === null, null, { timeout: FACT_CEILING_MS }).catch(() => undefined);
     const apresMotifs = await page.evaluate(() => ({
       motifs: document.querySelectorAll('[data-report-reason]').length,
       feuille: document.querySelector('[data-story-comments-sheet]') !== null,
@@ -910,7 +925,7 @@ async function runScheme(colorScheme) {
        feuille pendant qu'on écrivait. Une loi (`chromeYields`) : en-tête,
        légende et rail s'effacent ENSEMBLE, inertes ; la feuille reste. */
     await page
-      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '0', null, { timeout: 1500 })
+      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '0', null, { timeout: FACT_CEILING_MS })
       .catch(() => undefined);
     const chromeOuvert = await page.evaluate(() => {
       const header = document.querySelector('[data-story-header]');
@@ -940,11 +955,11 @@ async function runScheme(colorScheme) {
        lecture reprend à la fermeture, et une story qui s'achève pendant ce fondu
        démonte le rail et son focus (#25789, mesuré : st-amie-2 → st-vue-recente). */
     await page
-      .waitForFunction(() => document.querySelector('[data-story-action-rail]')?.inert === false, null, { timeout: 1500 })
+      .waitForFunction(() => document.querySelector('[data-story-action-rail]')?.inert === false, null, { timeout: FACT_CEILING_MS })
       .catch(() => undefined);
     const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     await page
-      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '1', null, { timeout: 1500 })
+      .waitForFunction(() => getComputedStyle(document.querySelector('[data-story-header]')).opacity === '1', null, { timeout: FACT_CEILING_MS })
       .catch(() => undefined);
     const chromeRendu = await page.evaluate(() => document.querySelector('[data-story-header]')?.inert === false);
     check(chromeRendu, `${tag} st-amie-2 : feuille fermée, l'en-tête doit revenir atteignable`);
