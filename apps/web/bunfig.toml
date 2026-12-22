@@ -49,4 +49,4 @@
 # il pose `TZ=UTC` pour qu'un poste qui exporte un autre fuseau rende le même
 # verdict que la CI.
 [test]
-preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts"]
+preload = ["./src/test-support/timezone-isolation.ts", "./src/test-support/act-leak-guard.ts", "./src/test-support/interface-catalog-preload.ts", "./src/test-support/end-to-end-regime-isolation.ts", "./src/test-support/presence-isolation.ts", "./src/test-support/caption-reveals-isolation.ts", "./src/test-support/fixture-story-removals-isolation.ts"]

@@ -125,7 +125,8 @@ export async function loadStoryTray(
       isViewedByMe: true,
       author: { id: s.authorId, username: 'vous', displayName: 'Moi' },
     }));
-    return { ok: true, data: [...posted, ...STORY_TRAY] };
+    const { withoutFixtureRemovals } = await import('./fixture-story-removals');
+    return { ok: true, data: withoutFixtureRemovals([...posted, ...STORY_TRAY]) };
   }
   return params.transport.request<readonly StoryTrayPost[]>({
     method: 'GET',
@@ -285,7 +286,8 @@ export async function loadStoryFeed(
 ): Promise<ApiResult<readonly StoryFeedPost[]>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_FEED } = await import('./fixtures-stories');
-    return { ok: true, data: STORY_FEED };
+    const { withoutFixtureRemovals } = await import('./fixture-story-removals');
+    return { ok: true, data: withoutFixtureRemovals(STORY_FEED) };
   }
   return params.transport.request<readonly StoryFeedPost[]>({
     method: 'GET',
@@ -336,7 +338,8 @@ export async function loadStoryPost(
 ): Promise<ApiResult<StoryFeedPost>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { STORY_FEED } = await import('./fixtures-stories');
-    const found = STORY_FEED.find((story) => story.id === params.postId);
+    const { withoutFixtureRemovals } = await import('./fixture-story-removals');
+    const found = withoutFixtureRemovals(STORY_FEED).find((story) => story.id === params.postId);
     if (found === undefined) {
       return { ok: false, status: 404, error: 'Post not found', code: 'POST_NOT_FOUND' };
     }
