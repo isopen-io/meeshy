@@ -24,7 +24,9 @@
  *   3. `viewport-fit=cover` est présent — sans lui la safe-area basse
  *      (défaut 3a) n'est jamais exposée dans le dist réellement embarqué ;
  *   4. le `theme-color` sombre `#09090b` (la surface, #10005) est présent — sans lui, un flash
- *      blanc précède l'application au démarrage à froid en schéma sombre.
+ *      blanc précède l'application au démarrage à froid en schéma sombre ;
+ *   5. le dist tient les plafonds de `budgets.json` (`measure-weight.mjs` sous la cible Capacitor,
+ *      #25751) — c'est la seule mesure de poids de la coque, la CI construisant `dist/` pour le web.
  *
  * Vu ROUGIR sur une valeur falsifiée : un `vite build` SANS `MEESHY_TARGET`
  * fait tomber (2) — `sw.js` / `registerSW.js` sont émis ; un build de la
@@ -337,6 +339,16 @@ export function auditDeepLinkPage(snapshot, { expect }) {
 }
 
 /**
+ * LE POIDS DU DIST DE LA COQUE (#25751) — `measure-weight.mjs` sur le dist que ce gate vient de construire, sous la
+ * cible Capacitor : les plafonds de `budgets.json` (et ceux que la coque déclare à part, `capacitor: { value }`) sont
+ * tenus sur ce que la coque EMBARQUE, sans seconde construction. Jusque-là, la CI ne mesurait que le web, et la coque
+ * dépassait en silence (`story_reader.static_chunks` 127 > 126, `call_overlay.preload_entries` 70 > 66).
+ */
+export function shellWeightRun(outDir) {
+  return { command: 'node', args: ['scripts/measure-weight.mjs', '--dist', outDir], env: { MEESHY_TARGET: 'capacitor' } };
+}
+
+/**
  * LE LIEN PROFOND, JOUÉ AVEC UN NAVIGATEUR RÉEL (#5725, #5812, critère 3).
  *
  * `auditShellDist` garde la FORME statique de `index.html` (dont la balise
@@ -404,6 +416,13 @@ async function main() {
     ...auditFirstPaintChunks(html, (chunk) => readFileSync(join(OUT, chunk), 'utf8')),
   ];
 
+  console.log(`  poids du dist de la coque (measure-weight, MEESHY_TARGET=capacitor) …`);
+  const weight = shellWeightRun(OUT_DIR);
+  const weighed = spawnSync(weight.command, weight.args, { cwd: APP, env: { ...process.env, ...weight.env }, stdio: 'inherit' });
+  if (weighed.status !== 0) {
+    violations.push('le dist de la coque dépasse un plafond de budgets.json (measure-weight.mjs, ci-dessus)');
+  }
+
   console.log('  navigation directe vers /c/c-deploiement (fil) et /c/zzz-inconnu (refus D-6), repli SPA …');
   violations.push(...(await auditDeepLink(OUT)));
 
@@ -423,7 +442,7 @@ async function main() {
   }
 
   console.log(
-    `  ${OUT_DIR}/ honore le contrat de la variante B : base root-absolue sans balise <base>, ` +
+    `  ${OUT_DIR}/ honore le contrat de la variante B : plafonds de poids tenus, base root-absolue sans balise <base>, ` +
       'sans service worker de bundle (le seul : sw-recent-media.js), ' +
       'viewport-fit=cover, theme-color #09090b ; lien profond /c/c-deploiement monte le fil, ' +
       '/c/zzz-inconnu rend le refus (D-6).',
