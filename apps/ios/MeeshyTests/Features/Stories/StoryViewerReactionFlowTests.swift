@@ -420,6 +420,7 @@ final class StoryReaderMotionTokenGuardTests: XCTestCase {
         XCTAssertTrue(bars.contains(".meeshyMotion(.rise, value: isScrubbing)"))
     }
 
+    @MainActor
     func test_theCubeSettle_isCriticallyDamped_onTheTravelResponse() {
         XCTAssertNotNil(StoryGroupCube.settleAnimation(reduce: false))
         XCTAssertNotNil(StoryGroupCube.settleAnimation(reduce: true), "sous réduction, le fondu court")
