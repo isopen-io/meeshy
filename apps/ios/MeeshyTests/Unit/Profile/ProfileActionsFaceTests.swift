@@ -321,4 +321,25 @@ final class ProfileLinksOnceTests: XCTestCase {
         let presentations = try code("Meeshy/Features/Profile/Links/ProfileLinksPresentations.swift")
         XCTAssertTrue(presentations.contains("zoomTransitionDestination(sourceID: ProfileCardZoom.sourceID(mode), in: cardZoomSpace)"))
     }
+
+    // MARK: - Ma carte (profil-06, profil-07)
+
+    func test_card_writesItsAddressOnce_asTheCaptionOfTheCode() throws {
+        let card = try code("Meeshy/Features/Profile/Links/ProfileCardView.swift")
+        XCTAssertTrue(card.contains("caption: link.displayText"), "l'adresse est la légende de la carte")
+        XCTAssertFalse(card.contains("MeeshyNote(link.displayText"), "jamais redite dessous")
+    }
+
+    func test_showsShowMyQR_onlyAsTheWayOutOfTheUnavailableState() {
+        XCTAssertTrue(ProfileCardOnce.showsShowMyQR(contactlessUnavailable: true))
+        XCTAssertFalse(ProfileCardOnce.showsShowMyQR(contactlessUnavailable: false),
+                       "l'onglet QR du segmenté le fait déjà")
+    }
+
+    func test_card_scansFromTheTopBarOnly() throws {
+        let card = try code("Meeshy/Features/Profile/Links/ProfileCardView.swift")
+        XCTAssertEqual(card.components(separatedBy: "ProfileLinksCopy.scan,").count - 1, 1,
+                       "« Scanner » vit dans la barre du haut, à la même place dans les deux modes")
+        XCTAssertFalse(card.contains("ProfileLinksCopy.orScan"))
+    }
 }

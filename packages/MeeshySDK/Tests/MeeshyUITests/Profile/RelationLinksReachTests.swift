@@ -73,3 +73,96 @@ final class RelationLinksReachTests: XCTestCase {
         return try String(contentsOf: url, encoding: .utf8)
     }
 }
+
+/// La passe d'interface de la fiche d'un autre (#25583, règles 3, 4 et 5 de #21517) : rien ne se dit deux fois, ce qui
+/// s'ouvre paraît depuis ce qui l'a ouvert, ce qui se célèbre rebondit franchement.
+@MainActor
+final class ProfileRelationOnceTests: XCTestCase {
+
+    private func source(_ name: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Profile/\(name)")
+        return try String(contentsOf: url, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+    }
+
+    // MARK: - profil-08, profil-09
+
+    func test_relationAddresses_sayTheirCountOnce_byTheVisibleNote() throws {
+        let reach = try source("RelationReachSection.swift")
+        XCTAssertFalse(reach.contains("count: addresses.count"), "l'en-tête ne redit pas le nombre")
+        XCTAssertTrue(reach.contains("RelationLinksCopy.visibleToYou(addresses.count)"), "« N visibles pour toi » reste")
+    }
+
+    func test_relationCodeSheet_writesTheAddressOnce_asTheCaption() throws {
+        let reach = try source("RelationReachSection.swift")
+        XCTAssertTrue(reach.contains("caption: link.displayText"))
+        XCTAssertFalse(reach.contains("MeeshyNote(link.displayText"))
+    }
+
+    // MARK: - profil-17 à profil-20
+
+    func test_acceptedCard_hasNoWriteButton_norBadgesThatRepeatTheNote() throws {
+        let cards = try source("ProfileRequestStageCards.swift")
+        XCTAssertFalse(cards.contains("accepted.write"), "écrire vit au seul bouton « Parler »")
+        XCTAssertFalse(cards.contains("onWrite"))
+        XCTAssertFalse(cards.contains("accepted.connected"), "« Connectés » redisait « Vous êtes amis »")
+        XCTAssertFalse(cards.contains("accepted.friend"), "« Ami » redisait « Vous êtes amis »")
+        XCTAssertTrue(cards.contains("if isOnline {"), "« En ligne » reste, sous la présence servie")
+        let face = try source("UserProfileSheet+ActionsFace.swift")
+        XCTAssertTrue(face.contains("ProfileAcceptedRequestCard(isOnline: resolvedPresence == .online)"))
+    }
+
+    func test_acceptedCard_celebrates_withTheNamedRecipe() throws {
+        let cards = try source("ProfileRequestStageCards.swift")
+        XCTAssertTrue(cards.contains("MeeshyMotion.animation(named: .celebrate, reduce: reduceMotion)"))
+        XCTAssertFalse(cards.contains("MeeshyMotion.animation(.rise"), "le jeton discret ne célèbre pas")
+        XCTAssertTrue(cards.contains("scaleEffect(hasArrived || reduceMotion ? 1 : 0.94)"), "sous réduction, l'échelle reste à 1")
+    }
+
+    func test_closedCard_hasNoDeadButton() throws {
+        let cards = try source("ProfileRequestStageCards.swift")
+        XCTAssertFalse(cards.contains("action: {}"), "aucun bouton mort ne redit l'état")
+        XCTAssertFalse(cards.contains("closed.reason"))
+        XCTAssertTrue(cards.contains("profile.relation.request.closed.detail"), "« Tu peux toujours lui écrire » reste")
+    }
+
+    // MARK: - profil-21
+
+    func test_fallbackBanner_offersRetry_onlyWithoutThePendingCard() {
+        XCTAssertTrue(ProfileCacheFallbackBanner.offersRetry(pendingCardMounted: false),
+                      "sur les faces sans la carte, la bande garde son Réessayer (loi 8)")
+        XCTAssertFalse(ProfileCacheFallbackBanner.offersRetry(pendingCardMounted: true),
+                       "la carte porte le seul Réessayer, sous elle")
+    }
+
+    func test_pendingCardMounted_reducesToTrue_whenAnySectionCarriesTheCard() {
+        var value = ProfilePendingCardMountedKey.defaultValue
+        XCTAssertFalse(value)
+        ProfilePendingCardMountedKey.reduce(value: &value) { true }
+        ProfilePendingCardMountedKey.reduce(value: &value) { false }
+        XCTAssertTrue(value)
+    }
+
+    func test_pendingCardMount_reachesTheSheet_andItsRetryRelaunchesBoth() throws {
+        let pending = try source("ProfilePendingActionsCard.swift")
+        XCTAssertTrue(pending.contains(".preference(key: ProfilePendingCardMountedKey.self, value: !model.actions.isEmpty)"))
+        XCTAssertTrue(pending.contains("onRetry()\n                        Task { await model.retry(queue: queue) }"),
+                      "le Réessayer de la carte relance la fiche et la file")
+        let sheet = try source("UserProfileSheet.swift")
+        XCTAssertTrue(sheet.contains("onPreferenceChange(ProfilePendingCardMountedKey.self)"))
+        XCTAssertTrue(sheet.contains("pendingCardMounted: pendingCardMounted"))
+    }
+
+    // MARK: - profil-22
+
+    func test_theirQR_zoomsFromItsRow_andNotUnderReducedMotion() throws {
+        let parts = try source("ProfileActionsParts.swift")
+        XCTAssertTrue(parts.contains(".zoomTransitionSource(id: Self.qrZoomSourceID, in: qrZoomSpace)"))
+        XCTAssertTrue(parts.contains(".zoomTransitionDestination(sourceID: Self.qrZoomSourceID, in: qrZoomSpace)"))
+        XCTAssertTrue(parts.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil : qrZoom"))
+    }
+}
