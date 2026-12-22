@@ -228,12 +228,6 @@ struct CommentReactionBar: View {
     }
 }
 
-/// Le pouce négatif reste DISCRET tant que personne ne l'a posé (#24827) : il a
-/// un vrai effet sur le commentaire, et on ne le touche pas par mégarde.
-nonisolated enum CommentReactionTone {
-    static func isDiscreet(_ emoji: String) -> Bool { emoji == "👎" }
-}
-
 /// Une réaction : son emoji, son compte, et le rebond qui répond au doigt.
 private struct CommentReactionChip: View {
     let entry: CommentReactionTally.Entry
@@ -264,7 +258,6 @@ private struct CommentReactionChip: View {
             .padding(.horizontal, MeeshySpacing.xs)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule(style: .continuous).fill(accent.opacity(entry.isMine ? MeeshyOpacity.light : 0)))
-            .opacity(entry.isMine || entry.count > 0 || !CommentReactionTone.isDiscreet(entry.emoji) ? 1 : MeeshyOpacity.strong)
             .shadow(color: .black.opacity(look.shadowed ? MeeshyOpacity.medium : 0), radius: 2)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
