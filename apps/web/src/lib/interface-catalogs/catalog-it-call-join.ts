@@ -5,7 +5,7 @@
  * (`CallDetailSheet.swift`, `KeypadTab.swift`).
  */
 const itCallJoin = {
-  'callJoin.action': 'Partecipa',
+  'callJoin.action': 'Unisciti',
   'callJoin.named': 'Partecipa alla chiamata con {name}',
   'callJoin.header': 'Partecipa alla chiamata in corso',
   'callJoin.resume.title': 'Chiamata in corso',
