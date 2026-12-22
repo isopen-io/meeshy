@@ -69,6 +69,7 @@
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
@@ -183,7 +184,9 @@ async function runScheme(colorScheme) {
     const engineHeld = new Promise((resolve) => {
       releaseEngine = resolve;
     });
-    await page.route('**/assets/scene-player-*.js', async (route) => {
+    /* Le moteur se reconnaît à son nom, lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
+    const manifest = readChunkManifest(DIST);
+    await page.route((url) => /^\/assets\/scene-player-[^/]+\.js(\?|$)/.test(manifest.designateUrl(url.href)), async (route) => {
       await engineHeld;
       await route.continue();
     });
