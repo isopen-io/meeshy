@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallQualityThresholds
 import me.meeshy.sdk.model.call.CallReliabilityPolicy
 import me.meeshy.sdk.model.call.CallReliabilityWatchdog
+import me.meeshy.sdk.model.call.CallResumePolicy
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.ConnectingStep
 import me.meeshy.sdk.model.call.HalfOpenOutcome
@@ -116,7 +117,11 @@ internal class CallReliabilityMonitor(
             watchdog = watchdog.connectingCaughtUp()
             return true
         }
-        val tick = watchdog.connecting(nowMs = clock.elapsedMs(), awaitingRemoteOffer = media.awaitingRemoteOffer)
+        val tick = watchdog.connecting(
+            nowMs = clock.elapsedMs(),
+            failAfterSeconds = CallResumePolicy.connectingBudgetMs(ORDINARY_CONNECTING_FAIL_MS, host.isResumingCall) / MS_PER_SECOND,
+            awaitingRemoteOffer = media.awaitingRemoteOffer,
+        )
         watchdog = tick.watchdog
         when (tick.step) {
             ConnectingStep.Waiting -> Unit
@@ -143,5 +148,6 @@ internal class CallReliabilityMonitor(
     private companion object {
         const val MS_PER_SECOND = 1_000.0
         const val CONNECT_TIMED_OUT = "connect timed out"
+        val ORDINARY_CONNECTING_FAIL_MS: Long = (CallQualityThresholds.CONNECTING_FAIL_SECONDS * MS_PER_SECOND).toLong()
     }
 }
