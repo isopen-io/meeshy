@@ -270,7 +270,7 @@
     <string name="row_in_call_a11y">Estás en la llamada</string>
     <string name="row_in_call_back_hint">Toca dos veces para volver a la llamada</string>
     <string name="row_in_call_chip">Dentro</string>
-    <string name="row_join_call">Volver a unirse</string>
+    <string name="row_join_call">Unirse</string>
     <string name="row_join_call_a11y">Llamada en curso, toca para volver a unirte</string>
     <string name="row_menu_info">Info de conversación</string>
     <string name="row_menu_manage_members">Gestionar los miembros</string>
