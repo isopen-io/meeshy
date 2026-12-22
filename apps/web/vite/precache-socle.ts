@@ -89,8 +89,7 @@ export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonl
   const starts = [...entry, ...holders.flatMap(({ chunk }) => (chunk === undefined ? [] : [chunk]))];
   const reached = new Set<string>();
   const queue = starts.map((chunk) => chunk.fileName);
-  for (let index = 0; index < queue.length; index += 1) {
-    const file = queue[index];
+  for (const file of queue) {
     if (reached.has(file)) continue;
     reached.add(file);
     queue.push(...(byFile.get(file)?.imports ?? []));

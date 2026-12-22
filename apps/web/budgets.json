@@ -1704,12 +1704,12 @@
       "apps/web/scripts/check-precache.mjs"
     ],
     "entries": {
-      "value": 565,
-      "status": "2026-12-22 (#25664) : MESURE 547 entrees (480 scripts, 31 feuilles, 18 documents, 10 svg, 7 png, le manifeste) sur `bun run build` puis `node scripts/check-precache.mjs`, contre 2 145 avant ce lot (2 019 scripts, dont les 61 `admin-*.js`). Plafond = mesure + ~3 % : un ecran du socle qui grossit sa fermeture statique se voit ici avant d'etre paye par tous a l'installation."
+      "value": 572,
+      "status": "2026-12-22 (#25664) : MESURE 555 entrees (488 scripts) sur l'arbre fusionne avec dev 6cdb0620702 (`bun run build` puis `node scripts/check-precache.mjs`), contre 2 145 avant ce lot (2 019 scripts, dont les 61 `admin-*.js`). Plafond = mesure + 3 % : un ecran du socle qui grossit sa fermeture statique se voit ici avant d'etre paye par tous a l'installation."
     },
     "gzip_kb": {
-      "value": 1170,
-      "status": "2026-12-22 (#25664) : MESURE 1 132 Ko gzip -9 (3 254 Ko bruts) contre 5 035 Ko gzip -9 (16 264 Ko bruts) avant ce lot, meme commande. Le fil en porte l'essentiel : sa fermeture statique pese ~625 Ko gzip, ce que tout lecteur qui ouvre une conversation telecharge de toute facon. Plafond = mesure + ~3 %."
+      "value": 1165,
+      "status": "2026-12-22 (#25664) : MESURE 1 130 Ko gzip -9 (3 224 Ko bruts) sur le meme arbre, contre 5 035 Ko gzip -9 (16 264 Ko bruts) avant ce lot, meme commande. Le fil en porte l'essentiel : sa fermeture statique pese ~625 Ko gzip, ce que tout lecteur qui ouvre une conversation telecharge de toute facon. Plafond = mesure + 3 %."
     }
   }
 }
