@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -66,8 +67,12 @@ const BASE: Files = {
 
 export type Output = { readonly manualChunks?: (id: string) => string | undefined };
 
-/** Un espace de construction par fichier de témoins : `dispose` se pose dans son `afterAll`. */
-export function miniApp(): { readonly buildApp: (overrides: Files, output?: Output) => Promise<string | null>; readonly dispose: () => void } {
+/**
+ * Un espace de construction par fichier de témoins : `dispose` se pose dans son `afterAll`. Chaque construction retire
+ * son arbre avant de rendre son verdict (#25845) : le crochet de fin ne retire plus qu'un dossier vide, quel que soit
+ * le nombre de témoins du fichier.
+ */
+export function miniApp(): { readonly buildApp: (overrides: Files, output?: Output) => Promise<string | null>; readonly dispose: () => void; readonly workspace: string } {
   const workspace = mkdtempSync(join(tmpdir(), 'admin-reach-'));
   const counter = { next: 0 };
   const buildApp = async (overrides: Files, output: Output = {}): Promise<string | null> => {
@@ -89,7 +94,9 @@ export function miniApp(): { readonly buildApp: (overrides: Files, output?: Outp
       return null;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   };
-  return { buildApp, dispose: () => rmSync(workspace, { recursive: true, force: true }) };
+  return { buildApp, dispose: () => rmSync(workspace, { recursive: true, force: true }), workspace };
 }
