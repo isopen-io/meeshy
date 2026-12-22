@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
+import { registerCameraSource } from './video-effects';
+import type { CameraEffectsPort } from './camera-effects';
 import { DIRECT, flush, harness, PEER, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
 
 /**
@@ -81,6 +83,20 @@ describe('le micro qui disparaît est repris (#25568)', () => {
     await flush();
     expect(h.call()?.micMuted).toBe(true);
     expect(h.notices.getState().notice).toEqual({ kind: 'input-lost', input: 'microphone' });
+  });
+
+  test('une piste reprise qui meurt pendant qu’on la pose est reprise à son tour, jamais laissée muette', async () => {
+    const dying = track('audio');
+    Object.defineProperty(dying, 'enabled', { configurable: true, get: () => true, set: () => dying.end() });
+    const fresh = track('audio');
+    const offered = [dying, fresh];
+    const h = await connected({ acquireMicrophone: async () => asTrack(offered.shift() ?? track('audio')) });
+    (audioOf(h)[0] as unknown as FakeTrack).end();
+    await flush();
+    await flush();
+    expect(offered).toEqual([]);
+    expect(audioOf(h)).toEqual([asTrack(fresh)]);
+    expect(h.call()?.micMuted).toBe(false);
   });
 
   test('rallumer le micro sur une piste morte retente la reprise, puis recoupe en le disant', async () => {
@@ -182,5 +198,45 @@ describe('la caméra qui disparaît s’éteint pour le pair (#25568)', () => {
     await flush();
     expect(h.call()?.cameraOn).toBe(true);
     expect(toggles(h, CLIENT_EVENTS.CALL_TOGGLE_VIDEO)).toHaveLength(1);
+  });
+
+  test('sous effets, la caméra BRUTE qui se termine éteint la vidéo envoyée et le dit au pair', async () => {
+    const effects: CameraEffectsPort = {
+      wrap: async (camera) => {
+        const sent = track('video') as unknown as MediaStreamTrack;
+        registerCameraSource(sent, camera);
+        return sent;
+      },
+      refresh: async (sent) => sent,
+      release: (sent) => sent.stop(),
+      used: () => ['color'],
+      onFailure: () => undefined,
+    };
+    const h = await connected({ cameraEffects: effects });
+    await h.engine.toggleCamera();
+    const sent = h.call()?.localStream?.getVideoTracks()[0];
+    expect(sent).not.toBe(asTrack(h.cameras[0] as FakeTrack));
+    (h.cameras[0] as FakeTrack).end();
+    await flush();
+    expect(h.call()?.cameraOn).toBe(false);
+    expect(toggles(h, CLIENT_EVENTS.CALL_TOGGLE_VIDEO).at(-1)).toEqual([CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId: 'call-1', enabled: false }]);
+    expect(h.notices.getState().notice).toEqual({ kind: 'input-lost', input: 'camera' });
+  });
+
+  test('l’écran partagé qui se termine n’est pas une caméra perdue : la caméra revient, sans « caméra perdue »', async () => {
+    const h = await connected();
+    await h.engine.toggleCamera();
+    await h.engine.toggleScreen();
+    expect(h.call()?.screenSharing).toBe(true);
+    h.engine.toggleMic();
+    h.engine.toggleMic();
+    (h.cameras[0] as FakeTrack).end();
+    await flush();
+    (h.displays[0] as FakeTrack).end();
+    await flush();
+    expect(h.call()?.screenSharing).toBe(false);
+    expect(h.call()?.cameraOn).toBe(true);
+    expect(h.notices.getState().notice).toBeNull();
+    expect(toggles(h, CLIENT_EVENTS.CALL_TOGGLE_VIDEO).map(([, payload]) => payload)).toEqual([{ callId: 'call-1', enabled: true }]);
   });
 });

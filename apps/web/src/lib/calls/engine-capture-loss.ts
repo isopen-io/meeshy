@@ -3,6 +3,7 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import { showNotice, type CallNoticeStoreApi } from './call-control-state';
 import { isCallLive, type ActiveCall } from './call-store';
 import type { Session } from './engine-session';
+import { cameraSourceOf } from './video-effects';
 
 /**
  * **UN MICRO OU UNE CAMÉRA QUI DISPARAÎT EN COURS D'APPEL** (#25568) — un micro débranché, une
@@ -15,6 +16,10 @@ import type { Session } from './engine-session';
  *   l'apprend (`call:toggle-audio`) et un mot court le dit ;
  * - la CAMÉRA est éteinte et le pair l'apprend (`call:toggle-video`, il voit l'avatar). On ne la
  *   rouvre pas d'elle-même : un geste de l'utilisateur la rallume.
+ *
+ * Sous effets, la piste envoyée est celle du traitement : c'est la caméra BRUTE dont elle vient
+ * (`cameraSourceOf`) qui se termine, et elle est écoutée aussi. L'écran partagé n'est pas une
+ * caméra : sa fin appartient au partage (`engine-screen.ts`), qui rend la caméra lui-même.
  *
  * Aucun événement nouveau (#9223) : ce sont les deux annonces que le geste manuel émet déjà. Hors
  * périmètre, le micro coupé par le SYSTÈME sans fin de piste (« En attente », #18397). Sorti du
@@ -75,20 +80,28 @@ export function createEngineCaptureLoss(deps: EngineCaptureLossDeps): EngineCapt
     }
   };
 
+  /** `true` quand une piste reprise a été posée : elle se surveille à son tour, une fois la reprise close. */
+  const reopenOnLinks = async (): Promise<boolean> => {
+    const stream = deps.stream();
+    const fresh = await reopenMicrophone();
+    const stale = live() === null || deps.stream() !== stream || !(stream?.getAudioTracks().some(ended) ?? false);
+    if (stale) {
+      fresh?.stop();
+      return false;
+    }
+    if (fresh === null) {
+      muteMicrophone();
+      return false;
+    }
+    await deps.replaceInput('microphone', fresh);
+    return true;
+  };
+
   const recoverMicrophone = async (): Promise<void> => {
     if (recovering) return;
     recovering = true;
-    try {
-      const stream = deps.stream();
-      const fresh = await reopenMicrophone();
-      const stale = live() === null || deps.stream() !== stream || !(stream?.getAudioTracks().some(ended) ?? false);
-      if (stale) return fresh?.stop();
-      if (fresh === null) return muteMicrophone();
-      await deps.replaceInput('microphone', fresh);
-      watch();
-    } finally {
-      recovering = false;
-    }
+    const placed = await reopenOnLinks().finally(() => (recovering = false));
+    if (placed) watch();
   };
 
   const loseCamera = async (): Promise<void> => {
@@ -99,17 +112,25 @@ export function createEngineCaptureLoss(deps: EngineCaptureLossDeps): EngineCapt
     showNotice(deps.notices, { kind: 'input-lost', input: 'camera' });
   };
 
-  const onEnded = (track: MediaStreamTrack): void => {
-    if (live() === null || deps.stream()?.getTracks().includes(track) !== true) return;
-    void (track.kind === 'audio' ? recoverMicrophone() : loseCamera());
+  const onEnded = (gone: MediaStreamTrack): void => {
+    const sent = live() === null ? undefined : deps.stream()?.getTracks().find((track) => track === gone || cameraSourceOf(track) === gone);
+    if (sent === undefined) return;
+    void (sent.kind === 'audio' ? recoverMicrophone() : loseCamera());
+  };
+
+  const listen = (track: MediaStreamTrack): void => {
+    if (listened.has(track)) return;
+    listened.add(track);
+    track.addEventListener('ended', () => onEnded(track));
   };
 
   const watch = (): void => {
     const stream = deps.stream();
     if (stream === null) return;
-    for (const track of stream.getTracks().filter((candidate) => !listened.has(candidate))) {
-      listened.add(track);
-      track.addEventListener('ended', () => onEnded(track));
+    const sharing = deps.read()?.screenSharing === true;
+    for (const track of stream.getTracks().filter((candidate) => candidate.kind === 'audio' || !sharing)) {
+      listen(track);
+      listen(cameraSourceOf(track));
     }
     if (deps.read()?.micMuted === false && stream.getAudioTracks().some(ended)) void recoverMicrophone();
   };
