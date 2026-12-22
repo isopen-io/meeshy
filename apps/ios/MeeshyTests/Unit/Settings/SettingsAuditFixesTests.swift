@@ -567,4 +567,48 @@ final class SettingsKitPassTests: XCTestCase {
         }
         XCTAssertFalse(try code(Self.views + "SupportView.swift").contains("defaultValue: \"Ouvre \\("))
     }
+
+    // MARK: - Relecture : ce que la passe avait déplacé
+
+    /// L'en-tête des Licences vit dans des piles CENTRÉES : sa copie locale se
+    /// calait à gauche par son propre cadre, celui du SDK n'en porte pas.
+    func test_licensesHeaders_stayLeadingAligned_inTheirCenteredStacks() throws {
+        for file in ["LicensesAGPLSection.swift", "LicensesLibsignalSection.swift", "LicensesView.swift"] {
+            let view = try code(Self.views + file)
+            XCTAssertEqual(Self.modifierAfterCall("SettingsSectionHeader(", in: view),
+                           ".frame(maxWidth: .infinity, alignment: .leading)", file)
+        }
+    }
+
+    /// Le bouton d'export prend la teinte de l'écran puis le vert du succès :
+    /// `.primary` peint la marque et ignore la teinte.
+    func test_exportButton_paintsItsTint_andReadsTheForcedReduceMotion() throws {
+        let view = try code(Self.views + "DataExportView.swift")
+        XCTAssertTrue(view.contains("kind: .accent, width: .fill,"))
+        XCTAssertFalse(view.contains("kind: .primary"))
+        XCTAssertTrue(view.contains("tint: exportComplete ? MeeshyColors.success : Color(hex: accentColor)"))
+        XCTAssertTrue(view.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+    }
+
+    /// La cible compile sous l'isolation MainActor par défaut : une `Shape`
+    /// neuve est `nonisolated`, comme toutes les formes de l'app.
+    func test_verticalSlackShape_isNonisolated() throws {
+        let chrome = try code(Self.views + "SecuritySectionChrome.swift")
+        XCTAssertTrue(chrome.contains("nonisolated struct SettingsVerticalSlackShape: Shape"))
+    }
+
+    /// Le premier modificateur posé après l'appel `call` (parenthèses appariées).
+    private static func modifierAfterCall(_ call: String, in source: String) -> String? {
+        guard let start = source.range(of: call) else { return nil }
+        var depth = 1
+        var index = start.upperBound
+        while index < source.endIndex, depth > 0 {
+            if source[index] == "(" { depth += 1 }
+            if source[index] == ")" { depth -= 1 }
+            index = source.index(after: index)
+        }
+        let rest = source[index...].drop(while: { $0.isWhitespace })
+        guard let end = rest.firstIndex(of: "\n") else { return String(rest) }
+        return String(rest[..<end]).trimmingCharacters(in: .whitespaces)
+    }
 }

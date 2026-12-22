@@ -67,6 +67,14 @@ final class PacksKitPassTests: XCTestCase {
         XCTAssertTrue(code.contains("if elements.count > 1 {"))
     }
 
+    /// Le verre du pied descend sous l'indicateur d'accueil ; son CONTENU
+    /// (Équiper, le nom) reste dans la zone sûre.
+    func test_viewer_footerGlassReachesTheEdge_butItsContentKeepsTheSafeArea() throws {
+        let code = try source("PackElementViewer.swift")
+        XCTAssertTrue(code.contains(".background { Color.clear.meeshyGlass(in: Rectangle(), tone: .theme).ignoresSafeArea(edges: .bottom) }"))
+        XCTAssertFalse(code.contains(".meeshyGlass(in: Rectangle(), tone: .theme)\n        .ignoresSafeArea(edges: .bottom)"))
+    }
+
     func test_viewer_movesUnderK26_readingReduceMotion() throws {
         let code = try source("PackElementViewer.swift")
         XCTAssertFalse(code.contains(".spring("))

@@ -272,8 +272,7 @@ struct PackViewerFooter: View {
             alternatives
         }
         .padding(MeeshySpacing.lg)
-        .meeshyGlass(in: Rectangle(), tone: .theme)
-        .ignoresSafeArea(edges: .bottom)
+        .background { Color.clear.meeshyGlass(in: Rectangle(), tone: .theme).ignoresSafeArea(edges: .bottom) }
         .adaptiveOnChange(of: model.equipFailed) { _, failed in
             guard failed else { return }
             UIAccessibility.post(notification: .announcement,

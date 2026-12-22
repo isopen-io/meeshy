@@ -23,6 +23,7 @@ struct LicensesAGPLSection: View {
                 icon: "doc.text.fill",
                 color: accentColor
             )
+            .frame(maxWidth: .infinity, alignment: .leading)
             statementCard
             sourceCard
             agplRow

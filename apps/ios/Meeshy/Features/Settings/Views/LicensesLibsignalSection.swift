@@ -19,6 +19,7 @@ struct LicensesLibsignalSection: View {
                 icon: "lock.shield.fill",
                 color: accentColor
             )
+            .frame(maxWidth: .infinity, alignment: .leading)
             Text(String(localized: "about.licenses.libsignal.body", defaultValue: "libsignal et les bibliothèques qu’il intègre, avec le texte de leurs licences.", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                 .foregroundStyle(theme.textMuted)

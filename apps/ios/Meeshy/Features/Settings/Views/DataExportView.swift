@@ -13,7 +13,11 @@ struct DataExportView: View {
         PanelBackAction(isPresented: isPresented, dismiss: dismiss, panelDismiss: panelDismiss)
     }
     private var theme: ThemeManager { ThemeManager.shared }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     @State private var selectedFormat: ExportFormat = .json
     @State private var includeMessages = true
@@ -154,7 +158,7 @@ struct DataExportView: View {
                      ? String(localized: "settings.data.export.button.done", defaultValue: "Export terminé", bundle: .main)
                      : String(localized: "settings.data.export.button.start", defaultValue: "Exporter mes données", bundle: .main),
                      systemImage: exportComplete ? "checkmark.circle.fill" : "square.and.arrow.up",
-                     kind: .primary, width: .fill,
+                     kind: .accent, width: .fill,
                      tint: exportComplete ? MeeshyColors.success : Color(hex: accentColor),
                      isPending: isExporting, action: performExport)
         .disabled(isExporting)

@@ -88,7 +88,7 @@ struct SettingsMoreMenu<Items: View>: View {
 /// « Vérifier », « Renvoyer l'e-mail ») : il reste DESSINÉ à sa taille (≈ 32 pt)
 /// et son toucher s'étend verticalement jusqu'à 44 pt. Vertical seulement : deux
 /// boutons voisins sur la même ligne ne se chevauchent jamais.
-struct SettingsVerticalSlackShape: Shape {
+nonisolated struct SettingsVerticalSlackShape: Shape {
     let slack: CGFloat
 
     /// Un bouton texte dessiné à 32 pt : 6 pt invisibles au-dessus et dessous.

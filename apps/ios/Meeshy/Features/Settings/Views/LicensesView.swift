@@ -62,6 +62,7 @@ struct LicensesView: View {
             }
 
             SettingsSectionHeader(title: String(localized: "about.licenses.section.open_source", defaultValue: "Open source", bundle: .main), icon: "checkmark.seal.fill", color: accentColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, MeeshySpacing.md)
 
             Text(String(localized: "about.licenses.intro", defaultValue: "Meeshy utilise les bibliothèques open source suivantes.", bundle: .main))
