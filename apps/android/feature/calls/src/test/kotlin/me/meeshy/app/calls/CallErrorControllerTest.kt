@@ -87,4 +87,20 @@ class CallErrorControllerTest {
         controller.handle(host, CallErrorSignal("CALL_STATE_CONFLICT", "c1", "conflict"))
         assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("conflict"))
     }
+
+    @Test
+    fun `a media setup failure after the answer tells the gateway it failed`() {
+        every { host.callState } returns CallState.Connecting
+        controller.setupFailed(host, "relay required")
+        assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("relay required"))
+        verify(exactly = 1) { host.endOnWire("failed") }
+    }
+
+    @Test
+    fun `a media setup failure while still ringing stays local`() {
+        every { host.callState } returns CallState.Ringing(isOutgoing = true)
+        controller.setupFailed(host, "relay required")
+        assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("relay required"))
+        verify(exactly = 0) { host.endOnWire(any()) }
+    }
 }

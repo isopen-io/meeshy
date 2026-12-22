@@ -53,6 +53,17 @@ class CallErrorController(
         }
     }
 
+    /**
+     * Le montage du média a échoué (relais TURN absent en adresse masquée, #25855). Après le décroché, la passerelle
+     * l'apprend par `call:end` « failed », une fois ([host] dédoublonne) : sans cela elle grave l'appel manqué au
+     * ramassage. Avant tout décroché (sonnerie), l'échec reste local.
+     */
+    internal fun setupFailed(host: CallSessionHost, message: String) {
+        val answered = host.callState.let { it.isActive && !it.isRinging }
+        host.dispatch(CallEvent.ConnectionFailed(message))
+        if (answered) host.endOnWire(END_REASON_FAILED)
+    }
+
     private companion object {
         const val GENERIC = "Call error"
     }
