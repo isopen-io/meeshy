@@ -53,6 +53,9 @@ struct ShareSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var searchText = ""
     @State var pendingCapture: PublicationTarget?
     @State var openNoteID: String?
@@ -61,6 +64,8 @@ struct ShareSheetView: View {
     /// Le fichier préparé par l'hôte et sa légende, prêts à sortir (#25184).
     @State var outgoingItems: ShareOutgoingItems?
     @State var isPreparingShareOut = false
+    /// La copie qui vient de partir : sa puce le dit par une coche, le temps d'un regard (règle 3).
+    @State var copiedTool: ShareAction?
     @State private var toastFired = false
 
     var isDark: Bool { colorScheme == .dark }
@@ -277,7 +282,7 @@ struct ShareSheetView: View {
     }
 
     private func toggle(_ recipient: ShareRecipient) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.toggle(recipient) }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.toggle(recipient) }
     }
 
     // MARK: - Déconnecté (fragment 3)
