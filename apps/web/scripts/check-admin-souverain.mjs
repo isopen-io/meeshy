@@ -34,6 +34,7 @@ import { extname, join, normalize } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { constateLesMedias } from './lib/check-admin-medias.mjs';
+import { constateLePager } from './lib/check-admin-pager.mjs';
 import {
   AGENT_CONFIGS,
   AGENT_LOGS,
@@ -894,6 +895,9 @@ async function main() {
       await cliche(page, 'nav-bureau-liste');
       await ctx.close();
     }
+
+    console.log('\n9. PRÉCÉDENTS ET SUIVANTS NE SE SÉPARENT JAMAIS — 320, 390, 1280 px, CLAIR ET SOMBRE, FRANÇAIS ET ARABE (#25626)');
+    await constateLePager({ browser, base, openContext, check, cliche, attendre, present });
   } finally {
     await browser.close();
     server.close();
@@ -908,7 +912,7 @@ async function main() {
   }
   console.log(
     `check-admin-souverain : vert — ${constats.length} constats ; tuile Agent sous son droit, deux adresses d’un même écran, ` +
-      'sections repliables souris et clavier, modale sous motif, vraie vue au Prisme du MEMBRE, et rien sur le disque.',
+      'sections repliables souris et clavier, modale sous motif, vraie vue au Prisme du MEMBRE, rien sur le disque, et une pagination qui ne se sépare pas.',
   );
 }
 
