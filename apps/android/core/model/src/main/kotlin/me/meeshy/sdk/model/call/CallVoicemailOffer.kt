@@ -33,9 +33,9 @@ object CallVoicemailOfferLaw {
         return CallVoicemailOffer(conversationId, callId)
     }
 
-    /** Combien de temps le panneau de fin reste : l'offre le tient [OFFER_MILLIS], sinon la règle d'aujourd'hui. */
-    fun endedPanelMillis(reason: CallEndReason?, offer: CallVoicemailOffer?): Long? =
-        CallStatusLabelLaw.autoDismissMillis(reason)?.let { if (offer != null) OFFER_MILLIS else it }
+    /** Combien de temps le panneau de fin reste : l'offre le tient au moins [OFFER_MILLIS], la plus longue des deux durées l'emporte (iOS `CallEndedHold`). */
+    fun endedPanelMillis(retryOffered: Boolean, offer: CallVoicemailOffer?): Long =
+        CallStatusLabelLaw.autoDismissMillis(retryOffered).let { if (offer != null) maxOf(it, OFFER_MILLIS) else it }
 
     private fun unanswered(reason: CallEndReason?): Boolean = when (reason) {
         CallEndReason.Missed, CallEndReason.Rejected, is CallEndReason.Failed -> true
