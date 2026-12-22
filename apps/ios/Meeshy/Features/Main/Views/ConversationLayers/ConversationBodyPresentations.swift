@@ -122,7 +122,7 @@ struct ConversationBodyOverlayMenu<Piece: View, PlaceCover: View>: ViewModifier 
             .onPreferenceChange(MessageFramePreferenceKey.self) { frames in
                 frameTracker.update(frames)
             }
-            .conversationCover(item: $focalFullscreenPlace) { placeCover($0) }
+            .conversationCover(item: $focalFullscreenPlace, zoom: MediaZoomRoute(source: { MediaZoomLaw.id(.place, $0.id) }, standsIn: true)) { placeCover($0) }
             .sheet(item: $focalShareFileItem) { item in
                 ShareSheet(activityItems: [item.url])
             }

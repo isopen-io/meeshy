@@ -356,9 +356,16 @@ struct AudioMediaView: View, Equatable {
         )
     }
 
+    /// Le lecteur du vocal, d'où son plein écran grandit (#25934) — celui de la galerie du fil comme le sien.
+    private var zoomingPlayer: some View {
+        audioPlayer.modifier(PieceUploadOnPlayControl(attachment: attachment, accentColor: contactColor, deliveryStatus: message.deliveryStatus, fallback: .topTrailing, fallbackLayout: .inline))
+            .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: MeeshyRadius.lg))
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.lg))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            audioPlayer.modifier(PieceUploadOnPlayControl(attachment: attachment, accentColor: contactColor, deliveryStatus: message.deliveryStatus, fallback: .topTrailing, fallbackLayout: .inline))
+            zoomingPlayer
 
             // Legacy caption rendering OUTSIDE the playerBackground (faded,
             // visually disconnected from the audio widget). Conservée pour le
@@ -381,8 +388,7 @@ struct AudioMediaView: View, Equatable {
                 )
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, MeeshySpacing.xs)
-                .padding(.top, MeeshySpacing.xxs)
+                .padding(.leading, MeeshySpacing.xs).padding(.top, MeeshySpacing.xxs)
                 .tint(Color(hex: contactColor))
             }
             if Self.shouldShowConsentNotice(isMe: parentIsMe, voiceConsentMissing: voiceConsentMissing) {
@@ -395,7 +401,7 @@ struct AudioMediaView: View, Equatable {
                 .padding(.top, MeeshySpacing.xsPlus)
             }
         }
-        .conversationCover(isPresented: $showAudioFullscreen) {
+        .conversationCover(item: ZoomCoverFlag.binding($showAudioFullscreen), zoom: MediaZoomRoute(source: { _ in MediaZoomLaw.id(.audio, attachment.id) })) { _ in
             AudioFullscreenView(
                 // Cold-open (F1) : `fullscreenSource(for:)` câble
                 // conversationName / audioQueueTailProvider (nowPlayingContextName
@@ -412,6 +418,7 @@ struct AudioMediaView: View, Equatable {
             // Un vocal qui disparaît ne s'enregistre pas (#9573).
             .mediaExitGate(carriers: allAudioItems.map(\.message))
         }
+        .modifier(MediaZoomScope())
         .adaptiveOnChange(of: activeAudioLanguageOverride) { _, newLang in
             // Le drapeau de la RANGÉE parle en « override de message »
             // (nil = résolution Prisme, code = bascule explicite, langue

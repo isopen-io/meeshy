@@ -257,16 +257,8 @@ struct ReelFeedCard: View, Equatable {
         .accessibilityLabel(String(localized: "feed.reel.card.a11y", defaultValue: "Réel de \(displayAuthor)", bundle: .main))
         .onReceive(ReelFeedSoundIntent.shared.$audioTrackPresence) { soundTrackPresence = $0 }
         .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
-        .fullScreenCover(item: $reelCardFullscreenPlace) { item in
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: accentHex,
-                senderName: displayAuthor
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $reelCardFullscreenPlace, accentColor: accentHex, senderName: displayAuthor))
+        .modifier(MediaZoomScope())
         .mediaSaveFlow(mediaSaveCoordinator)
     }
 

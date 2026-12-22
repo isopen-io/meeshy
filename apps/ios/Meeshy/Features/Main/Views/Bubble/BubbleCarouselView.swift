@@ -237,6 +237,8 @@ struct BubbleCarouselView: View {
             attachment: attachment, accentColor: contactColor, deliveryStatus: messageDeliveryStatus,
             fallback: attachment.type == .video ? .topTrailing : .bottom))
         .modifier(ElasticPress(isEnabled: presentation.opensFullscreen))
+        .modifier(MediaZoomAnchor(id: presentation.opensFullscreen ? MediaZoomLaw.id(.conversation, attachment.id) : nil,
+                                  cornerRadius: MeeshyRadius.lg))
     }
 
     // MARK: - Image Cell

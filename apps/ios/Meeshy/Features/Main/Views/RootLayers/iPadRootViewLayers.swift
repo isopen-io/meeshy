@@ -285,9 +285,12 @@ struct iPadCoversAndChromeLayer: ViewModifier {
                 consumer: ShareComposeHandoffConsumer.shared,
                 storyViewModel: storyViewModel, router: router
             )
-            .fullScreenCover(item: $reelsPresenter.launch) { launch in
+            .modifier(ZoomCover(item: $reelsPresenter.launch, route: MediaZoomRoute(
+                source: { $0.startId.map { MediaZoomLaw.id(.publication, $0) } },
+                surface: .publication, sharesLot: { _, _ in false }, namespace: storyZoomNamespace
+            )) { launch in
                 reelsPage(launch)
-            }
+            })
             .overlay(alignment: .bottom) {
                 ConnectionBanner(
                     conversationListViewModel: conversationViewModel,

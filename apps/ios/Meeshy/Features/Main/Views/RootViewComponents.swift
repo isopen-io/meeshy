@@ -258,6 +258,8 @@ struct ThemedFeedOverlay: View {
             } : nil,
             onToggleComments: CommentSettingsToggle.feedAction(for: post, in: viewModel)
         )
+        // Le lecteur et le détail grandissent depuis la carte touchée (#25934).
+        .modifier(MediaZoomSource.publication(post.id, cornerRadius: MeeshyRadius.lgPlus))
         // Marge latérale plus serrée que les posts standards (`FeedPostCard` = 16)
         // → la carte Réel est un peu plus large sur iPhone, tout en gardant une
         // séparation nette des bords.
