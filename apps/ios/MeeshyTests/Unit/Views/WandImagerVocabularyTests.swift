@@ -65,8 +65,9 @@ final class WandImagerVocabularyTests: XCTestCase {
                            "\(site) : la baguette ne désigne plus la composition")
         }
         let rail = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift")
-        XCTAssertTrue(rail.contains("icon: FullscreenChromeSymbol.compose"),
-                      "le « Composer » du rail de story porte l'icône de post")
+        XCTAssertTrue(try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift")
+                        .contains("systemImage: FullscreenChromeSymbol.compose"),
+                      "le « Composer » du menu de story porte l'icône de post — il a quitté le rail (#25565)")
         XCTAssertTrue(rail.contains("icon: FullscreenChromeSymbol.imager"),
                       "le rail de story porte la baguette « Imager »")
     }

@@ -11,6 +11,10 @@ import MeeshyUI
 /// `AnyView`) so the deeply-nested comment panel becomes its own
 /// type-metadata unit instead of inflating the viewer's opaque type.
 struct StoryCommentsOverlayView: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
     let storyComments: [FeedComment]
     let storyCommentCount: Int
     let storyCommentRepliesMap: [String: [FeedComment]]
@@ -95,19 +99,9 @@ struct StoryCommentsOverlayView: View {
     /// Bannière « story expirée » : les commentaires/réactions restent
     /// consultables, mais on signale que la story n'est plus accessible.
     private var expiredStoryBanner: some View {
-        Label {
-            Text(String(localized: "story.viewer.expiredBanner", defaultValue: "Story expirée", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .lineLimit(1)
-        } icon: {
-            Image(systemName: "clock.badge.xmark")
-                .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
-        }
-        .foregroundStyle(MeeshyColors.mediaChromeSecondary)
-        .padding(.horizontal, MeeshySpacing.md)
-        .padding(.vertical, MeeshySpacing.xsPlus)
-        .background(Capsule().fill(MeeshyColors.error.opacity(0.32)))
-        .padding(.bottom, MeeshySpacing.xsPlus)
+        MeeshyBadge(.label(String(localized: "story.viewer.expiredBanner", defaultValue: "Story expirée", bundle: .main)),
+                    leading: .systemImage("clock.badge.xmark"), kind: .err)
+            .padding(.bottom, MeeshySpacing.xsPlus)
         .transition(.opacity)
     }
 
@@ -163,7 +157,7 @@ struct StoryCommentsOverlayView: View {
         // avec son `Rectangle.ignoresSafeArea(.bottom)` étirait
         // implicitement la VStack ; maintenant il faut le déclarer.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(.easeInOut(duration: 0.2), value: replyingToStoryComment?.id)
+        .meeshyMotion(.rise, value: replyingToStoryComment?.id)
     }
 
     // MARK: - Comments List
@@ -202,7 +196,7 @@ struct StoryCommentsOverlayView: View {
                     if isLoadingComments {
                         HStack {
                             Spacer()
-                            ProgressView().tint(.white.opacity(0.6))
+                            StoryCommentsLoadingRing()
                             Spacer()
                         }
                         .padding(.vertical, MeeshySpacing.sm)
@@ -239,7 +233,7 @@ struct StoryCommentsOverlayView: View {
                     hasScrolledToTargetStoryComment = true
                     Task {
                         let found = await reveal(parentId, target)
-                        withAnimation(.easeOut(duration: 0.3)) {
+                        withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
                             proxy.scrollTo(found ? target : parentId, anchor: .center)
                         }
                     }
@@ -255,7 +249,7 @@ struct StoryCommentsOverlayView: View {
                        .compactMap({ $0 })
                        .first(where: { id in storyComments.contains { $0.id == id } }) {
                     hasScrolledToTargetStoryComment = true
-                    withAnimation(.easeOut(duration: 0.3)) {
+                    withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
                         proxy.scrollTo(anchorId, anchor: .center)
                     }
                     return
@@ -269,7 +263,7 @@ struct StoryCommentsOverlayView: View {
                     Task { await hunt() }
                 }
                 if let last = storyComments.last {
-                    withAnimation(.easeOut(duration: 0.3)) {
+                    withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
                         proxy.scrollTo(last.id, anchor: .bottom)
                     }
                 }
@@ -278,7 +272,7 @@ struct StoryCommentsOverlayView: View {
                 // Bring the target into view so the user sees what they're
                 // replying to even if it was off-screen.
                 guard let id = newId else { return }
-                withAnimation(.easeOut(duration: 0.3)) {
+                withAnimation(MeeshyMotion.animation(.travel, reduce: reduceMotion)) {
                     proxy.scrollTo(id, anchor: .center)
                 }
             }
@@ -305,4 +299,16 @@ struct StoryCommentsOverlayView: View {
         .storyOverlayLegible()
     }
 
+}
+
+/// **L'attente des commentaires** (#25565) : l'anneau indéterminé du kit, au lieu
+/// d'une roue système teintée à la main. Le même sert la liste et un fil de
+/// réponses ; il ne prend aucun toucher.
+struct StoryCommentsLoadingRing: View {
+    var body: some View {
+        MeeshyProgressRing(progress: nil,
+                           label: String(localized: "story.viewer.loading", defaultValue: "Chargement…", bundle: .main),
+                           diameter: MeeshyIconSize.xxl,
+                           tone: .deep)
+    }
 }

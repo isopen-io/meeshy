@@ -136,8 +136,9 @@ struct StoryLanguageQuickBar: View {
                         .offset(y: 3)
                 }
                 .scaleEffect(highlightedIndex == index(of: language) ? 1.35 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)
+                .meeshyMotion(.morph, value: highlightedIndex)
                 .background(tileFrameReader(index: index(of: language)))
+                .meeshyTouchMargin(horizontal: Self.flagTouch.horizontal, vertical: Self.flagTouch.vertical)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(language.name))
@@ -159,13 +160,29 @@ struct StoryLanguageQuickBar: View {
                     .foregroundStyle(Color.white.opacity(MeeshyOpacity.intense))
             }
             .scaleEffect(highlightedIndex == languages.count ? 1.35 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)
+            .meeshyMotion(.morph, value: highlightedIndex)
             .background(tileFrameReader(index: languages.count))
+            .meeshyTouchMargin(horizontal: Self.plusTouch.horizontal, vertical: Self.plusTouch.vertical)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(String(localized: "story.viewer.language.more",
                                          defaultValue: "Autres langues", bundle: .main)))
     }
+
+    /// **La cible d'une pastille dépasse son glyphe** (#25565). Le drapeau dessiné
+    /// fait 22 pt et le « + » 32 : leur zone de toucher s'étend de façon
+    /// invisible vers 44 pt, en hauteur librement, en largeur jusqu'à la moitié
+    /// de l'écart à la voisine — jamais sur elle. Le cadre publié pour le scrub
+    /// reste celui du glyphe dessiné.
+    nonisolated static func touchMargins(visualSide: CGFloat, spacing: CGFloat) -> StoryQuickBarTouchMargins {
+        StoryQuickBarTouchMargins(
+            horizontal: MeeshyTapTarget.margin(forVisualSide: visualSide, room: spacing / 2),
+            vertical: MeeshyTapTarget.margin(forVisualSide: visualSide)
+        )
+    }
+
+    private static let flagTouch = touchMargins(visualSide: MeeshyFont.titleSize, spacing: MeeshySpacing.xsPlus)
+    private static let plusTouch = touchMargins(visualSide: MeeshyControlSize.compact, spacing: MeeshySpacing.xsPlus)
 
     /// **Une langue se rechoisit autant qu'on veut** (#12646). Toucher la
     /// langue déjà choisie la relâche : le lecteur revient à SA chaîne (le
@@ -202,4 +219,10 @@ struct StoryLanguageQuickBar: View {
                                                          in: .named(scrubFrameSpace)) { [index: $0] }.content)
         }
     }
+}
+
+/// Les marges invisibles d'une pastille de la barre des langues.
+nonisolated struct StoryQuickBarTouchMargins: Equatable {
+    let horizontal: CGFloat
+    let vertical: CGFloat
 }

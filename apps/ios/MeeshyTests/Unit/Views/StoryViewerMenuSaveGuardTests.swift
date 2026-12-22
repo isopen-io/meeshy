@@ -96,6 +96,32 @@ final class StoryOptionsMenuPlanTests: XCTestCase {
         }
     }
 
+    /// **Un chemin visible par action** (#25565) : quand le rail porte
+    /// « Envoyer », le menu ne le redit pas.
+    func test_resolve_railOffersSend_dropsShareFromTheMenu() {
+        let plan = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: false, hasAudioTranscript: false,
+                                                canCompose: true, railOffersSend: true)
+        XCTAssertEqual(plan.sections, [[.fullscreen], [.compose, .save, .imager], [.report], [.close]])
+        let bare = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
+                                                canCompose: false, railOffersSend: true)
+        XCTAssertEqual(bare.sections, [[.fullscreen], [.save, .imager], [.delete], [.close]])
+    }
+
+    func test_offersSend_isTheRailsOwnRule_andAPendingStoryHasNeither() {
+        XCTAssertTrue(StoryActionRailPlan.offersSend(isPending: false))
+        XCTAssertFalse(StoryActionRailPlan.offersSend(isPending: true))
+        for isPending in [false, true] {
+            let rail = StoryActionRailPlan.resolve(isOwnStory: false, canReply: true, isPublicStory: true,
+                                                   hasAudibleSound: false, commentCount: 0,
+                                                   hasTranslatableContent: false, isPending: isPending)
+            XCTAssertEqual(rail.showsForward, StoryActionRailPlan.offersSend(isPending: isPending))
+        }
+        let pending = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
+                                                   canCompose: false, isPending: true,
+                                                   railOffersSend: StoryActionRailPlan.offersSend(isPending: true))
+        XCTAssertFalse(pending.entries.contains(.share))
+    }
+
     func test_compose_followsWhatTheSlideOffers() {
         XCTAssertFalse(StoryOptionsMenuPlanFixture.plan(canCompose: false).entries.contains(.compose))
         XCTAssertTrue(StoryOptionsMenuPlanFixture.plan(canCompose: true).entries.contains(.compose))
@@ -194,6 +220,8 @@ final class StoryHeaderMenuWiringGuardTests: XCTestCase {
     /// même feuille Meeshy, d'où « Partager » mène hors de Meeshy.
     func test_theMenu_doesNotDuplicateTheRail_orTheMeeshySheet() throws {
         let text = try header()
+        XCTAssertTrue(text.contains("railOffersSend: StoryActionRailPlan.offersSend(isPending: StoryHeaderTime.showsPendingClock(for: currentStory))"),
+                      "L'en-tête dit au plan ce que le rail offre : « Envoyer » n'a qu'un chemin visible (#25565).")
         for gone in ["story.viewer.share.friend", "mintAndShareStory", "ShareSheet(activityItems:",
                      "StoryDirectRepost.publish(", "story.viewer.repostAsPost", "story.viewer.repostAsReel",
                      "story.viewer.action.send", "story.viewer.editAndRepostAsPost", "editAndRepostAsPostSource",
@@ -272,35 +300,28 @@ final class StoryDirectRepostTests: XCTestCase {
     }
 }
 
-// MARK: - « Composer » au rail sur la story d'une AUTRE personne (#9953, v4)
+// MARK: - « Composer » ne vit qu'au menu « … » (#25565)
 
+/// Le rail portait « Composer » sur la story d'une autre personne (#9953, v4),
+/// par la même porte que l'entrée du menu : deux chemins visibles vers la même
+/// action sur un même écran. Le menu garde la seule entrée, sous `canCompose`.
 final class StoryRailComposeTests: XCTestCase {
 
-    private func plan(isOwnStory: Bool, canCompose: Bool) -> StoryActionRailPlan {
-        StoryActionRailPlan.resolve(isOwnStory: isOwnStory, canReply: true, isPublicStory: true,
-                                    hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false,
-                                    canCompose: canCompose)
-    }
-
-    func test_compose_isOnTheRail_forSomeoneElsesComposableStory() {
-        XCTAssertTrue(plan(isOwnStory: false, canCompose: true).showsCompose)
-    }
-
-    func test_compose_staysOffTheRail_onOnesOwnStory_orWhenTheSlideOffersNothing() {
-        XCTAssertFalse(plan(isOwnStory: true, canCompose: true).showsCompose, "Sur sa propre story, le rail ne change pas.")
-        XCTAssertFalse(plan(isOwnStory: false, canCompose: false).showsCompose)
-    }
-
-    func test_theRailButton_opensTheSameDoorAsTheMenu() throws {
+    func test_theRail_noLongerCarriesCompose() throws {
         let rail = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift")
-        let button = try XCTUnwrap(rail.range(of: "if railPlan.showsCompose {"))
-        let block = String(rail[button.upperBound...].prefix(500))
-        XCTAssertTrue(block.contains("demanderComposer(cible)"), "Même porte que l'entrée « Composer » du menu.")
-        XCTAssertTrue(block.contains("\"message.compose.title\""))
-        XCTAssertTrue(rail.contains("@Environment(\\.meeshyComposeSeedRequest) private var demanderComposer"))
-        XCTAssertTrue(rail.contains("canCompose: railPlan.showsCompose"),
-                      "La réconciliation des commentaires re-gèle le rail sans perdre « Composer ».")
+        XCTAssertFalse(rail.contains("composeButton"))
+        XCTAssertFalse(rail.contains("demanderComposer"))
+        XCTAssertFalse(rail.contains("\"message.compose.title\""))
+        XCTAssertFalse(rail.contains("canCompose"))
+        let plan = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryActionRailPlan.swift")
+        XCTAssertFalse(plan.contains("showsCompose"))
+    }
+
+    func test_theMenuEntry_staysUnderCanCompose() throws {
+        XCTAssertTrue(StoryOptionsMenuPlanFixture.plan(canCompose: true).entries.contains(.compose))
+        XCTAssertFalse(StoryOptionsMenuPlanFixture.plan(canCompose: false).entries.contains(.compose))
         let header = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift")
         XCTAssertTrue(header.contains("case .compose:"), "L'entrée du menu reste.")
+        XCTAssertTrue(header.contains("canCompose: composableSlide != nil && demanderComposer != nil"))
     }
 }
