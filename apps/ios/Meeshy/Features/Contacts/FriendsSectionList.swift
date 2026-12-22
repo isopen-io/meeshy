@@ -47,6 +47,7 @@ struct FriendsSectionList: View {
                 suggestionRows
             }
         }
+        .meeshyMotion(.morph, value: (sections.toAnswer + sections.pending).map(\.id))
         .task { await flames.load() }
         .sheet(item: $ritualTarget) { target in
             BloodRitualView(target: target) {

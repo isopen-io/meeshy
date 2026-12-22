@@ -11,7 +11,8 @@ struct CreateShareLinkView: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @EnvironmentObject private var conversationListViewModel: ConversationListViewModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     // Conversation
     @State private var openNoteID: String?
@@ -248,7 +249,10 @@ struct CreateShareLinkView: View {
                             : String(localized: "share.link.create.unlimited", defaultValue: "Illimité", bundle: .main),
                         accessory: .toggle(isOn: maxUsesEnabled)
                     ),
-                    action: { maxUsesEnabled.toggle() },
+                    action: {
+                        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                        meeshyWithMotion(.rise, reduceMotion: reduce) { maxUsesEnabled.toggle() }
+                    },
                     leading: { medallion("person.2.fill", color: MeeshyColors.shareAccentHex) },
                     titleAccessory: { MeeshyToggleRowNoSlot() },
                     trailing: { MeeshyToggleRowNoSlot() }
@@ -271,7 +275,7 @@ struct CreateShareLinkView: View {
                 )
                 .frame(maxWidth: .infinity)
                 .padding(MeeshySpacing.mdPlus)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                .meeshyTransition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }

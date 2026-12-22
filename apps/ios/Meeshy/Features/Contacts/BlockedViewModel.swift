@@ -59,7 +59,8 @@ final class BlockedViewModel: ObservableObject {
         let payload = UnblockUserPayload(clientMutationId: cmid, targetUserId: userId)
         do {
             try await OfflineQueue.shared.enqueue(.unblockUser, payload: payload)
-            FeedbackToastManager.shared.showSuccess(String(localized: "contacts.blocked.unblock.success", defaultValue: "Utilisateur débloqué", bundle: .main))
+            HapticFeedback.success()
+            UIAccessibility.post(notification: .announcement, argument: String(localized: "contacts.blocked.unblock.success", defaultValue: "Utilisateur débloqué", bundle: .main))
         } catch {
             blockedUsers = snapshot
             blockService.setBlockedOptimistic(userId: userId, blocked: true)
