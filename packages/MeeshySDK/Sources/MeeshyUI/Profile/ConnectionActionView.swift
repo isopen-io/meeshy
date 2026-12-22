@@ -12,11 +12,11 @@ import MeeshySDK
 //
 // State -> rendering:
 //   .current          -> hidden (no action for self)
-//   .blocked          -> grey "Bloqué" badge (read-only)
-//   .connected        -> green "Contact" badge (read-only)
-//   .pendingReceived  -> two pill buttons: ✗ refuser  ✓ accepter
-//   .pendingSent      -> outlined "En attente" button that cancels on tap
-//   .none             -> filled "Ajouter" button
+//   .blocked          -> "Bloqué" badge of the kit (K41, read-only)
+//   .connected        -> "Contact" badge of the kit (K41, read-only)
+//   .pendingReceived  -> two small glass buttons (K02): ✗ refuser  ✓ accepter
+//   .pendingSent      -> outlined "En attente" button of the kit (K40) that cancels on tap
+//   .none             -> tinted "Ajouter" button of the kit (K40)
 //
 // The component owns the optimistic mutation + rollback so callers don't
 // reimplement the wire-up everywhere.
@@ -76,14 +76,14 @@ public struct ConnectionActionView: View {
             case .blocked:
                 badge(
                     text: String(localized: "connection.badge.blocked", defaultValue: "Bloqué", bundle: .module),
-                    color: MeeshyColors.error
+                    kind: .err
                 )
 
             case .connected:
                 badge(
                     text: String(localized: "connection.badge.contact", defaultValue: "Contact", bundle: .module),
-                    color: MeeshyColors.success,
-                    icon: "checkmark"
+                    kind: .ok,
+                    leading: .systemImage("checkmark")
                 )
 
             case .pendingReceived(let requestId):
@@ -101,92 +101,43 @@ public struct ConnectionActionView: View {
 
     // MARK: - Sub-views
 
-    private func badge(text: String, color: Color, icon: String? = nil) -> some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            if let icon {
-                Image(systemName: icon)
-                    .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
-            }
-            Text(text)
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, MeeshySpacing.smPlus)
-        .padding(.vertical, MeeshySpacing.xs)
-        .background(Capsule().fill(color.opacity(MeeshyOpacity.light)))
-        .accessibilityLabel(text)
+    /// ✗ et ✓ sont des pastilles de verre `.s32` (K02, #25583) dont la zone de toucher déborde, invisible, jusqu'à
+    /// 44 pt : leur écart laisse place aux deux débords, sans qu'aucun ne mange l'autre.
+    static let pendingPairSpacing: CGFloat = 2 * MeeshyTapTarget.margin(forVisualSide: pendingPairSide)
+    static let pendingPairSide: CGFloat = 32
+
+    private func badge(text: String, kind: MeeshyBadgeKind, leading: MeeshyBadgeLeading = .none) -> some View {
+        MeeshyBadge(.label(text), leading: leading, kind: kind)
+            .accessibilityLabel(text)
     }
 
     private func pendingReceivedButtons(requestId: String) -> some View {
         let declineLabel = String(localized: "connection.action.decline", defaultValue: "Refuser", bundle: .module)
         let acceptLabel = String(localized: "connection.action.accept", defaultValue: "Accepter", bundle: .module)
-        return HStack(spacing: MeeshySpacing.xsPlus) {
-            Button {
-                Task { await decline(requestId: requestId) }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
-                    .foregroundStyle(MeeshyColors.error)
-                    .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                    .background(Circle().fill(MeeshyColors.error.opacity(MeeshyOpacity.light)))
-            }
-            .disabled(isBusy)
-            .accessibilityLabel("\(declineLabel) — \(userName)")
-
-            Button {
-                Task { await accept(requestId: requestId) }
-            } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                    .background(Circle().fill(MeeshyColors.success))
-            }
-            .disabled(isBusy)
-            .accessibilityLabel("\(acceptLabel) — \(userName)")
+        return HStack(spacing: Self.pendingPairSpacing) {
+            MeeshyGlassButton(systemImage: "xmark", label: "\(declineLabel) — \(userName)", size: .s32,
+                              glyphTint: MeeshyColors.error, action: { Task { await decline(requestId: requestId) } })
+                .disabled(isBusy)
+            MeeshyGlassButton(systemImage: "checkmark", label: "\(acceptLabel) — \(userName)", size: .s32,
+                              glyphTint: MeeshyColors.success,
+                              action: { Task { await accept(requestId: requestId) } })
+                .disabled(isBusy)
         }
     }
 
     private func pendingSentButton() -> some View {
         let cancelLabel = String(localized: "connection.action.cancel", defaultValue: "Annuler la demande", bundle: .module)
         let pendingLabel = String(localized: "connection.badge.pendingSent", defaultValue: "En attente", bundle: .module)
-        return Button {
-            Task { await cancelSent() }
-        } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: "clock")
-                    .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
-                Text(pendingLabel)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-            }
-            .foregroundStyle(MeeshyColors.warning)
-            .padding(.horizontal, MeeshySpacing.smPlus)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(Capsule().fill(MeeshyColors.warning.opacity(MeeshyOpacity.light)))
-            .overlay(Capsule().stroke(MeeshyColors.warning.opacity(MeeshyOpacity.strong), lineWidth: 1))
-        }
-        .disabled(isBusy)
-        .accessibilityLabel("\(cancelLabel) — \(userName)")
+        return MeeshyButton(pendingLabel, systemImage: "clock", kind: .outline, size: .s36, tint: MeeshyColors.warning,
+                            isPending: isBusy, action: { Task { await cancelSent() } })
+            .accessibilityLabel("\(cancelLabel) — \(userName)")
     }
 
     private func addButton() -> some View {
         let addLabel = String(localized: "connection.action.add", defaultValue: "Ajouter", bundle: .module)
-        return Button {
-            Task { await sendRequest() }
-        } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: "person.badge.plus")
-                    .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
-                Text(addLabel)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-            }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.xs)
-            .background(Capsule().fill(accentColor))
-        }
-        .disabled(isBusy)
-        .accessibilityLabel("\(addLabel) — \(userName)")
+        return MeeshyButton(addLabel, systemImage: "person.badge.plus", kind: .tinted, size: .s36, tint: accentColor,
+                            isPending: isBusy, action: { Task { await sendRequest() } })
+            .accessibilityLabel("\(addLabel) — \(userName)")
     }
 
     // MARK: - Actions (optimistic + rollback)

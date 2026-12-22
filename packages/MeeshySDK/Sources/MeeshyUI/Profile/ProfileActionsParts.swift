@@ -141,6 +141,17 @@ struct ProfileActionsCardSection: View {
     let onCopy: (ProfileLink) -> Void
 
     @State private var showsQR = false
+    /// La rangée « Son QR » et la feuille qu'elle ouvre sont liées : le QR s'agrandit depuis la rangée (iOS 18+, #25583).
+    @Namespace private var qrZoom
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    static let qrZoomSourceID = "profile.actions.card.qr"
+
+    /// Sous « Réduire les animations », la feuille paraît par la transition standard.
+    private var qrZoomSpace: Namespace.ID? {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil : qrZoom
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
@@ -155,6 +166,7 @@ struct ProfileActionsCardSection: View {
         .sheet(isPresented: $showsQR) {
             if let link {
                 RelationLinksCodeSheet(link: link, name: name, tint: tint)
+                    .zoomTransitionDestination(sourceID: Self.qrZoomSourceID, in: qrZoomSpace)
             }
         }
         .accessibilityIdentifier("profile.actions.card")
@@ -175,6 +187,7 @@ struct ProfileActionsCardSection: View {
         case .qr:
             MeeshyToggleRow(ProfileActionsCardCopy.theirQR, systemImage: "qrcode", accessory: .chevron,
                             showsDivider: showsDivider, tint: tint, action: { showsQR = true })
+                .zoomTransitionSource(id: Self.qrZoomSourceID, in: qrZoomSpace)
         case .part(let part):
             ProfileActionsPartSlot(parts: parts, request: request, part: part)
         }
