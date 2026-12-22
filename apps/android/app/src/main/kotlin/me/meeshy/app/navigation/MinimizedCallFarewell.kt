@@ -11,6 +11,7 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.delay
 import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
+import me.meeshy.app.calls.endProposes
 import me.meeshy.sdk.model.call.CallReducedEnding
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
 import me.meeshy.sdk.model.call.CallVignetteTier
@@ -29,11 +30,16 @@ private enum class FarewellStep { Reading, Leaving, Gone }
  * [SettleEndedMinimisedCall] respecte.
  */
 @Composable
-internal fun rememberCallFarewell(status: CallStatus, vignetteShown: Boolean, reduceMotion: Boolean): CallFarewell {
+internal fun rememberCallFarewell(
+    status: CallStatus,
+    vignetteShown: Boolean,
+    reduceMotion: Boolean,
+    endProposes: Boolean = false,
+): CallFarewell {
     var wasShowing by remember { mutableStateOf(false) }
     var step by remember { mutableStateOf(FarewellStep.Reading) }
     val ended = status == CallStatus.ENDED
-    val keeps = CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended)
+    val keeps = CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended, endProposes)
     SideEffect { if (!ended) wasShowing = vignetteShown }
     LaunchedEffect(keeps) {
         step = FarewellStep.Reading
@@ -61,7 +67,8 @@ internal fun CallReducedVignetteHost(
     onTierChange: (CallVignetteTier) -> Unit,
 ) {
     val vignetteShown = callReduced && callVignette
-    val farewell = rememberCallFarewell(callStatus, vignetteShown, FeedOverlayTransition.reduceMotion)
+    val endProposes = callStatus == CallStatus.ENDED && callViewModel.endProposes()
+    val farewell = rememberCallFarewell(callStatus, vignetteShown, FeedOverlayTransition.reduceMotion, endProposes)
     if (vignetteShown || farewell.shown) {
         MinimizedCallVignette(callViewModel, navController, tier, onTierChange, farewell = farewell.takeIf { it.shown })
     }
@@ -71,14 +78,57 @@ internal fun CallReducedVignetteHost(
  * Settle a call that ended while minimised: [CallScreen]'s own auto-dismiss only runs while it is composed, so an ended
  * call left in the pill would strand the Activity-scoped FSM in ENDED and block the next call. The pill has already
  * vanished (ENDED is not a pill status); this only resets the state machine, after the vignette's farewell.
+ *
+ * #25692 — une fin qui PROPOSE (« Réessayer », « Laisser un message ») ne se règle pas à la tenue courte : la vignette
+ * ne dit pas la fin, l'écran de fin se REPREND, et c'est lui qui tient 12 s puis ferme (le web : `bubbleOwnsEnd`).
  */
 @Composable
-internal fun SettleEndedMinimisedCall(callStatus: CallStatus, onCallScreen: Boolean, callViewModel: CallViewModel) {
+internal fun SettleEndedMinimisedCall(
+    callStatus: CallStatus,
+    onCallScreen: Boolean,
+    callViewModel: CallViewModel,
+    navController: NavHostController,
+) {
+    SettleEndedCall(
+        callStatus = callStatus,
+        onCallScreen = onCallScreen,
+        endProposes = { callViewModel.endProposes() },
+        onReopen = { navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true } },
+        onSettle = { callViewModel.dismiss() },
+    )
+}
+
+/**
+ * La règle de [SettleEndedMinimisedCall], sans l'appel ni la navigation : l'écran de fin se reprend UNE fois par fin, et
+ * seulement s'il ne l'a pas déjà montrée — vue (reprise, ou fin sur le plein écran) puis quittée sans fermer, l'appel se
+ * règle comme tout autre. La reprise se réarme dès que l'appel quitte
+ * `ENDED`, jamais sur son identifiant : un échec d'initiation n'en a pas, et deux échecs de suite le partageraient vide.
+ */
+@Composable
+internal fun SettleEndedCall(
+    callStatus: CallStatus,
+    onCallScreen: Boolean,
+    endProposes: () -> Boolean,
+    onReopen: () -> Unit,
+    onSettle: () -> Unit,
+) {
+    var reopened by remember { mutableStateOf(false) }
     LaunchedEffect(callStatus, onCallScreen) {
-        if (callStatus == CallStatus.ENDED && !onCallScreen) {
-            delay(CALL_ENDED_MINIMISED_SETTLE_MS)
-            callViewModel.dismiss()
+        if (callStatus != CallStatus.ENDED) {
+            reopened = false
+            return@LaunchedEffect
         }
+        if (onCallScreen) {
+            reopened = true
+            return@LaunchedEffect
+        }
+        if (!reopened && endProposes()) {
+            reopened = true
+            onReopen()
+            return@LaunchedEffect
+        }
+        delay(CALL_ENDED_MINIMISED_SETTLE_MS)
+        onSettle()
     }
 }
 
