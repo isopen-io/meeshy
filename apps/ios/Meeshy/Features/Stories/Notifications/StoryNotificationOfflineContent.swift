@@ -48,27 +48,12 @@ public struct StoryNotificationOfflineContent: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxxl)
 
-                Button {
-                    onRetry()
-                } label: {
-                    Text(String(localized: "story.viewer.retry", defaultValue: "Réessayer", bundle: .main))
-                        .font(.headline)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, MeeshySpacing.md)
-                        .background(Capsule().fill(.white))
-                        .foregroundStyle(.black)
-                }
-                .buttonStyle(.plain)
+                MeeshyButton(String(localized: "story.viewer.retry", defaultValue: "Réessayer", bundle: .main),
+                             systemImage: "arrow.clockwise", kind: .primary, size: .s50, action: onRetry)
 
-                Button {
-                    back()
-                } label: {
-                    Text("notifications.story.expired.back")
-                        .font(.subheadline)
-                        .underline()
-                        .foregroundStyle(.white.opacity(MeeshyOpacity.heavy))
-                }
-                .buttonStyle(.plain)
+                MeeshyButton(String(localized: "notifications.story.expired.back",
+                                    defaultValue: "Retour aux notifications", bundle: .main),
+                             kind: .text, size: .s44, tint: .white, action: back)
             }
         }
     }

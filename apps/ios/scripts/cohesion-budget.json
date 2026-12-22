@@ -250,7 +250,6 @@
     "packages/MeeshySDK/Sources/MeeshyUI/Story/StoryCanvasFraming.swift::StoryCanvasFraming.resolve": 81,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/StoryComposerViewModel+ContentMedia.swift::StoryComposerViewModel.applyContentMedia": 102,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/StoryComposerViewModel+Seed.swift::StoryComposerViewModel.init": 96,
-    "packages/MeeshySDK/Sources/MeeshyUI/Story/StoryReaderLoadingOverlay.swift::StoryReaderLoadingOverlay.body": 81,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/StoryRecomposition.swift::StoryRecomposition.init": 83,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/StorySlideRenderer.swift::StorySlideRenderer.renderComposite": 183,
     "packages/MeeshySDK/Sources/MeeshyUI/Story/Timeline/Views/Plan2D/Plan2DView.swift::Plan2DView.body": 100,

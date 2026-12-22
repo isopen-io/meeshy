@@ -183,3 +183,44 @@ final class StoryCommentsKitGuardTests: XCTestCase {
         XCTAssertTrue(bar.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
     }
 }
+
+// MARK: - #25565 — les attentes et les actions des états du lecteur, par le kit
+
+final class StoryReaderWaitsAndActionsGuardTests: XCTestCase {
+
+    private func source(_ path: String) throws -> String {
+        MyStoriesSourceCorpus.strippingComments(try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/\(path)"))
+    }
+
+    /// Ouverture depuis une notification, conteneur qui cherche la story,
+    /// buffering : une seule attente, celle du contrôle de transfert du kit.
+    func test_everyReaderWait_isTheKitTransferControl() throws {
+        let ring = try source("Views/StoryPlaybackStallIndicator.swift")
+        XCTAssertTrue(ring.contains("MeeshyMediaTransferControl(state: .downloading(progress: nil)"))
+        for path in ["Views/StoryPlaybackStallIndicator.swift", "Views/StoryViewerContainer.swift",
+                     "Notifications/StoryNotificationLoadingView.swift"] {
+            let text = try source(path)
+            XCTAssertFalse(text.contains("ProgressView("), "\(path) : un spinner fait main")
+            XCTAssertTrue(text.contains("StoryReaderWaitingRing("), "\(path) : l'attente commune")
+        }
+    }
+
+    /// stories-36 : « Fermer » doublait le ✕ de la barre du haut.
+    func test_theNotFoundState_offersRetryOnly_besideTheTopBarClose() throws {
+        let container = try source("Views/StoryViewerContainer.swift")
+        XCTAssertFalse(container.contains("\"common.close\""))
+        XCTAssertTrue(container.contains("FullscreenTopBar(onClose:"))
+        XCTAssertTrue(container.contains("MeeshyButton(String(localized: \"story.viewer.retry\""))
+    }
+
+    /// stories-37 / 38 : les états d'absence et la sentinelle parlent par le bouton du kit.
+    func test_absenceStatesAndSentinel_useTheKitButton() throws {
+        for path in ["Notifications/StoryNotificationOfflineContent.swift",
+                     "Notifications/StoryExpiredContent.swift", "Views/StorySentinelView.swift"] {
+            let text = try source(path)
+            XCTAssertFalse(text.contains(".buttonStyle(.plain)"), "\(path) : un bouton fait main")
+            XCTAssertFalse(text.contains(".underline()"), "\(path) : un lien souligné à la main")
+            XCTAssertTrue(text.contains("MeeshyButton("), path)
+        }
+    }
+}
