@@ -160,8 +160,6 @@ public object ComposerOneLineLayout {
         val plus: Boolean = true,
         val trailing: Boolean = false,
         val languagePillDp: Float = ComposerOneLineGeometry.LANGUAGE_PILL_DP,
-        /** Au repos ([ComposerRestLaw]), le champ ne prend pas plus que cette largeur ; hors repos, aucune borne. */
-        val fieldCapDp: Float = Float.POSITIVE_INFINITY,
     )
 
     /**
@@ -194,7 +192,7 @@ public object ComposerOneLineLayout {
             doors * (ComposerOneLineGeometry.SIDE_DOOR_DP + ComposerOneLineGeometry.BESIDE_GAP_DP)
         }
         val field = room.rowWidthDp - 2 * ComposerOneLineGeometry.ROW_INSET_DP - column - trailing - beside
-        return minOf(field, room.fieldCapDp) - fieldChromeDp(placement, room)
+        return field - fieldChromeDp(placement, room)
     }
 
     private fun fieldChromeDp(placement: Placement, room: Room): Float {
