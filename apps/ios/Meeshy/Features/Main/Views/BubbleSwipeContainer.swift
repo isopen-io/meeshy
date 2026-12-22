@@ -290,9 +290,9 @@ struct BubbleSwipeContainer<Content: View>: View {
                 if isOverThreshold {
                     // Past the commit threshold — the action icon REPLACES
                     // the date stamp. Reply (curved arrow back) for reply
-                    // direction, « Transférer » (the menu's forward arrow,
-                    // #25759) for the opposite. Crossfade keeps the swap subtle.
-                    Image(systemName: isReplyDir ? "arrowshape.turn.up.left.fill" : MessageActionVerb.forward.filledSymbol)
+                    // direction, « Envoyer » (the paper plane of the menu,
+                    // #25346) for the opposite. Crossfade keeps the swap subtle.
+                    Image(systemName: isReplyDir ? "arrowshape.turn.up.left.fill" : "paperplane.fill")
                         .font(MeeshyFont.relative(MeeshyIconSize.xxl, weight: .semibold))
                         .foregroundStyle(Color(hex: accentHex))
                         .meeshyPopTransition()

@@ -67,9 +67,13 @@ const escapeListeners = (): readonly string[] =>
  * visionneuses, la rangée des teintes et la carte de la série entrent dans la
  * pile (#18326) ; 20 et 18 depuis que la sonnerie du Bring y entre (#18320) ;
  * 19 et 18 depuis que le menu de la vidéo est le menu « ⋯ » des visionneuses (#21530) ;
- * 18 et 18, remesurés le 2026-12-22.
+ * 20 et 18 avec la grande bannière d'un appel entrant (#23184) : une alerte NON modale, comme le bandeau du second
+ * appel (`call-waiting-banner.tsx`) — elle n'entre pas dans la pile du retour, qui poserait une entrée d'historique et
+ * déclarerait au registre des couches « quelque chose recouvre l'écran » (le fil cesserait de se marquer lu sous elle),
+ * alors que la page d'en dessous reste vivante. Échap et la poignée la rangent ; 19 et 18 depuis que l'humeur se
+ * publie depuis son en-tête (#25763, `routes/status-compose.tsx` sort du relevé).
  */
-const LAYERS_BASE = 18;
+const LAYERS_BASE = 19;
 const ESCAPE_BASE = 18;
 
 describe('aucune couche nouvelle n’échappe à la pile du retour', () => {

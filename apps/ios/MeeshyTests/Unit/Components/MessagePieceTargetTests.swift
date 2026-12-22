@@ -651,10 +651,10 @@ final class MessagePieceTargetTests: XCTestCase {
 
     // MARK: - #25346 — « Envoyer » ouvre la feuille d'envoi, où vit « Partager »
 
-    func test_mediaPieceForward_saysForwardWithTheForwardArrow() {
+    func test_mediaPieceSend_saysSendWithThePostGlyph() {
         XCTAssertEqual(MediaPieceAction.forward.label,
-                       String(localized: "forward.title", defaultValue: "Transférer", bundle: .main))
-        XCTAssertEqual(MediaPieceAction.forward.symbol, "arrowshape.turn.up.right")
+                       String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main))
+        XCTAssertEqual(MediaPieceAction.forward.symbol, "paperplane")
     }
 
     func test_pieceMenu_forwardRefusedButShareAllowed_stillOffersSend() {

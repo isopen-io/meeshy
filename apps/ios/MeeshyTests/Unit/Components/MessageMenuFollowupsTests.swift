@@ -480,11 +480,11 @@ final class MessageMenuRecetteTests: XCTestCase {
         Message(id: "m1", conversationId: "c1", senderId: "u2", content: "Bonjour", originalLanguage: "fr")
     }
 
-    func test_forwardVerb_ordinary_saysForwardWithTheForwardArrow() {
+    func test_forwardVerb_ordinary_saysSendWithThePostGlyph() {
         XCTAssertEqual(MessageActionVerb.forward.label,
-                       String(localized: "forward.title", defaultValue: "Transférer", bundle: .main),
-                       "le mot du web et d'Android (#25759)")
-        XCTAssertEqual(MessageActionVerb.forward.symbol, "arrowshape.turn.up.right", "et son icône")
+                       String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main),
+                       "« Transférer » devient « Envoyer » : le mot de l'Envoyer des posts, réels et cartes (#21305)")
+        XCTAssertEqual(MessageActionVerb.forward.symbol, "paperplane", "et son icône")
         XCTAssertEqual(MessageRowOffer.Action.forward.accessibilityName, MessageActionVerb.forward.label,
                        "VoiceOver dit le même mot que le menu")
     }

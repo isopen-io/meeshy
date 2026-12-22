@@ -79,7 +79,7 @@ enum ContentLinkCardCopy {
     }
 
     static var send: String {
-        MessageActionVerb.forward.label
+        String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main)
     }
 
     static var sendHint: String {
