@@ -30,7 +30,7 @@ class CommentReactionBarTest {
     private val reacted = mutableListOf<String>()
 
     private fun entries(mine: CommentReactionGlyph? = null, inFlight: CommentReactionGlyph? = null) =
-        CommentReactionGlyph.entries.map { glyph ->
+        CommentReactionGlyph.offered.map { glyph ->
             CommentReactionEntry(glyph = glyph, count = if (glyph == CommentReactionGlyph.THUMB_UP) 3 else 0, isMine = glyph == mine, isInFlight = glyph == inFlight)
         }
 
@@ -50,19 +50,19 @@ class CommentReactionBarTest {
     }
 
     @Test
-    fun `les quatre reactions sont coeur, rire, pouce haut et pouce bas`() {
+    fun `les quatre reactions sont coeur, rire, pouce haut et bof`() {
         assertThat(entries().map { it.emoji })
-            .containsExactly("❤️", "\uD83E\uDD23", "\uD83D\uDC4D", "\uD83D\uDC4E").inOrder()
+            .containsExactly("❤️", "\uD83E\uDD23", "\uD83D\uDC4D", "\uD83D\uDE10").inOrder()
     }
 
     @Test
     fun `toucher une reaction envoie son emoji`() {
         show(entries())
 
-        compose.onNodeWithTag(reactionTag(CommentReactionGlyph.THUMB_DOWN)).performClick()
+        compose.onNodeWithTag(reactionTag(CommentReactionGlyph.MEH)).performClick()
         compose.onNodeWithContentDescription("J'aime").performClick()
 
-        assertThat(reacted).containsExactly("\uD83D\uDC4E", "❤️").inOrder()
+        assertThat(reacted).containsExactly("\uD83D\uDE10", "❤️").inOrder()
     }
 
     @Test
@@ -89,7 +89,7 @@ class CommentReactionBarTest {
         show(entries())
 
         val density = compose.density.density
-        CommentReactionGlyph.entries.forEach { glyph ->
+        CommentReactionGlyph.offered.forEach { glyph ->
             val size = compose.onNodeWithTag(reactionTag(glyph)).fetchSemanticsNode().size
             assertThat(size.height / density).isAtLeast(48f)
         }

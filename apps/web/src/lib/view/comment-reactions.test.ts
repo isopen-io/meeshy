@@ -31,8 +31,8 @@ const comment = (overrides: Partial<PostComment> = {}): PostComment => ({
 });
 
 describe('les quatre réactions, dans l’ordre de la rangée', () => {
-  test('le cœur d’abord, puis 🤣 👍 👎 — le cœur reste le « j’aime » des clients publiés', () => {
-    expect(COMMENT_QUICK_REACTIONS).toEqual(['❤️', '🤣', '👍', '👎']);
+  test('le cœur d’abord, puis 🤣 👍 😐 — le cœur reste le « j’aime » des clients publiés', () => {
+    expect(COMMENT_QUICK_REACTIONS).toEqual(['❤️', '🤣', '👍', '😐']);
     expect(COMMENT_HEART).toBe('❤️');
   });
 });
@@ -62,13 +62,27 @@ describe('« la mienne »', () => {
 
 describe('la rangée dessinée', () => {
   test('quatre entrées, chacune avec son compte et son état', () => {
-    const c = comment({ likeCount: 3, reactionSummary: { '❤️': 1, '👎': 2 }, currentUserReactions: ['👎'] });
+    const c = comment({ likeCount: 3, reactionSummary: { '❤️': 1, '😐': 2 }, currentUserReactions: ['😐'] });
     expect(commentReactionTally(c)).toEqual([
       { emoji: '❤️', count: 1, isMine: false },
       { emoji: '🤣', count: 0, isMine: false },
       { emoji: '👍', count: 0, isMine: false },
-      { emoji: '👎', count: 2, isMine: true },
+      { emoji: '😐', count: 2, isMine: true },
     ]);
+  });
+
+  test('un 👎 déjà posé reste au bout de la rangée, avec son compte — jamais converti en 😐 (#25961)', () => {
+    const c = comment({ likeCount: 2, reactionSummary: { '👎': 2 } });
+    expect(commentReactionTally(c).slice(3)).toEqual([
+      { emoji: '😐', count: 0, isMine: false },
+      { emoji: '👎', count: 2, isMine: false },
+    ]);
+  });
+
+  test('retirer le dernier 👎 le fait quitter la rangée (#25961)', () => {
+    const c = comment({ likeCount: 1, reactionSummary: { '👎': 1 }, currentUserReactions: ['👎'] });
+    expect(commentReactionTally(c).at(-1)).toEqual({ emoji: '👎', count: 1, isMine: true });
+    expect(commentReactionTally(withCommentReaction(c, '👎', false)).map((entry) => entry.emoji)).toEqual([...COMMENT_QUICK_REACTIONS]);
   });
 });
 

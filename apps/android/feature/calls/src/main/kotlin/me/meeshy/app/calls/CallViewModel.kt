@@ -279,7 +279,7 @@ class CallViewModel @Inject constructor(
     init {
         preview.attach(viewModelScope, ::onPreviewAudible)
         coordinator.onRemoteBye = { onRemoteBye() }
-        coordinator.onSetupFailed = { message -> dispatch(CallEvent.ConnectionFailed(message)) }
+        coordinator.onSetupFailed = { message -> errors.setupFailed(host, message) }
         coordinator.onRemoteOfferApplied = watchdogs::onOfferApplied
         coordinator.onPrimaryVacated = ::onPrimaryVacated
         coordinator.onVideoUnavailable = ::onVideoUnavailable
