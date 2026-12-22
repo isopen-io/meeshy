@@ -6,7 +6,7 @@ import { loadWallpaperInstallState, wallpaperInstalledQueryKey } from '@/lib/api
 import { isAppearanceCatalogLoaded, loadAppearanceCatalog } from '@/lib/i18n-appearance-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { sharedContractLoader } from '@/lib/profile-decor/use-decor-designs';
+import { sharedContractLoader } from '@/lib/profile-decor/shared-contract-loader';
 import type { DesignPackSummary } from '@/lib/profile-decor/pack-summary';
 
 import type { WallpaperNames, WallpaperPack } from './wallpaper-catalog';
