@@ -1,4 +1,6 @@
 import XCTest
+@testable import Meeshy
+import MeeshyUI
 
 /// Passe d'interface « contacts » (#21517, #25669) : les vues des contacts, des
 /// liens et du partage bougent sur les jetons de K26 et posent leurs boutons
@@ -97,6 +99,34 @@ final class ContactsGesturePassGuardTests: XCTestCase {
         for path in ["Links/Views/ShareLinkDetailView.swift", "Links/Views/CommunityLinkDetailView.swift"] {
             XCTAssertFalse(Self.source(path).contains("confirmationDialog"),
                            "\(path) : le ⋯ surgit encore au bas de l'écran, loin de lui")
+        }
+    }
+
+    // MARK: - Une seule recette pour « écrire / appeler / photo »
+
+    func test_contactReachRecipe_spacing_keepsNeighbouringTouchZonesApart() {
+        let side = CGFloat(ContactReachRecipe.size.diameter)
+        XCTAssertFalse(MeeshyTapTarget.overlaps(visualA: side, visualB: side, gap: ContactReachRecipe.spacing))
+    }
+
+    func test_contactReachRecipe_size_isASecondaryDiscDrawnUnder44() {
+        XCTAssertLessThan(ContactReachRecipe.size.diameter, 44)
+        XCTAssertEqual(ContactReachRecipe.size.targetSide, 44)
+        XCTAssertEqual(ContactReachRecipe.tone, .theme)
+    }
+
+    func test_reachButtons_whenRead_allMountTheSharedRecipe() {
+        for path in ["Contacts/CallsTab.swift", "Contacts/ContactsListTab.swift", "Contacts/FriendSuggestionRow.swift"] {
+            let source = Self.source(path)
+            XCTAssertTrue(source.contains("ContactReachRecipe.size"), "\(path) redessine son propre disque")
+            XCTAssertFalse(source.contains(".background(Circle().fill("), "\(path) peint encore un disque à la main")
+        }
+    }
+
+    func test_suggestionAndDiscoverRows_whenAConnectionIsSent_doNotToastWhatTheButtonSays() {
+        for path in ["Contacts/FriendSuggestionRow.swift", "Contacts/FriendSuggestionCard.swift", "Contacts/DiscoverTab.swift"] {
+            XCTAssertFalse(Self.source(path).contains("onSuccess: { FeedbackToastManager.shared.showSuccess"),
+                           "\(path) : « En attente » sur le bouton suffit, le toast le redisait")
         }
     }
 }

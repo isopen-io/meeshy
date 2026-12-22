@@ -406,6 +406,17 @@ struct HubTabButton<Selection: Equatable>: View {
     }
 }
 
+/// La recette commune des gestes « écrire, appeler, photo » d'une ligne de personne (#25669) : le
+/// journal d'appels, le clavier, les amis et les suggestions posent le MÊME disque de verre du kit
+/// (taille, ton) et le même écart, qui tient les zones de toucher de deux voisins séparées.
+nonisolated enum ContactReachRecipe {
+    static let size: MeeshyGlassButtonSize = .s32
+    static let tone: MeeshyGlassTone = .theme
+    static var spacing: CGFloat {
+        MeeshyTapTarget.inset(forVisualSide: CGFloat(size.diameter)) * 2
+    }
+}
+
 /// Ligne « une personne + une action » de l'annuaire : répertoire, relais de
 /// recherche plateforme, affiliés. Les trois affichaient le même bloc
 /// avatar / nom / identifiant / bouton — une seule vue le rend désormais.

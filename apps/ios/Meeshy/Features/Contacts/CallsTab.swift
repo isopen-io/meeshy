@@ -380,12 +380,13 @@ struct CallRowDialButton: View {
                 Label(String(localized: "call.start.video", defaultValue: "Appel vidéo", bundle: .main), systemImage: "video.fill")
             }
         } label: {
-            Image(systemName: defaultIsVideo ? "video.fill" : "phone.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MeeshyColors.indigo500)
-                // 44x44 — Apple HIG minimum tap target (was 40x40).
-                .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
+            MeeshyGlassButtonFace(
+                systemImage: defaultIsVideo ? "video.fill" : "phone.fill",
+                size: ContactReachRecipe.size,
+                tone: ContactReachRecipe.tone,
+                glyphTint: MeeshyColors.indigo500
+            )
+            .contentShape(Rectangle().inset(by: -ContactReachRecipe.size.hitSlack))
         }
         .accessibilityLabel(accessibilityLabel ?? String(localized: "calls.redial", defaultValue: "Rappeler", bundle: .main))
         .accessibilityHint(String(localized: "calls.redial.hint", defaultValue: "Ouvre le choix entre appel vocal et appel vidéo", bundle: .main))
