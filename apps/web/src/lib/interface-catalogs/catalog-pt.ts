@@ -110,8 +110,6 @@ const pt = {
   'stories.self.addStory': 'Adicionar um story',
   'stories.self.mood.add': 'Definir um humor',
   'stories.self.mood.change': 'Mudar meu humor, {emoji}',
-
-  'status.compose.title': 'Meu humor',
   'status.compose.pick': 'Escolher um humor',
   'status.compose.note': 'Uma palavra, se quiser',
   'status.compose.publish': 'Publicar',

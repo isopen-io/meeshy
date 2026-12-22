@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
@@ -109,17 +110,45 @@ describe('le marqueur inline — une couleur de TIERS, déclarée avec sa raison
 });
 
 describe('le périmètre', () => {
-  test('les tests, les déclarations et le chantier du composer sont hors périmètre', () => {
+  test('les tests et les déclarations sont hors périmètre', () => {
     expect(isInScope('components/bubble.tsx')).toBe(true);
     expect(isInScope('components/bubble.test.tsx')).toBe(false);
     expect(isInScope('bun-test.d.ts')).toBe(false);
     expect(isInScope('test-support/act-mount.ts')).toBe(false);
-    expect(isInScope('components/story-compose-canvas.tsx')).toBe(false);
-    expect(isInScope('routes/story-compose.tsx')).toBe(false);
-    expect(isInScope('lib/view/use-studio-sheet.ts')).toBe(false);
-    expect(isInScope('routes/publication-compose.tsx')).toBe(false);
-    expect(isInScope('components/composer-tray.tsx')).toBe(false);
-    expect(isInScope('routes/status-compose.tsx')).toBe(false);
+    expect(isInScope('components/story-compose-canvas.test.tsx')).toBe(false);
+  });
+
+  test('le studio de story et le composeur sont lus, plus aucun nom de fichier hors périmètre (#8936)', () => {
+    expect(isInScope('components/story-compose-canvas.tsx')).toBe(true);
+    expect(isInScope('routes/story-compose.tsx')).toBe(true);
+    expect(isInScope('routes/story-compose-camera.tsx')).toBe(true);
+    expect(isInScope('components/composer-tray.tsx')).toBe(true);
+    expect(isInScope('components/composer-drop-veil.tsx')).toBe(true);
+  });
+
+  test("aucun fichier du studio ni du composeur ne garde une couleur écrite en dur (#8936)", () => {
+    const src = fileURLToPath(new URL('../src', import.meta.url));
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
+      );
+    const sources = walk(src)
+      .map((full) => relative(src, full))
+      .filter((path) => /^(story-compose[-.]|composer)/.test(path.split('/').at(-1) ?? ''))
+      .map((path) => ({ path, text: readFileSync(join(src, path), 'utf8') }));
+    expect(sources.length).toBeGreaterThan(20);
+    const dirty = sources
+      .filter((source) => !/\.test\.tsx?$/.test(source.path))
+      .map((source) => ({ path: source.path, count: (scanSource(source.text) as unknown[]).length }))
+      .filter((file) => file.count > 0)
+      .map((file) => `${file.path} (${file.count})`);
+    expect(dirty).toEqual([]);
+  });
+
+  test("la composition d'une humeur, d'une publication et les crochets du studio sont lus (#8936)", () => {
+    expect(isInScope('routes/status-compose.tsx')).toBe(true);
+    expect(isInScope('routes/publication-compose.tsx')).toBe(true);
+    expect(isInScope('lib/view/use-studio-sheet.ts')).toBe(true);
   });
 
   test('chaque chemin exempté porte sa RAISON', () => {
@@ -283,8 +312,8 @@ describe("le bouton d'envoi — un fond de marque UNIQUE, une encre qui se LIT d
   // srgb, var(--accent) 65%, white))` et l'encre `text-white` de son glyphe
   // étaient recopiés dans `composer.tsx` (envoi), `composer-tray.tsx` (envoi
   // d'un vocal) et `message-edit-composer.tsx` (soumission d'une édition). Les
-  // deux premiers sont hors périmètre du gate (`composer*`) ; le troisième est
-  // scanné, et ses deux littéraux (`, white` dans le color-mix, `text-white`)
+  // deux premiers étaient alors hors périmètre du gate (`composer*`, lus depuis
+  // #8936) ; le troisième était scanné, et ses deux littéraux (`, white` dans le color-mix, `text-white`)
   // comptaient au gate. Même bouton ⇒ trois fonds qui dériveraient en silence
   // si la marque changeait. Source unique désormais : le jeton composé
   // `--send-accent-fill` (app.css, dérivé de `var(--accent)`), et l'encre sur

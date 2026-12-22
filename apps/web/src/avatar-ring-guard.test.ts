@@ -49,6 +49,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/call-bubble.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-grid-screen.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-portrait.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
+  { fichier: 'components/call-incoming-banner.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-waiting-banner.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'components/call-pip-window.tsx', combien: 1, pourquoi: `appels — ${NON_SERVI}` },
   { fichier: 'routes/call-detail-parts.tsx', combien: 2, pourquoi: `appels, l’en-tête et les participants de la fiche — ${NON_SERVI}` },

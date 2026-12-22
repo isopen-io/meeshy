@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { compile, match } from '@/lib/router';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { NotFound, ROUTES } from './route-table';
+import NotFound from './not-found';
+import { ROUTES } from './route-table';
 
 /**
  * LES ADRESSES D'AUTHENTIFICATION (#5555, T8) — `/login` et `/signup`

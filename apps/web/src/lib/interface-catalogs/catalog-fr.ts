@@ -132,7 +132,6 @@ const fr = {
      MINIMAL, comme la directive porteur le demande : un emoji, un mot, on
      publie. Le composeur d'humeur complet d'iOS (`ComposerMoodSurface.swift`)
      reste hors tranche. */
-  'status.compose.title': 'Mon humeur',
   'status.compose.pick': 'Choisir une humeur',
   'status.compose.note': 'Un mot, si vous voulez',
   'status.compose.publish': 'Publier',

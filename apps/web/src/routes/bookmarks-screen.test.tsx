@@ -104,7 +104,7 @@ describe('l’écran monté — chargement, peuplé, cache d’abord', () => {
 
     expect(cardIds(el)).toEqual([]);
     expect(el.textContent).toContain('Aucune publication enregistrée');
-    expect(el.querySelector('a[href="/feed"]')).not.toBeNull();
+    expect(el.querySelector('button.kit-state__primary')?.textContent).toContain('Ouvrir le Flux');
   });
 });
 

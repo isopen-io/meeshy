@@ -124,8 +124,15 @@ const sourcesOfTree = () =>
  * 528 et 10 sur l'arbre fusionné avec dev (fa7fdcc780e).
  * Les contrôles de tête de la tuile vidéo du fil passent sur le verre du kit (#21550) : 526 et 10 sur l'arbre
  * fusionné avec dev (c930a67f3aa).
+ * Le retour de « Messages favoris », « Favoris » et d'un hashtag passe dans le disque du chrome, et la sortie de
+ * l'état vide de « Favoris » dans le bloc d'état du kit (#25760) : 522 et 10 sur l'arbre fusionné avec dev (88aa5b14af1).
+ * La croix de l'humeur passe dans le disque de verre du kit et la question « sans un mot » dans la feuille de
+ * confirmation partagée (#25763) : 519 et 10.
+ * Les neuf états d'erreur, de refus et de vide restants (fil, commentaires, Messages favoris, Nouvelle conversation,
+ * journal et fiche d'appel, pavé, adresse inconnue) sortent par le bloc d'état du kit (#25761) : 510 et 10 sur
+ * l'arbre fusionné avec dev (b9184219922).
  */
-const PLAFOND = { mute: 526, durations: 10 } as const;
+const PLAFOND = { mute: 508, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

@@ -235,7 +235,7 @@ export function StudioRetouchDoneRow({
         disabled={finishing}
         onClick={onDone}
         className="btn-press h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
+        style={{ backgroundColor: 'var(--color-ios-brand)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
       >
         {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
       </button>
