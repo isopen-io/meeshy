@@ -36,6 +36,9 @@ import {
   type VisibilityDeps,
 } from './viewability';
 
+/** Relayé ici pour l'écoute des captures de la coque (`main.tsx`) : importé à part, `viewability` devenait une entrée à la demande, donc un chunk de plus dans la cascade du lecteur de stories et de l'appel (#25751). */
+export { visibleTargets } from './viewability';
+
 /**
  * **CE QUE LE LECTEUR A VU, DIT À LA PASSERELLE** (#10401) — le site unique
  * par lequel une surface web (navigateur, PWA, coque Android) déclare une

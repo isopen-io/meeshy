@@ -8,7 +8,7 @@ type CallEndedFacts = { readonly canRetry: boolean; readonly offersVoicemail: bo
  * messagerie prime sur « Réessayer ». « Réglages » (refus définitif du micro)
  * ne cohabite avec aucune autre action : la permission n'est ni un échec
  * passager ni un appel sans réponse. Contrairement à iOS, une fin ordinaire
- * garde « Fermer » (D-271).
+ * garde « Fermer » (D-273).
  */
 export function callEndedChoices({ canRetry, offersVoicemail, offersSettings }: CallEndedFacts): readonly CallEndedChoice[] {
   if (offersVoicemail) return ['leaveMessage', 'close'];

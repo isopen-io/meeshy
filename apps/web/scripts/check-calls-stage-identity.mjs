@@ -36,6 +36,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { INSTANT } from './lib/instant.mjs';
 import { pausedChronology } from './lib/paused-chronology.mjs';
@@ -57,7 +58,10 @@ const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
-const STAGE_CHUNK = /\/assets\/call-stage-layer-[^/]*\.js(\?|$)/;
+/* Reconnu par son nom, lu dans le manifeste de construction : l'URL n'en porte que l'empreinte (#25747). */
+const STAGE_NAME = /\/assets\/call-stage-layer-[^/]*\.js(\?|$)/;
+const stageManifest = readChunkManifest(DIST);
+const isStageChunk = (url) => STAGE_NAME.test(stageManifest.designateUrl(String(url)));
 /** Une seconde de retard (`lateAfterMs` de la couche) fait paraître le secours : le budget simulé le couvre largement. */
 const RESCUE_BUDGET_MS = 4000;
 /** L'étage, l'écran puis la connexion au pair : des chunks et un échange WebRTC, sous un plafond simulé généreux. */
@@ -95,8 +99,8 @@ try {
     /* Le chunk de l'étage attend que le gate le libère ; la chronologie ne l'attend pas (`held`). */
     const heldRoutes = [];
     let releaseStage = false;
-    await page.route(STAGE_CHUNK, (route) => (releaseStage ? route.continue() : heldRoutes.push(route)));
-    const chrono = await pausedChronology(page, { time: INSTANT, held: (request) => !releaseStage && STAGE_CHUNK.test(request.url()) });
+    await page.route(isStageChunk, (route) => (releaseStage ? route.continue() : heldRoutes.push(route)));
+    const chrono = await pausedChronology(page, { time: INSTANT, held: (request) => !releaseStage && isStageChunk(request.url()) });
     const within = (budgetMs, fact) => chrono.factBefore(chrono.now() + budgetMs, fact);
 
     try {
