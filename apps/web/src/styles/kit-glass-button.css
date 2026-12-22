@@ -46,8 +46,11 @@
   pointer-events: none;
 }
 
+/* `background`, pas `background-color` : le fond pris à l'hôte (`fill`, #25804)
+   peut être un dégradé — l'envoi d'un vocal garde celui de l'accent. Un jeton de
+   couleur s'y lit à l'identique. */
 .kit-btn__fill {
-  background-color: var(--kit-btn-fill);
+  background: var(--kit-btn-fill);
   opacity: var(--kit-btn-fill-rest);
   transition:
     opacity var(--kit-btn-fade) ease,

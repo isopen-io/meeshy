@@ -134,13 +134,13 @@ describe('les paliers d’encodage vidéo, par pair (#8047)', () => {
     expect(appliedTier('fair', 'sending')).toBe('fair');
     expect(appliedTier('critical', 'sending')).toBe('critical');
     expect(appliedTier('excellent', 'frozen')).toBe('frozen');
-    expect(appliedTier('excellent', 'suspended')).toBe('suspended');
   });
 
-  test('le gel tient l’image à 2 i/s au plancher de débit ; la suspension n’émet plus rien', () => {
+  test('le gel tient l’image à 2 i/s au plancher de débit, sans jamais cesser d’émettre', () => {
     expect(TIER_ENCODING.frozen.maxFramerate).toBe(2);
     expect(TIER_ENCODING.frozen.maxBitrate).toBeLessThanOrEqual(TIER_ENCODING.critical.maxBitrate);
-    expect(TIER_ENCODING.suspended.active).toBe(false);
+    expect(TIER_ENCODING.frozen.active).toBe(true);
+    expect(Object.keys(TIER_ENCODING)).not.toContain('suspended');
     expect(TIER_ENCODING.excellent.active).toBe(true);
   });
 
