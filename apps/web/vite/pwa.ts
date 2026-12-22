@@ -17,6 +17,7 @@ import { NETWORK_ONLY_NAVIGATIONS } from '../src/lib/net/network-only-navigation
 import { SHARE_TARGET } from '../src/lib/share-incoming/share-target.js';
 import { SW_CODE_CACHE, SW_RUNTIME_CACHES } from '../src/lib/sw-caches.js';
 
+import type { BuildOutcome } from './build-outcome.js';
 import { precacheSocle } from './precache-socle.js';
 
 /**
@@ -88,11 +89,11 @@ export const dropServiceWorkerScripts = (): Plugin => ({
 });
 
 /** LA VARIANTE A (PWA) — le worker généré, son manifeste et ses seaux. */
-export function meeshyPwa(): PluginOption {
+export function meeshyPwa(outcome: BuildOutcome): PluginOption {
   /* LE PRÉCACHE NE PORTE QUE LE SOCLE HORS LIGNE (#25664, D-269) — lu sur le
      graphe construit par le greffon, appliqué au manifeste par
      `manifestTransforms` ci-dessous. */
-  const socle = precacheSocle(fileURLToPath(new URL('..', import.meta.url)));
+  const socle = precacheSocle(fileURLToPath(new URL('..', import.meta.url)), outcome.written);
   return [socle.plugin, VitePWA({
     /**
      * `prompt`, ET NON `autoUpdate` (#6936) — LA VERSION NEUVE ATTEND

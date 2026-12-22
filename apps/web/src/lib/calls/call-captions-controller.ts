@@ -96,16 +96,17 @@ export type CaptionsDeps = {
    */
   readonly serverMayHearCaptions: (conversationId: string) => boolean;
   /**
-   * L'autorisation de transcrire MA voix (#24380) : ce que le navigateur en dit, la demande système, et la
-   * demande posée dans la plaque de l'appel (`ask` rend la réponse du lecteur). Absentes : autorisée d'emblée.
+   * L'autorisation de transcrire MA voix (#24380) : l'accord retenu par le lecteur (D-270, jamais la permission du
+   * micro), sa demande, et la demande posée dans la plaque de l'appel (`ask` rend la réponse du lecteur). Absentes :
+   * autorisée d'emblée. Un refus du moteur de reconnaissance remonte par `onFailure` de la capture.
    */
   readonly permission?: () => TranscriptionPermission;
   readonly requestPermission?: () => Promise<TranscriptionPermission>;
   readonly ask?: (answer: (accepted: boolean) => void) => void;
   readonly cancelAsk?: () => void;
   /**
-   * Résolue quand `permission` porte la réponse du navigateur, qui arrive APRÈS le premier besoin (le contrôleur
-   * naît d'un segment ou d'un geste) : d'ici là, rien ne se demande, ni dans la plaque ni au système. Absente : connue.
+   * Résolue quand `permission` porte sa réponse, si elle arrive APRÈS le premier besoin (le contrôleur naît d'un
+   * segment ou d'un geste) : d'ici là, rien ne se demande, ni dans la plaque ni au système. Absente : connue.
    */
   readonly permissionKnown?: Promise<unknown>;
 };

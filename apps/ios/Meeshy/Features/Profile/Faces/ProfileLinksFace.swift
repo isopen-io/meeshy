@@ -6,8 +6,9 @@ import MeeshyUI
 /// fiche, la face Liens n'existe plus (#20177) : le billet de mon lien et mes liens créés se posent en tête de la face
 /// Actions (`showsAddresses: false`), et « Mes adresses » vit sur la Vitrine.
 ///
-/// Faite du kit (loi 12) : mon lien de profil sur un billet héros (K30) avec son QR (K31) et ses quatre gestes libellés
-/// (K32) — Copier, QR, Envoyer, Sans contact —, « Mes adresses » en billets compacts sur un rail, « Liens créés » en
+/// Faite du kit (loi 12) : mon lien de profil sur un billet héros (K30) avec son QR (K31), qui s'agrandit en carte, et
+/// ses trois gestes libellés (K32) — Copier, Envoyer, Sans contact : la plaque EST le geste QR, la grille ne le redit
+/// pas (#25583) —, « Mes adresses » en billets compacts sur un rail, « Liens créés » en
 /// billets de rangée filtrés par famille (K04), chacun avec son chiffre. Le cache se peint d'abord, le réseau revalide
 /// en silence (loi 8) ; une section vide a une sortie, une section en échec a « Réessayer ».
 ///
@@ -35,6 +36,10 @@ struct ProfileLinksFace<Interlude: View>: View {
     @StateObject private var visits: ProfileLinkVisitsModel
     @State private var presented: ProfileLinksPresented?
     @State private var sent: SharedContentWrapper?
+    /// La plaque QR et « Sans contact » sont liés à la carte qu'ils ouvrent : elle s'agrandit depuis eux (iOS 18+).
+    @Namespace private var cardZoom
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     init(user: MeeshyUser?, accentColor: String, showsAddresses: Bool = true, createdLinksLimit: Int? = nil,
          createRequested: Binding<Bool> = .constant(false),
@@ -54,6 +59,11 @@ struct ProfileLinksFace<Interlude: View>: View {
     }
 
     private var accent: Color { Color(hex: accentColor) }
+
+    /// Sous « Réduire les animations », la carte paraît par la transition standard.
+    private var cardZoomSpace: Namespace.ID? {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil : cardZoom
+    }
     private var profileLink: ProfileLink? { ProfileLink(username: user?.username) }
 
     var body: some View {
@@ -80,7 +90,8 @@ struct ProfileLinksFace<Interlude: View>: View {
         .task(id: createRequested.wrappedValue) { openRequestedCreation() }
         .modifier(ProfileLinksPresentations(
             user: user, link: profileLink, accentColor: accentColor, profileVisits: visits.monthVisits,
-            presented: $presented, sent: $sent, onOpen: onOpen, onCreated: { Task { await links.refresh() } }
+            presented: $presented, sent: $sent, onOpen: onOpen, onCreated: { Task { await links.refresh() } },
+            cardZoomSpace: cardZoomSpace
         ))
     }
 
@@ -124,6 +135,7 @@ struct ProfileLinksFace<Interlude: View>: View {
             trailing: {
                 MeeshyCodePlate(payload: link.url.absoluteString, label: ProfileLinksCopy.enlargeQR, tint: accent,
                                 side: MeeshyCodeCardSize.mini.side, style: .plain, onPress: { presented = .card(.qr) })
+                    .zoomTransitionSource(id: ProfileCardZoom.sourceID(.qr), in: cardZoomSpace)
             },
             status: { EmptyView() },
             back: { EmptyView() }
@@ -133,16 +145,15 @@ struct ProfileLinksFace<Interlude: View>: View {
     }
 
     private func profileActions(_ link: ProfileLink) -> some View {
-        MeeshyActionGrid(columns: .fixed(4)) {
+        MeeshyActionGrid(columns: .fixed(3)) {
             MeeshyLabeledAction(title: ProfileLinksCopy.copy, systemImage: "doc.on.doc", tint: accent,
                                 hint: link.displayText,
                                 action: { LinksClipboard.copy(link.url.absoluteString, message: ProfileLinksCopy.copied) })
-            MeeshyLabeledAction(title: ProfileLinksCopy.qr, systemImage: "qrcode", tint: accent,
-                                action: { presented = .card(.qr) })
             MeeshyLabeledAction(title: ProfileLinksCopy.send, systemImage: "paperplane", tint: accent,
                                 action: { sendProfile(link) })
             MeeshyLabeledAction(title: ProfileLinksCopy.contactless, systemImage: ProfileGlyph.contactless, tint: accent,
                                 action: { presented = .card(.contactless) })
+                .zoomTransitionSource(id: ProfileCardZoom.sourceID(.contactless), in: cardZoomSpace)
         }
     }
 

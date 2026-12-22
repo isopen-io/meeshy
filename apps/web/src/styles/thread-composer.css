@@ -93,3 +93,46 @@
     0 0 8px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
+
+/* LA BARRE EST TRANSPARENTE, AU REPOS COMME AU FOCUS (#25712) : le champ et les portes flottent, chacun dans son verre.
+   La plaque est un calque derrière elle ; `visibility` l'ôte du rendu quand elle ne se voit pas, flou compris. */
+.thread-composer-dock {
+  position: relative;
+  isolation: isolate;
+}
+
+.thread-composer-plate {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-start-start-radius: 22px;
+  border-start-end-radius: 22px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 220ms ease-out,
+    visibility 0s linear 220ms;
+}
+
+/* LA PLAQUE PARAÎT pour porter ce qui s'ouvre avec la ligne : une bande, le panneau du (+), une modification, l'aperçu
+   d'un lien. Une barre réduite à sa bulle n'en a jamais. */
+.thread-composer-dock[data-plate='always'] > .thread-composer-plate,
+.thread-composer-dock:not(:has([data-composer-unfold-pop])):has(
+    [data-composer-band],
+    [data-composer-panel],
+    [data-composer-edit],
+    [data-composer-content-card]
+  )
+  > .thread-composer-plate {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+@supports not selector(:has(*)) {
+  .thread-composer-plate {
+    opacity: 1;
+    visibility: visible;
+  }
+}
