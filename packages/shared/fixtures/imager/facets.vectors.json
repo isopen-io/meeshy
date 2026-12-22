@@ -1,5 +1,5 @@
 {
-  "_law": "Ce que l’atelier Imager offre à régler (#25964) : au plus cinq sections, seulement celles que la carte PEINTE justifie, et dans chacune les facettes qui ont un effet. `facts` décrit la carte peinte, après les éléments masqués. `touches` : la facette qu’ouvre une partie touchée. `settles` : la facette qui reste ouverte quand les faits changent. Écrits à la main. Contrat : docs/product/imager-vue-finale.md.",
+  "_law": "Ce que l’atelier Imager offre à régler (#25964) : au plus cinq sections, seulement celles que la carte PEINTE justifie, et dans chacune les facettes qui ont un effet. `facts` décrit la carte peinte, après les éléments masqués : `visuals` compte les visuels GARDÉS avec la réponse (jamais le média de tête d’un commentaire), `withdrawn` ceux que l’utilisateur a retirés. `touches` : la facette qu’ouvre une partie touchée. `settles` : la facette qui reste ouverte quand les faits changent. Écrits à la main. Contrat : docs/product/imager-vue-finale.md.",
   "sections": [
     {
       "_label": "un texte seul : trois sections",
@@ -9,6 +9,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -55,6 +56,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -102,6 +104,7 @@
         "header": false,
         "names": false,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -147,6 +150,7 @@
         "header": true,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -194,6 +198,7 @@
         "header": false,
         "names": true,
         "visuals": 1,
+        "withdrawn": 0,
         "framable": 1,
         "audio": 0,
         "languages": 1,
@@ -247,6 +252,7 @@
         "header": false,
         "names": true,
         "visuals": 3,
+        "withdrawn": 0,
         "framable": 3,
         "audio": 0,
         "languages": 1,
@@ -295,6 +301,61 @@
       ]
     },
     {
+      "_label": "un seul visuel gardé sur trois : l’agencement s’efface, le choix reste pour les remettre",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "withdrawn": 2,
+        "framable": 1,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "pick",
+            "framing"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
       "_label": "trois photos, une en fond : plus d’agencement",
       "facts": {
         "composes": false,
@@ -302,6 +363,7 @@
         "header": false,
         "names": true,
         "visuals": 3,
+        "withdrawn": 0,
         "framable": 3,
         "audio": 0,
         "languages": 1,
@@ -356,6 +418,7 @@
         "header": false,
         "names": true,
         "visuals": 1,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -408,6 +471,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 1,
         "languages": 1,
@@ -460,6 +524,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 1,
         "languages": 1,
@@ -513,6 +578,7 @@
         "header": false,
         "names": true,
         "visuals": 1,
+        "withdrawn": 0,
         "framable": 1,
         "audio": 0,
         "languages": 1,
@@ -567,6 +633,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -614,6 +681,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -667,6 +735,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -719,6 +788,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -772,6 +842,7 @@
         "header": true,
         "names": true,
         "visuals": 2,
+        "withdrawn": 0,
         "framable": 2,
         "audio": 1,
         "languages": 3,
@@ -844,6 +915,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -865,6 +937,7 @@
         "header": false,
         "names": true,
         "visuals": 1,
+        "withdrawn": 0,
         "framable": 1,
         "audio": 0,
         "languages": 1,
@@ -886,6 +959,7 @@
         "header": true,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -907,6 +981,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -928,6 +1003,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -949,6 +1025,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -970,6 +1047,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -991,6 +1069,7 @@
         "header": false,
         "names": true,
         "visuals": 1,
+        "withdrawn": 0,
         "framable": 1,
         "audio": 0,
         "languages": 1,
@@ -1012,6 +1091,7 @@
         "header": false,
         "names": true,
         "visuals": 1,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -1033,6 +1113,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 1,
         "languages": 1,
@@ -1054,6 +1135,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 1,
         "languages": 1,
@@ -1075,6 +1157,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -1098,6 +1181,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -1119,6 +1203,7 @@
         "header": false,
         "names": true,
         "visuals": 3,
+        "withdrawn": 0,
         "framable": 3,
         "audio": 0,
         "languages": 1,
@@ -1140,6 +1225,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -1161,6 +1247,7 @@
         "header": false,
         "names": true,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -1182,6 +1269,7 @@
         "header": false,
         "names": false,
         "visuals": 0,
+        "withdrawn": 0,
         "framable": 0,
         "audio": 0,
         "languages": 1,
@@ -1193,6 +1281,28 @@
         "linkForm": "card"
       },
       "facet": "parts"
+    },
+    {
+      "_label": "retirer l’avant-dernier visuel ferme l’agencement sur la place",
+      "current": "arrangement",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "withdrawn": 1,
+        "framable": 1,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "mediaPlace"
     }
   ]
 }
