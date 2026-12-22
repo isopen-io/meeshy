@@ -78,7 +78,7 @@ export function ComposerReplyBand({
       <button
         type="button"
         onClick={onCancel}
-        className="grid size-11 shrink-0 place-items-center"
+        className="btn-icon"
         aria-label={translate(language, 'composer.reply.cancel')}
       >
         <Glyph name="x" size={14} style={{ color: ink }} />

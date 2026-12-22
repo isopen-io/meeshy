@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MEESHY_EDGE_RAILS_RECIPE } from '@/components/kit/meeshy-edge-rails-recipe';
 import type { GlyphName } from '@/components/glyphs';
 import { translate } from '@/lib/i18n-catalog';
@@ -254,15 +255,14 @@ export function StudioAssetRow({
         </span>
         {children}
         {upload.phase === 'failed' && onRetry !== undefined ? (
-          <button
-            type="button"
-            onClick={onRetry}
+          <MeeshyButton
+            title={translate(lang, 'story.studio.upload.retry')}
+            kind="text"
+            size={44}
+            tint="var(--color-ios-brand)"
             disabled={locked}
-            className="btn-press rounded-chip px-3 font-semibold"
-            style={{ minHeight: TARGET, color: 'var(--color-ios-brand)', opacity: locked ? 0.4 : 1 }}
-          >
-            {translate(lang, 'story.studio.upload.retry')}
-          </button>
+            onPress={onRetry}
+          />
         ) : null}
         <button
           type="button"
@@ -270,8 +270,8 @@ export function StudioAssetRow({
           disabled={locked}
           aria-label={removeLabel}
           title={removeLabel}
-          className="btn-press grid shrink-0 place-items-center rounded-full"
-          style={{ width: TARGET, height: TARGET, color: 'var(--color-ios-ink-2)', opacity: locked ? 0.4 : 1 }}
+          className="btn-icon"
+          style={{ color: 'var(--color-ios-ink-2)' }}
         >
           <Glyph name="x" size={16} />
         </button>
@@ -348,8 +348,7 @@ export function StudioRefusal({ lang }: { readonly lang: InterfaceLanguage }) {
       </p>
       <Link
         to="login"
-        className="grid place-items-center rounded-chip px-5 font-semibold text-ios-on-brand"
-        style={{ minHeight: TARGET, backgroundColor: 'var(--color-ios-brand)' }}
+        className="btn-primary"
       >
         {translate(lang, 'story.studio.refusal.login')}
       </Link>

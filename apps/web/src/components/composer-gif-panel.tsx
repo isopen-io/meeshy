@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { apiDeps } from '@/lib/api/deps';
 import { GIFS_UNAVAILABLE, gifFileOf, gifsQueryKey, loadGifs, type GifItem, type GifPage } from '@/lib/api/gifs';
 import type { ApiResult } from '@/lib/api/http';
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
@@ -120,9 +121,7 @@ export function GifPanel({
       ) : gifs.isError ? (
         <div data-gif-failed className="flex flex-col items-center gap-3 px-6 py-8 text-center text-body" style={muted}>
           <p>{translate(language, 'composer.gif.failed')}</p>
-          <button type="button" className="min-h-11 rounded-full px-4 font-semibold active:opacity-80" style={{ color: 'var(--accent, var(--color-ios-brand))' }} onClick={() => void gifs.refetch()}>
-            {translate(language, 'composer.gif.retry')}
-          </button>
+          <MeeshyButton title={translate(language, 'composer.gif.retry')} kind="text" size={44} tint="var(--accent, var(--color-ios-brand))" onPress={() => void gifs.refetch()} data={{ 'data-gif-retry': '' }} />
         </div>
       ) : gifs.isPending ? (
         <ul data-gif-loading aria-busy="true" aria-label={translate(language, 'composer.gif.loading')} className="grid grid-cols-3">
@@ -153,16 +152,17 @@ export function GifPanel({
             ))}
           </ul>
           {gifs.hasNextPage ? (
-            <button
-              type="button"
-              data-gif-more
-              disabled={gifs.isFetchingNextPage}
-              onClick={() => void gifs.fetchNextPage()}
-              className="mx-auto my-3 flex min-h-11 items-center rounded-full px-4 text-body font-semibold active:opacity-80 disabled:opacity-60"
-              style={{ color: 'var(--accent, var(--color-ios-brand))' }}
-            >
-              {translate(language, 'composer.gif.more')}
-            </button>
+            <div className="my-3 flex justify-center">
+              <MeeshyButton
+                title={translate(language, 'composer.gif.more')}
+                kind="text"
+                size={44}
+                tint="var(--accent, var(--color-ios-brand))"
+                isPending={gifs.isFetchingNextPage}
+                onPress={() => void gifs.fetchNextPage()}
+                data={{ 'data-gif-more': '' }}
+              />
+            </div>
           ) : null}
         </>
       )}
