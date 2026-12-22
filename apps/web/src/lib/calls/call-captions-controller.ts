@@ -15,6 +15,7 @@ import {
   type TranscriptionState,
   type Utterance,
 } from './call-captions';
+import { transcriptionPermissionRoute, type TranscriptionPermission } from './call-transcription-permission';
 import type { ActiveCall } from './call-store';
 
 /**
@@ -94,6 +95,14 @@ export type CaptionsDeps = {
    * segment ne part — le panneau dit pourquoi (`sealed`).
    */
   readonly serverMayHearCaptions: (conversationId: string) => boolean;
+  /**
+   * L'autorisation de transcrire MA voix (#24380) : ce que le navigateur en dit, la demande système, et la
+   * demande posée dans la plaque de l'appel (`ask` rend la réponse du lecteur). Absentes : autorisée d'emblée.
+   */
+  readonly permission?: () => TranscriptionPermission;
+  readonly requestPermission?: () => Promise<TranscriptionPermission>;
+  readonly ask?: (answer: (accepted: boolean) => void) => void;
+  readonly cancelAsk?: () => void;
 };
 
 export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): CaptionsPort {
@@ -103,6 +112,8 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   let utterance: { readonly id: string; readonly startMs: number; readonly at: number } | null = null;
   let ping: unknown = null;
   let stopped = false;
+  let asking = false;
+  let requesting = false;
 
   const live = (): ActiveCall | null => {
     const call = ctx.read();
@@ -165,6 +176,26 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
     utterance = null;
   };
 
+  const requestSystem = (): void => {
+    if (requesting || deps.requestPermission === undefined) return;
+    requesting = true;
+    void deps.requestPermission().then((permission) => {
+      requesting = false;
+      if (stopped) return;
+      if (permission !== 'authorized') setState('denied');
+      else reconcile();
+    });
+  };
+
+  const askInPlaque = (): void => {
+    if (asking || deps.ask === undefined) return;
+    asking = true;
+    deps.ask((accepted) => {
+      asking = false;
+      if (accepted && !stopped) requestSystem();
+    });
+  };
+
   const reconcile = (): void => {
     const call = live();
     if (call !== null && !serverMayHear(call)) {
@@ -180,10 +211,16 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       return;
     }
     if (action !== 'start' || call === null) return;
-    if (deps.speech === null || call.transcription === 'denied' || call.transcription === 'unsupported') {
-      if (deps.speech === null) setState('unsupported');
-      return;
-    }
+    const route = transcriptionPermissionRoute({
+      permission: call.transcription === 'denied' ? 'denied' : (deps.permission?.() ?? 'authorized'),
+      localPanelOpen: call.captionsMode !== 'off',
+      supported: deps.speech !== null && call.transcription !== 'unsupported',
+    });
+    if (route === 'unsupported') setState('unsupported');
+    if (route === 'askInPlaque') askInPlaque();
+    if (route === 'askSystem') requestSystem();
+    if (route !== 'capture') return;
+    if (deps.speech === null) return;
     captureStartedAt = ctx.now();
     let started: SpeechCapture | null = null;
     let failed = false;
@@ -266,6 +303,7 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       if (stopped) return;
       if (bye) broadcast({ type: 'bye', reason: 'completed' });
       stopped = true;
+      deps.cancelAsk?.();
       stopCapture();
       if (ping !== null) ctx.stopRepeat(ping);
       ping = null;
