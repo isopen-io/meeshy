@@ -1,10 +1,9 @@
 import SwiftUI
 import MeeshyUI
 
-/// **La barre de saisie se fait petite au repos** (#25386, directive porteur) : sans focus, sans
-/// contenu, sans prise, sans panneau ni bandeau, elle n'est plus qu'un champ compact au centre, et deux
-/// boutons ronds flottent aux bords — (+) à gauche, le sticker à droite (#25491). Au focus, la plaque de verre paraît sous eux et
-/// les rassemble en UN composant, sur toute la largeur.
+/// **Le repos de la barre de saisie** (#25386, #25553) : sans focus, sans contenu, sans prise, sans panneau ni
+/// bandeau, ses boutons ronds flottent autour du champ, sans plaque. Au focus, la plaque de verre paraît sous eux et
+/// les rassemble en UN composant. Le champ garde toute la largeur restante dans les deux états.
 nonisolated enum ComposerRestLaw {
     struct Context: Equatable, Sendable {
         /// Le champ a le focus, ou un menu de la ligne le retient.
@@ -21,30 +20,6 @@ nonisolated enum ComposerRestLaw {
     static func isAtRest(_ context: Context) -> Bool {
         !(context.engaged || context.hasContent || context.recording || context.panelOpen
           || context.accompanied || context.bandOpen)
-    }
-
-    /// Au repos, le champ prend cette part de la place laissée entre (+) et le sticker, posés aux bords (#25491).
-    static let fieldShare: CGFloat = 0.7
-
-    /// La largeur du champ : toute sa place hors repos, ou tant qu'elle n'est pas mesurée.
-    static func fieldWidth(slot: CGFloat, atRest: Bool) -> CGFloat {
-        guard atRest, slot > 0 else { return .infinity }
-        return slot * fieldShare
-    }
-}
-
-/// Au repos, le champ se resserre au centre de sa place pendant que (+) et le sticker restent aux bords (#25491).
-struct ComposerRestField: ViewModifier {
-    let atRest: Bool
-
-    @State private var slot: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: ComposerRestLaw.fieldWidth(slot: slot, atRest: atRest))
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { slot = $0 }
-            .meeshyMotion(.morph, value: atRest)
     }
 }
 
