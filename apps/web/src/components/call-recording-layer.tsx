@@ -6,6 +6,7 @@ import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { callChromeStore, usePublishRecordingCard } from '@/lib/calls/call-chrome-store';
 import { HeldSwap, useFollowInline, useFollowPlace, useStowFade } from '@/lib/calls/use-pill-motion';
 import type { CallRecordingNotice, CallRecordingState } from '@/lib/calls/call-recording';
+import { bindCallRecordingAwayInBrowser } from '@/lib/calls/call-recording-away-live';
 import { callRecording } from '@/lib/calls/call-recording-live';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callStore } from '@/lib/calls/call-store';
@@ -206,6 +207,7 @@ export default function CallRecordingLayer() {
   const stowed = useStore(callChromeStore, (chrome) => chrome.stowed);
   const reserveEnd = useStore(callChromeStore, (chrome) => chrome.journalReserve);
   const offset = useStore(callStore, (calls) => topBannersAbove('recording', { 'screen-share': calls.call?.display === 'full' && calls.call.screenSharing }));
+  useEffect(() => bindCallRecordingAwayInBrowser(), []);
   const noticeShown = state.view.kind === 'idle' && state.notice !== null;
   useEffect(() => {
     if (!noticeShown) return undefined;
