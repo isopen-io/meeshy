@@ -1,11 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 
-import type { HttpTransport } from '@/lib/api/http';
+import { createHttpTransport } from '@/lib/api/http';
 import { deletePost } from '@/lib/api/publication-actions';
 import { loadStoryTray } from '@/lib/api/stories';
 
-const transport: HttpTransport = { request: () => Promise.reject(new Error('aucun appel réseau sous fixtures')) };
+const transport = createHttpTransport({
+  base: '',
+  fetchImpl: (async () => {
+    throw new Error('aucun appel réseau sous fixtures');
+  }) as unknown as typeof fetch,
+});
 const deps = { source: 'fixtures', transport } as const;
 
 describe('une story supprimée en fixtures ne l’est que pour son témoin (#25872)', () => {

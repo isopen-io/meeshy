@@ -6,7 +6,7 @@ import { newTextLayer } from '@/lib/stories/studio-text';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FIXTURE_REMOVALS_STORAGE_KEY } from './fixture-story-removals';
-import type { HttpTransport } from './http';
+import { createHttpTransport, type ApiResult } from './http';
 import { deletePost } from './publication-actions';
 import { loadStoryFeed, loadStoryPost, loadStoryTray } from './stories';
 import { publishStory, resetFixtureStories } from './stories-publish';
@@ -18,12 +18,14 @@ import { publishStory, resetFixtureStories } from './stories-publish';
  * chaque témoin (`src/test-support/fixture-story-removals-isolation.ts`).
  */
 
-const transport: HttpTransport = {
-  request: () => Promise.reject(new Error('aucun appel réseau sous fixtures')),
-};
+const servingFetch = (body: unknown): typeof fetch => (async () => new Response(JSON.stringify(body), { status: 200 })) as unknown as typeof fetch;
+const refusingFetch = (async () => {
+  throw new Error('aucun appel réseau sous fixtures');
+}) as unknown as typeof fetch;
+const transport = createHttpTransport({ base: '', fetchImpl: refusingFetch });
 const deps = { source: 'fixtures', transport } as const;
 
-const idsOf = (result: Awaited<ReturnType<typeof loadStoryTray>>): readonly string[] => (result.ok ? result.data.map((story) => story.id) : []);
+const idsOf = (result: ApiResult<readonly { readonly id: string }[]>): readonly string[] => (result.ok ? result.data.map((story) => story.id) : []);
 const deleteMine = (postId = 'st-mienne') => deletePost({ postId, deps: { ...deps, queryClient: new QueryClient() } });
 
 const publishFixtureStory = async (): Promise<string> => {
@@ -95,7 +97,7 @@ describe('dans un onglet qui a un stockage de session', () => {
 describe('sur le chemin réseau réel', () => {
   test('le registre des fixtures ne filtre jamais ce que la passerelle sert', async () => {
     await deleteMine();
-    const served: HttpTransport = { request: <T,>() => Promise.resolve({ ok: true, data: [{ id: 'st-mienne' }] as T }) };
+    const served = createHttpTransport({ base: '', fetchImpl: servingFetch({ success: true, data: [{ id: 'st-mienne' }] }) });
 
     expect(idsOf(await loadStoryTray({ source: 'gateway', transport: served }))).toEqual(['st-mienne']);
   });
