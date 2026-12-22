@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Rect
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -15,33 +14,27 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.model.imagine.CardBox
+import me.meeshy.sdk.model.imagine.CardPixels
 
-/** La peinture d'une tuile de média : l'image rognée au centre, ou l'attente ; le triangle d'une vidéo ; « +n » des visuels cachés. */
+/** La peinture d'une tuile de média : l'image sous son cadrage, ou l'attente ; le triangle d'une vidéo ; « +n » des visuels cachés. */
 internal object CardPicturePainter {
 
     fun paint(canvas: Canvas, op: CardOp.Picture, bitmap: Bitmap?, palette: CardPalette, fonts: CardRenderer.Fonts) {
         val frame = RectF(op.x.toFloat(), op.y.toFloat(), (op.x + op.width).toFloat(), (op.y + op.height).toFloat())
-        val radius = minOf(op.radius, op.width / 2, op.height / 2).toFloat()
         canvas.save()
-        canvas.clipPath(Path().apply { addRoundRect(frame, radius, radius, Path.Direction.CW) })
+        canvas.clipPath(CardRenderer.roundedPath(frame, op.radius, op.corners))
         canvas.drawRect(frame, Paint().apply { color = palette.replyPanel.toArgb() })
-        bitmap?.let { canvas.drawBitmap(it, centerCrop(it.width, it.height, frame), frame, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) }
+        bitmap?.let { canvas.drawBitmap(it, null, box(op, it), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)) }
         if (op.overflow > 0) paintOverflow(canvas, frame, op.overflow, fonts)
         canvas.restore()
         if (op.media.kind == CardMediaKind.VIDEO && op.overflow == 0) paintPlay(canvas, frame)
     }
 
-    /** La part de l'image qui remplit [frame] sans la déformer : son centre. */
-    fun centerCrop(width: Int, height: Int, frame: RectF): Rect {
-        val target = frame.width() / frame.height()
-        val source = width.toFloat() / height
-        return if (source > target) {
-            val kept = (height * target).toInt()
-            Rect((width - kept) / 2, 0, (width + kept) / 2, height)
-        } else {
-            val kept = (width / target).toInt()
-            Rect(0, (height - kept) / 2, width, (height + kept) / 2)
-        }
+    /** Où se peint TOUTE l'image pour que son cadrage remplisse la tuile sans la déformer ; ce qui dépasse est rogné. */
+    private fun box(op: CardOp.Picture, bitmap: Bitmap): RectF {
+        val box = op.framing.boxFor(CardPixels(bitmap.width.toDouble(), bitmap.height.toDouble()), CardBox(op.x, op.y, op.width, op.height))
+        return RectF(box.x.toFloat(), box.y.toFloat(), (box.x + box.width).toFloat(), (box.y + box.height).toFloat())
     }
 
     private fun paintPlay(canvas: Canvas, frame: RectF) {
