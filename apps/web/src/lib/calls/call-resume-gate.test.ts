@@ -13,7 +13,7 @@ import { callStore, type ActiveCall } from './call-store';
 afterEach(() => callStore.setState({ call: null }));
 
 const never = () => undefined;
-const call = { callId: 'call-1', phase: { kind: 'connected' } } as unknown as ActiveCall;
+const call = { callId: 'call-1', conversationId: 'c-1', media: 'audio', direction: 'outgoing', isGroup: false, title: 'Awa', avatar: null, callerName: null, initiatorId: null, invitedBy: null, phase: { kind: 'outgoing' }, connectedAt: null, endedDurationSec: null, micMuted: false, cameraOn: false, facing: 'user', screenSharing: false, members: {}, display: 'full', localStream: null, remoteStreams: {}, captions: [], captionsMode: 'off', captionPeers: [], transcription: 'idle', quality: null, preview: null, previewed: false } as unknown as ActiveCall;
 
 const state = async (gate: Promise<void>) => {
   let settled = false;
