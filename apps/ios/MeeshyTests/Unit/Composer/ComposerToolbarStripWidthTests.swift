@@ -225,6 +225,10 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         let pill: CGRect
         let field: CGRect
         let text: CGRect
+
+        /// La largeur de la pastille à l'échelle 1 : le champ grossit de 2 % au focus, largeur ET hauteur ensemble
+        /// (#25629). Une pastille rognée perd sa largeur sans perdre sa hauteur, et se voit donc toujours.
+        var pillWidthAtScaleOne: CGFloat { pill.width * MeeshyControlSize.tapTarget / pill.height }
     }
 
     private func measure(width: CGFloat, protectionsActive: Bool) throws -> Reach {
@@ -289,7 +293,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         XCTAssertTrue((reach.field.minY...reach.field.maxY).contains(reach.pill.midY),
                       "La pastille vit DANS le champ (loi 10), pas sur la rangée d'outils — \(figures)",
                       file: file, line: line)
-        XCTAssertEqual(reach.pill.width, wide.pill.width, accuracy: 0.5,
+        XCTAssertEqual(reach.pillWidthAtScaleOne, wide.pillWidthAtScaleOne, accuracy: 0.5,
                        "La pastille est rognée — \(figures)", file: file, line: line)
         XCTAssertGreaterThanOrEqual(reach.pill.minX, reach.text.maxX - 0.5,
                                     "Le texte passe SOUS la pastille : rien ne doit la recouvrir — \(figures), texte x \(reach.text.minX)→\(reach.text.maxX)",
