@@ -79,6 +79,8 @@ Cotes, en pixels d'une carte de 1080 de large. `W` = largeur de la colonne de la
 
 Le bloc se pose contre le texte, à 28 de lui : sous lui par défaut, ou au-dessus. Les médias restent à l'extérieur. Bannière et fond se cadrent comme un visuel.
 
+**Le lien ne pousse jamais le texte hors de la carte.** `place` = hauteur utile, moins l'en-tête, le héros, les noms, la liaison, les médias et le texte au plancher de ses polices (deux lignes citées, une ligne de réponse). L'image de la bannière prend le plus petit de `W` × 0,525, de 42 % de la hauteur utile et de `place` moins le texte de la bannière. Sous 120 de haut, la bannière se peint en carte ; une carte qui n'a pas ses 184 se peint en pastille. Le carré de tête et l'image de bannière n'arrondissent que les coins qui touchent le bord du panneau. L'hôte ne se répète pas quand il est déjà le titre. Dans une maquette centrée, la pastille se centre ; le texte d'une carte ou d'une bannière reste aligné au départ.
+
 ## 5. Cadrage
 
 Zoom ×1 à ×4 et point focal, pour toute photo, vidéo (son affiche et chacune de ses images), pochette, bannière de lien et fond. Glisser, pincer, double toucher pour recentrer ; au clavier, flèches pour déplacer, + et − pour zoomer, 0 pour recentrer ; au lecteur d'écran, un curseur de zoom et des actions nommées. Un geste bute sur le bord avec un retour haptique. Le cadrage vaut pour l'ouverture en cours.

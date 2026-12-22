@@ -1,5 +1,6 @@
 import '@/styles/story-fonts.css';
 
+import { CENTERED_FRAMING, framedBox, type CardBox, type CardFraming, type CardPixels } from './message-card-framing';
 import { layoutMessageCard, type CardLayout, type CardOp, type CardRegion, type MessageCardInput } from './message-card-layout';
 import { opsBetween } from './message-card-scroll';
 import { measuredInput } from './message-card-sticker';
@@ -137,7 +138,12 @@ function sizeOf(source: CardSource): { readonly width: number; readonly height: 
   return { width, height };
 }
 
-/** Pose une source en « cover » dans son cadre arrondi : elle le remplit, centrée, sans jamais se déformer. */
+const drawFramed = (ctx: Paintable, source: CardSource, pixels: CardPixels, visual: { readonly framing?: CardFraming }, box: CardBox): void => {
+  const at = framedBox(visual.framing ?? CENTERED_FRAMING, pixels, box);
+  ctx.drawImage(source, at.x, at.y, at.width, at.height);
+};
+
+/** Pose une source en « cover » dans son cadre arrondi, selon son cadrage : elle le remplit, sans jamais se déformer. */
 function paintMedia(ctx: Paintable, op: Extract<CardOp, { kind: 'media' }>, source: CardSource | null): void {
   if (op.contain === true) {
     paintContained(ctx, op, source);
@@ -145,17 +151,12 @@ function paintMedia(ctx: Paintable, op: Extract<CardOp, { kind: 'media' }>, sour
   }
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(op.x, op.y, op.width, op.height, op.radius);
+  ctx.roundRect(op.x, op.y, op.width, op.height, op.corners === undefined ? op.radius : [...op.corners]);
   ctx.clip();
   ctx.fillStyle = 'rgba(127, 127, 127, 0.28)';
   ctx.fillRect(op.x, op.y, op.width, op.height);
   const size = source === null ? null : sizeOf(source);
-  if (source !== null && size !== null && size.width > 0 && size.height > 0) {
-    const scale = Math.max(op.width / size.width, op.height / size.height);
-    const width = size.width * scale;
-    const height = size.height * scale;
-    ctx.drawImage(source, op.x + (op.width - width) / 2, op.y + (op.height - height) / 2, width, height);
-  }
+  if (source !== null && size !== null && size.width > 0 && size.height > 0) drawFramed(ctx, source, size, op, op);
   ctx.restore();
 }
 
@@ -233,6 +234,25 @@ function paintSeparator(ctx: Paintable, op: Extract<CardOp, { kind: 'separator' 
   ctx.restore();
 }
 
+/** Deux maillons couchés en diagonale, qui se tiennent par le milieu. */
+function paintChain(ctx: Paintable, op: Extract<CardOp, { kind: 'chain' }>, strokeFloor: number): void {
+  const { size } = op;
+  const width = size * 0.6;
+  const height = size * 0.36;
+  ctx.save();
+  ctx.translate(op.x, op.y);
+  ctx.rotate(-Math.PI / 4);
+  ctx.strokeStyle = op.color;
+  ctx.lineWidth = Math.max(size * 0.12, strokeFloor);
+  ctx.setLineDash([]);
+  for (const x of [-size * 0.56, size * 0.56 - width]) {
+    ctx.beginPath();
+    ctx.roundRect(x, -height / 2, width, height, height / 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function paintOp(ctx: Paintable, op: CardOp, options: ResolvedOptions): void {
   if (options.progress !== null && (op.kind === 'dot' || op.kind === 'play') && op.still === true) return;
   switch (op.kind) {
@@ -267,8 +287,11 @@ function paintOp(ctx: Paintable, op: CardOp, options: ResolvedOptions): void {
     case 'panel':
       ctx.fillStyle = op.color;
       ctx.beginPath();
-      ctx.roundRect(op.x, op.y, op.width, op.height, op.radius);
+      ctx.roundRect(op.x, op.y, op.width, op.height, op.corners === undefined ? op.radius : [...op.corners]);
       ctx.fill();
+      return;
+    case 'chain':
+      paintChain(ctx, op, options.strokeFloor);
       return;
     case 'dot':
       ctx.fillStyle = op.color;
@@ -288,10 +311,7 @@ function paintBackdrop(ctx: Paintable, layout: CardLayout, sources: readonly (Ca
   if (backdrop === null) return;
   const source = sources[backdrop.index] ?? null;
   const size = source === null ? null : sizeOf(source);
-  if (source !== null && size !== null && size.width > 0 && size.height > 0) {
-    const scale = Math.max(layout.width / size.width, layout.height / size.height);
-    ctx.drawImage(source, (layout.width - size.width * scale) / 2, (layout.height - size.height * scale) / 2, size.width * scale, size.height * scale);
-  }
+  if (source !== null && size !== null && size.width > 0 && size.height > 0) drawFramed(ctx, source, size, backdrop, { x: 0, y: 0, width: layout.width, height: layout.height });
   ctx.fillStyle = backdrop.veil;
   ctx.fillRect(0, 0, layout.width, layout.height);
 }
@@ -359,6 +379,22 @@ export async function measureCardScroll(
   return viewport === null ? null : { contentHeight: layout.height, viewportHeight: viewport };
 }
 
+/** Un visuel que l'aperçu laisse cadrer : son rang, son cadre sur la carte, ses pixels. */
+export type CardVisual = { readonly index: number; readonly box: CardBox; readonly pixels: CardPixels };
+
+export function cardVisualsOf(layout: CardLayout, sources: readonly (CardSource | null)[]): readonly CardVisual[] {
+  const whole = { x: 0, y: 0, width: layout.width, height: layout.viewportHeight ?? layout.height };
+  const placed = [
+    ...(layout.backdrop === null ? [] : [{ index: layout.backdrop.index, box: whole }]),
+    ...layout.ops.flatMap((op) => (op.kind === 'media' && op.contain !== true ? [{ index: op.index, box: { x: op.x, y: op.y, width: op.width, height: op.height } }] : [])),
+  ];
+  return placed.flatMap(({ index, box }) => {
+    const source = sources[index] ?? null;
+    const pixels = source === null ? null : sizeOf(source);
+    return pixels === null || pixels.width <= 0 || pixels.height <= 0 ? [] : [{ index, box, pixels }];
+  });
+}
+
 export type RenderedMessageCard = {
   readonly blob: Blob;
   readonly width: number;
@@ -366,6 +402,7 @@ export type RenderedMessageCard = {
   readonly truncated: boolean;
   /** Les zones touchables de l'aperçu, en pixels de la carte. */
   readonly regions: readonly CardRegion[];
+  readonly visuals: readonly CardVisual[];
 };
 
 type Painted = { readonly layout: CardLayout; readonly blob: Blob };
@@ -406,7 +443,7 @@ export async function renderMessageCard(
   const stamped = withPngMetadata(new Uint8Array(await painted.blob.arrayBuffer()), MEESHY_PNG_METADATA);
   const blob = new Blob([stamped], { type: 'image/png' });
   const { layout } = painted;
-  return { blob, width: layout.width, height: layout.height, truncated: layout.truncated, regions: layout.regions };
+  return { blob, width: layout.width, height: layout.height, truncated: layout.truncated, regions: layout.regions, visuals: cardVisualsOf(layout, sources) };
 }
 
 /**
