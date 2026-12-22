@@ -114,7 +114,7 @@ struct PersonLocationMapScreen: View {
             .overlay(alignment: .bottomLeading) {
                 if sizeClass != .regular, !showsCard {
                     MeeshyGlassButton(systemImage: "person.crop.circle", label: LocationMapCopy.showCard(name: displayName),
-                                      size: .s44, action: { showsCard = true })
+                                      size: UnifiedMapSizing.chromeButton, action: { showsCard = true })
                         .padding(MeeshySpacing.lg)
                         .accessibilityIdentifier("locationMap.person.showCard")
                 }
@@ -192,10 +192,10 @@ struct PersonLocationMapScreen: View {
     private var chrome: some View {
         HStack(alignment: .top) {
             MeeshyGlassButton(systemImage: sizeClass == .regular ? "xmark" : "chevron.down", label: LocationMapCopy.close,
-                              size: .s44, action: { dismiss() })
+                              size: UnifiedMapSizing.chromeButton, action: { dismiss() })
             Spacer()
             VStack(spacing: MeeshySpacing.sm) {
-                if let pin {
+                if let pin, PersonLocationPrecisionPlacement.inHeader(isRegular: sizeClass == .regular) {
                     MeeshyBadge(.label(LocationMapCopy.view(pin.precision)), leading: .systemImage("eye"), surface: .glass,
                                 size: .s36)
                 }
@@ -327,4 +327,10 @@ enum LocationMapServices {
     static func bloodLocationEnabled() async -> Bool {
         (try? await RelationsService.shared.config())?.bloodLocationEnabled ?? false
     }
+}
+
+/// Où la précision servie s'écrit (#25808, règle 3) : une seule fois par écran. En compact, en tête (« Vue quartier »,
+/// planche Carte-Personne) ; en taille régulière, dans la légende du bas (planche iPad-Split), jamais aussi en tête.
+nonisolated enum PersonLocationPrecisionPlacement {
+    static func inHeader(isRegular: Bool) -> Bool { !isRegular }
 }
