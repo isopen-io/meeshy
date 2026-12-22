@@ -233,8 +233,7 @@ struct ComposerLabeledRail: View {
                 .padding(Self.inset)
             }
         }
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous),
-                       tint: Color.black.opacity(ComposerSceneRoundGlyph.veil))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xl))
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(ComposerLabeledRailCopy.addRail))

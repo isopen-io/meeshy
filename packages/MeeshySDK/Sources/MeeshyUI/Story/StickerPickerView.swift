@@ -277,27 +277,15 @@ public struct StickerPickerView: View {
     /// c'est aussi ce qui laisse la place à une action future sans rien
     /// déplacer.
     ///
-    /// **`adaptiveGlass` et non `glassEffect`** : l'enrobage du SDK rend le vrai
-    /// Liquid Glass sur iOS 26 et un matériau translucide en dessous. Le
-    /// plancher du projet est iOS 16, et un appel direct ne compilerait pas
-    /// sans une garde de version que ce site n'a pas à porter.
+    /// **La croix est le bouton rond du kit** (`MeeshyGlassButton`), au ton du
+    /// thème : 32 pt de dessin dans une cible de 44.
     private var panelHeader: some View {
         HStack(spacing: 10) {
-            Button(action: { dismiss() }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(colorScheme == .dark ? .white : MeeshyColors.indigo950)
-                    // 32 pt de DESSIN dans une cible de 44 — le plancher
-                    // tactile (dimension 5) porte sur ce que le doigt vise,
-                    // jamais sur ce que l'œil voit.
-                    .frame(width: 32, height: 32)
-                    .adaptiveGlass(in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "sticker.sheet.close",
-                                       defaultValue: "Fermer", bundle: .module))
+            MeeshyGlassButton(systemImage: "xmark",
+                              label: String(localized: "sticker.sheet.close",
+                                            defaultValue: "Fermer", bundle: .module),
+                              size: .s32, tone: .theme) { dismiss() }
+                .frame(width: 44, height: 44)
 
             Image(systemName: Self.sheetSymbolName)
                 .font(.system(size: 16, weight: .semibold))

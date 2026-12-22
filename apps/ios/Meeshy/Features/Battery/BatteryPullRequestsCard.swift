@@ -10,6 +10,8 @@ struct BatteryPullRequestsCard: View {
     let send: @MainActor (String) async -> Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var pending: Set<String> = []
+    @State private var failed: Set<String> = []
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -27,11 +29,14 @@ struct BatteryPullRequestsCard: View {
     private func row(_ request: BatteryPullRequest, now: Date) -> some View {
         let isDark = colorScheme == .dark
         let name = request.requester.displayName
-        let detail = BatteryPullWording.detail(circle: request.requester.circle, requestedAt: request.requestedAt, now: now)
+        let hasFailed = failed.contains(request.id)
+        let detail = hasFailed
+            ? BatteryPullWording.sendFailed
+            : BatteryPullWording.detail(circle: request.requester.circle, requestedAt: request.requestedAt, now: now)
         return MeeshyPersonRow(
             title: BatteryPullWording.title(name: name),
             subtitle: detail,
-            subtitleImage: "battery.50",
+            subtitleImage: hasFailed ? "exclamationmark.triangle" : "battery.50",
             showsDivider: false,
             label: [BatteryPullWording.title(name: name), detail].joined(separator: ", ")
         ) {
@@ -39,7 +44,9 @@ struct BatteryPullRequestsCard: View {
                          presenceState: PresenceManager.shared.knownPresenceState(for: request.requester.id),
                          ring: KnownPeopleCache.shared.ring(for: request.requester.id), enablePulse: false, isDark: isDark) }
         } trailing: {
-            MeeshyButton(BatteryPullWording.send, kind: .primary, size: .s36, action: { dispatch(request.id) })
+            MeeshyButton(BatteryPullWording.send, kind: .primary, size: .s36,
+                         isPending: pending.contains(request.id), action: { dispatch(request.id) })
+                .disabled(pending.contains(request.id))
                 .accessibilityHint(BatteryPullWording.sendHint(name: name))
                 .accessibilityIdentifier("battery.pull.send.\(request.id)")
         }
@@ -51,10 +58,17 @@ struct BatteryPullRequestsCard: View {
         )
     }
 
+    /// Un seul envoi par demande à la fois ; un échec s'écrit SUR la ligne rendue, à côté de « Envoyer ».
     private func dispatch(_ id: String) {
+        guard !pending.contains(id) else { return }
+        pending.insert(id)
+        failed.remove(id)
         Task {
             let sent = await send(id)
-            if !sent { FeedbackToastManager.shared.showError(BatteryPullWording.sendFailed) }
+            pending.remove(id)
+            guard !sent else { return }
+            failed.insert(id)
+            UIAccessibility.post(notification: .announcement, argument: BatteryPullWording.sendFailed)
         }
     }
 }

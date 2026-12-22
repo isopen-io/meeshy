@@ -49,7 +49,7 @@ const esSignup = {
   'signup.legal': 'Al continuar, aceptas las {terms} y la {privacy}.',
   'signup.legal.terms': 'condiciones de uso',
   'signup.legal.privacy': 'política de privacidad',
-  'signup.haveAccount': 'Ya tengo una cuenta',
+  'signup.haveAccount': 'Entrar en mi cuenta',
   'signup.country.title': 'País',
   'signup.country.search': 'Buscar un país',
   'signup.country.none': 'Ningún país coincide con «{query}».',

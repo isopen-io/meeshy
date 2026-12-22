@@ -661,7 +661,7 @@ extension MeeshyComposerHost {
                 .allowsHitTesting(servi)
                 .accessibilityHidden(!servi)
                 .modifier(ComposerIntakeVeil(veiled: sceneIntakeBlocks))
-                .animation(ComposerToolFocus.transition(reduceMotion: UIAccessibility.isReduceMotionEnabled),
+                .animation(ComposerToolFocus.transition(reduceMotion: reduceMotion),
                            value: servi)
         }
     }

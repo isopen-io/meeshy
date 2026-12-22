@@ -185,7 +185,7 @@ struct ComposerLookStrip: View {
     @GestureState private var pressing = false
     /// La fin de la dernière tenue — sa levée ne compte pas pour un toucher.
     @State private var holdEndedAt: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @MeeshyReduceMotion private var reduceMotion
 
     private static let scrollSpace = "composer.capture.band"
 
@@ -348,7 +348,7 @@ struct ComposerLookStrip: View {
                 }
                 .adaptiveOnChange(of: followedIndex(in: items)) { _, choisie in
                     guard let choisie, let cible = settle.follow.chose(choisie) else { return }
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    meeshyWithDisplacement(.rise, reduceMotion: reduceMotion) {
                         lecteur.scrollTo(cible, anchor: .center)
                     }
                 }
@@ -590,7 +590,7 @@ struct ComposerLookStrip: View {
             break
         }
         guard !ComposerLookStripSnapping.isNative, let centre = settle.follow.centered else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { reader.scrollTo(centre, anchor: .center) }
+        meeshyWithDisplacement(.rise, reduceMotion: reduceMotion) { reader.scrollTo(centre, anchor: .center) }
     }
 
     /// **La case du centre s'ajoute au look d'AVANT le défilement** (#17267) :
@@ -610,7 +610,7 @@ struct ComposerLookStrip: View {
         settle.base = nil
         guard let suivie = followedIndex(in: items) else { return }
         settle.follow.begin(chosen: suivie)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+        meeshyWithDisplacement(.rise, reduceMotion: reduceMotion) {
             reader.scrollTo(suivie, anchor: .center)
         }
     }

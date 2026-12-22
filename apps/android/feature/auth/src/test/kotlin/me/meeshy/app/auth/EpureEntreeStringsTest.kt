@@ -221,8 +221,12 @@ class EpureEntreeStringsTest {
             "Mein Konto erstellen", "Creare il mio account", "إنشاء حسابي",
         ),
         "signup_have_account" to listOf(
-            "I already have an account", "J’ai déjà un compte", "Ya tengo una cuenta", "Já tenho uma conta",
-            "Ich habe schon ein Konto", "Ho già un account", "لديّ حساب بالفعل",
+            "Sign in to my account", "Je me connecte à mon compte", "Entrar en mi cuenta", "Entrar na minha conta",
+            "Bei meinem Konto anmelden", "Accedere al mio account", "تسجيل الدخول إلى حسابي",
+        ),
+        "login_send_email_link" to listOf(
+            "Send a sign-in link by email", "Envoyer un lien de connexion par e-mail", "Enviar un enlace de acceso por correo", "Enviar um link de acesso por e-mail",
+            "Anmeldelink per E-Mail senden", "Invia un link di accesso via e-mail", "إرسال رابط تسجيل الدخول بالبريد الإلكتروني",
         ),
     )
 

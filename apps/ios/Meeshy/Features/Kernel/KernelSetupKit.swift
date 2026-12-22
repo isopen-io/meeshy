@@ -96,23 +96,3 @@ private struct KernelCheckboxLabelStyle: LabelStyle {
         }
     }
 }
-
-/// Le (i) de chaque écran : son explication, en feuille.
-struct KernelSetupInfoSheet: View {
-    let step: KernelSetupFlow.Step
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                Text(KernelSetupCopy.explanation(step))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(MeeshySpacing.lg)
-            }
-            .navigationTitle(KernelSetupCopy.info)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(KernelSetupCopy.close) { dismiss() } } }
-        }
-        .presentationDetents([.medium])
-    }
-}

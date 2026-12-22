@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { ReactElement } from 'react';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMoodComposeCatalog } from '@/lib/i18n-mood-compose-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -19,6 +20,7 @@ beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
+  await loadMoodComposeCatalog('fr');
 });
 
 afterEach(() => {

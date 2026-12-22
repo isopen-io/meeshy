@@ -15,6 +15,8 @@ import SwiftUI
 /// monté (N2c compris, quand le coffre est déjà `.open`).
 struct KernelSetupView: View {
     @ObservedObject var model: KernelVaultModel
+    /// Faux quand l'hôte porte déjà « Fermer » dans sa barre : la bienvenue ne le redouble pas.
+    var showsClose = true
     /// « Fermer » et « Reprendre plus tard » : l'hôte décide où l'on revient.
     let onClose: () -> Void
 
@@ -22,18 +24,31 @@ struct KernelSetupView: View {
     @State private var applying = false
     @State private var rejection = 0
     @State private var warning: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.composerPanelNeeds) private var panelNeeds
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            if explaining {
+                Text(KernelSetupCopy.explanation(flow.step))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.bottom, MeeshySpacing.sm)
+                    .accessibilityHidden(true)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let number = flow.stepNumber { KernelSetupProgress(step: number) }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: flow.step)
-        .sheet(isPresented: $explaining) { KernelSetupInfoSheet(step: flow.step) }
         .task(id: flow.step) { model.startSetupCreation() }
+        .adaptiveOnChange(of: flow.step) { _, _ in explaining = false }
         .task(id: flow.stepNumber) { Self.panelNeed(stepNumber: flow.stepNumber).map { panelNeeds?($0) } }
     }
 
@@ -59,11 +74,11 @@ struct KernelSetupView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilitySortPriority(1)
-            Button { explaining = true } label: {
-                Image(systemName: "info.circle").font(.title3)
-                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            MeeshyGlassButton(systemImage: explaining ? "info.circle.fill" : "info.circle",
+                              label: KernelSetupCopy.info, value: KernelSetupCopy.explanation(flow.step),
+                              size: .s36, activation: .expanded(explaining)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { explaining.toggle() }
             }
-            .accessibilityLabel(KernelSetupCopy.info)
         }
         .accessibilityElement(children: .contain)
         .padding(.horizontal, MeeshySpacing.lg)
@@ -71,7 +86,7 @@ struct KernelSetupView: View {
 
     @ViewBuilder private var leading: some View {
         if flow.step == .welcome {
-            Button(KernelSetupCopy.close) { finish(); onClose() }
+            if showsClose { Button(KernelSetupCopy.close) { finish(); onClose() } }
         } else if flow.canGoBack {
             Button(KernelSetupCopy.back) { warning = nil; model.setupFlow.back() }
         }

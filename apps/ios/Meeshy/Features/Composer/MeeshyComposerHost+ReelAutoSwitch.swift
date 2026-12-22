@@ -125,7 +125,7 @@ extension MeeshyComposerHost {
         guard decision != .keep else { return }
         let (format, etat) = ComposerReelAutoSwitch.applying(decision, to: reelAutoSwitch,
                                                             format: formatState, door: doorFormat)
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { formatState = format }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { formatState = format }
         reelAutoSwitch = etat
         guard decision == .armReel else { return }
         UIAccessibility.post(notification: .announcement, argument: ComposerReelAutoSwitchCopy.announcement)
@@ -134,7 +134,7 @@ extension MeeshyComposerHost {
     /// **Le choix de l'auteur au chevron** : il arme ce qu'il a choisi ET
     /// verrouille la composition contre toute bascule automatique.
     func chooseArmedPublish(_ choice: ComposerPublishChoice) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { formatState = formatState.choosing(choice) }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { formatState = formatState.choosing(choice) }
         reelAutoSwitch = ComposerReelAutoSwitch.authorChose(reelAutoSwitch)
     }
 }

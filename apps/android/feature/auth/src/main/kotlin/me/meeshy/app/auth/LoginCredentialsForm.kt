@@ -155,7 +155,7 @@ internal fun NormalLoginForm(
     )
 
     AuthActionButton(
-        title = stringResource(R.string.login_continue),
+        title = stringResource(state.continueLabelRes),
         onClick = viewModel::continueLogin,
         enabled = state.canContinue,
         isLoading = state.isSubmitting,

@@ -146,6 +146,7 @@
     <string name="login_password_label">Password</string>
     <string name="login_remove_account">Remove this account</string>
     <string name="login_saved_accounts">Saved accounts</string>
+    <string name="login_send_email_link">Send a sign-in link by email</string>
     <string name="login_server_origin">Connected to: %1$s</string>
     <string name="login_signup_link">I want to create an account!</string>
     <string name="logout_in_progress">Logging out...</string>
@@ -296,7 +297,7 @@
     <string name="signup_email_taken">An account already exists with this address.</string>
     <string name="signup_error_network">No connection. Check your network and try again.</string>
     <string name="signup_error_rejected">Sign-up was refused — try again in a moment.</string>
-    <string name="signup_have_account">I already have an account</string>
+    <string name="signup_have_account">Sign in to my account</string>
     <string name="signup_identity_display_name">Display name</string>
     <string name="signup_identity_username">Username</string>
     <string name="signup_language_picker_title">Reading language</string>

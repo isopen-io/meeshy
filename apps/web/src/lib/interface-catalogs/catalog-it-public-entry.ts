@@ -27,6 +27,7 @@ const itPublicEntry = {
   'login.submit': 'Accedi',
   'login.submit.busy': 'Accesso…',
   'login.continue': 'Accedere al mio account',
+  'login.sendEmailLink': 'Invia un link di accesso via e-mail',
   'login.password.requiredOrEmail': 'Inserisci la password, o la tua e-mail per ricevere un codice.',
   'login.forgotPassword': 'Password dimenticata?',
   'login.forgotPassword.label': 'Password dimenticata',

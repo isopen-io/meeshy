@@ -27,6 +27,7 @@ const arPublicEntry = {
   'login.submit': 'تسجيل الدخول',
   'login.submit.busy': 'جارٍ تسجيل الدخول…',
   'login.continue': 'تسجيل دخولي',
+  'login.sendEmailLink': 'إرسال رابط تسجيل الدخول بالبريد الإلكتروني',
   'login.password.requiredOrEmail': 'أدخل كلمة المرور، أو بريدك الإلكتروني لتلقّي رمز.',
   'login.forgotPassword': 'هل نسيت كلمة المرور؟',
   'login.forgotPassword.label': 'نسيت كلمة المرور',

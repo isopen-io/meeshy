@@ -65,6 +65,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -413,7 +414,7 @@ private fun LegalNotice(onOpenTerms: () -> Unit, onOpenPrivacy: () -> Unit, modi
         terms = stringResource(R.string.signup_legal_terms),
         privacy = stringResource(R.string.signup_legal_privacy),
     )
-    val linkStyles = TextLinkStyles(style = SpanStyle(color = MeeshyPalette.Indigo500, fontWeight = FontWeight.SemiBold))
+    val linkStyles = TextLinkStyles(style = SpanStyle(color = MeeshyPalette.Indigo500, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline))
     val sentence = buildAnnotatedString {
         segments.forEach { segment ->
             when (segment.link) {
@@ -429,7 +430,7 @@ private fun LegalNotice(onOpenTerms: () -> Unit, onOpenPrivacy: () -> Unit, modi
     }
     Text(
         text = sentence,
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.bodyMedium,
         color = MeeshyTheme.tokens.textSecondary,
         textAlign = TextAlign.Center,
         modifier = modifier.fillMaxWidth().testTag(SIGNUP_LEGAL_TAG),

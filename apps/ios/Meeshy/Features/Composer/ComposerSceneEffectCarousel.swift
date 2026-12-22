@@ -44,8 +44,7 @@ struct ComposerSceneEffectCarousel<Content: View>: View {
         }
         .padding(.leading, MeeshySpacing.mdPlus)
         .padding([.trailing, .bottom], MeeshySpacing.smPlus)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous),
-                       tint: plateauTint.opacity(0.55))
+        .modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xlPlus, tint: plateauTint.opacity(0.55)))
         .padding(.horizontal, ComposerRailGeometry.outerMargin)
         .padding(.bottom, MeeshySpacing.xsPlus)
         .environment(\.colorScheme, .dark)
@@ -79,7 +78,7 @@ struct ComposerSceneTransitionRows: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: true).opacity(0.75))
                 .accessibilityHidden(true)
-            OpeningEffectChips(selection: selection, onDarkSurface: true, onSelect: onSelect)
+            OpeningEffectChips(selection: selection, onDarkSurface: true, label: title, onSelect: onSelect)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(title))
