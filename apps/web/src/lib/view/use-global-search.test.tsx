@@ -2,13 +2,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { communitiesQueryKey, type CommunitySummary } from '@/lib/api/communities';
 import type { PersonSummary } from '@/lib/api/friend-requests';
 import { globalSearchKey } from '@/lib/api/global-search';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { useEverywhereMessages, useEverywherePeople } from './use-global-search';
+import { communitySearchKey, useEverywhereCommunities, useEverywhereMessages, useEverywherePeople } from './use-global-search';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
@@ -75,5 +76,36 @@ describe('affiner une recherche déjà servie garde ses résultats et le dit', (
     await settle(340);
     expect(read(host, 'data-hits')).toBe('m-1');
     expect(read(host, 'data-revalidating')).toBe('true');
+  });
+});
+
+const community = (id: string, name: string, isPrivate = false): CommunitySummary => ({
+  id,
+  identifier: id,
+  name,
+  description: null,
+  avatar: null,
+  banner: null,
+  isPrivate,
+  createdBy: null,
+  memberCount: 2,
+  conversationCount: 0,
+});
+
+function CommunitiesProbe({ raw }: { readonly raw: string }) {
+  const search = useEverywhereCommunities(raw);
+  return <output data-communities={search.communities.map((row) => row.id).join(',')} data-state={search.state} />;
+}
+
+describe('#25788 — l’onglet Communautés sert le cache d’abord', () => {
+  test('mes communautés paraissent sans attendre la passerelle, les publiques suivent sans doublon', async () => {
+    appQueryClient.setQueryData(communitiesQueryKey(''), { pages: [{ communities: [community('c-club', 'Club Plage', true), community('c-jazz', 'Jazz')], nextOffset: null }], pageParams: [0] });
+    void appQueryClient.prefetchQuery({ queryKey: communitySearchKey('plage'), queryFn: pending });
+    const host = await mounter.mount(wrap(<CommunitiesProbe raw="plage" />));
+    expect(read(host, 'data-communities')).toBe('c-club');
+    expect(read(host, 'data-state')).toBe('loading');
+    act(() => appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', true), community('c-pub', 'Plage publique')]));
+    expect(read(host, 'data-communities')).toBe('c-club,c-pub');
+    expect(read(host, 'data-state')).toBe('ready');
   });
 });
