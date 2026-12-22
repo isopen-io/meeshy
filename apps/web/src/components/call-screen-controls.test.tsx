@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { callNoticeStore, callReactionStore } from '@/lib/calls/call-control-state';
+import { callPlaqueStore, clearPlaques } from '@/lib/calls/call-plaque-store';
 import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
@@ -54,6 +55,7 @@ afterAll(async () => {
 afterEach(() => {
   callReactionStore.setState({ bursts: [] });
   callNoticeStore.setState({ notice: null, seq: 0 });
+  clearPlaques();
 });
 
 const member = (userId: string, name: string, overrides: Partial<CallMember> = {}): CallMember => ({
@@ -355,14 +357,39 @@ describe('les réactions qui montent et le mot d’un contrôle', () => {
     view.done();
   });
 
-  test('« Nadia a coupé votre micro » s’affiche en statut ; un échec s’annonce en alerte', async () => {
+  test('« Nadia a coupé votre micro » passe par la plaque de la pilule, dite en statut ; un échec de mon geste s’annonce en alerte', async () => {
+    const view = mount(<CallScreen call={call()} canShare />);
+    await settle(() => import('./call-control-overlays'));
+    await settle(() => import('./call-plaque-row'));
+    act(() => callNoticeStore.setState({ notice: { kind: 'muted-by', byUserId: 'u-nadia' }, seq: 1 }));
+    await settle(() => import('./call-plaque-row'));
+    expect(view.find('[data-call-control-pill] [data-call-plaque="controls.notice"] [data-call-plaque-words]')?.textContent).toBe('Nadia a coupé votre micro');
+    expect(view.find('[data-call-plaque-status]')?.textContent).toBe('Nadia a coupé votre micro');
+    expect(view.find('[data-call-plaque-alert]')?.textContent).toBe('');
+    act(() => callNoticeStore.setState({ notice: { kind: 'invite-failed', code: 'NOT_A_CONTACT', name: 'Bruno' }, seq: 2 }));
+    expect(view.find('[data-call-plaque="controls.notice"] [data-call-plaque-words]')?.textContent?.length).toBeGreaterThan(0);
+    expect(view.find('[data-call-plaque-alert]')?.textContent).toContain('Bruno');
+    expect(view.find('[data-call-plaque-status]')?.textContent).toBe('');
+    expect(callPlaqueStore.getState().queue).toHaveLength(1);
+    view.done();
+  });
+
+  test('un mot arrivé quand l’appel n’est plus en cours ne se range pas dans la file : il ressortirait au début de l’appel suivant', async () => {
+    const view = mount(<CallScreen call={call({ phase: { kind: 'ended', reason: 'local', detail: null } })} canShare />);
+    await settle(() => import('./call-control-overlays'));
+    act(() => callNoticeStore.setState({ notice: { kind: 'muted-by', byUserId: 'u-nadia' }, seq: 1 }));
+    await settle(() => import('./call-control-overlays'));
+    expect(callPlaqueStore.getState().queue).toEqual([]);
+    expect(callNoticeStore.getState().notice).toBeNull();
+    view.done();
+  });
+
+  test('le mot d’un contrôle n’a plus de pilule à lui, en haut : plus de `data-call-control-notice`', async () => {
     const view = mount(<CallScreen call={call()} canShare />);
     await settle(() => import('./call-control-overlays'));
     act(() => callNoticeStore.setState({ notice: { kind: 'muted-by', byUserId: 'u-nadia' }, seq: 1 }));
-    expect(view.find('[data-call-control-notice="muted-by"]')?.textContent).toBe('Nadia a coupé votre micro');
-    expect(view.find('[data-call-control-notice="muted-by"]')?.getAttribute('role')).toBe('status');
-    act(() => callNoticeStore.setState({ notice: { kind: 'invite-failed', code: 'NOT_A_CONTACT', name: 'Bruno' }, seq: 2 }));
-    expect(view.find('[data-call-control-notice="invite-failed"]')?.getAttribute('role')).toBe('alert');
+    expect(view.find('[data-call-control-notice]')).toBeNull();
+    expect(callNoticeStore.getState().notice).toBeNull();
     view.done();
   });
 });
@@ -399,9 +426,12 @@ describe('la caméra refusée pendant l’appel', () => {
     const view = mount(<CallScreen call={call()} canShare />);
     await settle(() => import('./call-control-overlays'));
     act(() => callNoticeStore.setState({ notice: { kind: 'camera-failed', failure: 'permission' }, seq: 1 }));
-    expect(view.find('[data-call-camera-settings]')?.textContent).toBe('Réglages');
-    view.press('[data-call-camera-settings]');
+    await settle(() => import('./call-plaque-row'));
+    expect(view.find('[data-call-plaque-action="accept"]')?.textContent).toBe('Réglages');
+    expect(view.find('[data-call-plaque-action="decline"]')?.textContent).toBe('Fermer');
+    view.press('[data-call-plaque-action="accept"]');
     expect(calls).toEqual([{ plugin: 'MeeshyNotificationSettings', method: 'openApp' }]);
+    expect(view.find('[data-call-plaque]')).toBeNull();
     view.done();
   });
 
@@ -409,15 +439,17 @@ describe('la caméra refusée pendant l’appel', () => {
     const browser = mount(<CallScreen call={call()} canShare />);
     await settle(() => import('./call-control-overlays'));
     act(() => callNoticeStore.setState({ notice: { kind: 'camera-failed', failure: 'permission' }, seq: 1 }));
-    expect(browser.find('[data-call-control-notice="camera-failed"]')).not.toBeNull();
-    expect(browser.find('[data-call-camera-settings]')).toBeNull();
+    await settle(() => import('./call-plaque-row'));
+    expect(browser.find('[data-call-plaque="controls.notice"]')).not.toBeNull();
+    expect(browser.find('[data-call-plaque-action="accept"]')).toBeNull();
     browser.done();
 
     androidShell();
     const unavailable = mount(<CallScreen call={call()} canShare />);
     act(() => callNoticeStore.setState({ notice: { kind: 'camera-failed', failure: 'unavailable' }, seq: 2 }));
-    expect(unavailable.find('[data-call-control-notice="camera-failed"]')).not.toBeNull();
-    expect(unavailable.find('[data-call-camera-settings]')).toBeNull();
+    await settle(() => import('./call-plaque-row'));
+    expect(unavailable.find('[data-call-plaque="controls.notice"]')).not.toBeNull();
+    expect(unavailable.find('[data-call-plaque-action="accept"]')).toBeNull();
     unavailable.done();
   });
 });

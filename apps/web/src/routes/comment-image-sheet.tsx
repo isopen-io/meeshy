@@ -60,11 +60,14 @@ export type CommentImageRequest = {
   readonly readerLanguages?: readonly string[] | null;
   /** Le commentaire d'un POST (#9687) — absent : une story, la carte du commentaire. */
   readonly composition?: PostCommentComposition;
+  /** « Imager rapide » (#25596) — la carte part au format par défaut dès qu'elle est peinte. */
+  readonly quick?: boolean;
 };
 
-type Painter = NonNullable<ComponentProps<typeof MessageExportSheet>['paint']>;
+/** Les portes de l'atelier — injectées par les témoins. */
+export type CommentSheetPorts = Partial<Pick<ComponentProps<typeof MessageExportSheet>, 'paint' | 'thumbnail' | 'loadSources' | 'deliver' | 'storage' | 'createObjectURL' | 'revokeObjectURL'>>;
 
-type SheetProps = { readonly handle: string | null; readonly onClose: () => void; readonly announce: (message: string) => void; readonly paint?: Painter };
+type SheetProps = { readonly handle: string | null; readonly onClose: () => void; readonly announce: (message: string) => void; readonly ports: CommentSheetPorts };
 
 const REPLY_EXCERPT = 24;
 
@@ -81,7 +84,7 @@ const replyLabelOf = (comment: PostCommentCardComment<PostCommentCardEntry>): st
   return `${name} · ${characters.length > REPLY_EXCERPT ? `${characters.slice(0, REPLY_EXCERPT).join('')}…` : flat}`;
 };
 
-function ComposedCommentImage({ request, composition, handle, onClose, announce, paint }: SheetProps & { readonly request: CommentImageRequest; readonly composition: PostCommentComposition }) {
+function ComposedCommentImage({ request, composition, handle, onClose, announce, ports }: SheetProps & { readonly request: CommentImageRequest; readonly composition: PostCommentComposition }) {
   const language = currentInterfaceLanguage();
   const source = useMemo(
     () =>
@@ -135,31 +138,44 @@ function ComposedCommentImage({ request, composition, handle, onClose, announce,
       content={bar}
       handle={handle}
       conversationTitle={null}
+      quick={request.quick === true}
       announce={announce}
       onClose={onClose}
-      {...(paint === undefined ? {} : { paint })}
+      {...ports}
     />
   );
 }
 
-export default function CommentImageSheet({ request, handle, onClose, paint }: { readonly request: CommentImageRequest; readonly handle: string | null; readonly onClose: () => void; readonly paint?: Painter }) {
-  const [announcement, setAnnouncement] = useState('');
+/**
+ * La voix de l'atelier vit chez l'HÔTE (`announce`, #25596, motif
+ * `PublicationImageHost`) : en mode rapide l'enregistrement referme l'atelier,
+ * et une région démontée avec lui tairait « Image enregistrée ».
+ */
+export default function CommentImageSheet({
+  request,
+  handle,
+  onClose,
+  announce,
+  ports = {},
+}: {
+  readonly request: CommentImageRequest;
+  readonly handle: string | null;
+  readonly onClose: () => void;
+  readonly announce: (message: string) => void;
+  readonly ports?: CommentSheetPorts;
+}) {
   const composition = request.composition;
   const subject = composition === undefined ? commentCardSubjectOf(request) : null;
-  return (
-    <>
-      <p role="status" aria-live="polite" className="sr-only" data-comment-image-status="">
-        {announcement}
-      </p>
-      {composition !== undefined ? (
-        <ExportCatalogGate>
-          <ComposedCommentImage request={request} composition={composition} handle={handle} onClose={onClose} announce={setAnnouncement} {...(paint === undefined ? {} : { paint })} />
-        </ExportCatalogGate>
-      ) : subject === null ? null : (
-        <ExportCatalogGate>
-          <MessageExportSheet subject={subject} handle={handle} conversationTitle={null} announce={setAnnouncement} onClose={onClose} {...(paint === undefined ? {} : { paint })} />
-        </ExportCatalogGate>
-      )}
-    </>
+  if (composition !== undefined) {
+    return (
+      <ExportCatalogGate>
+        <ComposedCommentImage request={request} composition={composition} handle={handle} onClose={onClose} announce={announce} ports={ports} />
+      </ExportCatalogGate>
+    );
+  }
+  return subject === null ? null : (
+    <ExportCatalogGate>
+      <MessageExportSheet subject={subject} handle={handle} conversationTitle={null} quick={request.quick === true} announce={announce} onClose={onClose} {...ports} />
+    </ExportCatalogGate>
   );
 }

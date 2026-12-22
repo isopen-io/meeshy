@@ -5,10 +5,8 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.call.CallVideoFallback
-import me.meeshy.ui.component.FeedbackKind
 import org.junit.Test
 
 class CallVideoFallbackAnnouncerTest {
@@ -28,10 +26,10 @@ class CallVideoFallbackAnnouncerTest {
 
         rig.announcer.announce(CallVideoFallback.CameraPermissionDenied)
 
-        val toast = rig.toasts.toasts.first()
-        assertThat(toast.message).isEqualTo("Camera: access denied")
-        assertThat(toast.kind).isEqualTo(FeedbackKind.Error)
-        assertThat(toast.onTap).isNotNull()
+        val plaque = rig.toasts.plaques.value.current
+        assertThat(plaque?.text).isEqualTo("Camera: access denied")
+        assertThat(plaque?.urgent).isTrue()
+        assertThat(rig.toasts.activate(plaque!!.id)).isTrue()
         verify { rig.haptics.play(CallHapticKind.Warning) }
     }
 
@@ -51,8 +49,8 @@ class CallVideoFallbackAnnouncerTest {
 
         rig.announcer.announce(CallVideoFallback.DeviceTooHot)
 
-        val toast = rig.toasts.toasts.first()
-        assertThat(toast.onTap).isNull()
+        val plaque = rig.toasts.plaques.value.current
+        assertThat(rig.toasts.activate(plaque!!.id)).isFalse()
         verify { rig.haptics.play(CallHapticKind.Warning) }
     }
 }

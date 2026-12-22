@@ -295,7 +295,7 @@ export function AdminMemberQuickEdit({
           aria-controls={bodyId}
           aria-label={t(folded ? 'admin.quickEdit.unfold' : 'admin.quickEdit.fold')}
           onClick={toggle}
-          className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ width: 44, height: 44, color: BRAND, outlineColor: BRAND }}
         >
           <AdminGlyph name="caretDown" size={18} style={{ rotate: folded ? '0deg' : '180deg', transition: 'rotate var(--motion-reduced-duration) var(--motion-reduced)' }} />
