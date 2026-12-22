@@ -98,7 +98,7 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
   );
 }
 
-const VIDEO_NOTICE_KEY = { reduced: 'call.video.frozen', paused: 'call.video.suspended' } as const;
+const VIDEO_NOTICE_KEY = { paused: 'call.video.suspended' } as const;
 
 /**
  * « Vidéo réduite » (E4, #18227 ; `CallVideoNoticePill` d'Android) : ma vidéo gelée puis mise en pause
