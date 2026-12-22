@@ -1,0 +1,1198 @@
+{
+  "_law": "Ce que l’atelier Imager offre à régler (#25964) : au plus cinq sections, seulement celles que la carte PEINTE justifie, et dans chacune les facettes qui ont un effet. `facts` décrit la carte peinte, après les éléments masqués. `touches` : la facette qu’ouvre une partie touchée. `settles` : la facette qui reste ouverte quand les faits changent. Écrits à la main. Contrat : docs/product/imager-vue-finale.md.",
+  "sections": [
+    {
+      "_label": "un texte seul : trois sections",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "une réponse : la liaison apparaît",
+      "facts": {
+        "composes": false,
+        "quote": true,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "connector",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "noms masqués : leur place ne se règle plus",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": false,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un titre ou une date peints : leur sens se règle",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": true,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "header",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "une photo",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "framable": 1,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "framing"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "trois photos en mosaïque",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 3,
+        "framable": 3,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "arrangement",
+            "pick",
+            "framing"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "trois photos, une en fond : plus d’agencement",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 3,
+        "framable": 3,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "backdrop",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "pick",
+            "framing"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un sticker ne se cadre pas",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un vocal",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 1,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "sound"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un vocal tiré en vidéo : son passage se choisit",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 1,
+        "languages": 1,
+        "moving": true,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "sound",
+            "clip"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "une vidéo tirée en GIF",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "framable": 1,
+        "audio": 0,
+        "languages": 1,
+        "moving": true,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "framing",
+            "clip"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un texte qui défile : une sortie animée sans média n’a pas de passage",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": true,
+        "scrolls": true,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt",
+            "scroll"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un lien en carte",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": true,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "link",
+          "facets": [
+            "linkForm",
+            "linkPlace"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un lien laissé dans le texte n’a pas de place à choisir",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": true,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "text"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "link",
+          "facets": [
+            "linkForm"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un lien en fond garde la place de sa pastille",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": true,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "backdrop"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "link",
+          "facets": [
+            "linkForm",
+            "linkPlace"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "tout à la fois",
+      "facts": {
+        "composes": true,
+        "quote": true,
+        "header": true,
+        "names": true,
+        "visuals": 2,
+        "framable": 2,
+        "audio": 1,
+        "languages": 3,
+        "moving": true,
+        "scrolls": true,
+        "link": true,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "connector",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "compose",
+            "parts",
+            "names",
+            "signature",
+            "language"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "arrangement",
+            "pick",
+            "framing",
+            "sound",
+            "clip"
+          ]
+        },
+        {
+          "section": "link",
+          "facets": [
+            "linkForm",
+            "linkPlace"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "header",
+            "tilt",
+            "scroll"
+          ]
+        }
+      ]
+    }
+  ],
+  "touches": [
+    {
+      "_label": "le fond mène aux couleurs",
+      "part": "background",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "palette"
+    },
+    {
+      "_label": "un média en fond se cadre au toucher",
+      "part": "background",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "framable": 1,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "backdrop",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "framing"
+    },
+    {
+      "_label": "le titre et la date",
+      "part": "header",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": true,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "header"
+    },
+    {
+      "_label": "la citation",
+      "part": "quote",
+      "facts": {
+        "composes": false,
+        "quote": true,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "typeface"
+    },
+    {
+      "_label": "la réponse",
+      "part": "reply",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "typeface"
+    },
+    {
+      "_label": "les réponses suivantes",
+      "part": "replies",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "typeface"
+    },
+    {
+      "_label": "la liaison",
+      "part": "connector",
+      "facts": {
+        "composes": false,
+        "quote": true,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "connector"
+    },
+    {
+      "_label": "une photo se cadre au toucher",
+      "part": "media",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "framable": 1,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "framing"
+    },
+    {
+      "_label": "un sticker se place",
+      "part": "media",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 1,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "mediaPlace"
+    },
+    {
+      "_label": "un son",
+      "part": "media",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 1,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "sound"
+    },
+    {
+      "_label": "une transcription",
+      "part": "transcript",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 1,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "sound"
+    },
+    {
+      "_label": "un lien",
+      "part": "link",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": true,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "linkForm"
+    }
+  ],
+  "settles": [
+    {
+      "_label": "une facette encore offerte reste",
+      "current": "palette",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "palette"
+    },
+    {
+      "_label": "l’agencement disparaît avec le fond : première facette de la même section",
+      "current": "arrangement",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 3,
+        "framable": 3,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "backdrop",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "mediaPlace"
+    },
+    {
+      "_label": "les médias masqués : la section disparaît, retour aux modèles",
+      "current": "framing",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "models"
+    },
+    {
+      "_label": "la liaison sans citation",
+      "current": "connector",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "models"
+    },
+    {
+      "_label": "les noms masqués",
+      "current": "signature",
+      "facts": {
+        "composes": false,
+        "quote": false,
+        "header": false,
+        "names": false,
+        "visuals": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "parts"
+    }
+  ]
+}
