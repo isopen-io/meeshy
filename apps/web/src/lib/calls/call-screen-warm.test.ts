@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { warmCallScreen } from './call-screen-warm';
 
 const ACTIONS = readFileSync(join(import.meta.dirname, 'call-actions.ts'), 'utf8');
-const LAYER = readFileSync(join(import.meta.dirname, '..', '..', 'components', 'call-layer.tsx'), 'utf8');
+const LAYER = readFileSync(join(import.meta.dirname, '..', '..', 'components', 'call-stage-layer.tsx'), 'utf8');
 const WARM = readFileSync(join(import.meta.dirname, 'call-screen-warm.ts'), 'utf8');
 
 describe('l’écran d’un appel sortant se charge dès l’intention (#25561)', () => {

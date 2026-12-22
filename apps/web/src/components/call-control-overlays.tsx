@@ -4,6 +4,8 @@ import { useStore } from 'zustand/react';
 import { controlNoticeText, noticeRole } from '@/lib/calls/call-control-text';
 import { callNoticeStore, callReactionStore, dismissNotice, REACTION_LIFETIME_MS, type CallNoticeState, type CallReactionBurst } from '@/lib/calls/call-control-state';
 import type { PostPlaque } from '@/lib/calls/call-plaque-store';
+import { callTranscriptionAskStore, takeTranscriptionAsk } from '@/lib/calls/call-transcription-ask';
+import { TRANSCRIPTION_PERMISSION_PLAQUE_ID } from '@/lib/calls/call-transcription-permission';
 import { callLiveFrameStore, type LiveFramePeerRelease } from '@/lib/calls/call-live-frame-store';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -85,6 +87,35 @@ export function CallControlToast({ language, nameOf, live, post }: { readonly la
   return null;
 }
 
+/**
+ * La demande de transcrire MA voix (#24380) passe par LA PLAQUE quand seul l'autre lit les sous-titres : le
+ * contrôleur des sous-titres la dépose (`call-transcription-ask.ts`), ce composant la pose dans la langue du lecteur
+ * (« Transcrire » · « Pas maintenant ») et lui rend la réponse. Il ne dessine rien.
+ */
+export function CallTranscriptionAsk({ language, live, post }: { readonly language: InterfaceLanguage; readonly live: boolean; readonly post: PostPlaque }) {
+  const latest = useRef({ language, live, post });
+  latest.current = { language, live, post };
+  useEffect(() => {
+    const speak = () => {
+      const { language: lang, live: shown, post: postPlaque } = latest.current;
+      if (!shown) return;
+      const ask = takeTranscriptionAsk();
+      if (ask === null) return;
+      postPlaque(
+        {
+          id: TRANSCRIPTION_PERMISSION_PLAQUE_ID,
+          text: t(lang, 'callControls.transcription.permission.peer'),
+          what: { kind: 'request', accept: t(lang, 'callControls.transcription.permission.accept'), decline: t(lang, 'callControls.transcription.permission.decline') },
+        },
+        ask.answer,
+      );
+    };
+    speak();
+    return callTranscriptionAskStore.subscribe(speak);
+  }, [live]);
+  return null;
+}
+
 const releasedText = (language: InterfaceLanguage, released: LiveFramePeerRelease | null): string => {
   if (released === null) return '';
   return released.from === null ? t(language, 'callControls.liveFrame.peerReleased.anonymous') : t(language, 'callControls.liveFrame.peerReleased', { name: released.from });
@@ -107,6 +138,7 @@ export function CallControlFeedback({ language, nameOf, live, post }: { readonly
       {live ? <CallReactionBursts language={language} nameOf={nameOf} /> : null}
       {live ? <CallLiveFrameReleaseNotice language={language} /> : null}
       <CallControlToast language={language} nameOf={nameOf} live={live} post={post} />
+      <CallTranscriptionAsk language={language} live={live} post={post} />
     </>
   );
 }
