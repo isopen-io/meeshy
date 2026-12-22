@@ -2,7 +2,7 @@
 const fr = {
   'section.messages': 'Messages',
   'search.title': 'Rechercher',
-  'search.placeholder': 'Messages, posts, personnes',
+  'search.placeholder': 'Rechercher partout…',
   'search.label': 'Rechercher partout',
   'search.clear': 'Effacer la recherche',
   'search.hint': 'Tapez au moins deux caractères',
