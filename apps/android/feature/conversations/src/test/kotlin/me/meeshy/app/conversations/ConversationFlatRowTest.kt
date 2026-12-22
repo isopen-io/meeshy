@@ -131,14 +131,14 @@ class ConversationFlatRowTest {
     @Test
     fun `a call in progress offers Rejoin in place of the unread badge`() {
         show(conversation(unreadCount = 250), callInProgress = true)
-        compose.onNodeWithText("Rejoin", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Join", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("99+", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
     fun `no call in progress shows no Rejoin button`() {
         show(conversation(unreadCount = 2))
-        compose.onNodeWithText("Rejoin", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Join", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

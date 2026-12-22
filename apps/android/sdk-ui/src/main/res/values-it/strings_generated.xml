@@ -256,6 +256,7 @@
     <string name="focal_call_audio_failed">Chiamata audio interrotta</string>
     <string name="focal_call_audio_missed">Chiamata vocale persa</string>
     <string name="focal_call_audio_ongoing">Chiamata vocale in corso</string>
+    <string name="focal_call_back_action">Tocca due volte per tornare alla chiamata</string>
     <string name="focal_call_callback_action">Richiama</string>
     <string name="focal_call_cancelled">Chiamata annullata</string>
     <string name="focal_call_details_action">Dettagli della chiamata</string>
