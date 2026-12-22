@@ -136,6 +136,14 @@ final class ComposerPassGuardTests: XCTestCase {
         }
     }
 
+    /// Une puce au même état ne reprend pas ses closures : la rangée change
+    /// d'identité avec le média visé, sinon elle rogne le précédent.
+    func test_cropPads_areRebuiltForEachMedia() throws {
+        XCTAssertTrue(try code("ComposerMediaControls.swift")
+            .contains(#".id("\(media.id)-\(media.measuredAspectRatio ?? 0)")"#),
+                      "la rangée garderait les closures du média précédent")
+    }
+
     func test_cropPads_serveARatioOnlyOnceTheSourceIsMeasured() {
         var media = StoryMediaObject(id: "m", kind: .image, aspectRatio: 1)
         media.measuredAspectRatio = nil

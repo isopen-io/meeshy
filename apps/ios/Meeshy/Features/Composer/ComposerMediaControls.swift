@@ -173,6 +173,9 @@ struct ComposerMediaCropPads: View {
                                                                     sourceRatio: media.measuredAspectRatio ?? 0))
             }
         )
+        // Une puce au même état garde ses closures : sans identité propre au
+        // média, elle rognerait le précédent (#25896).
+        .id("\(media.id)-\(media.measuredAspectRatio ?? 0)")
     }
 
     /// Une proportion se calcule sur un ratio MESURÉ ; « Original » toujours.
