@@ -24,3 +24,21 @@ final class SelectiveCachePurgeNoteTests: XCTestCase {
         }
     }
 }
+
+/// « Tout sélectionner » DÉSÉLECTIONNE quand tout est coché : le libellé suit
+/// la loi du basculement, sans quoi le bouton et VoiceOver mentent (#25634).
+final class CachePurgeToggleAllTests: XCTestCase {
+
+    func test_covers_everyIdSelected_isTrue() {
+        XCTAssertTrue(CachePurgeViewModel.covers(["a", "b"], selection: ["a", "b", "c"]))
+    }
+
+    func test_covers_oneIdMissing_isFalse() {
+        XCTAssertFalse(CachePurgeViewModel.covers(["a", "b"], selection: ["a"]))
+    }
+
+    func test_covers_nothingToSelect_isFalse() {
+        XCTAssertFalse(CachePurgeViewModel.covers([String](), selection: ["a"]))
+    }
+}
+

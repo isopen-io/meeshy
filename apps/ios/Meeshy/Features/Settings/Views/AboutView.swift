@@ -6,11 +6,6 @@ import MeeshyUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-    }
     private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -118,30 +113,8 @@ struct AboutView: View {
 
     private var informationsSection: some View {
         VStack(spacing: 0) {
-            Button {
-                meeshyWithAnimation(.easeInOut(duration: 0.2), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) { showsMoreInformation.toggle() }
-            } label: {
-                HStack(spacing: MeeshySpacing.md) {
-                    fieldIcon("info.circle.fill", color: accentColor)
-
-                    Text(String(localized: "common.more", defaultValue: "Plus", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-
-                    Spacer()
-
-                    Image(systemName: showsMoreInformation ? "chevron.up" : "chevron.down")
-                        .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                        .foregroundStyle(Color(hex: accentColor))
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, MeeshySpacing.md + 2)
-                .padding(.vertical, MeeshySpacing.sm + 2)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(showsMoreInformation ? .isSelected : [])
+            SettingsFoldToggle(title: String(localized: "common.more", defaultValue: "Plus", bundle: .main),
+                               isUnfolded: $showsMoreInformation)
 
             if showsMoreInformation {
                 infoRow(icon: "apple.logo", title: String(localized: "about.info.platform", defaultValue: "Plateforme", bundle: .main), value: "iOS \(UIDevice.current.systemVersion)", color: accentColor)
@@ -157,7 +130,7 @@ struct AboutView: View {
 
     private var fonctionnalitesSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "about.section.features", defaultValue: "Fonctionnalités", bundle: .main), icon: "star.fill", color: MeeshyColors.tileSaffronHex)
+            SettingsSectionHeader(title: String(localized: "about.section.features", defaultValue: "Fonctionnalités", bundle: .main), icon: "star.fill", color: MeeshyColors.tileSaffronHex)
 
             VStack(spacing: 0) {
                 featureRow(title: String(localized: "about.feature.encryption", defaultValue: "Chiffrement de bout en bout", bundle: .main), summary: SettingsOrientation.encryption, icon: "lock.shield.fill")
@@ -172,7 +145,7 @@ struct AboutView: View {
 
     private var liensSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "about.section.links", defaultValue: "Liens", bundle: .main), icon: "link", color: MeeshyColors.infoHex)
+            SettingsSectionHeader(title: String(localized: "about.section.links", defaultValue: "Liens", bundle: .main), icon: "link", color: MeeshyColors.infoHex)
 
             VStack(spacing: 0) {
                 linkRow(icon: "globe", title: String(localized: "about.link.website", defaultValue: "Site web", bundle: .main), url: "https://meeshy.me", color: MeeshyColors.infoHex)
@@ -206,22 +179,6 @@ struct AboutView: View {
     }
 
     // MARK: - Helpers
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xs + 2) {
-            Image(systemName: icon)
-                .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundStyle(Color(hex: color))
-            Text(title.uppercased())
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(.isHeader)
-    }
 
     private func fieldIcon(_ name: String, color: String) -> some View {
         Image(systemName: name)
