@@ -207,6 +207,10 @@ export function routeSets(graph: BuiltGraph, table: ResolvedTable): RouteSets {
   };
 }
 
+/** Les trois premières clés, et le compte des autres : un porteur réel en a des dizaines. */
+const named = (keys: readonly string[]): string =>
+  keys.slice(0, 3).map((k) => `« ${k} »`).join(', ') + (keys.length > 3 ? ` et ${keys.length - 3} autre(s)` : '');
+
 /**
  * Un module PUBLIC qui prend dans un porteur de la table la route d'une adresse d'administration
  * (`ROUTES.adminUsers.screen()`) en appelle le chargeur sans arête : la lecture est refusée, l'adresse
@@ -222,7 +226,7 @@ export function holderAccessViolations(table: ResolvedTable, accesses: readonly 
       holdersOf(holder).flatMap((name) => {
         const admin = adminKeys.get(name) ?? [];
         if (key !== null) return admin.includes(key) ? [`${importer} prend la route d'administration « ${key} » dans ${name} : son chargeur part avec ce module public`] : [];
-        return admin.length === 0 ? [] : [`${importer} prend le porteur ${name} en entier : les chargeurs de ses routes d'administration (${admin.map((k) => `« ${k} »`).join(', ')}) partent avec ce module public`];
+        return admin.length === 0 ? [] : [`${importer} prend le porteur ${name} en entier : les chargeurs de ses routes d'administration (${named(admin)}) partent avec ce module public`];
       }),
     );
   return [...new Set(lines)];
