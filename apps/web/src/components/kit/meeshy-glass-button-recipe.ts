@@ -2,9 +2,13 @@ import type { CSSProperties } from 'react';
 
 import type { MeeshyGlassMaterial, MeeshyGlassTone } from './meeshy-glass-recipe';
 
-/** `confirm` (le vert plein d'Accepter, de Réessayer) et les diamètres 56 · 60 · 64 · 68 sont des extensions du web : la planche et ses vecteurs n'en portent pas (#25577). */
+/**
+ * `confirm` (le vert plein d'Accepter, de Réessayer) et les diamètres 56 · 60 · 64 · 68 sont des extensions du web : la planche et ses vecteurs n'en portent pas (#25577).
+ * 32 est la pastille d'action de coin (`MeeshyGlassButtonSize.s32`, iOS ; `cornerSizes` des vecteurs), à part des quatre diamètres partagés (#25804).
+ * `fill` (le fond d'un disque plein pris à l'hôte) est une extension du web : la barre d'enregistrement peint chacun de ses trois disques de sa propre teinte (#25804).
+ */
 export type MeeshyGlassButtonKind = 'normal' | 'active' | 'destructive' | 'soft' | 'confirm';
-export type MeeshyGlassButtonSize = 36 | 40 | 44 | 48 | 56 | 60 | 64 | 68;
+export type MeeshyGlassButtonSize = 32 | 36 | 40 | 44 | 48 | 56 | 60 | 64 | 68;
 export type MeeshyGlassButtonHaptic = 'light' | 'none';
 export type MeeshyGlassButtonFill = 'clear' | 'light' | 'red' | 'green' | 'veil' | 'themeInk';
 export type MeeshyGlassButtonGlassRequest = 'none' | 'neutral';
@@ -17,6 +21,7 @@ export type MeeshyGlassButtonActivation =
   | { readonly expanded: boolean; readonly controls?: string | undefined; readonly popup?: MeeshyGlassButtonPopup | undefined };
 
 export const MEESHY_GLASS_BUTTON_SIZES: readonly MeeshyGlassButtonSize[] = [36, 40, 44, 48];
+export const MEESHY_GLASS_BUTTON_CORNER_SIZES: readonly MeeshyGlassButtonSize[] = [32];
 export const MEESHY_GLASS_BUTTON_KINDS: readonly MeeshyGlassButtonKind[] = ['normal', 'active', 'destructive', 'soft'];
 
 const TAP_TARGET = 44;
@@ -37,7 +42,7 @@ const MEASURE = {
 
 export const MEESHY_GLASS_BUTTON_LONG_PRESS = { durationMs: 500, maxMovement: 10 } as const;
 
-const GLYPH_SIZE: Readonly<Record<MeeshyGlassButtonSize, number>> = { 36: 18, 40: 18, 44: 20, 48: 22, 56: 26, 60: 28, 64: 30, 68: 30 };
+const GLYPH_SIZE: Readonly<Record<MeeshyGlassButtonSize, number>> = { 32: 14, 36: 18, 40: 18, 44: 20, 48: 22, 56: 26, 60: 28, 64: 30, 68: 30 };
 
 export type MeeshyGlassButtonShadow = { readonly opacity: number; readonly blur: number; readonly y: number };
 
@@ -74,6 +79,8 @@ export type MeeshyGlassButtonRecipeInput = {
   readonly isHovered?: boolean | undefined;
   readonly isEnabled?: boolean | undefined;
   readonly glyphTint?: string | null | undefined;
+  /** Le fond d'un disque plein (toute tenue sauf `normal`), pris à l'hôte ; l'encre du glyphe suit alors `glyphTint`. */
+  readonly fill?: string | undefined;
 };
 
 const isOn = (activation: MeeshyGlassButtonActivation | undefined): boolean => {
@@ -187,6 +194,7 @@ const keyOf = (input: MeeshyGlassButtonStyleInput): string =>
     input.isNested ?? '',
     input.isEnabled ?? '',
     input.glyphTint ?? '',
+    input.fill ?? '',
   ].join('|');
 
 const remember = (key: string, style: CSSProperties): CSSProperties => {
@@ -207,14 +215,16 @@ const styleOf = (input: MeeshyGlassButtonStyleInput): CSSProperties => {
   const rest = meeshyGlassButtonRecipe(input);
   const pressed = meeshyGlassButtonRecipe({ ...input, isPressed: true });
   const hovered = meeshyGlassButtonRecipe({ ...input, isHovered: true });
-  const ink = rest.ink === 'custom' ? (input.glyphTint ?? INK_TOKEN.onMedia) : INK_TOKEN[rest.ink];
+  const hostFill = rest.fill === 'clear' ? undefined : input.fill;
+  const hostInk = hostFill === undefined ? null : (input.glyphTint ?? null);
+  const ink = rest.ink === 'custom' ? (input.glyphTint ?? INK_TOKEN.onMedia) : (hostInk ?? INK_TOKEN[rest.ink]);
   return {
     '--kit-btn-d': `${rest.diameter}px`,
     '--kit-btn-glyph': `${rest.glyphSize}px`,
     '--kit-btn-slack': `${rest.hitSlack}px`,
     '--kit-btn-fade': `${rest.fadeMs}ms`,
     '--kit-btn-ink': ink,
-    '--kit-btn-fill': rest.fill === 'clear' ? 'transparent' : FILL_TOKEN[rest.fill],
+    '--kit-btn-fill': rest.fill === 'clear' ? 'transparent' : (hostFill ?? FILL_TOKEN[rest.fill]),
     '--kit-btn-fill-rest': rest.fillOpacity,
     '--kit-btn-fill-pressed': pressed.fillOpacity,
     '--kit-btn-fill-hover': hovered.fillOpacity,
