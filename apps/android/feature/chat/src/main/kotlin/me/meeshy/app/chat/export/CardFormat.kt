@@ -7,6 +7,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import me.meeshy.sdk.model.imagine.CardLinkForm
+import me.meeshy.sdk.model.imagine.CardLinkPlace
+import me.meeshy.sdk.model.imagine.CardMediaArrangement
+import me.meeshy.sdk.model.imagine.CardMediaPlace
 
 /** Le FORMAT de l'image : `auto` garde la carte adaptative, les quatre autres FIXENT la toile. */
 enum class CardAspect(val key: String, val width: Double, val fixedHeight: Double?) {
@@ -58,6 +62,12 @@ data class CardFormat(
     /** La maquette dont ce format est habillé ([CardModels]) — `null` : une combinaison libre. */
     val model: String? = null,
     val decor: CardDecor = CardDecor.NONE,
+    val headerOrientation: CardHeaderOrientation = CardHeaderOrientation.HORIZONTAL,
+    val mediaPlace: CardMediaPlace = CardMediaPlace.ABOVE,
+    val mediaArrangement: CardMediaArrangement = CardMediaArrangement.MOSAIC,
+    /** La forme VOULUE d'une adresse ; celle qui se peint dépend de son aperçu ([CardLinkForm.painted]). */
+    val linkForm: CardLinkForm = CardLinkForm.DEFAULT,
+    val linkPlace: CardLinkPlace = CardLinkPlace.DEFAULT,
 ) {
     operator fun get(toggle: CardToggle): Boolean = when (toggle) {
         CardToggle.SHOW_CONVERSATION_TITLE -> showConversationTitle
@@ -107,6 +117,11 @@ data class CardFormat(
             put("aspect", aspect.key)
             put("authorPlacement", authorPlacement.key)
             put("tilt", tilt.key)
+            put("headerOrientation", headerOrientation.key)
+            put("mediaLayout", mediaPlace.id)
+            put("mediaArrangement", mediaArrangement.id)
+            put("linkForm", linkForm.id)
+            put("linkPlace", linkPlace.id)
             model?.let { put("model", it) }
             if (!decor.isNone) {
                 put("alignment", decor.alignment.key)
@@ -145,6 +160,11 @@ data class CardFormat(
                     frame = CardDecor.Frame.entries.firstOrNull { it.key == text("frame") } ?: CardDecor.Frame.NONE,
                     ornament = CardDecor.Ornament.entries.firstOrNull { it.key == text("ornament") } ?: CardDecor.Ornament.NONE,
                 ),
+                headerOrientation = CardHeaderOrientation.entries.firstOrNull { it.key == text("headerOrientation") } ?: CardHeaderOrientation.HORIZONTAL,
+                mediaPlace = CardMediaPlace.of(text("mediaLayout")) ?: CardMediaPlace.ABOVE,
+                mediaArrangement = CardMediaArrangement.of(text("mediaArrangement")) ?: CardMediaArrangement.MOSAIC,
+                linkForm = CardLinkForm.of(text("linkForm")) ?: CardLinkForm.DEFAULT,
+                linkPlace = CardLinkPlace.of(text("linkPlace")) ?: CardLinkPlace.DEFAULT,
             )
         }
 

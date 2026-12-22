@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.imagine.CardMediaPlace
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.bubble.BubbleImage
@@ -73,7 +74,9 @@ class CardMediaTest {
 
     @Test
     fun `the card paints its media under the reply and grows to hold them`() {
-        val text = CardInput(quoted = null, reply = CardPart("Awa", "Bonjour"), template = CardTemplates.defaultId, handle = "moi")
+        val text = CardInput(
+            quoted = null, reply = CardPart("Awa", "Bonjour"), template = CardTemplates.defaultId, handle = "moi", mediaPlace = CardMediaPlace.BELOW,
+        )
         val withPhoto = text.copy(media = listOf(media("a1", aspect = 4.0 / 3)))
 
         val bare = CardLayoutEngine.layout(text, measure)

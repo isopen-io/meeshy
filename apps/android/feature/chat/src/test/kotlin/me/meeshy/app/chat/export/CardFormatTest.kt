@@ -1,6 +1,10 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.imagine.CardLinkForm
+import me.meeshy.sdk.model.imagine.CardLinkPlace
+import me.meeshy.sdk.model.imagine.CardMediaArrangement
+import me.meeshy.sdk.model.imagine.CardMediaPlace
 import org.junit.Test
 
 class CardFormatTest {
@@ -26,6 +30,8 @@ class CardFormatTest {
             template = CardTemplateId(CardPaletteId.PECHE, CardTypefaceId.PLUME, CardLinkId.FIL),
             showConversationTitle = true, showDate = true, anonymizeQuoted = true, showTimes = true, useHandles = true,
             aspect = CardAspect.PORTRAIT, authorPlacement = CardAuthorPlacement.AFTER, tilt = CardTilt.RIGHT,
+            headerOrientation = CardHeaderOrientation.STACKED, mediaPlace = CardMediaPlace.LEFT, mediaArrangement = CardMediaArrangement.WAVE,
+            linkForm = CardLinkForm.BANNER, linkPlace = CardLinkPlace.ABOVE,
         )
         assertThat(CardFormat.parse(format.serialized)).isEqualTo(format)
     }
@@ -46,6 +52,31 @@ class CardFormatTest {
         assertThat(parsed.showDate).isTrue()
         assertThat(parsed.aspect).isEqualTo(CardAspect.AUTO)
         assertThat(parsed.tilt).isEqualTo(CardTilt.NONE)
+    }
+
+    @Test
+    fun `a format saved before the workshop knew media and links reads with their defaults`() {
+        val parsed = requireNotNull(
+            CardFormat.parse(
+                """{"template":"lagon.futur.filet","showConversationTitle":true,"showAuthors":true,"showDate":false,"anonymizeQuoted":false,"anonymizeReply":false,"aspect":"square"}""",
+            ),
+        )
+        assertThat(parsed.headerOrientation).isEqualTo(CardHeaderOrientation.HORIZONTAL)
+        assertThat(parsed.mediaPlace).isEqualTo(CardMediaPlace.ABOVE)
+        assertThat(parsed.mediaArrangement).isEqualTo(CardMediaArrangement.MOSAIC)
+        assertThat(parsed.linkForm).isEqualTo(CardLinkForm.CARD)
+        assertThat(parsed.linkPlace).isEqualTo(CardLinkPlace.BELOW)
+    }
+
+    @Test
+    fun `the media and link choices use the keys of iOS and the web, and an unknown one falls back`() {
+        val saved = CardFormat.initial.copy(mediaPlace = CardMediaPlace.RIGHT, mediaArrangement = CardMediaArrangement.SINE, linkForm = CardLinkForm.CHIP, linkPlace = CardLinkPlace.ABOVE)
+        listOf(""""mediaLayout":"right"""", """"mediaArrangement":"sine"""", """"linkForm":"chip"""", """"linkPlace":"above"""", """"headerOrientation":"horizontal"""")
+            .forEach { assertThat(saved.serialized).contains(it) }
+
+        val foreign = requireNotNull(CardFormat.parse(saved.serialized.replace("\"right\"", "\"mosaic\"").replace("\"chip\"", "\"poster\"")))
+        assertThat(foreign.mediaPlace).isEqualTo(CardMediaPlace.ABOVE)
+        assertThat(foreign.linkForm).isEqualTo(CardLinkForm.CARD)
     }
 
     @Test
