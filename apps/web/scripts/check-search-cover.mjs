@@ -35,7 +35,13 @@
  *     de l'écran appartient à l'appel) — jamais réduit SOUS la recherche, où il
  *     serait vivant et invisible ; raccroché, la recherche revient intacte ;
  *  9. acceptée au clavier puis réduite, la recherche est VIVANTE : elle reçoit
- *     le doigt, son champ a le focus et la frappe l'écrit.
+ *     le doigt, son champ a le focus et la frappe l'écrit ;
+ * 10. ET L'APPEL RÉDUIT RESTE AU-DESSUS D'ELLE (#25924, `CallReturnPoint.showsBubble`
+ *     d'iOS) : son bandeau, « Agrandir » et « Raccrocher » reçoivent le doigt, et
+ *     « Raccrocher » s'atteint au clavier depuis le champ ; replié en vignette, elle
+ *     reçoit le doigt et rouvre l'écran ; raccroché depuis le bandeau, la recherche
+ *     revient vivante, requête et onglet gardés ; la recherche fermée, le bandeau
+ *     reçoit encore le doigt, rendu à la page.
  *
  * `CAPTURE_DIR=<dossier>` écrit la capture de chaque schéma, recherche ouverte
  * puis appel accepté par-dessus.
@@ -175,12 +181,26 @@ const sonne = async (page, { conversationId, media }) => {
   await auRepos(page, { selecteur: '[data-call-banner-frame]' });
 };
 
+/** Le point de retour d'un appel réduit, et ses contrôles : chacun reçoit-il le doigt à son centre ? */
+const pointDeRetour = (page, surface, controles) =>
+  page.evaluate(
+    ({ surface, controles }) =>
+      [surface, ...controles.map((controle) => `${surface} ${controle}`)].map((selector) => {
+        const element = document.querySelector(selector);
+        const box = element?.getBoundingClientRect();
+        if (element === null || box === undefined || box.width === 0) return false;
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return hit !== null && element.contains(hit);
+      }),
+    { surface, controles },
+  );
+
 const sansAppel = (page) => page.waitForFunction(() => document.querySelector('[data-call-stage]') === null, undefined, { timeout: 8_000 });
 
 /** Tabulations depuis la bannière : où chacune pose le focus, jusqu'au contrôle `cible`. */
-const tabulerJusqua = async (page, cible) => {
+const tabulerJusqua = async (page, cible, limite = 12) => {
   const poses = [];
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < limite; i += 1) {
     await page.keyboard.press('Tab');
     const pose = await page.evaluate((selector) => {
       const active = document.activeElement;
@@ -247,6 +267,55 @@ for (const scheme of ['light', 'dark']) {
     await page.keyboard.type('e');
     const frappe = await recherche(page);
     constate(frappe.requete === `${QUERY}e`, `${tag} : l'appel réduit, la frappe n'atteint pas le champ de la recherche (${JSON.stringify(frappe)})`);
+
+    const bandeau = await pointDeRetour(page, '[data-call-pill-bar]', ['[data-call-pill-expand]', 'button[aria-label="Raccrocher"]']);
+    constate(bandeau.every((touche) => touche), `${tag} : l'appel réduit, son bandeau ne reçoit pas le doigt au-dessus de la recherche (${JSON.stringify(bandeau)})`);
+    const versRaccrocher = await tabulerJusqua(page, '[data-call-pill-bar] button[aria-label="Raccrocher"]', TABULATIONS);
+    constate(versRaccrocher.at(-1)?.cible === true, `${tag} : l'appel réduit, « Raccrocher » ne s'atteint pas au clavier depuis la recherche (${JSON.stringify(versRaccrocher)})`);
+    if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `search-cover.reduced.${scheme}.png`) });
+
+    await page.click('[data-call-pill-bar] [data-call-pill-collapse]');
+    await page.waitForSelector('[data-call-bubble]', { timeout: 5_000 }).catch(() => undefined);
+    await auRepos(page, { selecteur: '[data-call-bubble]' });
+    const vignette = await pointDeRetour(page, '[data-call-bubble]', ['[data-call-bubble-body]']);
+    constate(vignette.every((touche) => touche), `${tag} : l'appel en vignette, elle ne reçoit pas le doigt au-dessus de la recherche (${JSON.stringify(vignette)})`);
+    const sousVignette = await recherche(page);
+    constate(
+      sousVignette.ouverte && sousVignette.requete === `${QUERY}e` && sousVignette.onglet === TAB,
+      `${tag} : l'appel en vignette, la recherche ne garde pas sa requête ou son onglet (${JSON.stringify(sousVignette)})`,
+    );
+
+    await page.click('[data-call-bubble] [data-call-bubble-body]');
+    await page.waitForSelector('[data-call-screen]', { timeout: 5_000 }).catch(() => undefined);
+    await auRepos(page, { selecteur: '[data-call-screen]' });
+    const agrandie = await recherche(page);
+    constate(agrandie.centre === 'appel', `${tag} : la vignette touchée, l'écran d'appel ne couvre pas la recherche (${JSON.stringify(agrandie)})`);
+    if (agrandie.centre !== 'appel') throw new Error('arrêt : réduire de nouveau exige l’écran d’appel');
+    await page.click('[data-call-screen] button[aria-label="Réduire"]');
+    await page.waitForFunction(() => document.querySelector('[data-call-screen]') === null, undefined, { timeout: 8_000 });
+    await page.waitForSelector('[data-call-pill-bar]', { timeout: 5_000 }).catch(() => undefined);
+    await auRepos(page, { selecteur: '[data-call-pill-bar]' });
+    await page.click('[data-call-pill-bar] button[aria-label="Raccrocher"]');
+    await sansAppel(page);
+    const finie = await recherche(page);
+    constate(
+      finie.ouverte && finie.requete === `${QUERY}e` && finie.onglet === TAB && finie.centre === 'recherche',
+      `${tag} : raccroché depuis le bandeau, la recherche ne revient pas vivante (${JSON.stringify(finie)})`,
+    );
+
+    await sonne(page, { conversationId: 'c-amina', media: 'audio' });
+    await page.click('[data-call-incoming-accept]');
+    await page.waitForSelector('[data-call-screen]', { timeout: 5_000 }).catch(() => undefined);
+    await auRepos(page, { selecteur: '[data-call-screen]' });
+    await page.click('[data-call-screen] button[aria-label="Réduire"]');
+    await page.waitForFunction(() => document.querySelector('[data-call-screen]') === null, undefined, { timeout: 8_000 });
+    await page.click('[data-global-search-close]');
+    await page.waitForFunction(() => document.querySelector('[data-global-search]') === null, undefined, { timeout: 5_000 });
+    await auRepos(page, { selecteur: '[data-call-pill-bar]' });
+    const rendu = await pointDeRetour(page, '[data-call-pill-bar]', ['button[aria-label="Raccrocher"]']);
+    constate(rendu.every((touche) => touche), `${tag} : la recherche fermée, le bandeau de l'appel réduit ne reçoit plus le doigt (${JSON.stringify(rendu)})`);
+    await page.click('[data-call-pill-bar] button[aria-label="Raccrocher"]');
+    await sansAppel(page);
   } catch (error) {
     failures.push(`${tag} : ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
   }
@@ -261,4 +330,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`check-search-cover : vert — 2 schémas : la recherche ouverte reçoit le doigt au centre de la bannière et de l'écran, ${TABULATIONS} tabulations sans focus dans le bandeau, la bannière revient à la fermeture ; un appel entrant passe au-dessus d'elle, se refuse au clavier, s'accepte au doigt et au clavier, et la rend intacte, raccroché comme réduit.`);
+console.log(`check-search-cover : vert — 2 schémas : la recherche ouverte reçoit le doigt au centre de la bannière et de l'écran, ${TABULATIONS} tabulations sans focus dans le bandeau, la bannière revient à la fermeture ; un appel entrant passe au-dessus d'elle, se refuse au clavier, s'accepte au doigt et au clavier, et la rend intacte, raccroché comme réduit ; réduit, son bandeau et sa vignette restent touchables au-dessus d'elle.`);
