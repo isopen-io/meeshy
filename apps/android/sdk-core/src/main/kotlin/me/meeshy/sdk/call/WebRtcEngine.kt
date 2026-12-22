@@ -62,6 +62,7 @@ class WebRtcEngine internal constructor(
     screenFeeds: ScreenFeedFactory? = null,
     /** Le transport que les pairs ouverts à partir de maintenant prennent (#22325) : « masquer mon adresse IP ». */
     private val iceTransport: () -> CallIceTransport = { CallIceTransport.All },
+    mediaFaults: CallMediaFaultReporting = CallMediaFaultReporting.None,
 ) {
     @Inject
     constructor(
@@ -70,15 +71,17 @@ class WebRtcEngine internal constructor(
         microphoneSamples: CallMicrophoneSamples,
         remoteSamples: CallRemoteAudioSamples,
         addressPrivacy: CallAddressPrivacyStoring,
+        mediaFaults: CallMediaFaultFeed,
     ) : this(
         appContext,
         { buildStack(appContext, microphoneSamples, remoteSamples) },
         activityGate,
         iceTransport = addressPrivacy::transport,
+        mediaFaults = mediaFaults,
     )
 
     private val stack = lazy(stackProvider)
-    private val media = CallMediaSources(appContext, stack)
+    private val media = CallMediaSources(appContext, stack, mediaFaults)
     private val engineEvents = CallEngineEvents(onRemoteDataChannel = ::adoptRemoteDataChannel)
     private val remoteDescriptions = RemoteDescriptionGuard()
     private val dataMessages = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
