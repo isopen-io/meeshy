@@ -46,6 +46,7 @@ import { pathToFileURL } from 'node:url';
 import { launchChromium } from './lib/browser.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 import { checkVisitor } from './lib/check-visitor.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { allFiles } from './lib/files.mjs';
 import { awaitCarriedRows, carriedRowCount, listedRowCount, revealRow } from './lib/reveal-row.mjs';
 import { FIXTURE_MARKERS } from './lib/fixture-markers.mjs';
@@ -245,11 +246,13 @@ async function main() {
    * attraper), sur la liste PARTAGÉE avec `build-shells.mjs`.
    */
   const carriers = [];
+  /* Le coupable se nomme par sa désignation : l'URL d'un chunk n'en porte que l'empreinte (#25747). */
+  const { designationOf } = readChunkManifest(OUT);
   for (const file of allFiles(OUT)) {
     if (!/\.(?:js|html|json)$/.test(file)) continue;
     const text = await readFile(file, 'utf8');
     const marker = FIXTURE_MARKERS.find((m) => text.includes(m));
-    if (marker !== undefined) carriers.push(`${file.slice(OUT.length + 1)} (« ${marker} »)`);
+    if (marker !== undefined) carriers.push(`${designationOf(file.slice(OUT.length + 1))} (« ${marker} »)`);
   }
   check(
     carriers.length === 0,

@@ -53,6 +53,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const DIST = join(ROOT, 'dist');
@@ -310,13 +312,14 @@ const runCli = () => {
     },
   ];
 
+  /* Le nom d'une feuille se lit dans le manifeste de construction : l'URL n'en porte plus que l'empreinte (#25747). */
   const sheetFor = (match) => {
-    const assets = join(DIST, 'assets');
-    const sheets = readdirSync(assets).filter((f) => f.endsWith('.css') && match(f));
+    const manifest = readChunkManifest(DIST);
+    const sheets = Object.keys(manifest.files).filter((file) => file.endsWith('.css') && match(manifest.designationOf(file).replace(/^assets\//, '')));
     if (sheets.length === 0) {
       throw new Error(`Aucune feuille correspondante dans dist/assets — lancer \`vite build\` d’abord.`);
     }
-    return sheets.map((f) => readFileSync(join(assets, f), 'utf8')).join('\n');
+    return sheets.map((file) => readFileSync(join(DIST, file), 'utf8')).join('\n');
   };
 
   let totalUsed = 0;
