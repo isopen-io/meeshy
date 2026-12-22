@@ -24,13 +24,15 @@ struct CallPillGlyph: View {
     let symbol: String
     let kind: CallPillButtonKind
     let diameter: CGFloat
+    /// Une police qui suit Dynamic Type, bornée par l'hôte (264i) ; `nil` = figée (86i).
+    var font: Font? = nil
 
     @Environment(\.callButtonIsPressed) private var isPressed
 
     var body: some View {
         let treatment = CallButtonGlassRule.treatment(for: kind, isLiquidGlassAvailable: Platform.isIOS26OrLater)
         return Image(systemName: symbol)
-            .font(MeeshyFont.fixedGlyph(diameter * 0.4, weight: .semibold))
+            .font(font ?? MeeshyFont.fixedGlyph(diameter * 0.4, weight: .semibold))
             .foregroundStyle(foreground)
             .frame(width: diameter, height: diameter)
             .background(Circle().fill(CallButtonFill.pressedHighlight(isPressed: isPressed && treatment.drawsPressHighlight)))

@@ -61,7 +61,18 @@ struct ProfileCreatedLinkTicket: View {
     /// `nil` sur la face Liens, qui n'en montre aucune.
     var footnote: String? = nil
 
-    @State private var qrShareImage: QRShareImage?
+    /// Le QR du code de parrainage, en grand, paru depuis « QR du code » (#25583, règle 4) ; « Partager » y vit.
+    @State private var codeQR: LinkQRPresentation?
+    @Namespace private var codeQRZoom
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    /// Sous « Réduire les animations », la feuille paraît par la transition standard.
+    private var codeQRZoomSpace: Namespace.ID? {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? nil : codeQRZoom
+    }
+
+    private var codeQRSourceID: String { "profile.links.codeQR.\(ticket.id)" }
 
     static func tint(of family: LinksFaceFamily) -> Color {
         switch family {
@@ -201,7 +212,10 @@ struct ProfileCreatedLinkTicket: View {
         )
         .accessibilityAction(named: Text(ProfileLinksCopy.copyLink(ticket.title))) { copy() }
         .modifier(CodeQRAction(payload: codeQRPayload, show: { showCodeQR() }))
-        .sheet(item: $qrShareImage) { qr in ShareSheet(activityItems: [qr.image]) }
+        .sheet(item: $codeQR) { presentation in
+            LinkQRSheet(presentation: presentation, tint: Self.tint(of: ticket.family))
+                .zoomTransitionDestination(sourceID: codeQRSourceID, in: codeQRZoomSpace)
+        }
         .accessibilityIdentifier("profile.links.ticket.\(ticket.id)")
     }
 
@@ -249,6 +263,7 @@ struct ProfileCreatedLinkTicket: View {
         case .codeQR?:
             MeeshyButton(ProfileLinksCopy.codeQR, systemImage: "qrcode", kind: .tinted, size: .s36,
                          tint: Self.tint(of: ticket.family), action: { showCodeQR() })
+                .zoomTransitionSource(id: codeQRSourceID, in: codeQRZoomSpace)
                 .accessibilityIdentifier("profile.links.codeQR.\(ticket.id)")
         case nil:
             EmptyView()
@@ -291,9 +306,10 @@ struct ProfileCreatedLinkTicket: View {
         return payload
     }
 
+    /// « QR du code » : le QR paraît en grand depuis le bouton ; le partager est l'action de la feuille.
     private func showCodeQR() {
         guard let codeQRPayload else { return }
-        qrShareImage = LinkQRCode.shareImage(for: codeQRPayload)
+        codeQR = LinkQRPresentation(address: codeQRPayload, title: ticket.title)
     }
 
     private func copy() {

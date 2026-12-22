@@ -41,7 +41,7 @@ struct VoiceProfileWizardView: View {
                 }
                 .transition(.opacity)
             }
-            .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: viewModel.currentStep)
+            .meeshyMotion(.travel, value: viewModel.currentStep)
         }
         .task {
             await viewModel.checkConsent()
@@ -164,25 +164,9 @@ struct VoiceProfileWizardView: View {
                         .padding(.horizontal, MeeshySpacing.xl)
                 }
 
-                Button {
-                    viewModel.proceedToAgeVerification()
-                } label: {
-                    HStack(spacing: MeeshySpacing.sm) {
-                        if viewModel.isLoading {
-                            ProgressView()
-                                .tint(.white)
-                        }
-                        Text(String(localized: "voice.profile.wizard.acceptContinue", defaultValue: "J'accepte et je continue", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                    }
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.lg)
-                    .background(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                            .fill(accent)
-                    )
-                }
+                MeeshyButton(String(localized: "voice.profile.wizard.acceptContinue", defaultValue: "J'accepte et je continue", bundle: .main),
+                             kind: .accent, width: .fill, tint: accent, isPending: viewModel.isLoading,
+                             action: { viewModel.proceedToAgeVerification() })
                 .disabled(viewModel.isLoading)
                 .padding(.horizontal, MeeshySpacing.xl)
 
@@ -230,26 +214,10 @@ struct VoiceProfileWizardView: View {
                 .labelsHidden()
                 .padding(.horizontal, MeeshySpacing.xl)
 
-            Button {
-                Task { await viewModel.grantConsent() }
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    if viewModel.isLoading {
-                        ProgressView().tint(.white)
-                    }
-                    Text(String(localized: "voice.profile.wizard.confirm", defaultValue: "Confirmer", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.lg)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .fill(accent)
-                )
-            }
+            MeeshyButton(String(localized: "voice.profile.wizard.confirm", defaultValue: "Confirmer", bundle: .main),
+                         kind: .accent, width: .fill, tint: accent, isPending: viewModel.isLoading,
+                         action: { Task { await viewModel.grantConsent() } })
             .disabled(viewModel.isLoading || !viewModel.hasChosenBirthDate)
-            .opacity(viewModel.hasChosenBirthDate ? 1 : 0.5)
             .padding(.horizontal, MeeshySpacing.xl)
 
             if let error = viewModel.error {
@@ -371,20 +339,9 @@ struct VoiceProfileWizardView: View {
                 .padding(.horizontal, MeeshySpacing.xl)
             }
 
-            Button {
-                HapticFeedback.success()
-                dismiss()
-            } label: {
-                Text(String(localized: "voice.profile.wizard.finish", defaultValue: "Terminer", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.lg)
-                    .background(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                            .fill(accent)
-                    )
-            }
+            MeeshyButton(String(localized: "voice.profile.wizard.finish", defaultValue: "Terminer", bundle: .main),
+                         kind: .accent, width: .fill, tint: accent,
+                         action: { HapticFeedback.success(); dismiss() })
             .padding(.horizontal, MeeshySpacing.xl)
 
             Spacer()

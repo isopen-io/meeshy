@@ -2,50 +2,27 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Les segments de thème des Réglages** — Auto, Clair, Sombre. La vue ne
+/// **Les segments de thème des Réglages** — Auto, Clair, Sombre, en
+/// `MeeshySegmented` du kit, posés SOUS la rangée Thème. La vue ne
 /// touche pas au `ThemeManager` : elle montre la sélection reçue et rend le
 /// choix à l'écran, qui l'applique et le synchronise au compte.
 struct SettingsThemePicker: View {
     let selection: ThemePreference
     let onSelect: (ThemePreference) -> Void
 
-    private var theme: ThemeManager { ThemeManager.shared }
-
     var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            ForEach(ThemePreference.allCases, id: \.self) { pref in
-                segment(pref)
-            }
-        }
+        MeeshySegmented(
+            String(localized: "settings.theme", bundle: .main),
+            selection: Binding(get: { selection }, set: { onSelect($0) }),
+            options: Self.options,
+            tone: .theme
+        )
     }
 
-    private func segment(_ pref: ThemePreference) -> some View {
-        let isSelected = selection == pref
-        return Button {
-            onSelect(pref)
-        } label: {
-            VStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: pref.icon)
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm))
-                Text(Self.label(for: pref))
-                    .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .medium))
-                    // Un segment = une ligne à sa largeur idéale : sans
-                    // `fixedSize`, le HStack compressait ces libellés (« Au… »)
-                    // alors que c'est le Spacer de la rangée qui doit céder.
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            .foregroundStyle(isSelected ? Color(hex: pref.tintColor) : theme.textMuted)
-            .padding(.horizontal, MeeshySpacing.sm + 2)
-            .padding(.vertical, MeeshySpacing.xs + 2)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                    .fill(isSelected ? Color(hex: pref.tintColor).opacity(MeeshyOpacity.light) : Color.clear)
-            )
-        }
-        .accessibilityLabel("\(String(localized: "settings.theme", bundle: .main)) \(Self.label(for: pref))")
-        .accessibilityValue(isSelected ? String(localized: "common.selected", bundle: .main) : "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    /// Les trois choix du kit : le glyphe et le titre de chaque préférence. La
+    /// pastille voyage d'un segment à l'autre sous le ressort `morph` de K26.
+    static var options: [MeeshySegmentedOption<ThemePreference>] {
+        ThemePreference.allCases.map { MeeshySegmentedOption(id: $0, title: label(for: $0), systemImage: $0.icon) }
     }
 
     /// `ThemePreference.label` (SDK) rend du français en dur, qui fuyait tel

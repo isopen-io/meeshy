@@ -35,7 +35,7 @@ final class PackShopLauncher: ObservableObject {
 // MARK: - Réglages › Boutique (#10150)
 
 /// Les deux pages de la vitrine : ce qui s'acquiert, ce que j'ai (#16433).
-enum PacksPage: Hashable, CaseIterable {
+nonisolated enum PacksPage: Hashable, CaseIterable, Sendable {
     case shop
     case mine
 }
@@ -92,13 +92,10 @@ struct PacksSettingsView: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
-            Picker(String(localized: "settings.packs.page", defaultValue: "Page", bundle: .main), selection: $page) {
-                Text(String(localized: "settings.packs.shop", defaultValue: "Boutique", bundle: .main)).tag(PacksPage.shop)
-                Text(String(localized: "settings.packs.mine", defaultValue: "Mes packs", bundle: .main)).tag(PacksPage.mine)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, MeeshySpacing.lg)
-            .accessibilityIdentifier("settings.packs.page")
+            MeeshySegmented(String(localized: "settings.packs.page", defaultValue: "Page", bundle: .main),
+                            selection: $page, options: Self.pageOptions, role: .tabs, tone: .theme)
+                .padding(.horizontal, MeeshySpacing.lg)
+                .accessibilityIdentifier("settings.packs.page")
 
             switch page {
             case .shop where browsesCreators:
@@ -119,15 +116,11 @@ struct PacksSettingsView: View {
 
     private var shop: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    ForEach(PackDomain.allCases, id: \.self) { entry in
-                        domainChip(entry)
-                    }
-                }
-                .padding(.horizontal, MeeshySpacing.lg)
-            }
-            .accessibilityLabel(String(localized: "settings.packs.domain", defaultValue: "Type de pack", bundle: .main))
+            MeeshyChipRow(UnifiedShopView.domainChips(PackDomain.allCases.filter { $0 != .unknown }),
+                          selection: [domain],
+                          label: String(localized: "settings.packs.domain", defaultValue: "Type de pack", bundle: .main),
+                          surface: .theme, inset: MeeshySpacing.lg,
+                          onChange: { _, tapped in domain = tapped })
 
             PackShopScreen(domain: domain, focusedPack: focusedPack, onEarnMeeshes: earnMeeshesAction)
         }
@@ -147,28 +140,12 @@ struct PacksSettingsView: View {
 }
 
 extension PacksSettingsView {
-    fileprivate func domainChip(_ entry: PackDomain) -> some View {
-        let isSelected = entry == domain
-        return Button {
-            domain = entry
-        } label: {
-            Text(UnifiedShopView.title(of: entry))
-                .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.white : theme.textPrimary)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 36)
-                .background {
-                    if isSelected {
-                        Capsule().fill(MeeshyColors.brandGradient)
-                    } else {
-                        Capsule().fill(theme.textPrimary.opacity(0.08))
-                    }
-                }
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    /// Les deux pages : le CATALOGUE et les packs installés. « Boutique » est
+    /// le titre de l'écran (la rangée des Réglages qui l'ouvre dit le même
+    /// mot) : le segment ne le redit pas.
+    static var pageOptions: [MeeshySegmentedOption<PacksPage>] {
+        [MeeshySegmentedOption(id: .shop, title: String(localized: "settings.packs.catalog", defaultValue: "Catalogue", bundle: .main)),
+         MeeshySegmentedOption(id: .mine, title: String(localized: "settings.packs.mine", defaultValue: "Mes packs", bundle: .main))]
     }
 }
 
@@ -222,7 +199,8 @@ struct FramePackShopScreen: View {
         let offered = PackShopPage.offered(installed: installed.map(\.slug))
         let page = PackShopPage.resolved(selected, among: offered)
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            PackShopTabBar(selection: $selected, entries: offered.map { entry($0) })
+            PackShopTabBar(selection: $selected, entries: offered.map { entry($0) },
+                           label: UnifiedShopView.title(of: .gloryFrame))
             Group {
                 switch page {
                 case .shop:
@@ -254,7 +232,7 @@ struct FramePackShopScreen: View {
     private func entry(_ page: PackShopPage) -> PackShopTabBar.Entry {
         switch page {
         case .shop:
-            PackShopTabBar.Entry(page: page, title: String(localized: "settings.packs.shop", defaultValue: "Boutique", bundle: .main))
+            PackShopTabBar.Entry(page: page, title: String(localized: "settings.packs.catalog", defaultValue: "Catalogue", bundle: .main))
         case .pack(let slug):
             PackShopTabBar.Entry(page: page, title: installed.first { $0.slug == slug }?.localizedName(language: language) ?? slug)
         }

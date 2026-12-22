@@ -9,17 +9,8 @@ struct EncryptedDevicesEntry: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.caption.weight(.semibold))
-                    .accessibilityHidden(true)
-                Text(String(localized: "e2ee.devices.section.header", defaultValue: "Chiffrement de bout en bout", bundle: .main).uppercased())
-                    .font(.system(.caption2, design: .rounded).weight(.bold))
-                    .tracking(1.2)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            .foregroundStyle(MeeshyColors.success)
-            .padding(.leading, MeeshySpacing.xs)
+            SettingsSectionHeader(title: String(localized: "e2ee.devices.section.header", defaultValue: "Chiffrement de bout en bout", bundle: .main),
+                                  icon: "lock.shield.fill", tint: MeeshyColors.success)
 
             SettingsSentence(text: String(localized: "e2ee.devices.entry.summary", defaultValue: "Les appareils qui lisent vos messages chiffrés.", bundle: .main))
 

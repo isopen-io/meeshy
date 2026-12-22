@@ -155,21 +155,31 @@ describe('le composeur se pose dans la colonne sur ordinateur', () => {
     </ThreadComposerChrome>
   );
 
-  test('au téléphone, la bande entière porte le verre, comme avant', () => {
-    screenOf(false);
-    const band = mount(chrome()).querySelector<HTMLElement>('.thread-composer-chrome')!;
-    expect(band.classList.contains('glass-prominent')).toBe(true);
-    expect(band.querySelector('.glass-prominent')).toBeNull();
+  test('la barre ne porte aucun verre : sa plaque est un calque derrière elle, au téléphone comme sur ordinateur (#25712)', () => {
+    for (const wide of [false, true]) {
+      screenOf(wide);
+      const band = mount(chrome()).querySelector<HTMLElement>('.thread-composer-chrome')!;
+      expect(band.classList.contains('glass-prominent')).toBe(false);
+      expect(band.classList.contains('thread-column')).toBe(true);
+      const dock = band.querySelector<HTMLElement>('.thread-composer-dock')!;
+      expect(dock.classList.contains('glass-prominent')).toBe(false);
+      const plate = dock.querySelector<HTMLElement>('.thread-composer-plate.glass-prominent');
+      expect(plate?.childElementCount).toBe(0);
+      expect(plate?.nextElementSibling?.matches('[data-composer]')).toBe(true);
+      act(() => root?.unmount());
+    }
   });
 
-  test('sur ordinateur, le verre se pose sur la colonne seule : la lueur d’accent reste visible de part et d’autre', () => {
-    screenOf(true);
-    const band = mount(chrome()).querySelector<HTMLElement>('.thread-composer-chrome')!;
-    expect(band.classList.contains('glass-prominent')).toBe(false);
-    expect(band.classList.contains('thread-column')).toBe(true);
-    const dock = band.querySelector<HTMLElement>('.thread-composer-dock');
-    expect(dock?.classList.contains('glass-prominent')).toBe(true);
-    expect(dock?.querySelector('[data-composer]')).not.toBeNull();
+  test('le bandeau qui remplace la barre garde sa plaque ; la barre repliable ne la garde pas', () => {
+    screenOf(false);
+    expect(mount(chrome()).querySelector('.thread-composer-dock[data-plate="always"]')).not.toBeNull();
+    act(() => root?.unmount());
+    const foldable = mount(
+      <ThreadComposerChrome fold={{ conversationId: 'c1' }}>
+        <div data-composer />
+      </ThreadComposerChrome>,
+    );
+    expect(foldable.querySelector('[data-plate]')).toBeNull();
   });
 
   test('la structure ne change pas d’un gabarit à l’autre : franchir 1024 px ne remonte pas le composeur', () => {
@@ -252,9 +262,8 @@ describe('la feuille de bureau du fil', () => {
     expect(bare.test(block)).toBe(false);
   });
 
-  test('le dock du composeur : le rayon du composeur (22), un filet et une lueur à l’accent', () => {
-    const rule = ruleIn(mediaBlock(WIDE), '.thread-composer-dock');
-    expect(rule).toContain('22px');
+  test('la plaque du composeur : un filet et une lueur à l’accent', () => {
+    const rule = ruleIn(mediaBlock(WIDE), '.thread-composer-plate');
     expect(rule).toContain('var(--accent)');
   });
 });

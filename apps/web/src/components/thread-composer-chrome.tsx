@@ -1,6 +1,4 @@
-import { useSyncExternalStore, type FocusEventHandler, type ReactNode } from 'react';
-
-import { isWide, subscribeWide } from '@/lib/view/split-query';
+import type { FocusEventHandler, ReactNode } from 'react';
 
 import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fold';
 
@@ -8,10 +6,16 @@ import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fol
  * LA BANDE BASSE DU FIL — le composeur, ou le bandeau qui le remplace
  * (`ThreadWriteLock`, #9928) : UNE pose, partagée par les deux.
  *
- * AU TÉLÉPHONE, LA BANDE ENTIÈRE PORTE LE VERRE (#7143, D-51) : le fil passe
- * dessous et s'y floute, d'un bord de l'écran à l'autre.
+ * LA BARRE EST TRANSPARENTE, AU REPOS COMME AU FOCUS (#25712, directive
+ * porteur) : le champ et les portes flottent, chacun dans son verre. La plaque
+ * (`glass-prominent`, D-51) est un calque DERRIÈRE la barre, jamais son hôte :
+ * elle paraît en fondu quand une bande s'ouvre au-dessus de la ligne ou un
+ * panneau dessous, et s'en va de même (`styles/thread-composer.css`). Le
+ * bandeau qui remplace la barre, lui, est du texte : sa plaque reste.
  *
- * SUR ORDINATEUR (#10101), LE VERRE SE POSE SUR LA COLONNE SEULE — un dock au
+ * AU TÉLÉPHONE, ELLE VA D'UN BORD DE L'ÉCRAN À L'AUTRE (#7143).
+ *
+ * SUR ORDINATEUR (#10101), ELLE SE POSE SUR LA COLONNE SEULE — un dock au
  * rayon du composeur (22), filet et lueur à l'accent (`styles/thread-desktop.css`).
  * La bande pleine largeur recouvrait la lueur d'accent de #10004 sur toute la
  * largeur du volet et se lisait comme une dalle ; le fil, lui, ne court que
@@ -19,8 +23,7 @@ import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fol
  * découverts, rien n'y transparaît. La matière reste celle du site unique
  * (`glass-prominent`, `styles/glass.css`) — seul l'élément qui la porte change.
  *
- * La STRUCTURE ne change pas d'un gabarit à l'autre (le dock existe toujours,
- * sans verre au téléphone) : franchir 1024 px déplace une classe, il ne
+ * La STRUCTURE ne change pas d'un gabarit à l'autre : franchir 1024 px ne
  * remonte pas le composeur ni son brouillon en cours.
  *
  * `fold` rend la barre REPLIABLE et en retient l'état par conversation
@@ -38,14 +41,10 @@ export function ThreadComposerChrome({
   readonly onFocus?: FocusEventHandler<HTMLDivElement>;
   readonly onBlur?: FocusEventHandler<HTMLDivElement>;
 }) {
-  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   return (
-    <div
-      className={wide ? 'thread-composer-chrome thread-column' : 'thread-composer-chrome thread-column glass-prominent'}
-      onFocus={onFocus}
-      onBlur={onBlur}
-    >
-      <div className={wide ? 'thread-composer-dock glass-prominent' : 'thread-composer-dock'}>
+    <div className="thread-composer-chrome thread-column" onFocus={onFocus} onBlur={onBlur}>
+      <div className="thread-composer-dock" {...(fold === undefined ? { 'data-plate': 'always' } : {})}>
+        <div className="thread-composer-plate glass-prominent" aria-hidden />
         {fold === undefined ? children : <ThreadComposerFold spec={fold}>{children}</ThreadComposerFold>}
       </div>
     </div>

@@ -134,6 +134,12 @@ describe('A — la ligne au repos', () => {
     expect(door(el, 'send')).toBeNull();
   });
 
+  test('sans plaque derrière lui, le champ porte le verre dense du kit, sans ton réécrit sur place (#25712, #25719)', () => {
+    const el = mount();
+    expect([capsule(el).dataset.glassTone, capsule(el).dataset.glassDensity]).toEqual(['theme', 'dense']);
+    expect(capsule(el).style.getPropertyValue('--glass-tone')).toBe('');
+  });
+
   test('le champ porte baguette et @, dans cet ordre — ni photo ni micro, qui sont À CÔTÉ de lui (#25394)', () => {
     const el = mount();
     const names = Array.from(capsule(el).querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor);

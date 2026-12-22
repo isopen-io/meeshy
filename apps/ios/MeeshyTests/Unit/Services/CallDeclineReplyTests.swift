@@ -211,7 +211,9 @@ final class CallDeclineReplyTests: XCTestCase {
 
         XCTAssertTrue(body.contains("CallDeclineQuickReply.allCases"))
         XCTAssertTrue(body.contains("rejectCall(withReply:"))
-        XCTAssertTrue(body.contains("minHeight: 44"))
+        XCTAssertTrue(body.contains("size: .s44"), "les cibles restent de 44 pt (#25705 : MeeshyButton)")
+        XCTAssertTrue(body.contains("kind: .danger"), "« Envoyer et refuser » est le bouton danger du kit")
+        XCTAssertTrue(body.contains("MeeshyField("), "le champ est celui du kit")
         XCTAssertTrue(body.contains("CallDeclineReplyRule.maxLength"))
     }
 }

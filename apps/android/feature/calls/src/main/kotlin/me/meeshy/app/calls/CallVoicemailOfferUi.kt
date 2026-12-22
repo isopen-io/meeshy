@@ -32,6 +32,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.PendingVoicemailStore
+import me.meeshy.sdk.model.call.CallReducedEnding
 import me.meeshy.sdk.model.call.CallVoicemailOffer
 import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
 import me.meeshy.sdk.model.call.EndedCallFacts
@@ -51,20 +52,33 @@ class CallVoicemailViewModel @Inject constructor(
 @Composable
 internal fun rememberCallVoicemailOffer(state: CallUiState, viewModel: CallViewModel, config: CallConfig): CallVoicemailOffer? {
     val call = viewModel.activeConfig.takeUnless { it == CallConfig.EMPTY } ?: config
-    val offer = remember(state.isEnded, state.endReason, state.durationLabel, viewModel.activeCallId) {
-        if (!state.isEnded) return@remember null
-        CallVoicemailOfferLaw.offer(
-            EndedCallFacts(
-                reason = state.endReason,
-                isOutgoing = call.isOutgoing,
-                isGroupCall = viewModel.isGroupCall,
-                wasConnected = state.durationLabel != null,
-                conversationId = call.conversationId,
-                callId = viewModel.activeCallId,
-            ),
-        )
+    return remember(state.isEnded, state.endReason, state.durationLabel, viewModel.activeCallId) {
+        endedVoicemailOffer(state, viewModel, call)
     }
-    return offer
+}
+
+private fun endedVoicemailOffer(state: CallUiState, viewModel: CallViewModel, call: CallConfig): CallVoicemailOffer? {
+    if (!state.isEnded) return null
+    return CallVoicemailOfferLaw.offer(
+        EndedCallFacts(
+            reason = state.endReason,
+            isOutgoing = call.isOutgoing,
+            isGroupCall = viewModel.isGroupCall,
+            wasConnected = state.durationLabel != null,
+            conversationId = call.conversationId,
+            callId = viewModel.activeCallId,
+        ),
+    )
+}
+
+/**
+ * #25692 — l'appel qui vient de finir PROPOSE-t-il quelque chose (« Réessayer », « Laisser un message ») ? Lu hors de
+ * l'écran d'appel par l'hôte de l'appel réduit : si oui, la vignette ne dit pas la fin, l'écran de fin se reprend.
+ */
+fun CallViewModel.endProposes(): Boolean {
+    val ended = this.state.value
+    if (!ended.isEnded) return false
+    return CallReducedEnding.endProposes(ended.canRetry, endedVoicemailOffer(ended, this, activeConfig))
 }
 
 /** L'offre telle que l'écran la montre : retirée après [CallVoicemailOfferLaw.OFFER_MILLIS], même si le panneau reste. */
@@ -129,13 +143,13 @@ internal fun CallEndedGlassCapsule(
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = CallPalette.Ink, modifier = Modifier.size(CAPSULE_ICON))
+            Icon(icon, contentDescription = null, tint = CallPalette.inkOn(tint), modifier = Modifier.size(CAPSULE_ICON))
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontSize = MeeshyFontSize.label,
                 fontWeight = FontWeight.SemiBold,
-                color = CallPalette.Ink,
+                color = CallPalette.inkOn(tint),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,

@@ -19,7 +19,7 @@ nonisolated enum CallModeCarouselRule {
 
     /// Loi 17.10 — sous « Réduire les animations », le carrousel ne supprime pas son animation : la
     /// case choisie et l'indice s'estompent du fondu court du chrome, jamais d'une bascule sèche.
-    static func animation(reduceMotion: Bool, full: Animation) -> Animation {
+    static func animation(reduceMotion: Bool, full: Animation?) -> Animation? {
         reduceMotion ? .easeInOut(duration: CallChromeStow.reducedFadeDuration) : full
     }
 

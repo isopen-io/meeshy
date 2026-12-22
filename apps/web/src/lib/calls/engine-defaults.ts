@@ -120,7 +120,8 @@ function lazyCaptions(ctx: CaptionsContext): CaptionsPort {
  * tout passe tout de suite, comme `lazyCaptions`. `react` rend `false` tant qu'il
  * manque (geste d'appel établi, que le débit refuse de toute façon). Un chunk qui
  * ne charge pas ne fige rien : ce qui attendait se résout sans effet, et le geste
- * suivant retente le chargement.
+ * suivant retente le chargement — sauf la piste d'un périphérique choisi, rendue
+ * aussitôt pour qu'aucun micro ni aucune caméra ne reste ouvert.
  */
 type ExtrasModule = { readonly createEngineExtras: (deps: EngineExtrasDeps) => EngineExtras };
 
@@ -144,6 +145,14 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
     selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),
     toggleScreen: () => via((port) => port.toggleScreen()),
     releaseShareCamera: () => ready?.releaseShareCamera(),
+    replaceInput: async (kind, track) => {
+      let taken = false;
+      await via((port) => {
+        taken = true;
+        return port.replaceInput(kind, track);
+      });
+      if (!taken) track.stop();
+    },
   };
 }
 

@@ -2,6 +2,8 @@ import { relative } from 'node:path';
 
 import type { Plugin } from 'vite';
 
+import { isAdminModule } from './admin-modules.js';
+
 /**
  * **LE PRÉCACHE NE PORTE QUE LE SOCLE HORS LIGNE** (#25664, ligne 1 ; D-269).
  *
@@ -56,26 +58,19 @@ export type SocleSelection = {
 };
 
 /**
- * LE CODE D'ADMINISTRATION, par module source : les écrans, leurs composants,
- * leurs états, les clients de l'API d'administration et leurs catalogues. Plus
- * large que `ADMIN_MODULE` de `vite/admin-reach.ts` (#25664, ligne 2) : le
+ * LE CODE D'ADMINISTRATION, par module source : le critère du graphe construit
+ * (`isAdminModule`, `vite/admin-modules.ts`), ÉLARGI aux feuilles des écrans
+ * d'administration et à TOUS les clients de l'API d'administration — le
  * précache se télécharge sans qu'aucune route ne soit visitée, il ne doit
- * emporter aucun de ces modules. `lib/api/admin.ts` n'en est pas : il lit le
- * rôle du LECTEUR (`GET /me` et ses permissions), et la ligne de liste
- * l'importe pour tout membre. `lib/admin/*` non plus, en bloc : l'entrée du
- * document y lit `admin-route-key.ts` et les réglages `sections.ts` (la porte
- * « Administration » d'un compte qui y a droit) — trier ce dossier module par
- * module est la ligne 2 de #25664.
+ * emporter aucun de ces modules, pas même un client qu'un écran public charge
+ * à la demande. `lib/api/admin.ts` n'en est pas : il lit le rôle du LECTEUR
+ * (`GET /me` et ses permissions), et la ligne de liste l'importe pour tout
+ * membre. Les voisins de `lib/admin` que l'entrée et les réglages lisent sont
+ * ouverts par `PUBLIC_ADMIN_NEIGHBOURS`.
  */
-const ADMIN_CODE = [
-  /^src\/routes\/admin[^/]*$/,
-  /^src\/components\/admin\//,
-  /^src\/lib\/api\/admin-[^/]+$/,
-  /^src\/lib\/i18n-admin[^/]*$/,
-  /^src\/lib\/interface-catalogs\/(?:catalog-admin-[^/]+|admin\/.+)$/,
-];
+const PRECACHE_ADMIN_CODE = [/^src\/routes\/admin[^/]*$/, /^src\/lib\/api\/admin-[^/]+$/, /^src\/lib\/i18n-admin[^/]*$/];
 
-export const isAdminCode = (module: string): boolean => ADMIN_CODE.some((pattern) => pattern.test(module));
+export const isAdminCode = (module: string): boolean => isAdminModule(module) || PRECACHE_ADMIN_CODE.some((pattern) => pattern.test(module));
 
 /** Les fichiers du socle : l'entrée du document et les écrans nommés, avec leur fermeture statique et leurs feuilles. */
 export function selectSocle(chunks: readonly BuiltChunk[], socleModules: readonly string[] = SOCLE_MODULES): SocleSelection {
@@ -118,11 +113,6 @@ type RollupChunkLike = {
   readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> };
 };
 
-/**
- * Le greffon qui lit le graphe construit et la fonction que Workbox appelle sur
- * son manifeste. Les deux partagent la sélection : `generateBundle` précède
- * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
- */
 /** Les manquements du socle, un par ligne ; vides quand le précache peut s'écrire. */
 export const socleViolations = (selection: SocleSelection): readonly string[] => [
   ...(selection.missing.length > 0 ? [`le socle hors ligne est introuvable dans le bundle : ${selection.missing.join(', ')}`] : []),
@@ -134,12 +124,19 @@ export const socleViolations = (selection: SocleSelection): readonly string[] =>
  * son manifeste. Les deux partagent la sélection : `generateBundle` précède
  * l'écriture du worker, que `vite-plugin-pwa` fait à la fermeture du bundle.
  *
- * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`), comme celui de
- * `vite/admin-reach.ts` : une erreur levée dès `generateBundle` est masquée
- * par l'échec des préchauffages qui suivent (#25664, ligne 4), et la
- * construction rougirait sans dire pourquoi.
+ * LE VERDICT TOMBE À LA FERMETURE, EN TÊTE (`order: 'pre'`), ET SEULEMENT SUR
+ * UN BUNDLE ÉCRIT (#25664, ligne 4 ; troisième audit de #25662). Rolldown
+ * appelle `closeBundle` même quand un greffon a levé avant lui : quand
+ * `vite/admin-reach.ts` refuse une fuite en `generateBundle`, le précache, qui
+ * lit le même graphe, la voit aussi sur les écrans du socle — et son message
+ * remplaçait celui qui nomme le chemin. Il lit donc le marqueur de
+ * `vite/build-outcome.ts`, comme les préchauffages : sur une construction déjà
+ * en échec, sa fermeture se tait et son filtre rend un manifeste vide (le
+ * worker de `vite-plugin-pwa` l'appelle à la fermeture, et une erreur levée là
+ * reprenait la main de la même façon). Sur un bundle écrit, rien ne masque
+ * son verdict.
  */
-export function precacheSocle(root: string): { readonly plugin: Plugin; readonly filter: <Entry extends { readonly url: string }>(entries: readonly Entry[]) => Entry[] } {
+export function precacheSocle(root: string, written: () => boolean): { readonly plugin: Plugin; readonly filter: <Entry extends { readonly url: string }>(entries: readonly Entry[]) => Entry[] } {
   let socle: ReadonlySet<string> | null = null;
   let violations: readonly string[] = [];
   const plugin: Plugin = {
@@ -163,13 +160,14 @@ export function precacheSocle(root: string): { readonly plugin: Plugin; readonly
     closeBundle: {
       order: 'pre',
       handler() {
-        if (violations.length > 0) {
+        if (written() && violations.length > 0) {
           throw new Error(`Le précache du service worker est refusé (vite/precache-socle.ts, #25664) :\n${violations.map((line) => `  - ${line}`).join('\n')}`);
         }
       },
     },
   };
   const filter = <Entry extends { readonly url: string }>(entries: readonly Entry[]): Entry[] => {
+    if (!written()) return [];
     if (socle === null) throw new Error(`Le précache du service worker est refusé (vite/precache-socle.ts, #25664) : ${violations.join(' ; ') || 'le bundle n\'a pas été lu'}`);
     return keepSocle(entries, socle);
   };

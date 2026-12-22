@@ -113,7 +113,7 @@ struct ComposerFieldGlassDisc: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.callout.weight(.semibold))
+            .font(.callout.weight(ComposerGlassDoors.glyphWeight))
             .foregroundStyle(tint)
             .frame(width: Self.side, height: Self.side)
             .meeshyGlass(in: Circle(), tone: .theme, tint: tint.opacity(0.18))

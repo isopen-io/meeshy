@@ -255,7 +255,7 @@ private struct TalkieVoiceClockFace: View {
     }
 }
 
-/// Le point rouge du compteur : une demi-seconde qui s'éteint, une demi-seconde qui revient, en boucle, sans horloge
+/// Le point rouge du compteur : il s'éteint et revient en boucle, au jeton `pulse` du kit, sans horloge
 /// d'images ; immobile sous « réduire les animations ».
 private struct TalkieClockDot: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -269,6 +269,7 @@ private struct TalkieClockDot: View {
             .fill(MeeshyColors.error)
             .frame(width: 8, height: 8)
             .opacity(reduceMotion || !dimmed ? 1 : 0.3)
+            .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: dimmed, reduce: reduceMotion), value: dimmed)
             .onAppear { blink(reduceMotion: reduceMotion) }
             .onDisappear { dimmed = false }
             .adaptiveOnChange(of: reduceMotion) { _, reduce in blink(reduceMotion: reduce) }
@@ -279,7 +280,7 @@ private struct TalkieClockDot: View {
             dimmed = false
             return
         }
-        withAnimation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true)) { dimmed = true }
+        dimmed = true
     }
 }
 

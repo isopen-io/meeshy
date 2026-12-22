@@ -149,9 +149,9 @@ function RightSlot({
   return (
     <div className="flex shrink-0 flex-col items-center justify-end">
       {counter ? (
-        <span data-composer-counter className="pb-1 text-caption tabular-nums" style={{ color: counter.overflow ? 'var(--color-error)' : 'var(--color-ios-ink-2)' }}>
+        <MeeshyGlass as="span" tone="theme" density="dense" data-composer-counter="" className="mb-1 rounded-full px-1 text-caption tabular-nums" style={{ color: counter.overflow ? 'var(--color-error)' : 'var(--color-ios-ink-2)' }}>
           {counter.text}
-        </span>
+        </MeeshyGlass>
       ) : null}
       <div
         ref={sendSlotRef}
@@ -172,15 +172,17 @@ function RightSlot({
             <Glyph name="arrowUp" size={20} className="text-ios-on-brand" />
           </button>
         ) : right === 'sticker' ? (
-          <ComposerHoldDoor
-            label={translate(language, 'composer.line.sticker')}
-            holdHint={translate(language, 'composer.line.sticker.hold')}
-            onTap={sticker.onTap}
-            onHold={sticker.onHold}
-            data={{ 'data-composer-sticker': '' }}
-          >
-            <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.sticker} size={22} />
-          </ComposerHoldDoor>
+          <MeeshyGlass as="span" tone="theme" tint="card" interactive className="grid size-11 shrink-0 place-items-center rounded-full">
+            <ComposerHoldDoor
+              label={translate(language, 'composer.line.sticker')}
+              holdHint={translate(language, 'composer.line.sticker.hold')}
+              onTap={sticker.onTap}
+              onHold={sticker.onHold}
+              data={{ 'data-composer-sticker': '' }}
+            >
+              <GlyphSvg glyph={COMPOSER_LINE_GLYPHS.sticker} size={22} />
+            </ComposerHoldDoor>
+          </MeeshyGlass>
         ) : null}
       </div>
     </div>
@@ -267,16 +269,19 @@ export function ComposerLine(props: ComposerLineProps) {
     >
       <div className="flex shrink-0 flex-col items-center gap-1">
         {above.length === 0 ? null : (
-          <div data-composer-above-add="" className="flex flex-col items-center">
+          /* Ce qui n'a pas de verre à lui partage une capsule : la barre est transparente (#25712). */
+          <MeeshyGlass data-composer-above-add="" tone="theme" tint="card" className="flex flex-col items-center rounded-full">
             {above.map((door) => (door === 'mention' ? <MentionDoor key={door} language={language} onMention={props.onMention} /> : <span key={door}>{props.wand}</span>))}
-          </div>
+          </MeeshyGlass>
         )}
         <PlusDoor language={language} plus={props.plus} recording={recording} reduce={props.reduce} />
       </div>
 
       {placement.mic && props.mic !== null ? <MicDoor language={language} mic={props.mic} /> : null}
 
-      <div
+      <MeeshyGlass
+        tone="theme"
+        density="dense"
         data-composer-field=""
         onBlur={(event) => {
           const next = event.relatedTarget;
@@ -289,7 +294,6 @@ export function ComposerLine(props: ComposerLineProps) {
           /* Le trait déborde de la rangée : le champ et les portes de 44 px gardent le même centre (#25553). */
           marginBlock: -LINE_FIELD_BORDER / 2,
           borderRadius: 22,
-          backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
           borderWidth: 1.5,
           borderStyle: 'solid',
           borderColor: `color-mix(in srgb, var(--accent) ${focused ? 50 : 20}%, transparent)`,
@@ -303,7 +307,7 @@ export function ComposerLine(props: ComposerLineProps) {
             {props.languagePill}
           </span>
         ) : null}
-      </div>
+      </MeeshyGlass>
 
       {placement.camera ? <CameraDoor language={language} recording={recording} photo={props.photo} /> : null}
 

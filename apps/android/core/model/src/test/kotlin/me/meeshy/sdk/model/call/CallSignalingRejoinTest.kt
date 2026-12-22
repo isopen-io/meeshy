@@ -51,6 +51,26 @@ class CallSignalingRejoinTest {
     }
 
     @Test
+    fun `a camera the call suspended (system, background, hold) is said OFF, never left for the peer to assume on`() {
+        val suspended = CallRejoinMedia(isMuted = false, isCameraOn = true, isCameraSuspended = true)
+
+        val plan = CallSignalingRejoinLaw.plan(CallJoinResult.Success(emptyList()), suspended)
+
+        assertThat(plan).containsExactly(
+            CallRejoinStep.AnnounceVideo(enabled = false),
+            CallRejoinStep.AnnounceAudio(enabled = true),
+        ).inOrder()
+    }
+
+    @Test
+    fun `a camera the user turned off stays unannounced even when it is also suspended`() {
+        val off = CallRejoinMedia(isMuted = false, isCameraOn = false, isCameraSuspended = true)
+
+        assertThat(CallSignalingRejoinLaw.plan(CallJoinResult.Success(emptyList()), off))
+            .containsExactly(CallRejoinStep.AnnounceAudio(enabled = true))
+    }
+
+    @Test
     fun `a join that did not answer still resyncs the media, without TURN to refresh`() {
         val plan = CallSignalingRejoinLaw.plan(CallJoinResult.Failure(CallJoinAckParser.NO_ACK), speaking)
 
