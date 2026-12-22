@@ -80,7 +80,7 @@ const render = (message: Message, onReact: (glyph: string) => void = () => {}) =
 };
 
 const freshGlyphs = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll('[data-reaction-new]')).map((chip) => chip.querySelector('[aria-hidden]')?.textContent);
+  Array.from(el.querySelectorAll('[data-reaction-impact]')).map((chip) => chip.querySelector('[aria-hidden]')?.textContent);
 
 describe('seule la capsule nouvelle atterrit', () => {
   test('au premier rendu, aucune capsule n’atterrit', () => {
@@ -90,6 +90,13 @@ describe('seule la capsule nouvelle atterrit', () => {
   test('une réaction qui arrive atterrit, les autres restent posées', () => {
     render(messageWith('m1', { '👍': 2 }));
     expect(freshGlyphs(render(messageWith('m1', { '👍': 2, '🔥': 1 })))).toEqual(['🔥']);
+  });
+
+  test('une réaction de plus sur une pastille posée la fait trembler, à chaque fois', () => {
+    const impacts = (el: HTMLElement) => Array.from(el.querySelectorAll('[data-reaction-impact]')).map((chip) => chip.getAttribute('data-reaction-impact'));
+    render(messageWith('m1', { '👍': 2 }));
+    expect(impacts(render(messageWith('m1', { '👍': 3 })))).toEqual(['hit-a']);
+    expect(impacts(render(messageWith('m1', { '👍': 4 })))).toEqual(['hit-b']);
   });
 
   test('une rangée recyclée pour un autre message ne rejoue pas l’atterrissage', () => {
@@ -107,9 +114,15 @@ describe('seule la capsule nouvelle atterrit', () => {
     expect(cues).toContain('light');
   });
 
-  test('l’atterrissage est une comète sur le ressort Meeshy, coupée en mouvement réduit', () => {
+  test('l’impact est une comète qui tremble, coupée en mouvement réduit', () => {
     const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    expect(css).toMatch(/\[data-reaction-new\]\s*\{[^}]*animation:\s*reaction-land var\(--motion-morph-duration\) var\(--motion-morph\)/);
-    expect(css).toMatch(/@keyframes reaction-land\s*\{[^}]*scale\(2\.6\)/);
+    for (const name of ['land', 'hit-a', 'hit-b']) {
+      expect(css).toMatch(new RegExp(`\\[data-reaction-impact='${name}'\\]\\s*\\{[^}]*animation:\\s*reaction-${name} `));
+      const frames = css.slice(css.indexOf(`@keyframes reaction-${name} `)).split('100%')[0];
+      expect(frames).toContain('rotate(-9deg)');
+      expect(frames).toContain('rotate(8deg)');
+    }
+    expect(css).toMatch(/@keyframes reaction-land\s*\{[\s\S]*?scale\(2\.6\)/);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\[data-reaction-impact\]\s*\{\s*animation: none/);
   });
 });

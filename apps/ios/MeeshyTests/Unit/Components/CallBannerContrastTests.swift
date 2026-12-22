@@ -109,11 +109,19 @@ final class CallBannerContrastTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
         let sources = [
             "Meeshy/Features/Call/Views/IncomingCallView.swift", "Meeshy/Features/Call/Views/CallVoicemailPanel.swift",
-            "Meeshy/Features/Call/Views/CallInAppBannerView.swift", "Meeshy/Features/Call/Views/CallWaitingBannerView.swift",
+            "Meeshy/Features/Call/Views/CallInAppBannerView.swift",
         ]
         for relative in sources {
             let text = (try? String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)) ?? ""
             XCTAssertTrue(text.contains("CallBannerContrast.glyphInk(onSolid:"), "\(relative) : le glyphe doit suivre l'aplat")
         }
+        // #25705 : l'appel en attente ne pose plus de glyphe sur un aplat — ses deux actions sont les boutons du kit,
+        // encre de couleur sur aplat doux.
+        let waiting = "Meeshy/Features/Call/Views/CallWaitingBannerView.swift"
+        let text = (try? String(contentsOf: root.appendingPathComponent(waiting), encoding: .utf8)) ?? ""
+        XCTAssertTrue(text.contains("kind: .danger"), "\(waiting) : Refuser est le bouton du kit")
+        XCTAssertTrue(text.contains("kind: .tinted"), "\(waiting) : Répondre est le bouton teinté du kit")
+        XCTAssertFalse(text.contains(".fill(MeeshyColors.success)"), "\(waiting) : aucun aplat vert plein")
+        XCTAssertFalse(text.contains(".background(MeeshyColors.success"), "\(waiting) : aucun aplat vert plein")
     }
 }

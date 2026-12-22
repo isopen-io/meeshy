@@ -155,7 +155,8 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertTrue(actions.contains("[ShareAction.shareOut, .save, .copyLink, .copyText, .imager]"))
     }
 
-    /// Plus aucun « Partager » de premier niveau sur un post, un réel ou une story : leurs ⋯ disent « Envoyer ».
+    /// Plus aucun « Partager » de premier niveau sur un post, un réel ou une story : ils disent « Envoyer ».
+    /// La carte du fil et le détail le disent par le bouton de leur barre d'action, que le ⋯ ne redit pas (#21859).
     func test_contentMenus_sayEnvoyer_neverPartager() throws {
         let menus = [
             "Meeshy/Features/Main/Views/FeedPostCard+Header.swift",
@@ -164,11 +165,29 @@ final class ContentLinkCardActionTests: XCTestCase {
             "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift",
             "Meeshy/Features/Main/Views/PostDetailView+ShareLink.swift",
         ]
-        for path in menus {
+        let senders = [
+            "Meeshy/Features/Main/Views/FeedPostActionsBar.swift",
+            "Meeshy/Features/Main/Views/ReelFeedCard.swift",
+            "Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift",
+            "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift",
+            "Meeshy/Features/Main/Views/PostDetailView+Actions.swift",
+        ]
+        for path in menus + senders {
             let source = try AppSourceGuard.unit(path)
             XCTAssertFalse(source.contains(#""feed.post.share", defaultValue: "Partager""#), path)
             XCTAssertFalse(source.contains(#""feed.post.detail.share", defaultValue: "Partager""#), path)
+        }
+        for path in senders {
+            let source = try AppSourceGuard.unit(path)
             XCTAssertTrue(source.contains(#""feed.post.send", defaultValue: "Envoyer""#), path)
         }
+    }
+
+    /// #25759 — la carte d'un contenu se transfère : le mot et la flèche du menu d'un message.
+    func test_cardSendButton_saysForwardWithTheForwardArrow() throws {
+        XCTAssertEqual(ContentLinkCardCopy.send, MessageActionVerb.forward.label)
+        let face = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCardFaceOverlay.swift")
+        XCTAssertTrue(face.contains("Image(systemName: MessageActionVerb.forward.filledSymbol)"))
+        XCTAssertFalse(face.contains("paperplane"))
     }
 }

@@ -248,7 +248,10 @@ export const SCENE_STORIES: readonly StoryFeedPost[] = [
         {
           id: 's1',
           thumbHash: STORY_SCENE_THUMB_HASH,
-          timelineDuration: 8,
+          /* Trente secondes : `check-story-scene.mjs` y enchaîne son, appui long et plein écran, et sous charge la story
+             de huit secondes s'achevait pendant l'appui chronométré (#25828). 400 ms y font encore plus d'un point de barre,
+             donc le témoin « l'appui long gèle la barre » reste capable de rougir. */
+          timelineDuration: 30,
           objects: [
             fitBackground('m-scene-pano'),
             {
