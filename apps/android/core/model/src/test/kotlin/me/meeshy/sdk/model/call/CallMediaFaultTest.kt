@@ -23,4 +23,17 @@ class CallMediaFaultTest {
         assertThat(reason).hasLength(120)
         assertThat(reason).startsWith("camera: xxx")
     }
+
+    @Test
+    fun `a video that could not start says why, in the words of the media stack`() {
+        assertThat(CallMediaFault.description(CallVideoFallback.CameraPermissionDenied)).isEqualTo("camera permission denied")
+        assertThat(CallMediaFault.description(CallVideoFallback.NoCamera)).isEqualTo("no camera available")
+        assertThat(CallMediaFault.description(CallVideoFallback.DeviceTooHot)).isEqualTo("device too hot")
+        assertThat(CallMediaFault.description(CallVideoFallback.CameraLost)).isEqualTo("camera lost")
+    }
+
+    @Test
+    fun `the phantom camera of an emulator is no fault`() {
+        assertThat(CallMediaFault.description(CallVideoFallback.Emulator)).isNull()
+    }
 }

@@ -3,8 +3,6 @@ package me.meeshy.app.calls
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import me.meeshy.sdk.call.CallMediaFaultFeed
-import me.meeshy.sdk.call.CallMediaFaultReporting
 import me.meeshy.sdk.model.call.CallThermalPlan
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.ThermalState
@@ -18,9 +16,7 @@ import javax.inject.Singleton
  * par l'utilisateur : [isVideoAutoPaused] ne retombe jamais sur l'intention.
  */
 @Singleton
-class CallVideoHealthImpl @Inject constructor(
-    private val faults: CallMediaFaultFeed = CallMediaFaultFeed(),
-) : CallVideoHealth {
+class CallVideoHealthImpl @Inject constructor() : CallVideoHealth {
     private val paused = MutableStateFlow(false)
     private val notice = MutableStateFlow(CallVideoNotice.None)
     private val degraded = MutableStateFlow(false)
@@ -37,9 +33,7 @@ class CallVideoHealthImpl @Inject constructor(
     override val effectsDegraded: StateFlow<Boolean> = degraded.asStateFlow()
 
     fun setAutoPaused(value: Boolean) {
-        val entering = value && !paused.value
         paused.value = value
-        if (entering) faults.report(SURVIVAL_STAGE, SURVIVAL_REASON)
     }
 
     @Synchronized
@@ -76,10 +70,5 @@ class CallVideoHealthImpl @Inject constructor(
         if (degraded.value == next) return
         degraded.value = next
         runCatching { onEffectsDegradedChanged?.invoke(next) }
-    }
-
-    private companion object {
-        const val SURVIVAL_STAGE = "video-survival"
-        const val SURVIVAL_REASON = "video paused to keep the call"
     }
 }

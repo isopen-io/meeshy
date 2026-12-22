@@ -17,9 +17,10 @@ public fun interface CallMediaFaultReporting {
 }
 
 /**
- * Le relais des incidents média (gel de caméra, capteur retiré ou en erreur, vidéo suspendue pour la survie) vers le
- * journal réseau (iOS `CallMediaFaultFeed`, #8698). Un relais partagé, comme [CallDataProfileFeed] : le journal
- * l'entend sans que la pile WebRTC soit construite avant l'appel. Chaque raison est déjà bornée à 120 caractères.
+ * Le relais des incidents média vers le journal réseau (iOS `CallMediaFaultFeed`, #8698) : caméra refusée ou absente à
+ * l'ouverture de l'appel ou en plein appel ([WebRtcEngine]), capteur retiré, en erreur ou gelé ([CallCameraEvents]).
+ * Un relais partagé, comme [CallDataProfileFeed] : le journal l'entend sans que la pile WebRTC soit construite avant
+ * l'appel. Chaque raison est déjà bornée à 120 caractères.
  */
 @Singleton
 public class CallMediaFaultFeed @Inject constructor() : CallMediaFaultReporting {

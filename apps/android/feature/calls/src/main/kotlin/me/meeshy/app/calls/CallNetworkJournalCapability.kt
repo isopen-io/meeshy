@@ -45,8 +45,9 @@ fun interface CallNetworkJournalSink {
 /**
  * Feeds the call's live signals to its network journal (#13676) — port of iOS `CallNetworkJournalBinding`. It only
  * LISTENS: the FSM transitions it is handed as a [CallFeatureController], the quality readings of
- * [CallQualityStatsFeed] (each also classified into its tier) and the ICE state of [WebRtcEngine], the data profile and the media faults ([CallMediaFaultFeed]); it never touches
- * the signalling. The vocabulary and the sampling are [CallNetworkJournalRecorder]'s; the writes are kept in order.
+ * [CallQualityStatsFeed] (each also classified into its tier), the ICE state of [WebRtcEngine], the data profile and
+ * the media faults of [CallMediaFaultFeed]; it never touches the signalling. The vocabulary and the sampling are
+ * [CallNetworkJournalRecorder]'s; the writes are kept in order.
  */
 @Singleton
 class CallNetworkJournalRecording internal constructor(

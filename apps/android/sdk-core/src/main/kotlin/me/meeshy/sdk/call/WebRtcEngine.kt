@@ -15,6 +15,7 @@ import me.meeshy.sdk.call.screen.CallScreenFeeds
 import me.meeshy.sdk.call.screen.CallScreenShareRoute
 import me.meeshy.sdk.call.screen.ScreenFeedFactory
 import me.meeshy.sdk.model.call.CallIceTransport
+import me.meeshy.sdk.model.call.CallMediaFault
 import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.IceCandidateLine
@@ -62,7 +63,7 @@ class WebRtcEngine internal constructor(
     screenFeeds: ScreenFeedFactory? = null,
     /** Le transport que les pairs ouverts à partir de maintenant prennent (#22325) : « masquer mon adresse IP ». */
     private val iceTransport: () -> CallIceTransport = { CallIceTransport.All },
-    mediaFaults: CallMediaFaultReporting = CallMediaFaultReporting.None,
+    private val mediaFaults: CallMediaFaultReporting = CallMediaFaultReporting.None,
 ) {
     @Inject
     constructor(
@@ -172,7 +173,7 @@ class WebRtcEngine internal constructor(
         configuration = config
         activityGate.setActive(true)
         media.prepareAudio()
-        videoFallback = if (enableVideo) media.prepareVideo() else null
+        videoFallback = startCallVideo(enableVideo)
         return videoFallback != null
     }
 
@@ -196,8 +197,17 @@ class WebRtcEngine internal constructor(
         if (!warmPeer) return videoFallback != null
         warmPeer = false
         if (!enableVideo) media.releaseVideo()
-        videoFallback = if (enableVideo) media.prepareVideo() else null
+        videoFallback = startCallVideo(enableVideo)
         return videoFallback != null
+    }
+
+    /** La caméra de l'ouverture de l'appel ; un refus part au journal réseau sous l'étape d'iOS `startLocalMedia`. */
+    private fun startCallVideo(enableVideo: Boolean): CallVideoFallback? =
+        (if (enableVideo) media.prepareVideo() else null).also { reportVideoFault(LOCAL_VIDEO_STAGE, it) }
+
+    private fun reportVideoFault(stage: String, fallback: CallVideoFallback?) {
+        val said = fallback?.let(CallMediaFault::description) ?: return
+        mediaFaults.report(stage, said)
     }
 
     /**
@@ -213,7 +223,9 @@ class WebRtcEngine internal constructor(
      * c'est fait (ou rien à faire pendant un partage d'écran, qui tient l'émetteur) ; sinon la raison pour laquelle
      * l'appel reste en audio.
      */
-    fun upgradeToVideo(): CallVideoFallback? {
+    fun upgradeToVideo(): CallVideoFallback? = attachCamera().also { reportVideoFault(CAMERA_STAGE, it) }
+
+    private fun attachCamera(): CallVideoFallback? {
         val peer = peerConnection ?: return CallVideoFallback.NoCamera
         if (screenShare.isSharing) return null
         return when (val outcome = media.upgradeToVideo(peer)) {
@@ -524,6 +536,8 @@ class WebRtcEngine internal constructor(
 
     private companion object {
         const val ICE_CANDIDATE_POOL_SIZE = 4
+        const val LOCAL_VIDEO_STAGE = "local-media.video"
+        const val CAMERA_STAGE = "camera"
 
         @Volatile
         private var globalInitDone = false
