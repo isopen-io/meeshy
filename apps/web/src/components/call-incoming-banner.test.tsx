@@ -7,7 +7,9 @@ import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-store';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { patchGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { patchPrototype } from '@/test-support/prototype-patch';
 
 import CallIncomingBanner from './call-incoming-banner';
 import CallStageLayer from './call-stage-layer';
@@ -207,6 +209,23 @@ describe('le glissé de la poignée', () => {
     expect(names()).toEqual(['minimize', 'minimize']);
   });
 
+  test('une simple pression sur la poignée ne capture pas le pointeur : son clic lui reste, et la range', () => {
+    const captured: number[] = [];
+    const rendre = patchPrototype(HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: (id: number) => void captured.push(id) });
+    mount(ringing());
+    const handle = host.querySelector('[data-call-banner-handle]') as HTMLButtonElement;
+    act(() => void handle.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void handle.dispatchEvent(pointer('pointermove', 302, 30)));
+    act(() => void handle.dispatchEvent(pointer('pointerup', 302, 60)));
+    expect(captured).toEqual([]);
+    act(() => handle.click());
+    expect(names()).toEqual(['minimize']);
+    act(() => void handle.dispatchEvent(pointer('pointerdown', 300, 100)));
+    act(() => void handle.dispatchEvent(pointer('pointermove', 260, 130)));
+    rendre();
+    expect(captured).toEqual([1]);
+  });
+
   test('un toucher sur un contrôle n’est jamais un glissé', () => {
     mount(ringing());
     const decline = control('decline');
@@ -276,6 +295,21 @@ describe('dans l’étage de l’appel', () => {
     expect(banner()).toBeNull();
     expect(document.querySelector('[data-call-screen]')).toBeNull();
     expect(document.querySelector('[data-call-pill-bar]')).not.toBeNull();
+  });
+
+  test('rangée puis repliée en bulle, la sonnerie garde la pastille : un appel qui sonne ne disparaît jamais', async () => {
+    await stage(ringing({ display: 'bubble' }), true);
+    expect(banner()).toBeNull();
+    expect(document.querySelector('[data-call-pill-bar]')).not.toBeNull();
+  });
+
+  test('la forme se décide à l’ARRIVÉE de l’appel, même quand rien ne la lit encore', () => {
+    const shown = { value: 'hidden' };
+    const rendre = patchGlobal(document, 'visibilityState', { configurable: true, get: () => shown.value, set: (value: string) => void (shown.value = value) });
+    callStore.setState({ call: ringing({ callId: 'arrived-hidden' }) });
+    shown.value = 'visible';
+    expect(incomingFormOf(ringing({ callId: 'arrived-hidden' }))).toBe('full');
+    rendre();
   });
 
   test('onglet masqué à l’arrivée : le plein écran d’avant, sans bannière', async () => {

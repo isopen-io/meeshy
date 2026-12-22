@@ -70,9 +70,10 @@ const escapeListeners = (): readonly string[] =>
  * 20 et 18 avec la grande bannière d'un appel entrant (#23184) : une alerte NON modale, comme le bandeau du second
  * appel (`call-waiting-banner.tsx`) — elle n'entre pas dans la pile du retour, qui poserait une entrée d'historique et
  * déclarerait au registre des couches « quelque chose recouvre l'écran » (le fil cesserait de se marquer lu sous elle),
- * alors que la page d'en dessous reste vivante. Échap et la poignée la rangent.
+ * alors que la page d'en dessous reste vivante. Échap et la poignée la rangent ; 19 et 18 depuis que l'humeur se
+ * publie depuis son en-tête (#25763, `routes/status-compose.tsx` sort du relevé).
  */
-const LAYERS_BASE = 20;
+const LAYERS_BASE = 19;
 const ESCAPE_BASE = 18;
 
 describe('aucune couche nouvelle n’échappe à la pile du retour', () => {

@@ -269,8 +269,11 @@ export function incomingFormOf(call: Ringing | null, visible: boolean = tabVisib
   return decided.form;
 }
 
+/* Décidée à l'ARRIVÉE, pas à la première lecture : l'étage qui la lit est un chunk, qui peut venir après un retour sur l'onglet. */
+callStore.subscribe((state) => void incomingFormOf(state.call));
+
 /** La bannière se montre pour une sonnerie à décrocher, tant qu'on ne l'a pas rangée. */
 export const bannerShown = (call: Ringing | null, form: IncomingForm): boolean => call !== null && call.phase.kind === 'incoming' && call.display === 'full' && form === 'banner';
 
-/** Rangée, la sonnerie reste dans le bandeau d'appel réduit ; le toucher y ramène la bannière. */
-export const stowedRinging = (call: Ringing | null, form: IncomingForm): boolean => call !== null && call.phase.kind === 'incoming' && call.display === 'pill' && form === 'banner';
+/** Rangée, la sonnerie reste dans le bandeau d'appel réduit, quelle que soit la forme réduite demandée (aucune vignette ne sonne) ; le toucher y ramène la bannière. */
+export const stowedRinging = (call: Ringing | null, form: IncomingForm): boolean => call !== null && call.phase.kind === 'incoming' && call.display !== 'full' && form === 'banner';

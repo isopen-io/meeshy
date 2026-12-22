@@ -65,8 +65,9 @@ describe('la bannière se montre, ou l’appel est rangé', () => {
     expect(bannerShown(null, 'banner')).toBe(false);
   });
 
-  test('rangée, la sonnerie reste dans le bandeau d’appel réduit', () => {
+  test('rangée, la sonnerie reste dans le bandeau d’appel réduit — repliée en bulle aussi : aucune vignette ne sonne', () => {
     expect(stowedRinging(ring('pill'), 'banner')).toBe(true);
+    expect(stowedRinging(ring('bubble'), 'banner')).toBe(true);
     expect(stowedRinging(ring('full'), 'banner')).toBe(false);
     expect(stowedRinging(ring('pill'), 'full')).toBe(false);
   });

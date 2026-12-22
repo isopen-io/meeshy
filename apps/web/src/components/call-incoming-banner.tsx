@@ -126,9 +126,17 @@ type Drag = {
   readonly y: number;
   readonly at: number;
   readonly last: { readonly y: number; readonly at: number };
+  readonly captured: boolean;
 };
 
-/** Le glissé de la carte : sa course et sa vitesse au lâcher, jamais sur un contrôle (le toucher y reste un toucher). */
+/** En deçà, une pression reste un toucher : la poignée garde son clic (« ranger »). */
+const TAP_SLOP = 8;
+
+/**
+ * Le glissé de la carte : sa course et sa vitesse au lâcher, jamais sur un contrôle (le toucher y reste un toucher).
+ * Le pointeur n'est capturé qu'au-delà de `TAP_SLOP` : capturé dès la pression, le clic partirait au cadre (cible
+ * commune de la pression et du lâcher) et toucher la poignée ne la rangerait plus.
+ */
 function useBannerDrag({ onOpen, onStow }: { readonly onOpen: () => void; readonly onStow: () => void }) {
   const [offset, setOffset] = useState(0);
   const drag = useRef<Drag | null>(null);
@@ -138,15 +146,18 @@ function useBannerDrag({ onOpen, onStow }: { readonly onOpen: () => void; readon
       y: event.clientY,
       at: event.timeStamp,
       last: { y: event.clientY, at: event.timeStamp },
+      captured: false,
     };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
   };
   const onPointerMove = (event: PointerEvent<HTMLElement>): void => {
     const current = drag.current;
     if (current === null) return;
+    const captures = !current.captured && Math.abs(event.clientY - current.y) > TAP_SLOP;
+    if (captures) event.currentTarget.setPointerCapture?.(event.pointerId);
     drag.current = {
       ...current,
       last: { y: event.clientY, at: event.timeStamp },
+      captured: current.captured || captures,
     };
     if (prefersReducedMotion()) return;
     const dy = event.clientY - current.y;

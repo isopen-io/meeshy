@@ -5,7 +5,7 @@ import { OptionalChunk } from '@/components/optional-chunk';
 import { CallScreen, isLivePhase, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
 import { bubbleOwnsEnd } from '@/lib/calls/call-reduced-ending';
-import { callStore, incomingFormOf, type ActiveCall } from '@/lib/calls/call-store';
+import { bannerShown, callStore, incomingFormOf, stowedRinging, type ActiveCall } from '@/lib/calls/call-store';
 import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
 
 /**
@@ -56,7 +56,9 @@ export const readyForFirstRender = (call: ActiveCall | null, { budgetMs = STATE_
 const viewOf = (call: ActiveCall): CallView | null => {
   if (bubbleOwnsEnd(call)) return null;
   /* Onglet visible, la sonnerie est une bannière (#23184, chunk frère de l'écran, `call-stage-layer.tsx`) : pas d'écran plein, et rangée elle reprend la pastille. */
-  if (call.phase.kind === 'incoming' && incomingFormOf(call) === 'banner') return call.display === 'pill' ? 'pill' : null;
+  const form = incomingFormOf(call);
+  if (bannerShown(call, form)) return null;
+  if (stowedRinging(call, form)) return 'pill';
   const reduced = isLivePhase(call.phase.kind);
   if (reduced && call.display === 'pill') return 'pill';
   return reduced && call.display === 'bubble' ? null : 'screen';
