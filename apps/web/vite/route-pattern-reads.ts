@@ -298,6 +298,12 @@ const BINDERS: ReadonlyArray<readonly [string, string]> = [
   ['TSImportEqualsDeclaration', 'id'],
 ];
 
+/** Une Identifier qui lie un nom : déclaration, paramètre, motif, classe, capture, `enum`, `namespace`. */
+export const isBinding = (node: AstNode, ancestors: readonly AstNode[]): boolean => {
+  const parent = ancestors[ancestors.length - 1];
+  return isDeclaration(node, ancestors) || (parent !== undefined && BINDERS.some(([type, key]) => parent.type === type && parent[key] === node));
+};
+
 /**
  * Les noms qu'un module déclare, à toute profondeur : déclarations, paramètres, motifs, classes, captures, `enum`,
  * `namespace`, et les liaisons de ses importations. `locate` commence par la racine du module, dont le corps porte
@@ -312,9 +318,7 @@ export function declaredNames(located: readonly Located[]): ReadonlySet<string> 
     .flatMap((specifier) => (isNode(specifier['local']) ? [String(specifier['local']['name'])] : []));
   const declared = located.flatMap(({ node, ancestors }): readonly string[] => {
     if (node.type !== 'Identifier') return [];
-    const parent = ancestors[ancestors.length - 1];
-    const bound = isDeclaration(node, ancestors) || (parent !== undefined && BINDERS.some(([type, key]) => parent.type === type && parent[key] === node));
-    return bound ? [String(node['name'])] : [];
+    return isBinding(node, ancestors) ? [String(node['name'])] : [];
   });
   return new Set([...imported, ...declared]);
 }

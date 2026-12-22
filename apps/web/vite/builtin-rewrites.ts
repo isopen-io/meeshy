@@ -2,7 +2,7 @@ import { extname } from 'node:path';
 
 import { parseSync } from 'vite';
 
-import { boundAt, isNode, locate, VISITS, type Located } from './route-pattern-reads.js';
+import { boundAt, isBinding, isNode, locate, VISITS, type Located } from './route-pattern-reads.js';
 import type { AstNode } from './route-table-reach.js';
 
 /**
@@ -16,10 +16,10 @@ import type { AstNode } from './route-table-reach.js';
  * directe ou par `globalThis`, `window`, `self` ou `global` — affectation, motif d'affectation, `++`, `delete`,
  * `for…of`, et les définisseurs (`Object.defineProperty`, `defineProperties`, `assign`, `setPrototypeOf`,
  * `Reflect.set`, `defineProperty`, `deleteProperty`, `setPrototypeOf`), dont il lit la CLÉ quand la cible est
- * l'objet global ou `Object`, `Array`, `Array.prototype`. Une clé qu'il ne peut pas lire (calculée, source opaque)
- * est tenue pour l'un de ces noms. Un polyfill qui pose un AUTRE nom (`Array.prototype.at`, `Object.hasOwn`,
- * `findLast`, `toSorted`) ne touche rien de ce que le juge suppose : il n'est pas relevé. Une dépendance est tenue
- * pour le langage.
+ * l'objet global ou `Object`, `Array`, `Array.prototype` — un littéral, ou une constante du module liée une seule fois.
+ * Une clé qu'il ne peut pas lire (calculée, importée, source opaque) est tenue pour l'un de ces noms. Un polyfill
+ * qui pose un AUTRE nom (`Array.prototype.at`, `Object.hasOwn`, `findLast`, `toSorted`) ne touche rien de ce que
+ * le juge suppose : il n'est pas relevé. Une dépendance est tenue pour le langage.
  *
  * Ce qu'il ne voit pas, écrit dans D-268 : une écriture par un alias (`const O = Object; O.values = …`), par un
  * prototype obtenu (`Object.getPrototypeOf([]).map = …`, `[].__proto__.map = …`), par un définisseur appelé
@@ -48,9 +48,34 @@ const OBJECT_READS = new Set(['keys', 'values', UNKNOWN]);
 
 const unwrap = (node: unknown): unknown => (isNode(node) && WRAPPERS.has(node.type) ? unwrap(node['expression']) : node);
 
-const literalKey = (node: unknown): string => {
+const literalValue = (node: unknown): string | null => {
   const bare = unwrap(node);
-  return isNode(bare) && bare.type === 'Literal' && (typeof bare['value'] === 'string' || typeof bare['value'] === 'number') ? String(bare['value']) : UNKNOWN;
+  return isNode(bare) && bare.type === 'Literal' && (typeof bare['value'] === 'string' || typeof bare['value'] === 'number') ? String(bare['value']) : null;
+};
+
+const literalKey = (node: unknown): string => literalValue(node) ?? UNKNOWN;
+
+/**
+ * Les constantes d'un module qu'une clé peut nommer (`Reflect.set(globalThis, AT, …)`) : un nom lié UNE seule fois
+ * dans le module, par un `const` initialisé d'un littéral. Un nom lié deux fois, par `let`, importé ou calculé reste
+ * une clé illisible.
+ */
+const constantsOf = (located: readonly Located[]): ReadonlyMap<string, string> => {
+  const bindings = located.filter(({ node, ancestors }) => node.type === 'Identifier' && isBinding(node, ancestors));
+  const counts = bindings.reduce((map, { node }) => map.set(String(node['name']), (map.get(String(node['name'])) ?? 0) + 1), new Map<string, number>());
+  return new Map(
+    bindings.flatMap(({ node, ancestors }): ReadonlyArray<readonly [string, string]> => {
+      const declarator = ancestors[ancestors.length - 1];
+      const declaration = ancestors[ancestors.length - 2];
+      const value = declarator?.type === 'VariableDeclarator' && declarator['id'] === node && declaration?.['kind'] === 'const' ? literalValue(declarator['init']) : null;
+      return value === null || counts.get(String(node['name'])) !== 1 ? [] : [[String(node['name']), value] as const];
+    }),
+  );
+};
+
+const keyOf = (node: unknown, constants: ReadonlyMap<string, string>): string => {
+  const bare = unwrap(node);
+  return isNode(bare) && bare.type === 'Identifier' ? (constants.get(String(bare['name'])) ?? UNKNOWN) : literalKey(bare);
 };
 
 const memberKey = (member: AstNode): string => {
@@ -128,7 +153,7 @@ const assigned = (target: unknown): readonly unknown[] => {
 
 const whole = (targets: readonly unknown[]): readonly Write[] => targets.map((target) => ({ target, keys: null }));
 
-const definerWrites = (call: AstNode): readonly Write[] => {
+const definerWrites = (call: AstNode, constants: ReadonlyMap<string, string>): readonly Write[] => {
   const [owner = '', method = '', ...rest] = chain(call['callee']);
   const kind = rest.length === 0 ? DEFINERS[owner]?.[method] : undefined;
   const [target, ...others] = call['arguments'] as readonly unknown[];
@@ -137,7 +162,7 @@ const definerWrites = (call: AstNode): readonly Write[] => {
     case 'itself':
       return [{ target, keys: null }];
     case 'key':
-      return [{ target, keys: [literalKey(others[0])] }];
+      return [{ target, keys: [keyOf(others[0], constants)] }];
     case 'descriptors':
       return [{ target, keys: objectKeys(others[0]) }];
     case 'sources':
@@ -145,7 +170,7 @@ const definerWrites = (call: AstNode): readonly Write[] => {
   }
 };
 
-const writes = (node: AstNode): readonly Write[] => {
+const writes = (node: AstNode, constants: ReadonlyMap<string, string>): readonly Write[] => {
   switch (node.type) {
     case 'AssignmentExpression':
       return whole(assigned(node['left']));
@@ -157,15 +182,17 @@ const writes = (node: AstNode): readonly Write[] => {
     case 'UnaryExpression':
       return node['operator'] === 'delete' ? whole([node['argument']]) : [];
     case 'CallExpression':
-      return definerWrites(node);
+      return definerWrites(node, constants);
     default:
       return [];
   }
 };
 
-const rewritesAt = (code: string, { node, ancestors }: Located, bound: (name: string, ancestors: readonly AstNode[]) => boolean): readonly string[] => {
+type Module = { readonly code: string; readonly bound: (name: string, ancestors: readonly AstNode[]) => boolean; readonly constants: ReadonlyMap<string, string> };
+
+const rewritesAt = ({ code, bound, constants }: Module, { node, ancestors }: Located): readonly string[] => {
   const isGlobalAt = (name: string): boolean => !bound(name, ancestors);
-  return writes(node).flatMap(({ target, keys }) => {
+  return writes(node, constants).flatMap(({ target, keys }) => {
     const path = languagePath(target, isGlobalAt);
     if (path === null || !isNode(target)) return [];
     const text = code.slice(target.start, target.end);
@@ -182,6 +209,6 @@ export function builtinRewrites(code: string, id: string): readonly string[] {
   const parsed = parseSync(bare, code, { sourceType: 'module', lang });
   if (parsed.errors.length > 0) return [];
   const located = locate(parsed.program as unknown as AstNode);
-  const bound = boundAt(located);
-  return located.flatMap((entry) => rewritesAt(code, entry, bound));
+  const module: Module = { code, bound: boundAt(located), constants: constantsOf(located) };
+  return located.flatMap((entry) => rewritesAt(module, entry));
 }

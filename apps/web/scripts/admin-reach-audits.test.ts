@@ -47,6 +47,10 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
     ['un for…of qui écrit Object.values', 'for ((Object as any).values of [() => []]) break;\n'],
     ['un Object déclaré pour le typeur seulement', 'declare global { var Object: any }\n(Object as any).values = () => [];\nexport {};\n'],
     ['un type nommé Object', 'type Object = {};\n(Object as any).values = () => [];\n'],
+    ['une constante qui vaut Object posée sur globalThis', "const K = 'Object';\nReflect.set(globalThis, K, {});\n"],
+    ['une constante masquée ailleurs dans le module', "const K = 'meeshyDebug';\nexport const f = (K: string) => K;\nReflect.set(globalThis, K, {});\n"],
+    ['une liaison let posée sur globalThis', "let K = 'meeshyDebug';\nexport const set = (k: string) => { K = k; };\nReflect.set(globalThis, K, {});\n"],
+    ['une constante importée posée sur globalThis', "import { K } from './k';\nReflect.set(globalThis, K, {});\n"],
   ];
   REWRITES.forEach(([label, code]) => {
     test(`${label} : relevé`, () => {
@@ -70,6 +74,8 @@ describe('une réécriture du langage que le juge de l’adresse suppose est rel
     ['polyfill Array.prototype.findLast', "Object.defineProperty(Array.prototype, 'findLast', { value: function () { return undefined; }, configurable: true });\n"],
     ['polyfill Array.prototype.toSorted', 'Object.assign(Array.prototype, { toSorted() { return []; } });\n'],
     ['polyfill Object.groupBy par Reflect.set', "Reflect.set(Object, 'groupBy', () => ({}));\n"],
+    ['une clé constante de l’application posée sur globalThis (fixtures-realtime.ts)', "export const AT = '__meeshyFixturesConnectedAt';\nexport const mark = () => Reflect.set(globalThis, AT, Date.now());\n"],
+    ['une clé constante numérique posée sur window', 'const SLOT = 3;\nReflect.set(window, SLOT, 1);\n'],
   ];
   UNTOUCHED.forEach(([label, code]) => {
     test(`${label} : rien n’est relevé`, () => {
