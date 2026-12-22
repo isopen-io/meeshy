@@ -649,24 +649,6 @@ emit({
 });
 
 /**
- * LE JEU D'ECRAN DES REACTIONS D'UN COMMENTAIRE (#24746, directive porteur du
- * 2026-12-19 : « des glyphes au lieu d'emojis ») — les quatre reactions de la
- * rangee, chacune en contour (a poser) et en plein (posee), miroir des SF
- * Symbols de `CommentReactionBar` (iOS) : `heart` pour ❤️, `smiley` pour 🤣,
- * `thumbs-up` pour 👍, `thumbs-down` pour 👎. La valeur qui VOYAGE reste
- * l'emoji (`reactionSummary`, `currentUserReactions`) : seul le dessin change.
- * Charge avec la rangee de commentaire, jamais dans le socle.
- */
-const COMMENT_REACTIONS = ['heart', 'heart-fill', 'smiley', 'smiley-fill', 'thumbs-up', 'thumbs-up-fill', 'thumbs-down', 'thumbs-down-fill'];
-
-emit({
-  ids: COMMENT_REACTIONS,
-  output: join(HERE, '../src/components/glyphs-comment-reactions.ts'),
-  constant: 'COMMENT_REACTION_GLYPHS',
-  role: "LE JEU D'ECRAN des reactions d'un commentaire (#24746) : quatre glyphes, contour et plein, charge avec la rangee de commentaire, jamais dans le socle.",
-});
-
-/**
  * LE JEU D'ECRAN DE LA CLOCHE (#6288) — les glyphes du rail de categories,
  * miroir `NotificationCategory.icon` (`NotificationListView.swift:37-51`) :
  *

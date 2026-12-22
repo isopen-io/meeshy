@@ -185,7 +185,6 @@ import androidx.compose.material.icons.filled.Search as FiSearch
 import androidx.compose.material.icons.filled.Security as FiSecurity
 import androidx.compose.material.icons.filled.SelectAll as FiSelectAll
 import androidx.compose.material.icons.filled.Sensors as FiSensors
-import androidx.compose.material.icons.filled.SentimentVerySatisfied as FiSentimentVerySatisfied
 import androidx.compose.material.icons.filled.Settings as FiSettings
 import androidx.compose.material.icons.filled.Shield as FiShield
 import androidx.compose.material.icons.filled.ShoppingBag as FiShoppingBag
@@ -565,7 +564,6 @@ public object MeeshyIcons {
     public val SelectAll: ImageVector get() = Icons.Filled.FiSelectAll
     public val Sensors: ImageVector get() = Icons.Filled.FiSensors
     /** Le rire d'une réaction de commentaire (🤣, #24746). */
-    public val LaughFilled: ImageVector get() = Icons.Filled.FiSentimentVerySatisfied
     public val SettingsFilled: ImageVector get() = Icons.Filled.FiSettings
     public val Share: ImageVector get() = Icons.Filled.FiIosShare
     public val Shield: ImageVector get() = Icons.Outlined.OuShield

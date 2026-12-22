@@ -738,10 +738,7 @@
    "symbol": "face.smiling.fill",
    "status": "mapped",
    "role": "EmojiFilled",
-   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled; LaughFilled = Icons.Filled.SentimentVerySatisfied, le visage qui rit d'une réaction de commentaire (#24746)",
-   "aliases": [
-    "LaughFilled"
-   ]
+   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled"
   },
   {
    "symbol": "figure.run",
@@ -2643,10 +2640,6 @@
    "directional": false
   },
   "HeartFilled": {
-   "origin": "material",
-   "directional": false
-  },
-  "LaughFilled": {
    "origin": "material",
    "directional": false
   },
