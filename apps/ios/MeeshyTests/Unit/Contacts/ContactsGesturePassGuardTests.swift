@@ -97,8 +97,11 @@ final class ContactsGesturePassGuardTests: XCTestCase {
 
     func test_linkDetailMenus_whenRead_offerEditOnce() {
         for path in ["Links/Views/ShareLinkDetailView.swift", "Links/Views/CommunityLinkDetailView.swift"] {
-            XCTAssertFalse(Self.source(path).contains("confirmationDialog"),
-                           "\(path) : le ⋯ surgit encore au bas de l'écran, loin de lui")
+            let source = Self.source(path)
+            XCTAssertFalse(source.contains("$showsMore"), "\(path) : le ⋯ surgit encore au bas de l'écran, loin de lui")
+            XCTAssertTrue(source.contains("LinksPageMenuItem("), "\(path) : le ⋯ ouvre un menu ancré à lui")
+            XCTAssertFalse(source.contains("LinksPageMenuItem(label: ShareLinkDetailCopy.edit"),
+                           "\(path) : « Modifier » est déjà une tuile, le ⋯ ne le redit pas")
         }
     }
 
