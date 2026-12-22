@@ -43,7 +43,9 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
  * passe au-dessus d'elle par son propre chemin (`use-call-presentation.ts`),
  * comme la fenêtre d'appel d'iOS. Le retour à l'adresse reste à l'hôte : Échap
  * l'appelle au lieu de fermer le dialogue, et la sortie ferme la modale tout de
- * suite, un fantôme jouant le geste de la couche (`leaveDialogAsGhost`).
+ * suite, un fantôme jouant le geste de la couche (`leaveDialogAsGhost`). Le
+ * bandeau étant couvert, la hauteur que la coquille lui réserve
+ * (`--top-band`) ne descend pas l'en-tête : son haut est l'encoche nue.
  */
 
 export const SEARCH_TABS = ['messages', 'posts', 'people', 'communities'] as const;
@@ -263,7 +265,12 @@ export default function GlobalSearchScreen({
     'data-global-search': '',
     onCancel,
     className: 'fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0 p-0 pt-safe backdrop:bg-transparent open:flex open:flex-col',
-    ...layerMotion(false, { '--layer-shift': '0 24px', backgroundColor: 'var(--color-ios-surface)', color: 'var(--color-ios-ink)' } as CSSProperties),
+    ...layerMotion(false, {
+      '--layer-shift': '0 24px',
+      '--safe-top': 'env(safe-area-inset-top, 0px)',
+      backgroundColor: 'var(--color-ios-surface)',
+      color: 'var(--color-ios-ink)',
+    } as CSSProperties),
   };
   if (!ready) return <dialog {...cover} aria-busy="true" />;
 

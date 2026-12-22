@@ -102,6 +102,11 @@ describe('la recherche couvre le bandeau du haut, comme le fullScreenCover d’i
     }
   });
 
+  test('elle couvre le bandeau, donc elle ne lui réserve pas sa hauteur : son haut est l’encoche nue', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(dialogOf(host)?.style.getPropertyValue('--safe-top')).toBe('env(safe-area-inset-top, 0px)');
+  });
+
   test('Échap passe par la fermeture de l’hôte, qui tient l’adresse ; le navigateur ne la ferme pas seul', async () => {
     let closed = 0;
     const host = await mounter.mount(screen('', null, () => (closed += 1)));
