@@ -47,9 +47,11 @@ object CallSignalMapper {
                 null
             }
             "call:error" -> mapError(json.decodeFromString<CallErrorPayload>(rawJson))
+            // `call:already-answered` names the call another device of the account took: it is a cession of
+            // THAT call, not a teardown of the current one — decoded by [endedSignal] with its id (#25700).
             "call:already-answered" -> {
                 json.decodeFromString<CallAlreadyAnsweredPayload>(rawJson)
-                CallEvent.RemoteHangUp
+                null
             }
             // Group/UX side-channels — decoded by the dedicated parallel decodes
             // ([participantLeft]/[peerReconnecting]/[peerReconnected]/[qualityAlert]/[screenCaptureAlert]/[translatedSegment]),
@@ -103,7 +105,7 @@ object CallSignalMapper {
 
     /**
      * Decode an inbound teardown frame (`call:ended` / `call:missed` /
-     * `call:force-leave`) into the
+     * `call:force-leave`, and the `call:already-answered` cession) into the
      * identity-carrying [CallEndedSignal] — the ended call's id plus the
      * [CallEvent] the FSM reduces iff that id is the *active* call's — or `null`
      * when the frame is not a teardown, is malformed, or carries no (blank) id.
@@ -136,6 +138,14 @@ object CallSignalMapper {
             "call:force-leave" -> {
                 val payload = json.decodeFromString<CallForceLeavePayload>(rawJson)
                 payload.callId.takeIf { it.isNotBlank() }?.let { CallEndedSignal(it, CallEvent.RemoteHangUp) }
+            }
+            // `call:already-answered` — another device of the account took the call. Carries the id of the call
+            // taken (iOS `callAlreadyAnswered`, web `engine.ts`): the consumer yields only when it is the call
+            // it rings or connects, and merely drops a waiting banner otherwise. Never a teardown of the active call.
+            "call:already-answered" -> {
+                val payload = json.decodeFromString<CallAlreadyAnsweredPayload>(rawJson)
+                payload.callId.takeIf { it.isNotBlank() }
+                    ?.let { CallEndedSignal(it, CallEvent.RemoteHangUp, answeredElsewhere = true) }
             }
             else -> null
         }

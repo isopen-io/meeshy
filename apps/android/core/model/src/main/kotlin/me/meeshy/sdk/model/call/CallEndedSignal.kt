@@ -14,4 +14,13 @@ package me.meeshy.sdk.model.call
  * event so the consumer can gate the FSM teardown on the active call's id and
  * merely dismiss the banner when the *waiting* call's id ends.
  */
-data class CallEndedSignal(val callId: String, val event: CallEvent)
+data class CallEndedSignal(
+    val callId: String,
+    val event: CallEvent,
+    /**
+     * `call:already-answered`: another device of the account took [callId]. Not a teardown — the call lives on
+     * there — so the consumer yields only a call it rings or connects ([CallResumePolicy.yieldsToAnotherDevice]),
+     * and emits nothing on the wire.
+     */
+    val answeredElsewhere: Boolean = false,
+)

@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.call.ActiveCallIdentity
 import me.meeshy.sdk.model.call.CallMediaChannel
 import me.meeshy.sdk.model.call.group.GroupCallRoster
 import me.meeshy.sdk.model.call.CallEndedSignal
+import me.meeshy.sdk.model.call.CallResumePolicy
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
@@ -917,6 +918,7 @@ class CallViewModel @Inject constructor(
      * room); any other id is inert.
      */
     private fun onRemoteEnded(signal: CallEndedSignal) {
+        if (signal.answeredElsewhere) return onAnsweredElsewhere(signal.callId)
         if (callId.isNotBlank() && signal.callId == callId) {
             extensions.controllers.notifyRemoteEvent(signal.event, session())
             dispatch(signal.event)
@@ -924,6 +926,22 @@ class CallViewModel @Inject constructor(
             return
         }
         waiting.onRemotelyEnded(signal.callId)
+    }
+
+    /**
+     * `call:already-answered` (#25700, iOS `observeAnsweredElsewhere`): another device took [answeredId]. Only the call
+     * this device rings or connects yields — silently, nothing goes on the wire; the waiting call's banner is dismissed
+     * without an `emitEnd`; the active call (or any other id) is untouched.
+     */
+    private fun onAnsweredElsewhere(answeredId: String) {
+        if (callId.isBlank() || answeredId != callId) {
+            waiting.onRemotelyEnded(answeredId)
+            return
+        }
+        if (!CallResumePolicy.yieldsToAnotherDevice(callState)) return
+        extensions.controllers.notifyRemoteEvent(CallEvent.RemoteHangUp, session())
+        dispatch(CallEvent.RemoteHangUp)
+        releaseMedia()
     }
 
     /** In-band `bye` from the peer: instant cut; the `call:ended` fanout that follows finds the call already ended. */
