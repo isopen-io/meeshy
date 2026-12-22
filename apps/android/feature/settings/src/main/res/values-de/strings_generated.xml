@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">Letzte Ziffer löschen</string>
     <string name="security_lock_dots_a11y">%1$d von %2$d</string>
     <string name="security_lock_error_pin_mismatch">Die PINs stimmen nicht überein</string>
-    <string name="security_lock_locks">Sperre(n)</string>
     <string name="security_lock_master_pin">Master-PIN</string>
     <string name="security_lock_not_configured">Nicht eingerichtet</string>
     <string name="security_lock_section">Gesperrte Unterhaltungen</string>
@@ -358,7 +357,7 @@
     <string name="twofactor_disable_code_label">Bestätigungscode</string>
     <string name="twofactor_disable_confirm">Deaktivieren</string>
     <string name="twofactor_disable_password_label">Passwort</string>
-    <string name="twofactor_disable_title">Zwei-Faktor-Authentifizierung deaktivieren</string>
+    <string name="twofactor_disable_title">2FA deaktivieren</string>
     <string name="twofactor_done_button">Fertig</string>
     <string name="twofactor_enter_code_instruction">Gib den sechsstelligen Code aus deiner App ein</string>
     <string name="twofactor_error_invalid_code">Ungültiger Code. Überprüfe ihn und versuche es erneut.</string>

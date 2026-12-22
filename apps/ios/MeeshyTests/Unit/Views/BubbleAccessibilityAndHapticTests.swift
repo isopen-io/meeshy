@@ -227,12 +227,12 @@ final class MessageRowOfferLawTests: XCTestCase {
             ("flouté (D8)", message(effects: MessageEffects(flags: .blurred)), authority(), true, true, true),
             ("vue unique", message(effects: MessageEffects(flags: .viewOnce)), authority(), false, false, false),
             ("envoi cid_", message(id: ClientMessageId.generate(), deliveryStatus: .sending), authority(), false, false, true),
-            ("envoi raté", message(deliveryStatus: .failed), authority(), false, false, false),
+            ("envoi raté (sort par Partager, #25346)", message(deliveryStatus: .failed), authority(), false, false, true),
             ("supprimé", message(deletedAt: now.addingTimeInterval(-60)), authority(), false, false, false),
             ("avis système", message(messageSource: .system), authority(), false, false, false),
             ("annonce, membre", message(), authority(isAnnouncementChannel: true), false, true, true),
             ("annonce, admin", message(), authority(conversationRole: "admin", isAnnouncementChannel: true), true, true, true),
-            ("E2EE", message(), authority(encryptionMode: "e2ee"), true, false, false)
+            ("E2EE (sort par Partager, #21305)", message(), authority(encryptionMode: "e2ee"), true, false, true)
         ]
         for c in cases {
             let offer = lawOffer(c.message, c.authority)

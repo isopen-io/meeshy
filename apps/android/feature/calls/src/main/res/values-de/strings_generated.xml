@@ -306,6 +306,9 @@
     <string name="call_transcript_show_translated">Übersetzung anzeigen</string>
     <string name="call_transcript_toggle_show_original">Original anzeigen</string>
     <string name="call_transcript_toggle_show_translation">Übersetzung anzeigen</string>
+    <string name="call_transcription_permission_accept">Transkribieren</string>
+    <string name="call_transcription_permission_decline">Nicht jetzt</string>
+    <string name="call_transcription_permission_peer">Die andere Person liest Untertitel. Deine Stimme transkribieren?</string>
     <string name="call_unknown_peer">Unbekannt</string>
     <string name="call_video_hold_blocked">Video während des Anrufhaltens nicht verfügbar</string>
     <string name="call_video_permission_denied">Kamera: Zugriff verweigert — zum Öffnen der Einstellungen tippen</string>

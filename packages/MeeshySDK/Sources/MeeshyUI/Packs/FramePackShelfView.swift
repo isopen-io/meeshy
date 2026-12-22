@@ -6,7 +6,7 @@ import MeeshySDK
 /// **Ce que la barre d'une Boutique propose** — la Boutique d'abord, puis un
 /// onglet par pack INSTALLÉ, dans l'ordre du serveur. Installer ajoute
 /// l'onglet ; retirer l'enlève.
-public enum PackShopPage: Hashable, Identifiable, Sendable {
+public nonisolated enum PackShopPage: Hashable, Identifiable, Sendable {
     case shop
     case pack(String)
 
@@ -28,7 +28,7 @@ public enum PackShopPage: Hashable, Identifiable, Sendable {
     }
 }
 
-/// La barre d'onglets d'une Boutique : des capsules qui défilent.
+/// La barre d'onglets d'une Boutique : les puces du kit, qui défilent.
 public struct PackShopTabBar: View {
     public struct Entry: Identifiable, Hashable {
         public let page: PackShopPage
@@ -43,47 +43,25 @@ public struct PackShopTabBar: View {
 
     @Binding var selection: PackShopPage
     let entries: [Entry]
+    let label: String
 
-    public init(selection: Binding<PackShopPage>, entries: [Entry]) {
+    public init(selection: Binding<PackShopPage>, entries: [Entry], label: String) {
         self._selection = selection
         self.entries = entries
+        self.label = label
+    }
+
+    /// La puce d'un onglet. La Boutique est le glyphe du sac SEUL : son mot est
+    /// déjà le titre de l'écran, et VoiceOver lit le titre de l'entrée.
+    public static func chip(for entry: Entry) -> MeeshyChip<PackShopPage> {
+        guard entry.page == .shop else { return MeeshyChip(id: entry.page, title: entry.title) }
+        return MeeshyChip(id: entry.page, title: "", systemImage: "bag.fill", accessibilityLabel: entry.title)
     }
 
     public var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(entries) { entry in
-                    let selected = entry.page == selection
-                    Button {
-                        selection = entry.page
-                    } label: {
-                        HStack(spacing: 6) {
-                            if entry.page == .shop {
-                                Image(systemName: "bag.fill").font(.system(size: 12, weight: .semibold))
-                            }
-                            Text(entry.title)
-                                .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(selected ? Color.white : Color.primary)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .background {
-                            if selected {
-                                Capsule().fill(MeeshyColors.brandGradient)
-                            } else {
-                                Capsule().fill(Color.primary.opacity(0.06))
-                            }
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-        }
+        MeeshyChipRow(entries.map(Self.chip(for:)), selection: [selection], label: label,
+                      surface: .theme, inset: MeeshySpacing.lg,
+                      onChange: { _, tapped in selection = tapped })
     }
 }
 
