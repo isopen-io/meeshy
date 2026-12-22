@@ -51,7 +51,7 @@ struct SecurityEmailSection: View {
                         .transition(.opacity)
                 }
             }
-            .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: emailError)
+            .meeshyMotion(.rise, value: emailError)
             .background(SettingsSectionBackground(tint: accentColor))
         }
         .onDisappear {
@@ -282,7 +282,7 @@ struct SecurityEmailSection: View {
     /// Un changement d'étape se fond ; sous « Réduire les animations », un
     /// fondu court remplace le ressort.
     private func animate(_ change: () -> Void) {
-        meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion, change)
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion, change)
     }
 
     /// Un second toucher pendant l'envoi n'envoie pas un second e-mail.

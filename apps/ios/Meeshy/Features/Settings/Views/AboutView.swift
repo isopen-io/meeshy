@@ -6,11 +6,6 @@ import MeeshyUI
 struct AboutView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    private var reduceMotion: Bool {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-    }
     private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -118,30 +113,8 @@ struct AboutView: View {
 
     private var informationsSection: some View {
         VStack(spacing: 0) {
-            Button {
-                meeshyWithAnimation(.easeInOut(duration: 0.2), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) { showsMoreInformation.toggle() }
-            } label: {
-                HStack(spacing: MeeshySpacing.md) {
-                    fieldIcon("info.circle.fill", color: accentColor)
-
-                    Text(String(localized: "common.more", defaultValue: "Plus", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                        .foregroundStyle(theme.textPrimary)
-
-                    Spacer()
-
-                    Image(systemName: showsMoreInformation ? "chevron.up" : "chevron.down")
-                        .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                        .foregroundStyle(Color(hex: accentColor))
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, MeeshySpacing.md + 2)
-                .padding(.vertical, MeeshySpacing.sm + 2)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(showsMoreInformation ? .isSelected : [])
+            SettingsFoldToggle(title: String(localized: "common.more", defaultValue: "Plus", bundle: .main),
+                               isUnfolded: $showsMoreInformation)
 
             if showsMoreInformation {
                 infoRow(icon: "apple.logo", title: String(localized: "about.info.platform", defaultValue: "Plateforme", bundle: .main), value: "iOS \(UIDevice.current.systemVersion)", color: accentColor)

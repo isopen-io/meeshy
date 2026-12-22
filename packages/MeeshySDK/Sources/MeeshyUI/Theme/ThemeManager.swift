@@ -4,7 +4,7 @@ import MeeshySDK
 
 // MARK: - Theme Preference
 
-public enum ThemePreference: String, CaseIterable {
+public enum ThemePreference: String, CaseIterable, Sendable {
     case system
     case light
     case dark

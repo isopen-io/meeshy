@@ -40,7 +40,7 @@ struct SecurityPhoneSection: View {
                         .transition(.opacity)
                 }
             }
-            .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: phoneFlow.error)
+            .meeshyMotion(.rise, value: phoneFlow.error)
             .background(SettingsSectionBackground(tint: MeeshyColors.indigo400Hex))
         }
         .onAppear { phoneFlow.reducesMotion = reduceMotion }

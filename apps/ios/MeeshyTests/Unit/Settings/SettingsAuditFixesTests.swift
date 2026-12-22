@@ -1,6 +1,7 @@
 import XCTest
 import Combine
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// Les constats d'audit des Réglages (#18315) soldés avec les deux strates
@@ -160,11 +161,73 @@ final class SettingsAuditFixesTests: XCTestCase {
 
     func test_securityErrors_fadeIn_insteadOfJumping() throws {
         let phone = try code("Meeshy/Features/Settings/Views/SecurityPhoneSection.swift")
-        XCTAssertTrue(phone.contains("reduced: MeeshyMotion.reducedFade, value: phoneFlow.error)"))
+        XCTAssertTrue(phone.contains(".meeshyMotion(.rise, value: phoneFlow.error)"))
         let email = try code("Meeshy/Features/Settings/Views/SecurityEmailSection.swift")
-        XCTAssertTrue(email.contains("reduced: MeeshyMotion.reducedFade, value: emailError)"))
+        XCTAssertTrue(email.contains(".meeshyMotion(.rise, value: emailError)"))
         for source in [phone, email] {
             XCTAssertTrue(source.contains(".transition(.opacity)"))
         }
+    }
+}
+
+/// La passe d'interface des Réglages (#25634, règles de #21517) : le kit
+/// remplace ce qui était dessiné à la main, chaque mouvement passe par un jeton
+/// de K26, et rien n'est écrit deux fois sur un même écran.
+@MainActor
+final class SettingsKitPassTests: XCTestCase {
+
+    private func code(_ path: String) throws -> String {
+        AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+    }
+
+    private static let views = "Meeshy/Features/Settings/Views/"
+
+    // MARK: - Thème
+
+    func test_themeTile_isFixed_andNeverOneOfThePickerGlyphs() {
+        XCTAssertFalse(ThemePreference.allCases.map(\.icon).contains(SettingsView.themeTileIcon),
+                       "la tuile redisait le segment choisi juste dessous")
+    }
+
+    func test_themePicker_offersTheThreePreferences_inOrder_withTheirGlyphs() {
+        let options = SettingsThemePicker.options
+        XCTAssertEqual(options.map(\.id), ThemePreference.allCases)
+        XCTAssertEqual(options.map(\.systemImage), ThemePreference.allCases.map(\.icon))
+    }
+
+    func test_themePicker_isTheKitSegmented_neverHandDrawnSegments() throws {
+        let picker = try code(Self.views + "SettingsThemePicker.swift")
+        XCTAssertTrue(picker.contains("MeeshySegmented("))
+        XCTAssertFalse(picker.contains("RoundedRectangle("))
+    }
+
+    // MARK: - Mouvement
+
+    func test_settingsScreen_movesOnlyThroughK26Tokens() throws {
+        let settings = try code(Self.views + "SettingsView.swift")
+        XCTAssertTrue(settings.contains("meeshyWithMotion(.morph, reduceMotion: reduceMotion)"), "le thème")
+        XCTAssertTrue(settings.contains("meeshyWithMotion(.travel, reduceMotion: reduce)"), "le défilement vers un réglage désigné")
+        XCTAssertTrue(settings.contains(".meeshyMotion(.rise, value: readingModesEnabled)"), "la Rivière")
+        XCTAssertFalse(settings.contains("MeeshyAnimation."))
+        XCTAssertFalse(settings.contains(".easeInOut"))
+    }
+
+    func test_folds_shareOneToggle_whoseChevronTurnsUnderTheRiseToken() throws {
+        let fold = try code(Self.views + "SettingsAnnexFold.swift")
+        XCTAssertTrue(fold.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
+        XCTAssertTrue(fold.contains(".rotationEffect(.degrees(isUnfolded ? 180 : 0))"))
+        XCTAssertFalse(fold.contains("MeeshyAnimation."))
+        let about = try code(Self.views + "AboutView.swift")
+        XCTAssertTrue(about.contains("SettingsFoldToggle("))
+        XCTAssertFalse(about.contains("chevron.up"), "deux plis, deux gestes : le chevron d'À propos s'échangeait")
+        XCTAssertFalse(about.contains(".isSelected"), "un pli s'annonce Déplié/Replié, pas sélectionné")
+    }
+
+    func test_securityErrorsAndSteps_moveUnderTheRiseToken() throws {
+        let email = try code(Self.views + "SecurityEmailSection.swift")
+        XCTAssertTrue(email.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion, change)"))
+        let flow = try code("Meeshy/Features/Settings/ViewModels/PhoneChangeFlowModel.swift")
+        XCTAssertTrue(flow.contains("meeshyWithMotion(.rise, reduceMotion: reducesMotion, change)"))
+        for source in [email, flow] { XCTAssertFalse(source.contains("MeeshyAnimation.")) }
     }
 }
