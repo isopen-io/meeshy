@@ -6,12 +6,13 @@ import { describe, expect, test } from 'bun:test';
  * **LES BOUTONS DU STUDIO ET DU COMPOSEUR PASSENT PAR LA CHARTE** (#25792,
  * critère 3 de #8936) — `docs/product/charte-visuelle-web.md` § 3 : une action
  * libellée est un `MeeshyButton` (ou `btn-primary` quand elle est un lien), une
- * action ronde à glyphe seul est un `btn-icon`. Chaque ligne nomme le bouton
+ * action ronde à glyphe seul est un `btn-icon`, la pastille de suppression d'une
+ * page est la `MeeshyDeleteDot` du kit (K57, #25840). Chaque ligne nomme le bouton
  * par le texte qu'il porte (clé de catalogue ou attribut de sonde) et la
  * primitive qui le dessine ; l'élément qui contient cette ancre doit l'être.
  */
 
-type Primitive = 'MeeshyButton' | 'MeeshyButtonLink' | 'MeeshyGlassButtonFace' | 'btn-icon' | 'btn-primary';
+type Primitive = 'MeeshyButton' | 'MeeshyButtonLink' | 'MeeshyGlassButtonFace' | 'MeeshyDeleteDot' | 'btn-icon' | 'btn-primary';
 
 const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primitive])[] = [
   ['routes/story-compose-footer.tsx', 'data-story-retouch-done', 'MeeshyButton'],
@@ -42,11 +43,12 @@ const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primiti
   ['components/composer-tray.tsx', "'composer.recording.cancel'", 'MeeshyGlassButtonFace'],
   ['components/composer-tray.tsx', "'composer.recording.stop'", 'MeeshyGlassButtonFace'],
   ['components/composer-tray.tsx', "'composer.recording.send'", 'MeeshyGlassButtonFace'],
+  ['routes/story-compose-pages.tsx', 'data-story-studio-page-delete', 'MeeshyDeleteDot'],
 ];
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 
-const OPENERS = /<(MeeshyButton|button|Link)(?=[\s>])/g;
+const OPENERS = /<(MeeshyButton|MeeshyDeleteDot|button|Link)(?=[\s>])/g;
 
 /** L'élément ouvert le plus proche AVANT l'ancre : son nom et sa balise ouvrante. */
 const hostOf = (text: string, anchor: string): { readonly tag: string; readonly opening: string } | null => {
@@ -67,6 +69,7 @@ const bodyOf = (text: string, anchor: string, tag: string): string => {
 
 const drawnBy = (host: { readonly tag: string; readonly opening: string; readonly body: string }): Primitive | null => {
   if (host.tag === 'MeeshyButton') return 'MeeshyButton';
+  if (host.tag === 'MeeshyDeleteDot') return 'MeeshyDeleteDot';
   if (host.tag === 'Link' && /\bmeeshyButtonLinkProps\(/.test(host.opening)) return 'MeeshyButtonLink';
   if (host.tag === 'button' && /<MeeshyGlassButtonFace[\s>]/.test(host.body)) return 'MeeshyGlassButtonFace';
   if (/\bbtn-icon\b/.test(host.opening)) return 'btn-icon';
