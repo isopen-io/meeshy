@@ -106,6 +106,19 @@ final class ComposerPassGuardTests: XCTestCase {
         }
     }
 
+    /// Un verre posé dans une plaque ne dessine rien : un bouton `kind: .glass` n'y
+    /// serait qu'un mot nu, et un bouton rond qu'un glyphe nu.
+    func test_buttonsInsideAPlate_keepAVisibleShape() throws {
+        for name in ["ComposerSceneFrise.swift", "ComposerMediaVolume.swift"] {
+            let source = try code(name)
+            XCTAssertFalse(source.contains("kind: .glass"), "\(name) : un bouton de verre dans une plaque est invisible")
+            XCTAssertTrue(source.contains("kind: .tinted, size: .s36"), "\(name) : la capsule d'un bouton de plaque")
+        }
+        for name in ["ComposerSceneFrise.swift", "ComposerSelectionRail.swift"] {
+            XCTAssertTrue(try code(name).contains(".modifier(ComposerPlateDisc(diameter: "), "\(name) : le disque d'un bouton de plaque")
+        }
+    }
+
     func test_intakeGhost_mountsTheKitRingAndButton() throws {
         let ghost = try code("ComposerSceneIntakeGhost.swift")
         XCTAssertTrue(ghost.contains("MeeshyProgressRing(progress: intake.ringFraction, label: nil"))

@@ -102,15 +102,15 @@ struct ComposerCaptureZoomBar: View {
             case .presets(let crans):
                 ComposerCaptureZoomPresets(factor: factor, presets: crans, onSelect: onSelect)
                     .matchedGeometryEffect(id: "zoom.bar", in: morph)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyTransition(.scale(scale: 0.6).combined(with: .opacity))
             case .chip:
                 ComposerCaptureZoomChip(factor: factor, onStep: onStep)
                     .matchedGeometryEffect(id: "zoom.bar", in: morph)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyTransition(.scale(scale: 0.6).combined(with: .opacity))
             case .morphing:
                 ComposerCaptureZoomMorphPill(reduceMotion: reduceMotion)
                     .matchedGeometryEffect(id: "zoom.bar", in: morph)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyTransition(.scale(scale: 0.6).combined(with: .opacity))
             case .hidden:
                 EmptyView()
             }

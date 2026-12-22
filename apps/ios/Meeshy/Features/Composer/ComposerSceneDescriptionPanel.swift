@@ -171,7 +171,7 @@ struct ComposerSceneDescriptionPanel: View {
         )
         .background { flouDeScene }
         .contentShape(Rectangle())
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .meeshyTransition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     /// **Le texte SEUL, sur un léger flou de la scène** (#5008, directive

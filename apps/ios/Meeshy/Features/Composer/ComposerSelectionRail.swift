@@ -91,6 +91,7 @@ struct ComposerSelectionRail: View {
             action()
         } label: {
             ComposerSceneRoundGlyph(symbol: symbol)
+                .modifier(ComposerPlateDisc(diameter: ComposerSceneRoundGlyph.size))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))

@@ -17,26 +17,14 @@ import MeeshyUI
 // donc toujours `false`. Le jour où cet écran existe (#4288), chacun de ces
 // sites devient faux en silence, sans qu'une ligne n'ait changé chez lui.
 //
-// L'idiome à recopier, celui de `ConversationAnimatedBackground` et des huit
-// autres sites qui lisent les DEUX moitiés :
+// Pour lire les DEUX moitiés d'une ligne : `@MeeshyReduceMotion` (MeeshyUI).
 //
 // ```swift
-// @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-// @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-// private var reduceMotion: Bool {
-//     MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
-// }
+// @MeeshyReduceMotion private var reduceMotion
 // ```
 //
-// > **Pourquoi pas un `@propertyWrapper` `DynamicProperty`, qui dirait la
-// > même chose en une ligne ?** Parce qu'il n'en existe AUCUN dans le dépôt,
-// > que la cible compile sous `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`
-// > (SE-0466), et qu'aucune chaîne d'outils de ce plan de travail ne peut
-// > type-checker du SwiftUI. Une CI iOS rouge bloque TOUTES les PR iOS : on
-// > livre l'idiome PROUVÉ et on propose l'abstraction à part (#4289), plutôt
-// > que de deviner une isolation — c'est exactement l'erreur de 252i, où des
-// > marqueurs `nonisolated` posés « par sécurité » ont coûté huit erreurs de
-// > compilation.
+// Les vues qui déclarent encore les deux `@Environment` et passent par
+// `MeeshyMotion.shouldReduce(system:userForced:)` disent la même chose.
 //
 // Quand le mouvement à supprimer est un simple `.animation(_:value:)`, ne rien
 // déclarer du tout : `.meeshyAnimation(_:value:)` (SDK) lit les deux moitiés

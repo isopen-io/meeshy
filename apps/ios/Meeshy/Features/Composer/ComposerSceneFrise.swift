@@ -147,10 +147,11 @@ struct ComposerSceneFrise: View {
     private func glyphe(_ symbole: String, libelle: String, action: @escaping () -> Void) -> some View {
         MeeshyGlassButton(systemImage: symbole, label: libelle, size: .s32, tone: .deep, action: action)
             .frame(width: 44, height: 44)
+            .modifier(ComposerPlateDisc(diameter: 32))
     }
 
     private func jeton(_ titre: String, action: @escaping () -> Void) -> some View {
-        MeeshyButton(titre, kind: .glass, size: .s36, action: action)
+        MeeshyButton(titre, kind: .tinted, size: .s36, tint: .white, action: action)
             .frame(minHeight: 44)
     }
 

@@ -120,8 +120,8 @@ struct ComposerMediaVolumeDial: View {
     }
 
     private var resetControl: some View {
-        MeeshyButton(ComposerAdjustCopy.reset, systemImage: "arrow.uturn.backward", kind: .glass, size: .s36,
-                     action: reset)
+        MeeshyButton(ComposerAdjustCopy.reset, systemImage: "arrow.uturn.backward", kind: .tinted, size: .s36,
+                     tint: .white, action: reset)
     }
 
     private func reset() {

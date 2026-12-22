@@ -15,3 +15,19 @@ struct ComposerScenePlate: ViewModifier {
                             tone: .deep, density: .dense, tint: tint)
     }
 }
+
+/// **Le disque d'un bouton rond posé DANS une plaque** — le verre du kit n'y
+/// dessine rien (une plaque ne porte pas de seconde matière) et le genre `soft`
+/// non plus sous Liquid Glass : sans ce voile, le bouton ne serait qu'un glyphe
+/// nu. L'opacité est celle du voile doux du kit.
+struct ComposerPlateDisc: ViewModifier {
+    let diameter: CGFloat
+
+    func body(content: Content) -> some View {
+        content.background {
+            Circle()
+                .fill(Color.white.opacity(MeeshyGlassButtonRecipe.softRestOpacity))
+                .frame(width: diameter, height: diameter)
+        }
+    }
+}

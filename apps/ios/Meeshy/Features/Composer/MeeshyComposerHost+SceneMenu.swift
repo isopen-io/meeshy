@@ -76,7 +76,7 @@ extension MeeshyComposerHost {
                         }
                     }
                     .offset(x: cadre.minX, y: cadre.minY)
-                    .transition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
+                    .meeshyTransition(.scale(scale: 0.92, anchor: .top).combined(with: .opacity))
             }
         }
         .frame(width: container.width, height: container.height, alignment: .topLeading)
