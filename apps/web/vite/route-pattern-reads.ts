@@ -75,11 +75,11 @@ const keyName = (node: unknown): string | null => {
 export const staticKey = (member: AstNode): string | null =>
   member['computed'] === true && !(isNode(member['property']) && member['property'].type === 'Literal') ? null : keyName(member['property']);
 
-/** Un nom JSX qui désigne une liaison : l'objet de `<u.screen />`, ou un composant `<Screen />`. */
+/** Un nom JSX qui désigne une liaison : l'objet de `<u.screen />`, ou toute balise qui n'est pas intrinsèque (le critère d'oxc : ni initiale minuscule ASCII, ni tiret — `<É />` est une liaison). */
 const isJsxReference = (node: AstNode, parent: AstNode | undefined): boolean =>
   parent !== undefined &&
   ((parent.type === 'JSXMemberExpression' && parent['object'] === node) ||
-    (['JSXOpeningElement', 'JSXClosingElement'].includes(parent.type) && parent['name'] === node && /^[A-Z_$]/.test(String(node['name']))));
+    (['JSXOpeningElement', 'JSXClosingElement'].includes(parent.type) && parent['name'] === node && !/^[a-z]|-/.test(String(node['name']))));
 
 /** Une Identifier qui désigne une liaison (et non une clé de propriété, un libellé, un spécificateur). */
 export const isReference = (node: AstNode, parent: AstNode | undefined): boolean => {
@@ -247,9 +247,16 @@ const exportedNames = (located: readonly Located[]): ReadonlySet<string> =>
     }),
   );
 
-/** Un module qui peut lire un nom sans l'écrire : `eval(…)` direct, `with`. */
+/** L'appelé sous ses enveloppes : `(eval)`, `(eval as F)`, `eval!` et `(eval satisfies F)` restent l'`eval` direct une fois le TypeScript effacé. */
+const bareCallee = (node: unknown): unknown => (isNode(node) && WRAPPERS.has(node.type) ? bareCallee(node['expression']) : node);
+
+/** Un module qui peut lire un nom sans l'écrire : `eval(…)` direct, enveloppé ou non, `with`. */
 const readsUnnamed = (located: readonly Located[]): boolean =>
-  located.some(({ node }) => node.type === 'WithStatement' || (node.type === 'CallExpression' && isNode(node['callee']) && node['callee'].type === 'Identifier' && node['callee']['name'] === 'eval'));
+  located.some(({ node }) => {
+    if (node.type === 'WithStatement') return true;
+    const callee = node.type === 'CallExpression' ? bareCallee(node['callee']) : null;
+    return isNode(callee) && callee.type === 'Identifier' && callee['name'] === 'eval';
+  });
 
 /** L'index des références d'un module, nom par nom, pour suivre une route nommée ; `null` pour un nom qui en sort. */
 export function referenceIndex(located: readonly Located[]): References {
