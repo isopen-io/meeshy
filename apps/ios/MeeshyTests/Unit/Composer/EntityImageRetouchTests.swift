@@ -70,6 +70,46 @@ final class EntityImageRetouchTests: XCTestCase {
         XCTAssertNil(EntityImageRetouch.image(from: .video(URL(fileURLWithPath: "/tmp/x.mov")), format: .avatar))
     }
 
+    // MARK: - Détachée puis rattachée (#25899)
+
+    /// **Le sélecteur de photos, en se fermant, détache la retouche un instant** (#25899) : elle se rouvre sur la même
+    /// image, et l'hôte ne reçoit rien. Le désarmement de la session se lisait « Annuler », et l'image disparaissait.
+    func test_25899_aRetouchDetachedThenReattached_staysOpen_andAnswersNothing() throws {
+        var annulees = 0
+        var remises = 0
+        let ecran = RenderedScreen(EntityImageRetouch(image: Self.picked(width: 300, height: 300), format: .banner,
+                                                      onDone: { _ in remises += 1 }, onCancel: { annulees += 1 }))
+        defer { ecran.dismount() }
+        let termine = ComposerCaptureCopy.done
+        XCTAssertTrue(ComposerEditToolsTests.settles { ecran.labels.contains(termine) }, "à l'ouverture : \(ecran.labels)")
+
+        let parent = try XCTUnwrap(ecran.root.superview)
+        for absence in [0, 0.02, 0.1, 0.3] {
+            ecran.root.removeFromSuperview()
+            CATransaction.flush()
+            if absence > 0 { RunLoop.current.run(until: Date().addingTimeInterval(absence)) }
+            parent.addSubview(ecran.root)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            XCTAssertEqual(annulees, 0, "détachée \(absence) s : ce n'est pas « Annuler »")
+        }
+
+        XCTAssertTrue(ComposerEditToolsTests.settles { ecran.labels.contains(termine) }, "rattachée : \(ecran.labels)")
+        XCTAssertEqual(annulees, 0)
+        XCTAssertEqual(remises, 0)
+    }
+
+    /// Seul le geste de l'auteur abandonne : éteindre la session n'en est pas un.
+    func test_25899_onlyTheAuthorAbandons_notTheDisarm() {
+        let eteinte = Self.session(.avatar)
+        eteinte.disarm()
+        XCTAssertFalse(eteinte.phase.isEditing)
+        XCTAssertEqual(eteinte.discardPrompt.abandonedEdits, 0)
+
+        let abandonnee = Self.session(.avatar)
+        abandonnee.cancelEditing()
+        XCTAssertEqual(abandonnee.discardPrompt.abandonedEdits, 1)
+    }
+
     // MARK: - Annuler ne pose rien
 
     func test_cancel_deliversNothing() async {
