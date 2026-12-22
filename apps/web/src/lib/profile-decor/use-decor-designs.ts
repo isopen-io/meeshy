@@ -5,9 +5,8 @@ import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
 import type { BannerFrameDesign } from '@meeshy/shared/types/banner-frame-design';
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 
-import { apiOrigin } from '../api/api-origin';
-import { createContractLoader, type ContractLoader } from './contracts';
 import { resolveBanner, resolveBannerFrame, resolveRing, type ContractStore } from './resolve';
+import { sharedContractLoader } from './shared-contract-loader';
 
 /**
  * **LES DESSINS D'UN DÉCOR SERVI** (#10632) — du `ServedProfileDecor` d'un
@@ -17,12 +16,6 @@ import { resolveBanner, resolveBannerFrame, resolveRing, type ContractStore } fr
  * se charge ensuite (adressé par contenu, retenu pour la session) et le dessin
  * apparaît à son arrivée — jamais un spinner, jamais une erreur.
  */
-
-
-let shared: ContractLoader | null = null;
-
-/** Le chargeur de contrats de la session — un seul, pour que deux écrans ne redemandent jamais le même contrat. */
-export const sharedContractLoader = (): ContractLoader => (shared ??= createContractLoader({ origin: apiOrigin() }));
 
 export type DecorDesigns = {
   readonly ring: AvatarRingDesign | null;

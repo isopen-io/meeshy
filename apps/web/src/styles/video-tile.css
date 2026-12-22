@@ -1,0 +1,39 @@
+/* LA TUILE VIDÉO DU FIL (#21550) — les deux contrôles de tête montent sur
+   `--motion-rise` quand la lecture part ; le ▶︎ central s'enfonce à l'appui et
+   revient sur le ressort du kit. `backwards` : la montée ne fige pas la
+   transformation, le verre du kit garde son propre rebond. Seuls `transform`,
+   `scale` et `opacity` s'animent ; sous mouvement réduit, rien ne bouge. */
+.video-tile-head {
+  animation: video-tile-head-rise var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+@keyframes video-tile-head-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.9);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.video-tile-play {
+  transition: scale var(--motion-morph-duration) var(--motion-morph);
+}
+
+.video-tile-play:active {
+  scale: 0.9;
+  transition-duration: 90ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-tile-head {
+    animation: none;
+  }
+
+  .video-tile-play:active {
+    scale: none;
+  }
+}

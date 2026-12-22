@@ -9,6 +9,7 @@ import { loadBatteryCatalog } from '@/lib/i18n-battery-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { BUILTIN_RING_PACKS } from '@/lib/profile-decor/catalog';
 import { createActMounter } from '@/test-support/act-mount';
+import { fixtureRealtimeSettled } from '@/test-support/fixture-realtime-settled';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import type { ConversationFlags } from '@/lib/api/preferences';
@@ -42,6 +43,8 @@ beforeAll(async () => {
   await loadInterfaceCatalog('fr');
   await loadBatteryCatalog('fr');
   await loadNotificationRowCatalog('fr');
+  await fixtureRealtimeSettled();
+  appQueryClient.clear();
 });
 
 afterAll(async () => {
