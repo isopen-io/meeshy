@@ -7,7 +7,8 @@ import org.junit.Test
 /**
  * #24220 — LE SITE UNIQUE de la plaque, miroir de `CallPlaqueQueueTests.test_thePillDrawsThePlaque_andTheOldNoticePillIsGone`
  * (iOS #24192) : la plaque est dessinée DANS le verre de la pilule, sur la ligne des informations secondaires — sous les
- * sous-titres, au-dessus des boutons —, jamais dans un verre à elle ni par-dessus l'écran qui sonne.
+ * sous-titres, au-dessus des boutons —, jamais dans un verre à elle. Seule exception, #25690 : AVANT la connexion, sans
+ * pilule, l'annonce se montre en haut de l'écran qui sonne ([CallEarlyAnnouncement]), dans le même verre que la pilule.
  */
 class CallPlaqueSiteGuardTest {
 
@@ -47,6 +48,7 @@ class CallPlaqueSiteGuardTest {
     @Test
     fun `no plaque lives outside the pill`() {
         assertThat(code("CallScreen.kt")).doesNotContain("CallPlaque")
+        assertThat(code("CallEarlyAnnouncement.kt").lines().count { it.contains("CallPlaqueRow(") }).isEqualTo(1)
         val layout = code("CallConnectedLayout.kt")
         val rowSites = Regex("""CallPlaqueRow\(""").findAll(layout).map { layout.substring(0, it.range.first).takeLast(80) }.toList()
         assertThat(rowSites.all { it.contains("plaqueRow = { plaque ->") }).isTrue()

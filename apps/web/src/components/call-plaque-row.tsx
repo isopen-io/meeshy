@@ -38,6 +38,18 @@ function Chip({ title, accent, onPress, data }: { readonly title: string; readon
   );
 }
 
+/** `captions.bubble` (iOS) : une bulle de dialogue à deux lignes de sous-titre ; un autre nom reste un glyphe de texte. */
+function PlaqueSymbol({ symbol }: { readonly symbol: string | null | undefined }) {
+  if (symbol === undefined || symbol === null) return null;
+  if (symbol !== 'captions.bubble') return <span aria-hidden="true">{symbol} </span>;
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="me-1.5 inline-block align-[-2px]" data-call-plaque-symbol={symbol}>
+      <path d="M4 5h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+      <path d="M7 9.5h5M14 9.5h3M7 12.5h3M12 12.5h5" />
+    </svg>
+  );
+}
+
 export function CallPlaqueRow({ plaque, autoDismissMs: delay, posted, language, onAnswer, onDismiss }: Props) {
   useEffect(() => {
     if (delay === null) return undefined;
@@ -50,7 +62,7 @@ export function CallPlaqueRow({ plaque, autoDismissMs: delay, posted, language, 
       <style>{KEYFRAMES}</style>
       <div className="flex w-full items-center gap-2">
         <p className="min-w-0 flex-1 py-1 text-start text-mini font-medium text-on-media" aria-hidden={what.kind === 'announcement' ? true : undefined} data-call-plaque-words="">
-          {plaque.symbol === undefined || plaque.symbol === null ? null : <span aria-hidden="true">{plaque.symbol} </span>}
+          <PlaqueSymbol symbol={plaque.symbol} />
           {plaque.text}
         </p>
         {what.kind === 'waiting' ? <Chip title={what.cancel} accent={false} onPress={() => onAnswer(false)} data="cancel" /> : null}

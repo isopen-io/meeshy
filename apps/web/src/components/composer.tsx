@@ -9,6 +9,7 @@ import { ComposerLine, type ComposerLineRight } from './composer-line';
 import { ComposerWandButton } from './composer-wand-button';
 import { useComposerFold, useReportComposerPending } from './thread-composer-fold';
 import { ComposerContentCard } from './composer-content-card';
+import { ComposerBand } from './composer-band';
 import { ComposerReplyBand } from './composer-reply-band';
 import { confirmSendGesture } from './composer-send-rebound';
 import { MentionFieldPanel } from './mention-suggestions';
@@ -741,52 +742,55 @@ export const Composer = memo(function Composer({
     <div ref={rootRef} data-composer className="relative flex flex-col pb-safe" style={shield.chromeStyle}>
       <MentionFieldPanel field={mention} language={uiLanguage} />
 
-      {replyTo ? <ComposerReplyBand replyTo={replyTo} language={uiLanguage} onCancel={onCancelReply} /> : null}
+      <ComposerBand>{replyTo ? <ComposerReplyBand replyTo={replyTo} language={uiLanguage} onCancel={onCancelReply} /> : null}</ComposerBand>
       <ComposerContentCard text={text} />
 
       {/* AU-DESSUS DE LA RANGÉE, sous la citation — la place qu'iOS donne à
           `customAttachmentsPreview` (`+Layout.swift:165-171`) : ce qui DÉCRIT
           le message à partir se lit avant le champ, jamais coincé entre le
           champ et le bord de l'écran. */}
-      {showAbove ? (
-        <Suspense fallback={null}>
-          <ComposerTray
-            variant="above"
-            pending={pending}
-            onRemove={removeAttachment}
-            onReplace={(localId, file) => {
-              releasePreviewUrl(localId);
-              setPending((prev) => replacePendingAttachment(prev, localId, file));
-            }}
-            notice={notice}
-            place={locator.place}
-            onRemovePlace={locator.clear}
-          />
-        </Suspense>
-      ) : null}
+      <ComposerBand>
+        {showAbove ? (
+          <Suspense fallback={null}>
+            <ComposerTray
+              variant="above"
+              pending={pending}
+              onRemove={removeAttachment}
+              onReplace={(localId, file) => {
+                releasePreviewUrl(localId);
+                setPending((prev) => replacePendingAttachment(prev, localId, file));
+              }}
+              notice={notice}
+              place={locator.place}
+              onRemovePlace={locator.clear}
+            />
+          </Suspense>
+        ) : null}
+      </ComposerBand>
 
       {/* AU-DESSUS DE LA LIGNE (#24424) — le menu de la baguette et la barre d'options de l'éphémère (§ E), le rail
           d'emojis (§ F1), la bande du vocal (§ I) : jamais une rangée d'outils permanente. */}
-      {band.occupant === 'wand' ? (
-        <Suspense fallback={null}>
-          <ComposerWandMenu
-            id={wandMenuId}
-            page={wand.page}
-            rows={wand.rows}
-            language={uiLanguage}
-            onRow={wand.onRow}
-            onClose={wand.close}
-            trigger={band.wandDoor}
-            returnFocusTo={band.returnFocusTo}
-            ephemeral={wand.optionsBar ? { seconds: shield.shown.ephemeralSeconds, onSelect: wand.setEphemeralSeconds } : null}
-          />
-        </Suspense>
-      ) : null}
-      {band.occupant === 'emojiRail' ? (
-        <Suspense fallback={null}>
-          <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} />
-        </Suspense>
-      ) : null}
+      <ComposerBand>
+        {band.occupant === 'wand' ? (
+          <Suspense fallback={null}>
+            <ComposerWandMenu
+              id={wandMenuId}
+              page={wand.page}
+              rows={wand.rows}
+              language={uiLanguage}
+              onRow={wand.onRow}
+              onClose={wand.close}
+              trigger={band.wandDoor}
+              returnFocusTo={band.returnFocusTo}
+              ephemeral={wand.optionsBar ? { seconds: shield.shown.ephemeralSeconds, onSelect: wand.setEphemeralSeconds } : null}
+            />
+          </Suspense>
+        ) : band.occupant === 'emojiRail' ? (
+          <Suspense fallback={null}>
+            <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} />
+          </Suspense>
+        ) : null}
+      </ComposerBand>
 
       {languageSheetOpen ? (
         <Suspense fallback={null}>
@@ -823,7 +827,6 @@ export const Composer = memo(function Composer({
         </Suspense>
       ) : null}
 
-
       {fileHovering ? <ComposerDropVeil language={uiLanguage} /> : null}
 
       {capturing
@@ -841,12 +844,14 @@ export const Composer = memo(function Composer({
           )
         : null}
 
-      {isRecording ? (
-        <Suspense fallback={<div style={{ minHeight: 56 }} aria-hidden />}>
-          <ComposerTray variant="voice-band" recorderState={recorder.state} mark={voice.mark} onStop={voice.stopToTray} limitMs={VOICE_RECORDING_MAX_MS} />
-        </Suspense>
-      ) : null}
-      {focused && hasSelection && !isRecording ? <ComposerFormatBar onFormat={applyEmphasis} /> : null}
+      <ComposerBand>
+        {isRecording ? (
+          <Suspense fallback={<div style={{ minHeight: 56 }} aria-hidden />}>
+            <ComposerTray variant="voice-band" recorderState={recorder.state} mark={voice.mark} onStop={voice.stopToTray} limitMs={VOICE_RECORDING_MAX_MS} />
+          </Suspense>
+        ) : null}
+      </ComposerBand>
+      <ComposerBand>{focused && hasSelection && !isRecording ? <ComposerFormatBar onFormat={applyEmphasis} /> : null}</ComposerBand>
       <ComposerLine
         language={uiLanguage}
         placement={placement}

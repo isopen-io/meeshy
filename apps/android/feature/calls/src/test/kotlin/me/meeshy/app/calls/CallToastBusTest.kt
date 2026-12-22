@@ -37,9 +37,9 @@ class CallToastBusTest {
     fun `a posted toast reaches the plaque, in posting order, the failure marked urgent`() {
         val bus = bus()
 
-        bus.error("Recording failed")
-        bus.success("Captions on")
-        bus.info("Recording started")
+        bus.post(CallToast("Recording failed", FeedbackKind.Error))
+        bus.post(CallToast("Captions on", FeedbackKind.Success))
+        bus.post(CallToast("Recording started"))
 
         assertThat(bus.plaques.value.ids()).containsExactly("toast:Recording failed", "toast:Captions on", "toast:Recording started").inOrder()
         assertThat(bus.plaques.value.current).isEqualTo(CallPlaque("toast:Recording failed", "Recording failed", urgent = true))
@@ -109,9 +109,52 @@ class CallToastBusTest {
     fun `a different text is never deduplicated against another`() {
         val bus = bus()
 
-        assertThat(bus.info("Captions on")).isTrue()
-        assertThat(bus.info("Captions off")).isTrue()
+        assertThat(bus.post(CallToast("Captions on"))).isTrue()
+        assertThat(bus.post(CallToast("Captions off"))).isTrue()
         assertThat(bus.plaques.value.count).isEqualTo(2)
+    }
+
+    /** #25690 — iOS `controls.notice`, web `CONTROL_NOTICE_PLAQUE_ID` : le mot d'un contrôle remplace le précédent. */
+    @Test
+    fun `two control words in a row leave one plaque, the second text`() {
+        val bus = bus()
+
+        bus.info("Captions on")
+        bus.error("Recording failed")
+        bus.success("Screen share started")
+
+        assertThat(bus.plaques.value.ids()).containsExactly(CallToastBus.CONTROL_NOTICE_ID)
+        assertThat(bus.plaques.value.current?.text).isEqualTo("Screen share started")
+        assertThat(bus.plaques.value.current?.urgent).isFalse()
+    }
+
+    /** iOS `FeedbackToastManager.present` : le dernier mot gagne. « Activés, désactivés, activés » en moins de deux secondes laisse « activés ». */
+    @Test
+    fun `a control word that comes back after another one within the window is shown, never swallowed`() {
+        val bus = bus()
+
+        bus.info("Captions on")
+        elapse(300)
+        bus.info("Captions off")
+        elapse(300)
+        val back = bus.info("Captions on")
+
+        assertThat(back).isTrue()
+        assertThat(bus.plaques.value.ids()).containsExactly(CallToastBus.CONTROL_NOTICE_ID)
+        assertThat(bus.plaques.value.current?.text).isEqualTo("Captions on")
+    }
+
+    @Test
+    fun `a control word does not displace an announcement under its own id`() {
+        val bus = bus()
+        bus.post(CallToast("Camera: access denied", FeedbackKind.Error, onTap = {}))
+
+        bus.info("Captions on")
+        bus.info("Captions off")
+
+        assertThat(bus.plaques.value.ids()).containsExactly("toast:Camera: access denied", CallToastBus.CONTROL_NOTICE_ID).inOrder()
+        assertThat(bus.isTappable("toast:Camera: access denied")).isTrue()
+        assertThat(bus.isTappable(CallToastBus.CONTROL_NOTICE_ID)).isFalse()
     }
 
     @Test
@@ -127,7 +170,7 @@ class CallToastBusTest {
     fun `a burst without a host stays bounded and keeps the oldest news in order`() {
         val bus = bus()
 
-        repeat(20) { index -> bus.info("news $index") }
+        repeat(20) { index -> bus.post(CallToast("news $index")) }
 
         assertThat(bus.plaques.value.count).isEqualTo(CallToastBus.MAX_PENDING)
         assertThat(bus.plaques.value.current?.text).isEqualTo("news 0")
@@ -136,7 +179,7 @@ class CallToastBusTest {
     @Test
     fun `a request goes ahead of the announcements that wait and is never refused by a full queue`() {
         val bus = bus()
-        repeat(CallToastBus.MAX_PENDING) { index -> bus.info("news $index") }
+        repeat(CallToastBus.MAX_PENDING) { index -> bus.post(CallToast("news $index")) }
 
         val posted = bus.post(CallPlaque("ask", "Allow?", CallPlaqueKind.Request(accept = "Allow", decline = "Refuse")))
 
@@ -147,8 +190,8 @@ class CallToastBusTest {
     @Test
     fun `dismissing a plaque brings the next one`() {
         val bus = bus()
-        bus.info("one")
-        bus.info("two")
+        bus.post(CallToast("one"))
+        bus.post(CallToast("two"))
 
         bus.dismiss("toast:one")
 
@@ -198,7 +241,7 @@ class CallToastBusTest {
     fun `only an announcement with an action is tappable`() {
         val bus = bus()
         bus.post(CallToast("Camera: access denied", FeedbackKind.Error, onTap = {}))
-        bus.info("plain")
+        bus.post(CallToast("plain"))
 
         assertThat(bus.isTappable("toast:Camera: access denied")).isTrue()
         assertThat(bus.isTappable("toast:plain")).isFalse()

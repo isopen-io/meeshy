@@ -11,7 +11,7 @@ import { monotonicClock } from './call-captions';
 import { createCaptions, type CaptionsContext, type CaptionsDeps, type CaptionsPort } from './call-captions-controller';
 import { recognitionFor } from './call-shell-speech';
 import { askTranscription, cancelTranscriptionAsk } from './call-transcription-ask';
-import { browserMicrophonePermission } from './call-transcription-permission';
+import { browserTranscriptionConsent, type ConsentStorage } from './call-transcription-permission';
 import { browserSpeech, recognitionOf, type RecognitionConstructor } from './call-speech';
 
 /**
@@ -47,6 +47,18 @@ function recognition(): RecognitionConstructor | null {
   return __SHELL__ ? recognitionFor(scope, coqueCourante()) : recognitionOf(scope);
 }
 
+function viewerScope(): string {
+  return resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? 'guest';
+}
+
+function consentStorage(): ConsentStorage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 let sequence = 0;
 
 function utteranceId(): string {
@@ -57,7 +69,7 @@ function utteranceId(): string {
 
 /** Ce que le navigateur remet au contrôleur ; son horloge est `monotonicClock`, celle que le panneau lit par défaut (#20320). */
 export function browserCaptionsDeps(): CaptionsDeps {
-  const microphone = browserMicrophonePermission(typeof window === 'undefined' ? null : window);
+  const consent = browserTranscriptionConsent({ storage: consentStorage(), scope: viewerScope() });
   return {
     speech: browserSpeech(recognition()),
     language: spokenLanguage,
@@ -67,12 +79,12 @@ export function browserCaptionsDeps(): CaptionsDeps {
     elapsed: monotonicClock,
     // #13720 — fail-closed : régime connu du cache ET en clair, comme la réponse rapide d'un refus d'appel.
     serverMayHearCaptions: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
-    // #24380 — la demande de transcrire MA voix : le navigateur la dit, la plaque la pose quand seul l'autre lit.
-    permission: microphone.read,
-    requestPermission: microphone.request,
+    // #24380 — la demande de transcrire MA voix : l'accord retenu (D-270), la plaque le demande quand seul l'autre lit.
+    permission: consent.read,
+    requestPermission: consent.request,
     ask: askTranscription,
     cancelAsk: cancelTranscriptionAsk,
-    permissionKnown: microphone.known,
+    permissionKnown: consent.known,
   };
 }
 

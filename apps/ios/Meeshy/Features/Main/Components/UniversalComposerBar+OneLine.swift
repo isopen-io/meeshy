@@ -10,8 +10,8 @@ extension UniversalComposerBar {
               mentions: mentionSource != nil, camera: resolvedOnCamera != nil, language: true)
     }
 
-    /// Au repos, les boutons flottent autour du champ, sans plaque (#25386).
-    var restsCompact: Bool { ComposerRestLaw.isAtRest(.init(engaged: oneLine.menuFocus.engaged(fieldFocused: isFocused), hasContent: hasContent, recording: effectiveIsRecording, panelOpen: showAttachOptions, accompanied: editBanner != nil || replyBanner != nil || customAttachmentsPreview != nil, bandOpen: oneLine.emojiRail || ephemeralRailOpen || dominantProtection != nil)) }
+    /// Ce qui s'ouvre avec la ligne, donc ce qui appelle la plaque (#25712) ; la bande au-dessus se dit elle-même.
+    var plateContext: ComposerPlateLaw.Context { .init(recording: effectiveIsRecording, panelOpen: showAttachOptions, quoted: editBanner != nil || replyBanner != nil, attached: customAttachmentsPreview != nil || !allAttachments.isEmpty) }
 
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(
