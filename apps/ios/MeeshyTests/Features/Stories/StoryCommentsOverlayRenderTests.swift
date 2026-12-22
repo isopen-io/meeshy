@@ -127,3 +127,59 @@ final class StoryCommentsOverlayRenderTests: XCTestCase {
         XCTAssertTrue(try read("StoryViewerView.swift").contains("makeCommentsOverlay: { storyCommentsOverlayHost() }"))
     }
 }
+
+// MARK: - #25565 — les commentaires du lecteur, par le kit
+
+final class StoryCommentsKitGuardTests: XCTestCase {
+
+    private func source(_ name: String) throws -> String {
+        MyStoriesSourceCorpus.strippingComments(
+            try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Stories/Views/\(name)"))
+    }
+
+    func test_linkTouchMargin_growsTheLink_butStopsHalfwayToTheNeighbor() {
+        XCTAssertEqual(StoryCommentThread.linkTouchMargin(drawnHeight: 19, gapToNeighbor: 8), 4, accuracy: 0.001)
+        XCTAssertEqual(StoryCommentThread.linkTouchMargin(drawnHeight: 19, gapToNeighbor: 100), 12.5, accuracy: 0.001)
+        XCTAssertEqual(StoryCommentThread.linkTouchMargin(drawnHeight: 44, gapToNeighbor: 8), 0, accuracy: 0.001)
+    }
+
+    func test_theThread_extendsBothLinks_andWaitsWithTheKitRing() throws {
+        let thread = try source("StoryCommentThread.swift")
+        XCTAssertEqual(thread.components(separatedBy: ".meeshyTouchMargin(vertical: Self.linkTouchInset)").count - 1, 2)
+        XCTAssertFalse(thread.contains("ProgressView("))
+        XCTAssertTrue(thread.contains("StoryCommentsLoadingRing()"))
+    }
+
+    func test_theOverlay_movesByK26_andDrawsNoCapsuleByHand() throws {
+        let overlay = try source("StoryCommentsOverlayView.swift")
+        XCTAssertFalse(overlay.contains(".easeOut("))
+        XCTAssertFalse(overlay.contains(".easeInOut("))
+        XCTAssertFalse(overlay.contains("ProgressView("))
+        XCTAssertFalse(overlay.contains("Capsule().fill("))
+        XCTAssertTrue(overlay.contains("MeeshyMotion.animation(.travel, reduce: reduceMotion)"))
+        XCTAssertTrue(overlay.contains(".meeshyMotion(.rise, value: replyingToStoryComment?.id)"))
+        XCTAssertTrue(overlay.contains("leading: .systemImage(\"clock.badge.xmark\"), kind: .err"))
+    }
+
+    func test_theRow_flipsByK26() throws {
+        let row = try source("StoryCommentRowView.swift")
+        XCTAssertFalse(row.contains(".easeInOut("))
+        XCTAssertTrue(row.contains(".meeshyMotion(.flip, value: showOriginal)"))
+        XCTAssertTrue(row.contains("meeshyWithMotion(.flip, reduceMotion: reduceMotion)"))
+    }
+
+    /// Une seule bannière de citation, son ✕ au verre du kit.
+    func test_bothQuoteBanners_areOneBanner_withAGlassCancel() throws {
+        let bar = try source("StoryViewerView+CanvasComposerBar.swift")
+        let reply = try source("StoryPrivateReply.swift")
+        XCTAssertTrue(bar.contains("StoryQuoteBanner("))
+        XCTAssertTrue(reply.contains("StoryQuoteBanner("))
+        XCTAssertTrue(reply.contains("MeeshyGlassButton(systemImage: \"xmark\""))
+        XCTAssertTrue(reply.contains("size: .s32"))
+        for text in [bar, reply] {
+            XCTAssertFalse(text.contains(".frame(width: 22, height: 22)"))
+            XCTAssertFalse(text.contains(".spring("))
+        }
+        XCTAssertTrue(bar.contains("meeshyWithMotion(.rise, reduceMotion: reduceMotion)"))
+    }
+}
