@@ -127,8 +127,13 @@ export function RetriedChunk({ view, retryMs = 3000, lateAfterMs = 0, rescue = n
   );
 }
 
-/** L'étage (#25590), chargé à la connexion du socket par le pont d'appel. */
-const callStage = retryableView(() => import('./call-stage-layer'));
+/** L'étage (#25590), chargé à la connexion du socket par le pont d'appel ; il précharge la bannière d'un appel entrant (#23184). */
+const callStage = retryableView(() =>
+  import('./call-stage-layer').then((module) => {
+    void module.warmIncomingBanner();
+    return module;
+  }),
+);
 
 /* Le secours quand l'ÉTAGE tarde ou ne vient pas : posé hors de `#root`, au-dessus de tout, comme l'étage. */
 function StageRescue() {
