@@ -53,7 +53,7 @@ public struct StoryNotificationOfflineContent: View {
 
                 MeeshyButton(String(localized: "notifications.story.expired.back",
                                     defaultValue: "Retour aux notifications", bundle: .main),
-                             kind: .text, size: .s44, tint: .white, action: back)
+                             kind: .text, size: .s44, tint: .white, action: { back() })
             }
         }
     }

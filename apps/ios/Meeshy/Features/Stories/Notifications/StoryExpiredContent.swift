@@ -180,6 +180,6 @@ public struct StoryExpiredContent: View {
     private var backLink: some View {
         MeeshyButton(String(localized: "notifications.story.expired.back",
                             defaultValue: "Retour aux notifications", bundle: .main),
-                     kind: .text, size: .s44, tint: Self.foregroundOnBackground(background), action: back)
+                     kind: .text, size: .s44, tint: Self.foregroundOnBackground(background), action: { back() })
     }
 }
