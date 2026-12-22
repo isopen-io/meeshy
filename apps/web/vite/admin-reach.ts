@@ -28,9 +28,9 @@ import { tableReach, type AstNode, type Reach, type TableReach } from './route-t
  * - la sous-construction de chaque WORKER, bundle à part que le graphe
  *   principal ne contient pas : rien de ce qu'un worker atteint ne relève de
  *   l'administration ;
- * - ce qu'un module PUBLIE sans l'importer : `new URL('…', import.meta.url)`
+ * - ce qu'un module PUBLIC publie sans l'importer : `new URL('…', import.meta.url)`
  *   vers un module d'administration (copié en actif ou inliné en `data:`), et
- *   tout actif émis dont le fichier d'origine en est un.
+ *   tout actif émis qui copie la source d'un module d'administration.
  *
  * Pour le socle (les entrées du document, ce que la table exécute à son
  * évaluation, ce qu'elle EXPORTE hors porteurs de routes, et tout `import()`
@@ -111,22 +111,40 @@ const leakReport = (admin: ReadonlyMap<string, string>): readonly string[] => {
   return shortest === undefined ? [] : [`${admin.size} module(s), dont ${shortest}`];
 };
 
-/** Un worker n'est lancé par aucune route d'administration en particulier : rien de ce qu'il atteint ne relève de l'administration. */
+/**
+ * Un worker n'est lancé par aucune route d'administration en particulier : rien de ce qu'il atteint ne relève de
+ * l'administration — sauf s'il EST un module d'administration. Celui-là ne se lance que par `new URL(…)` ou
+ * `?worker`, que le bundle qui le lance juge avec son importeur (`adminUrlViolations`, le graphe).
+ */
 export function workerAdminViolations(graph: BuiltGraph): readonly string[] {
-  return leakReport(adminReached(graph, '', graph.entries)).map((path) => `un worker atteint l'administration : ${path}`);
+  const publicEntries = graph.entries.filter((entry) => !isAdminModule(entry));
+  return leakReport(adminReached(graph, '', publicEntries)).map((path) => `un worker atteint l'administration : ${path}`);
 }
 
-/** Un module qui désigne un module d'administration par `new URL(…, import.meta.url)` en publie la source, émise ou inlinée. */
+/** Un module PUBLIC qui désigne un module d'administration par `new URL(…, import.meta.url)` en publie la source, émise ou inlinée. */
 export function adminUrlViolations(references: ReadonlyArray<{ readonly importer: string; readonly target: string }>): readonly string[] {
   return references
-    .filter(({ target }) => isAdminModule(target))
+    .filter(({ importer, target }) => isAdminModule(target) && !isAdminModule(importer))
     .map(({ importer, target }) => `${importer} publie la source d'un module d'administration par new URL(…, import.meta.url) : ${target}`);
 }
 
-/** Un actif émis qui COPIE un module d'administration (`new URL('./admin-….tsx', import.meta.url)`) en publie la source. */
+const SOURCE_EXTENSION = /\.[cm]?[jt]sx?$/;
+
+const sourceExtension = (path: string): string | null => SOURCE_EXTENSION.exec(path)?.[0] ?? null;
+
+/**
+ * Un actif émis qui COPIE la source d'un module d'administration — même extension de source que l'original — la
+ * publie. `url(…)` d'une feuille de style en est la voie que `urlScan` ne lit pas. L'importeur de l'actif n'est pas
+ * connu ici, d'où l'extension : `originalFileNames` ne dit pas ce qui est copié — rolldown attribue la feuille
+ * extraite d'un chunk à son module façade (`admin-users.tsx` pour `admin-users-….css`), et une image de
+ * `components/admin` est un original légitime d'écran d'administration. Ce qu'un module public importe de
+ * l'administration, feuille ou image comprise, est un module du graphe, et la fermeture le juge.
+ */
 export function adminAssetViolations(assets: ReadonlyArray<{ readonly fileName: string; readonly originals: readonly string[] }>): readonly string[] {
   return assets.flatMap(({ fileName, originals }) =>
-    originals.filter(isAdminModule).map((original) => `l'actif ${fileName} publie un module d'administration : ${original}`),
+    originals
+      .filter((original) => isAdminModule(original) && sourceExtension(original) !== null && sourceExtension(original) === sourceExtension(fileName))
+      .map((original) => `l'actif ${fileName} copie la source d'un module d'administration : ${original}`),
   );
 }
 

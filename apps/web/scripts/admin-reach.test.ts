@@ -86,6 +86,13 @@ async function buildApp(overrides: Files, output: Output = {}): Promise<string |
 }
 
 const LEAKS = "Une route publique atteint l'administration";
+const BIG_SVG = '<svg xmlns="http://www.w3.org/2000/svg"><!--' + 'x'.repeat(6000) + '--></svg>';
+const BIG_ADMIN_SCREEN =
+  "import { AdminTable } from '@/components/admin/table';\n" +
+  `export const NOTE = '${'secret '.repeat(1000)}';\n` +
+  'export default function AdminUsers() { return AdminTable(NOTE); }\n';
+const OUTER_LEAK = "import AdminUsers from '@/routes/admin-users';\nself.postMessage(String(AdminUsers));\n";
+const LAUNCH_OUTER = "export default function Home() { return new Worker(new URL('../lib/outer.ts', import.meta.url), { type: 'module' }); }\n";
 
 describe('le graphe construit : une route publique n’atteint aucun module d’administration (#25657)', () => {
   test('la base est verte — relais, catalogue d’administration, glyphs-admin et lib/admin légitimes', async () => {
@@ -192,6 +199,68 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       { 'src/routes/home.tsx': "export default function Home() { return fetch(new URL('./admin-users.tsx', import.meta.url)); }\n" },
     ],
     [
+      'worker imbriqué dont le worker intérieur importe un écran d’administration',
+      {
+        'src/lib/outer.ts': "self.postMessage(String(new Worker(new URL('./inner.ts', import.meta.url), { type: 'module' })));\n",
+        'src/lib/inner.ts': "import AdminUsers from '@/routes/admin-users';\nself.postMessage(String(AdminUsers));\n",
+        'src/routes/home.tsx': LAUNCH_OUTER,
+      },
+    ],
+    [
+      'SharedWorker qui importe un écran d’administration',
+      {
+        'src/lib/outer.ts': OUTER_LEAK,
+        'src/routes/home.tsx': "export default function Home() { return new SharedWorker(new URL('../lib/outer.ts', import.meta.url), { type: 'module' }); }\n",
+      },
+    ],
+    ['import ?worker d’un worker qui importe un écran d’administration', { 'src/lib/outer.ts': OUTER_LEAK, 'src/routes/home.tsx': "import Outer from '@/lib/outer?worker';\nexport default function Home() { return new Outer(); }\n" }],
+    ['import ?worker&inline d’un worker qui importe un écran d’administration', { 'src/lib/outer.ts': OUTER_LEAK, 'src/routes/home.tsx': "import Outer from '@/lib/outer?worker&inline';\nexport default function Home() { return new Outer(); }\n" }],
+    ['import() d’un écran d’administration dans un worker', { 'src/lib/outer.ts': "import('@/routes/admin-users').then((m) => self.postMessage(String(m.default)));\n", 'src/routes/home.tsx': LAUNCH_OUTER }],
+    ['new URL vers un écran d’administration dans un worker', { 'src/lib/outer.ts': "self.postMessage(String(new URL('../routes/admin-users.tsx', import.meta.url)));\n", 'src/routes/home.tsx': LAUNCH_OUTER }],
+    ['new URL par l’alias @/', { 'src/routes/home.tsx': "export default function Home() { return fetch(new URL('@/routes/admin-users.tsx', import.meta.url)); }\n" }],
+    ['new URL par un chemin absolu /src/', { 'src/routes/home.tsx': "export default function Home() { return fetch(new URL('/src/routes/admin-users.tsx', import.meta.url)); }\n" }],
+    ['new URL en gabarit à expression', { 'src/routes/home.tsx': "export default function Home(n: string) { return fetch(new URL(`./${n}.tsx`, import.meta.url)); }\n" }],
+    [
+      'svg d’administration inliné en data: par new URL dans un écran public',
+      {
+        'src/components/admin/icon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
+        'src/routes/home.tsx': "export default function Home() { return new URL('../components/admin/icon.svg', import.meta.url).href; }\n",
+      },
+    ],
+    [
+      'réexport en chaîne d’un chargeur exporté par la table',
+      {
+        'src/routes/route-table.ts': table({ tail: "export const warmUsers = () => import('@/routes/admin-users');" }),
+        'src/lib/relay.ts': "export { warmUsers as w } from '@/routes/route-table';\n",
+        'src/lib/relay2.ts': "export * from '@/lib/relay';\n",
+        'src/routes/home.tsx': "import { w } from '@/lib/relay2';\nexport default function Home() { return w(); }\n",
+      },
+    ],
+    [
+      'CSS de components/admin importé par un écran public',
+      {
+        'src/components/admin/admin.css': '.adm-secret { color: red }\n',
+        'src/routes/home.tsx': "import '@/components/admin/admin.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    ['?raw d’un écran d’administration', { 'src/routes/home.tsx': "import src from '@/routes/admin-users.tsx?raw';\nexport default function Home() { return src; }\n" }],
+    ['?url d’un écran d’administration', { 'src/routes/home.tsx': "import src from '@/routes/admin-users.tsx?url';\nexport default function Home() { return src; }\n" }],
+    [
+      'copie de plus de 4 Ko d’un écran d’administration émise par new URL depuis un écran public',
+      {
+        'src/routes/admin-users.tsx': BIG_ADMIN_SCREEN,
+        'src/routes/home.tsx': "export default function Home() { return fetch(new URL('./admin-users.tsx', import.meta.url)); }\n",
+      },
+    ],
+    [
+      'copie de plus de 4 Ko d’un écran d’administration émise par url() d’une feuille publique',
+      {
+        'src/routes/admin-users.tsx': BIG_ADMIN_SCREEN,
+        'src/styles/public.css': '.leak { background: url(../routes/admin-users.tsx) }\n',
+        'src/routes/home.tsx': "import '@/styles/public.css';\nexport default function Home() { return 'h'; }\n",
+      },
+    ],
+    [
       'route /adm… seule mais adresse publique non littérale',
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
@@ -218,6 +287,50 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
     };
     expect(await buildApp(files)).toBeNull();
   }, 60_000);
+
+  const LEGITIMATE: ReadonlyArray<readonly [string, Files]> = [
+    [
+      'un écran d’administration qui importe sa propre feuille de style',
+      {
+        'src/components/admin/admin.css': '.adm { color: red }\n',
+        'src/routes/admin-users.tsx': "import '@/components/admin/admin.css';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable('x'); }\n",
+      },
+    ],
+    [
+      'un écran d’administration qui importe une feuille de style hors de components/admin',
+      {
+        'src/styles/adm-probe.css': '.adm-probe { color: red }\n',
+        'src/routes/admin-users.tsx': "import '@/styles/adm-probe.css';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable('x'); }\n",
+      },
+    ],
+    [
+      'un écran d’administration qui importe une image de plus de 4 Ko de components/admin',
+      {
+        'src/components/admin/icon.svg': BIG_SVG,
+        'src/routes/admin-users.tsx': "import icon from '@/components/admin/icon.svg';\nimport { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(icon); }\n",
+      },
+    ],
+    [
+      'un écran d’administration qui désigne une image de components/admin par new URL',
+      {
+        'src/components/admin/icon.svg': BIG_SVG,
+        'src/routes/admin-users.tsx': "import { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(new URL('../components/admin/icon.svg', import.meta.url).href); }\n",
+      },
+    ],
+    [
+      'un écran d’administration qui lance un worker de components/admin',
+      {
+        'src/components/admin/w.ts': 'self.postMessage(1);\n',
+        'src/routes/admin-users.tsx': "import { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable(String(new Worker(new URL('../components/admin/w.ts', import.meta.url), { type: 'module' }))); }\n",
+      },
+    ],
+  ];
+
+  LEGITIMATE.forEach(([label, files]) => {
+    test(`${label} : la construction reste verte`, async () => {
+      expect(await buildApp(files)).toBeNull();
+    }, 60_000);
+  });
 
   test('un module d’administration RANGÉ dans un chunk qu’une route publique télécharge est atteint, sans arête qui le nomme', async () => {
     const together = (id: string): string | undefined => (/components\/admin\/table|lib\/admin\/format/.test(id) ? 'shared' : undefined);
