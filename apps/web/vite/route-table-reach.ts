@@ -12,6 +12,10 @@
  * fermeture de ses IDENTIFIANTS LIBRES : chaque nom renvoie à sa déclaration de
  * premier niveau, quelle qu'en soit la forme, ou à son module d'origine.
  *
+ * Le niveau module porte aussi ce qu'un AUTRE module peut appeler : chaque
+ * liaison exportée (un chargeur exporté, un relais réexporté sous un autre
+ * nom), et chaque `import()` qu'aucune route ne revendique.
+ *
  * Ce qu'on ne sait pas résoudre est RENDU, jamais ignoré : un `import()` dont
  * le spécificateur n'est pas un littéral sort dans `unresolved`, et le verdict
  * le refuse (`admin-reach.ts`).

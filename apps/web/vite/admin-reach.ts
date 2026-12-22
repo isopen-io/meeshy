@@ -25,8 +25,17 @@ import { tableReach, type AstNode, type Reach, type TableReach } from './route-t
  *   table importe le relais `admin-screens` pour toutes ses routes, ses
  *   importations dynamiques ne se suivent donc que route par route.
  *
- * Pour le socle (les entrées du document et ce que la table exécute à son
- * évaluation) et pour chaque route dont l'adresse n'est pas `/adm…`, la
+ * - la sous-construction de chaque WORKER, bundle à part que le graphe
+ *   principal ne contient pas : rien de ce qu'un worker atteint ne relève de
+ *   l'administration ;
+ * - ce qu'un module PUBLIE sans l'importer : `new URL('…', import.meta.url)`
+ *   vers un module d'administration (copié en actif ou inliné en `data:`), et
+ *   tout actif émis dont le fichier d'origine en est un.
+ *
+ * Pour le socle (les entrées du document, ce que la table exécute à son
+ * évaluation, ce qu'elle EXPORTE hors porteurs de routes, et tout `import()`
+ * qu'aucune route ne revendique) et pour chaque route dont l'adresse n'est pas
+ * `/adm…`, la
  * fermeture statique + dynamique ne contient aucun module de `routes/admin*`,
  * `components/admin/*`, ni du catalogue d'administration. Sinon la
  * construction ÉCHOUE, en nommant le chemin : aucun `dist` ne sort avec la
@@ -249,7 +258,7 @@ function adminReachInWorker(): Plugin[] {
 export type AdminReachOptions = { readonly routeTable?: string };
 
 export function adminReach(options: AdminReachOptions = {}): Plugin[] {
-  const state: { root: string; table: ResolvedTable | null; failure: string | null } = { root: process.cwd(), table: null, failure: null };
+  const state: { root: string; table: ResolvedTable | null } = { root: process.cwd(), table: null };
   const toPath = pathsFrom(() => state.root);
   const targets: UrlTargets = [];
   return [urlScan(targets, toPath), {
@@ -262,7 +271,6 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
     configResolved(config) {
       state.root = config.root;
       state.table = null;
-      state.failure = null;
       targets.length = 0;
     },
     async transform(code, id) {
@@ -281,17 +289,8 @@ export function adminReach(options: AdminReachOptions = {}): Plugin[] {
     },
     generateBundle(_options, bundle) {
       const { graph, assets } = builtOutput(this, bundle, toPath);
-      state.failure = failureOf([...adminReachViolations(graph, state.table), ...adminAssetViolations(assets), ...adminUrlViolations(targets)]);
-      if (state.failure !== null) throw new Error(state.failure);
-    },
-    /* Rolldown appelle `closeBundle` même après un échec de `generateBundle`, sans lui passer l'erreur : le
-       préchauffage qui suit échouerait faute d'actifs et masquerait ce verdict. Il est donc relevé ici, en tête. */
-    closeBundle: {
-      order: 'pre',
-      sequential: true,
-      handler() {
-        if (state.failure !== null) throw new Error(state.failure);
-      },
+      const failure = failureOf([...adminReachViolations(graph, state.table), ...adminAssetViolations(assets), ...adminUrlViolations(targets)]);
+      if (failure !== null) throw new Error(failure);
     },
   }];
 }

@@ -50,16 +50,19 @@ async function run(culprit: Plugin): Promise<Run> {
 describe('une construction en échec ne se préchauffe pas (#25657)', () => {
   test('un greffon qui lève en generateBundle : sa cause reste visible, le préchauffage ne tourne pas', async () => {
     const result = await run({ name: 'boom', generateBundle() { throw new Error('BOOM-REAL-CAUSE'); } });
-    expect(result).toEqual({ failure: expect.stringContaining('BOOM-REAL-CAUSE'), prewarmed: false });
+    expect(result.failure).toContain('BOOM-REAL-CAUSE');
+    expect(result.prewarmed).toBe(false);
   }, 60_000);
 
   test('un greffon qui lève en writeBundle : sa cause reste visible, le préchauffage ne tourne pas', async () => {
     const result = await run({ name: 'boom', writeBundle() { throw new Error('BOOM-WRITE'); } });
-    expect(result).toEqual({ failure: expect.stringContaining('BOOM-WRITE'), prewarmed: false });
+    expect(result.failure).toContain('BOOM-WRITE');
+    expect(result.prewarmed).toBe(false);
   }, 60_000);
 
   test('une construction écrite se préchauffe', async () => {
     const result = await run({ name: 'quiet' });
-    expect(result).toEqual({ failure: expect.stringContaining('le préchauffage a échoué'), prewarmed: true });
+    expect(result.failure).toContain('le préchauffage a échoué');
+    expect(result.prewarmed).toBe(true);
   }, 60_000);
 });
