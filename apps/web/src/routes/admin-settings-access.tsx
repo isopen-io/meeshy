@@ -98,7 +98,7 @@ export function AccessBlock({ language, reach }: { readonly language: AdminLangu
                     <Link
                       to={adminListRoute('agent', reach.space)}
                       search={{ open: modal }}
-                      className="inline-flex min-w-0 items-center gap-1 break-words text-body font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="btn-press-fade inline-flex min-w-0 items-center gap-1 break-words text-body font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                       style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
                     >
                       {label}

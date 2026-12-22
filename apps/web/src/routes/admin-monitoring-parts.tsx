@@ -59,7 +59,7 @@ export function RefreshButton({ language, busy, onRefresh }: { readonly language
       disabled={busy}
       aria-busy={busy}
       onClick={onRefresh}
-      className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-medium disabled:opacity-60 ${FOCUS}`}
+      className={`btn-press inline-flex items-center gap-2 rounded-chip px-4 text-body font-medium disabled:opacity-60 ${FOCUS}`}
       style={{ minHeight: 44, color: BRAND, border: `1px solid ${EDGE}`, backgroundColor: SURFACE, outlineColor: BRAND }}
     >
       <AdminGlyph name="arrowClockwise" size={16} />

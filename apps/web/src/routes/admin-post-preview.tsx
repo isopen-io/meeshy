@@ -137,7 +137,7 @@ function NavButton({
       title={label}
       disabled={target === null}
       onClick={() => target !== null && onNavigate(target)}
-      className={`inline-flex items-center justify-center rounded-chip ${FOCUS}`}
+      className={`btn-press inline-flex items-center justify-center rounded-chip ${FOCUS}`}
       style={{ minWidth: 44, minHeight: 44, color: target === null ? INK2 : INK, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, outlineColor: BRAND, opacity: target === null ? 0.5 : 1 }}
     >
       <AdminGlyph name={glyph} size={20} />
@@ -258,8 +258,8 @@ function PreviewScene({ language, fiche, mode }: { readonly language: AdminLangu
             aria-label={translateAdmin(language, 'admin.gesture.preview.scenePrevious')}
             disabled={index === 0}
             onClick={() => setSceneIndex(index - 1)}
-            className={`inline-flex items-center justify-center rounded-chip ${FOCUS}`}
-            style={{ minWidth: 44, minHeight: 44, color: INK }}
+            className={`btn-press inline-flex items-center justify-center rounded-chip ${FOCUS}`}
+            style={{ minWidth: 44, minHeight: 44, color: INK, outlineColor: BRAND }}
           >
             <AdminGlyph name="caretLeft" size={18} />
           </button>
@@ -271,8 +271,8 @@ function PreviewScene({ language, fiche, mode }: { readonly language: AdminLangu
             aria-label={translateAdmin(language, 'admin.gesture.preview.sceneNext')}
             disabled={index >= count - 1}
             onClick={() => setSceneIndex(index + 1)}
-            className={`inline-flex items-center justify-center rounded-chip ${FOCUS}`}
-            style={{ minWidth: 44, minHeight: 44, color: INK }}
+            className={`btn-press inline-flex items-center justify-center rounded-chip ${FOCUS}`}
+            style={{ minWidth: 44, minHeight: 44, color: INK, outlineColor: BRAND }}
           >
             <AdminGlyph name="caretRight" size={18} />
           </button>
