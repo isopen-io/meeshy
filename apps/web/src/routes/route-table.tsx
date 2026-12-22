@@ -8,6 +8,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import type { GameScreen } from '@/lib/i18n-game-catalog';
 import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { createRouter, type FrameProps } from '@/lib/router';
 import { isWide, splitPaneOf, subscribeWide } from '@/lib/view/split-query';
 
@@ -776,17 +777,8 @@ export function NotFound() {
   const langue = currentInterfaceLanguage();
   suspendForInterfaceCatalog(langue);
   return (
-    <div className="grid min-h-dvh place-items-center p-6 pt-safe text-center">
-      <div className="grid gap-3">
-        <p className="text-screen font-bold">{translate(langue, 'notFound.title')}</p>
-        <a
-          href="/"
-          className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-          style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-        >
-          {translate(langue, 'pending.back')}
-        </a>
-      </div>
+    <div className="grid min-h-dvh content-center p-6 pt-safe">
+      <MeeshyStateBlock kind="empty" title={translate(langue, 'notFound.title')} primary={{ title: translate(langue, 'pending.back'), perform: () => navigate('/') }} />
     </div>
   );
 }

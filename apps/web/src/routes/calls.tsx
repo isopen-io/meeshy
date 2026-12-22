@@ -177,7 +177,7 @@ export default function CallsScreen() {
   const body =
     records === null ? (
       cold === 'error' ? (
-        <CallsError language={language} online={online} onRetry={() => void history.refetch()} />
+        <CallsError language={language} online={online} onRetry={() => void history.refetch()} isPending={history.isFetching} />
       ) : cold === 'offline' ? (
         <CallsOfflineNotice language={language} cold />
       ) : (

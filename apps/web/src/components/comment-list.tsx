@@ -6,6 +6,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { PostComment } from '@/lib/api/publication-comments';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 
 /**
  * **LA LISTE DES COMMENTAIRES D'UNE PUBLICATION** — miroir de
@@ -38,6 +39,8 @@ export type CommentListState = {
   readonly online: boolean;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
+  /** Un nouvel essai est en vol : « Réessayer » se montre occupé (#25761). */
+  readonly retrying?: boolean | undefined;
 };
 
 export type CommentListProps = {
@@ -61,45 +64,15 @@ export type CommentListProps = {
   readonly renderReplies?: ((comment: PostComment) => ReactNode) | undefined;
 };
 
-function CommentState({
-  glyph,
-  title,
-  hint,
-  action,
-}: {
-  readonly glyph: 'chatCircle' | 'warningCircle';
-  readonly title: string;
-  readonly hint?: string;
-  readonly action?: { readonly label: string; readonly onPress: () => void };
-}) {
+function CommentEmpty({ title }: { readonly title: string }) {
   return (
-    <div
-      {...(glyph === 'warningCircle' ? { role: 'alert' as const } : {})}
-      data-comment-state={glyph === 'warningCircle' ? 'error' : 'empty'}
-      className="grid justify-items-center gap-2 px-6 py-8 text-center"
-    >
-      <span style={{ color: glyph === 'warningCircle' ? 'var(--color-error)' : 'var(--color-ios-ink-3)' }}>
-        <Glyph name={glyph === 'warningCircle' ? 'warningCircle' : 'users'} size={26} />
+    <div data-comment-state="empty" className="grid justify-items-center gap-2 px-6 py-8 text-center">
+      <span style={{ color: 'var(--color-ios-ink-3)' }}>
+        <Glyph name="users" size={26} />
       </span>
       <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
         {title}
       </p>
-      {hint === undefined ? null : (
-        <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {hint}
-        </p>
-      )}
-      {action !== undefined ? (
-        <button
-          type="button"
-          data-comment-retry
-          onClick={action.onPress}
-          className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-          style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-        >
-          {action.label}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -139,19 +112,21 @@ export function CommentList({
 
   if (comments.length === 0 && state.error) {
     return (
-      <CommentState
-        glyph="warningCircle"
-        title={translate(language, state.online ? 'comments.error' : 'comments.offline')}
-        hint={translate(language, 'comments.error.hint')}
-        {...(state.online ? { action: { label: translate(language, 'comments.retry'), onPress: onRetry } } : {})}
-      />
+      <div role="alert" data-comment-state="error" className="px-6 py-8">
+        <MeeshyStateBlock
+          announces={false}
+          kind={state.online ? 'error' : 'offline'}
+          title={translate(language, state.online ? 'comments.error' : 'comments.offline')}
+          message={translate(language, 'comments.error.hint')}
+          art="glyph"
+          primary={state.online ? { title: translate(language, 'comments.retry'), perform: onRetry, isPending: state.retrying === true, data: { 'data-comment-retry': '' } } : undefined}
+        />
+      </div>
     );
   }
 
   if (comments.length === 0) {
-    return (
-      <CommentState glyph="chatCircle" title={translate(language, 'comments.empty')} />
-    );
+    return <CommentEmpty title={translate(language, 'comments.empty')} />;
   }
 
   return (
