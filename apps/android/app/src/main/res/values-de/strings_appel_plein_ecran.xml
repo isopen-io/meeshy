@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lot: appel-entrant-plein-ecran-autorise (#25753) — l'invitation, faite une seule fois, à rétablir le plein écran des appels (Android 14+). -->
+<resources>
+    <string name="call_full_screen_invite_title">Anrufe auf dem Sperrbildschirm anzeigen</string>
+    <string name="call_full_screen_invite_body">Erlaube Vollbildanrufe, damit eingehende Anrufe auch bei gesperrtem Telefon geöffnet werden. Zum Erlauben tippen.</string>
+</resources>
