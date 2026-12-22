@@ -32,6 +32,8 @@ import me.meeshy.sdk.model.call.OwnSpeechReadiness
 import me.meeshy.sdk.model.call.OwnSpeechStream
 import me.meeshy.sdk.model.call.OwnSpeechSupport
 import me.meeshy.sdk.model.call.OwnSpeechVoice
+import me.meeshy.sdk.model.call.TranscriptionPermissionRoute
+import me.meeshy.sdk.model.speech.TranscriptionPermission
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.CallSocialSignalManager
 import me.meeshy.sdk.speech.CallSpeechCapture
@@ -72,6 +74,7 @@ class CallOwnSpeechController internal constructor(
     private val mint: () -> String,
     private val scope: CoroutineScope,
     private val binding: CallConversationBinding = CallConversationBinding(),
+    private val permissions: CallTranscriptionPermissions = CallTranscriptionPermissions.Granted,
 ) : CallFeatureController {
 
     @Inject
@@ -84,6 +87,7 @@ class CallOwnSpeechController internal constructor(
         captions: CallCaptionsController,
         session: SessionRepository,
         binding: CallConversationBinding = CallConversationBinding(),
+        permissions: CallTranscriptionPermissions = CallTranscriptionPermissions.Granted,
     ) : this(
         wires = CallOwnSpeechWires(
             muted = holder.microphoneMuted,
@@ -99,6 +103,7 @@ class CallOwnSpeechController internal constructor(
         mint = { UUID.randomUUID().toString().lowercase() },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         binding = binding,
+        permissions = permissions,
     )
 
     private var callId = ""
@@ -108,6 +113,12 @@ class CallOwnSpeechController internal constructor(
     private var watching: Job? = null
     private var resolving: Job? = null
     private var capturing: Job? = null
+    private var asking = false
+    private var requesting = false
+    private var declined = false
+
+    /** The system answered without authorizing: nothing asks again during this call. */
+    private var answered = false
 
     override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
         when {
@@ -138,7 +149,7 @@ class CallOwnSpeechController internal constructor(
             support = state.ownSpeech,
         )
         when (action) {
-            OwnSpeechCaptureAction.Start -> start()
+            OwnSpeechCaptureAction.Start -> settle(state.isPanelOpen)
             OwnSpeechCaptureAction.Stop -> stop()
             OwnSpeechCaptureAction.None -> Unit
         }
@@ -160,6 +171,42 @@ class CallOwnSpeechController internal constructor(
             }
             recognizerTag = readiness.tag
             captions.setOwnSpeech(readiness.support)
+        }
+    }
+
+    /** #24381 : la loi des routes dit qui demande, et quand, avant que la première parole ne soit captée. */
+    private fun settle(localPanelOpen: Boolean) {
+        when (TranscriptionPermissionRoute.route(permissions.read(), localPanelOpen, onDeviceSupported = true)) {
+            TranscriptionPermissionRoute.Capture -> start()
+            TranscriptionPermissionRoute.AskSystem -> requestSystem()
+            TranscriptionPermissionRoute.AskInPlaque -> askInPlaque()
+            TranscriptionPermissionRoute.Unsupported, TranscriptionPermissionRoute.None -> Unit
+        }
+    }
+
+    private fun askInPlaque() {
+        if (asking || declined || answered) return
+        asking = true
+        permissions.ask { accepted ->
+            asking = false
+            if (!accepted) declined = true else requestSystem()
+        }
+    }
+
+    private fun requestSystem() {
+        if (requesting || answered) return
+        requesting = true
+        scope.launch {
+            try {
+                if (permissions.requestSystem() != TranscriptionPermission.AUTHORIZED) answered = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Timber.w(failure, "own captions: permission request failed")
+            } finally {
+                requesting = false
+            }
+            captions.state.value.let { reconcile(it, wires.muted.value) }
         }
     }
 
@@ -222,6 +269,11 @@ class CallOwnSpeechController internal constructor(
 
     private fun reset() {
         stop()
+        if (asking) permissions.cancelAsk()
+        asking = false
+        requesting = false
+        declined = false
+        answered = false
         watching?.cancel()
         watching = null
         resolving?.cancel()

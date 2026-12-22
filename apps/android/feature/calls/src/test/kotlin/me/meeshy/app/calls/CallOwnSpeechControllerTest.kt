@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.call.DataChannelCodec
 import me.meeshy.sdk.model.call.DataChannelInbound
 import me.meeshy.sdk.model.call.OwnSpeechReadiness
 import me.meeshy.sdk.model.call.OwnSpeechSupport
+import me.meeshy.sdk.model.speech.TranscriptionPermission
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.speech.CallSpeechEvent
 import org.junit.Test
@@ -58,6 +59,7 @@ class CallOwnSpeechControllerTest {
         endToEnd: Boolean? = false,
         readiness: OwnSpeechReadiness = OwnSpeechReadiness(OwnSpeechSupport.Available, "fr-FR"),
         eager: Boolean = true,
+        permissions: CallTranscriptionPermissions = CallTranscriptionPermissions.Granted,
         block: suspend TestScope.(Harness) -> Unit,
     ) = runTest {
         val scope = CoroutineScope(if (eager) UnconfinedTestDispatcher(testScheduler) else StandardTestDispatcher(testScheduler))
@@ -90,6 +92,7 @@ class CallOwnSpeechControllerTest {
             clock = { 10_000L + 1_000L * minted },
             mint = { "u${++minted}" },
             scope = scope,
+            permissions = permissions,
         )
         val harness = Harness(captions, own)
         block(harness)
@@ -256,5 +259,119 @@ class CallOwnSpeechControllerTest {
         h.own.onTransition(CallState.Connected, ended, info)
 
         assertThat(isCapturing).isFalse()
+    }
+
+    private class FakePermissions(var state: TranscriptionPermission, private val afterRequest: TranscriptionPermission = state) : CallTranscriptionPermissions {
+        var asked = 0
+        var requested = 0
+        var cancelled = 0
+        var answer: ((Boolean) -> Unit)? = null
+
+        override fun read() = state
+
+        override suspend fun requestSystem(): TranscriptionPermission {
+            requested++
+            state = afterRequest
+            return state
+        }
+
+        override fun ask(answer: (Boolean) -> Unit) {
+            asked++
+            this.answer = answer
+        }
+
+        override fun cancelAsk() {
+            cancelled++
+        }
+    }
+
+    @Test
+    fun `my panel open with the permission undetermined asks the system directly and captures once it is granted`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED, afterRequest = TranscriptionPermission.AUTHORIZED)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            h.captions.advance()
+
+            assertThat(permissions.requested).isEqualTo(1)
+            assertThat(permissions.asked).isEqualTo(0)
+            assertThat(isCapturing).isTrue()
+        }
+    }
+
+    @Test
+    fun `only the peer reads, the permission undetermined, the request goes through the plaque, and accepting asks the system then captures`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED, afterRequest = TranscriptionPermission.AUTHORIZED)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            listening.tryEmit(CallTranscriptionActive("call-1", "peer", active = true))
+
+            assertThat(permissions.asked).isEqualTo(1)
+            assertThat(permissions.requested).isEqualTo(0)
+            assertThat(isCapturing).isFalse()
+
+            permissions.answer!!(true)
+
+            assertThat(permissions.requested).isEqualTo(1)
+            assertThat(isCapturing).isTrue()
+        }
+    }
+
+    @Test
+    fun `declining the plaque captures nothing and does not ask again during the call`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            listening.tryEmit(CallTranscriptionActive("call-1", "peer", active = true))
+            permissions.answer!!(false)
+
+            muted.value = true
+            muted.value = false
+
+            assertThat(permissions.asked).isEqualTo(1)
+            assertThat(permissions.requested).isEqualTo(0)
+            assertThat(isCapturing).isFalse()
+        }
+    }
+
+    @Test
+    fun `a denied permission asks nothing and captures nothing`() {
+        val permissions = FakePermissions(TranscriptionPermission.DENIED)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            h.captions.advance()
+            listening.tryEmit(CallTranscriptionActive("call-1", "peer", active = true))
+
+            assertThat(permissions.asked).isEqualTo(0)
+            assertThat(permissions.requested).isEqualTo(0)
+            assertThat(isCapturing).isFalse()
+        }
+    }
+
+    @Test
+    fun `a language the device cannot recognize asks nothing, the panel says it`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED)
+        runHarness(readiness = OwnSpeechReadiness(OwnSpeechSupport.LanguageMissing, null), permissions = permissions) { h ->
+            h.connected()
+            h.captions.advance()
+            listening.tryEmit(CallTranscriptionActive("call-1", "peer", active = true))
+
+            assertThat(permissions.asked).isEqualTo(0)
+            assertThat(permissions.requested).isEqualTo(0)
+            assertThat(isCapturing).isFalse()
+        }
+    }
+
+    @Test
+    fun `the end of the call withdraws the request still waiting in the plaque`() {
+        val permissions = FakePermissions(TranscriptionPermission.NOT_DETERMINED)
+        runHarness(permissions = permissions) { h ->
+            h.connected()
+            listening.tryEmit(CallTranscriptionActive("call-1", "peer", active = true))
+
+            val ended = CallState.Ended(CallEndReason.Local)
+            h.own.onTransition(CallState.Connected, ended, info)
+
+            assertThat(permissions.cancelled).isEqualTo(1)
+        }
     }
 }
