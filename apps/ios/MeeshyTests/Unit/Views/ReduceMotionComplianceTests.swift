@@ -125,17 +125,20 @@ final class ReduceMotionComplianceTests: XCTestCase {
 
     private static let aboutView = "Meeshy/Features/Settings/Views/AboutView.swift"
     private static let phoneChangeFlow = "Meeshy/Features/Settings/ViewModels/PhoneChangeFlowModel.swift"
+    private static let settingsFold = "Meeshy/Features/Settings/Views/SettingsAnnexFold.swift"
 
-    /// Le pli « Plus » d'À propos et les étapes du changement de numéro
-    /// animent par `meeshyWithAnimation` : un `withAnimation` nu ignore le
-    /// réglage, système comme forcé par l'app.
-    func test_settingsTransitions_passThroughMeeshyWithAnimation() throws {
-        for path in [Self.aboutView, Self.phoneChangeFlow] {
+    /// Le pli « Plus » d'À propos (le pli commun des Réglages) et les étapes
+    /// du changement de numéro animent par un jeton de K26 : un `withAnimation`
+    /// nu ignore le réglage, système comme forcé par l'app.
+    func test_settingsTransitions_passThroughTheMotionTokens() throws {
+        let about = codeLines(try source(Self.aboutView))
+        XCTAssertTrue(about.contains("SettingsFoldToggle("), "le « Plus » d'À propos est le pli commun des Réglages")
+        XCTAssertFalse(about.contains("withAnimation("), "À propos n'anime plus lui-même son pli")
+        for path in [Self.settingsFold, Self.phoneChangeFlow] {
             let code = codeLines(try source(path))
-            let bare = code.replacingOccurrences(of: "meeshyWithAnimation(", with: "")
-            XCTAssertTrue(code.contains("meeshyWithAnimation("), "\(path) anime par meeshyWithAnimation")
+            let bare = code.replacingOccurrences(of: "meeshyWithMotion(", with: "")
+            XCTAssertTrue(code.contains("meeshyWithMotion(.rise"), "\(path) anime par le jeton rise")
             XCTAssertFalse(bare.contains("withAnimation("), "\(path) garde un withAnimation nu, sourd à « Réduire les animations »")
-            XCTAssertTrue(code.contains("reduced: MeeshyMotion.reducedFade"), "\(path) garde le fondu court du mode réduit")
         }
     }
 

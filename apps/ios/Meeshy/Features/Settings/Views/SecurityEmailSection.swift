@@ -27,7 +27,7 @@ struct SecurityEmailSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SecuritySectionHeader(title: String(localized: "settings.security.email", defaultValue: "E-mail", bundle: .main), icon: "envelope.fill", color: accentColor)
+            SettingsSectionHeader(title: String(localized: "settings.security.email", defaultValue: "E-mail", bundle: .main), icon: "envelope.fill", color: accentColor)
 
             SettingsSentence(text: String(localized: "settings.security.email.summary", defaultValue: "Vérifié, il sert à récupérer votre compte et à publier.", bundle: .main))
 
@@ -51,7 +51,7 @@ struct SecurityEmailSection: View {
                         .transition(.opacity)
                 }
             }
-            .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: emailError)
+            .meeshyMotion(.rise, value: emailError)
             .background(SettingsSectionBackground(tint: accentColor))
         }
         .onDisappear {
@@ -65,19 +65,14 @@ struct SecurityEmailSection: View {
         }
     }
 
+    /// L'adresse elle-même et son badge : l'en-tête dit déjà « E-mail » avec
+    /// son enveloppe, la rangée ne le redit pas. VoiceOver entend « E-mail
+    /// actuel, adresse, Vérifié ».
     private var currentEmailRow: some View {
         HStack(spacing: MeeshySpacing.md) {
-            SecurityFieldIcon("envelope.fill", color: accentColor)
-
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(String(localized: "settings.security.email.current", defaultValue: "E-mail actuel", bundle: .main))
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(theme.textMuted)
-
-                Text(user?.email ?? String(localized: "settings.security.not_set", defaultValue: "Non défini", bundle: .main))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(user?.email != nil ? theme.textPrimary : theme.textMuted)
-            }
+            Text(user?.email ?? String(localized: "settings.security.not_set", defaultValue: "Non défini", bundle: .main))
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(user?.email != nil ? theme.textPrimary : theme.textMuted)
 
             Spacer()
 
@@ -87,6 +82,8 @@ struct SecurityEmailSection: View {
         }
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "settings.security.email.current", defaultValue: "E-mail actuel", bundle: .main))
     }
 
     private var idleActions: some View {
@@ -105,6 +102,7 @@ struct SecurityEmailSection: View {
                 .foregroundColor(MeeshyColors.indigo500)
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .padding(.vertical, MeeshySpacing.sm)
+                .contentShape(SettingsVerticalSlackShape.compactText)
             }
 
             if let email = user?.email, !email.isEmpty, user?.emailVerifiedAt == nil {
@@ -120,6 +118,7 @@ struct SecurityEmailSection: View {
                     .foregroundColor(MeeshyColors.success)
                     .padding(.horizontal, MeeshySpacing.mdPlus)
                     .padding(.vertical, MeeshySpacing.sm)
+                    .contentShape(SettingsVerticalSlackShape.compactText)
                 }
                 .disabled(emailLoading)
             }
@@ -146,40 +145,17 @@ struct SecurityEmailSection: View {
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.vertical, MeeshySpacing.sm)
 
-            HStack(spacing: MeeshySpacing.smPlus) {
-                Button {
-                    animate { isEditingEmail = false; newEmail = ""; emailError = nil }
-                } label: {
-                    Text(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main))
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(theme.textMuted)
-                        .padding(.horizontal, MeeshySpacing.lg)
-                        .padding(.vertical, MeeshySpacing.sm)
-                        .background(Capsule().fill(theme.textMuted.opacity(MeeshyOpacity.light)))
-                }
-
-                Button {
+            MeeshyButtonPair {
+                MeeshyButton(String(localized: "common.send", defaultValue: "Envoyer", bundle: .main),
+                             kind: .primary, size: .s36, width: .fill, isPending: emailLoading, action: {
                     submitEmailChange()
-                } label: {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        if emailLoading {
-                            ProgressView().scaleEffect(0.7).tint(.white)
-                        }
-                        Text(String(localized: "common.send", defaultValue: "Envoyer", bundle: .main))
-                            .font(.footnote.weight(.bold))
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(
-                        Capsule().fill(
-                            newEmail.contains("@") && !emailLoading
-                                ? MeeshyColors.indigo500
-                                : MeeshyColors.indigo500.opacity(0.4)
-                        )
-                    )
-                }
+                })
                 .disabled(!newEmail.contains("@") || emailLoading)
+            } secondary: {
+                MeeshyButton(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main),
+                             kind: .tinted, size: .s36, width: .fill, tint: theme.textMuted, action: {
+                    animate { isEditingEmail = false; newEmail = ""; emailError = nil }
+                })
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.bottom, MeeshySpacing.smPlus)
@@ -211,6 +187,9 @@ struct SecurityEmailSection: View {
                      : String(localized: "settings.security.email.resend_email", defaultValue: "Renvoyer l'e-mail", bundle: .main))
                     .font(.caption.weight(.semibold))
                     .foregroundColor(resendCooldown > 0 ? theme.textMuted : MeeshyColors.indigo500)
+                    .padding(.horizontal, MeeshySpacing.mdPlus)
+                    .padding(.vertical, MeeshySpacing.sm)
+                    .contentShape(SettingsVerticalSlackShape.compactText)
             }
             .disabled(resendCooldown > 0)
             .padding(.bottom, MeeshySpacing.smPlus)
@@ -238,19 +217,9 @@ struct SecurityEmailSection: View {
                     .onSubmit(confirmEmailChange)
                     .accessibilityIdentifier("settings.security.email.pasteLink")
 
-                Button(action: confirmEmailChange) {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        if confirmation.isConfirming {
-                            ProgressView().scaleEffect(0.7).tint(.white)
-                        }
-                        Text(String(localized: "common.confirm", defaultValue: "Confirmer", bundle: .main))
-                            .font(.footnote.weight(.bold))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(Capsule().fill(MeeshyColors.indigo500.opacity(confirmation.canConfirm ? 1 : 0.4)))
-                }
+                MeeshyButton(String(localized: "common.confirm", defaultValue: "Confirmer", bundle: .main),
+                             kind: .primary, size: .s36, isPending: confirmation.isConfirming,
+                             action: confirmEmailChange)
                 .disabled(!confirmation.canConfirm)
                 .accessibilityIdentifier("settings.security.email.confirmLink")
             }
@@ -282,7 +251,7 @@ struct SecurityEmailSection: View {
     /// Un changement d'étape se fond ; sous « Réduire les animations », un
     /// fondu court remplace le ressort.
     private func animate(_ change: () -> Void) {
-        meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion, change)
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion, change)
     }
 
     /// Un second toucher pendant l'envoi n'envoie pas un second e-mail.

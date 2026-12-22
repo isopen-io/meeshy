@@ -30,6 +30,12 @@ struct PackElementViewer: View {
     @State private var zoom = PackZoom()
     @State private var pan: CGSize = .zero
     @State private var dismissDrag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     private var target: PackViewerTarget? { model.viewer }
 
@@ -143,16 +149,19 @@ struct PackElementViewer: View {
         }
     }
 
+    /// « 3 / 12 » : n'existe que s'il y a plus d'un élément à parcourir.
+    @ViewBuilder
     private var positionBadge: some View {
-        Text(pager.position)
-            .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-            .monospacedDigit()
-            .padding(.horizontal, MeeshySpacing.md)
-            .frame(minHeight: 32)
-            .background(Capsule().fill(.regularMaterial))
-            .opacity(elements.count > 1 ? 1 : 0)
-            .accessibilityHidden(true)
-            .accessibilityIdentifier("shop.viewer.position")
+        if elements.count > 1 {
+            Text(pager.position)
+                .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .padding(.horizontal, MeeshySpacing.md)
+                .frame(minHeight: 32)
+                .meeshyGlass(in: Capsule(), tone: .theme)
+                .accessibilityHidden(true)
+                .accessibilityIdentifier("shop.viewer.position")
+        }
     }
 
     // MARK: Gestes
@@ -162,7 +171,7 @@ struct PackElementViewer: View {
             .onChanged { value in zoom = zoom.pinching(value) }
             .onEnded { _ in
                 zoom = zoom.settled()
-                if zoom.allowsPaging { withAnimation(.spring(response: 0.3)) { pan = .zero } }
+                if zoom.allowsPaging { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { pan = .zero } }
             }
     }
 
@@ -183,7 +192,7 @@ struct PackElementViewer: View {
                     onClose()
                     return
                 }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { dismissDrag = 0 }
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { dismissDrag = 0 }
             }
     }
 
@@ -206,7 +215,7 @@ struct PackElementViewer: View {
     }
 
     private func toggleZoom() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             zoom = zoom.doubleTapped()
             if zoom.allowsPaging { pan = .zero }
         }
@@ -220,7 +229,7 @@ struct PackElementViewer: View {
     private func step(_ next: PackViewerPager) {
         guard next.index != pager.index else { return }
         resetZoom()
-        withAnimation { model.select(index: next.index) }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.select(index: next.index) }
     }
 }
 
@@ -242,7 +251,7 @@ struct PackViewerFooter: View {
                     Text(element?.name ?? row?.name ?? "")
                         .font(MeeshyFont.relative(17, weight: .semibold, design: .rounded))
                         .lineLimit(2)
-                    if let row {
+                    if element != nil, let row {
                         Text(row.name)
                             .font(MeeshyFont.relative(13))
                             .foregroundStyle(.secondary)
@@ -263,7 +272,7 @@ struct PackViewerFooter: View {
             alternatives
         }
         .padding(MeeshySpacing.lg)
-        .background(Rectangle().fill(.regularMaterial).ignoresSafeArea(edges: .bottom))
+        .background { Color.clear.meeshyGlass(in: Rectangle(), tone: .theme).ignoresSafeArea(edges: .bottom) }
         .adaptiveOnChange(of: model.equipFailed) { _, failed in
             guard failed else { return }
             UIAccessibility.post(notification: .announcement,
@@ -284,29 +293,19 @@ struct PackViewerFooter: View {
         }
     }
 
+    /// Équiper, puis Équipé : le même bouton change d'habit (morph) et reste
+    /// lisible — un élément déjà équipé ne refait rien, sans être grisé.
     private func equipButton(_ element: PackElement) -> some View {
         let equipped = model.isEquipped(element)
-        return Button {
-            Task { await model.equip(element) }
-        } label: {
-            Label(equipped ? String(localized: "shop.viewer.equipped", defaultValue: "Équipé", bundle: .module)
-                           : String(localized: "shop.viewer.equip", defaultValue: "Équiper", bundle: .module),
-                  systemImage: equipped ? "checkmark.circle.fill" : "sparkles")
-                .font(MeeshyFont.relative(15, weight: .semibold, design: .rounded))
-                .foregroundStyle(equipped ? Color.primary : Color.white)
-                .padding(.horizontal, MeeshySpacing.lg)
-                .frame(minHeight: 44)
-                .background {
-                    if equipped {
-                        Capsule().fill(Color.primary.opacity(0.08))
-                    } else {
-                        Capsule().fill(MeeshyColors.brandGradient)
-                    }
-                }
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(equipped)
+        return MeeshyButton(equipped ? String(localized: "shop.viewer.equipped", defaultValue: "Équipé", bundle: .module)
+                                     : String(localized: "shop.viewer.equip", defaultValue: "Équiper", bundle: .module),
+                            systemImage: equipped ? "checkmark.circle.fill" : "sparkles",
+                            kind: equipped ? .tinted : .primary, size: .s44,
+                            action: {
+                                guard !equipped else { return }
+                                Task { await model.equip(element) }
+                            })
+        .meeshyMotion(.morph, value: equipped)
         .accessibilityAddTraits(equipped ? .isSelected : [])
         .accessibilityIdentifier("shop.viewer.equip")
     }
@@ -358,28 +357,11 @@ struct PackInstallButton: View {
     var wording: PackButtonWording = .install
     let onToggle: (String) -> Void
 
+    /// L'attente se lit SUR le bouton (isPending), jamais par une opacité.
     var body: some View {
-        Button {
-            onToggle(row.slug)
-        } label: {
-            Text(PackShopView.buttonTitle(for: row, wording: wording))
-                .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
-                .foregroundStyle(row.installed ? Color.primary : Color.white)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 32)
-                .background {
-                    if row.installed {
-                        Capsule().fill(Color.primary.opacity(0.08))
-                    } else {
-                        Capsule().fill(MeeshyColors.brandGradient)
-                    }
-                }
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(busy)
-        .opacity(busy ? 0.6 : 1)
+        MeeshyButton(PackShopView.buttonTitle(for: row, wording: wording),
+                     kind: row.installed ? .tinted : .primary, size: .s36, isPending: busy,
+                     action: { onToggle(row.slug) })
         .accessibilityLabel(PackShopView.voiceOverLabel(for: row, wording: wording))
         .accessibilityIdentifier("shop.pack.button.\(row.slug)")
     }
