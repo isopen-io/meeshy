@@ -9,7 +9,7 @@
  * sont remis par l'hôte (`check-thread-states.mjs`).
  */
 import { awaitCondition } from './await-fact.mjs';
-import { requireRowSettled } from './check-media.mjs';
+import { reachRow } from './check-media.mjs';
 import { auRepos } from './reach-at-rest.mjs';
 
 const VIDEO_MESSAGE_ID = 'media-12';
@@ -17,26 +17,8 @@ const VIEWER_VIDEO = '[data-media-viewer] [data-viewer-page]:not([inert]) video'
 
 async function reachMessage(page, expect) {
   await page.waitForSelector('[data-message]');
-  const scroller = page.locator('main#contenu');
-  /* Vers la rangée, jamais vers le haut du fil : remontée à `scrollTop = 0`, la rangée
-     présente au premier rendu (ancré en bas) quitte la fenêtre du virtualiseur. */
-  for (let attempt = 1; attempt <= 40; attempt += 1) {
-    const centred = await scroller.evaluate((el, id) => {
-      const row = document.querySelector(`[data-message="${id}"]`);
-      if (row !== null) {
-        row.scrollIntoView({ block: 'center' });
-        return true;
-      }
-      el.scrollTop = Math.max(0, el.scrollTop - el.clientHeight / 2);
-      return false;
-    }, VIDEO_MESSAGE_ID);
-    if (await awaitCondition(page, ({ id, wanted }) => wanted && document.querySelector(`[data-message="${id}"]`) !== null, { id: VIDEO_MESSAGE_ID, wanted: centred }, { timeoutMs: 150 })) break;
-  }
-  await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
-  const row = page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`);
-  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
-  return row.locator('[data-media-tile]').filter({ has: page.locator('video') }).first();
+  await reachRow(page, VIDEO_MESSAGE_ID, expect);
+  return page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`).locator('[data-media-tile]').filter({ has: page.locator('video') }).first();
 }
 
 async function openViewer(page, tile) {

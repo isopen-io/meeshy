@@ -229,6 +229,99 @@ const liveMediaArrival = (params: {
  * simulée (`page.clock.runFor`) où 14 s ne coûtent rien. La donnée se lit, le
  * comportement s'observe au navigateur — chacun son niveau.
  */
+/**
+ * LES ARRIVÉES DE LA PASTILLE DE RETOUR EN BAS (#25569) — le gate `check-thread-unread-pill.mjs`
+ * remonte le fil, puis les regarde tomber SOUS sa fenêtre. `c-live` ne défile pas à 390 × 844 :
+ * douze mots de Kwame le font défiler d'abord, puis un vocal ordinaire, puis un appel manqué.
+ * Datées après `live-3` (le dernier message du corpus), elles se rangent EN BAS du fil ; le vocal
+ * reprend la piste de `live-3` plutôt que d'en encoder une seconde dans le paquet de fixtures.
+ *
+ * APRÈS tout ce que `check-realtime-events.mjs` et `check-lens.mjs` lisent (≤ 47 s), et à plus de
+ * deux minutes : sous horloge truquée elles ne coûtent rien, sous horloge réelle aucune page de
+ * gate ne vit assez longtemps pour les voir.
+ */
+const PILL_BURST_AT_MS = 100_000;
+const PILL_BURST_SIZE = 12;
+const PILL_VOICE_AT_MS = 120_000;
+const PILL_CALL_AT_MS = 121_000;
+
+const pillCreatedAt = (atMs: number): string => new Date(Date.parse(LIVE_3_CREATED_AT) + atMs).toISOString();
+
+const KWAME_SENDER = { id: 'u-kwame', username: 'kwame.mensah', displayName: 'Kwame Mensah' } as const;
+
+const pillArrival = (params: { readonly id: string; readonly atMs: number; readonly body: Record<string, unknown> }): ScheduledFixtureEvent => ({
+  kind: 'once',
+  atMs: params.atMs,
+  event: SERVER_EVENTS.MESSAGE_NEW,
+  payload: {
+    id: params.id,
+    conversationId: LIVE_CONVERSATION_ID,
+    senderId: 'u-kwame',
+    sender: KWAME_SENDER,
+    originalLanguage: 'fr',
+    createdAt: pillCreatedAt(params.atMs),
+    translations: [],
+    ...params.body,
+  },
+});
+
+const PILL_BURST_IDS: readonly string[] = Array.from({ length: PILL_BURST_SIZE }, (_, index) => `live-suite-${index + 1}`);
+const PILL_VOICE_ID = 'live-vocal';
+const PILL_CALL_ID = 'live-appel';
+
+export const UNREAD_PILL_ARRIVALS = {
+  burstIds: PILL_BURST_IDS,
+  voiceId: PILL_VOICE_ID,
+  callId: PILL_CALL_ID,
+  ids: [...PILL_BURST_IDS, PILL_VOICE_ID, PILL_CALL_ID],
+  burstAtMs: PILL_BURST_AT_MS,
+  voiceAtMs: PILL_VOICE_AT_MS,
+  callAtMs: PILL_CALL_AT_MS,
+} as const;
+
+const UNREAD_PILL_SCHEDULE: readonly ScheduledFixtureEvent[] = [
+  ...PILL_BURST_IDS.map((id, index) =>
+    pillArrival({ id, atMs: PILL_BURST_AT_MS + index * 500, body: { content: `Point ${index + 1} de l’ordre du jour, on en parle jeudi.`, messageType: 'text' } }),
+  ),
+  pillArrival({
+    id: PILL_VOICE_ID,
+    atMs: PILL_VOICE_AT_MS,
+    body: {
+      content: '',
+      messageType: 'audio',
+      attachments: [
+        {
+          id: `${PILL_VOICE_ID}-a1`,
+          messageId: PILL_VOICE_ID,
+          fileName: 'vocal.wav',
+          originalName: 'vocal.wav',
+          mimeType: 'audio/wav',
+          fileSize: 16_044,
+          fileUrl: LIVE_3_AUDIO_URL,
+          duration: 2_000,
+          createdAt: pillCreatedAt(PILL_VOICE_AT_MS),
+          transcription: null,
+          translations: null,
+          capturedInApp: false,
+          isViewOnce: false,
+          isBlurred: false,
+          effectFlags: 0,
+        },
+      ],
+    },
+  }),
+  pillArrival({
+    id: PILL_CALL_ID,
+    atMs: PILL_CALL_AT_MS,
+    body: {
+      content: 'Appel manqué',
+      messageType: 'system',
+      messageSource: 'system',
+      metadata: { kind: 'call', callId: 'call-live-manque', initiatorId: 'u-kwame', callType: 'audio', outcome: 'missed', durationSeconds: 0, bytesTotal: null, bytesEstimated: false, networkQuality: null },
+    },
+  }),
+];
+
 export const LIVE_SCHEDULE: readonly ScheduledFixtureEvent[] = [
   /**
    * `message:attachment-updated` × 3 (#7017) — LE PIPELINE AUDIO EN TROIS
@@ -425,6 +518,7 @@ export const LIVE_SCHEDULE: readonly ScheduledFixtureEvent[] = [
     event: SERVER_EVENTS.MESSAGE_DELETED,
     payload: { messageId: LIVE_1.id, conversationId: LIVE_CONVERSATION_ID },
   },
+  ...UNREAD_PILL_SCHEDULE,
 ];
 
 const SCHEDULE: readonly ScheduledFixtureEvent[] = [

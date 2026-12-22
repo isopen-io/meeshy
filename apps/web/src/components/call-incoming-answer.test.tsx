@@ -11,6 +11,7 @@ import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color';
+import { callRoundBlurs, callRoundDiameter, callRoundOf, callRoundTone } from '@/test-support/call-round';
 
 import { CallIncomingAnswer } from './call-incoming-answer';
 import { CallScreen, loadColdCallViews } from './call-screen';
@@ -150,12 +151,12 @@ describe('la barre de ce qui part en décrochant', () => {
     const view = answer(ringing());
     const mic = () => view.find('[data-call-incoming-mic]');
     expect(mic()?.getAttribute('aria-pressed')).toBe('false');
-    expect(mic()?.className.split(' ')).toContain('glass-call-disc');
+    expect(callRoundTone(mic())).toBe('disc');
     view.press('[data-call-incoming-mic]');
     expect(mic()?.getAttribute('aria-pressed')).toBe('true');
-    expect(mic()?.className.split(' ')).not.toContain('glass-call-disc');
-    expect(mic()?.style.background).toBe('var(--color-on-media)');
-    expect(mic()?.style.color).toBe('var(--ios-indigo-950)');
+    expect(callRoundTone(mic())).toBe('active');
+    expect(callRoundOf(mic())?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--color-on-media)');
+    expect(callRoundOf(mic())?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--ios-indigo-950)');
     expect(mic()?.getAttribute('aria-label')).toBe('Réactiver le micro');
     view.done();
   });
@@ -164,10 +165,10 @@ describe('la barre de ce qui part en décrochant', () => {
     const view = answer(ringing());
     view.press('[data-call-incoming-camera]');
     for (const selector of ['[data-call-incoming-mic]', '[data-call-incoming-camera]']) {
-      const classes = view.find(selector)?.className.split(' ') ?? [];
-      expect(classes).toContain('glass-call-disc');
-      expect(classes).not.toContain('bg-media-fill');
-      expect(classes).not.toContain('glass-call');
+      const toggle = view.find(selector);
+      expect(callRoundTone(toggle)).toBe('disc');
+      expect(callRoundBlurs(toggle)).toBe(false);
+      expect(callRoundDiameter(toggle)).toBe('44px');
     }
     view.done();
   });

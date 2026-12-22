@@ -368,6 +368,11 @@ const hostsOf = ({ onGesture, onShare, onComment, onRepost }: CardHosts, model: 
   ...(onRepost !== undefined && model.repostClosed !== true ? { onRepost } : {}),
 });
 
+/** LA BAGUETTE « IMAGER » (#16393, #21836) — le toucher ouvre l'atelier,
+ * l'appui long l'export rapide. Les deux natures de carte la posent pareil. */
+const imagerHandlersOf = (hosts: CardHosts, model: FeedCardModel): { readonly onImager?: () => void; readonly onImagerQuick?: () => void } =>
+  hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model), onImagerQuick: () => void imagerReel(model, { quick: true }) } : {};
+
 /** LE « ⋯ » D'UNE CARTE (#7533) — la MÊME pose pour les deux natures, seul le
  * fond change (`tone`). `null` sans hôte de menu. */
 function CardMenu({ model, isDetail, tone, hosts }: { readonly model: FeedCardModel; readonly isDetail: boolean; readonly tone: 'card' | 'overlay'; readonly hosts: CardHosts }) {
@@ -472,7 +477,7 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
             viewer={model.viewer}
             tone="onDark"
             {...hostsOf(hosts, model)}
-            {...(hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model) } : {})}
+            {...imagerHandlersOf(hosts, model)}
           />
         </div>
       </div>
@@ -790,7 +795,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
           viewer={model.viewer}
           tone="onLight"
           {...hostsOf(hosts, model)}
-          {...(hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model) } : {})}
+          {...imagerHandlersOf(hosts, model)}
         />
       </div>
       {isDetail ? null : <FeedCommentsPreview model={model} onComment={hosts.onComment} />}

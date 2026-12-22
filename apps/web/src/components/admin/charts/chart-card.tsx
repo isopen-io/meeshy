@@ -180,7 +180,7 @@ export function AdminChartCard({
               aria-expanded={open}
               aria-controls={tableId}
               onClick={() => setOpen((value) => !value)}
-              className={`inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
+              className={`btn-press-fade inline-flex items-center gap-1 rounded-chip px-3 text-caption font-medium ${FOCUS}`}
               style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}
             >
               <AdminGlyph name={open ? 'caretUp' : 'table'} size={14} />

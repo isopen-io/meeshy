@@ -67,6 +67,9 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
 const cancelPushTo = (userId: string) =>
   expect.objectContaining({ userId, payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL } }) });
 
+const declinedElsewherePushTo = (userId: string) =>
+  expect.objectContaining({ userId, payload: expect.objectContaining({ data: { type: 'call_cancel', callId: CALL, reason: 'declined_elsewhere' } }) });
+
 describe('une invitation d’appel se résout toujours : décroché, refusé ou sans réponse (#8470, #8467)', () => {
   it('arme UN minuteur à la durée de la sonnerie d’un appel', () => {
     const h = harness();
@@ -103,7 +106,7 @@ describe('une invitation d’appel se résout toujours : décroché, refusé ou 
     expect(h.missed).toEqual([]);
   });
 
-  it('refuser : l’appel apprend call:invite-declined, ses autres appareils se taisent, aucun appel manqué', async () => {
+  it('refuser : l’appel apprend call:invite-declined, ses autres appareils se taisent en disant « refusé ailleurs » (#25563), aucun appel manqué', async () => {
     const h = harness();
     h.lifecycle.arm(h.io, invitation());
 
@@ -114,7 +117,7 @@ describe('une invitation d’appel se résout toujours : décroché, refusé ou 
       { room: `call:${CALL}`, event: SERVER_EVENTS.CALL_INVITE_DECLINED, payload: { callId: CALL, userId: LEA } },
       { room: `user:${LEA}`, event: 'call:ended', payload: { callId: CALL, duration: 0, reason: 'rejected' } },
     ]);
-    expect(h.pushes).toEqual([cancelPushTo(LEA)]);
+    expect(h.pushes).toEqual([declinedElsewherePushTo(LEA)]);
     expect(h.missed).toEqual([]);
     expect(h.timers.every((t) => t.cancelled)).toBe(true);
   });

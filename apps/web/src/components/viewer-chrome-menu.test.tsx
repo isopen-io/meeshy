@@ -2,6 +2,7 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { stubGlobal } from '@/test-support/global-patch';
 import { patchPrototype } from '@/test-support/prototype-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -61,7 +62,7 @@ function placeButton(view: HTMLElement, box: { readonly left: number; readonly r
 const item = (key: string, extra: Partial<ViewerMenuItem> = {}): ViewerMenuItem => ({ key, label: key, glyph: null, onSelect: () => undefined, ...extra });
 
 async function openAt(box: { readonly left: number; readonly right: number }): Promise<HTMLElement> {
-  window.innerWidth = 390;
+  rendreMesures = [...rendreMesures, stubGlobal(globalThis, 'innerWidth', 390)];
   const view = await mount(<ViewerMenu label="Plus" items={[item('save')]} />);
   placeButton(view, box);
   await act(async () => view.querySelector<HTMLElement>('[data-viewer-menu-button]')!.click());

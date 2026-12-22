@@ -109,7 +109,8 @@ const lineKeepsHolderOut = (line: CancellationLine, refuser: string | undefined)
  * l'annulation, car son appareil A a rejoint la room mais son appareil B,
  * réveillé par la seule push VoIP, sonne encore ; A l'ignore par garde FSM.
  * Une ligne sans marqueur (ancien client, décroché) garde le sens d'avant,
- * sauf celle de l'appelé qui REFUSE (#25502, `calleeWhoRefused`).
+ * sauf celle de l'appelé qui REFUSE (#25502, `calleeWhoRefused`) : son
+ * compte reçoit l'annulation marquée « refusé ailleurs » (#25563).
  * JAMAIS en type voip : chaque push VoIP exige un
  * reportNewIncomingCall (sinon kill) — c'est précisément pourquoi la
  * cancellation passe par une push standard silencieuse. Best-effort : aucun
@@ -154,7 +155,7 @@ export async function sendNeverJoinedCancellationPushes(
     // laissait un Android backgrounded (socket mort) sonner dans le vide.
     await Promise.all(
       targets.map((uid) =>
-        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId })).catch((error) => {
+        deps.pushService.sendToUser(buildCallSilentPush({ userId: uid, type: 'call_cancel', callId, ...(uid === refuser ? { reason: 'declined_elsewhere' as const } : {}) })).catch((error) => {
           logger.error('call_cancel push failed', { callId, userId: uid, error });
         })
       )
