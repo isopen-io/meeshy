@@ -30,7 +30,7 @@ import me.meeshy.ui.motion.bounceOnTap
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * Le smiley d'ajout du dernier message reçu (iOS `addButton`) : disque visible de 24 dp, cible de
+ * Le smiley « + » d'ajout du dernier message reçu (iOS `addButton`) : disque visible de 24 dp, cible de
  * 40 dp. Toucher = réaction rapide (haptique léger), appui long = sélecteur complet (haptique
  * moyen). Quand [expandsHit] est faux, la cible reste à la taille du disque (rangée plate).
  */
@@ -83,7 +83,7 @@ internal fun ReactionAddButton(
                 .border(0.5.dp, accent.copy(alpha = if (isDark) 0.4f else 0.28f), CircleShape),
         ) {
             Icon(
-                imageVector = MeeshyIcons.Emoji,
+                imageVector = MeeshyIcons.AddReaction,
                 contentDescription = null,
                 tint = accent.copy(alpha = if (isDark) 0.9f else 0.8f),
                 modifier = Modifier.size(14.dp),

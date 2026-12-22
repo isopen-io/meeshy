@@ -138,8 +138,6 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
     react: (emoji) => ready?.react(emoji) ?? false,
     receive: (event, payload) => via((port) => port.receive(event, payload)),
     reset: () => via((port) => port.reset()),
-    onPeerAlert: (event, payload) => via((port) => port.onPeerAlert(event, payload)),
-    onRecordingNote: (event, payload) => via((port) => port.onRecordingNote(event, payload)),
     toggleCamera: () => via((port) => port.toggleCamera()),
     switchCamera: () => via((port) => port.switchCamera()),
     selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),

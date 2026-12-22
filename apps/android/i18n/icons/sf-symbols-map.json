@@ -729,16 +729,16 @@
    "symbol": "face.smiling",
    "status": "mapped",
    "role": "Emoji",
-   "reason": "Icons.Outlined.EmojiEmotions"
+   "reason": "Icons.Outlined.EmojiEmotions; AddReaction = Icons.Outlined.AddReaction, le même emoji avec un « + » en haut, qui ajoute une réaction (#25759)",
+   "aliases": [
+    "AddReaction"
+   ]
   },
   {
    "symbol": "face.smiling.fill",
    "status": "mapped",
    "role": "EmojiFilled",
-   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled; LaughFilled = Icons.Filled.SentimentVerySatisfied, le visage qui rit d'une réaction de commentaire (#24746)",
-   "aliases": [
-    "LaughFilled"
-   ]
+   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled"
   },
   {
    "symbol": "figure.run",
@@ -2475,6 +2475,10 @@
    "origin": "material",
    "directional": false
   },
+  "AddReaction": {
+   "origin": "material",
+   "directional": false
+  },
   "EmojiFilled": {
    "origin": "material",
    "directional": false
@@ -2636,10 +2640,6 @@
    "directional": false
   },
   "HeartFilled": {
-   "origin": "material",
-   "directional": false
-  },
-  "LaughFilled": {
    "origin": "material",
    "directional": false
   },
