@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="call_status_connected">متصلون</string>
+    <string name="call_status_reconnecting">جارٍ إعادة الاتصال (%1$d)…</string>
+    <string name="call_pill_ongoing">مكالمة جارية مع %1$s</string>
+    <string name="call_pill_reopen">العودة إلى المكالمة</string>
+    <string name="call_history_outgoing">مكالمة صادرة</string>
+    <string name="call_quality_excellent">اتصال ممتاز</string>
+    <string name="call_quality_fair">اتصال مقبول</string>
+    <string name="call_quality_poor">اتصال ضعيف</string>
+    <string name="call_waiting_reject_a11y">رفض مكالمة %1$s</string>
+    <string name="call_waiting_answer_a11y">إنهاء المكالمة الحالية والرد على %1$s</string>
+    <string name="call_peer_quality_degraded">اتصال %1$s غير مستقر</string>
+    <string name="call_peer_muted">ميكروفون %1$s متوقف</string>
+    <string name="call_peer_camera_off">كاميرا %1$s متوقفة</string>
 </resources>
