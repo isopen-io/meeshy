@@ -2,7 +2,7 @@ import { sendNeverJoinedCancellationPushes } from '../call-missed-notifications'
 
 type Line = { role?: string; ringJoinedAt?: Date | null; answeredAt?: Date | null; participant: { userId: string } };
 
-const run = async (lines: Line[], endedBy = 'caller', reason?: string) => {
+const fanOut = async (lines: Line[], endedBy = 'caller', reason?: string) => {
   const sendToUser = jest.fn().mockResolvedValue(undefined);
   const prisma = {
     participant: { findMany: jest.fn().mockResolvedValue(['caller', 'callee', 'other'].map((userId) => ({ userId }))) },
@@ -12,8 +12,14 @@ const run = async (lines: Line[], endedBy = 'caller', reason?: string) => {
     { prisma: prisma as never, pushService: { sendToUser } as never },
     { callId: 'c1', conversationId: 'v1', endedBy, reason }
   );
-  return sendToUser.mock.calls.map(([payload]) => (payload as { userId: string }).userId).sort();
+  return sendToUser.mock.calls.map(([push]) => push as { userId: string; payload: { data: Record<string, string> } });
 };
+
+const run = async (lines: Line[], endedBy = 'caller', reason?: string) =>
+  (await fanOut(lines, endedBy, reason)).map((push) => push.userId).sort();
+
+const cancelReasons = async (lines: Line[], endedBy: string, reason?: string) =>
+  Object.fromEntries((await fanOut(lines, endedBy, reason)).map((push) => [push.userId, push.payload.data.reason ?? null]));
 
 const callerLine: Line = { role: 'initiator', ringJoinedAt: null, participant: { userId: 'caller' } };
 const ring = new Date('2026-12-18T10:00:00Z');
@@ -72,5 +78,16 @@ describe('call_cancel après un appel manqué', () => {
     expect(await run([callerLine], 'caller', 'missed')).toEqual(['callee', 'other']);
     expect(await run([callerLine], 'caller', 'rejected')).toEqual(['callee', 'other']);
     expect(await run([], 'caller', 'rejected')).toEqual(['callee', 'other']);
+  });
+
+  it('le compte de l\'appelé qui REFUSE apprend que le refus vient d\'ailleurs ; les autres membres non (#25563)', async () => {
+    expect(await cancelReasons([callerLine, { ringJoinedAt: ring, participant: { userId: 'callee' } }], 'callee', 'rejected')).toEqual({
+      callee: 'declined_elsewhere',
+      other: null,
+    });
+  });
+
+  it('un appel manqué ne dit aucun refus (#25563)', async () => {
+    expect(await cancelReasons([callerLine], 'caller', 'missed')).toEqual({ callee: null, other: null });
   });
 });

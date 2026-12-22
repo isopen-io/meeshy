@@ -220,6 +220,17 @@ class CallCaptionsBandSemanticsTest {
         assertThat(opened).isEqualTo(1)
     }
 
+    /** #24220 — iOS `showsFooter: plaques.current == nil` : la plaque de l'appel prend la ligne du pied, « Journal » compris. */
+    @Test
+    fun `the foot and the Journal button step aside while the plaque holds their line`() {
+        rule.setContent {
+            MeeshyTheme { CallCaptionsBand(lines = listOf(line("a", "Bonjour")), onToggleOriginal = {}, onOpenJournal = {}, showsFooter = false) }
+        }
+
+        rule.onNodeWithText("Ada · Bonjour", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Transcript").assertDoesNotExist()
+    }
+
     /** #17964 — « Journal » is ONE toggle in two states: off under the captions (it opens), on at the foot of the open journal. */
     @Test
     fun `the Journal button of the band is a toggle at rest that TalkBack reads off`() {

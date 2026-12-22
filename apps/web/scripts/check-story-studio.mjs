@@ -178,7 +178,9 @@ async function measureCard(page) {
 }
 
 async function targetSizesOf(page, selectors) {
-  await auRepos(page);
+  /* Une cible mesurée en plein rebond (`studio-rebound`, mis à l'échelle) rend
+     43,3 px au lieu de 44 : le repos attendu est celui des cibles elles-mêmes. */
+  await auRepos(page, { selecteur: `dialog, [data-layer-motion], ${selectors.join(', ')}` });
   return page.evaluate((sels) => {
     return Object.fromEntries(
       sels.map((sel) => {

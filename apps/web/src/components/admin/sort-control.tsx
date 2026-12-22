@@ -1,6 +1,7 @@
 import type { SortOrder } from '@/lib/admin/list-state';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 
+import { AdminButton } from './button';
 import { BRAND, EDGE, INK, INK2, SURFACE } from './tone';
 
 export type AdminSortOption = { readonly value: string; readonly label: string };
@@ -55,19 +56,16 @@ export function AdminSortControl({
           ))}
         </select>
       </label>
-      <button
-        type="button"
-        data-admin-sort-direction={order}
-        aria-label={translateAdmin(language, 'admin.kit.sort.reverse', { order: current })}
+      <AdminButton
+        data={{ 'data-admin-sort-direction': order }}
+        label={translateAdmin(language, 'admin.kit.sort.reverse', { order: current })}
         onClick={() => onSort(sort)}
-        className="inline-flex shrink-0 items-center gap-1 rounded-chip px-3 text-body font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ minHeight: 44, minWidth: 44, backgroundColor: SURFACE, border: `1px solid ${EDGE}`, color: INK, outlineColor: BRAND }}
       >
         <span aria-hidden="true" className="tabular-nums">
           {order === 'asc' ? '▲' : '▼'}
         </span>
         <span aria-hidden="true">{current}</span>
-      </button>
+      </AdminButton>
     </div>
   );
 }

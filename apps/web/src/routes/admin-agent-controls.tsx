@@ -160,7 +160,7 @@ export function AgentRelaunchControl({
           {...(anchored ? { 'data-agent-relaunch': conversationId } : {})}
           disabled={!idle || !online}
           onClick={() => setConfirming(true)}
-          className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
+          className={`btn-press inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
           style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
         >
           <AdminGlyph name="arrowClockwise" size={16} />
@@ -174,7 +174,7 @@ export function AgentRelaunchControl({
             {...(anchored ? { 'data-agent-stop': conversationId } : {})}
             disabled={!idle || !online}
             onClick={() => void stop()}
-            className={`inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
+            className={`btn-press inline-flex items-center gap-2 rounded-chip px-4 text-body font-semibold disabled:opacity-40 ${FOCUS}`}
             style={{
               minHeight: 44,
               backgroundColor: 'var(--color-ios-surface)',

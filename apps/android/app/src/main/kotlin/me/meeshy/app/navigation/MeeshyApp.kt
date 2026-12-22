@@ -65,6 +65,8 @@ import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.model.call.CallLinkRequest
 import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.rootnav.RootRoute
+import me.meeshy.ui.call.LocalActiveCallIdentity
+import me.meeshy.ui.call.LocalReturnToActiveCall
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
@@ -214,7 +216,18 @@ fun MeeshyApp(
 
     CallLaunchResumeEffect(authState.isAuthenticated, launchResumeViewModel, callViewModel, navController)
 
-    CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
+    // #24244 : l'appel de cet appareil descend à la ligne de liste et à la bulle du fil, qui disent « Vous êtes dans l'appel ».
+    // Seule l'IDENTITÉ (appel, conversation, phase) est lue : elle ne change pas au rythme du chrono.
+    val activeCallIdentity by callViewModel.activeCallIdentity.collectAsStateWithLifecycle()
+    val returnToActiveCall = remember(callViewModel, navController) {
+        { navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true } }
+    }
+    CompositionLocalProvider(
+        LocalAppNavigator provides navigator,
+        floatingRestingHeadProvision(),
+        LocalActiveCallIdentity provides activeCallIdentity,
+        LocalReturnToActiveCall provides returnToActiveCall,
+    ) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
