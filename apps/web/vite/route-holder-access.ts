@@ -9,6 +9,7 @@ import {
   isNode,
   isReference,
   locate,
+  nameReadsOnlyPattern,
   referenceIndex,
   routeReadsOnlyPattern,
   staticKey,
@@ -130,8 +131,7 @@ const destructuredReads = (pattern: AstNode, holder: string, all: References): r
     if (key === null) return [];
     const value = isNode(property['value']) && property['value'].type === 'AssignmentPattern' ? property['value']['left'] : property['value'];
     if (takesOnlyPattern(value)) return [{ holder, key, pattern: true }];
-    const bound = isNode(value) && value.type === 'Identifier' ? all(String(value['name'])).filter((r) => r.node !== value) : null;
-    return [{ holder, key, pattern: bound !== null && bound.every((r) => routeReadsOnlyPattern(r.node, r.ancestors, all)) }];
+    return [{ holder, key, pattern: isNode(value) && value.type === 'Identifier' && nameReadsOnlyPattern(String(value['name']), value, all) }];
   });
 
 /** Ce que lit un usage du porteur `holder` : une route (`.x`), une déstructuration, ses seules adresses, ou tout. */
@@ -161,7 +161,7 @@ function reads(located: readonly Located[], locals: readonly Local[], all: Refer
   return located.flatMap((entry): readonly Read[] => {
     const { node, ancestors } = entry;
     const parent = ancestors[ancestors.length - 1];
-    if (node.type === 'Identifier' && isReference(node, parent)) {
+    if ((node.type === 'Identifier' || node.type === 'JSXIdentifier') && isReference(node, parent)) {
       const local = isDeclaration(node, ancestors) ? null : lookup(locals, String(node['name']), ancestors);
       if (local === null) return [];
       return local.holder === null ? namespaceUse(entry) : holderUse(entry, local.holder, all);

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { build } from 'vite';
 
 import { adminReach } from '../vite/admin-reach';
+import { holderAccesses } from '../vite/route-holder-access';
 
 /**
  * **LE GRAPHE CONSTRUIT REFUSE TOUTE LA FAMILLE M3** (#25657) — chaque forme que
@@ -140,6 +141,19 @@ const HOLDER_LEAKS: ReadonlyArray<readonly [string, Files, string]> = [
   ['route d’administration enveloppée (cast, non-null) puis appelée', homeReading('export default function Home() { return [(ROUTES.adminUsers as { screen: () => unknown }).screen(), ROUTES.adminUsers!.screen()]; }\n'), ROUTE],
   ['route d’administration nommée, lue par son adresse puis appelée', homeReading('const u = ROUTES.adminUsers;\nexport default function Home() { return [u.pattern, u.screen()]; }\n'), ROUTE],
   ['porteur parcouru, adresse et chargeur lus dans le rappel', homeReading('export default function Home() { return Object.values(ROUTES).map((r) => [r.pattern, r.screen]); }\n'), WHOLE],
+  [
+    'route d’administration exportée par une liaison, appelée par un autre module public',
+    {
+      'src/lib/warm.ts': "import { ROUTES } from '@/routes/route-table';\nexport const u = ROUTES.adminUsers;\n",
+      'src/routes/home.tsx': "import { u } from '@/lib/warm';\nexport default function Home() { return u.screen(); }\n",
+    },
+    ROUTE,
+  ],
+  [
+    'route d’administration lue dans un namespace TypeScript',
+    homeReading('namespace Warm { export const go = () => ROUTES.adminUsers.screen(); }\nexport default function Home() { return Warm.go(); }\n'),
+    ROUTE,
+  ],
   [
     'image de moins de 4 Ko de components/admin désignée par image-set() d’une feuille publique',
     {
@@ -435,6 +449,9 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
     ...HOLDER_LEAKS.map(([label, files]) => [label, files] as const),
+    ['la table qui exporte une route d’administration par liaison', { 'src/routes/route-table.ts': table({ tail: 'export const ADMIN = ROUTES.adminUsers;' }) }],
+    ['la table qui exporte une route d’administration par spécificateur', { 'src/routes/route-table.ts': table({ tail: 'const ADMIN = ROUTES.adminUsers;\nexport { ADMIN };' }) }],
+    ['la table qui lit ses routes par le troisième paramètre du parcours', { 'src/routes/route-table.ts': table({ tail: 'export const L = Object.values(ROUTES).map((r, i, a) => a[i].screen);' }) }],
   ];
 
   MUTATIONS.forEach(([label, files]) => {
@@ -612,4 +629,66 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
     const failure = await buildApp({ 'src/routes/route-table.ts': table().replaceAll('pattern:', 'path:') });
     expect(failure).toContain("aucune route /adm… n'atteint l'administration");
   }, 60_000);
+});
+
+/* LE JUGE DE L'ADRESSE, sur le texte écrit (audit de #25745) : une liaison visible hors du module, une valeur portée
+   par un nœud TypeScript et un rappel qui atteint le tableau des routes prennent la route entière. */
+describe('le juge de l’adresse ne prend pour adresse seule que ce qui ne sort pas du module (#25732)', () => {
+  const TABLE_ID = '/app/src/routes/route-table.ts';
+  const resolve = async (specifier: string) => (specifier.includes('route-table') ? { id: TABLE_ID } : null);
+  const read = (code: string, id = '/app/src/lib/x.tsx') => holderAccesses(`import { ROUTES } from '@/routes/route-table';\n${code}`, id, TABLE_ID, resolve);
+  const WHOLE_ROUTE = [{ holder: 'ROUTES', key: 'adminUsers' }];
+
+  const TAKEN: ReadonlyArray<readonly [string, string, string?]> = [
+    ['liaison exportée', 'export const u = ROUTES.adminUsers;\n'],
+    ['liaison exportée par spécificateur', 'const u = ROUTES.adminUsers;\nexport { u };\n'],
+    ['liaison exportée sous un autre nom', 'const u = ROUTES.adminUsers;\nexport { u as warm };\n'],
+    ['liaison exportée par défaut', 'const u = ROUTES.adminUsers;\nexport default u;\n'],
+    ['route déstructurée du porteur et exportée', 'export const { adminUsers: u } = ROUTES;\n'],
+    ['eval direct', "const u = ROUTES.adminUsers;\nexport const go = () => eval('u.screen()');\n"],
+    ['namespace TypeScript', 'namespace N { export const go = () => ROUTES.adminUsers.screen(); }\nexport const g = N.go;\n'],
+    ['nom lu dans un namespace TypeScript', 'const u = ROUTES.adminUsers;\nnamespace N { export const go = () => u.screen(); }\nexport const g = N.go;\n'],
+    ['initialiseur d’enum', 'enum E { A = ROUTES.adminUsers.screen() ? 1 : 2 }\nexport const e = E.A;\n'],
+    ['propriété de paramètre', 'export class C { constructor(public r = ROUTES.adminUsers) {} }\n'],
+    ['membre JSX', 'const u = ROUTES.adminUsers;\nexport const C = () => <u.screen />;\n', '/app/src/lib/x.tsx'],
+    ['eval direct entre parenthèses', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval)("u.screen()")];\n'],
+    ['eval direct sous un cast', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval as (code: string) => unknown)("u.screen()")];\n'],
+    ['eval direct sous un non-null', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, eval!("u.screen()")];\n'],
+    ['eval direct sous satisfies', 'const u = ROUTES.adminUsers;\nexport const go = () => [u.pattern, (eval satisfies (code: string) => unknown)("u.screen()")];\n'],
+    ['balise JSX d’un nom non ASCII', 'const É = ROUTES.adminUsers;\nexport const C = () => <É />;\n', '/app/src/lib/x.tsx'],
+    ['balise JSX ouvrante et fermante d’un nom non ASCII', 'const Ä = ROUTES.adminUsers;\nexport const C = () => [<Ä />, <Ä></Ä>];\n', '/app/src/lib/x.tsx'],
+    ['balise JSX d’un nom en $', 'const $u = ROUTES.adminUsers;\nexport const C = () => <$u />;\n', '/app/src/lib/x.tsx'],
+  ];
+  TAKEN.forEach(([label, code, id]) => {
+    test(`${label} : la route d’administration est prise entière`, async () => {
+      expect(await read(code, id)).toEqual(WHOLE_ROUTE);
+    });
+  });
+
+  const CALLBACKS: ReadonlyArray<readonly [string, string]> = [
+    ['troisième paramètre', 'export const w = () => Object.values(ROUTES).forEach((r, i, all) => void all[i].screen());\n'],
+    ['arguments d’une fonction', 'export const w = () => Object.values(ROUTES).map(function (r) { return [r.pattern, arguments[0].screen()]; });\n'],
+    ['fonction sans paramètre', 'export const w = () => Object.values(ROUTES).map(function () { return arguments[0].screen(); });\n'],
+    ['défaut d’un paramètre suivant', 'export const w = () => Object.values(ROUTES).map((r, x = r.screen()) => [r.pattern, x]);\n'],
+    ['eval direct sous un cast dans le rappel', 'export const w = () => Object.values(ROUTES).map((r) => [r.pattern, (eval as (code: string) => unknown)("r.screen()")]);\n'],
+    ['balise JSX du paramètre', 'export const w = () => Object.values(ROUTES).map((r) => <r.screen />);\n'],
+  ];
+  CALLBACKS.forEach(([label, code]) => {
+    test(`rappel du parcours, ${label} : le porteur est pris en entier`, async () => {
+      expect(await read(code)).toEqual([{ holder: 'ROUTES', key: null }]);
+    });
+  });
+
+  const ADDRESSES: ReadonlyArray<readonly [string, string]> = [
+    ['nom local lu par son adresse, adresse exportée', 'const u = ROUTES.adminUsers;\nexport const p = u.pattern;\n'],
+    ['adresse déstructurée puis exportée', 'const { pattern } = ROUTES.adminUsers;\nexport { pattern };\n'],
+    ['parcours fléché à un paramètre', 'export const P = Object.values(ROUTES).map((r) => r.pattern);\n'],
+    ['balise intrinsèque homonyme', 'const div = ROUTES.adminUsers;\nexport const p = div.pattern;\nexport const C = () => <div />;\n'],
+    ['parcours fléché, adresse déstructurée', 'export const known = (p: string) => Object.values(ROUTES).some(({ pattern }) => pattern === p);\n'],
+  ];
+  ADDRESSES.forEach(([label, code]) => {
+    test(`${label} : rien n’est pris`, async () => {
+      expect(await read(code)).toEqual([]);
+    });
+  });
 });
