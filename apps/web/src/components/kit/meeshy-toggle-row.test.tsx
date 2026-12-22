@@ -108,6 +108,15 @@ describe('MeeshyToggleRow — accessibilité', () => {
     expect(row(blank).getAttribute('aria-label')).toBe('Muet');
   });
 
+  test('un glyphe devant le sous-titre se tait et le sous-titre reste lu (#21913)', () => {
+    const container = mount(<MeeshyToggleRow title="2 conversations" subtitle="Lecture seule" subtitleLeading={<svg data-lock="" />} onAction={() => {}} />);
+    const lock = container.querySelector('.kit-row__subtitle [data-lock]');
+    expect(lock).not.toBeNull();
+    expect(lock?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(container.querySelector('.kit-row__subtitle')?.textContent).toBe('Lecture seule');
+    expect(row(container).getAttribute('aria-label')).toBe('2 conversations, Lecture seule');
+  });
+
   test('une bascule se lit Activé ou Désactivé par le rôle interrupteur', () => {
     const on = mount(<MeeshyToggleRow title="Muet" accessory={{ type: 'toggle', isOn: true }} onAction={() => {}} />);
     expect(row(on).getAttribute('role')).toBe('switch');

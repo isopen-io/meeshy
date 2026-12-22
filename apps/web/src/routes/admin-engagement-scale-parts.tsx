@@ -39,6 +39,7 @@ import { OperationsSections } from '@/routes/admin-engagement-scale-operations';
 import { AbuseSection, LinkVisitSection } from '@/routes/admin-engagement-scale-rules';
 import { BigPointsNotice, LoyaltyTab, StreaksTab } from '@/routes/admin-engagement-scale-tiers';
 import { AdminAnnouncement } from '@/components/admin/announcement';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 
 /**
  * LE BARÈME DE POINTS (#8906, #8959) — chaque opération de la plateforme,
@@ -165,7 +166,7 @@ function ScaleEditor({
   const [tab, setTab] = useState<ScaleTab>('operations');
   const [draft, setDraft] = useState<ScaleDraft>(() => draftOf(document.scale));
   const [saving, setSaving] = useState(false);
-  const [announcement, setAnnouncement] = useState('');
+  const announcer = useLiveAnnouncer();
   const [error, setError] = useState('');
   /* Le barème VALIDÉ qui attend sa confirmation : il vaut pour tous les membres (audit 2026-10-04). */
   const [pending, setPending] = useState<EngagementScale | null>(null);
@@ -175,7 +176,6 @@ function ScaleEditor({
     const scale = scaleOfDraft(draft);
     if (scale === null) {
       setError(translateAdmin(language, 'admin.scale.invalid'));
-      setAnnouncement('');
       return;
     }
     setError('');
@@ -188,12 +188,14 @@ function ScaleEditor({
     setSaving(false);
     setPending(null);
     if (!result.ok) {
-      setError(translateAdmin(language, 'admin.scale.saveFailed', { error: result.error }));
+      const failure = translateAdmin(language, 'admin.scale.saveFailed', { error: result.error });
+      setError(failure);
+      announcer.announce(failure, 'error');
       return;
     }
     queryClient.setQueryData(ADMIN_ENGAGEMENT_SCALE_QUERY_KEY, result.data);
     setDraft(draftOf(result.data.scale));
-    setAnnouncement(translateAdmin(language, 'admin.scale.saved'));
+    announcer.announce(translateAdmin(language, 'admin.scale.saved'));
   };
 
   const defaults = draftOf(DEFAULT_ENGAGEMENT_SCALE);
@@ -203,7 +205,7 @@ function ScaleEditor({
     setResetting(false);
     setDraft(defaults);
     setError('');
-    setAnnouncement(translateAdmin(language, 'admin.scale.resetDone'));
+    announcer.announce(translateAdmin(language, 'admin.scale.resetDone'));
   };
 
   return (
@@ -293,7 +295,7 @@ function ScaleEditor({
           />
         </div>
 
-        <AdminAnnouncement text={announcement} />
+        <AdminAnnouncement text={announcer.text} tone={announcer.tone} />
       </form>
       {resetting ? (
         <AdminConfirmSheet

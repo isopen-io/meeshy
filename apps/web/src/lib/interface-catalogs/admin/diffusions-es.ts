@@ -2,11 +2,8 @@ import type { AdminCatalogFragment } from './fragment';
 import type fr from './diffusions-fr';
 
 const f = {
-  'admin.broadcast.list.subtitle': 'A todas las cuentas o a algunas de ellas.',
   'admin.broadcast.list.caption': 'Lista de difusiones',
   'admin.broadcast.list.search': 'Buscar por nombre o asunto',
-  'admin.broadcast.list.count': '{count} difusiones',
-  'admin.broadcast.list.countOne': '1 difusión',
   'admin.broadcast.list.empty': 'Ninguna difusión',
   'admin.broadcast.list.filteredEmpty': 'Ninguna difusión con estos filtros',
   'admin.broadcast.filter.status': 'Estado',
@@ -71,7 +68,6 @@ const f = {
 
   'admin.broadcast.fiche.loading': 'Cargando la difusión',
   'admin.broadcast.fiche.notFound': 'Esta difusión ya no existe',
-  'admin.broadcast.fiche.back': 'Volver a las difusiones',
   'admin.broadcast.fiche.created': 'Creada {when}',
   'admin.broadcast.fiche.createdBy': 'Creada {when} por {author}',
   'admin.broadcast.stat.recipients': 'Destinatarios',

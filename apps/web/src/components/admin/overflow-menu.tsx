@@ -43,7 +43,7 @@ export function AdminOverflowMenu({
   const ordered = [...items.filter((item) => item.tone !== 'danger'), ...items.filter((item) => item.tone === 'danger')];
   return (
     <>
-      <AdminButton label={label} popup="dialog" disabled={disabled} data={{ 'data-admin-overflow': anchor ?? '' }} onClick={() => setOpen(true)}>
+      <AdminButton size="icon" label={label} popup="dialog" disabled={disabled} data={{ 'data-admin-overflow': anchor ?? '' }} onClick={() => setOpen(true)}>
         <AdminGlyph name="dotsThree" size={20} />
       </AdminButton>
       {open ? (

@@ -571,7 +571,10 @@ export function ThreadHeader({
         {compact ? (
           <button
             type="button"
-            onClick={() => setReopened(true)}
+            onClick={() => {
+              setReopened(true);
+              if (!expanded) onToggleExpanded();
+            }}
             aria-expanded={false}
             aria-label={translate(interfaceLanguage, 'thread.header.expand')}
             data-thread-header-compact-avatar=""

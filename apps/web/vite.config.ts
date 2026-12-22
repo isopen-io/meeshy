@@ -11,6 +11,7 @@ import { INLINE_APP_SCHEME_BOOTSTRAP } from './src/lib/inline-scheme-bootstrap.j
 import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
+import { preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
@@ -410,6 +411,20 @@ const capturePreloadBundle = (): Plugin => ({
   generateBundle: { order: 'pre', handler: (_options, bundle) => preloadDeps.capture(bundle) },
 });
 
+/** Voir `src/lib/build-preload-index-order.ts` (#25546, #21663) : après Vite, qui écrit les listes au `generateBundle`. */
+const sortPreloadIndexLists = (): Plugin => ({
+  name: 'meeshy:sort-preload-index-lists',
+  apply: 'build',
+  generateBundle: {
+    order: 'post',
+    handler: (_options, bundle) => {
+      Object.values(bundle).forEach((output) => {
+        if (output.type === 'chunk' && output.code.includes('__vite__mapDeps')) output.code = preloadTableByCoOccurrence(output.code);
+      });
+    },
+  },
+});
+
 const proxyTarget = process.env.MEESHY_PROXY_TARGET ?? 'https://gate.staging.meeshy.me';
 
 export default defineConfig({
@@ -541,6 +556,7 @@ export default defineConfig({
   plugins: [
     productionBuildGuard(),
     capturePreloadBundle(),
+    sortPreloadIndexLists(),
     tailwind(),
     inlineSchemeBootstrap(),
     inlineInterfaceLanguageBootstrap(),

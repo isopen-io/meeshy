@@ -25,9 +25,9 @@ struct ImagerWandButton: View {
             Image(systemName: FullscreenChromeSymbol.imager)
                 .font(MeeshyFont.relative(glyphSize))
                 .foregroundStyle(tint)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(Rectangle())
         .accessibilityLabel(MessageCardExportMenu.imageLabel)
         .accessibilityHint(hint)
         .accessibilityIdentifier("imager.wand")

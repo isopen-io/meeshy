@@ -19,29 +19,19 @@ extension MessageCardExportSheet {
     var outputPicker: some View {
         let offered = offeredOutputs
         if offered.count > 1 {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(offered, id: \.self) { item in
-                    let selected = item == output
-                    Button {
-                        output = item
-                        outputChosen = true
-                    } label: {
-                        Label(MessageCardExportText.outputLabel(item), systemImage: MessageCardExportSymbols.output(item))
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .padding(.horizontal, MeeshySpacing.mdPlus)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .foregroundStyle(selected ? Color(uiColor: .systemBackground) : Color.primary)
-                            .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(0.07)))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(MessageCardPressStyle())
-                    .accessibilityAddTraits(selected ? [.isSelected] : [])
-                }
-            }
+            MeeshySegmented(
+                MessageCardExportText.text("export.card.output.label", "Enregistrer en"),
+                selection: Binding(get: { output }, set: { chosen in
+                    output = chosen
+                    outputChosen = true
+                }),
+                options: offered.map { item in
+                    MeeshySegmentedOption(id: item, title: MessageCardExportText.outputLabel(item),
+                                          systemImage: MessageCardExportSymbols.output(item))
+                },
+                tone: .theme
+            )
             .disabled(busy)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(MessageCardExportText.text("export.card.output.label", "Enregistrer en"))
         }
         if let plan = scrollPlan {
             MessageCardScrollSpeedRow(speed: $scrollSpeed, duration: plan.duration)
@@ -49,39 +39,36 @@ extension MessageCardExportSheet {
         }
     }
 
+    /// Enregistrer et Partager : la progression d'une animation se lit SUR le
+    /// bouton qui l'a lancée, nulle part ailleurs (#25399).
     var actions: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            if let progress = motion.value {
-                ProgressView(value: progress) {
-                    Text(MessageCardExportText.text("export.card.motion.running", "Animation en cours…"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .tint(accent)
-                .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
-            }
-            HStack(spacing: MeeshySpacing.smPlus) {
-                Button { save() } label: {
-                    Label(MessageCardExportText.text("export.card.save", "Enregistrer"), systemImage: "square.and.arrow.down")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .adaptiveGlassProminent(in: Capsule(), tint: accent)
-                Button { share() } label: {
-                    Label(MessageCardExportText.text("export.card.share", "Partager"), systemImage: "square.and.arrow.up")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .adaptiveGlass(in: Capsule(), interactive: true)
-            }
-            .disabled(!canSave || busy)
-            .opacity(canSave && !busy ? 1 : 0.6)
+        MeeshyButtonPair {
+            actionButton(.gallery, title: MessageCardExportText.text("export.card.save", "Enregistrer"),
+                         systemImage: "square.and.arrow.down", kind: .accent) { save() }
+        } secondary: {
+            actionButton(.share, title: MessageCardExportText.text("export.card.share", "Partager"),
+                         systemImage: "square.and.arrow.up", kind: .glass) { share() }
         }
+        .disabled(!canSave || busy)
+    }
+
+    private func actionButton(_ destination: Destination, title: String, systemImage: String,
+                              kind: MeeshyButtonKind, perform: @escaping () -> Void) -> some View {
+        let progress = Self.progress(on: destination, running: motion.value, launchedTo: motion.destination)
+        return MeeshyButton(title, systemImage: systemImage, kind: kind, width: .fill,
+                            tint: kind == .accent ? accent : nil, action: perform) {
+            if let progress {
+                MeeshyProgressRing(progress: progress, label: nil, diameter: MeeshyIconSize.xl, showsPercent: false)
+            }
+        }
+        .accessibilityValue(progress.map { Text($0, format: .percent.precision(.fractionLength(0))) } ?? Text(verbatim: ""))
+    }
+
+    /// L'avancement que porte le bouton `destination` : celui de l'animation en
+    /// cours, sur le seul bouton qui l'a lancée.
+    static func progress(on destination: Destination, running: Double?, launchedTo: Destination?) -> Double? {
+        guard let running, launchedTo == destination else { return nil }
+        return min(max(running, 0), 1)
     }
 
     /// La carte est peinte — et, pour une vidéo, sa voix est là : jamais une vidéo muette (revue #8979).
@@ -126,6 +113,7 @@ extension MessageCardExportSheet {
         busy = true
         notice = nil
         motion.value = 0
+        motion.destination = destination
         let input = input(for: format)
         let pictures = loadedMedia.pictures
         let audioFile = loadedMedia.soundFile(of: subject.media)
@@ -172,6 +160,7 @@ extension MessageCardExportSheet {
         busy = true
         notice = nil
         motion.value = 0
+        motion.destination = destination
         let input = input(for: format)
         let pictures = paintedPictures
         let speed = scrollSpeed

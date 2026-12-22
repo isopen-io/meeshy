@@ -205,8 +205,8 @@
       "firstScreen": 32
     },
     "me": {
-      "total": 546,
-      "firstScreen": 56
+      "total": 537,
+      "firstScreen": 35
     },
     "me-bookmarks": {
       "total": 86,
@@ -365,8 +365,8 @@
       "firstScreen": 20
     },
     "stories-mine": {
-      "total": 8,
-      "firstScreen": 8
+      "total": 10,
+      "firstScreen": 10
     },
     "story-post": {
       "total": 13,
@@ -996,6 +996,18 @@
       },
       "motif": "L'en-tête porte déjà le rang : la carte du Rang dit la gloire tenue (« 620 de gloire ») et le rang suivant (« Jusqu’à Murmure III »), au lieu de redire le rang de l'en-tête ; la capsule de l'en-tête montre le solde de Meeshes, comme MeeshCapsule d'iOS",
       "issue": 25400
+    },
+    "stories-mine": {
+      "de": {
+        "total": 8,
+        "firstScreen": 8
+      },
+      "a": {
+        "total": 10,
+        "firstScreen": 10
+      },
+      "motif": "Chaque story dit, comme MyStoryActionBar.swift:63, son nombre de réactions et de commentaires à côté de ses vues : deux chiffres qui comptent pour deux mots, la date gardant la forme longue d'iOS",
+      "issue": 21852
     }
   }
 }

@@ -4,7 +4,6 @@ import type fr from './liens-fr';
 const f = {
   // ── Contact requests ───────────────────────────────────────────────────────
   'admin.invitation.list.caption': 'Contact requests',
-  'admin.invitation.list.count': '{count} requests',
   'admin.invitation.list.empty': 'No contact requests',
   'admin.invitation.list.filteredEmpty': 'No request matches these filters',
   'admin.invitation.list.onSender': 'Requests sent by {name}',
@@ -34,11 +33,7 @@ const f = {
   'admin.invitation.chart.quiet': 'No request sent over the last 7 days',
   'admin.invitation.fiche.loading': 'Loading the request',
   'admin.invitation.fiche.notFound': 'This request no longer exists',
-  'admin.invitation.fiche.back': 'Back to requests',
   'admin.invitation.fiche.secondary': 'Contact request sent {when}',
-  'admin.invitation.strip.sent': 'Sent',
-  'admin.invitation.strip.updated': 'Last updated',
-  'admin.invitation.strip.message': 'Message',
   'admin.invitation.section.people': 'The two members',
   'admin.invitation.section.message': 'Attached message',
   'admin.invitation.person.sender': 'Sender',
@@ -58,9 +53,7 @@ const f = {
   'admin.invitation.done.cancelled': 'Request cancelled',
 
   // ── Share links ────────────────────────────────────────────────────────────
-  'admin.shareLink.subtitle': 'Links that open a conversation to guests.',
   'admin.shareLink.list.caption': 'Share links',
-  'admin.shareLink.list.count': '{count} links',
   'admin.shareLink.list.empty': 'No share links',
   'admin.shareLink.list.filteredEmpty': 'No link matches these filters',
   'admin.shareLink.search.label': 'Search a link by its name',
@@ -80,7 +73,6 @@ const f = {
   'admin.shareLink.usage.unlimited': '{used}, no limit',
   'admin.shareLink.fiche.loading': 'Loading the link',
   'admin.shareLink.fiche.notFound': 'This link no longer exists',
-  'admin.shareLink.fiche.back': 'Back to links',
   'admin.shareLink.fiche.secondary': 'Created by {creator} {when}',
   'admin.shareLink.strip.uses': 'Uses',
   'admin.shareLink.strip.visits': 'Visits',
@@ -148,9 +140,7 @@ const f = {
   'admin.shareLink.secret.copied': 'Key copied',
 
   // ── Tracking links ─────────────────────────────────────────────────────────
-  'admin.tracking.subtitle': 'Tracked links and the clicks they bring.',
   'admin.tracking.list.caption': 'Tracking links',
-  'admin.tracking.list.count': '{count} links',
   'admin.tracking.list.empty': 'No tracking links',
   'admin.tracking.list.filteredEmpty': 'No tracking link matches these filters',
   'admin.tracking.list.onCreator': 'Links created by {name}',
@@ -177,7 +167,6 @@ const f = {
   'admin.tracking.lastClick.never': 'No click',
   'admin.tracking.fiche.loading': 'Loading the tracking link',
   'admin.tracking.fiche.notFound': 'This tracking link no longer exists',
-  'admin.tracking.fiche.back': 'Back to tracking links',
   'admin.tracking.strip.clicks': 'Clicks',
   'admin.tracking.strip.unique': 'Unique visitors',
   'admin.tracking.strip.confirmed': 'Successful redirects',
@@ -250,7 +239,6 @@ const f = {
   'admin.shareLink.card.present': 'Present among recent ones',
   /* ─── Lien de suivi : fiche en cartes, adresse absolue, valeurs génériques (lot Modération, croissance, plateforme, 2026-10-05) ─── */
   'admin.tracking.cards.title': 'The link, section by section',
-  'admin.tracking.card.share': 'To share: {address}',
   'admin.tracking.card.countries': 'Countries',
   'admin.tracking.card.recent': 'Clicks listed',
   'admin.tracking.card.lastFrom': 'Most recent: {place}',

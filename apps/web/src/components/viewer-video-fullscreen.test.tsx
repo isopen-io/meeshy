@@ -271,7 +271,7 @@ describe('La page vidéo — son et vitesse dans la colonne', () => {
     const after = controls(dialog).querySelector<HTMLElement>('[data-viewer-action="mute"]')!;
     expect(after.getAttribute('aria-pressed')).toBe('true');
     expect(after.querySelector('[data-viewer-pop]')).not.toBeNull();
-    expect(after.querySelector<HTMLElement>('[data-viewer-disc]')!.style.color).toContain('--accent');
+    expect(after.querySelector<HTMLElement>('[data-viewer-disc]')!.style.getPropertyValue('--kit-btn-ink')).toContain('--accent');
     expect(cues).toEqual(['light']);
   });
 

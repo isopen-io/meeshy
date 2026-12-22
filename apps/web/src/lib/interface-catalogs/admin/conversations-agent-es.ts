@@ -9,6 +9,7 @@ import type fr from './conversations-agent-fr';
  */
 const f = {
   'admin.conversation.subtitle': 'El contenido de los mensajes solo se lee con un motivo escrito, desde la ficha.',
+  'admin.conversation.list.readQuestion': '¿Se pueden leer los mensajes?',
   'admin.conversation.search': 'Buscar por título o identificador',
   'admin.conversation.list.caption': 'Lista de conversaciones',
   'admin.conversation.list.empty': 'Ninguna conversación',
@@ -34,7 +35,6 @@ const f = {
 
   'admin.conversation.fiche.loading': 'Cargando la conversación',
   'admin.conversation.fiche.notFound': 'Esta conversación ya no existe',
-  'admin.conversation.fiche.back': 'Volver a las conversaciones',
   'admin.conversation.fiche.configure': 'Configurar',
 
   'admin.conversation.stat.members': 'Miembros activos',

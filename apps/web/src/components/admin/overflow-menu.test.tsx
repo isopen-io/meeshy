@@ -22,6 +22,7 @@ describe('AdminOverflowMenu — le rare et le destructif derrière ⋯', () => {
     expect(trigger?.getAttribute('aria-label')).toBe('Plus d’actions — Signalement');
     expect(trigger?.getAttribute('aria-haspopup')).toBe('dialog');
     expect(trigger?.style.minHeight).toBe('44px');
+    expect(trigger?.style.width).toBe('44px');
     expect(document.querySelector('[data-admin-overflow-item]')).toBeNull();
   });
 

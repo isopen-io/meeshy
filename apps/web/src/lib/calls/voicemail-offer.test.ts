@@ -55,9 +55,10 @@ describe('l’offre « Laisser un message » (#21180)', () => {
 
   test('l’écran de fin tient dix secondes quand il offre la messagerie', () => {
     expect(VOICEMAIL_OFFER_MS).toBe(10_000);
-    expect(endedScreenMs({ voicemail: true, retryable: true, retryMs: 8_000, plainMs: 2_500 })).toBe(10_000);
-    expect(endedScreenMs({ voicemail: false, retryable: true, retryMs: 8_000, plainMs: 2_500 })).toBe(8_000);
-    expect(endedScreenMs({ voicemail: false, retryable: false, retryMs: 8_000, plainMs: 2_500 })).toBe(2_500);
+    expect(endedScreenMs({ voicemail: true, retryable: false, retryMs: 12_000, plainMs: 1_500 })).toBe(10_000);
+    expect(endedScreenMs({ voicemail: true, retryable: true, retryMs: 12_000, plainMs: 1_500 })).toBe(12_000);
+    expect(endedScreenMs({ voicemail: false, retryable: true, retryMs: 12_000, plainMs: 1_500 })).toBe(12_000);
+    expect(endedScreenMs({ voicemail: false, retryable: false, retryMs: 12_000, plainMs: 1_500 })).toBe(1_500);
   });
 });
 
