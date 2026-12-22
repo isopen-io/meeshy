@@ -55,10 +55,7 @@ struct KeypadTab: View {
                         .font(.title3)
                         .foregroundStyle(theme.textMuted)
                         .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                        .meeshyTouchMargin(
-                            horizontal: MeeshyTapTarget.margin(forVisualSide: MeeshyControlSize.small),
-                            vertical: MeeshyTapTarget.margin(forVisualSide: MeeshyControlSize.small)
-                        )
+                        .meeshyTapTarget()
                 }
                 .buttonStyle(.plain)
                 .meeshyTransition(.opacity.combined(with: .scale))
