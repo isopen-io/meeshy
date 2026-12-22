@@ -205,9 +205,7 @@ private struct GameSeasonPath: View {
                         step: step, reward: season.stepReward(step), state: GameSeasonStepState.of(step: step, in: season),
                         online: model.isOnline,
                         busy: model.pending.claimingStep == step, detail: GameElementDetails.seasonStep(step, in: season)
-                    ) {
-                        Task { await model.claim(step: step) }
-                    }
+                    )
                 }
             }
             GameOfflineNote(online: model.isOnline)
@@ -225,18 +223,16 @@ private struct GameSeasonStepButton: View {
     let state: GameSeasonStepState
     let online: Bool
     let busy: Bool
-    /// Les précisions de l'étape : une étape qui ne se réclame pas (déjà réclamée, ou à venir) les ouvre au toucher.
+    /// Les précisions de l'étape : TOUTE case les ouvre au toucher, la prête comme les autres. Réclamer passe par le
+    /// SEUL bouton « Réclamer » au-dessus de la grille : deux chemins visibles vers la même réclamation se
+    /// redisaient (#25750).
     let detail: GameElementDetail
-    let onClaim: () -> Void
 
     @Environment(\.gameOpenDetail) private var openDetail
     private var theme: ThemeManager { ThemeManager.shared }
 
-    /// L'étape répond-elle au toucher ? Prête : elle se réclame (en ligne, hors geste en vol). Sinon : elle
-    /// ouvre ses précisions, quand la page en présente.
-    private var responds: Bool {
-        state == .ready ? online && !busy : openDetail != nil
-    }
+    /// L'étape répond-elle au toucher ? Quand la page présente des précisions.
+    private var responds: Bool { openDetail != nil }
 
     private var tint: Color {
         switch state {
@@ -264,7 +260,7 @@ private struct GameSeasonStepButton: View {
     var body: some View {
         Button {
             guard responds else { return }
-            if state == .ready { onClaim() } else { openDetail?(detail) }
+            openDetail?(detail)
         } label: {
             VStack(spacing: 0) {
                 Text(GameCopy.formatCount(step))

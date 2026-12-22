@@ -36,7 +36,7 @@ struct GameLeagueScreen: View {
     @ObservedObject var model: GameWave2Model
     let game: GameBlock
 
-    enum Tab: Hashable {
+    nonisolated enum Tab: Hashable, Sendable {
         case mine
         case friends
     }
@@ -85,32 +85,13 @@ struct GameLeagueScreen: View {
         }
     }
 
+    /// Les onglets du kit (la pastille GLISSE d'un onglet à l'autre) ; le `.task(id:)` relit à chaque onglet.
     private var tabBar: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            tabButton(.mine, title: GameText.leagueTabMine, id: "game.league.tab.mine")
-            tabButton(.friends, title: GameText.leagueTabFriends, id: "game.league.tab.friends")
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func tabButton(_ value: Tab, title: String, id: String) -> some View {
-        let selected = tab == value
-        return Button {
-            guard !selected else { return }
-            tab = value
-        } label: {
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(selected ? MeeshyColors.brandPrimary : theme.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
-                .background(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
-                        .fill(selected ? MeeshyColors.brandPrimary.opacity(MeeshyOpacity.light) : theme.backgroundSecondary)
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier(id)
+        MeeshySegmented(GameText.leagueTitle, selection: $tab, options: [
+            MeeshySegmentedOption(id: Tab.mine, title: GameText.leagueTabMine),
+            MeeshySegmentedOption(id: Tab.friends, title: GameText.leagueTabFriends),
+        ], role: .tabs, tone: .theme)
+        .accessibilityIdentifier("game.league.tabs")
     }
 }
 

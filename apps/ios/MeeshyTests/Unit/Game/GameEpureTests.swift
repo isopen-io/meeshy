@@ -691,6 +691,24 @@ final class GameEpureTests: XCTestCase {
         XCTAssertEqual(try Self.catalog()["game.missions.prism_day.question"]?.count, 7)
     }
 
+    /// Une réclamation a UN chemin visible (le bouton « Réclamer ») ; les onglets et les niveaux de visibilité sont
+    /// ceux du kit ; le défi de groupe porte l'accent de sa conversation et se transforme en place (#25750).
+    func test_seasonLeagueVisibility_useOnePathAndTheKit() throws {
+        let season = try code("Meeshy/Features/Game/Wave2/GameSeasonViews.swift")
+        XCTAssertTrue(season.contains("identifier: \"game.season.claim\""), "le bouton reste l'action principale")
+        XCTAssertFalse(season.contains("onClaim()"), "la case prête ne réclame plus : elle ouvre ses précisions")
+        XCTAssertTrue(season.contains("GameElementDetails.seasonStep(step"))
+        let league = try code("Meeshy/Features/Game/Wave2/GameLeagueViews.swift")
+        XCTAssertTrue(league.contains("MeeshySegmented(GameText.leagueTitle, selection: $tab"))
+        XCTAssertFalse(league.contains("tabButton("), "plus d'onglets redessinés")
+        let parts = try code("Meeshy/Features/Game/Wave2/GameWave2Parts.swift")
+        XCTAssertTrue(parts.contains("MeeshySegmented(legend, selection: selection"))
+        XCTAssertTrue(parts.contains("MeeshyChipRow("), "le repli empilé des grandes tailles reste")
+        let group = try code("Meeshy/Features/Game/ConversationGroupChallengeSection.swift")
+        XCTAssertTrue(group.contains("Color(hex: accentColor).opacity(MeeshyOpacity.faint)"), "la couleur d'accent prime")
+        XCTAssertTrue(group.contains(".meeshyMotion(.morph, value: model.view)"))
+    }
+
     func test_thirdPass_relightMissingWindow_leavesThePriceToTheValueRow() throws {
         let flame = try code("Meeshy/Features/Game/GameFlamePanelView.swift")
         let start = try XCTUnwrap(flame.range(of: "game.flame_panel.relight_missing_window"))
