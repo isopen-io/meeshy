@@ -47,7 +47,7 @@ enum MessageCardExportTab: String, CaseIterable, Identifiable {
         case .background: return .palette
         case .header: return .frame
         case .quote, .reply: return .typeface
-        case .link: return .link
+        case .link, .webLink: return .link
         case .media, .transcript: return .media
         }
     }
@@ -89,6 +89,7 @@ enum MessageCardExportText {
         case .reply: return text("export.card.part.reply", "Réponse")
         case .media: return text("export.card.part.media", "Médias")
         case .transcript: return text("export.card.part.transcript", "Transcription")
+        case .webLink: return text("export.card.part.webLink", "Lien")
         case .background: return text("export.card.part.background", "Fond")
         }
     }
