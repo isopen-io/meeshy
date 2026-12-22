@@ -867,7 +867,7 @@ function LensRowImpl({
           </span>
         </Link>
         </div>
-        {/* « REJOINDRE » (H4) — frère du lien, jamais dedans : voir `LensJoinCallButton`. */}
+        {/* « JOINDRE » (H4, le mot d'iOS #25693) — frère du lien, jamais dedans : voir `LensJoinCallButton`. */}
         {liveCall === null || !callsAvailable() ? null : (
           <LensJoinCallButton
             request={{ conversationId: conversation.id, callId: liveCall.id, media: liveCall.kind === 'video' ? 'video' : 'audio', title, avatar: photo ?? null, isGroup: group, peerKey: callPeerKey }}

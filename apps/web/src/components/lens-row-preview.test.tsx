@@ -8,7 +8,6 @@ import {
   type ConversationPreviewInput,
 } from '@meeshy/shared/utils/conversation-preview';
 
-import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { RAINBOW_SPECTRUM } from '@/lib/effects-playback';
 import type { ConversationFlags } from '@/lib/api/preferences';
 import type { Conversation } from '@/lib/api/types';
@@ -172,9 +171,9 @@ describe('LensRow — ce que la ligne n’affiche pas (#7547)', () => {
     expect(line.textContent).not.toContain('4242');
   });
 
-  /** H4 (lot 3) : le web appelle (#6382) — « Rejoindre » est posé au bout de
-   * la rangée, HORS du lien, et la ligne 2 elle-même reste sans bouton. */
-  test('un appel en cours se dit sur la ligne 2, et « Joindre » vit hors du lien de la rangée', async () => {
+  /** H4 (lot 3) : le web appelle (#6382) — « Joindre » (le mot d'iOS, `call.list.enter`, #25693) est posé au
+   * bout de la rangée, HORS du lien, et la ligne 2 elle-même reste sans bouton. */
+  test('un appel en cours se dit sur la ligne 2, et « Joindre » vit hors du lien de la rangée', () => {
     const entry = CASES.find((c) => c.id === 'active-call')!;
     const line = renderCase(entry);
     expect(line.textContent).toContain('3 👥');
@@ -197,7 +196,7 @@ describe('LensRow — ce que la ligne n’affiche pas (#7547)', () => {
     const join = host.querySelector('button[data-lens-join]');
     expect(join?.getAttribute('data-lens-join')).toBe(entry.input.activeCall?.id ?? '');
     expect(join?.getAttribute('aria-label')).toBe('Rejoindre l’appel avec Cas');
-    expect(join?.textContent).toContain((await loadInterfaceCatalog('fr'))['call.list.enter']);
+    expect(join?.textContent?.trim()).toBe('Joindre');
     expect(join?.closest('a')).toBeNull();
   });
 
