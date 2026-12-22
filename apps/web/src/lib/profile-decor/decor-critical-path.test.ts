@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /**
  * **LES DESSINS DE DÉCOR NE SONT PAS DANS LE CHEMIN CRITIQUE D'UN ÉCRAN DE
@@ -14,7 +15,7 @@ import { dirname, join, relative } from 'node:path';
  * comme contenu principal.
  */
 
-const SRC = join(import.meta.dir, '../..');
+const SRC = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const CATALOG = 'lib/profile-decor/catalog.ts';
 const STATIC_IMPORT = /^(?:import|export)\s+(?!type\b)(?:([^'";]*?)\s+from\s+)?['"]([^'"]+)['"]/gm;
 
@@ -57,11 +58,13 @@ const chainTo = (closure: ReadonlyMap<string, string>, target: string): readonly
 };
 
 describe('le catalogue des décors hors du chemin critique (#25610)', () => {
-  test.each(['routes/story.tsx', 'routes/thread.tsx', 'routes/conversations.tsx', 'routes/feed.tsx'])('%s ne charge pas les dessins de décor avant de se monter', (route) => {
-    const closure = staticClosure(join(SRC, route));
-    const catalog = join(SRC, CATALOG);
-    expect(closure.has(catalog) ? chainTo(closure, catalog) : []).toEqual([]);
-  });
+  for (const route of ['routes/story.tsx', 'routes/thread.tsx', 'routes/conversations.tsx', 'routes/feed.tsx']) {
+    test(`${route} ne charge pas les dessins de décor avant de se monter`, () => {
+      const closure = staticClosure(join(SRC, route));
+      const catalog = join(SRC, CATALOG);
+      expect(closure.has(catalog) ? chainTo(closure, catalog) : []).toEqual([]);
+    });
+  }
 
   test('le témoin voit bien le catalogue là où il est chargé statiquement', () => {
     expect(staticClosure(join(SRC, 'lib/profile-decor/use-decor-designs.ts')).has(join(SRC, CATALOG))).toBe(true);
