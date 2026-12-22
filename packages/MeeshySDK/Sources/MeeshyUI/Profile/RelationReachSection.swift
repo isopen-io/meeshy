@@ -87,7 +87,7 @@ struct RelationReachSection: View {
     /// s'ouvrent hors de l'app.
     private var addressesSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            MeeshySectionHeader(title: RelationLinksCopy.addressesTitle, count: addresses.count)
+            MeeshySectionHeader(title: RelationLinksCopy.addressesTitle)
             MeeshyGroupCard(layout: .group) {
                 MeeshyGroupCardRows(addresses, id: \.id) { address in
                     MeeshyToggleRow(address.title, systemImage: address.glyph.systemImage, subtitle: address.displayURL,
@@ -108,7 +108,7 @@ struct RelationReachSection: View {
 }
 
 /// Le QR de son lien de profil, en grand (K31) : on le montre à quelqu'un d'autre, qui le scanne. Sur iPhone, c'est
-/// aussi le geste sans contact.
+/// aussi le geste sans contact. L'adresse se lit une fois, en légende de la carte.
 struct RelationLinksCodeSheet: View {
     let link: ProfileLink
     let name: String
@@ -119,7 +119,6 @@ struct RelationLinksCodeSheet: View {
             MeeshySectionHeader(title: name)
             MeeshyCodeCard(payload: link.url.absoluteString, label: RelationLinksCopy.enlargeQR(name),
                            caption: link.displayText, tint: tint, size: .large)
-            MeeshyNote(link.displayText, lead: .systemImage("link"), tint: tint)
             Spacer(minLength: 0)
         }
         .padding(MeeshySpacing.xl)

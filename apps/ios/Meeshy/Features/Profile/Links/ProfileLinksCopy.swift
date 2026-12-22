@@ -343,9 +343,6 @@ nonisolated enum ProfileLinksCopy {
         String(localized: "profile.card.invitation.live", defaultValue: "Valable quelques minutes, renouvelée tant que la carte reste ouverte", bundle: .main)
     }
     static var qrLabel: String { String(localized: "profile.card.qrLabel", defaultValue: "QR de mon profil", bundle: .main) }
-    static var orScan: String {
-        String(localized: "profile.contactless.orScan", defaultValue: "Ou scanne le sien", bundle: .main)
-    }
     static var contactlessUnavailable: String {
         String(localized: "profile.contactless.unavailable", defaultValue: "Ce téléphone ne sait pas faire ça", bundle: .main)
     }

@@ -140,7 +140,7 @@ struct ProfileOtherPublicationsGrid: View {
     }
 
     private func select(_ tapped: ProfilePublicationGenre) {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             genre = tapped
         }
     }
