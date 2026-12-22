@@ -465,10 +465,14 @@ fun CallScreen(
                 )
             }
 
-            CallToastHost(
-                toasts = extensions.toasts.toasts,
-                modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding(),
-            )
+            // #24220 : la plaque vit dans la barre du bas. L'écran connecté la pose lui-même, juste au-dessus de la pilule
+            // (CallConnectedColumn) ; avant l'établissement (sonnerie, connexion, fin) il n'y a pas de pilule, elle prend le bas.
+            if (!(state.showsConnectedLayout || state.status == CallStatus.IDLE)) {
+                CallPlaqueHost(
+                    bus = extensions.toasts,
+                    modifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding().padding(bottom = MeeshySpacing.xxl),
+                )
+            }
         }
         }
     }

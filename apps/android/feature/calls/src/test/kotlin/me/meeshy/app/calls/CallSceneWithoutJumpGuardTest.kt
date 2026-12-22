@@ -81,15 +81,15 @@ class CallSceneWithoutJumpGuardTest {
         assertThat(tile).contains("faceHex = accentHex")
     }
 
-    /** Loi 17.10 — le toast glisse depuis le haut ; sous « Réduire les animations », il ne fait que fondre, court. */
+    /** Loi 17.10 — la plaque monte du bord bas (#24220) ; sous « Réduire les animations », elle ne fait que fondre, court. */
     @Test
-    fun `loi 17_10 - le toast lit Reduire les animations et ne glisse plus dessous`() {
-        val toast = code("CallToastHost.kt")
+    fun `loi 17_10 - la plaque lit Reduire les animations et ne glisse plus dessous`() {
+        val toast = code("CallPlaqueHost.kt")
         assertThat(toast).contains("rememberCallReduceMotion()")
         assertThat(toast).contains("CallChromeStow.fadeMillis(reduceMotion)")
         assertThat(toast).contains("CallChromeStow.leavesByItsEdge(")
-        assertThat(toast).doesNotContain("enter = fadeIn() + slideInVertically { -it }")
-        assertThat(toast).doesNotContain("exit = fadeOut() + slideOutVertically { -it }")
+        assertThat(toast).doesNotContain("enter = fadeIn() + slideInVertically { it }")
+        assertThat(toast).doesNotContain("exit = fadeOut() + slideOutVertically { it }")
     }
 
     /**

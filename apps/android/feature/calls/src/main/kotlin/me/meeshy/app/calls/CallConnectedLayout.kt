@@ -296,6 +296,8 @@ internal fun CallConnectedColumn(
 
             state.captionText?.let { caption -> CallCaption(caption) }
             CallOverlaySlotHost(extensions.overlays, CallOverlaySlot.AboveControls, overlayContext)
+            // #24220 : la plaque, dans la barre du bas, au-dessus de la pilule (iOS : la ligne des informations secondaires).
+            CallPlaqueHost(bus = extensions.toasts, modifier = Modifier.padding(bottom = MeeshySpacing.sm))
 
             // U2.9 · U2.10 : la une en plein écran (#13750) rend toute la place — la pilule sort par le bas et la rend —, sauf
             // son verre de sous-titres, qui reste (CallPillText.isOnStage).

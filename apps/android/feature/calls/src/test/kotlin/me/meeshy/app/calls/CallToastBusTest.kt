@@ -1,15 +1,15 @@
 package me.meeshy.app.calls
 
-import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.CallPlaque
+import me.meeshy.sdk.model.call.CallPlaqueKind
 import me.meeshy.ui.component.FeedbackKind
 import org.junit.Test
 
 /**
- * Behavioural spec of the local-action toast bus: a toast posted from outside the
- * UI reaches the host with its severity, waits for a host that is not there yet,
- * and the same text is not repeated within two seconds.
+ * Behavioural spec of the toast bus, now the feed of THE PLAQUE (#24220): a toast posted from outside the
+ * UI becomes an announcement in the queue, in posting order, waits for a host that is not there yet, a request
+ * goes ahead of the announcements that wait, and the same text is not repeated within two seconds.
  */
 class CallToastBusTest {
 
@@ -28,35 +28,30 @@ class CallToastBusTest {
     private fun bus() = CallToastBus(clock)
 
     @Test
-    fun `a posted toast reaches the host with its severity`() = runTest {
+    fun `a posted toast reaches the plaque, in posting order, the failure marked urgent`() {
         val bus = bus()
 
-        bus.toasts.test {
-            bus.error("Recording failed")
-            bus.success("Captions on")
-            bus.info("Recording started")
+        bus.error("Recording failed")
+        bus.success("Captions on")
+        bus.info("Recording started")
 
-            assertThat(awaitItem()).isEqualTo(CallToast("Recording failed", FeedbackKind.Error))
-            assertThat(awaitItem()).isEqualTo(CallToast("Captions on", FeedbackKind.Success))
-            assertThat(awaitItem()).isEqualTo(CallToast("Recording started", FeedbackKind.Info))
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertThat(bus.plaques.value.ids()).containsExactly("toast:Recording failed", "toast:Captions on", "toast:Recording started").inOrder()
+        assertThat(bus.plaques.value.current).isEqualTo(CallPlaque("toast:Recording failed", "Recording failed", urgent = true))
+        bus.dismiss("toast:Recording failed")
+        assertThat(bus.plaques.value.current?.urgent).isFalse()
     }
 
     @Test
-    fun `a toast posted before any host collects is not lost`() = runTest {
+    fun `a toast posted before any host collects is not lost`() {
         val bus = bus()
 
         bus.error("Screen share unavailable")
 
-        bus.toasts.test {
-            assertThat(awaitItem().message).isEqualTo("Screen share unavailable")
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertThat(bus.plaques.value.current?.text).isEqualTo("Screen share unavailable")
     }
 
     @Test
-    fun `the same text is not repeated within two seconds`() = runTest {
+    fun `the same text is not repeated within two seconds`() {
         val bus = bus()
 
         val first = bus.error("Recording failed")
@@ -65,15 +60,11 @@ class CallToastBusTest {
 
         assertThat(first).isTrue()
         assertThat(second).isFalse()
-        bus.toasts.test {
-            assertThat(awaitItem().message).isEqualTo("Recording failed")
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertThat(bus.plaques.value.count).isEqualTo(1)
     }
 
     @Test
-    fun `the same text comes back once the window has elapsed`() = runTest {
+    fun `the same text comes back once the window has elapsed, replacing its plaque rather than queueing twice`() {
         val bus = bus()
 
         bus.error("Recording failed")
@@ -81,15 +72,11 @@ class CallToastBusTest {
         val again = bus.error("Recording failed")
 
         assertThat(again).isTrue()
-        bus.toasts.test {
-            assertThat(awaitItem().message).isEqualTo("Recording failed")
-            assertThat(awaitItem().message).isEqualTo("Recording failed")
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertThat(bus.plaques.value.count).isEqualTo(1)
     }
 
     @Test
-    fun `a wall clock jumping ahead does not let a repeat through within two seconds`() = runTest {
+    fun `a wall clock jumping ahead does not let a repeat through within two seconds`() {
         val bus = bus()
 
         bus.error("Recording failed")
@@ -101,7 +88,7 @@ class CallToastBusTest {
     }
 
     @Test
-    fun `a wall clock jumping back does not silence a text past the window`() = runTest {
+    fun `a wall clock jumping back does not silence a text past the window`() {
         val bus = bus()
 
         bus.error("Recording failed")
@@ -113,41 +100,102 @@ class CallToastBusTest {
     }
 
     @Test
-    fun `a different text is never deduplicated against another`() = runTest {
+    fun `a different text is never deduplicated against another`() {
         val bus = bus()
 
-        val a = bus.info("Captions on")
-        val b = bus.info("Captions off")
-
-        assertThat(a).isTrue()
-        assertThat(b).isTrue()
+        assertThat(bus.info("Captions on")).isTrue()
+        assertThat(bus.info("Captions off")).isTrue()
+        assertThat(bus.plaques.value.count).isEqualTo(2)
     }
 
     @Test
-    fun `a blank text is not a toast`() = runTest {
+    fun `a blank text is not a toast`() {
         val bus = bus()
 
         assertThat(bus.info("")).isFalse()
         assertThat(bus.info("   ")).isFalse()
-        bus.toasts.test {
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertThat(bus.plaques.value.count).isEqualTo(0)
     }
 
     @Test
-    fun `a burst without a host keeps the most recent toasts and stays bounded`() = runTest {
+    fun `a burst without a host stays bounded and keeps the oldest news in order`() {
         val bus = bus()
 
         repeat(20) { index -> bus.info("news $index") }
 
-        bus.toasts.test {
-            val received = List(8) { awaitItem().message }
-            assertThat(received.first()).isEqualTo("news 12")
-            assertThat(received.last()).isEqualTo("news 19")
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
+        assertThat(bus.plaques.value.count).isEqualTo(CallToastBus.MAX_PENDING)
+        assertThat(bus.plaques.value.current?.text).isEqualTo("news 0")
+    }
+
+    @Test
+    fun `a request goes ahead of the announcements that wait and is never refused by a full queue`() {
+        val bus = bus()
+        repeat(CallToastBus.MAX_PENDING) { index -> bus.info("news $index") }
+
+        val posted = bus.post(CallPlaque("ask", "Allow?", CallPlaqueKind.Request(accept = "Allow", decline = "Refuse")))
+
+        assertThat(posted).isTrue()
+        assertThat(bus.plaques.value.ids()[1]).isEqualTo("ask")
+    }
+
+    @Test
+    fun `dismissing a plaque brings the next one`() {
+        val bus = bus()
+        bus.info("one")
+        bus.info("two")
+
+        bus.dismiss("toast:one")
+
+        assertThat(bus.plaques.value.current?.text).isEqualTo("two")
+    }
+
+    @Test
+    fun `a tap runs the action of the plaque once and closes it`() {
+        val bus = bus()
+        var taps = 0
+        bus.post(CallToast("Camera: access denied", FeedbackKind.Error, onTap = { taps++ }))
+        bus.info("plain")
+
+        assertThat(bus.activate("toast:Camera: access denied")).isTrue()
+        assertThat(bus.activate("toast:Camera: access denied")).isFalse()
+        assertThat(bus.activate("toast:plain")).isFalse()
+        assertThat(taps).isEqualTo(1)
+        assertThat(bus.plaques.value.current?.text).isEqualTo("plain")
+    }
+
+    @Test
+    fun `a request tells its poster the answer once, then closes`() {
+        val bus = bus()
+        val heard = mutableListOf<Boolean>()
+        bus.post(CallPlaque("ask", "Allow?", CallPlaqueKind.Request(accept = "Allow", decline = "Refuse")), onAnswer = { heard += it })
+
+        bus.answer("ask", accepted = true)
+        bus.answer("ask", accepted = false)
+
+        assertThat(heard).containsExactly(true)
+        assertThat(bus.plaques.value.count).isEqualTo(0)
+    }
+
+    @Test
+    fun `a request closed without an answer never answers`() {
+        val bus = bus()
+        val heard = mutableListOf<Boolean>()
+        bus.post(CallPlaque("ask", "Allow?", CallPlaqueKind.Request("Allow", "Refuse")), onAnswer = { heard += it })
+
+        bus.dismiss("ask")
+        bus.answer("ask", accepted = true)
+
+        assertThat(heard).isEmpty()
+    }
+
+    @Test
+    fun `only an announcement with an action is tappable`() {
+        val bus = bus()
+        bus.post(CallToast("Camera: access denied", FeedbackKind.Error, onTap = {}))
+        bus.info("plain")
+
+        assertThat(bus.isTappable("toast:Camera: access denied")).isTrue()
+        assertThat(bus.isTappable("toast:plain")).isFalse()
     }
 
     private companion object {
