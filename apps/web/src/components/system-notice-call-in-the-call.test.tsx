@@ -26,7 +26,7 @@ const liveRow: SystemRow = { kind: 'call', callType: 'video', text: 'Appel vidé
 const target: CallNoticeTarget = { conversationId: CONVERSATION, callId: FIXTURE_LIVE_CALL_ID, media: 'video', live: true, transcript: false, recording: null };
 
 const callIn = (phase: CallPhase, overrides: Partial<ActiveCall> = {}): ActiveCall =>
-  ({ callId: FIXTURE_LIVE_CALL_ID, conversationId: CONVERSATION, media: 'video', phase, display: 'pill', ...overrides }) as ActiveCall;
+  ({ callId: FIXTURE_LIVE_CALL_ID, conversationId: CONVERSATION, media: 'video', phase, display: 'pill', members: {}, remoteStreams: {}, captions: [], connectedAt: null, ...overrides }) as ActiveCall;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();

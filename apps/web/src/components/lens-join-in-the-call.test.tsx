@@ -17,7 +17,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 const mounter = createActMounter();
 
 const callIn = (phase: CallPhase, overrides: Partial<ActiveCall> = {}): ActiveCall =>
-  ({ callId: 'call-1', conversationId: 'c-1', media: 'audio', phase, display: 'pill', ...overrides }) as ActiveCall;
+  ({ callId: 'call-1', conversationId: 'c-1', media: 'audio', phase, display: 'pill', members: {}, remoteStreams: {}, captions: [], connectedAt: null, ...overrides }) as ActiveCall;
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
