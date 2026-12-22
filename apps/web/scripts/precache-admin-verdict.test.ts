@@ -31,7 +31,9 @@ const screen = (name: string, head = ''): string => `${head}export default funct
 const BASE: Files = {
   'index.html': '<!doctype html><html><head></head><body><script type="module" src="/src/main.ts"></script></body></html>',
   'src/main.ts': "import { router } from '@/routes/route-table';\nexport const app = router;\n",
+  'src/lib/router.ts': 'export const createRouter = <T extends Record<string, { readonly screen: () => Promise<unknown> }>>(table: T) => ({ preload: (key: keyof T) => table[key].screen() });\n',
   'src/routes/route-table.ts': `
+import { createRouter } from '@/lib/router';
 const adminRelay = (name: string) => import('@/routes/admin-screens').then((relay) => relay.loadAdminScreen(name));
 export const ROUTES = {
   home: { pattern: '/', screen: () => import('@/routes/home') },
@@ -40,14 +42,15 @@ export const ROUTES = {
   settings: { pattern: '/settings', screen: () => import('@/routes/settings') },
   adminUsers: { pattern: '/adm/users', screen: () => adminRelay('admin-users') },
 } as const;
-export const router = { ...ROUTES };
+export const { preload } = createRouter({ ...ROUTES });
+export const router = { preload };
 `,
   'src/routes/admin-screens.ts':
     "const SCREENS = { 'admin-users': () => import('@/routes/admin-users') } as const;\n" +
     "export const loadAdminScreen = (name: string) => SCREENS[name as 'admin-users']();\n",
   'src/routes/admin-users.tsx': "import { AdminTable } from '@/components/admin/table';\nexport default function AdminUsers() { return AdminTable('users'); }\n",
   'src/components/admin/table.tsx': 'export const AdminTable = (label: string) => `admin:${label}`;\n',
-  'src/lib/api/admin-users.ts': "export const listUsers = () => fetch('/api/v1/admin/users');\n",
+  'src/lib/api/admin-user-publications.ts': "export const moderate = () => fetch('/api/v1/admin/users/u/publications/moderation');\n",
   'src/lib/i18n-row-menu-catalog.ts': "export const ROW_MENU = { pin: 'épingler' };\n",
   'src/routes/home.tsx': screen('home'),
   'src/routes/conversations.tsx': screen('conversations', "import { ROW_MENU } from '@/lib/i18n-row-menu-catalog';\nexport const MENU = ROW_MENU;\n"),
@@ -121,12 +124,12 @@ describe('le graphe construit et le précache du socle, montés ensemble (troisi
     }, 120_000);
   });
 
-  test('un client de l’API d’administration dans le socle, que le graphe construit admet, reste refusé par le précache', async () => {
+  test('un client de l’API d’administration que le graphe construit ouvre (le retrait d’une story), entré au socle, reste refusé par le précache', async () => {
     const { failure, root } = await buildApp({
-      'src/routes/home.tsx': screen('home', "import { listUsers } from '@/lib/api/admin-users';\nexport const LIST = listUsers;\n"),
+      'src/routes/home.tsx': screen('home', "import { moderate } from '@/lib/api/admin-user-publications';\nexport const MODERATE = moderate;\n"),
     });
     expect(failure).toContain(PRECACHE_REFUSED);
-    expect(failure).toContain('src/lib/api/admin-users.ts');
+    expect(failure).toContain('src/lib/api/admin-user-publications.ts');
     expect(failure).not.toContain(ADMIN_REACH);
     expect(existsSync(join(root, 'dist/sw.js'))).toBe(false);
   }, 120_000);
