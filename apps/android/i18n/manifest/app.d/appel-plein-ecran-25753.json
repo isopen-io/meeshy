@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":app": {
+      "resDir": "app/src/main/res",
+      "entries": [
+        { "androidName": "call_full_screen_invite_body", "status": "android-only" },
+        { "androidName": "call_full_screen_invite_title", "status": "android-only" }
+      ]
+    }
+  }
+}
