@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 
-const css = readFileSync(join(import.meta.dir, 'video-tile.css'), 'utf8');
+const css = readFileSync(new URL('./video-tile.css', import.meta.url), 'utf8');
 
 const reducedBlock = (): string => css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
 
