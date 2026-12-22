@@ -52,8 +52,9 @@ internal fun ElectedStrip(
 ) {
     val readTint = if (MeeshyTheme.isDark) MeeshyPalette.Indigo400 else MeeshyPalette.Indigo600
     val metaTint = if (MeeshyTheme.isDark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
-    val state = remember(content.languageStrip, content.blurReveal, content.reactions, focus.timestampLabel) {
+    val state = remember(content.messageId, content.languageStrip, content.blurReveal, content.reactions, focus.timestampLabel) {
         FocalChipsBandState(
+            messageId = content.messageId,
             translatable = content.languageStrip.size > 1 && content.blurReveal == null,
             flags = content.languageStrip.map { chip ->
                 FocalFlag(

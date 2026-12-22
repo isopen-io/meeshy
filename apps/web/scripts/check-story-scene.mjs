@@ -862,11 +862,13 @@ async function runScheme(colorScheme) {
        (sinon la touche suivante irait au plateau, qui navigue) ; ne pas le
        rendre le laisse tomber sur `<body>`, et au clavier on repart du haut
        du document pour retrouver le bouton qu'on venait d'actionner.
-       Lu dès que le rail redevient atteignable, avant le fondu de l'en-tête : la
+       On ATTEND ce focus (l'hôte le rend dans un effet, donc APRÈS la peinture qui
+       rouvre le rail : lire au rail rouvert rendait encore la croix de la feuille,
+       #25828), et avant le fondu de l'en-tête : la
        lecture reprend à la fermeture, et une story qui s'achève pendant ce fondu
        démonte le rail et son focus (#25789, mesuré : st-amie-2 → st-vue-recente). */
     await page
-      .waitForFunction(() => document.querySelector('[data-story-action-rail]')?.inert === false, null, { timeout: 1500 })
+      .waitForFunction(() => document.activeElement?.getAttribute('data-story-action') === 'comments', null, { timeout: 1500 })
       .catch(() => undefined);
     const focusRendu = await page.evaluate(() => document.activeElement?.getAttribute('data-story-action') ?? document.activeElement?.tagName ?? null);
     await page
