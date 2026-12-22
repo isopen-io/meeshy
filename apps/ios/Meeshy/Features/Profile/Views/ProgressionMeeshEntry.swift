@@ -181,36 +181,15 @@ struct ProgressionMeeshDetail: View {
             .padding(.top, MeeshySpacing.xs)
 
             if meesh.canMint {
-                // Le bouton RESTE pendant la frappe, avec son état dit : le
-                // faire disparaître au moment du tap donnerait l'impression que
-                // l'action a échoué, alors qu'elle est en cours.
-                //
-                // **Et il MONTRE qu'il travaille** (#6467): une opacité seule, sur un aller-retour court, ne
-                // se voyait pas. L'indicateur d'activité tourne à côté du mot, et
-                // l'identifiant change avec l'état pour que le témoin le lise.
-                Button {
-                    onMint()
-                } label: {
-                    HStack(spacing: MeeshySpacing.sm) {
-                        if isMinting {
-                            ProgressView()
-                                .tint(theme.backgroundPrimary)
-                        }
-                        Text(
-                            isMinting
-                                ? String(localized: "progression.meesh.minting", defaultValue: "Frappe en cours…", bundle: .main)
-                                : ProgressionCopy.meeshMintAction(meesh.mintCost)
-                        )
-                        .multilineTextAlignment(.center)
-                    }
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    .foregroundColor(theme.backgroundPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(tint))
-                }
-                .buttonStyle(.plain)
-                .disabled(isMinting)
-                .opacity(isMinting ? 0.8 : 1)
+                // Le bouton RESTE pendant la frappe, avec son état dit : le faire disparaître au moment du tap donnerait
+                // l'impression que l'action a échoué. Il MONTRE qu'il travaille (#6467) par l'attente du bouton du kit
+                // (K40, #25583), et l'identifiant change avec l'état pour que le témoin le lise.
+                MeeshyButton(
+                    isMinting
+                        ? String(localized: "progression.meesh.minting", defaultValue: "Frappe en cours…", bundle: .main)
+                        : ProgressionCopy.meeshMintAction(meesh.mintCost),
+                    kind: .primary, width: .fill, tint: tint, isPending: isMinting, action: onMint
+                )
                 .accessibilityIdentifier(isMinting ? "progression.meesh.minting" : "progression.meesh.mint")
                 .padding(.top, MeeshySpacing.xs)
 

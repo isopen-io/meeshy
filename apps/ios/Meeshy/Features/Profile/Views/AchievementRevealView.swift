@@ -2,6 +2,12 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
+/// La fermeture de la célébration : pleine quand elle est seule, en retrait quand une action est offerte — deux
+/// capsules pleines côte à côte ne diraient pas laquelle est proposée.
+nonisolated enum AchievementRevealExit {
+    static func continueKind(offersAction: Bool) -> MeeshyButtonKind { offersAction ? .outline : .primary }
+}
+
 /// **Le palier obtenu se REGARDE avant de se ranger dans une grille.**
 ///
 /// Toucher une notification de succès ouvrait directement le tableau de bord
@@ -403,56 +409,24 @@ struct AchievementRevealView: View {
         .offset(y: apparu ? 0 : MeeshySpacing.lg)
     }
 
+    /// Les sorties, faites du kit (K40, #25583) : l'action OFFERTE d'abord, remplie ; la photo en verre ; la fermeture
+    /// pleine quand elle est SEULE, en retrait quand elle accompagne l'action offerte.
     private var sortie: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            // L'action OFFERTE en premier, remplie : c'est elle qu'on propose.
             if let onVoirProgression {
-                Button {
-                    onVoirProgression()
-                } label: {
-                    Text(libelleProgression)
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .background(Capsule().fill(teinte))
-                }
-                .buttonStyle(.plain)
+                MeeshyButton(libelleProgression, kind: .primary, size: .s56, width: .fill, tint: teinte,
+                             action: onVoirProgression)
             }
 
             if let moment = momentPhoto {
-                Button {
-                    onPhoto?(moment)
-                } label: {
-                    Label(libellePhoto, systemImage: "camera.fill")
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("reveal.achievement.photo")
+                MeeshyButton(libellePhoto, systemImage: "camera.fill", kind: .glass, size: .s56, width: .fill,
+                             action: { onPhoto?(moment) })
+                    .accessibilityIdentifier("reveal.achievement.photo")
             }
 
-            // La fermeture. Pleine quand elle est SEULE (consultation), en
-            // retrait quand elle accompagne l'action offerte : deux capsules
-            // pleines côte à côte ne diraient pas laquelle est proposée.
-            Button {
-                onContinue()
-            } label: {
-                Text(libelleSortie)
-                    .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(
-                        Capsule().fill(onVoirProgression == nil ? teinte : Color.clear)
-                    )
-                    .overlay(
-                        Capsule().stroke(
-                            onVoirProgression == nil ? Color.clear : Color.white.opacity(0.6),
-                            lineWidth: 1
-                        )
-                    )
-            }
-            .buttonStyle(.plain)
+            MeeshyButton(libelleSortie, kind: AchievementRevealExit.continueKind(offersAction: onVoirProgression != nil),
+                         size: .s56, width: .fill, tint: onVoirProgression == nil ? teinte : MeeshyColors.onMedia,
+                         action: onContinue)
         }
         .opacity(apparu ? 1 : 0)
     }
