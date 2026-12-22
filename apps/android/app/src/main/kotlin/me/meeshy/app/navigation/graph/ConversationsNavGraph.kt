@@ -123,9 +123,11 @@ internal fun NavGraphBuilder.conversationsNavGraph(
                     drivingGate(peerUserId, peerName) { navController.pushFrom(entry, Routes.call(id, peerName, false)) }
                 },
                 onJoinCall = { request ->
-                    rejoinCall.rejoin(request.callId, request.conversationId) {
-                        navController.pushFrom(entry, CallRoute.rejoinFromList(request))
-                    }
+                    rejoinCall.rejoin(
+                        callId = request.callId,
+                        conversationId = request.conversationId,
+                        onConfirmed = { navController.pushFrom(entry, CallRoute.rejoinFromList(request)) },
+                    )
                 },
                 onViewConversationInfo = { conversation, readerId -> infoTarget = conversation to readerId },
                 onViewStory = { userId -> navController.pushFrom(entry, Routes.story(userId)) },

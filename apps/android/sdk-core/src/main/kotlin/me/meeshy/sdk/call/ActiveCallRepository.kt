@@ -2,6 +2,8 @@ package me.meeshy.sdk.call
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import me.meeshy.sdk.model.call.ActiveCallProbe
 import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.sdk.net.api.ActiveCallApi
 
@@ -29,11 +31,17 @@ class ActiveCallRepository @Inject constructor(
     /**
      * La sonde qui DISTINGUE (iOS `ActiveCallService.activeCall`, qui lève là où [activeCallFor] se tait) : « Rejoindre »
      * ne peut pas traiter « plus d'appel » et « sonde en échec » de la même façon (#25892). Un `data` nul est la parole
-     * de la passerelle (appel fini) ; une exception ou un `success=false` est une sonde qui n'a pas répondu.
+     * de la passerelle (appel fini) ; une exception ou un `success=false` est une sonde qui n'a pas répondu. Une annulation
+     * (écran quitté pendant la sonde) reste une annulation : jamais un « Impossible de rejoindre » après coup.
      */
     suspend fun probeFor(conversationId: String): ActiveCallProbe {
-        val response = runCatching { activeCallApi.activeCallForConversation(conversationId) }.getOrNull()
-            ?: return ActiveCallProbe.Unreachable
+        val response = try {
+            activeCallApi.activeCallForConversation(conversationId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return ActiveCallProbe.Unreachable
+        }
         if (!response.success) return ActiveCallProbe.Unreachable
         return response.data?.let(ActiveCallProbe::Live) ?: ActiveCallProbe.Ended
     }
@@ -48,11 +56,4 @@ class ActiveCallRepository @Inject constructor(
             .getOrNull()
             ?.takeIf { it.success }
             ?.data
-}
-
-/** Ce que la passerelle a répondu à la sonde de la conversation (#25892). */
-sealed interface ActiveCallProbe {
-    data class Live(val session: ActiveCallSession) : ActiveCallProbe
-    data object Ended : ActiveCallProbe
-    data object Unreachable : ActiveCallProbe
 }

@@ -78,6 +78,7 @@ internal fun NavGraphBuilder.chatDestination(
                     }
                     val callJournal = rememberCallJournalSlot(conversationId)
                     val rejoinCall: RejoinCallViewModel = hiltViewModel()
+                    val chat: ChatViewModel = hiltViewModel()
                     CompositionLocalProvider(
                         LocalCallJournal provides callJournal,
                         LocalPackShopOpener provides packShopOpener,
@@ -87,9 +88,12 @@ internal fun NavGraphBuilder.chatDestination(
                         onBack = { navController.popFrom(entry) },
                         onStartCall = { request -> navController.pushFrom(entry, CallRoute.forChat(conversationId, request)) },
                         onRejoinCall = { request ->
-                            rejoinCall.rejoin(request.callId, conversationId) {
-                                navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request))
-                            }
+                            rejoinCall.rejoin(
+                                callId = request.callId,
+                                conversationId = conversationId,
+                                onConfirmed = { navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request)) },
+                                onEnded = chat::refreshActiveCall,
+                            )
                         },
                         onCreateShareLink = {
                             navController.pushFrom(entry, Routes.createShareLink(conversationId))
@@ -102,6 +106,7 @@ internal fun NavGraphBuilder.chatDestination(
                         onOpenCitedPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
                         onOpenConversation = { id -> openConversation(id, null) },
                         onOpenProgression = { navController.pushFrom(entry, GameRoutes.PROGRESSION) { launchSingleTop = true } },
+                        viewModel = chat,
                     )
                     }
                 }
