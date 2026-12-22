@@ -269,6 +269,12 @@ struct FocalGridCell: View {
     /// L'image affichée est arrivée — relayé au badge (#10370, #18678).
     @State private var displayedImageLanded = false
     @Environment(\.focalMessageRevealed) private var messageRevealed
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     /// La MÊME garde que la tuile de bulle (`AttachmentReactionOffer`).
     private var canReact: Bool {
@@ -297,7 +303,7 @@ struct FocalGridCell: View {
         // et seulement quand la pièce offre la réaction : une case seule ou
         // protégée garde un toucher immédiat.
         .modifier(FocalPieceDoubleTap(enabled: canReact) {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .modifier(CardFrankTap(onOpen: handleTap))
         .task(id: isRevealed) { await reblurAfterVisibility() }
@@ -342,7 +348,7 @@ struct FocalGridCell: View {
     private func handleTap() {
         switch FocalMediaProtection.tap(on: attachment, isRevealed: isRevealed, messageRevealed: messageRevealed) {
         case .reveal:
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { isRevealed = true }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isRevealed = true }
         case .openFullscreen(let reblurs):
             if reblurs { isRevealed = false }
             onTap?(attachment)
@@ -509,13 +515,10 @@ struct FocalGridCell: View {
     @ViewBuilder
     private var viewOnceBadge: some View {
         if FocalMediaProtection.showsViewOnceBadge(for: attachment) {
-            Text("\(attachment.viewOnceCount)")
-                .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold, design: .monospaced))
-                .foregroundColor(.white)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(MeeshyColors.error.opacity(0.85)))
+            MeeshyBadge(.count(attachment.viewOnceCount), surface: .solid, kind: .err, size: .s18,
+                        label: String(localized: "bubble.media.a11y.viewCount",
+                                      defaultValue: "\(attachment.viewOnceCount) vues", bundle: .main))
                 .padding(MeeshySpacing.xsPlus)
-                .accessibilityLabel(Text(String(localized: "bubble.media.a11y.viewCount", defaultValue: "\(attachment.viewOnceCount) vues", bundle: .main)))
         }
     }
 }
