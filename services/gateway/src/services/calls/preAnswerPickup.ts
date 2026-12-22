@@ -72,7 +72,11 @@ export type PreAnswerPickupInput = {
  * cas il se termine (`ended`, durée nulle) au lieu d'être manqué.
  */
 export const preAnswerEndProvesPickup = (input: PreAnswerPickupInput): boolean =>
-  input.isDirectCall && !input.reporterIsInitiator && input.reporterHoldsLiveRow && input.reporterIsRingJoinOnly !== true;
+  reporterIsLiveDirectCallee(input) && input.reporterIsRingJoinOnly !== true;
+
+/** Les trois bornes de la loi (tête-à-tête, non-initiateur, ligne vivante), écrites une fois pour ses deux lectures. */
+const reporterIsLiveDirectCallee = (input: PreAnswerPickupInput): boolean =>
+  input.isDirectCall && !input.reporterIsInitiator && input.reporterHoldsLiveRow;
 
 /**
  * LA FIN PRÉ-RÉPONSE, DÉCIDÉE UNE FOIS POUR LES DEUX VERBES (#23559).
@@ -167,11 +171,7 @@ export const preAnswerEndOutcome = (input: {
  * raison d'une socket perdue pendant la sonnerie, un vrai manque (#24453).
  */
 const ringJoinFailureIsNotAMiss = (reason: CallEndReason, pickup: PreAnswerPickupInput): boolean =>
-  pickup.reporterIsRingJoinOnly === true
-  && pickup.isDirectCall
-  && !pickup.reporterIsInitiator
-  && pickup.reporterHoldsLiveRow
-  && reason === CallEndReason.failed;
+  reason === CallEndReason.failed && pickup.reporterIsRingJoinOnly === true && reporterIsLiveDirectCallee(pickup);
 
 /**
  * LE VERBE QUITTER NE SAIT PAS DIRE « REFUSÉ » (#23559).

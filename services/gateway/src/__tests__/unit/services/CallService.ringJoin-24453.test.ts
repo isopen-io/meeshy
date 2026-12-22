@@ -169,6 +169,20 @@ describe('une fin pré-réponse d’un appelé qui n’a fait que REJOINDRE LA S
     expect(state.session.endReason).toBe(CallEndReason.failed);
   });
 
+  it('#25503 : `leaveCall` avec la raison `failed` se grave `ended`/`failed` aussi (loi partagée des deux verbes)', async () => {
+    const { prisma, state } = fakePrisma(ringingCall([CALLER, ringingCallee()]), 'direct');
+
+    await serviceOver(prisma).leaveCall({
+      callId: 'call-24453',
+      userId: 'user-callee',
+      participantId: 'part-callee',
+      endReasonHint: CallEndReason.failed
+    } as never);
+
+    expect(state.session.status).toBe(CallStatus.ended);
+    expect(state.session.endReason).toBe(CallEndReason.failed);
+  });
+
   it('reste `missed` par `leaveCall` aussi (socket perdue)', async () => {
     const { prisma, state } = fakePrisma(ringingCall([CALLER, ringingCallee()]), 'direct');
 
