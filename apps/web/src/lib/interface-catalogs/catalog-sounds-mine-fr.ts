@@ -24,7 +24,17 @@ const fr = {
   'soundsMine.remove.body.other': '{count} publications l’utilisent encore : elles continueront de le jouer. Il disparaîtra de votre bibliothèque et ne pourra plus être ajouté à une nouvelle publication.',
   'soundsMine.remove.success': 'Son retiré de votre bibliothèque',
   'soundsMine.remove.failure': 'Le son n’a pas pu être retiré. Réessayez.',
-  'soundsMine.offline': 'Hors ligne — le retrait sera possible au retour du réseau.',
+  'soundsMine.offline': 'Hors ligne — retirer ou renommer sera possible au retour du réseau.',
+  'soundsMine.preview.play': 'Écouter',
+  'soundsMine.preview.stop': 'Arrêter',
+  'soundsMine.preview.preparing': 'Préparation…',
+  'soundsMine.preview.failure': 'Ce son ne peut pas être lu.',
+  'soundsMine.action.rename': 'Renommer',
+  'soundsMine.rename.field': 'Titre du son',
+  'soundsMine.rename.public': 'Visible par tous',
+  'soundsMine.rename.failure': 'Le son n’a pas pu être renommé. Réessayez.',
+  'soundsMine.plays.one': '{count} lecture',
+  'soundsMine.plays.other': '{count} lectures',
 } as const;
 
 export default fr;
