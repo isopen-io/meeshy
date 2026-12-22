@@ -1316,7 +1316,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "2fa_disable_title",
+          "iosKey": "2fa_disable_nav_title",
           "androidName": "twofactor_disable_title",
           "status": "adopted"
         },

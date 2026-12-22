@@ -15,6 +15,8 @@ import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
 import { lighterPreloadIndexLists, preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
+import { adminReach } from './vite/admin-reach.js';
+import { buildOutcome } from './vite/build-outcome.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -116,6 +118,7 @@ const aliasPreact = [
  * — d'ou la base relative. `MEESHY_TARGET=capacitor` bascule la construction.
  */
 const forCapacitor = process.env.MEESHY_TARGET === 'capacitor';
+const outcome = buildOutcome();
 
 /**
  * LE BANC DE FIL LONG — une constante de CONSTRUCTION, jamais un paramètre d'URL.
@@ -246,7 +249,10 @@ const prerenderInstitutionalPages = (): Plugin => {
     },
     closeBundle: {
       sequential: true,
+      /* Une construction déjà en échec ne se préchauffe pas : sans actifs, le
+         script échouerait aussi, et son erreur masquerait la vraie (#25657). */
       handler() {
+        if (!outcome.written()) return;
         const dist = resolve(root, outDir);
         const r = spawnSync('bun', ['run', 'scripts/prerender-institutional.tsx', dist], {
           cwd: root,
@@ -286,6 +292,7 @@ const prerenderLanding = (): Plugin => {
     closeBundle: {
       sequential: true,
       handler() {
+        if (!outcome.written()) return;
         const r = spawnSync('bun', ['run', 'scripts/prerender-landing.tsx', resolve(root, outDir)], {
           cwd: root,
           stdio: 'inherit',
@@ -558,12 +565,16 @@ export default defineConfig({
   },
   plugins: [
     productionBuildGuard(),
+    /* AUCUNE ROUTE PUBLIQUE N'ATTEINT L'ADMINISTRATION (#25657) — mesuré sur le
+       graphe construit ; la construction échoue sinon (`vite/admin-reach.ts`). */
+    adminReach(),
     capturePreloadBundle(),
     sortPreloadIndexLists(),
     tailwind(),
     inlineSchemeBootstrap(),
     inlineInterfaceLanguageBootstrap(),
     documentWithoutComments(),
+    outcome.plugin,
     prerenderInstitutionalPages(),
     ...(forCapacitor ? [] : [prerenderLanding()]),
     ...(forCapacitor ? [] : [runtimeConfigPrefetch()]),
@@ -573,7 +584,7 @@ export default defineConfig({
      * elle-meme son cycle de vie, et un service worker par-dessus ferait deux
      * caches concurrents sur le meme bundle.
      */
-    ...(forCapacitor ? [] : [meeshyPwa()]),
+    ...(forCapacitor ? [] : [meeshyPwa(outcome)]),
   ],
   /**
    * LE WORKER DES EFFETS D'APPEL EST UN MODULE (#9099, #8471) — le format

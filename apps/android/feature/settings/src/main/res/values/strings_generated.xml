@@ -193,7 +193,6 @@
     <string name="security_lock_delete_digit">Delete last digit</string>
     <string name="security_lock_dots_a11y">%1$d of %2$d</string>
     <string name="security_lock_error_pin_mismatch">The PINs don\'t match</string>
-    <string name="security_lock_locks">lock(s)</string>
     <string name="security_lock_master_pin">Master PIN</string>
     <string name="security_lock_not_configured">Not set up</string>
     <string name="security_lock_section">Locked conversations</string>
@@ -358,7 +357,7 @@
     <string name="twofactor_disable_code_label">Verification code</string>
     <string name="twofactor_disable_confirm">Disable</string>
     <string name="twofactor_disable_password_label">Password</string>
-    <string name="twofactor_disable_title">Disable two-factor authentication</string>
+    <string name="twofactor_disable_title">Disable 2FA</string>
     <string name="twofactor_done_button">Done</string>
     <string name="twofactor_enter_code_instruction">Enter the 6-digit code shown in your app</string>
     <string name="twofactor_error_invalid_code">Invalid code. Check it and try again.</string>
