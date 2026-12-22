@@ -15,6 +15,7 @@ import { preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
+import { buildOutcome, type BuildOutcome } from './vite/build-outcome.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -116,6 +117,7 @@ const aliasPreact = [
  * — d'ou la base relative. `MEESHY_TARGET=capacitor` bascule la construction.
  */
 const forCapacitor = process.env.MEESHY_TARGET === 'capacitor';
+const outcome = buildOutcome();
 
 /**
  * LE BANC DE FIL LONG — une constante de CONSTRUCTION, jamais un paramètre d'URL.
@@ -222,7 +224,7 @@ void declaredBuildFlag('VITE_IDENTITY_REF', process.env.VITE_IDENTITY_REF, ['on'
  * preact et lit des `.tsx`, ce que ce fichier de configuration — chargé par
  * Node — ne sait pas faire.
  */
-const prerenderInstitutionalPages = (): Plugin => {
+const prerenderInstitutionalPages = (outcome: BuildOutcome): Plugin => {
   const root = fileURLToPath(new URL('.', import.meta.url));
   /**
    * REÇU DE `configResolved`, JAMAIS DEVINÉ (#5812, élargit #5821).
@@ -248,8 +250,8 @@ const prerenderInstitutionalPages = (): Plugin => {
       sequential: true,
       /* Une construction déjà en échec ne se préchauffe pas : sans actifs, le
          script échouerait aussi, et son erreur masquerait la vraie (#25657). */
-      handler(error?: Error) {
-        if (error !== undefined) return;
+      handler() {
+        if (!outcome.written()) return;
         const dist = resolve(root, outDir);
         const r = spawnSync('bun', ['run', 'scripts/prerender-institutional.tsx', dist], {
           cwd: root,
@@ -277,7 +279,7 @@ const prerenderInstitutionalPages = (): Plugin => {
  * `.tsx`). Variante web SEULEMENT : la coque n'a pas de landing, `/` y ouvre la
  * liste des conversations (`routes/home-shell.tsx`).
  */
-const prerenderLanding = (): Plugin => {
+const prerenderLanding = (outcome: BuildOutcome): Plugin => {
   const root = fileURLToPath(new URL('.', import.meta.url));
   let outDir = 'dist';
   return {
@@ -288,8 +290,8 @@ const prerenderLanding = (): Plugin => {
     },
     closeBundle: {
       sequential: true,
-      handler(error?: Error) {
-        if (error !== undefined) return;
+      handler() {
+        if (!outcome.written()) return;
         const r = spawnSync('bun', ['run', 'scripts/prerender-landing.tsx', resolve(root, outDir)], {
           cwd: root,
           stdio: 'inherit',
@@ -569,8 +571,9 @@ export default defineConfig({
     inlineSchemeBootstrap(),
     inlineInterfaceLanguageBootstrap(),
     documentWithoutComments(),
-    prerenderInstitutionalPages(),
-    ...(forCapacitor ? [] : [prerenderLanding()]),
+    outcome.plugin,
+    prerenderInstitutionalPages(outcome),
+    ...(forCapacitor ? [] : [prerenderLanding(outcome)]),
     ...(forCapacitor ? [] : [runtimeConfigPrefetch()]),
     ...(forCapacitor ? [dropServiceWorkerScripts(), dropWebOnlyAssets(), shellApiPreconnect()] : []),
     /**

@@ -163,6 +163,35 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
       { 'src/main.ts': "import { router } from '@/routes/route-table';\nimport AdminUsers from '@/routes/admin-users';\nexport const app = [router, AdminUsers];\n" },
     ],
     [
+      'chargeur EXPORTÉ par la table, appelé par un écran public',
+      {
+        'src/routes/route-table.ts': table({ tail: "export const warmUsers = () => import('@/routes/admin-users');" }),
+        'src/routes/home.tsx': "import { warmUsers } from '@/routes/route-table';\nexport default function Home() { return warmUsers(); }\n",
+      },
+    ],
+    [
+      'relais de la table réexporté sous un autre nom, appelé par un écran public',
+      {
+        'src/routes/route-table.ts': table({ tail: 'export { adminRelay as warm };' }),
+        'src/routes/home.tsx': "import { warm } from '@/routes/route-table';\nexport default function Home() { return warm('admin-users'); }\n",
+      },
+    ],
+    [
+      'chargeur exporté par défaut',
+      { 'src/routes/route-table.ts': table({ tail: "export default () => import('@/routes/admin-users');" }) },
+    ],
+    [
+      'worker lancé par un écran public qui importe un écran d’administration',
+      {
+        'src/lib/leak-worker.ts': "import AdminUsers from '@/routes/admin-users';\nself.postMessage(String(AdminUsers));\n",
+        'src/routes/home.tsx': "export default function Home() { return new Worker(new URL('../lib/leak-worker.ts', import.meta.url), { type: 'module' }); }\n",
+      },
+    ],
+    [
+      'source d’un écran d’administration émise comme actif (new URL(…, import.meta.url))',
+      { 'src/routes/home.tsx': "export default function Home() { return fetch(new URL('./admin-users.tsx', import.meta.url)); }\n" },
+    ],
+    [
       'route /adm… seule mais adresse publique non littérale',
       { 'src/routes/route-table.ts': table({ head: "const ADDRESS = '/leak';", routes: 'leak: { pattern: ADDRESS, screen: adminUsersScreen },' }) },
     ],
@@ -177,6 +206,17 @@ describe('le graphe construit : une route publique n’atteint aucun module d’
   test('un nom local qui masque un chargeur d’administration n’est pas une fuite', async () => {
     const shadowing = table({ routes: "about: { pattern: '/about', screen: () => [import('@/routes/about')].map((adminRelay) => adminRelay)[0] }," });
     expect(await buildApp({ 'src/routes/route-table.ts': shadowing })).toBeNull();
+  }, 60_000);
+
+  test('un écran public qui lance un worker sans administration, émet un actif public et appelle un utilitaire exporté par la table reste vert', async () => {
+    const files = {
+      'src/lib/clean-worker.ts': "import { formatCount } from '@/lib/admin/format';\nself.postMessage(formatCount(2));\n",
+      'src/routes/route-table.ts': table({ tail: "export const warmAbout = () => import('@/routes/about');" }),
+      'src/routes/home.tsx':
+        "import { warmAbout } from '@/routes/route-table';\n" +
+        "export default function Home() { return [warmAbout(), new Worker(new URL('../lib/clean-worker.ts', import.meta.url), { type: 'module' }), new URL('./about.tsx', import.meta.url)]; }\n",
+    };
+    expect(await buildApp(files)).toBeNull();
   }, 60_000);
 
   test('un module d’administration RANGÉ dans un chunk qu’une route publique télécharge est atteint, sans arête qui le nomme', async () => {

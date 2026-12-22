@@ -2,6 +2,7 @@ import { relative, resolve } from 'node:path';
 
 import { parseSync, type Plugin } from 'vite';
 
+import { urlSpecifiers, urlTarget } from './asset-url-reach.js';
 import { tableReach, type AstNode, type Reach, type TableReach } from './route-table-reach.js';
 
 /**
@@ -101,6 +102,25 @@ const leakReport = (admin: ReadonlyMap<string, string>): readonly string[] => {
   return shortest === undefined ? [] : [`${admin.size} module(s), dont ${shortest}`];
 };
 
+/** Un worker n'est lancé par aucune route d'administration en particulier : rien de ce qu'il atteint ne relève de l'administration. */
+export function workerAdminViolations(graph: BuiltGraph): readonly string[] {
+  return leakReport(adminReached(graph, '', graph.entries)).map((path) => `un worker atteint l'administration : ${path}`);
+}
+
+/** Un module qui désigne un module d'administration par `new URL(…, import.meta.url)` en publie la source, émise ou inlinée. */
+export function adminUrlViolations(references: ReadonlyArray<{ readonly importer: string; readonly target: string }>): readonly string[] {
+  return references
+    .filter(({ target }) => isAdminModule(target))
+    .map(({ importer, target }) => `${importer} publie la source d'un module d'administration par new URL(…, import.meta.url) : ${target}`);
+}
+
+/** Un actif émis qui COPIE un module d'administration (`new URL('./admin-….tsx', import.meta.url)`) en publie la source. */
+export function adminAssetViolations(assets: ReadonlyArray<{ readonly fileName: string; readonly originals: readonly string[] }>): readonly string[] {
+  return assets.flatMap(({ fileName, originals }) =>
+    originals.filter(isAdminModule).map((original) => `l'actif ${fileName} publie un module d'administration : ${original}`),
+  );
+}
+
 /** Les manquements, un par ligne ; vide quand aucune route publique n'atteint l'administration. */
 export function adminReachViolations(graph: BuiltGraph, table: ResolvedTable | null): readonly string[] {
   if (table === null || !graph.modules.has(table.id)) {
@@ -138,24 +158,112 @@ const resolveReach = async (reach: Reach, importer: string, resolveId: ResolveFn
   };
 };
 
-type BundleChunk = { readonly type: string; readonly fileName: string; readonly moduleIds?: readonly string[] };
+type BundleItem = {
+  readonly type: string;
+  readonly fileName: string;
+  readonly moduleIds?: readonly string[];
+  readonly originalFileNames?: readonly string[];
+};
 
-export type AdminReachOptions = { readonly routeTable?: string };
+type GraphContext = {
+  readonly getModuleIds: () => IterableIterator<string>;
+  readonly getModuleInfo: (id: string) => { readonly importedIds: readonly string[]; readonly dynamicallyImportedIds: readonly string[]; readonly isEntry: boolean } | null;
+};
 
-export function adminReach(options: AdminReachOptions = {}): Plugin {
-  const state: { root: string; table: ResolvedTable | null; failure: string | null } = { root: process.cwd(), table: null, failure: null };
-  const toPath = (id: string): string => {
-    const bare = id.split('?')[0] ?? id;
-    return bare.startsWith('\0') ? bare : relative(state.root, bare).split('\\').join('/');
-  };
+const failureOf = (violations: readonly string[]): string | null =>
+  violations.length === 0
+    ? null
+    : `Une route publique atteint l'administration (#25657) — ${violations.length} manquement(s) :\n` + violations.map((line) => `  - ${line}`).join('\n');
+
+/** Le graphe que le bundler a construit, les chunks du bundle, et ses actifs. */
+function builtOutput(context: GraphContext, bundle: unknown, toPath: (id: string) => string) {
+  const ids = [...context.getModuleIds()];
+  const modules = new Map(
+    ids.flatMap((id): ReadonlyArray<readonly [string, ModuleNode]> => {
+      const info = context.getModuleInfo(id);
+      if (info === null) return [];
+      return [[toPath(id), { imports: info.importedIds.map(toPath), dynamicImports: info.dynamicallyImportedIds.map(toPath) }]];
+    }),
+  );
+  const items = Object.values(bundle as Readonly<Record<string, BundleItem>>);
+  const chunks = items.filter((item) => item.type === 'chunk');
+  const chunkModules = new Map(chunks.map((chunk) => [chunk.fileName, (chunk.moduleIds ?? []).map(toPath)]));
+  const chunkOf = new Map(chunks.flatMap((chunk) => (chunk.moduleIds ?? []).map((id) => [toPath(id), chunk.fileName] as const)));
+  const entries = ids.filter((id) => context.getModuleInfo(id)?.isEntry === true).map(toPath);
+  const assets = items
+    .filter((item) => item.type === 'asset')
+    .map((item) => ({ fileName: item.fileName, originals: (item.originalFileNames ?? []).map(toPath) }));
+  return { graph: { modules, chunkOf, chunkModules, entries } satisfies BuiltGraph, assets };
+}
+
+const pathsFrom = (root: () => string) => (id: string): string => {
+  const bare = id.split('?')[0] ?? id;
+  return bare.startsWith('\0') ? bare : relative(root(), resolve(root(), bare)).split('\\').join('/');
+};
+
+type UrlTargets = Array<{ readonly importer: string; readonly target: string }>;
+
+/**
+ * Relève, sur le texte ÉCRIT de chaque module (avant que Vite ne le réécrive en actif ou en `data:`),
+ * les fichiers qu'il désigne par `new URL(…, import.meta.url)`.
+ */
+function urlScan(targets: UrlTargets, toPath: (id: string) => string): Plugin {
   return {
-    name: 'meeshy-admin-reach',
+    name: 'meeshy-admin-reach-url',
+    apply: 'build',
+    enforce: 'pre',
+    async transform(code, id) {
+      const specifiers = urlSpecifiers(code, id);
+      const found = await Promise.all(specifiers.map((specifier) => urlTarget({ importer: id, specifier }, (s, i) => this.resolve(s, i))));
+      found.forEach((target) => {
+        if (target !== null) targets.push({ importer: toPath(id), target: toPath(target) });
+      });
+      return null;
+    },
+  };
+}
+
+/**
+ * La SOUS-CONSTRUCTION d'un worker (`new Worker(new URL(…), …)`) est un bundle à part, que le graphe
+ * principal ne contient pas : le même verdict y est rendu, et son échec arrête la construction principale.
+ */
+function adminReachInWorker(): Plugin[] {
+  const state = { root: process.cwd() };
+  const toPath = pathsFrom(() => state.root);
+  const targets: UrlTargets = [];
+  return [urlScan(targets, toPath), {
+    name: 'meeshy-admin-reach-worker',
     apply: 'build',
     enforce: 'post',
     configResolved(config) {
       state.root = config.root;
+    },
+    generateBundle(_options, bundle) {
+      const { graph, assets } = builtOutput(this, bundle, toPath);
+      const failure = failureOf([...workerAdminViolations(graph), ...adminAssetViolations(assets), ...adminUrlViolations(targets)]);
+      if (failure !== null) throw new Error(failure);
+    },
+  }];
+}
+
+export type AdminReachOptions = { readonly routeTable?: string };
+
+export function adminReach(options: AdminReachOptions = {}): Plugin[] {
+  const state: { root: string; table: ResolvedTable | null; failure: string | null } = { root: process.cwd(), table: null, failure: null };
+  const toPath = pathsFrom(() => state.root);
+  const targets: UrlTargets = [];
+  return [urlScan(targets, toPath), {
+    name: 'meeshy-admin-reach',
+    apply: 'build',
+    enforce: 'post',
+    config() {
+      return { worker: { plugins: () => [adminReachInWorker()] } };
+    },
+    configResolved(config) {
+      state.root = config.root;
       state.table = null;
       state.failure = null;
+      targets.length = 0;
     },
     async transform(code, id) {
       const tablePath = resolve(state.root, options.routeTable ?? 'src/routes/route-table.tsx');
@@ -172,24 +280,8 @@ export function adminReach(options: AdminReachOptions = {}): Plugin {
       return null;
     },
     generateBundle(_options, bundle) {
-      const ids = [...this.getModuleIds()];
-      const modules = new Map(
-        ids.flatMap((id): ReadonlyArray<readonly [string, ModuleNode]> => {
-          const info = this.getModuleInfo(id);
-          if (info === null) return [];
-          return [[toPath(id), { imports: info.importedIds.map(toPath), dynamicImports: info.dynamicallyImportedIds.map(toPath) }]];
-        }),
-      );
-      const chunks = Object.values(bundle as Readonly<Record<string, BundleChunk>>).filter((chunk) => chunk.type === 'chunk');
-      const chunkModules = new Map(chunks.map((chunk) => [chunk.fileName, (chunk.moduleIds ?? []).map(toPath)]));
-      const chunkOf = new Map(chunks.flatMap((chunk) => (chunk.moduleIds ?? []).map((id) => [toPath(id), chunk.fileName] as const)));
-      const entries = ids.filter((id) => this.getModuleInfo(id)?.isEntry === true).map(toPath);
-      const violations = adminReachViolations({ modules, chunkOf, chunkModules, entries }, state.table);
-      state.failure =
-        violations.length === 0
-          ? null
-          : `Une route publique atteint l'administration (#25657) — ${violations.length} manquement(s) :\n` +
-            violations.map((line) => `  - ${line}`).join('\n');
+      const { graph, assets } = builtOutput(this, bundle, toPath);
+      state.failure = failureOf([...adminReachViolations(graph, state.table), ...adminAssetViolations(assets), ...adminUrlViolations(targets)]);
       if (state.failure !== null) throw new Error(state.failure);
     },
     /* Rolldown appelle `closeBundle` même après un échec de `generateBundle`, sans lui passer l'erreur : le
@@ -201,5 +293,5 @@ export function adminReach(options: AdminReachOptions = {}): Plugin {
         if (state.failure !== null) throw new Error(state.failure);
       },
     },
-  };
+  }];
 }

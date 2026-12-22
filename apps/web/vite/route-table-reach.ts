@@ -36,6 +36,7 @@ type Walk = {
   readonly specifiers: Set<string>;
   readonly unresolved: Set<string>;
   readonly followed: Set<string>;
+  readonly claimed: Set<number>;
 };
 
 const isNode = (value: unknown): value is AstNode =>
@@ -177,6 +178,7 @@ function visit(walk: Walk, node: AstNode, scopes: readonly ReadonlySet<string>[]
       return;
     }
     case 'ImportExpression': {
+      walk.claimed.add(node.start);
       const source = child(node, 'source');
       const specifier = stringValue(source);
       if (specifier === null) walk.unresolved.add(source === null ? 'import()' : walk.source.slice(source.start, source.end));
@@ -291,19 +293,64 @@ const moduleLevelRoots = (statements: readonly AstNode[]): readonly AstNode[] =>
       .filter((init): init is AstNode => init !== null && !FUNCTIONS.has(init.type));
   });
 
-const collect = (bindings: ReadonlyMap<string, Binding>, source: string, roots: readonly AstNode[], mode: Mode): Reach => {
-  const walk: Walk = { bindings, source, specifiers: new Set(), unresolved: new Set(), followed: new Set() };
-  roots.forEach((node) => visit(walk, node, [], mode, mode === 'route'));
+/**
+ * Ce qu'un autre module peut appeler : chaque liaison EXPORTÉE (`export const|let|function|class`,
+ * `export { x as y }`, `export default`). Un porteur de routes suivi au niveau module n'entraîne pas
+ * ses routes, chacune étant vérifiée pour elle-même ; tout le reste rejoint le socle.
+ */
+const exportedNames = (statements: readonly AstNode[]): readonly string[] =>
+  statements.flatMap((statement) => {
+    if (statement.type !== 'ExportNamedDeclaration' || child(statement, 'source') !== null) return [];
+    const declaration = child(statement, 'declaration');
+    if (declaration !== null) return blockDeclarations([declaration], true);
+    return childList(statement, 'specifiers').flatMap((specifier) => bindingNames(child(specifier, 'local')));
+  });
+
+const exportedDefaults = (statements: readonly AstNode[]): readonly AstNode[] =>
+  statements.flatMap((statement) => {
+    const declaration = statement.type === 'ExportDefaultDeclaration' ? child(statement, 'declaration') : null;
+    return declaration === null ? [] : [declaration];
+  });
+
+const importExpressions = (node: AstNode): readonly AstNode[] => [
+  ...(node.type === 'ImportExpression' ? [node] : []),
+  ...children(node).flatMap(importExpressions),
+];
+
+type Roots = { readonly nodes: readonly AstNode[]; readonly names: readonly string[] };
+
+const collect = (bindings: ReadonlyMap<string, Binding>, source: string, roots: Roots, mode: Mode, claimed: Set<number>): Reach => {
+  const walk: Walk = { bindings, source, specifiers: new Set(), unresolved: new Set(), followed: new Set(), claimed };
+  roots.nodes.forEach((node) => visit(walk, node, [], mode, mode === 'route'));
+  roots.names.forEach((name) => follow(walk, name, mode));
   return { specifiers: [...walk.specifiers].sort(), unresolved: [...walk.unresolved].sort() };
+};
+
+/** Un `import()` qu'aucune route, ni le niveau module, ni une liaison exportée ne revendique est imputé au socle. */
+const withOrphans = (reach: Reach, orphans: readonly AstNode[], source: string): Reach => {
+  const literal = orphans.map((node) => ({ node, specifier: stringValue(child(node, 'source')) }));
+  const specifiers = literal.flatMap(({ specifier }) => (specifier === null ? [] : [specifier]));
+  const unresolved = literal.flatMap(({ node, specifier }) => {
+    const sourceNode = child(node, 'source');
+    return specifier !== null ? [] : [sourceNode === null ? 'import()' : source.slice(sourceNode.start, sourceNode.end)];
+  });
+  return {
+    specifiers: [...new Set([...reach.specifiers, ...specifiers])].sort(),
+    unresolved: [...new Set([...reach.unresolved, ...unresolved])].sort(),
+  };
 };
 
 export function tableReach(program: AstNode, source: string): TableReach {
   const statements = childList(program, 'body');
   const bindings = topLevelBindings(statements);
+  const claimed = new Set<number>();
   const routes = routeEntries(program, '<anonyme>').map(({ key, node }) => ({
     key,
     pattern: routePattern(node)?.pattern ?? null,
-    reach: collect(bindings, source, [node], 'route'),
+    reach: collect(bindings, source, { nodes: [node], names: [] }, 'route', claimed),
   }));
-  return { moduleLevel: collect(bindings, source, moduleLevelRoots(statements), 'module'), routes };
+  const socle = { nodes: [...moduleLevelRoots(statements), ...exportedDefaults(statements)], names: exportedNames(statements) };
+  const moduleLevel = collect(bindings, source, socle, 'module', claimed);
+  const orphans = importExpressions(program).filter((node) => !claimed.has(node.start));
+  return { moduleLevel: withOrphans(moduleLevel, orphans, source), routes };
 }
