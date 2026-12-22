@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
+import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-incoming-form';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
@@ -209,7 +210,10 @@ describe('le code froid de l’écran d’appel', () => {
 
   test('un appel entrant se montre entier — portrait ET réponses — jamais l’un sans l’autre', async () => {
     await loadColdCallViews();
-    const html = renderToStaticMarkup(<ActiveCallView call={call({ phase: { kind: 'incoming' }, direction: 'incoming', callerName: 'Awa' })} />);
+    const ringing = call({ phase: { kind: 'incoming' }, direction: 'incoming', callerName: 'Awa' });
+    forgetIncomingForm();
+    incomingFormOf(ringing, false);
+    const html = renderToStaticMarkup(<ActiveCallView call={ringing} />);
     expect(html).toContain('data-call-incoming-portrait');
     expect(html).toContain('data-call-incoming-accept');
   });

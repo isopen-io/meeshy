@@ -1,0 +1,287 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+
+import { callActions } from '@/lib/calls/call-actions';
+import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-incoming-form';
+import { callStore, type ActiveCall } from '@/lib/calls/call-store';
+import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import CallIncomingBanner from './call-incoming-banner';
+import { ActiveCallView } from './call-overlay';
+
+/**
+ * **LA GRANDE BANNIÈRE D'UN APPEL ENTRANT AU PREMIER PLAN** (#23184, jumelle de `CallInAppBannerView.swift`) :
+ * qui appelle, les contrôles de la phase entrante, et un glissé qui RANGE sans jamais couper l'appel.
+ */
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+const ringing = (overrides: Partial<ActiveCall> = {}): ActiveCall => ({
+  callId: 'call-1',
+  conversationId: 'c-1',
+  media: 'audio',
+  direction: 'incoming',
+  isGroup: false,
+  title: 'Awa Ndiaye',
+  avatar: null,
+  peerKey: null,
+  callerName: null,
+  initiatorId: null,
+  invitedBy: null,
+  phase: { kind: 'incoming' },
+  connectedAt: null,
+  endedDurationSec: null,
+  micMuted: false,
+  cameraOn: false,
+  facing: 'user',
+  screenSharing: false,
+  members: {},
+  display: 'full',
+  localStream: null,
+  remoteStreams: {},
+  captions: [],
+  captionsMode: 'off',
+  captionPeers: [],
+  transcription: 'idle',
+  quality: null,
+  preview: null,
+  previewed: false,
+  ...overrides,
+});
+
+type Said = { readonly name: string; readonly args: readonly unknown[] };
+const said: Said[] = [];
+const names = (): string[] => said.map((entry) => entry.name);
+const saved = { ...callActions };
+let host: HTMLDivElement;
+let root: Root;
+
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await Promise.all([loadInterfaceCatalog('fr'), loadCallControlsCatalog('fr')]);
+});
+
+afterAll(async () => {
+  await act(async () => {});
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  await releaseHappyDomIfRegistered();
+});
+
+beforeEach(() => {
+  said.length = 0;
+  for (const key of ['accept', 'decline', 'hangup', 'minimize', 'collapse', 'expand'] as const) {
+    (callActions as Record<string, unknown>)[key] = (...args: unknown[]) => void said.push({ name: key, args });
+  }
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  Object.assign(callActions, saved);
+  forgetIncomingForm();
+  callStore.setState({ call: null });
+});
+
+const mount = (call: ActiveCall): void => void act(() => root.render(<CallIncomingBanner call={call} />));
+const control = (name: string): HTMLButtonElement => host.querySelector<HTMLButtonElement>(`[data-call-banner-control="${name}"]`) as HTMLButtonElement;
+const controlsShown = (): string[] => [...host.querySelectorAll('[data-call-banner-control]')].map((element) => element.getAttribute('data-call-banner-control') ?? '');
+
+const pointer = (type: string, clientY: number, timeStamp: number): Event => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperties(event, { clientY: { value: clientY }, pointerId: { value: 1 }, timeStamp: { value: timeStamp } });
+  return event;
+};
+
+/** Un glissé de la poignée : du point 0 à `dy`, en `ms` millisecondes. */
+const drag = (dy: number, ms = 400): void => {
+  const handle = host.querySelector('[data-call-banner-handle]') as HTMLElement;
+  act(() => void handle.dispatchEvent(pointer('pointerdown', 300, 0)));
+  act(() => void handle.dispatchEvent(pointer('pointermove', 300 + dy, ms - 16)));
+  act(() => void handle.dispatchEvent(pointer('pointerup', 300 + dy, ms)));
+};
+
+describe('ce que la bannière dit et porte', () => {
+  test('une boîte d’alerte nommée : l’état et l’appelant, avec sa poignée et son indice', () => {
+    mount(ringing());
+    const banner = host.querySelector('[data-call-banner]') as HTMLElement;
+    expect(banner.getAttribute('role')).toBe('alertdialog');
+    expect(banner.getAttribute('aria-label')).toBe('Appel entrant — Awa Ndiaye');
+    expect(host.querySelector('[data-call-banner-name]')?.textContent).toBe('Awa Ndiaye');
+    expect(host.querySelector('[data-call-banner-status]')?.textContent).toBe('Appel entrant');
+    expect((host.querySelector('#call-banner-hint') as HTMLElement).textContent).toContain('ranger');
+  });
+
+  test('un appel vidéo porte micro, caméra, filtre, message, refuser, répondre — dans cet ordre, ', () => {
+    mount(ringing({ media: 'video' }));
+    expect(controlsShown()).toEqual(['microphone', 'camera', 'filter', 'message', 'decline', 'answer']);
+    expect(host.querySelector('[data-call-banner-status]')?.textContent).toBe('Appel vidéo entrant');
+  });
+
+  test('un appel vocal n’a ni caméra ni filtre (aucune isolation de la voix à régler dans un navigateur)', () => {
+    mount(ringing());
+    expect(controlsShown()).toEqual(['microphone', 'message', 'decline', 'answer']);
+  });
+
+  test('un appel de groupe dit qui appelle', () => {
+    mount(ringing({ isGroup: true, title: 'Famille', callerName: 'Awa' }));
+    expect(host.querySelector('[data-call-banner-status]')?.textContent).toBe('Awa appelle le groupe');
+  });
+
+  test('le micro et la caméra sont des CHOIX locaux : rien ne part avant la réponse', () => {
+    mount(ringing({ media: 'video' }));
+    act(() => control('microphone').click());
+    act(() => control('camera').click());
+    expect(control('microphone').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual([]);
+    act(() => control('answer').click());
+    expect(said[0]?.name).toBe('accept');
+    expect(said[0]?.args[0]).toEqual({ micMuted: true, audioOnly: true });
+  });
+});
+
+describe('répondre depuis la bannière réduit l’appel', () => {
+  test('audio ⇒ bandeau', () => {
+    mount(ringing());
+    act(() => control('answer').click());
+    expect(names()).toEqual(['accept', 'minimize']);
+  });
+
+  test('vidéo ⇒ vignette', () => {
+    mount(ringing({ media: 'video' }));
+    act(() => control('answer').click());
+    expect(names()).toEqual(['accept', 'collapse']);
+  });
+
+  test('Refuser refuse, sans rien réduire ; un second toucher ne refait rien', () => {
+    mount(ringing());
+    act(() => control('decline').click());
+    act(() => control('answer').click());
+    expect(names()).toEqual(['decline']);
+  });
+});
+
+describe('le glissé de la poignée', () => {
+  test('vers le haut : RANGE — l’appel sonne encore, aucun refus ni raccroché', () => {
+    mount(ringing());
+    drag(-60);
+    expect(names()).toEqual(['minimize']);
+  });
+
+  test('un petit jet vers le haut suffit', () => {
+    mount(ringing());
+    drag(-30, 100);
+    expect(names()).toEqual(['minimize']);
+  });
+
+  test('vers le bas, un tirage long décroche et laisse le plein écran', () => {
+    mount(ringing());
+    drag(230);
+    expect(names()).toEqual(['accept']);
+  });
+
+  test('un tirage moyen revient en place : rien ne part', () => {
+    mount(ringing());
+    drag(120);
+    expect(names()).toEqual([]);
+  });
+
+  test('un geste annulé ne conclut rien', () => {
+    mount(ringing());
+    const handle = host.querySelector('[data-call-banner-handle]') as HTMLElement;
+    act(() => void handle.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void handle.dispatchEvent(pointer('pointercancel', 100, 50)));
+    expect(names()).toEqual([]);
+  });
+
+  test('le toucher de la poignée range, comme Échap — au clavier aussi', () => {
+    mount(ringing());
+    act(() => (host.querySelector('[data-call-banner-handle]') as HTMLButtonElement).click());
+    act(() => void host.querySelector('[data-call-banner-frame]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(names()).toEqual(['minimize', 'minimize']);
+  });
+
+  test('un toucher sur un contrôle n’est jamais un glissé', () => {
+    mount(ringing());
+    const decline = control('decline');
+    act(() => void decline.dispatchEvent(pointer('pointerdown', 300, 0)));
+    act(() => void decline.dispatchEvent(pointer('pointerup', 80, 50)));
+    expect(names()).toEqual([]);
+  });
+});
+
+describe('« Réduire les animations »', () => {
+  const withMotion = (reduced: boolean): { readonly frames: Keyframe[][]; readonly restore: () => void } => {
+    const frames: Keyframe[][] = [];
+    const animate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+    const media = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: (list: Keyframe[]) => (frames.push(list), { finished: new Promise(() => undefined), cancel: () => undefined }) });
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reduced, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+    return {
+      frames,
+      restore: () => {
+        if (animate === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+        else Object.defineProperty(HTMLElement.prototype, 'animate', animate);
+        if (media === undefined) Reflect.deleteProperty(window, 'matchMedia');
+        else Object.defineProperty(window, 'matchMedia', media);
+      },
+    };
+  };
+
+  test('la carte glisse depuis le bord haut ; réduite, elle paraît en fondu seul', () => {
+    const normal = withMotion(false);
+    mount(ringing());
+    expect('transform' in (normal.frames[0]?.[0] ?? {})).toBe(true);
+    normal.restore();
+    act(() => root.unmount());
+    root = createRoot(host);
+    const reduced = withMotion(true);
+    mount(ringing());
+    expect('transform' in (reduced.frames[0]?.[0] ?? {})).toBe(false);
+    expect('opacity' in (reduced.frames[0]?.[0] ?? {})).toBe(true);
+    reduced.restore();
+  });
+});
+
+describe('dans la couche d’appel', () => {
+  const settle = async (): Promise<void> => void (await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 60)))));
+
+  test('onglet visible : la bannière paraît, sans écran plein ni fenêtre modale — la page dessous reste cliquable', async () => {
+    const call = ringing();
+    incomingFormOf(call, true);
+    const below = document.createElement('button');
+    document.body.appendChild(below);
+    await act(async () => root.render(<ActiveCallView call={call} />));
+    await settle();
+    expect(host.querySelector('[data-call-banner]')).not.toBeNull();
+    expect(host.querySelector('[data-call-screen]')).toBeNull();
+    expect(host.closest('[inert]')).toBeNull();
+    expect(below.closest('[inert]')).toBeNull();
+    below.remove();
+  });
+
+  test('rangée, la sonnerie reprend la pastille : plus de bannière, plus d’écran', async () => {
+    const call = ringing({ display: 'pill' });
+    incomingFormOf(call, true);
+    await act(async () => root.render(<ActiveCallView call={call} />));
+    await settle();
+    expect(host.querySelector('[data-call-banner]')).toBeNull();
+    expect(host.querySelector('[data-call-screen]')).toBeNull();
+    expect(host.querySelector('[data-call-pill-bar]')).not.toBeNull();
+  });
+
+  test('onglet masqué à l’arrivée : le plein écran d’avant', async () => {
+    const call = ringing();
+    incomingFormOf(call, false);
+    await act(async () => root.render(<ActiveCallView call={call} />));
+    await settle();
+    expect(host.querySelector('[data-call-banner]')).toBeNull();
+    expect(host.querySelector('[data-call-screen="incoming"]')).not.toBeNull();
+  });
+});

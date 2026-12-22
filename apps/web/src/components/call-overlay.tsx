@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 import { OptionalChunk } from '@/components/optional-chunk';
 import { CallScreen, isLivePhase, loadStateIcons } from '@/components/call-screen';
 import { callActions } from '@/lib/calls/call-actions';
+import { bannerShown, incomingFormOf } from '@/lib/calls/call-incoming-form';
 import { bubbleOwnsEnd } from '@/lib/calls/call-reduced-ending';
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
@@ -25,6 +26,9 @@ import { type CallView, useViewHold } from '@/lib/calls/use-pill-motion';
 
 /* Le SECOND appel (#17499) : le bandeau de celui qui arrive et le refus « un appel est déjà en cours » d'en composer un, dans un chunk préchargé par l'appel vivant (`call-screen.tsx` › PREFETCH). */
 const SecondCallLayer = lazy(() => import('./call-waiting-banner').then((module) => ({ default: module.SecondCallLayer })));
+
+/* La grande bannière d'un appel entrant au premier plan (#23184, `CallInAppBannerView.swift`) : son chunk, qui ne se charge que pour une sonnerie reçue onglet visible. */
+const IncomingBanner = lazy(() => import('./call-incoming-banner'));
 
 /* La pastille de l'appel réduit (`FloatingCallPillView.swift`) : son chunk, chargé dès que l'appel vit (`call-screen.tsx`), si bien que réduire ne l'attend pas. */
 const CallPill = lazy(() => import('./call-floating-pill').then((module) => ({ default: module.CallPill })));
@@ -55,6 +59,8 @@ export const readyForFirstRender = (call: ActiveCall | null, { budgetMs = STATE_
 /** Ce que la couche montre pour cet appel : la sonnerie reprend toujours l'écran plein, la fin aussi — sauf celle d'un appel réduit en bulle, que la vignette dit elle-même (#24394) ; la bulle est un chunk frère (`call-layer.tsx`). */
 const viewOf = (call: ActiveCall): CallView | null => {
   if (bubbleOwnsEnd(call)) return null;
+  /* Onglet visible, la sonnerie est une bannière (#23184) : ni écran plein, et rangée elle reprend la pastille. */
+  if (call.phase.kind === 'incoming' && incomingFormOf(call) === 'banner') return call.display === 'pill' ? 'pill' : null;
   const reduced = isLivePhase(call.phase.kind);
   if (reduced && call.display === 'pill') return 'pill';
   return reduced && call.display === 'bubble' ? null : 'screen';
@@ -72,6 +78,11 @@ export function ActiveCallView({ call }: { readonly call: ActiveCall }) {
   /* Ce que l'écran charge à part pour son premier rendu (la réponse d'un appel entrant, #17650) le retient ENTIER : jamais un portrait sans ses boutons. Le son des pairs, monté à côté, n'attend rien. */
   return (
     <>
+      {bannerShown(call, incomingFormOf(call)) ? (
+        <OptionalChunk>
+          <IncomingBanner call={call} />
+        </OptionalChunk>
+      ) : null}
       {pill === null ? null : (
         <OptionalChunk>
           <CallPill call={call} motion={pill} />

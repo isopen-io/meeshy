@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { authorAccentColor, colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { renderToStaticMarkup } from 'react-dom/server';
 
+import { forgetIncomingForm, incomingFormOf } from '@/lib/calls/call-incoming-form';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 
 import { bubbleShows, CallBubble } from './call-bubble';
@@ -101,7 +102,10 @@ describe('la bulle', () => {
   });
 
   test('la sonnerie reprend l’écran plein, même réduite ; la fin, non (#24394)', () => {
-    expect(overlay(call({ display: 'bubble', phase: { kind: 'incoming' }, direction: 'incoming' }))).toContain('data-call-screen="incoming"');
+    const ringing = call({ display: 'bubble', phase: { kind: 'incoming' }, direction: 'incoming' });
+    forgetIncomingForm();
+    incomingFormOf(ringing, false);
+    expect(overlay(ringing)).toContain('data-call-screen="incoming"');
     expect(overlay(call({ display: 'bubble', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe('');
     expect(overlay(call({ display: 'full', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toContain('data-call-screen="ended"');
     expect(overlay(call({ display: 'pill', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toContain('data-call-screen="ended"');
