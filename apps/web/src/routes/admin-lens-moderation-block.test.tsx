@@ -6,6 +6,7 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { loadAdminInterfaceCatalog } from '@/lib/i18n-admin-catalog';
 import { lensModerationText, lensModerationTextKeysOf, type LensModerationTextKey } from '@/lib/lens-packs/moderation-texts';
 import { createActMounter, typeInto } from '@/test-support/act-mount';
+import { patchGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import AdminLensModerationBlock, { AdminLensModerationPanel } from './admin-lens-moderation-block';
@@ -298,7 +299,7 @@ describe('AdminLensModerationPanel', () => {
     expect(button('[data-lens-reject="aurore"]')?.textContent).toBe(lensModerationText('fr', 'reject'));
     expect(button('[data-lens-published="neige"] [data-admin-overflow]')?.getAttribute('aria-label')).toBe(lensModerationText('fr', 'more', { name: 'Lens neige' }));
     expect(button('[data-lens-approve="aurore"]')?.disabled).toBe(false);
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const rendreOnLine = patchGlobal(navigator, 'onLine', { value: false, configurable: true });
     try {
       await act(async () => {
         window.dispatchEvent(new Event('offline'));
@@ -307,7 +308,7 @@ describe('AdminLensModerationPanel', () => {
       expect(button('[data-lens-reject="aurore"]')?.disabled).toBe(true);
       expect(button('[data-lens-published="neige"] [data-admin-overflow]')?.disabled).toBe(true);
     } finally {
-      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      rendreOnLine();
       await act(async () => {
         window.dispatchEvent(new Event('online'));
       });
