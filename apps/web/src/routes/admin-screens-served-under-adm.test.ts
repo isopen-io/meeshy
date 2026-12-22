@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'bun:test';
 
+import { resolveRouteAccess } from '@/lib/session-guard';
+
 import { ADMIN_SCREEN_NAMES, loadAdminScreen } from './admin-screens';
 import { ROUTES } from './route-table';
 
@@ -19,7 +21,10 @@ import { ROUTES } from './route-table';
  * ligne, ni `import('@/routes/admin-…')` direct. Celui-ci interroge la table
  * RÉSOLUE : il appelle chaque chargeur, relais compris, et compare l'écran
  * obtenu à tout ce qu'exportent les modules `routes/admin*.tsx`. L'écriture de
- * la route ne compte plus, seul compte ce qu'elle charge.
+ * la route ne compte plus, seul compte ce qu'elle charge. Et il demande à la
+ * garde de session elle-même ce qu'elle décide pour la clé de cette route :
+ * une adresse `/adm…` sous une clé que la garde ne reconnaît pas serait aussi
+ * publique.
  */
 type Loader = () => Promise<{ readonly default: unknown }>;
 type ServedRoute = { readonly key: string; readonly pattern: string; readonly screen: unknown };
@@ -34,7 +39,7 @@ async function adminExports(): Promise<ReadonlySet<unknown>> {
   const modules = await Promise.all(ADMIN_MODULE_FILES.map((file) => import(`./${file}`) as Promise<Record<string, unknown>>));
   const relayed = await Promise.all(ADMIN_SCREEN_NAMES.map((name) => loadAdminScreen(name)));
   return new Set([
-    ...modules.flatMap((module) => Object.values(module)).filter((value) => typeof value === 'function'),
+    ...modules.flatMap((module) => Object.values(module)).filter((value) => typeof value === 'function' || (typeof value === 'object' && value !== null)),
     ...relayed.map((module) => module.default),
   ]);
 }
@@ -45,6 +50,11 @@ async function servedRoutes(): Promise<ReadonlyArray<ServedRoute>> {
 }
 
 const isAdminAddress = (pattern: string): boolean => pattern.startsWith('/adm');
+
+const isPrivateToVisitors = (routeKey: string): boolean =>
+  (['anonymous', 'guest'] as const).every(
+    (sessionStatus) => resolveRouteAccess({ sessionStatus, source: 'gateway', routeKey }) === 'redirect-login',
+  );
 
 describe('un écran d’administration n’est servi que sous une adresse /adm… (#25642)', () => {
   test('la résolution voit toute la table et tous les écrans — sinon zéro écran ressemblerait à un succès', async () => {
@@ -61,6 +71,13 @@ describe('un écran d’administration n’est servi que sous une adresse /adm�
 
     const exposed = served.filter(({ screen, pattern }) => admin.has(screen) && !isAdminAddress(pattern));
     expect(exposed.map(({ key, pattern }) => `${key} (${pattern})`)).toEqual([]);
+  }, 60_000);
+
+  test('la garde de session refuse au visiteur anonyme et à l’invité chaque route qui charge un écran d’administration', async () => {
+    const [admin, served] = await Promise.all([adminExports(), servedRoutes()]);
+
+    const open = served.filter(({ screen, key }) => admin.has(screen) && !isPrivateToVisitors(key));
+    expect(open.map(({ key, pattern }) => `${key} (${pattern})`)).toEqual([]);
   }, 60_000);
 
   test('chaque écran du relais est servi, et seulement sous /adm…', async () => {
