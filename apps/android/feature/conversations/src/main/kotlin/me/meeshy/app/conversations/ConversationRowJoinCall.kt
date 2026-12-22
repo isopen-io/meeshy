@@ -29,7 +29,7 @@ import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 
-/** Quand la ligne propose « Rejoindre » l'appel en cours de la conversation. */
+/** Quand la ligne propose « Joindre » l'appel en cours de la conversation. */
 internal object ConversationRowJoinCall {
 
     /**
@@ -47,7 +47,7 @@ internal object ConversationRowJoinCall {
     /** L'appareil est déjà dans l'appel : la ligne le dit (VoiceOver/TalkBack) et le geste ramène l'écran d'appel (#24244). */
     fun isInTheCall(presence: ActiveCallIdentity.Presence): Boolean = presence == ActiveCallIdentity.Presence.InTheCall
 
-    /** Le mot de la pastille : « Dedans » quand l'appareil y est, « Rejoindre » sinon (iOS `ConversationPreviewLine`). */
+    /** Le mot de la pastille : « Dedans » quand l'appareil y est, « Joindre » sinon (iOS `ConversationPreviewLine`). */
     @StringRes
     fun chipLabel(inTheCall: Boolean): Int = if (inTheCall) R.string.row_in_call_chip else R.string.row_join_call
 

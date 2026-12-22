@@ -1027,6 +1027,33 @@ class CallViewModelTest {
     }
 
     @Test
+    fun `a failed incoming call offers no retry and retry stays inert`() = runTest {
+        val vm = vm()
+        vm.start(incomingAudio)
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+
+        vm.retry()
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
+        assertThat(vm.state.value.canRetry).isFalse()
+        coVerify(exactly = 0) { signalManager.emitInitiate(any(), any()) }
+    }
+
+    @Test
+    fun `an outgoing A then a failed incoming B never re-dials A`() = runTest {
+        val vm = vm()
+        vm.start(outgoingVideo)
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+        vm.start(incomingAudio)          // l'écran échoué de A se pose, B entre
+        vm.onSignal(CallEvent.ConnectionFailed("connect timed out"))
+
+        assertThat(vm.state.value.canRetry).isFalse()
+        vm.retry()
+
+        coVerify(exactly = 1) { signalManager.emitInitiate("conv-1", true) }
+    }
+
+    @Test
     fun `retry is inert for a non-retryable end (a plain hangup never re-dials)`() = runTest {
         val vm = vm()
         vm.start(outgoingVideo)

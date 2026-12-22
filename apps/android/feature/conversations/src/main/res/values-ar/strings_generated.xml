@@ -282,7 +282,7 @@
     <string name="row_in_call_a11y">أنت في المكالمة</string>
     <string name="row_in_call_back_hint">انقر مرتين للعودة إلى المكالمة</string>
     <string name="row_in_call_chip">بالداخل</string>
-    <string name="row_join_call">الانضمام</string>
+    <string name="row_join_call">انضم</string>
     <string name="row_join_call_a11y">مكالمة جارية، انقر للانضمام</string>
     <string name="row_menu_info">معلومات المحادثة</string>
     <string name="row_menu_manage_members">إدارة الأعضاء</string>

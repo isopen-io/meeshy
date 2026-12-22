@@ -6,7 +6,7 @@
       "entries": [
         {"catalog": "app", "iosKey": "accessibility.pending_sync", "androidName": "row_a11y_pending_sync", "status": "adopted"},
         {"catalog": "app", "iosKey": "accessibility.unread_count", "androidName": "row_a11y_unread_count", "kind": "plurals", "status": "adopted", "fillMissingQuantities": true},
-        {"catalog": "app", "iosKey": "call.header.rejoin", "androidName": "row_join_call", "status": "adopted"},
+        {"catalog": "app", "iosKey": "call.list.enter", "androidName": "row_join_call", "status": "adopted"},
         {"catalog": "app", "iosKey": "call.header.rejoin.a11y", "androidName": "row_join_call_a11y", "status": "adopted"},
         {"catalog": "app", "iosKey": "call.live.self.in", "androidName": "row_in_call_a11y", "status": "adopted"},
         {"catalog": "app", "iosKey": "call.list.inside", "androidName": "row_in_call_chip", "status": "adopted"},
