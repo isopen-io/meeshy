@@ -50,8 +50,12 @@ const DEFINERS: Readonly<Record<string, Readonly<Record<string, 'key' | 'sources
 const OBJECT_READS = new Set(['keys', 'values', UNKNOWN]);
 const SYMBOL_READS = new Set(['for', UNKNOWN]);
 const LANGUAGE = new Set(['Object', 'Array', 'Symbol']);
-/** Un module qui ne nomme aucune racine du relevé (le langage ou l'objet global) n'en écrit aucune : il n'est pas lu (#25853). */
-const NAMES_A_ROOT = new RegExp(`\\b(?:${[...LANGUAGE, ...GLOBALS].join('|')})\\b`);
+/**
+ * Un module qui ne nomme aucune racine du relevé (le langage ou l'objet global) n'en écrit aucune : il n'est pas lu
+ * (#25853). Un identifiant peut s'écrire par échappement Unicode (`\u0053ymbol`, `\u{53}ymbol`) : l'arbre le décode,
+ * pas le texte. Tout module qui contient `\u` est donc lu (#25868).
+ */
+const NAMES_A_ROOT = new RegExp(`\\b(?:${[...LANGUAGE, ...GLOBALS].join('|')})\\b|\\\\u`);
 
 const unwrap = (node: unknown): unknown => (isNode(node) && WRAPPERS.has(node.type) ? unwrap(node['expression']) : node);
 

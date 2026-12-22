@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
  * Vérifier  : … --check   (le gate de CI android.yml ; échoue si ce fichier a dérivé)
  */
 
-/** Chaque `Color(hex:)` de MeeshyColors.swift (58), dans l'ordre du fichier. */
+/** Chaque `Color(hex:)` de MeeshyColors.swift (60), dans l'ordre du fichier. */
 internal object MeeshyPaletteGenerated {
     val Indigo50: Color = Color(0xFFEEF2FF)
     val Indigo100: Color = Color(0xFFE0E7FF)
@@ -42,6 +42,8 @@ internal object MeeshyPaletteGenerated {
     val ErrorStrong: Color = Color(0xFFEF4444)
     val ErrorInk: Color = Color(0xFFC81E1E)
     val SuccessDeep: Color = Color(0xFF10B981)
+    val WarningInk: Color = Color(0xFFB45309)
+    val SuccessInk: Color = Color(0xFF047857)
     val StateViewOnce: Color = Color(0xFF6366F1)
     val StateOpened: Color = Color(0xFF9CA3AF)
     val StateEphemeral: Color = Color(0xFFF97316)
@@ -103,6 +105,8 @@ internal object MeeshyPaletteGenerated {
         "ErrorStrong" to ErrorStrong,
         "ErrorInk" to ErrorInk,
         "SuccessDeep" to SuccessDeep,
+        "WarningInk" to WarningInk,
+        "SuccessInk" to SuccessInk,
         "StateViewOnce" to StateViewOnce,
         "StateOpened" to StateOpened,
         "StateEphemeral" to StateEphemeral,

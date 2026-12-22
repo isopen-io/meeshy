@@ -76,6 +76,7 @@ struct SessionClosedNoticeView: View {
                     .foregroundStyle(MeeshyColors.indigo500)
                     .padding(.top, MeeshySpacing.xxxl)
                     .accessibilityHidden(true)
+                    .meeshyCascade(rank: 0)
 
                 Text(copy.title)
                     .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
@@ -83,6 +84,7 @@ struct SessionClosedNoticeView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                    .meeshyCascade(rank: 1)
 
                 if let message = copy.message {
                     Text(message)
@@ -90,15 +92,12 @@ struct SessionClosedNoticeView: View {
                         .foregroundStyle(theme.textSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                        .meeshyCascade(rank: 1)
                 }
 
-                Button(action: onContinue) {
-                    Text(String(localized: "sessionClosed.continue", defaultValue: "Se reconnecter", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: 50)
-                        .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(MeeshyColors.brandGradient))
-                }
+                MeeshyButton(String(localized: "sessionClosed.continue", defaultValue: "Se reconnecter", bundle: .main),
+                             kind: .primary, size: .s50, width: .fill, action: onContinue)
+                    .meeshyCascade(rank: 2)
 
                 if copy.offersContact, let mail = URL(string: "mailto:\(SessionClosedNoticeCopy.supportAddress)") {
                     Button {
@@ -114,6 +113,7 @@ struct SessionClosedNoticeView: View {
             }
             .padding(.horizontal, MeeshySpacing.xxl)
             .padding(.bottom, MeeshySpacing.xxl)
+            .meeshyCascadeFace()
         }
         .background(theme.backgroundPrimary.ignoresSafeArea())
     }
