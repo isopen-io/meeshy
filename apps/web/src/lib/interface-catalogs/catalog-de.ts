@@ -106,8 +106,6 @@ const de = {
   'stories.self.addStory': 'Story hinzufügen',
   'stories.self.mood.add': 'Stimmung setzen',
   'stories.self.mood.change': 'Meine Stimmung ändern, {emoji}',
-
-  'status.compose.title': 'Meine Stimmung',
   'status.compose.pick': 'Stimmung wählen',
   'status.compose.note': 'Ein Wort, wenn du magst',
   'status.compose.publish': 'Veröffentlichen',

@@ -20,6 +20,8 @@ describe('le catalogue de la création d’une humeur', () => {
     const french = sorted(Object.keys(await loadMoodComposeCatalog('fr')));
     expect(french).toEqual(
       sorted([
+        /* LA QUESTION DE L'EN-TÊTE (#25763) — la clé d'iOS, reportée telle quelle. */
+        'status.composer.mood.question',
         'status.compose.more',
         'status.compose.bare.ask',
         'status.compose.bare.add',

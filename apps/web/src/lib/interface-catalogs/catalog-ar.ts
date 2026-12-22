@@ -106,8 +106,6 @@ const ar = {
   'stories.self.addStory': 'إضافة قصة',
   'stories.self.mood.add': 'تعيين مزاج',
   'stories.self.mood.change': 'تغيير مزاجي، {emoji}',
-
-  'status.compose.title': 'مزاجي',
   'status.compose.pick': 'اختر مزاجًا',
   'status.compose.note': 'كلمة، إن أردت',
   'status.compose.publish': 'نشر',
