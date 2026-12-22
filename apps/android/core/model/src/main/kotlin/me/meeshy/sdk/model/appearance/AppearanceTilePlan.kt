@@ -49,19 +49,33 @@ object AppearanceTilePlan {
 
     /**
      * La translation verticale de la couche, en px, pour une distance défilée [scrollPx] (positive quand le contenu
-     * MONTE à l'écran) : `-((scroll × 0,25) mod période)`, toujours dans `]-période, 0]`. La couche déborde donc d'une
-     * période vers le bas, et aucun bord ne se découvre, dans un sens comme dans l'autre.
+     * MONTE à l'écran) : `-((scroll × ratio) mod période)`, toujours dans `]-période, 0]`. La couche déborde donc d'une
+     * période vers le bas, et aucun bord ne se découvre, dans un sens comme dans l'autre. La tuile suit à [DRIFT_RATIO] ;
+     * une couche de profondeur à SA dérive (#25918). Un ratio nul, négatif ou non fini tient la couche immobile.
      */
-    fun driftOffset(scrollPx: Double, periodPx: Double): Double {
-        if (!(periodPx > 0.0) || !scrollPx.isFinite()) return 0.0
-        val wrapped = (scrollPx * DRIFT_RATIO).mod(periodPx)
+    fun driftOffset(scrollPx: Double, periodPx: Double, ratio: Double = DRIFT_RATIO): Double {
+        if (!(periodPx > 0.0) || !scrollPx.isFinite() || !(ratio > 0.0) || !ratio.isFinite()) return 0.0
+        val wrapped = (scrollPx * ratio).mod(periodPx)
         return if (wrapped == 0.0) 0.0 else -wrapped
     }
+
+    /**
+     * Les couches de profondeur dans l'ordre où elles se PEIGNENT (#25918, miroir de `depthLayersByDistance`) : de la plus
+     * lointaine (dérive la plus faible) à la plus proche, quel que soit l'ordre écrit. Vide sans profondeur.
+     */
+    fun depthLayers(design: AppearanceDesign): List<AppearanceDepthLayer> = design.depth?.layers.orEmpty().sortedBy { it.drift }
+
+    /** Une couche de profondeur dérive si elle est DROITE et qu'elle a une dérive ; tournée ou à dérive nulle, elle reste fixe. */
+    fun drifts(layer: AppearanceDepthLayer): Boolean = layer.rotation == 0.0 && layer.drift > 0.0
 
     /** Le modèle (clé + empreinte de son contenu, qu'un pack peut changer sous la même clé), le schéma, l'accent effectif, la densité. */
     fun key(design: AppearanceDesign, scheme: AppearanceScheme, accentHex: String, density: Double): String =
         "${design.key}#${design.hashCode()}|${if (scheme == AppearanceScheme.DARK) "dark" else "light"}|" +
             "${PaintRoleResolver.normalizedAccent(accentHex)}|$density"
+
+    /** La clé de la couche de profondeur de rang [index] dans [depthLayers] : à part de la tuile, à part de sa voisine. */
+    fun layerKey(design: AppearanceDesign, index: Int, scheme: AppearanceScheme, accentHex: String, density: Double): String =
+        "${key(design, scheme, accentHex, density)}|depth$index"
 }
 
 /** Un cache LRU borné : la plus ancienne entrée tombe au-delà de [capacity]. Non thread-safe — l'appelant synchronise. */
