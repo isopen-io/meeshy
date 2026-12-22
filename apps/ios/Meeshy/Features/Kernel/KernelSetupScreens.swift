@@ -78,7 +78,7 @@ struct KernelSetupCodeField: View {
             MeeshyPasswordField(KernelSetupCopy.codePlaceholder, text: $draft, role: .secret)
                 .submitLabel(.continue)
                 .onSubmit { if checklist.passes { onContinue() } }
-                .kernelCodeFieldSurface()
+                .modifier(KernelCodeFieldSurface())
             rule(checklist.longEnough, KernelSetupCopy.ruleLength)
             rule(checklist.mixesLettersAndDigits, KernelSetupCopy.ruleMix)
             rule(checklist.notASequence, KernelSetupCopy.ruleSequence)

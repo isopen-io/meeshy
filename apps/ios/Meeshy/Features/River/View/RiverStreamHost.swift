@@ -494,9 +494,8 @@ struct RiverStreamHost: View {
         // sur la bande où le curseur ancré en bas (`landingAnchor`) fait
         // reposer la bulle la plus récente : sans surface propre, la pastille
         // d'avatar et les trois points se peignaient à nu par-dessus le texte
-        // de cette bulle. `.meeshyGlass(in: Capsule(), tone: .theme)`
-        // donne au bandeau la même lisibilité que la tenue capsule, sans
-        // changer sa tenue mandatée (`isFlat: true`).
+        // de cette bulle. Le verre du kit lui rend la lisibilité de la tenue
+        // capsule sans changer sa tenue mandatée (`isFlat: true`).
         .overlay(alignment: .bottom) {
             if !typingParticipants.isEmpty {
                 TypingIndicatorBubble(
@@ -510,8 +509,7 @@ struct RiverStreamHost: View {
                 .meeshyGlass(in: Capsule(), tone: .theme)
                 .padding(.bottom, bottomInset)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-                // Décoration : elle ne prend jamais un doigt destiné à la
-                // bulle qui passe dessous.
+                // Décoration : elle ne prend jamais le doigt destiné à la bulle dessous.
                 .allowsHitTesting(false)
             }
         }

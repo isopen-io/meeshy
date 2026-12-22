@@ -134,7 +134,7 @@ struct KernelPinPad: View {
                             focus: $focus, equals: .code)
             .submitLabel(.go)
             .onSubmit(submit)
-            .kernelCodeFieldSurface()
+            .modifier(KernelCodeFieldSurface())
     }
 
     private var submitButton: some View {
@@ -432,10 +432,11 @@ enum KernelPinField: Hashable {
     case code
 }
 
-extension View {
-    /// Le fond d'UN champ de code du Kernel (saisie du PIN, création du code) : un seul rayon, une seule matière.
-    func kernelCodeFieldSurface() -> some View {
-        padding(MeeshySpacing.md)
+/// Le fond d'UN champ de code du Kernel (saisie du PIN, création du code) : un seul rayon, une seule matière.
+struct KernelCodeFieldSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(MeeshySpacing.md)
             .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(Color(.secondarySystemBackground)))
     }
 }
