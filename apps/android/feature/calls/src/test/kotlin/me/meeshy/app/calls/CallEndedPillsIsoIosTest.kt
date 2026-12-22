@@ -3,16 +3,21 @@ package me.meeshy.app.calls
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import me.meeshy.sdk.model.call.CallEndReason
+import me.meeshy.sdk.model.call.CallEndedChoice
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVoicemailOffer
 import me.meeshy.ui.theme.MeeshyTheme
@@ -23,9 +28,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * #22292 — la fin d'un appel resté sans réponse, comme iOS `CallEndedActions` / `CallVoicemailPanel.offerRow` : « Réessayer »
- * d'abord, puis UNE rangée de deux capsules de verre, « Laisser un message » ou « Réessayer » (teinte succès) et « Fermer » (teinte
- * erreur), côte à côte. « Fermer » est un bouton, pas un lien de texte posé dessous.
+ * #22292, #24222 — la fin d'un appel, comme iOS `CallEndedActions` / `CallVoicemailPanel.offerRow` : UNE rangée de deux
+ * capsules de verre, « Laisser un message » ou « Réessayer » (teinte succès) puis « Fermer » (teinte erreur), côte à côte.
+ * « Fermer » est un bouton, pas un lien de texte posé dessous, et la rangée change d'état en fondu, jamais d'un coup.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h740dp-xxhdpi")
@@ -49,11 +54,11 @@ class CallEndedPillsIsoIosTest {
         val leave = rule.onNodeWithText("Leave a message").getBoundsInRoot()
         val close = rule.onNodeWithText("Close")
         close.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-        val hangUpBounds = close.getBoundsInRoot()
+        val closeBounds = close.getBoundsInRoot()
 
-        assertThat(hangUpBounds.left.value).isGreaterThan(leave.right.value)
-        assertThat(hangUpBounds.top.value).isLessThan(leave.bottom.value)
-        assertThat(hangUpBounds.bottom.value).isGreaterThan(leave.top.value)
+        assertThat(closeBounds.left.value).isGreaterThan(leave.right.value)
+        assertThat(closeBounds.top.value).isLessThan(leave.bottom.value)
+        assertThat(closeBounds.bottom.value).isGreaterThan(leave.top.value)
 
         close.performClick()
         assertThat(closed).isEqualTo(1)
@@ -90,13 +95,32 @@ class CallEndedPillsIsoIosTest {
         assertThat(closeBounds.left.value).isGreaterThan(retryBounds.right.value)
         assertThat(closeBounds.top.value).isLessThan(retryBounds.bottom.value)
         assertThat(closeBounds.bottom.value).isGreaterThan(retryBounds.top.value)
-        rule.onNodeWithText("Retry", useUnmergedTree = false).assertHeightIsAtLeast(48.dp)
-        close.assertHeightIsAtLeast(48.dp)
+        assertThat(closeBounds.height).isEqualTo(retryBounds.height)
+        listOf(retry, close).forEach { it.assertHeightIsAtLeast(48.dp) }
 
         retry.performClick()
         close.performClick()
         assertThat(retried).isEqualTo(1)
         assertThat(closed).isEqualTo(1)
+    }
+
+    @Test
+    fun `l'offre retiree laisse place a Reessayer par un fondu enchaine, jamais d'un coup`() {
+        var choices by mutableStateOf(listOf(CallEndedChoice.LeaveMessage, CallEndedChoice.Close))
+        rule.setContent {
+            MeeshyTheme { CallEndedChoicesRow(choices, onRetry = {}, onLeave = {}, onClose = {}) }
+        }
+
+        rule.mainClock.autoAdvance = false
+        choices = listOf(CallEndedChoice.Retry, CallEndedChoice.Close)
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNodeWithText("Leave a message").assertExists()
+        rule.onNodeWithText("Retry").assertExists()
+
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onNodeWithText("Leave a message").assertDoesNotExist()
+        rule.onNodeWithText("Retry").assertExists()
     }
 
     @Test

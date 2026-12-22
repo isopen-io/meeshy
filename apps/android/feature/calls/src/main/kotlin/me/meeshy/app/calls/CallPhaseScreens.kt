@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.CallEndedChoices
 import me.meeshy.sdk.model.call.CallStatusLabelLaw
 import me.meeshy.sdk.model.call.ConnectingLabel
 import me.meeshy.sdk.model.call.OutgoingRingingLabel
@@ -225,8 +225,8 @@ internal fun CallConnectingScreen(
 
 /**
  * Le panneau de fin : avatar à 60 %, nom, motif parmi les six, durée finale PARLÉE par TalkBack,
- * et UNE rangée de deux capsules ([CallEndedChoicesRow]) : « Laisser un message · Fermer » ou, pour l'échec transitoire d'un appel
-composé ([CallUiState.canRetry]), « Réessayer · Fermer » (#24222, la messagerie prime).
+ * et UNE rangée de deux capsules ([CallEndedChoicesRow]) : « Laisser un message · Fermer » ou, pour l'échec transitoire d'un
+ * appel composé ([CallUiState.canRetry]), « Réessayer · Fermer » (#24222, la messagerie prime).
  * L'hôte ferme le panneau de lui-même après 1,5 s, 12 s quand « Réessayer » est offert (#25562) ; avec l'offre « Laisser un
  * message » (#21180), après la plus longue de cette durée et de 10 s.
  */
@@ -283,7 +283,7 @@ internal fun CallEndedPanel(
             )
         }
         CallEndedChoicesRow(
-            choices = me.meeshy.sdk.model.call.CallEndedChoices.resolve(state.canRetry, voicemailOffer != null),
+            choices = CallEndedChoices.resolve(canRetry = state.canRetry, offersVoicemail = voicemailOffer != null),
             onRetry = onRetry,
             onLeave = onLeaveVoicemail,
             onClose = onClose,

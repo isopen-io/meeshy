@@ -1,5 +1,10 @@
 package me.meeshy.app.calls
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -33,11 +38,16 @@ import kotlinx.coroutines.delay
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.PendingVoicemailStore
 import me.meeshy.sdk.model.call.CallEndedChoice
+import me.meeshy.sdk.model.call.CallEndedChoices
 import me.meeshy.sdk.model.call.CallReducedEnding
 import me.meeshy.sdk.model.call.CallVoicemailOffer
 import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
 import me.meeshy.sdk.model.call.EndedCallFacts
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionRecipe
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -96,7 +106,9 @@ internal fun rememberShownVoicemailOffer(offer: CallVoicemailOffer?): CallVoicem
 
 /**
  * La rangée de fin d'appel (iOS `CallEndedActions` / `CallVoicemailPanel.offerRow`) : deux capsules du même gabarit,
- * l'action utile à gauche, « Fermer » à droite. Rien quand la loi [me.meeshy.sdk.model.call.CallEndedChoices] ne propose rien.
+ * l'action utile à gauche, « Fermer » à droite. Rien quand la loi [CallEndedChoices] ne propose rien. Un état de la rangée
+ * cède la place au suivant en fondu enchaîné sur le jeton `morph` (iOS `.animation(.morph)` + `.transition(.opacity)`) : le
+ * retrait de l'offre de message fait paraître « Réessayer » sans saut ; fondu court quand on réduit les animations.
  */
 @Composable
 internal fun CallEndedChoicesRow(
@@ -105,10 +117,30 @@ internal fun CallEndedChoicesRow(
     onLeave: () -> Unit,
     onClose: () -> Unit,
 ) {
-    if (choices.isEmpty()) return
+    val reduceMotion = rememberCallReduceMotion()
+    AnimatedContent(
+        targetState = choices,
+        transitionSpec = {
+            meeshyContentTransform(reduceMotion, fadeIn(CHOICES_MORPH) togetherWith fadeOut(CHOICES_MORPH))
+                .using(SizeTransform(clip = false))
+        },
+        contentAlignment = Alignment.Center,
+        label = "call-ended-choices",
+    ) { shown ->
+        if (shown.isNotEmpty()) CallEndedChoicesPills(shown, onRetry = onRetry, onLeave = onLeave, onClose = onClose)
+    }
+}
+
+@Composable
+private fun CallEndedChoicesPills(
+    choices: List<CallEndedChoice>,
+    onRetry: () -> Unit,
+    onLeave: () -> Unit,
+    onClose: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         choices.forEach { choice ->
@@ -136,6 +168,11 @@ internal fun CallEndedChoicesRow(
             }
         }
     }
+}
+
+/** Le ressort `morph` de la table (iOS `MeeshyMotion.morph`), en spec finie pour le fondu enchaîné de la rangée. */
+private val CHOICES_MORPH = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Morph, reduce = false).let { values ->
+    MeeshyMotion.springFor<Float>(requireNotNull(values.response), requireNotNull(values.damping))
 }
 
 /**
