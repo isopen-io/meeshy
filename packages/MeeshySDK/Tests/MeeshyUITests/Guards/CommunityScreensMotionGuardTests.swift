@@ -18,7 +18,8 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
             .joined(separator: "\n")
     }
 
-    private static let files = ["CommunityListScreen.swift", "CommunityCreateScreen.swift", "CommunitySettingsScreen.swift"]
+    private static let files = ["CommunityListScreen.swift", "CommunityCreateScreen.swift", "CommunitySettingsScreen.swift",
+                                 "CommunityDetailScreen.swift", "CommunityAddChannelScreen.swift"]
 
     func test_listHeaderPlus_hidesExactlyWhenTheEmptyStateOffersCreation() {
         let source = Self.source("CommunityListScreen.swift")
@@ -33,6 +34,7 @@ final class CommunityScreensMotionGuardTests: XCTestCase {
             XCTAssertFalse(source.contains(".spring("), "\(file) déclare encore un ressort local")
             XCTAssertFalse(source.contains("withAnimation"), "\(file) anime encore hors des jetons")
             XCTAssertFalse(source.contains("animation: .default"), "\(file) relâche encore sur une courbe locale")
+            XCTAssertFalse(source.contains("MeeshyAnimation.springFast"), "\(file) lit encore l'ancienne table")
         }
     }
 
