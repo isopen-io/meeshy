@@ -9,7 +9,6 @@
 const f = {
   // ── Journal d’audit : l’écran ──────────────────────────────────────────────
   'admin.audit.list.caption': 'Journal d’audit',
-  'admin.audit.list.count': '{count} entrées',
   'admin.audit.list.empty': 'Aucune trace pour l’instant',
   'admin.audit.list.filteredEmpty': 'Aucune trace ne correspond à ces filtres',
   'admin.audit.list.onAdmin': 'Actions de {name}',

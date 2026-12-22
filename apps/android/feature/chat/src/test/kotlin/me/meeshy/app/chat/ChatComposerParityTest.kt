@@ -395,7 +395,10 @@ class ChatComposerParityTest {
         compose.onNode(hasContentDescription(string(UiR.string.composer_attach_camera_tile)) and !hasAnyAncestor(hasTestTag(COMPOSER_BESIDE_TAG)))
             .assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNode(isDialog()).assertExists()
+        // Le viseur s'ouvre en fenêtre, puis demande la permission Caméra dans un LaunchedEffect : sa feuille d'explication
+        // est une SECONDE fenêtre, présente ou non au moment de l'assertion (#24952). « Exactement une » rendait le
+        // témoin vert une fois sur deux ; ce qu'il garde est qu'au moins une fenêtre de caméra s'ouvre.
+        assertThat(compose.onAllNodes(isDialog()).fetchSemanticsNodes()).isNotEmpty()
     }
 
     @Test

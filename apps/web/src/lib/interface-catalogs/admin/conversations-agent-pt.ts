@@ -73,7 +73,6 @@ const f = {
 
   'admin.conversation.members.title': 'Membros',
   'admin.conversation.members.caption': 'Participantes da conversa',
-  'admin.conversation.members.count': '{count} participante(s)',
   'admin.conversation.members.empty': 'Nenhum participante',
   'admin.conversation.members.col.member': 'Membro',
   'admin.conversation.members.col.role': 'Função',
@@ -111,7 +110,6 @@ const f = {
 
   'admin.agentPanel.tracked.caption': 'Conversas acompanhadas pelo agente',
   'admin.agentPanel.tracked.search': 'Pesquisar uma conversa',
-  'admin.agentPanel.tracked.count': '{count} conversa(s)',
   'admin.agentPanel.tracked.empty': 'Nenhuma conversa acompanhada',
   'admin.agentPanel.tracked.filteredEmpty': 'Nenhuma conversa para esta pesquisa',
   'admin.agentPanel.tracked.col.conversation': 'Conversa',
@@ -126,7 +124,6 @@ const f = {
   'admin.agentPanel.lastResponse.never': 'Nenhuma resposta',
 
   'admin.agentPanel.logs.caption': 'Registro das análises do agente',
-  'admin.agentPanel.logs.count': '{count} análise(s)',
   'admin.agentPanel.logs.empty': 'Nenhuma análise registrada',
   'admin.agentPanel.logs.filteredEmpty': 'Nenhuma análise com estes filtros',
   'admin.agentPanel.logs.filter.outcome': 'Resultado',
