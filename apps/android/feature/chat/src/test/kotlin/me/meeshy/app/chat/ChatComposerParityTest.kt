@@ -704,7 +704,7 @@ class ChatComposerParityTest {
 
     @Test
     fun `at rest, focused and with typed text, the bar has no glass plate`() {
-        compose.setContent { Composer(draft = "Bonjour") }
+        compose.setContent { Composer(draft = "zzz") }
         assertPlate(shown = false)
         compose.onNodeWithTag(COMPOSER_FIELD_TAG).performClick()
         assertPlate(shown = false)
@@ -720,6 +720,12 @@ class ChatComposerParityTest {
         banner = null
         assertPlate(shown = false)
         compose.onAllNodesWithContentDescription(string(R.string.chat_cancel_reply)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a word that calls the emoji rail brings the plate with it`() {
+        compose.setContent { Composer(draft = "Bonjour") }
+        assertPlate(shown = true)
     }
 
     @Test

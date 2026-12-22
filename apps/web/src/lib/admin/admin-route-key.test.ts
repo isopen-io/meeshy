@@ -17,10 +17,10 @@ describe("la loi d'une clé d'administration (#25590)", () => {
     for (const key of ADMIN_ROUTE_KEYS) expect(isAdminRouteKey(key)).toBe(true);
   });
 
-  test('une route est reconnue si et seulement si son adresse commence par /adm', () => {
+  test('une route est reconnue si et seulement si son adresse est /adm, /admin ou sous l’un d’eux', () => {
     const routes = Object.entries(ROUTES);
     expect(routes.filter(([key]) => isAdminRouteKey(key)).length).toBeGreaterThan(40);
-    for (const [key, route] of routes) expect([key, isAdminRouteKey(key)]).toEqual([key, route.pattern.startsWith('/adm')]);
+    for (const [key, route] of routes) expect([key, isAdminRouteKey(key)]).toEqual([key, /^\/adm(?:in)?(?:\/|$)/.test(route.pattern)]);
   });
 
   test("une section d'administration ajoutée demain est privée sans qu'on ait à y penser", () => {
