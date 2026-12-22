@@ -6,7 +6,7 @@
  * une ligne ou une session, le plan d'un lien profond, la classification du
  * pavé, l'appel reprenable, le démarrage vers une personne. Aucun ne traverse
  * le CÂBLAGE : une route qui ne mène nulle part, un pavé dont la recherche ne
- * part jamais, un bandeau qu'un disque recouvre, une pastille « Rejoindre »
+ * part jamais, un bandeau qu'un disque recouvre, une pastille « Joindre »
  * illisible en sombre les laissent tous verts. Ce gate les mesure dans un
  * navigateur réel, sur le `dist` construit (source fixtures), dans les DEUX
  * schémas et aux deux gabarits de la charte (390 × 844, 320 × 568) :
@@ -23,9 +23,9 @@
  *  6. `/call/<id>` d'un appel VIVANT ne rejoint RIEN à l'ouverture — ni
  *     caméra, ni micro, ni écran d'appel (#18907 : l'adresse se forge, le
  *     geste non) ; il DEMANDE « Rejoindre l'appel avec … » (44 de haut, AA),
- *     et le toucher « Rejoindre » ouvre le fil et l'écran d'appel par-dessus ;
+ *     et le toucher « Joindre » ouvre le fil et l'écran d'appel par-dessus ;
  *  7. un appel vivant côté serveur fait paraître « Reprendre l'appel » (lisible
- *     AA, 44 de haut, non recouvert) et la pastille « Rejoindre » de l'en-tête
+ *     AA, 44 de haut, non recouvert) et la pastille « Joindre » de l'en-tête
  *     du fil ; chacune rejoint l'appel ;
  *  8. chaque texte mesuré tient AA ; aucune erreur de page.
  *
@@ -218,7 +218,7 @@ try {
         `${label} : sans toucher, ni caméra, ni micro, ni écran d'appel (${JSON.stringify(untouched)})`,
       );
       const promptH = await heights(page, '[data-call-join-prompt-action]');
-      check(promptH.length === 2 && promptH.every((h) => h >= TAP_FLOOR), `${label} : « Annuler » et « Rejoindre » font au moins ${TAP_FLOOR} (${JSON.stringify(promptH)})`);
+      check(promptH.length === 2 && promptH.every((h) => h >= TAP_FLOOR), `${label} : « Annuler » et « Joindre » font au moins ${TAP_FLOOR} (${JSON.stringify(promptH)})`);
       inks['invite question'] = await contrastOf(page, '[data-call-join-prompt-question]');
       inks['invite rejoindre'] = await contrastOf(page, '[data-call-join-prompt-action="join"]');
       inks['invite annuler'] = await contrastOf(page, '[data-call-join-prompt-action="cancel"]');
@@ -226,7 +226,7 @@ try {
       await page.click('[data-call-join-prompt-action="join"]');
       const joinedUrl = await page.waitForURL('**/c/c-kwame', { timeout: 5000 }).then(() => true, () => false);
       const joined = await callScreenFor(page);
-      check(joinedUrl && joined.name === 'Appel avec Kwame Mensah', `${label} : le toucher « Rejoindre » ouvre le fil de Kwame et l'écran d'appel (${JSON.stringify(joined)})`);
+      check(joinedUrl && joined.name === 'Appel avec Kwame Mensah', `${label} : le toucher « Joindre » ouvre le fil de Kwame et l'écran d'appel (${JSON.stringify(joined)})`);
 
       const faibles = Object.entries(inks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
       check(faibles.length === 0, `${label} : chaque texte du pavé et de la fiche tient AA — ${JSON.stringify(inks)}`);
@@ -267,7 +267,7 @@ try {
 
       await livePage.goto(`${BASE}/c/c-kwame`, { waitUntil: 'load' });
       const pill = await livePage.waitForSelector('[data-thread-call="join"]', { timeout: 5000 }).then(() => true, () => false);
-      check(pill, `${label} : l'en-tête du fil porte « Rejoindre »`);
+      check(pill, `${label} : l'en-tête du fil porte « Joindre »`);
       check((await livePage.$('[data-call-resume]')) === null, `${label} : dans le fil de l'appel, la bannière se tait et ne recouvre pas la pastille`);
       check((await livePage.getAttribute('[data-thread-call="join"]', 'aria-label')) === 'Rejoindre l’appel en cours', `${label} : la pastille se nomme`);
       const pillH = await heights(livePage, '[data-thread-call="join"]');
