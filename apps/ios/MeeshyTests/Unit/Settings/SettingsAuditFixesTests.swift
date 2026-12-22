@@ -442,5 +442,43 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertFalse(view.contains(".opacity(isSelected ? 1 : 0)"))
         XCTAssertTrue(view.contains(".meeshyMotion(.morph, value: isSelected)"))
     }
+
+    func test_dataExport_formatIsKitTiles_buttonCarriesWaitAndResult_rowsAreTheSDKs() throws {
+        let view = try code(Self.views + "DataExportView.swift")
+        XCTAssertTrue(view.contains("MeeshyChoiceTiles("))
+        XCTAssertTrue(view.contains("selection: .single(selectedFormat.rawValue)"))
+        XCTAssertTrue(view.contains("isPending: isExporting, action: performExport"))
+        XCTAssertTrue(view.contains("settings.data.export.button.done"), "le résultat reste sur le bouton")
+        XCTAssertTrue(view.contains("MeeshyMotion.animation(named: .celebrate, reduce: false)"))
+        XCTAssertTrue(view.contains("SettingsRow(icon: icon, title: title, color: color)"))
+        for gone in ["ProgressView()", ".frame(width: 28, height: 28)", "ForEach(ExportFormat.allCases)"] {
+            XCTAssertFalse(view.contains(gone), gone)
+        }
+    }
+
+    // MARK: - Bloqués et sessions
+
+    func test_unblockLabel_namesThePerson_throughTheCatalogFormat() {
+        let label = BlockedUsersView.unblockLabel(for: "Ana Zed")
+        XCTAssertTrue(label.contains("Ana Zed"))
+        XCTAssertFalse(label.contains("%@"))
+    }
+
+    func test_blockedUsers_unblockIsASmallKitButton() throws {
+        let view = try code(Self.views + "BlockedUsersView.swift")
+        XCTAssertTrue(view.contains("kind: .tinted, size: .s36"))
+        XCTAssertTrue(view.contains(".accessibilityLabel(Self.unblockLabel(for: user.name))"))
+        XCTAssertFalse(view.contains("defaultValue: \"Débloquer \\(user.name)\""), "plus de valeur interpolée sous une clé explicite")
+        XCTAssertTrue(view.contains(".swipeActions(edge: .trailing"), "le balayage reste")
+    }
+
+    func test_activeSessions_buttonsAreKit_andTheListMovesInRise() throws {
+        let view = try code(Self.views + "ActiveSessionsView.swift")
+        XCTAssertTrue(view.contains("kind: .danger, width: .fill, isPending: viewModel.isRevoking"))
+        XCTAssertTrue(view.contains("kind: .text, size: .s36, tint: MeeshyColors.error"))
+        XCTAssertTrue(view.contains("sessions.revoke.a11y"))
+        XCTAssertTrue(view.contains(".meeshyMotion(.rise, value: viewModel.otherSessions.map(\\.id))"))
+        XCTAssertFalse(view.contains("MeeshyAnimation."))
+    }
 }
 
