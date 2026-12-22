@@ -11,6 +11,8 @@ const dePublicEntry = {
   'login.offline': 'Offline – eine Anmeldung ist gerade nicht möglich.',
   'login.title': 'Anmelden',
   'login.error.offline': 'Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.',
+  'login.error.locked': 'Dieses Konto ist vorübergehend gesperrt. Wende dich an den Support.',
+  'login.error.passwordNotSet': 'Dieses Konto hat noch kein Passwort. Gib deine E-Mail-Adresse ein, um einen Anmeldelink zu erhalten.',
   'login.error.rateLimited': 'Zu viele Anmeldeversuche. Versuche es in ein paar Minuten erneut.',
   'login.error.invalidCredentials': 'Ungültige Anmeldedaten.',
   'login.error.generic': 'Anmeldung fehlgeschlagen – versuche es gleich erneut. ({code})',

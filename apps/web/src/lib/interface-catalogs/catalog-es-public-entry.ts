@@ -11,6 +11,8 @@ const esPublicEntry = {
   'login.offline': 'Sin conexión: no es posible iniciar sesión por ahora.',
   'login.title': 'Iniciar sesión',
   'login.error.offline': 'Sin conexión. Comprueba tu red y vuelve a intentarlo.',
+  'login.error.locked': 'Esta cuenta está bloqueada temporalmente. Contacta con el soporte.',
+  'login.error.passwordNotSet': 'Esta cuenta aún no tiene contraseña. Introduce tu correo para recibir un enlace de acceso.',
   'login.error.rateLimited': 'Demasiados intentos de inicio de sesión. Vuelve a intentarlo en unos minutos.',
   'login.error.invalidCredentials': 'Credenciales no válidas.',
   'login.error.generic': 'Error al iniciar sesión: vuelve a intentarlo en un momento. ({code})',
