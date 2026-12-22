@@ -6575,4 +6575,4 @@ Le web offrait « Réessayer » aussi après `missed` et `busy`, et tenait l'éc
 
 Le ton du bouton isolé change par la transition du verre du kit (`--glass-tone-fade`) et non plus par le voile animé de `playGlassTone` : le bouton ne se remonte pas, seul son ton bascule.
 
-Reste hors du kit : Refuser (68 px) et Accepter (vert, 68 et 60 px). Le kit n'a ni diamètre 68 ni tenue verte ; l'issue de suivi le porte.
+Reste hors du kit : la rangée de l'appel entrant à 68 px (Refuser, « Sans vidéo », Accepter) et Réessayer (vert, 60 px). Le kit n'a ni diamètre 68 ni tenue verte ; #25577 le porte.

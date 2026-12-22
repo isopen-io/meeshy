@@ -3,7 +3,8 @@
  * (`MeeshyGlassButtonFace`) que `CallButton` pose dans son `<button>`, jamais sur une classe :
  * la tenue (disque dans une pilule, verre isolé, plein blanc, rouge), son diamètre, et s'il
  * porte un flou à lui. Les boutons qui dessinent encore le disque d'appel (`glass-call-disc`)
- * restent reconnus comme disques tant qu'ils ne sont pas passés au kit.
+ * restent reconnus comme disques, et le verre d'appel (`glass-call`) comme verre isolé, tant
+ * qu'ils ne sont pas passés au kit (#25577).
  */
 export type CallRoundTone = 'disc' | 'glass' | 'active' | 'danger';
 
@@ -37,6 +38,8 @@ export const callRoundToneInHtml = (html: string, label: string): CallRoundTone 
   const at = html.indexOf(`aria-label="${label}"`);
   if (at < 0) return null;
   const end = html.indexOf('</button>', at);
-  const kind = /data-kit-btn-kind="([a-z]+)"/.exec(html.slice(at, end < 0 ? undefined : end))?.[1];
-  return kind === undefined ? null : (TONE_OF_KIND[kind] ?? null);
+  const markup = html.slice(at, end < 0 ? undefined : end);
+  const kind = /data-kit-btn-kind="([a-z]+)"/.exec(markup)?.[1];
+  if (kind !== undefined) return TONE_OF_KIND[kind] ?? null;
+  return /^[^>]*class="glass-call[ "]/.test(markup) ? 'glass' : null;
 };
