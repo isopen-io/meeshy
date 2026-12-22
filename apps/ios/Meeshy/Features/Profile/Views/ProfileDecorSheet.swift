@@ -21,7 +21,8 @@ final class ProfileDecorModel: ObservableObject {
     @Published private(set) var banners: [ProfileDecorOptions.OptionGroup<AppearanceDesign>]
     /// Les cadres posés SUR la bannière (#10936) : avant la lecture, les packs installés d'office (#11165).
     @Published private(set) var frames: [ProfileDecorOptions.OptionGroup<BannerFrameDesign>]
-    @Published private(set) var failed = false
+    /// Le côté dont le dernier choix a été refusé : son échec se dit sous SA section, près de la vignette touchée.
+    @Published private(set) var failedSide: ProfileDecorSide?
 
     private let service: any ProfileDecorProviding
     private let installedPacks: @Sendable @concurrent (PackDomain) async -> [ShopPack]?
@@ -111,7 +112,7 @@ final class ProfileDecorModel: ObservableObject {
 
     func equip(_ ref: ProfileDecorRef?, side: ProfileDecorSide) async {
         guard current(side) != ref else { return }
-        failed = false
+        failedSide = nil
         let choice = (latestChoice[side] ?? 0) + 1
         latestChoice[side] = choice
         let item = ref.map { served.servedItem($0, side: side) }
@@ -134,7 +135,7 @@ final class ProfileDecorModel: ObservableObject {
             state.confirm(served)
         case .failure:
             state.rollback(side: side, to: accepted[side])
-            failed = true
+            failedSide = side
         }
         publish(state.decor)
     }
@@ -202,15 +203,9 @@ struct ProfileDecorSheet: View {
                     ringSection
                     bannerSection
                     frameSection
-                    if model.failed {
-                        Text(errorMessage)
-                            .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                            .foregroundStyle(MeeshyColors.error)
-                            .transition(.opacity)
-                    }
                 }
                 .padding(MeeshySpacing.lg)
-                .meeshyAnimation(MeeshyAnimation.springFast, value: model.failed)
+                .meeshyMotion(.rise, value: model.failedSide)
             }
             .background(theme.backgroundGradient.ignoresSafeArea())
             .navigationTitle(String(localized: "profile.decor.title", defaultValue: "Contour et bannière", bundle: .main))
@@ -226,14 +221,24 @@ struct ProfileDecorSheet: View {
             guard let item else { return }
             onPickBanner(item)
         }
-        .adaptiveOnChange(of: model.failed) { _, failed in
-            guard failed else { return }
+        .adaptiveOnChange(of: model.failedSide) { _, side in
+            guard side != nil else { return }
             UIAccessibility.post(notification: .announcement, argument: errorMessage)
         }
     }
 
     private var errorMessage: String {
         String(localized: "profile.decor.error", defaultValue: "Impossible d'enregistrer ce choix. Réessayez.", bundle: .main)
+    }
+
+    /// L'échec d'un choix, sous la section du côté touché (#25583) ; rien sous les autres.
+    @ViewBuilder
+    private func failure(_ side: ProfileDecorSide) -> some View {
+        if model.failedSide == side {
+            MeeshyNote(errorMessage, kind: .warn, lead: .systemImage("exclamationmark.triangle"), announces: false)
+                .meeshyTransition(.opacity)
+                .accessibilityIdentifier("profile.decor.failed")
+        }
     }
 
     // MARK: Contours
@@ -249,6 +254,7 @@ struct ProfileDecorSheet: View {
                 }
             }
             shopLink(.avatarRing)
+            failure(.avatarRing)
         }
         .decorSection(title)
     }
@@ -294,6 +300,7 @@ struct ProfileDecorSheet: View {
                     .foregroundStyle(theme.textMuted)
             }
             shopLink(.banner)
+            failure(.banner)
         }
         .decorSection(title)
     }
@@ -353,6 +360,7 @@ struct ProfileDecorSheet: View {
                 }
             }
             shopLink(.bannerFrame)
+            failure(.bannerFrame)
         }
         .decorSection(title)
     }

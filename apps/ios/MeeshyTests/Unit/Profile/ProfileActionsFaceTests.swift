@@ -399,4 +399,27 @@ final class ProfileOnceTests: XCTestCase {
         let controls = try code("Meeshy/Features/Profile/Views/ProfileEditImageControls.swift")
         XCTAssertTrue(controls.contains("MeeshyNote(message, form: .band, kind: .warn"))
     }
+
+    // MARK: - La bande hors ligne de l'édition (profil-26)
+
+    func test_editOfflineBand_isTheKitGlass_andHonoursReducedMotion() throws {
+        let band = try code("Meeshy/Features/Profile/Views/ProfileEditSettings.swift")
+        XCTAssertFalse(band.contains(".regularMaterial"), "plus de verre redessiné à la main")
+        XCTAssertTrue(band.contains(".meeshyGlass(in: RoundedRectangle(cornerRadius: CGFloat(MeeshyNoteRecipe.bandRadius)"))
+        XCTAssertFalse(band.contains(".transition(.move(edge: .bottom)"), "la glissade brute ignorait « Réduire les animations »")
+        XCTAssertTrue(band.contains(".meeshyTransition(.move(edge: .bottom).combined(with: .opacity))"))
+    }
+
+    // MARK: - Le décor (profil-27)
+
+    func test_decorFailure_sitsUnderTheTouchedSide_withTheK26Rise() throws {
+        let decor = try code("Meeshy/Features/Profile/Views/ProfileDecorSheet.swift")
+        XCTAssertFalse(decor.contains("MeeshyAnimation.springFast"), "l'ancienne table cède à K26")
+        XCTAssertTrue(decor.contains(".meeshyMotion(.rise, value: model.failedSide)"))
+        for side in ["avatarRing", "banner", "bannerFrame"] {
+            XCTAssertTrue(decor.contains("failure(.\(side))"), "\(side) : l'échec se dit sous sa section")
+        }
+        XCTAssertTrue(decor.contains("adaptiveOnChange(of: model.failedSide)"), "l'annonce VoiceOver suit le côté")
+        XCTAssertFalse(decor.contains("foregroundStyle(MeeshyColors.error)"), "plus de texte d'échec au pied de la feuille")
+    }
 }
