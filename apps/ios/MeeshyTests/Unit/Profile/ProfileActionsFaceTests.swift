@@ -442,4 +442,14 @@ final class ProfileOnceTests: XCTestCase {
         XCTAssertFalse(sheet.contains("Capsule().fill(Color.purple"), "plus de capsule redessinée")
         XCTAssertTrue(sheet.contains("participant-profile-no-account"))
     }
+
+    // MARK: - Le héros de ma position (manque de la contre-analyse)
+
+    func test_positionHero_isMyMap_neverTheTitleOfTheRowBelow() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertTrue(face.contains("ProfileWhereHero(title: ProfileActionsCopy.positionMapTitle"))
+        XCTAssertFalse(face.contains("ProfileWhereHero(title: ProfileActionsCopy.positionTitle"),
+                       "« Ma position » s'écrivait deux fois l'une sur l'autre")
+        XCTAssertNotEqual(ProfileActionsCopy.positionMapTitle, ProfileActionsCopy.positionTitle)
+    }
 }

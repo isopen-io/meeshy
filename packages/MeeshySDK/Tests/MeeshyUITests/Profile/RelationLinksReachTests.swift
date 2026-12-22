@@ -195,3 +195,15 @@ final class ConnectionActionKitTests: XCTestCase {
         }
     }
 }
+
+/// Le bouton rond du sélecteur de faces d'autrui porte le ton du thème, comme celui de mon profil (#25583) : sans lui,
+/// l'encre blanche d'un `.active` tombe sur un verre clair en thème clair.
+final class RelationFaceSelectorToneTests: XCTestCase {
+    func test_relationFaceSelector_roundButton_wearsTheThemeTone() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI/Profile/RelationFace.swift")
+        let code = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(code.contains("kind: .active, size: .s48, tone: .theme,"))
+    }
+}
