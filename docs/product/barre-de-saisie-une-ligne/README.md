@@ -15,6 +15,7 @@ Chaque ligne est un comportement vérifiable. Un lot ne ferme son issue que si c
 - A1. Au repos, la barre tient sur **une seule ligne** : `(+)` · champ [ micro · baguette · placeholder · emoji · @ · photo ]. Aucune rangée d'outils, aucun ⌄.
 - A2. **Sans focus**, la place de la langue porte l'**icône photo** : toucher ouvre la caméra, l'appui long la photothèque.
 - A3. **Avec le focus**, la pastille de langue (`FR`) remplace l'icône photo.
+  - *Amendé le 2026-12-22 (#25933)* : le focus seul ne change aucun contrôle (@, effets, photo et micro restent) ; le champ gagne 20 % de hauteur. La pastille de langue arrive et les icônes du champ partent à la **première frappe** ; vider le champ les ramène.
 - A4. La pastille de langue disparaît au-delà de **10 mots** (voir H).
 - A5. **Retour** envoie quand le clavier alphabétique est là ; **Envoyer** paraît à droite du champ sans clavier ou avec le clavier/panneau d'emojis (décision 16 gardée, loi 11 et décision 19).
 

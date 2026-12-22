@@ -17,7 +17,7 @@ nonisolated enum ProfileQuickRoute: Equatable, Sendable {
     case request
 }
 
-/// Ce que la fiche dit après l'envoi.
+/// Ce que la pilule du haut dit après l'envoi (#25932).
 nonisolated enum ProfileQuickNotice: Equatable, Sendable {
     case sent
     case requested
@@ -47,19 +47,23 @@ final class ProfileQuickComposerModel: ObservableObject {
     @Published var text = ""
     @Published private(set) var pieces: [ProfileQuickPiece] = []
     @Published private(set) var route: ProfileQuickRoute = .unknown
-    @Published var notice: ProfileQuickNotice?
+    @Published private(set) var notice: ProfileQuickNotice?
     @Published private(set) var isSending = false
 
     let userId: String
     private let writesARequest: @MainActor (String) async -> Bool?
     private let dispatcher: () -> ShareDispatching
+    /// L'issue d'un envoi, remise même si la fiche s'est fermée entre-temps (#25932).
+    private let onOutcome: @MainActor (ProfileQuickNotice) -> Void
 
     init(userId: String,
          writesARequest: @escaping @MainActor (String) async -> Bool? = { await LiveProfileAcquaintance().writesARequest(to: $0) },
-         dispatcher: @escaping () -> ShareDispatching = { LiveShareDispatcher() }) {
+         dispatcher: @escaping () -> ShareDispatching = { LiveShareDispatcher() },
+         onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void = { _ in }) {
         self.userId = userId
         self.writesARequest = writesARequest
         self.dispatcher = dispatcher
+        self.onOutcome = onOutcome
     }
 
     /// Une demande tient en 300 signes (planche `Autre-Inconnu`, #19456) ; notre directe n'a pas d'autre borne que
@@ -130,6 +134,7 @@ final class ProfileQuickComposerModel: ObservableObject {
             pieces = sent + pieces.filter { piece in !sent.contains { $0.id == piece.id } }
             notice = .failed(reason: reason)
         }
+        if let notice { onOutcome(notice) }
     }
 
     private var recipient: ShareRecipient {

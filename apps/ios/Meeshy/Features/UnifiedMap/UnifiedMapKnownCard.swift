@@ -10,7 +10,7 @@ struct UnifiedMapKnownCard: View {
     let face: UnifiedMapPersonFace
     /// Ma position exacte est chez cette personne : « Retirer ma position » s'offre.
     let canWithdraw: Bool
-    /// La demande, son issue rendue à la fiche qui la dit au-dessus du bouton (#25808), comme la fiche d'un ami.
+    /// La demande, son issue rendue à la fiche qui la dit dans la pilule du haut (#25932), comme la fiche d'un ami.
     let onAsk: () async -> LocationAskNote
     let onWrite: (() -> Void)?
     let onCall: (() -> Void)?
@@ -20,7 +20,6 @@ struct UnifiedMapKnownCard: View {
     /// Une page de la rangée de fiches (#25070) : la rangée lui donne ses marges et sa hauteur, sans détentes.
     var isPage = false
 
-    @State private var askNote: AnchoredOutcomeNote?
     @State private var asking = false
 
     /// La hauteur de la feuille : la carte reste visible au-dessus, et le cadrage s'y pose.
@@ -68,7 +67,6 @@ struct UnifiedMapKnownCard: View {
                 UnifiedMapCompactAction(title: LocationAskWording.action, systemImage: "location.magnifyingglass",
                                         tint: tint, action: { ask() })
                     .disabled(asking)
-                    .modifier(AnchoredOutcomeNoteModifier(note: $askNote, alignment: .leading))
                     .accessibilityIdentifier("unifiedMap.known.ask")
                 if let onWrite {
                     UnifiedMapCompactAction(title: LocationMapCopy.write, systemImage: "bubble.left", tint: tint,
@@ -89,7 +87,8 @@ struct UnifiedMapKnownCard: View {
         guard !asking else { return }
         asking = true
         Task {
-            askNote = AnchoredOutcomeNote(await onAsk())
+            let note = await onAsk()
+            GestureOutcomePill.show(note.text, succeeded: note.isSent)
             asking = false
         }
     }

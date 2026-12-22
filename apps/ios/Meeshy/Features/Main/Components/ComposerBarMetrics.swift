@@ -24,6 +24,16 @@ nonisolated enum ComposerBarMetrics {
     static let aboveAddDoorHeight: CGFloat = 30
     static let aboveAddSpacing: CGFloat = MeeshySpacing.xs
     static let fieldMinHeight: CGFloat = controlSide
+    /// Au focus, le champ grandit de 20 % et le reste tant qu'on y est (#25933).
+    static let focusedFieldGrowth: CGFloat = 1.2
+
+    static func fieldHeight(focused: Bool) -> CGFloat { focused ? fieldMinHeight * focusedFieldGrowth : fieldMinHeight }
+
+    /// Ce qui recentre un contrôle de `controlSide` sur la ligne du champ, plus haute au focus.
+    static func controlLift(focused: Bool) -> CGFloat { (fieldHeight(focused: focused) - controlSide) / 2 }
+
+    /// Les lignes du champ, de vide à plein : les mêmes pour TOUS les hôtes (#25932).
+    static let textLines: ClosedRange<Int> = 1...5
     static let fieldVerticalPadding: CGFloat = 4
     static let textSize: CGFloat = 16
     static let placeholderSize: CGFloat = 15
@@ -35,9 +45,11 @@ import SwiftUI
 /// de plusieurs lignes fait grandir le champ. Un padding fixe autour de la ligne `callout` (~21 pt)
 /// rendait 37 pt, plus haut que le (+).
 struct ComposerFieldLineBox: ViewModifier {
+    var focused = false
+
     func body(content: Content) -> some View {
         content
             .padding(.vertical, ComposerBarMetrics.fieldVerticalPadding)
-            .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
+            .frame(minHeight: ComposerBarMetrics.fieldHeight(focused: focused))
     }
 }

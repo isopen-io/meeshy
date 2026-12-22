@@ -94,12 +94,12 @@ final class ProfileLocationAskTests: XCTestCase {
 
     // MARK: - La rangée
 
-    func test_row_carriesBothGestures_andSaysTheOutcomeBesideTheButton() throws {
+    func test_row_carriesBothGestures_andSaysTheOutcomeInThePill() throws {
         let row = try rowSource()
         XCTAssertTrue(row.contains("MeeshyToggleRow(line.title"), "« Partager ma position » reste la rangée K06")
         XCTAssertTrue(row.contains("MeeshyButton(LocationAskWording.action"), "« Tu es où ? » est un bouton K40")
-        XCTAssertTrue(row.contains("LocationAskGestures.askedNote("), "la demande part par le centre du menu de l'aperçu")
-        XCTAssertTrue(row.contains("MeeshyNote("), "l'issue se dit à côté du bouton, par une note K46")
+        XCTAssertTrue(row.contains("LocationAskGestures.ask(userId)"), "la demande part par le centre du menu de l'aperçu")
+        XCTAssertFalse(row.contains("MeeshyNote("), "l'issue se dit dans la pilule du haut (#25932)")
         XCTAssertTrue(row.contains("Self.offersAsk(circle: circle)"), "le geste est absent hors du cercle")
         XCTAssertFalse(row.contains(".disabled(!"), "hors du cercle, rien de grisé")
         XCTAssertFalse(row.contains("LocationKnownWording.withdraw"), "« Retirer ma position » reste au menu de l'aperçu")

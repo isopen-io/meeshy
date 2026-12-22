@@ -2,8 +2,8 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Ce qu'un geste a donné, dit À CÔTÉ du geste (#25808, règle 4) : la demande partie, le refus, le rappel du talkie.
-/// Jamais un toast loin du bouton touché.
+/// Ce qu'un geste a donné, dit À CÔTÉ du geste (#25808, règle 4) : un réglage refusé, un arrêt, le rappel du talkie.
+/// Un message ou une demande envoyés à quelqu'un se disent, eux, dans la pilule du haut (`GestureOutcomePill`, #25932).
 nonisolated struct AnchoredOutcomeNote: Hashable, Sendable {
     nonisolated enum Tone: String, Hashable, Sendable {
         case ok
@@ -24,11 +24,6 @@ nonisolated struct AnchoredOutcomeNote: Hashable, Sendable {
     init(text: String, tone: Tone) {
         self.text = text
         self.tone = tone
-    }
-
-    /// L'issue d'une demande de position, telle que la fiche d'un ami la dit déjà (#23315).
-    init(_ ask: LocationAskNote) {
-        self.init(text: ask.text, tone: ask.isSent ? .ok : .failed)
     }
 
     /// Le temps qu'elle reste : un rappel se lit en un regard, un refus se relit.

@@ -33,7 +33,7 @@ extension UniversalComposerBar {
             // Sa cible de 44 pt déborde du champ sans le grandir, et s'écarte du bord du champ (#24699).
             if placement.wand == .field {
                 wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition()
-                    .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
+                    .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding).padding(.bottom, focusLift)
             }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
@@ -49,12 +49,12 @@ extension UniversalComposerBar {
             // (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1). Plus de porte emoji (#24592) :
             // la rangée d'emojis naît du texte tapé ou du clavier emoji.
             ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
-                                       mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
+                                       mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }.padding(.bottom, focusLift)
         }
         .meeshyMotion(.rise, value: placement)
         .preference(key: ComposerPendingContentKey.self,
                     value: ComposerOneLineLayout.pending(hasContent: hasContent, recording: effectiveIsRecording, replying: replyBanner != nil))
-        .frame(minHeight: ComposerBarMetrics.fieldMinHeight)
+        .frame(minHeight: ComposerBarMetrics.fieldHeight(focused: lineFocused))
         .adaptiveLiquidGlass(in: Self.fieldShape, tint: fieldTint)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(ComposerFieldCapsule.accessibilityID)
@@ -92,7 +92,7 @@ extension UniversalComposerBar {
                 .foregroundColor(textColor)
                 .padding(.leading, leadingDoor ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
-                .lineLimit(textLineRange)
+                .lineLimit(ComposerBarMetrics.textLines)
                 .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
                 // Retour ENVOIE, toujours, à l'accent de la conversation (retour porteur 10) ; un texte multi-lignes passe par le collage.
                 .submitLabel(.send)
@@ -109,7 +109,7 @@ extension UniversalComposerBar {
                 .accessibilityIdentifier(MeeshyA11yID.composerTextField)
                 .adaptiveOnChange(of: text) { oldValue, newValue in submitOnReturn(previous: oldValue, current: newValue) }
         }
-        .modifier(ComposerFieldLineBox())
+        .modifier(ComposerFieldLineBox(focused: lineFocused))
     }
 
     /// La touche Retour d'un champ à axe vertical INSÈRE selon la version d'iOS : la règle lit le texte lui-même.
