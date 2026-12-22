@@ -373,6 +373,16 @@ describe('les réactions qui montent et le mot d’un contrôle', () => {
     view.done();
   });
 
+  test('un mot arrivé quand l’appel n’est plus en cours ne se range pas dans la file : il ressortirait au début de l’appel suivant', async () => {
+    const view = mount(<CallScreen call={call({ phase: { kind: 'ended', reason: 'local', detail: null } })} canShare />);
+    await settle(() => import('./call-control-overlays'));
+    act(() => callNoticeStore.setState({ notice: { kind: 'muted-by', byUserId: 'u-nadia' }, seq: 1 }));
+    await settle(() => import('./call-control-overlays'));
+    expect(callPlaqueStore.getState().queue).toEqual([]);
+    expect(callNoticeStore.getState().notice).toBeNull();
+    view.done();
+  });
+
   test('le mot d’un contrôle n’a plus de pilule à lui, en haut : plus de `data-call-control-notice`', async () => {
     const view = mount(<CallScreen call={call()} canShare />);
     await settle(() => import('./call-control-overlays'));

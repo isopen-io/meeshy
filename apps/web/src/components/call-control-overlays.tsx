@@ -62,15 +62,17 @@ export const CONTROL_NOTICE_PLAQUE_ID = 'controls.notice';
 /**
  * Le mot d'un contrôle n'a plus de pilule à lui : il passe par LA PLAQUE de la barre du bas (#24219), une annonce
  * qui part seule. Ce composant ne dessine rien — il pose la plaque et libère le mot. Une caméra refusée porte
- * « Réglages » quand la coque Android le permet : la plaque devient une demande (« Réglages » · « Fermer »).
+ * « Réglages » quand la coque Android le permet : la plaque devient une demande (« Réglages » · « Fermer »). Hors
+ * d'un appel en cours, la pilule n'existe pas : le mot est libéré sans être rangé, il ressortirait à l'appel suivant.
  */
-export function CallControlToast({ language, nameOf }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf }) {
-  const latest = useRef({ language, nameOf });
-  latest.current = { language, nameOf };
+export function CallControlToast({ language, nameOf, live }: { readonly language: InterfaceLanguage; readonly nameOf: NameOf; readonly live: boolean }) {
+  const latest = useRef({ language, nameOf, live });
+  latest.current = { language, nameOf, live };
   useEffect(() => {
     const speak = ({ notice }: CallNoticeState) => {
       if (notice === null) return;
-      const { language: lang, nameOf: name } = latest.current;
+      const { language: lang, nameOf: name, live: shown } = latest.current;
+      if (!shown) return dismissNotice(callNoticeStore);
       const text = controlNoticeText(lang, notice, name);
       const openSettings = notice.kind === 'camera-failed' && notice.failure === 'permission' ? appSettingsOpener() : null;
       if (openSettings === null) postPlaque({ id: CONTROL_NOTICE_PLAQUE_ID, text, what: { kind: 'announcement' }, urgent: noticeRole(notice) === 'alert' });
@@ -103,7 +105,7 @@ export function CallControlFeedback({ language, nameOf, live }: { readonly langu
     <>
       {live ? <CallReactionBursts language={language} nameOf={nameOf} /> : null}
       {live ? <CallLiveFrameReleaseNotice language={language} /> : null}
-      <CallControlToast language={language} nameOf={nameOf} />
+      <CallControlToast language={language} nameOf={nameOf} live={live} />
     </>
   );
 }
