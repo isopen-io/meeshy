@@ -106,8 +106,6 @@ const en = {
   'stories.self.addStory': 'Add a story',
   'stories.self.mood.add': 'Set a mood',
   'stories.self.mood.change': 'Change my mood, {emoji}',
-
-  'status.compose.title': 'My mood',
   'status.compose.pick': 'Pick a mood',
   'status.compose.note': 'A word, if you like',
   'status.compose.publish': 'Publish',

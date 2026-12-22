@@ -126,8 +126,10 @@ const sourcesOfTree = () =>
  * fusionné avec dev (c930a67f3aa).
  * Le retour de « Messages favoris », « Favoris » et d'un hashtag passe dans le disque du chrome, et la sortie de
  * l'état vide de « Favoris » dans le bloc d'état du kit (#25760) : 522 et 10 sur l'arbre fusionné avec dev (88aa5b14af1).
+ * La croix de l'humeur passe dans le disque de verre du kit et la question « sans un mot » dans la feuille de
+ * confirmation partagée (#25763) : 519 et 10.
  */
-const PLAFOND = { mute: 522, durations: 10 } as const;
+const PLAFOND = { mute: 519, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
