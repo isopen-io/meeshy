@@ -133,3 +133,19 @@ export function useStageFlip(frameRef: RefObject<HTMLElement | null>, placement:
     });
   }, [placement, frameRef]);
 }
+
+/**
+ * **LA PELLICULE SE RECENTRE EN GLISSANT** (#21551, #21631) — la bande saute à
+ * sa nouvelle position d'un coup, si bien que son `onScroll` ne voit jamais de
+ * page intermédiaire ; puis son contenu rejoue l'écart à l'envers vers
+ * l'identité, en `transform` seul, au pas de la page (`--motion-travel`).
+ * `shift` est l'écart de `scrollLeft` (négatif de droite à gauche).
+ */
+export function glideFilmstrip(reel: HTMLElement, shift: number): void {
+  if (shift === 0 || !layerAnimates()) return;
+  const tokens = getComputedStyle(reel);
+  reel.animate([{ transform: `translateX(${shift}px)` }, { transform: 'translateX(0)' }], {
+    duration: milliseconds(tokens.getPropertyValue('--motion-travel-duration'), 560),
+    easing: tokens.getPropertyValue('--motion-travel').trim() || 'ease-out',
+  });
+}

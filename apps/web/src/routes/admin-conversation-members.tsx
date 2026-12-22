@@ -4,7 +4,6 @@ import { AdminBadge, AdminInterpretedBadge } from '@/components/admin/badges';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
 import { AdminEntityIdentity } from '@/components/admin/entity-chip';
 import { AdminEntityList, type AdminColumn } from '@/components/admin/entity-list';
-import { AdminListToolbar } from '@/components/admin/list-toolbar';
 import { AdminMomentText, AdminNotProvided } from '@/components/admin/meta';
 import { AdminOverflowMenu } from '@/components/admin/overflow-menu';
 import type { AdminTarget } from '@/lib/admin/admin-routes';
@@ -12,7 +11,6 @@ import type { AdminEntityRef } from '@/components/admin/entity-chip';
 import { NARROW_LIST_FRAME, useLocalAdminList, type LocalListState } from '@/lib/admin/conversation-paged-list';
 import { memberGestures, memberRefOf, participantName, type MemberGestures } from '@/lib/admin/conversation-model';
 import { interpretParticipantRole, interpretPresence } from '@/lib/admin/interpret/enums';
-import { formatCount } from '@/lib/admin/interpret/numbers';
 import { adminMomentOf } from '@/lib/admin/interpret/time';
 import { translatedRefusal, useAdminAction } from '@/lib/admin/use-admin-action';
 import type { AdminDeps } from '@/lib/api/admin';
@@ -357,7 +355,6 @@ export function ConversationMembers({
     },
   ];
 
-  const total = list.query.data?.total;
   const motive = { label: translateAdmin(language, 'admin.conversation.members.motive'), minLength: MOTIF_LONGUEUR_MINIMALE, required: true } as const;
 
   const sheet = () => {
@@ -410,11 +407,6 @@ export function ConversationMembers({
           rowKey={(row) => row.id}
           rowTarget={memberTarget}
           caption={translateAdmin(language, 'admin.conversation.members.caption')}
-          toolbar={
-            total === undefined ? undefined : (
-              <AdminListToolbar language={language} trailing={translateAdmin(language, 'admin.conversation.members.count', { count: formatCount(total, language) })} />
-            )
-          }
           empty={{ title: translateAdmin(language, 'admin.conversation.members.empty') }}
           filteredEmpty={{ title: translateAdmin(language, 'admin.conversation.members.empty') }}
           pageSizes={ADMIN_CONVERSATION_MEMBERS_PAGE_SIZES}

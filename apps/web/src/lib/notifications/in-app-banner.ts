@@ -1,7 +1,8 @@
-import { createStore } from 'zustand/vanilla';
-
 import { conversationPreviewStore } from './conversation-preview';
+import { inAppBannerStore } from './in-app-banner-store';
 import type { NotificationRecord } from './record';
+
+export { inAppBannerStore } from './in-app-banner-store';
 
 /**
  * **LA BANNIÈRE IN-APP — QUAND ELLE DESCEND** (#8727, jumelle de
@@ -54,20 +55,6 @@ export function readsOnArrival(notification: NotificationRecord, location: { rea
   return conversationOnScreen(notification, location);
 }
 
-type BannerState = {
-  /** La bannière À L'ÉCRAN. */
-  readonly current: NotificationRecord | null;
-  /** La bannière retirée de la vue mais encore MONTÉE, le temps qu'une réécriture la reprenne (#19244). */
-  readonly withdrawn: NotificationRecord | null;
-  readonly dismiss: () => void;
-};
-
-export const inAppBannerStore = createStore<BannerState>((set) => ({
-  current: null,
-  withdrawn: null,
-  dismiss: () => set({ current: null, withdrawn: null }),
-}));
-
 /**
  * Le temps qu'une bannière retirée garde son montage (#19244) : la passerelle annonce une édition par
  * `notification:deleted` puis `notification:new` à la suite, à quelques millisecondes. Assez pour que la
@@ -96,7 +83,7 @@ export function resetInAppBanner(): void {
 
 /**
  * Le type que la passerelle sert pour la batterie d'un Proche (`BATTERY_NOTIFICATION_TYPE`), écrit en LITTÉRAL :
- * ce module est dans la première peinture, et le contrat de la batterie n'a rien à y faire. Un témoin tient les
+ * ce module est importé par la connexion sur toutes les routes, et le contrat de la batterie n'a rien à y faire. Un témoin tient les
  * deux égaux. La pastille n'est pas importée d'ici : l'hôte de la batterie, chargé après la première peinture,
  * confie son annonceur (`handBatteryAnnouncer`) ; avant lui, la notification se tait, elle ne descend pas en bannière.
  */

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -581,13 +580,25 @@ describe('G5 — l’appui long du (+) ouvre la caméra, seulement si une image 
   });
 });
 
-describe('la barre est petite au repos, la caméra et le micro à côté du champ (#25394, iOS #25386)', () => {
-  test('au repos : la ligne se dit au repos, le champ prend au plus la moitié de la rangée, centré', () => {
+describe('le micro à gauche du champ, la caméra à droite, hors de lui (#25394, #25553)', () => {
+  test('de gauche à droite : (+), le micro, le champ, la caméra, le sticker — au repos comme au focus (#25553)', () => {
+    microphoneSupported();
     const el = mount();
     const line = el.querySelector<HTMLElement>('[data-composer-line]')!;
-    expect(line.getAttribute('data-at-rest')).toBe('true');
-    expect(line.className).toContain('justify-center');
-    expect(capsule(el).style.flex).toBe('0 1 50%');
+    const order = () =>
+      Array.from(line.querySelectorAll<HTMLElement>('[data-composer-attach-glyph], [data-composer-mic], [data-composer-field], [data-composer-photo], [data-composer-send-slot]')).map(
+        (node) => ['attachGlyph', 'mic', 'field', 'photo', 'sendSlot'].find((name) => node.hasAttribute(`data-composer-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`)),
+      );
+    expect(order()).toEqual(['attachGlyph', 'mic', 'field', 'photo', 'sendSlot']);
+    focus(el);
+    expect(order()).toEqual(['attachGlyph', 'mic', 'field', 'photo', 'sendSlot']);
+  });
+
+  test('le champ prend toute la largeur restante, au repos comme au focus (#25553)', () => {
+    const el = mount();
+    expect(capsule(el).style.flex).toBe('1 1 0%');
+    focus(el);
+    expect(capsule(el).style.flex).toBe('1 1 0%');
   });
 
   test('au repos, (+) à gauche et le sticker à droite flottent autour du champ', () => {
@@ -596,34 +607,18 @@ describe('la barre est petite au repos, la caméra et le micro à côté du cham
     expect(door(el, 'sticker')).not.toBeNull();
   });
 
-  test('au focus, la ligne devient UN composant sur toute la largeur', () => {
-    const el = mount();
-    focus(el);
-    const line = el.querySelector<HTMLElement>('[data-composer-line]')!;
-    expect(line.getAttribute('data-at-rest')).toBe('false');
-    expect(capsule(el).style.flex).toBe('1 1 0%');
-  });
-
   test('la caméra et le micro sont des portes rondes de 44 px, nommées, HORS de la capsule — au repos comme au focus', () => {
     microphoneSupported();
     const el = mount();
     for (const step of ['repos', 'focus'] as const) {
       if (step === 'focus') focus(el);
-      const group = beside(el)!;
-      expect(capsule(el).contains(group)).toBe(false);
       for (const name of ['photo', 'mic'] as const) {
-        const node = group.querySelector<HTMLElement>(`[data-composer-${name}]`);
+        const node = el.querySelector<HTMLElement>(`[data-composer-beside] [data-composer-${name}]`);
+        expect(capsule(el).contains(node)).toBe(false);
         expect({ step, name, label: (node?.getAttribute('aria-label') ?? '').length > 0, size: node?.className.includes('size-11') ?? false }).toEqual({ step, name, label: true, size: true });
       }
-      expect(group.querySelectorAll('[data-composer-beside-door]')).toHaveLength(2);
+      expect(el.querySelectorAll('[data-composer-beside-door]')).toHaveLength(2);
     }
-  });
-
-  test('la capsule s’ouvre en découpe sur le ressort morph, jamais en largeur animée, et plus du tout sous mouvement réduit', () => {
-    const css = readFileSync(new URL('../styles/thread-composer.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\[data-composer-line\]\[data-at-rest='false'\] \.composer-capsule\s*\{\s*animation: composer-capsule-open var\(--motion-morph-duration\) var\(--motion-morph\)/);
-    expect(/@keyframes composer-capsule-open\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '').toContain('clip-path: inset(0 25% round 22px)');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\[data-composer-line\]\[data-at-rest='false'\] \.composer-capsule\s*\{\s*animation: none/);
   });
 
   test('toucher une porte de côté ne retire pas le focus au champ : la barre ne se replie pas sous le doigt', () => {

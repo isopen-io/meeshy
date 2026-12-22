@@ -1,8 +1,7 @@
 /**
- * LA BARRE DE SAISIE SE FAIT PETITE AU REPOS (#25394, directive porteur du 2026-12-21) — jumelle de `ComposerRestLaw`
- * (iOS `ComposerRestPlate.swift`, #25386). Sans focus, sans contenu, sans prise, sans panneau ni bandeau, elle n'est
- * plus qu'un champ compact au centre, flanqué de portes rondes qui flottent — (+) à gauche, la caméra, le micro et le
- * sticker à droite. Au focus, la plaque paraît sous eux et les rassemble en UN composant, sur toute la largeur.
+ * LE REPOS DE LA BARRE DE SAISIE (#25394, #25553) — jumelle de `ComposerRestLaw`
+ * (iOS `ComposerRestPlate.swift`, #25386). Sans focus, sans contenu, sans prise, sans panneau ni bandeau, le sticker
+ * paraît à droite. Le champ, lui, garde toute la largeur restante au repos comme au focus.
  */
 export type ComposerRestContext = {
   /** Le champ a le focus, ou un menu de la ligne le retient. */
@@ -19,6 +18,3 @@ export type ComposerRestContext = {
 export function composerAtRest(context: ComposerRestContext): boolean {
   return !(context.engaged || context.hasContent || context.recording || context.panelOpen || context.accompanied || context.bandOpen);
 }
-
-/** Au repos, le champ prend au plus la moitié de la largeur offerte. */
-export const COMPOSER_REST_FIELD_SHARE = 0.5;

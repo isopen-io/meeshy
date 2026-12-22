@@ -79,7 +79,6 @@ export function AdminAnonymousPanel({
     },
   ];
 
-  const total = list.query.data?.total;
   const hidden = anonymousPresenceOf({ isOnline: false, lastActiveAt: null }, moment, language);
 
   const columns: readonly AdminColumn<AdminAnonymousRow>[] = [
@@ -162,7 +161,6 @@ export function AdminAnonymousPanel({
             search={{ label: translateAdmin(language, 'admin.anonymous.search'), value: list.draft, onChange: list.setDraft }}
             filters={filters}
             onReset={list.reset}
-            trailing={total === undefined ? undefined : translateAdmin(language, 'admin.people.anonymous.count', { count: formatCount(total, language) })}
           />
         }
         empty={{ title: translateAdmin(language, 'admin.people.anonymous.list.empty') }}

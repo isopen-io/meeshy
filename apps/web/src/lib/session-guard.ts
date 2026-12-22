@@ -1,6 +1,6 @@
 import { ADMIN_ROUTE_KEYS, type AdminFicheRouteKey, type AdminListRouteKey } from './admin/admin-routes';
 import type { SessionState } from './api/session';
-import { clampReturnPath } from './view/magic-link';
+import { clampReturnPath } from './view/return-path';
 
 /**
  * LA GARDE DE ROUTE (#5555, E6) — pure. Elle décide, elle ne navigue pas :
@@ -476,7 +476,7 @@ export function resolveRouteAccess(input: {
  * que le parseur d'URL efface (#6743 : `/\t/evil.com` devient `//evil.com`,
  * et `history.replaceState` LÈVE sur une autre origine, faisant tomber
  * `SessionGate`, `main.tsx`) — est celle de `clampReturnPath`
- * (`view/magic-link.ts`, le retour d'un lien magique) : UNE SEULE garde,
+ * (`view/return-path.ts`, le retour d'un lien magique) : UNE SEULE garde,
  * réemployée, jamais recopiée. Deux clampages d'une même valeur hostile
  * divergeraient au premier correctif.
  *

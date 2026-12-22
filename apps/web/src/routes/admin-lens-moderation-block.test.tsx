@@ -249,6 +249,46 @@ describe('AdminLensModerationPanel', () => {
     expect(calls.filter((call) => call.path.endsWith('/pending')).length).toBeGreaterThan(before);
   });
 
+  test('une file et une liste vides se disent dans l’état vide du kit (#25450)', async () => {
+    const { deps } = gateway((request) => (request.path.endsWith('/pending') || request.path === '/api/v1/packs/lens' ? { ok: true, data: [] } : undefined));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-pending-empty][data-admin-empty]') !== null);
+    await until(() => host.querySelector('[data-lens-published-empty][data-admin-empty]') !== null);
+    expect(host.querySelector('[data-lens-pending-empty]')?.textContent).toContain(lensModerationText('fr', 'pendingEmpty'));
+    expect(host.querySelector('[data-lens-published-empty]')?.textContent).toContain(lensModerationText('fr', 'publishedEmpty'));
+  });
+
+  test('des publiées illisibles ne se disent pas « aucune » : l’erreur du kit et son « Réessayer » (#25450)', async () => {
+    let published = 0;
+    const { deps } = gateway((request) => {
+      if (request.path !== '/api/v1/packs/lens') return undefined;
+      published += 1;
+      return published === 1 ? { ok: false, status: 500, error: 'panne' } : undefined;
+    });
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-published-error] [data-admin-error]') !== null);
+    expect(host.querySelector('[data-lens-published-empty]')).toBeNull();
+    expect(host.querySelector('[data-lens-pending="aurore"]')).not.toBeNull();
+    await mounter.click(host.querySelector<HTMLElement>('[data-lens-published-error] [data-admin-retry]'));
+    await until(() => host.querySelector('[data-lens-published="neige"]') !== null);
+  });
+
+  test('des publiées en route se dessinent en attente, jamais « aucune » (#25450)', async () => {
+    const { deps } = gateway((request) => (request.path === '/api/v1/packs/lens' ? (new Promise(() => undefined) as unknown as ApiResult<unknown>) : undefined));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
+    expect(host.querySelector('[data-lens-published-loading] [aria-busy="true"]')).not.toBeNull();
+    expect(host.querySelector('[data-lens-published-empty]')).toBeNull();
+  });
+
+  test('le résumé du document se dessine en attente pendant sa lecture (#25450)', async () => {
+    const { deps } = gateway((request) => (request.path.endsWith('/document') ? (new Promise(() => undefined) as unknown as ApiResult<unknown>) : undefined));
+    const host = await mount(deps);
+    await until(() => host.querySelector('[data-lens-pending="aurore"]') !== null);
+    await mounter.click(host.querySelector<HTMLElement>('[data-lens-document-open="aurore"]'));
+    await until(() => host.querySelector('[data-lens-document-summary="loading"] [aria-busy="true"]') !== null);
+  });
+
   test('les gestes se nomment par leur verbe, et se ferment hors ligne (#25537)', async () => {
     const { deps } = gateway(() => undefined);
     const host = await mount(deps);

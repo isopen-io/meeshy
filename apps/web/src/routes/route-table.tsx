@@ -6,9 +6,6 @@ import { currentAdminLanguage, loadAdminInterfaceCatalog } from '@/lib/i18n-admi
 import { loadInterfaceCatalog, suspendForInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
-import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
-import { loadMyFriendsCatalog } from '@/lib/i18n-my-friends-catalog';
-import { loadNotificationRowCatalog } from '@/lib/i18n-notification-row-catalog';
 import type { GameScreen } from '@/lib/i18n-game-catalog';
 import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
 import { createRouter, type FrameProps } from '@/lib/router';
@@ -85,10 +82,18 @@ const adminCommunitiesScreen = () =>
   Promise.all([import('@/routes/admin-communities'), loadAdminInterfaceCatalog(currentAdminLanguage())]).then(([screen]) => screen);
 const adminCommunityScreen = () =>
   Promise.all([import('@/routes/admin-community'), loadAdminInterfaceCatalog(currentAdminLanguage())]).then(([screen]) => screen);
+/* Les écrans de gestion des liens et « Mes amis » (compte ouvert, service worker déjà posé) chargent le CHARGEUR de
+   leur catalogue avec eux : ses sept langues quittent la première peinture (#21663). */
 const withLinkFamiliesCatalog = <Screen,>(screen: Promise<Screen>) =>
-  Promise.all([screen, loadLinkFamiliesCatalog(currentInterfaceLanguage())]).then(([loaded]) => loaded);
+  Promise.all([
+    screen,
+    import('@/lib/i18n-link-families-catalog').then((m) => m.loadLinkFamiliesCatalog(currentInterfaceLanguage())),
+  ]).then(([loaded]) => loaded);
 const withMyFriendsCatalog = <Screen,>(screen: Promise<Screen>) =>
-  Promise.all([screen, loadMyFriendsCatalog(currentInterfaceLanguage())]).then(([loaded]) => loaded);
+  Promise.all([
+    screen,
+    import('@/lib/i18n-my-friends-catalog').then((m) => m.loadMyFriendsCatalog(currentInterfaceLanguage())),
+  ]).then(([loaded]) => loaded);
 const adminShareLinksScreen = () =>
   Promise.all([import('@/routes/admin-share-links'), loadAdminInterfaceCatalog(currentAdminLanguage())]).then(([screen]) => screen);
 const adminShareLinkScreen = () =>
@@ -263,7 +268,10 @@ const withRevokeSessionsCatalog = <Screen,>(screen: Promise<Screen>) =>
   ]).then(([loaded]) => loaded);
 
 const notificationsScreen = () =>
-  Promise.all([import('@/routes/notifications'), loadNotificationRowCatalog(currentInterfaceLanguage())]).then(([screen]) => screen);
+  Promise.all([
+    import('@/routes/notifications'),
+    import('@/lib/i18n-notification-row-catalog').then((m) => m.loadNotificationRowCatalog(currentInterfaceLanguage())),
+  ]).then(([screen]) => screen);
 
 export const ROUTES = {
   /* LA LANDING (#10002) — `/` est la page d'accueil de meeshy.me pour TOUS,

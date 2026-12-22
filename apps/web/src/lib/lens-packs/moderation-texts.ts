@@ -45,6 +45,7 @@ const fr = {
   'refusal.forbidden': "Ce geste demande le droit de modérer.",
   'refusal.failed': "Le geste n’a pas abouti. Réessayez.",
   'load.failed': "La file n’a pas pu être lue.",
+  'load.publishedFailed': "Les lens publiées n’ont pas pu être lues.",
 } as const;
 
 export type LensModerationTextKey = keyof typeof fr;
@@ -91,6 +92,7 @@ const en = {
   'refusal.forbidden': "This action requires the right to moderate.",
   'refusal.failed': "The action failed. Try again.",
   'load.failed': "The queue could not be read.",
+  'load.publishedFailed': "Published lenses could not be read.",
 } satisfies Texts;
 
 const es = {
@@ -133,6 +135,7 @@ const es = {
   'refusal.forbidden': "Esta acción requiere el derecho de moderar.",
   'refusal.failed': "La acción falló. Inténtelo de nuevo.",
   'load.failed': "No se pudo leer la cola.",
+  'load.publishedFailed': "No se pudieron leer las lens publicadas.",
 } satisfies Texts;
 
 const pt = {
@@ -175,6 +178,7 @@ const pt = {
   'refusal.forbidden': "Esta ação exige o direito de moderar.",
   'refusal.failed': "A ação falhou. Tente novamente.",
   'load.failed': "Não foi possível ler a fila.",
+  'load.publishedFailed': "Não foi possível ler as lens publicadas.",
 } satisfies Texts;
 
 const TEXTS: Readonly<Record<AdminLanguage, Texts>> = { fr, en, es, pt };

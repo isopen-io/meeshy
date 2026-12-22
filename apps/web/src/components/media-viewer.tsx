@@ -1,36 +1,28 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
 
 import type { Attachment } from '@/lib/api/types';
-import { attachmentSrc } from '@/lib/api/media-url';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { SceneGalleryEntry } from '@/lib/feed/gallery-lot';
-import { useMediaLoadFailure } from '@/lib/media/media-failure';
-import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
-import { initialsOf } from '@/lib/view/conversation';
 import { nextFocusIndex } from '@/lib/view/focus-trap';
 import { trackLeapOf } from '@/lib/view/viewer-track-keys';
 import { useLongPress } from '@/lib/view/long-press';
 import { useCarryOnClose } from '@/lib/view/audio-carry-on-close';
-import { electDescription, type MediaCarrier } from '@/lib/view/media';
+import type { MediaCarrier } from '@/lib/view/media';
 import { standaloneSharePage, type MediaViewerPage } from '@/lib/view/viewer-page-offers';
 import {
   CARDED_STAGE,
-  DOUBLE_TAP_SCALE,
   STAGE,
-  UNZOOMED,
   rendersFullPixels,
   stageAfter,
-  viewerZoomTransform,
   type StagePresentation,
-  type ViewerZoom,
 } from '@/lib/view/media-stage';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { useShortStage } from '@/lib/view/short-stage';
-import { PROTECTED_ATTACHMENT_KEY, kindOf } from '@/lib/view/message';
+import { kindOf } from '@/lib/view/message';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { yieldingChrome } from '@/lib/view/chrome-yields';
@@ -39,29 +31,24 @@ import { SCENE_OPENING_EASING, SCENE_OPENING_MS, takeSceneOpening } from '@/lib/
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { useConversationViewingFocus } from '@/lib/view/use-conversation-viewing';
 import { useSendSheetOpen } from '@/lib/view/use-send-sheet-open';
-import { useAttachmentOpenReport } from '@/lib/view/use-attachment-open-report';
-import { useViewerPinch } from '@/lib/view/use-viewer-pinch';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { READER_LOCALE } from '@/lib/reader';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 
 import '@/styles/kit-motion.css';
 import '@/styles/media-viewer.css';
 
-import { Glyph } from './glyph';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { MediaFilmstrip } from './media-filmstrip';
-import { MediaUnavailable } from './media-unavailable';
-import { GLYPH_SIZE } from './ui-chrome';
-import { ViewerCaption } from './viewer-caption';
 import { ViewerInfoLine } from './viewer-info-line';
-import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from './viewer-chrome';
+import { ViewerBottomBar, ViewerTopBar } from './viewer-chrome';
 import type { ViewerVideoMenuModel } from './viewer-video-menu';
 import { useStageFlip, useViewerLeave } from './media-viewer-motion';
 import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
 import { ViewerScenePage } from './viewer-scene-page';
+import { carrierFooter, carrierIdentity, scenePageLabel } from './media-viewer-carrier';
+import { ViewerBackdropPage, ViewerImagePage, ViewerMaskedPage } from './viewer-image-page';
 
 /**
  * LES ACTIONS DE LA PAGE (#6303) — Enregistrer, Réagir, Répondre, Créer avec
@@ -209,78 +196,6 @@ function clampIndex(index: number, count: number): number {
   return Math.max(0, Math.min(count - 1, index));
 }
 
-/**
- * LE NOM D'UNE PAGE SCÈNE POUR UN LECTEUR D'ÉCRAN (revue-correction #6902) —
- * sa LÉGENDE, sinon « Scène partagée par … » (miroir `ConversationMedia
- * GalleryView.swift:294-309`). La clé `feed.scene.shared_by` existe déjà dans
- * les sept catalogues, posée par #6898 pour la carte du fil : la page plein
- * écran en est le SECOND lecteur, jamais une seconde formulation.
- */
-function scenePageLabel(entry: SceneGalleryEntry, carrier: MediaCarrier | undefined, language: InterfaceLanguage): string {
-  if (entry.caption !== undefined && entry.caption !== '') return entry.caption;
-  return translate(language, 'feed.scene.shared_by', { author: carrier?.sender?.displayName ?? '' });
-}
-
-/**
- * LE PIED DE LA PAGE (`bottomMetadataOverlay`) — la LÉGENDE ; ABSENT sans
- * `carrier` (loi 4). L'AUTEUR et la DATE montent dans la barre haute
- * (`carrierIdentity`, #8879 — l'identité qualifie le média, elle ne se répète
- * pas sous lui). Les cotes, le poids et la durée ne sont plus ici (#9577) :
- * ils forment la ligne d'informations (`ViewerInfoLine`), sous la barre de
- * progression.
- *
- * `sceneEntry` (#6902) — la légende d'une page scène vient de `sceneEntry`
- * (`resolveSceneCaption`, PAR PAGE) plutôt que du `carrier` FIXE de toute la
- * visionneuse — deux scènes voisines d'un même lot peuvent porter des
- * légendes différentes, un `carrier.caption` unique ne le pourrait pas.
- */
-function carrierFooter(params: { readonly carrier: MediaCarrier | undefined; readonly sceneEntry?: SceneGalleryEntry }): ReactNode {
-  const { carrier, sceneEntry } = params;
-  if (carrier === undefined) return undefined;
-  const captionText = sceneEntry !== undefined ? sceneEntry.caption : carrier.caption !== null ? carrier.caption.text : undefined;
-  // UNE SEULE RÈGLE POUR `lang`, quelle que soit la nature de la page
-  // (revue-correction #6902) : l'attribut ne se pose que sur un texte servi
-  // dans une AUTRE langue que le document — la première forme du lot le posait
-  // inconditionnellement sur une légende de scène, y compris `lang="fr"` sur
-  // une page française.
-  const captionSource = sceneEntry !== undefined ? sceneEntry.captionLanguage : (carrier.caption?.language ?? undefined);
-  const captionLang = captionSource !== undefined && captionSource !== READER_LOCALE ? captionSource : undefined;
-  if (captionText === undefined || captionText === '') return undefined;
-
-  return (
-    <ViewerCaption
-      probe={{ 'data-viewer-caption-text': '' }}
-      text={captionText}
-      trackingLinks={carrier.trackingLinks}
-      className="line-clamp-4 text-body"
-      lang={captionLang}
-    />
-  );
-}
-
-/**
- * L'IDENTITÉ DU PORTEUR (#8879) — l'auteur et l'heure de la pièce, en haut,
- * comme story et réel. LA PHOTO DE L'AUTEUR (#6985) VOYAGE dans le carrier,
- * résolue par l'hôte : `initialsOf` reste le repli quand `avatarUrl` est nul,
- * un visage s'affiche toujours, jamais un trou. Pas de `profileUsername` : le
- * carrier ne porte que le nom affiché (suivi : le porter pour le lien profil).
- */
-function carrierIdentity(carrier: MediaCarrier | undefined): ViewerIdentityModel | undefined {
-  if (carrier === undefined || carrier.sender === null) return undefined;
-  return {
-    name: carrier.sender.displayName,
-    initials: initialsOf(carrier.sender.displayName),
-    avatarColor: 'var(--accent, var(--color-ios-brand))',
-    ...(carrier.sender.avatarUrl === null ? {} : { avatarSrc: carrier.sender.avatarUrl }),
-    ...(carrier.sender.presenceKey === undefined ? {} : { presenceKey: carrier.sender.presenceKey }),
-    ...(carrier.sender.ringRef === undefined ? {} : { ringRef: carrier.sender.ringRef }),
-    time: {
-      iso: carrier.sentAt,
-      label: new Date(carrier.sentAt).toLocaleString(currentInterfaceLanguage(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
-    },
-  };
-}
-
 /** L'issue d'une action, dite dans l'UNIQUE région vivante de la couche (#8879) — trois secondes, puis elle se tait. */
 function useNotice(): readonly [NoticeKey | null, (key: NoticeKey) => void] {
   const [notice, setNotice] = useState<NoticeKey | null>(null);
@@ -297,133 +212,6 @@ function useNotice(): readonly [NoticeKey | null, (key: NoticeKey) => void] {
     timer.current = setTimeout(() => setNotice(null), 3_000);
   };
   return [notice, show];
-}
-
-function ViewerImagePage({
-  attachment,
-  languages,
-  displayLanguage,
-  fallbackLanguage,
-  isActive,
-  isMine,
-  deps,
-  language,
-  onZoomChange,
-}: {
-  /** ZOOMER FAIT CÉDER LE CHROME (#8644) : la visionneuse l'apprend d'ici. */
-  readonly onZoomChange?: (zoomed: boolean) => void;
-  readonly attachment: Attachment;
-  readonly languages: readonly string[];
-  readonly displayLanguage?: string;
-  readonly fallbackLanguage: string;
-  readonly language: InterfaceLanguage;
-  /** LA PAGE COURANTE (#7363, W6) — déclenche le rapport d'ouverture
-   * (`useAttachmentOpenReport`) quand elle le devient. */
-  readonly isActive: boolean;
-  readonly isMine: boolean;
-  readonly deps?: ConversationsDeps;
-}) {
-  useAttachmentOpenReport({ attachmentId: attachment.id, isActive, isMine, ...(deps !== undefined ? { deps } : {}) });
-  const described = electDescription({ attachment, readerLanguages: languages, displayLanguage, fallbackLanguage });
-  const lang = described.language !== READER_LOCALE ? described.language : undefined;
-  const [zoom, setZoom] = useState<ViewerZoom>(UNZOOMED);
-  const imageRef = useRef<HTMLImageElement>(null);
-  const pinch = useViewerPinch({
-    zoom,
-    image: imageRef,
-    onCommit: (next) => {
-      setZoom(next);
-      onZoomChange?.(next.scale > 1);
-    },
-  });
-  const placeholder = thumbHashPlaceholder(attachment.thumbHash);
-  const src = attachment.fileUrl === '' ? '' : attachmentSrc(attachment.fileUrl);
-  const failure = useMediaLoadFailure(src);
-
-  /* UN FICHIER INTROUVABLE (#8141) : l'état dessiné REMPLACE l'image — jamais
-     l'icône brisée du navigateur avec le nom de fichier (son `alt`) au
-     centre. Le fond ThumbHash, lui, est retiré : il peindrait un média qui
-     n'existe plus. « Réessayer » seulement si l'échec est transitoire. */
-  if (src === '' || failure.failed) {
-    return (
-      <div data-viewer-media-failed className="relative flex size-full items-center justify-center overflow-hidden">
-        <MediaUnavailable language={language} {...(failure.retryable ? { onRetry: failure.retry } : {})} />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="relative flex size-full items-center justify-center overflow-hidden"
-      style={{ touchAction: 'none', ...(placeholder !== undefined ? { backgroundImage: `url("${placeholder}")`, backgroundSize: 'cover' } : {}) }}
-      {...pinch}
-      onDoubleClick={(event) => {
-        event.stopPropagation();
-        const next = zoom.scale > 1 ? 1 : DOUBLE_TAP_SCALE;
-        setZoom({ ...UNZOOMED, scale: next });
-        onZoomChange?.(next > 1);
-      }}
-    >
-      <img
-        ref={imageRef}
-        key={failure.attempt}
-        src={src}
-        onError={failure.onError}
-        alt={described.text}
-        {...(lang !== undefined ? { lang } : {})}
-        className="media-viewer-media transition-transform"
-        style={{ transform: viewerZoomTransform(zoom), transformOrigin: zoom.origin }}
-        draggable={false}
-      />
-    </div>
-  );
-}
-
-/** Une page HORS de la fenêtre de rendu — le fond ThumbHash seul, aucun octet de média chargé. */
-function ViewerBackdropPage({ attachment }: { readonly attachment: Attachment }) {
-  const placeholder = thumbHashPlaceholder(attachment.thumbHash);
-  return (
-    <div
-      className="size-full bg-media-backdrop"
-      style={placeholder !== undefined ? { backgroundImage: `url("${placeholder}")`, backgroundSize: 'cover' } : undefined}
-    />
-  );
-}
-
-/**
- * `ViewerMaskedPage` (#6189, cycle 125) — LE DÉFAUT trouvé par
- * `media-viewer.test.tsx` : `items` (le tableau `visual` ENTIER, D-41) porte
- * une pièce MASQUÉE à SA position, et `MediaGrid` ne pose aucun bouton
- * dessus (aucun tap direct) — mais une flèche ou la pellicule, depuis une
- * page VOISINE déjà ouverte, l'atteignait quand même. `ViewerImagePage`/
- * `ViewerVideoPage` ne consultaient `maskedAttachment` nulle part : la page
- * active rendait le VRAI `<img>`/`<video>`, URL en clair.
- *
- * Même vocabulaire que `MaskedAttachment` (`masked-attachment.tsx`), à
- * l'échelle PLEIN CADRE : ni fichier, ni URL, ni vignette (cycle 125, « une
- * protection de contenu se mesure sur tout ce que la charge TRANSPORTE »).
- */
-function ViewerMaskedPage({ attachment }: { readonly attachment: Attachment }) {
-  const kind = kindOf(attachment);
-  /* LE LIBELLÉ VIENT DU CATALOGUE (#7337) — la MÊME table que la tuile
-     (`PROTECTED_ATTACHMENT_KEY`, `lib/view/message.ts`), jamais une seconde carte :
-     « un second vocabulaire ferait dire deux choses différentes à l'œil et à
-     l'oreille pour un même état ». `file` n'atteint pas cette page (la
-     visionneuse ne pagine que le VISUEL, D-41) — la table le porte quand
-     même, parce qu'elle est la carte du TYPE, pas celle de cette page. */
-  const libelle = translate(currentInterfaceLanguage(), PROTECTED_ATTACHMENT_KEY[kind]);
-  return (
-    <div
-      data-protected-attachment="hidden"
-      role="img"
-      aria-label={libelle}
-      className="flex size-full flex-col items-center justify-center gap-2 bg-media-backdrop text-on-media-3"
-    >
-      <Glyph name={kind === 'video' ? 'fillPlay' : 'image'} size={40} className="opacity-40" />
-      <Glyph name="eyeSlash" size={GLYPH_SIZE.lg} className="opacity-40" />
-      <span className="text-mini">{libelle}</span>
-    </div>
-  );
 }
 
 export default function MediaViewer({

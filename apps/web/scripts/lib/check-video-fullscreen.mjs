@@ -18,11 +18,19 @@ const VIEWER_VIDEO = '[data-media-viewer] [data-viewer-page]:not([inert]) video'
 async function reachMessage(page, expect) {
   await page.waitForSelector('[data-message]');
   const scroller = page.locator('main#contenu');
+  /* Vers la rangée, jamais vers le haut du fil : remontée à `scrollTop = 0`, la rangée
+     présente au premier rendu (ancré en bas) quitte la fenêtre du virtualiseur. */
   for (let attempt = 1; attempt <= 40; attempt += 1) {
-    await scroller.evaluate((el) => {
-      el.scrollTop = 0;
-    });
-    if (await awaitCondition(page, (id) => document.querySelector(`[data-message="${id}"]`) !== null, VIDEO_MESSAGE_ID, { timeoutMs: 150 })) break;
+    const centred = await scroller.evaluate((el, id) => {
+      const row = document.querySelector(`[data-message="${id}"]`);
+      if (row !== null) {
+        row.scrollIntoView({ block: 'center' });
+        return true;
+      }
+      el.scrollTop = Math.max(0, el.scrollTop - el.clientHeight / 2);
+      return false;
+    }, VIDEO_MESSAGE_ID);
+    if (await awaitCondition(page, ({ id, wanted }) => wanted && document.querySelector(`[data-message="${id}"]`) !== null, { id: VIDEO_MESSAGE_ID, wanted: centred }, { timeoutMs: 150 })) break;
   }
   await requireRowSettled(page, VIDEO_MESSAGE_ID, expect);
   const row = page.locator(`[data-message="${VIDEO_MESSAGE_ID}"]`);
@@ -359,6 +367,39 @@ async function shortStage({ browser, BASE, expect, setScheme, scheme, label, vie
   await context.close();
 }
 
+/** Le glissé de la pellicule en cours (#21631) : l'écart de départ et les propriétés animées, ou `null` sans glissé. */
+const filmstripGlide = (page) =>
+  awaitCondition(page, () => (document.querySelector('[data-media-viewer] [data-filmstrip-reel]')?.getAnimations().length ?? 0) > 0, null, { timeoutMs: 1500 }).then(() =>
+    page.evaluate(() => {
+      const animation = document.querySelector('[data-media-viewer] [data-filmstrip-reel]')?.getAnimations()[0];
+      const frames = animation?.effect?.getKeyframes() ?? [];
+      if (frames.length === 0) return null;
+      const animated = [...new Set(frames.flatMap((frame) => Object.keys(frame).filter((key) => !['offset', 'easing', 'composite', 'computedOffset'].includes(key))))];
+      return { from: String(frames[0].transform ?? ''), animated };
+    }),
+  );
+
+async function filmstripRecenters({ browser, BASE, expect, setScheme, scheme, label }) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
+  await setScheme(context, scheme);
+  const page = await context.newPage();
+  await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
+  const tile = await reachMessage(page, expect);
+  await openViewer(page, tile);
+  await page.locator('[data-media-viewer] [data-filmstrip-item][aria-current="true"]').waitFor({ state: 'attached', timeout: 4000 });
+
+  // ===== V17 — changer de page fait GLISSER la pellicule vers sa vignette, en transform seul (#21551, #21631) =====
+  await page.locator('[data-media-viewer] [data-filmstrip]').evaluate((el) => {
+    el.scrollLeft = 0;
+  });
+  await awaitCondition(page, () => document.querySelector('[data-media-viewer]')?.getAttribute('data-viewer-index') === '0', null, { timeoutMs: 2000 });
+  await page.keyboard.press('ArrowRight');
+  const glide = await filmstripGlide(page);
+  expect(glide !== null && /^translateX\(\d/.test(glide.from) && glide.animated.join() === 'transform', `${label} la pellicule glisse vers la vignette suivante, en transform seul (${JSON.stringify(glide)})`);
+  expect((await page.locator('[data-media-viewer]').getAttribute('data-viewer-index')) === '1', `${label} le glissé de la pellicule ne choisit aucune page au passage`);
+  await context.close();
+}
+
 async function rightToLeft({ browser, BASE, expect, setScheme, scheme, label }) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ar' });
   await setScheme(context, scheme);
@@ -383,6 +424,8 @@ async function rightToLeft({ browser, BASE, expect, setScheme, scheme, label }) 
   expect((await page.locator('[data-media-viewer]').getAttribute('data-viewer-index')) === '0', `${label} en arabe, ramener la pellicule à son début choisit la première pièce`);
   if (strip.index !== '0') {
     await page.keyboard.press('ArrowLeft');
+    const glide = await filmstripGlide(page);
+    expect(glide !== null && /^translateX\(-/.test(glide.from), `${label} en arabe, la pellicule glisse dans l'autre sens (${JSON.stringify(glide)})`);
     await awaitCondition(
       page,
       () => {
@@ -414,6 +457,9 @@ async function reducedMotion({ browser, BASE, expect, setScheme, scheme, label }
   const stage = await page.locator('.media-viewer-track-frame').boundingBox();
   await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.25);
   expect((await page.evaluate(() => document.querySelector('.media-viewer-track-frame').getAnimations().length)) === 0, `${label} mouvement réduit : le cadre change de boîte sans animation`);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
+  expect((await page.evaluate(() => document.querySelector('[data-media-viewer] [data-filmstrip-reel]')?.getAnimations().length ?? 0)) === 0, `${label} mouvement réduit : la pellicule change de vignette sans glisser`);
   await page.keyboard.press('Escape');
   expect((await viewerCount(page)) === 0, `${label} mouvement réduit : Échap ferme sans délai`);
   await context.close();
@@ -425,6 +471,7 @@ export async function checkVideoFullscreen({ browser, BASE, expect, setScheme, s
   await buffering({ browser, BASE, expect, setScheme, scheme, label });
   await shortStage({ browser, BASE, expect, setScheme, scheme, label, viewport: { width: 844, height: 390 } });
   await shortStage({ browser, BASE, expect, setScheme, scheme, label, viewport: { width: 800, height: 360 } });
+  await filmstripRecenters({ browser, BASE, expect, setScheme, scheme, label });
   await rightToLeft({ browser, BASE, expect, setScheme, scheme, label });
   await reducedMotion({ browser, BASE, expect, setScheme, scheme, label });
 }

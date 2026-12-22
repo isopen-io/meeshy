@@ -10,7 +10,7 @@ extension UniversalComposerBar {
               mentions: mentionSource != nil, camera: resolvedOnCamera != nil, language: true)
     }
 
-    /// Au repos, la barre n'est qu'un champ compact entre deux boutons flottants (#25386).
+    /// Au repos, les boutons flottent autour du champ, sans plaque (#25386).
     var restsCompact: Bool { ComposerRestLaw.isAtRest(.init(engaged: oneLine.menuFocus.engaged(fieldFocused: isFocused), hasContent: hasContent, recording: effectiveIsRecording, panelOpen: showAttachOptions, accompanied: editBanner != nil || replyBanner != nil || customAttachmentsPreview != nil, bandOpen: oneLine.emojiRail || ephemeralRailOpen || dominantProtection != nil)) }
 
     var linePlacement: ComposerOneLineLayout.Placement {
@@ -86,10 +86,10 @@ extension UniversalComposerBar {
         if linePlacement.fieldEnd == .language { languageSelectorPill(onPresentationChange: lineMenuPresented) }
     }
 
-    /// La caméra et le micro, boutons ronds à côté du champ, hors de son verre (#25386).
-    var besideDoors: ComposerFieldSideDoors {
+    /// Le micro à gauche du champ, la caméra à sa droite, hors de son verre (#25386, #25553).
+    func besideDoor(_ side: HorizontalEdge) -> ComposerFieldSideDoors {
         ComposerFieldSideDoors(placement: linePlacement, recording: effectiveIsRecording, tint: iconTint, onInteraction: onAnyInteraction,
-                               onRecord: startRecording, onCamera: resolvedOnCamera, onLibrary: onPhotoLibrary)
+                               onRecord: startRecording, onCamera: resolvedOnCamera, onLibrary: onPhotoLibrary, side: side)
     }
 
     /// Le panneau d'emojis en grand ; sans onglet emoji, la feuille de stickers de l'hôte (loi 1, #22113).
