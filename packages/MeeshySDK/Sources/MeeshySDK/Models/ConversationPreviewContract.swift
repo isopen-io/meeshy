@@ -190,13 +190,14 @@ public struct LastMessageNature: Codable, Sendable, Hashable {
 
     /// La même nature, déclarée chiffrée de bout en bout (#12999). Un sticker
     /// scellé est un clair (#23431) : la nature n'en garde ni le résumé, ni le
-    /// type `sticker`, que la passerelle ne voit d'ailleurs jamais.
+    /// type `sticker`, que la passerelle ne voit d'ailleurs jamais. Un Bring y
+    /// garde son indicateur, sans sa phrase (#26050).
     public var sealedEndToEnd: LastMessageNature {
         LastMessageNature(
             messageType: messageType == MeeshyMessage.MessageType.sticker.rawValue ? MeeshyMessage.MessageType.text.rawValue : messageType,
             effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
             isEncrypted: true, isForwarded: isForwarded, systemEvent: systemEvent,
-            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: nil
+            callSummary: callSummary, attachmentSummary: attachmentSummary, sticker: nil, bring: bring?.withoutPhrase
         )
     }
 

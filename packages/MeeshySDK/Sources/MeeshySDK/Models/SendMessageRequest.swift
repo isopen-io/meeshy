@@ -93,6 +93,14 @@ public struct SendMessageRequest: Encodable, Sendable {
     public var envelopes: [E2EEOutgoingEnvelope]?
     public var unapprovedOwnDevices: [UInt32]?
     public var origin: String?
+    /// Le Bring que ce message porte (#26050) — clé JSON `bringSent` ou `bringReplyTo`, jamais les deux, omises sinon.
+    /// La passerelle peut ne pas poser l'indicateur, sans refuser l'envoi ; une plus ancienne ignore la clé.
+    public private(set) var bringSent: String?
+    public private(set) var bringReplyTo: String?
+    public var bringLink: BringLink? {
+        get { BringLink(sent: bringSent, replyTo: bringReplyTo) }
+        set { (bringSent, bringReplyTo) = (newValue?.sent, newValue?.replyTo) }
+    }
 
     public init(content: String?, originalLanguage: String? = nil, replyToId: String? = nil, storyReplyToId: String? = nil, forwardedFromId: String? = nil, forwardedFromConversationId: String? = nil, attachmentIds: [String]? = nil, expiresAt: Date? = nil, ephemeralDuration: Int? = nil, isViewOnce: Bool? = nil, maxViewOnceCount: Int? = nil, isBlurred: Bool? = nil, effectFlags: UInt32? = nil, isEncrypted: Bool? = nil, encryptionMode: String? = nil, clientMessageId: String, location: SharedPlace? = nil, copyAttachmentsFromMessageId: String? = nil, sticker: MessageSticker? = nil, attachmentReplyTo: QuotedAttachmentSend? = nil, forwardedAttachmentIds: [String]? = nil) {
         self.clientMessageId = clientMessageId

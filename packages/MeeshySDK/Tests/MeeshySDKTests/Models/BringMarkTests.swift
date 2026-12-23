@@ -190,11 +190,14 @@ final class BringMarkTests: XCTestCase {
         }
     }
 
-    func test_aProtectedOrDeletedQuote_neverSaysThePhrase() throws {
-        for sealed in [["isViewOnce": true], ["deletedAt": "2026-12-23T10:01:00.000Z"]] as [[String: Any]] {
+    func test_aProtectedQuote_keepsTheMarkWithoutItsPhrase_andADeletedOneHasNone() throws {
+        let silent = BringMark(bringId: Self.bringId, phrase: .message(nil))
+        for (state, expected) in [
+            (["isViewOnce": true], silent), (["isEncrypted": true], silent), (["deletedAt": "2026-12-23T10:01:00.000Z"], nil),
+        ] as [([String: Any], BringMark?)] {
             let quoted: [String: Any] = ["id": "m-0", "content": "x", "bring": wire("sent", "need_help")]
-            let read = try message(["replyTo": quoted.merging(sealed) { $1 }])
-            XCTAssertNil(read.toMessage(currentUserId: "me").replyTo?.quotedBring)
+            let read = try message(["replyTo": quoted.merging(state) { $1 }])
+            XCTAssertEqual(read.toMessage(currentUserId: "me").replyTo?.quotedBring, expected, "\(state)")
         }
     }
 
@@ -249,10 +252,11 @@ final class BringMarkTests: XCTestCase {
         }
     }
 
-    func test_theFacetOfAReceivedMessage_carriesTheMark_unlessSealedEndToEnd() {
+    func test_theFacetOfAReceivedMessage_carriesTheMark_withoutItsPhraseOnceSealed() {
         let nature = LastMessageNature(message: MeeshyMessage(conversationId: "c-1", content: "x", bringMark: Self.sent))
         XCTAssertEqual(nature.bring, Self.sent)
-        XCTAssertNil(nature.sealedEndToEnd.bring)
+        XCTAssertEqual(nature.sealedEndToEnd.bring, BringMark(bringId: Self.bringId, phrase: .message(nil)))
+        XCTAssertEqual(LastMessageNature(bring: Self.reply).sealedEndToEnd.bring, BringMark(bringId: Self.bringId, phrase: .reply(nil)))
         XCTAssertFalse(LastMessageNature(bring: Self.sent).isEmpty)
     }
 

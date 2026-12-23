@@ -40,6 +40,8 @@ public struct OutgoingMessage: Equatable, Sendable {
     /// dans le contenu chiffré, jamais sur le fil.
     public let stickerRevision: String?
     public let origin: ContentOrigin?
+    /// Le Bring que ce message porte (#26050).
+    public let bringLink: BringLink?
 
     public init(
         conversationId: ConversationID,
@@ -52,7 +54,8 @@ public struct OutgoingMessage: Equatable, Sendable {
         location: SharedPlace? = nil,
         sticker: MessageSticker? = nil,
         stickerRevision: String? = nil,
-        origin: ContentOrigin? = nil
+        origin: ContentOrigin? = nil,
+        bringLink: BringLink? = nil
     ) {
         self.conversationId = conversationId
         self.content = content
@@ -65,6 +68,7 @@ public struct OutgoingMessage: Equatable, Sendable {
         self.sticker = sticker
         self.stickerRevision = stickerRevision
         self.origin = origin
+        self.bringLink = bringLink
     }
 
     public var declaredOrigin: ContentOrigin? {

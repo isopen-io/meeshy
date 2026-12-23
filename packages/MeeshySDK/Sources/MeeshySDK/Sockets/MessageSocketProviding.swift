@@ -192,6 +192,8 @@ public protocol MessageSocketProviding: Sendable {
     /// l'extension « Protocol Default-Arg Convenience » ci-dessous.
     func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?) async -> MessageSocketManager.SendMessageAck?
     func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?) async -> MessageSocketManager.SendMessageAck?
+    /// Le même repli, qui porte aussi le Bring du message (#26050).
+    func sendViaSocketFallback(conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?, bringLink: BringLink?) async -> MessageSocketManager.SendMessageAck?
     func emitCallInitiate(conversationId: String, isVideo: Bool) async throws -> MessageSocketManager.CallInitiateAck
     func emitCallJoin(callId: String)
     func emitCallLeave(callId: String)
@@ -298,6 +300,19 @@ public extension MessageSocketProviding {
             conversationId: conversationId, content: content, attachmentIds: attachmentIds,
             replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage,
             isEncrypted: isEncrypted, clientMessageId: clientMessageId, location: location, sticker: sticker
+        )
+    }
+
+    /// Un double qui n'implémente que la forme sans `bringLink` reste appelé.
+    func sendViaSocketFallback(
+        conversationId: String, content: String?, attachmentIds: [String], replyToId: String?,
+        storyReplyToId: String?, originalLanguage: String?, isEncrypted: Bool, clientMessageId: String,
+        location: SharedPlace?, sticker: MessageSticker?, origin: String?, bringLink: BringLink?
+    ) async -> MessageSocketManager.SendMessageAck? {
+        await sendViaSocketFallback(
+            conversationId: conversationId, content: content, attachmentIds: attachmentIds,
+            replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage,
+            isEncrypted: isEncrypted, clientMessageId: clientMessageId, location: location, sticker: sticker, origin: origin
         )
     }
 
