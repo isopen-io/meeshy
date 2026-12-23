@@ -7,10 +7,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import me.meeshy.sdk.model.imagine.CardIdentity
+import me.meeshy.sdk.model.imagine.CardKindBadge
 import me.meeshy.sdk.model.imagine.CardLinkForm
 import me.meeshy.sdk.model.imagine.CardLinkPlace
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
 import me.meeshy.sdk.model.imagine.CardMediaPlace
+import me.meeshy.sdk.model.imagine.ImagerIdentity
 
 /** Le FORMAT de l'image : `auto` garde la carte adaptative, les quatre autres FIXENT la toile. */
 enum class CardAspect(val key: String, val width: Double, val fixedHeight: Double?) {
@@ -32,7 +35,7 @@ enum class CardTilt(val key: String, val degrees: Double) {
 }
 
 enum class CardToggle {
-    SHOW_CONVERSATION_TITLE, SHOW_AUTHORS, SHOW_DATE, ANONYMIZE_QUOTED, ANONYMIZE_REPLY, SHOW_TIMES, USE_HANDLES,
+    SHOW_CONVERSATION_TITLE, SHOW_DATE, SHOW_TIMES, SHOWS_MEDIA_AUTHOR, SHOWS_TRANSCRIPT, SHOWS_TIMER,
 }
 
 /** Le stockage des préférences de présentation — aucun contenu n'y entre. */
@@ -43,19 +46,20 @@ interface CardPreferenceStore {
 
 /**
  * LE FORMAT D'UNE CARTE D'EXPORT — ce que l'exportateur choisit de MONTRER parmi ce qui existe :
- * template, titre, noms (ou anonymat), date, heures, pseudo, format, place des noms, inclinaison.
+ * template, titre, un traitement de nom par bloc, type, date, heures, format, place des noms, inclinaison, son.
  * Miroir (texte) de `MessageCardFormat.swift`. Relu et VALIDÉ à chaque lecture : une valeur abîmée
- * retombe sur « aucun défaut », jamais sur une exception.
+ * retombe sur « aucun défaut », jamais sur une exception. Un format d'avant les traitements par bloc se relit par
+ * [ImagerIdentity.ofLegacy] ; un traitement illisible tait l'auteur.
  */
 data class CardFormat(
     val template: CardTemplateId,
     val showConversationTitle: Boolean = false,
-    val showAuthors: Boolean = true,
     val showDate: Boolean = false,
-    val anonymizeQuoted: Boolean = false,
-    val anonymizeReply: Boolean = false,
     val showTimes: Boolean = false,
-    val useHandles: Boolean = false,
+    /** Comment se nomme l'auteur de la réponse, et celui de la citation ([ImagerIdentity]). */
+    val replyIdentity: CardIdentity = CardIdentity.DEFAULT,
+    val quotedIdentity: CardIdentity = CardIdentity.DEFAULT,
+    val kindBadge: CardKindBadge = CardKindBadge.DEFAULT,
     val aspect: CardAspect = CardAspect.AUTO,
     val authorPlacement: CardAuthorPlacement = CardAuthorPlacement.ABOVE,
     val tilt: CardTilt = CardTilt.NONE,
@@ -68,25 +72,29 @@ data class CardFormat(
     /** La forme VOULUE d'une adresse ; celle qui se peint dépend de son aperçu ([CardLinkForm.painted]). */
     val linkForm: CardLinkForm = CardLinkForm.DEFAULT,
     val linkPlace: CardLinkPlace = CardLinkPlace.DEFAULT,
+    val showsMediaAuthor: Boolean = false,
+    val soundStyle: CardSoundStyle = CardSoundStyle.WAVE,
+    val showsTranscript: Boolean = true,
+    val showsTimer: Boolean = true,
+    /** `null` : la police du template. */
+    val transcriptTypeface: CardTypefaceId? = null,
 ) {
     operator fun get(toggle: CardToggle): Boolean = when (toggle) {
         CardToggle.SHOW_CONVERSATION_TITLE -> showConversationTitle
-        CardToggle.SHOW_AUTHORS -> showAuthors
         CardToggle.SHOW_DATE -> showDate
-        CardToggle.ANONYMIZE_QUOTED -> anonymizeQuoted
-        CardToggle.ANONYMIZE_REPLY -> anonymizeReply
         CardToggle.SHOW_TIMES -> showTimes
-        CardToggle.USE_HANDLES -> useHandles
+        CardToggle.SHOWS_MEDIA_AUTHOR -> showsMediaAuthor
+        CardToggle.SHOWS_TRANSCRIPT -> showsTranscript
+        CardToggle.SHOWS_TIMER -> showsTimer
     }
 
     fun with(toggle: CardToggle, value: Boolean): CardFormat = when (toggle) {
         CardToggle.SHOW_CONVERSATION_TITLE -> copy(showConversationTitle = value)
-        CardToggle.SHOW_AUTHORS -> copy(showAuthors = value)
         CardToggle.SHOW_DATE -> copy(showDate = value)
-        CardToggle.ANONYMIZE_QUOTED -> copy(anonymizeQuoted = value)
-        CardToggle.ANONYMIZE_REPLY -> copy(anonymizeReply = value)
         CardToggle.SHOW_TIMES -> copy(showTimes = value)
-        CardToggle.USE_HANDLES -> copy(useHandles = value)
+        CardToggle.SHOWS_MEDIA_AUTHOR -> copy(showsMediaAuthor = value)
+        CardToggle.SHOWS_TRANSCRIPT -> copy(showsTranscript = value)
+        CardToggle.SHOWS_TIMER -> copy(showsTimer = value)
     }
 
     /** À côté des éléments du corps : le titre s'il existe, la date, les heures. */
@@ -96,14 +104,17 @@ data class CardFormat(
         add(CardToggle.SHOW_TIMES)
     }
 
-    /** Les noms, puis ce qui n'a d'effet que sur un nom PEINT : le pseudo s'il est connu, l'anonymat. */
-    fun nameToggles(hasQuote: Boolean, hasHandles: Boolean): List<CardToggle> = buildList {
-        add(CardToggle.SHOW_AUTHORS)
-        if (!showAuthors) return@buildList
-        if (hasHandles) add(CardToggle.USE_HANDLES)
-        if (hasQuote) add(CardToggle.ANONYMIZE_QUOTED)
-        add(CardToggle.ANONYMIZE_REPLY)
-    }
+    /** Avec le lecteur d'un son : sa transcription quand il en a une, son minuteur. */
+    fun soundToggles(hasTranscript: Boolean): List<CardToggle> =
+        listOfNotNull(CardToggle.SHOWS_TRANSCRIPT.takeIf { hasTranscript }, CardToggle.SHOWS_TIMER)
+
+    /** Avec le nom de l'auteur de la réponse : celui de chaque visuel, quand la carte les connaît. */
+    fun nameToggles(hasMediaAuthors: Boolean): List<CardToggle> = listOfNotNull(CardToggle.SHOWS_MEDIA_AUTHOR.takeIf { hasMediaAuthors })
+
+    fun identityOf(quoted: Boolean): CardIdentity = if (quoted) quotedIdentity else replyIdentity
+
+    fun withIdentity(quoted: Boolean, identity: CardIdentity): CardFormat =
+        if (quoted) copy(quotedIdentity = identity) else copy(replyIdentity = identity)
 
     /** Un template hors des liaisons de la maquette l'en fait sortir : la carte n'est plus « Bulles » avec un filet. */
     fun dressed(next: CardTemplateId): CardFormat =
@@ -116,12 +127,11 @@ data class CardFormat(
         get() = buildJsonObject {
             put("template", template.rawValue)
             put("showConversationTitle", showConversationTitle)
-            put("showAuthors", showAuthors)
             put("showDate", showDate)
-            put("anonymizeQuoted", anonymizeQuoted)
-            put("anonymizeReply", anonymizeReply)
             put("showTimes", showTimes)
-            put("useHandles", useHandles)
+            put("replyIdentity", replyIdentity.id)
+            put("quotedIdentity", quotedIdentity.id)
+            put("kindBadge", kindBadge.id)
             put("aspect", aspect.key)
             put("authorPlacement", authorPlacement.key)
             put("tilt", tilt.key)
@@ -130,6 +140,11 @@ data class CardFormat(
             put("mediaArrangement", mediaArrangement.id)
             put("linkForm", linkForm.id)
             put("linkPlace", linkPlace.id)
+            put("showsMediaAuthor", showsMediaAuthor)
+            put("audioStyle", soundStyle.id)
+            put("showsTranscript", showsTranscript)
+            put("showsTimer", showsTimer)
+            transcriptTypeface?.let { put("transcriptTypeface", it.key) }
             model?.let { put("model", it) }
             if (!decor.isNone) {
                 put("alignment", decor.alignment.key)
@@ -146,19 +161,27 @@ data class CardFormat(
         fun parse(raw: String?): CardFormat? {
             if (raw.isNullOrBlank()) return null
             val stored = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
-            fun flag(key: String, default: Boolean? = null): Boolean? =
-                (stored[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: default
+            fun flag(key: String): Boolean? = (stored[key] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
             fun text(key: String): String? = (stored[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val template = CardTemplateId.parse(text("template")) ?: return null
+            val naming = if ("replyIdentity" in stored || "quotedIdentity" in stored) {
+                fun identity(key: String) = CardIdentity.of(text(key)) ?: CardIdentity.ANONYMOUS
+                identity("replyIdentity") to identity("quotedIdentity")
+            } else {
+                val shown = flag("showAuthors") ?: return null
+                val handles = flag("useHandles") ?: false
+                val replyAnonymous = flag("anonymizeReply") ?: return null
+                val quotedAnonymous = flag("anonymizeQuoted") ?: return null
+                ImagerIdentity.ofLegacy(shown, replyAnonymous, handles) to ImagerIdentity.ofLegacy(shown, quotedAnonymous, handles)
+            }
             return CardFormat(
                 template = template,
                 showConversationTitle = flag("showConversationTitle") ?: return null,
-                showAuthors = flag("showAuthors") ?: return null,
                 showDate = flag("showDate") ?: return null,
-                anonymizeQuoted = flag("anonymizeQuoted") ?: return null,
-                anonymizeReply = flag("anonymizeReply") ?: return null,
-                showTimes = flag("showTimes", false) ?: false,
-                useHandles = flag("useHandles", false) ?: false,
+                showTimes = flag("showTimes") ?: false,
+                replyIdentity = naming.first,
+                quotedIdentity = naming.second,
+                kindBadge = CardKindBadge.of(text("kindBadge")) ?: CardKindBadge.DEFAULT,
                 aspect = CardAspect.entries.firstOrNull { it.key == text("aspect") } ?: CardAspect.AUTO,
                 authorPlacement = CardAuthorPlacement.entries.firstOrNull { it.key == text("authorPlacement") } ?: CardAuthorPlacement.ABOVE,
                 tilt = CardTilt.entries.firstOrNull { it.key == text("tilt") } ?: CardTilt.NONE,
@@ -173,6 +196,11 @@ data class CardFormat(
                 mediaArrangement = CardMediaArrangement.of(text("mediaArrangement")) ?: CardMediaArrangement.MOSAIC,
                 linkForm = CardLinkForm.of(text("linkForm")) ?: CardLinkForm.DEFAULT,
                 linkPlace = CardLinkPlace.of(text("linkPlace")) ?: CardLinkPlace.DEFAULT,
+                showsMediaAuthor = flag("showsMediaAuthor") ?: false,
+                soundStyle = CardSoundStyle.entries.firstOrNull { it.id == text("audioStyle") } ?: CardSoundStyle.WAVE,
+                showsTranscript = flag("showsTranscript") ?: true,
+                showsTimer = flag("showsTimer") ?: true,
+                transcriptTypeface = CardTypefaceId.entries.firstOrNull { it.key == text("transcriptTypeface") },
             )
         }
 

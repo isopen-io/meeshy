@@ -1,11 +1,14 @@
 package me.meeshy.app.chat.export
 
 import me.meeshy.sdk.model.imagine.CardFraming
+import me.meeshy.sdk.model.imagine.CardIdentity
+import me.meeshy.sdk.model.imagine.CardKind
 import me.meeshy.sdk.model.imagine.CardLinkForm
 import me.meeshy.sdk.model.imagine.CardMediaPlace
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
 import me.meeshy.sdk.model.imagine.CardVisualPick
 import me.meeshy.sdk.model.imagine.ImagerFacts
+import me.meeshy.sdk.model.imagine.ImagerKind
 import me.meeshy.sdk.model.imagine.ImagerLink
 import me.meeshy.sdk.model.imagine.ImagerPart
 import me.meeshy.sdk.model.imagine.ImagerParts
@@ -47,14 +50,20 @@ data class ImagerCard(
     val background: String?,
     /** Les visuels recadrés, dans l'ordre de la carte. */
     val framable: List<String>,
+    /** Ce qu'elle montre, sous la citation encore peinte ; `null` : un message. */
+    val kind: CardKind? = null,
 ) {
-    fun facts(format: CardFormat, title: String?, languages: Int, scrolls: Boolean): ImagerFacts = ImagerFacts(
-        quote = subject.quoted != null,
+    fun facts(format: CardFormat, title: String?, languages: Int, scrolls: Boolean, moving: Boolean = false, composes: Boolean = false): ImagerFacts = ImagerFacts(
+        composes = composes,
+        moving = moving,
+        publication = kind != null,
+        quote = subject.hasQuotedVoice,
         header = (format.showConversationTitle && title != null) || format.showDate,
-        names = format.showAuthors || format.showTimes,
+        names = format.replyIdentity != CardIdentity.HIDDEN || (subject.hasQuotedVoice && format.quotedIdentity != CardIdentity.HIDDEN) || format.showTimes,
         visuals = visuals.count { it.kept },
         withdrawn = visuals.count { !it.kept },
         framable = framable.size,
+        audio = if (subject.sound == null) 0 else 1,
         languages = languages,
         scrolls = scrolls,
         link = link != null,
@@ -78,12 +87,12 @@ data class ImagerCard(
  */
 object ImagerCards {
 
-    private val DANGLING_AUTHOR = Regex("\\s*:\\s*$")
+    private val PICTURED = setOf(CardLinkForm.CONTENT, CardLinkForm.BANNER, CardLinkForm.BACKDROP)
 
     /** L'adresse que ce contenu porte, dans la voix que la carte met en avant. */
-    fun linkOf(subject: CardSubject): ImagerLink? = ImagerLink.of(voice(subject.reply))
+    fun linkOf(subject: CardSubject): ImagerLink? = ImagerLink.of(subject.reply.voice)
 
-    fun of(subject: CardSubject, choices: ImagerChoices, format: CardFormat, linkImage: Boolean, backdrop: Boolean): ImagerCard {
+    fun of(subject: CardSubject, choices: ImagerChoices, format: CardFormat, linkImage: Boolean, backdrop: Boolean, linkContent: Boolean = false): ImagerCard {
         val written = linkOf(subject)
         val present = present(subject, written)
         val visible = ImagerParts.visible(present, choices.hidden)
@@ -91,12 +100,14 @@ object ImagerCards {
         val visuals = if (showsMedia) subject.media.map { ImagerVisual(it, kept = it.id !in choices.pick.excluded) } else emptyList()
         val media = visuals.filter { it.kept }.map { it.media }
         val hero = subject.hero.takeIf { showsMedia }
+        val sound = subject.sound.takeIf { showsMedia }
         val behind = format.mediaPlace == CardMediaPlace.BACKDROP && media.isNotEmpty()
+        val taken = backdrop || behind || (format.mediaPlace == CardMediaPlace.BACKDROP && sound != null)
         val shown = CardMediaLayout.shown(media, format.mediaPlace, format.mediaArrangement, choices.pick.featured)
         val link = written?.takeIf { ImagerPart.LINK in visible }?.let {
-            ImagerCardLink(it, format.linkForm.painted(linkImage, backdrop || behind), CardLinkForm.offered(linkImage, backdrop || behind))
+            ImagerCardLink(it, format.linkForm.painted(linkImage, taken, linkContent), CardLinkForm.offered(linkImage, taken, linkContent))
         }
-        val cropsLink = linkImage && (link?.form == CardLinkForm.BANNER || link?.form == CardLinkForm.BACKDROP)
+        val cropsLink = linkImage && link?.form in PICTURED
         return ImagerCard(
             present = present,
             visible = visible,
@@ -105,6 +116,7 @@ object ImagerCards {
                 reply = shownReply(subject.reply, link, format.linkForm, textHidden = ImagerPart.TEXT in present && ImagerPart.TEXT !in visible),
                 media = media,
                 hero = hero,
+                sound = sound,
             ),
             link = link,
             visuals = visuals,
@@ -118,25 +130,37 @@ object ImagerCards {
             },
             framable = listOfNotNull(hero?.id) + shown.map { it.id } +
                 listOfNotNull(CardBackdrop.MEDIA_ID.takeIf { backdrop }, CardWebLink.MEDIA_ID.takeIf { cropsLink }),
+            kind = subject.content?.let { content ->
+                val supported = content.supportPainted && (!content.comment || ImagerPart.QUOTE in visible)
+                ImagerKind.of(content.support, supported, content.comment)
+            },
         )
     }
 
     private fun present(subject: CardSubject, link: ImagerLink?): List<ImagerPart> = buildList {
         if (subject.quoted != null) add(ImagerPart.QUOTE)
-        if (subject.reply.thread.size > 1 || (link?.words ?: voice(subject.reply)).isNotBlank()) add(ImagerPart.TEXT)
-        if (subject.media.isNotEmpty() || subject.hero != null) add(ImagerPart.MEDIA)
+        if (subject.reply.thread.size > 1 || (link?.words ?: subject.reply.voice).isNotBlank()) add(ImagerPart.TEXT)
+        if (subject.media.isNotEmpty() || subject.hero != null || subject.sound != null) add(ImagerPart.MEDIA)
         if (link != null) add(ImagerPart.LINK)
     }
 
-    /** Là où l'adresse se lit : la réponse visée d'un fil de commentaires, toujours la dernière, sinon la réponse. */
-    private fun voice(reply: CardPart): String = reply.thread.lastOrNull()?.text ?: reply.text
+    /**
+     * La ligne où l'adresse se lit : la réponse visée d'un fil de commentaires, toujours la dernière ; dans une discussion, le
+     * premier message qui en porte une. -1 : la réponse n'est pas un fil.
+     */
+    private val CardPart.voiceIndex: Int
+        get() = when {
+            thread.isEmpty() -> -1
+            thread.any { it.quoted } -> thread.lastIndex
+            else -> thread.indexOfFirst { ImagerLink.of(it.words) != null }.takeIf { it >= 0 } ?: thread.lastIndex
+        }
+
+    private val CardPart.voice: String get() = thread.getOrNull(voiceIndex)?.words ?: text
 
     private fun shownReply(reply: CardPart, link: ImagerCardLink?, wanted: CardLinkForm, textHidden: Boolean): CardPart {
-        val words = ImagerLink.paintedText(voice(reply), link?.form ?: wanted, textHidden, linkHidden = link == null).orEmpty()
-        if (reply.thread.isEmpty()) return reply.copy(text = words)
-        if (textHidden) return reply.copy(text = words, thread = emptyList())
-        val last = reply.thread.last()
-        val said = if (words == last.text) words else words.replace(DANGLING_AUTHOR, "")
-        return reply.copy(thread = reply.thread.dropLast(1) + last.copy(text = said))
+        val words = ImagerLink.paintedText(reply.voice, link?.form ?: wanted, textHidden, linkHidden = link == null).orEmpty()
+        if (reply.thread.isEmpty() || textHidden) return reply.copy(text = words, thread = emptyList())
+        val at = reply.voiceIndex
+        return reply.copy(thread = reply.thread.mapIndexed { index, line -> if (index == at) line.copy(words = words) else line })
     }
 }

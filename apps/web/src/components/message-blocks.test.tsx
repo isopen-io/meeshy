@@ -124,3 +124,21 @@ describe('Check — #7352', () => {
     expect(html).toBe('');
   });
 });
+
+describe('Check — la coche « lu » se distingue sur ma bulle (#10794)', () => {
+  test('sur l’aplat, « lu » pose l’indigo 600 sur une pastille claire', () => {
+    const html = renderToStaticMarkup(<Check status="read" isMine onFill />);
+    expect(html).toContain('data-read-badge');
+    expect(html).toContain('var(--ios-indigo-600)');
+  });
+
+  test('« distribué » n’a jamais de pastille : elle est le signe de la lecture', () => {
+    expect(renderToStaticMarkup(<Check status="delivered" isMine onFill />)).not.toContain('data-read-badge');
+  });
+
+  test('hors aplat, « lu » garde sa teinte de thème, sans pastille', () => {
+    const html = renderToStaticMarkup(<Check status="read" isMine />);
+    expect(html).not.toContain('data-read-badge');
+    expect(html).toContain('var(--color-read)');
+  });
+});

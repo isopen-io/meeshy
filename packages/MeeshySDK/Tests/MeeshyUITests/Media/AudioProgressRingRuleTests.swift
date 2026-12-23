@@ -4,7 +4,7 @@ import MeeshySDK
 @testable import MeeshyUI
 
 /// **L'avancement d'un son est un anneau autour de lecture / arrêt** (#21526,
-/// directive porteur du 2026-12-04) : il part de six heures, tourne dans le sens
+/// directive porteur du 2026-12-04) : il part de midi, tourne dans le sens
 /// horaire, et son pourcentage, posé là où le parcours commence et finit, ouvre le plein écran. La règle est
 /// pure ; les vues la consomment.
 final class AudioProgressRingRuleTests: XCTestCase {
@@ -14,20 +14,20 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     // MARK: - L'angle
 
-    func test_ringAngleDegrees_atZero_startsAtSixOClock() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0), 90, accuracy: 0.0001)
+    func test_ringAngleDegrees_atZero_startsAtNoon() {
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0), -90, accuracy: 0.0001)
     }
 
     func test_ringAngleDegrees_advances_clockwiseByFractionOfTheCircle() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.25), 180, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.5), 270, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 1), 450, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.25), 0, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.5), 90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 1), 270, accuracy: 0.0001)
     }
 
     func test_ringAngleDegrees_outOfBoundsOrNotANumber_staysOnTheCircle() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: -2), 90, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 7), 450, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: .nan), 90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: -2), -90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 7), 270, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: .nan), -90, accuracy: 0.0001)
     }
 
     // MARK: - Le pourcentage
@@ -168,26 +168,26 @@ final class AudioProgressRingRuleTests: XCTestCase {
         }
     }
 
-    func test_percentTop_sitsUnderTheButton_overlappingTheRingStroke() {
+    func test_percentEdge_sitsAgainstTheButton_overlappingTheRingStroke() {
         for disc in [18.0, 20, 26, 36, 40, 44, 60] {
             let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
-            XCTAssertEqual(recipe.percentTop, disc / 2 + AudioProgressRingRecipe.percentGap,
+            XCTAssertEqual(recipe.percentEdge, disc / 2 + AudioProgressRingRecipe.percentGap,
                            accuracy: 0.0001, "disque de \(disc)")
-            XCTAssertLessThan(recipe.percentTop, recipe.ringDiameter / 2,
+            XCTAssertLessThan(recipe.percentEdge, recipe.ringDiameter / 2,
                               "disque de \(disc) : le pourcentage mord sur le trait de l'anneau (#25948)")
-            XCTAssertGreaterThanOrEqual(recipe.percentTop - Double(AudioOutlineRule.width), disc / 2,
+            XCTAssertGreaterThanOrEqual(recipe.percentEdge - Double(AudioOutlineRule.width), disc / 2,
                                         "disque de \(disc) : son contour n'entre pas dans le bouton")
         }
-        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 36).percentTop, 19, accuracy: 0.0001)
-        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 40).percentTop, 21, accuracy: 0.0001)
+        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 36).percentEdge, 19, accuracy: 0.0001)
+        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 40).percentEdge, 21, accuracy: 0.0001)
     }
 
-    func test_percentTouchTopInset_reachesTheDiscFrame_neverEntersIt() {
+    func test_percentTouchReach_reachesTheDiscFrame_neverEntersIt() {
         for disc in [18.0, 20, 26, 36, 40, 44, 60] {
             let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
-            XCTAssertGreaterThan(recipe.percentTouchTopInset, 0, "disque de \(disc)")
-            XCTAssertEqual(recipe.percentTop - recipe.percentTouchTopInset, disc / 2, accuracy: 0.0001,
-                           "disque de \(disc) : la cible monte jusqu'au cadre du bouton, sans y entrer")
+            XCTAssertGreaterThan(recipe.percentTouchReach, 0, "disque de \(disc)")
+            XCTAssertEqual(recipe.percentEdge - recipe.percentTouchReach, disc / 2, accuracy: 0.0001,
+                           "disque de \(disc) : la cible va jusqu'au cadre du bouton, sans y entrer")
         }
     }
 
@@ -219,30 +219,47 @@ final class AudioProgressRingRuleTests: XCTestCase {
         }
     }
 
-    // MARK: - L'arc du kit, tourné, part de six heures
+    // MARK: - L'arc du kit part de midi, sous le pourcentage
 
-    func test_kitArc_startsAtNoon_andTheRotationBringsItToSixOClock() throws {
+    func test_kitArc_startsAtNoon_andStaysThere() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let ring = try String(contentsOf: root.appendingPathComponent("Sources/MeeshyUI/Kit/MeeshyProgressRing.swift"), encoding: .utf8)
         let start = Int(AudioWaveformChipLaw.kitRingStartDegrees)
         XCTAssertEqual(start, -90)
-        XCTAssertEqual(AudioWaveformChipLaw.ringRotationDegrees, 180)
+        XCTAssertEqual(AudioWaveformChipLaw.ringRotationDegrees, 0)
         XCTAssertTrue(ring.contains(".trim(from: 0, to: fraction)"), "l'arc grandit depuis son origine, dans le sens du tracé (horaire)")
         XCTAssertTrue(ring.contains(".rotationEffect(.degrees(\(start)))"),
-                      "l'arc de K09 part de midi : les lecteurs audio le tournent d'un demi-tour")
+                      "l'arc de K09 part de midi : les lecteurs audio le gardent tel quel")
+    }
+
+    // MARK: - Rien du lecteur ne sort de sa rangée (#26102)
+
+    /// Le pourcentage et l'anneau tiennent dans la rangée, carte ou non : un hôte
+    /// qui découpe n'a plus rien à couper.
+    func test_row_holdsThePercentAndTheRing_withAndWithoutCard() {
+        for chrome in AudioPlayerChrome.allCases {
+            for isCompact in [true, false] {
+                let plan = AudioPlayerChromePlan.plan(for: chrome)
+                let recipe = AudioProgressRingRecipe.resolve(discDiameter: isCompact ? 36 : 40)
+                let margin = Double(plan.rowPadding(isCompact: isCompact))
+                XCTAssertGreaterThanOrEqual(margin + recipe.rowReserve(lines: 1, clearance: margin), recipe.percentDepth(lines: 1))
+                XCTAssertGreaterThanOrEqual(margin, recipe.overhang, "l'anneau tient au-dessus et au-dessous")
+                XCTAssertGreaterThanOrEqual(Double(plan.rowInset(isCompact: isCompact)), recipe.overhang, "et sur les côtés")
+            }
+        }
     }
 
     // MARK: - La cible du pourcentage
 
-    func test_percentTouchTarget_isAsWideAsATapTarget_andReachesUpwardOnly() {
+    func test_percentTouchTarget_isAsWideAsATapTarget_andStaysOutOfTheDisc() {
         XCTAssertEqual(AudioProgressRingRecipe.percentTouchMinWidth, MeeshyControlSize.tapTarget)
         for disc in [36.0, 40] {
             let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
-            XCTAssertGreaterThan(recipe.percentTouchTopInset, 0)
-            XCTAssertLessThanOrEqual(recipe.percentTouchTopInset, Double(AudioWaveformStripLayout.flatRowPadding),
-                                     "la cible monte dans le débord de l'anneau, sous le bouton, jamais dans le bouton")
+            XCTAssertGreaterThan(recipe.percentTouchReach, 0)
+            XCTAssertLessThanOrEqual(recipe.percentTouchReach, Double(AudioWaveformStripLayout.flatRowPadding),
+                                     "la cible reste dans le débord de l'anneau, jamais dans le bouton")
             let beyondDisc = (Double(AudioProgressRingRecipe.percentTouchMinWidth) - disc) / 2
             XCTAssertLessThan(beyondDisc, 8, "la cible ne rejoint pas la nappe de frottement, à 8 pt du disque au plus près")
         }

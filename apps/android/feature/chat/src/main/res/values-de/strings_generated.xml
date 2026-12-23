@@ -468,11 +468,7 @@
     <string name="export_card_models_combinations">Kombinationen</string>
     <string name="export_card_names_above">Namen oben</string>
     <string name="export_card_names_after">Namen am Ende</string>
-    <string name="export_card_option_anonymizeQuoted">Zitierte Nachricht anonymisieren</string>
-    <string name="export_card_option_anonymizeReply">Antwort anonymisieren</string>
-    <string name="export_card_option_authors">Namen der Verfasser</string>
     <string name="export_card_option_date">Datum</string>
-    <string name="export_card_option_handles">Benutzername statt Name</string>
     <string name="export_card_option_times">Uhrzeiten der Nachrichten</string>
     <string name="export_card_option_title">Titel der Unterhaltung</string>
     <string name="export_card_output_image">Bild</string>

@@ -104,7 +104,7 @@ internal fun BubbleFooterRow(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
             BubbleMetaLeading(content, onColor, metaColor, onFlagTap, onTranslate)
             Spacer(Modifier.weight(1f).widthIn(min = MeeshySpacing.xs))
-            BubbleMetaTrailing(content, metaColor, onShowReadStatus = onShowReadStatus)
+            BubbleMetaTrailing(content, metaColor, onFill = content.isOutgoing, onShowReadStatus = onShowReadStatus)
         }
     }
 }
@@ -172,7 +172,7 @@ private fun BubbleIdentityFooter(
                     BubbleMetaLeading(content, onColor, metaColor, onFlagTap, onTranslate)
                 }
                 Spacer(Modifier.width(MeeshySpacing.xs))
-                BubbleMetaTrailing(content, metaColor, onShowReadStatus = onShowReadStatus)
+                BubbleMetaTrailing(content, metaColor, onFill = content.isOutgoing, onShowReadStatus = onShowReadStatus)
             }
             content.senderUsername?.let { username ->
                 Text(

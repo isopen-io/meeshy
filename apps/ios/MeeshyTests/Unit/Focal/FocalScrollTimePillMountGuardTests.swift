@@ -125,6 +125,24 @@ final class FocalScrollTimePillMountGuardTests: XCTestCase {
         )
     }
 
+    /// Les durées des médias s'ouvrent dans les DEUX modes, bulles comprises (#26102).
+    @MainActor
+    func test_mediaDurations_followTheScroll_thenCloseAfterTheLinger() throws {
+        let state = MediaDurationScrollState()
+        XCTAssertFalse(state.reveal.isRevealed, "au repos, aucune durée")
+        state.note(.scrolled(at: 1_000))
+        XCTAssertTrue(state.reveal.isRevealed)
+        state.note(.tick(at: 1_000 + ScrollTimePillLaw.lingerMs - 1))
+        XCTAssertTrue(state.reveal.isRevealed)
+        state.note(.tick(at: 1_000 + ScrollTimePillLaw.lingerMs))
+        XCTAssertFalse(state.reveal.isRevealed)
+
+        let code = try strippedSource()
+        XCTAssertTrue(code.contains("mediaDurationScroll.note(.scrolled(at:"))
+        XCTAssertTrue(code.contains("mediaDurationScroll.note(.tick(at:"))
+        XCTAssertTrue(code.contains(".environment(\\.mediaDurationReveal, self.mediaDurationScroll.reveal)"))
+    }
+
     // MARK: - Site 1 RÉUTILISÉ, aucun observateur neuf (leçon 257, corollaire de portée)
 
     func test_scrollTimePillActivity_isNotedFromScrollViewDidScroll_site1() throws {

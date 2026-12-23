@@ -22,6 +22,8 @@ public nonisolated struct MessageCardImage: Sendable {
     public let truncated: Bool
     /// Les zones touchables de la carte, en pixels de la carte — l'aperçu les pose sur l'image.
     public let regions: [MessageCardRegion]
+    /// Les lignes de nom, dans la zone de leur bloc — à toucher d'abord.
+    public var nameRegions: [MessageCardRegion] = []
     /// La coupe vient des médias : le texte seul tiendrait (revue #8979).
     public var crowdedByMedia: Bool = false
     /// L'échelle la plus grande que les médias peuvent prendre — le pincement s'y arrête.
@@ -63,6 +65,7 @@ public nonisolated enum MessageCardRenderer {
             height: Int(layout.height),
             truncated: layout.truncated,
             regions: layout.regions,
+            nameRegions: layout.nameRegions,
             crowdedByMedia: layout.crowdedByMedia,
             mediaScaleLimit: layout.mediaScaleLimit,
             framedMedia: layout.framedMedia
@@ -249,6 +252,10 @@ public nonisolated enum MessageCardRenderer {
         switch op {
         case let .text(text):
             paintText(text, in: cg, fonts: fonts)
+        case let .mask(line):
+            paintMask(line, in: cg, font: fonts.font(line.font)) { paintText($0, in: cg, fonts: fonts) }
+        case let .fade(fade):
+            paintFade(fade, in: cg)
         case let .bar(rect), let .panel(rect):
             cg.setFillColor(uiColor(rect.color).cgColor)
             let frame = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
@@ -364,6 +371,8 @@ public nonisolated enum MessageCardRenderer {
             cg.fillPath()
         case .chain:
             paintChain(size: s, center: CGPoint(x: cx, y: cy), color: uiColor(op.color).cgColor, in: cg)
+        case .post, .reel, .story, .mood, .comment, .heart, .bookmark:
+            symbol(of: op.glyph).map { paintSymbol($0, op: op) }
         }
         cg.restoreGState()
     }

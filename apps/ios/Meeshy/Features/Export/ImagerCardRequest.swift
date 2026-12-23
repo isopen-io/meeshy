@@ -46,23 +46,23 @@ enum ImagerCardRequest {
     static func story(_ story: StoryItem, author: StoryExportAuthor?, accentColor: String, quick: Bool = false,
                       service: StoryPhotoSaveService = .shared) -> MessageCardExportRequest {
         let lead = MessageCardLead(id: "story:\(story.id)", posterURL: MessageCardLead.poster(of: story.media.first)) { await service.renderStoryWorkFile(of: story, author: author) }
-        return work(lead: lead, authorName: author?.name, sentAt: story.createdAt, accentColor: accentColor, quick: quick)
+        return work(lead: lead, authorName: author?.name, sentAt: story.createdAt, kind: .story, accentColor: accentColor, quick: quick)
     }
 
     static func scene(_ scene: GallerySceneItem, accentColor: String, quick: Bool = false,
                       service: StoryPhotoSaveService = .shared) -> MessageCardExportRequest {
         let lead = MessageCardLead(id: scene.id, posterURL: scene.thumbnailURL) { await service.renderSceneFile(of: scene) }
-        return work(lead: lead, authorName: scene.authorUsername, sentAt: scene.carrier.createdAt,
+        return work(lead: lead, authorName: scene.authorUsername, sentAt: scene.carrier.createdAt, kind: ImagerKind.of(support: scene.contentType, supportPainted: true, comment: false) ?? .post,
                     accentColor: accentColor, quick: quick)
     }
 
-    private static func work(lead: MessageCardLead, authorName: String?, sentAt: Date, accentColor: String,
+    private static func work(lead: MessageCardLead, authorName: String?, sentAt: Date, kind: ImagerKind, accentColor: String,
                              quick: Bool) -> MessageCardExportRequest {
         let name = authorName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let reply = MessageCardPart(author: name.isEmpty ? "Meeshy" : name, text: "", handle: name.isEmpty ? nil : name)
         let signed = MessageCardMediaAuthor(name: reply.author, handle: reply.handle)
         let subject = MessageCardSubject(quoted: nil, reply: reply, sentAt: sentAt,
-                                         media: [lead.placeholder.by(signed)], heroID: lead.id)
+                                         media: [lead.placeholder.by(signed)], kind: kind)
         return request(subject, accentColor: accentColor, viewer: currentViewer, quick: quick, lead: lead)
     }
 
@@ -76,6 +76,7 @@ enum ImagerCardRequest {
             conversationTitle: nil,
             accentColor: accentColor,
             quick: quick,
+            isEndToEndEncrypted: false,
             lead: lead
         )
     }
@@ -85,6 +86,7 @@ extension MessageCardExportRequest {
     var quickly: MessageCardExportRequest {
         MessageCardExportRequest(subject: subject, languages: languages, subjectIn: subjectIn, handle: handle,
                                  conversationTitle: conversationTitle, accentColor: accentColor, quick: true,
+                                 isEndToEndEncrypted: isEndToEndEncrypted,
                                  composition: composition, lead: lead)
     }
 }

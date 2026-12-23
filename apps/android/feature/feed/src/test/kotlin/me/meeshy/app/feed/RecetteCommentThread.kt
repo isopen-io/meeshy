@@ -73,7 +73,7 @@ internal object RecetteCommentThread {
         media = listOf(ApiPostMedia(id = "m-video", mimeType = "video/mp4", order = 0)),
     )
 
-    val support: PostCommentCardPost = CommentCardReading.support(videoPost, videoPost.content.orEmpty())
+    val support: PostCommentCardPost = CommentCardReading.support(videoPost, videoPost.content.orEmpty(), MeeshyUser(id = "reader", username = "reader"))
 
     private val noMentions = object : MentionSearch {
         override suspend fun search(query: String): List<MentionCandidate> = emptyList()

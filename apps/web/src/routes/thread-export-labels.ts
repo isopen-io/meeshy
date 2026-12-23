@@ -1,5 +1,7 @@
 import type { CardMediaArrangement, CardMediaLayout } from '@/lib/export/message-card-arrangement';
 import type { ImagerFacet, ImagerSection } from '@/lib/export/imager-facets';
+import type { CardIdentity } from '@/lib/export/imager-identity';
+import type { CardKind, CardKindBadge } from '@/lib/export/imager-kind';
 import type { CardLinkForm } from '@/lib/export/imager-link';
 import type { ImagerPart } from '@/lib/export/imager-parts';
 import type { MessageCardToggle } from '@/lib/export/message-card-format';
@@ -19,11 +21,6 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
  */
 type Words<K extends string> = Readonly<Record<K, PlainExportCardKey>>;
 
-/** Les facettes que le web règle : le passage d'un son ou d'une vidéo n'y est pas encore choisi. */
-export type RegulatedFacet = Exclude<ImagerFacet, 'clip'>;
-
-export const isRegulated = (facet: ImagerFacet): facet is RegulatedFacet => facet !== 'clip';
-
 export const SECTION_LABEL = {
   style: 'export.card.section.style',
   content: 'export.card.section.content',
@@ -40,8 +37,10 @@ export const FACET_LABEL = {
   connector: 'export.card.facet.connector',
   decor: 'export.card.facet.decor',
   compose: 'export.card.facet.compose',
+  kind: 'export.card.facet.kind',
   parts: 'export.card.facet.parts',
   names: 'export.card.facet.names',
+  quotedName: 'export.card.facet.quotedName',
   signature: 'export.card.facet.signature',
   language: 'export.card.facet.language',
   mediaPlace: 'export.card.facet.place',
@@ -49,13 +48,14 @@ export const FACET_LABEL = {
   pick: 'export.card.facet.pick',
   framing: 'export.card.facet.framing',
   sound: 'export.card.facet.sound',
+  clip: 'export.card.facet.clip',
   linkForm: 'export.card.facet.linkForm',
   linkPlace: 'export.card.facet.place',
   aspect: 'export.card.facet.aspect',
   header: 'export.card.facet.header',
   tilt: 'export.card.facet.tilt',
   scroll: 'export.card.facet.scroll',
-} as const satisfies Words<RegulatedFacet>;
+} as const satisfies Words<ImagerFacet>;
 
 /** Une partie peinte de la carte — le peintre nomme « link » la liaison, et « webLink » l'adresse. */
 export const PART_LABEL = {
@@ -67,6 +67,9 @@ export const PART_LABEL = {
   replies: 'export.card.part.replies',
   background: 'export.card.facet.backdrop',
   webLink: 'export.card.section.link',
+  kind: 'export.card.facet.kind',
+  author: 'export.card.facet.names',
+  quotedAuthor: 'export.card.facet.quotedName',
 } as const satisfies Words<CardPart>;
 
 export const ELEMENT_LABEL = {
@@ -103,14 +106,35 @@ export const CONNECTOR_LABEL = {
 
 export const OPTION_LABEL = {
   showConversationTitle: 'export.card.option.title',
-  showAuthors: 'export.card.option.authors',
   showDate: 'export.card.option.date',
   showTimes: 'export.card.option.times',
-  anonymizeQuoted: 'export.card.option.anonymizeQuoted',
-  anonymizeReply: 'export.card.option.anonymizeReply',
-  usePseudonyms: 'export.card.option.pseudonyms',
   showsMediaAuthor: 'export.card.media.author',
 } as const satisfies Words<MessageCardToggle>;
+
+export const IDENTITY_LABEL = {
+  name: 'export.card.identity.name',
+  handle: 'export.card.identity.handle',
+  anonymous: 'export.card.anonymous',
+  blur: 'export.card.identity.blur',
+  strike: 'export.card.identity.strike',
+  particles: 'export.card.identity.particles',
+  hidden: 'export.card.identity.hidden',
+} as const satisfies Words<CardIdentity>;
+
+export const KIND_BADGE_LABEL = {
+  none: 'export.card.badge.none',
+  label: 'export.card.badge.label',
+  icon: 'export.card.badge.icon',
+  full: 'export.card.badge.full',
+} as const satisfies Words<CardKindBadge>;
+
+export const KIND_LABEL = {
+  post: 'export.card.kind.post',
+  reel: 'export.card.kind.reel',
+  story: 'export.card.kind.story',
+  mood: 'export.card.kind.mood',
+  comment: 'export.card.kind.comment',
+} as const satisfies Words<CardKind>;
 
 export const ASPECT_LABEL = {
   auto: 'export.card.aspect.auto',
@@ -176,6 +200,7 @@ export const AUDIO_STYLE_LABEL = {
 export const LINK_FORM_LABEL = {
   text: 'export.card.linkForm.text',
   chip: 'export.card.linkForm.chip',
+  content: 'export.card.linkForm.content',
   card: 'export.card.linkForm.card',
   banner: 'export.card.linkForm.banner',
   backdrop: 'export.card.linkForm.backdrop',

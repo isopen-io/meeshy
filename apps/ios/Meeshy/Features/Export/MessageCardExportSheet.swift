@@ -20,6 +20,9 @@ struct MessageCardExportRequest {
     let accentColor: String
     /// « Export rapide » : le format par défaut, enregistré dès que la carte est peinte.
     let quick: Bool
+    /// Le contenu vient d'un échange chiffré de bout en bout : aucun site externe
+    /// n'est interrogé pour un lien qu'il porte. Sans défaut — chaque porte répond.
+    let isEndToEndEncrypted: Bool
     /// Un commentaire de post (#9686) : les compositions offertes au-dessus de l'aperçu.
     var composition: MessageCardCommentComposition? = nil
     var lead: MessageCardLead? = nil
@@ -78,10 +81,12 @@ struct MessageCardExportSheet: View {
     @State var outputChosen = false
     @State var motionTask: Task<Void, Never>?
     @StateObject var motion = MessageCardMotionProgress()
-    /// Où commence le passage exporté d'un son ou d'une vidéo, en secondes (#8979) — propre à ce message.
-    @State var clipStart: Double = 0
-    /// La part rendue d'un son ou d'une vidéo de plus d'une minute, depuis le début, tout par défaut (#14332).
-    @State var clipQuarter: ImagerQuarter = .four
+    /// Le passage exporté d'un son ou d'une vidéo (#8979) — propre à ce message et à la sortie choisie.
+    @State var clipChoice = ImagerClipChoice()
+    /// La vidéo dont on tire l'extrait, lue quand une sortie animée est choisie.
+    @State var clipFile: ImagerClipFile?
+    /// L'écoute de l'extrait dans l'aperçu — seules ses feuilles l'observent.
+    @State var clipPlayer = ImagerClipPlayer()
     /// Le pincement en cours sur une partie de l'aperçu (#8979).
     @State var pinch: MessageCardPinch?
     /// La composition choisie d'un commentaire de post (#9686) — mode, post en tête, réponses cochées.
@@ -119,6 +124,8 @@ struct MessageCardExportSheet: View {
         let truncated: Bool
         let size: CGSize
         let regions: [MessageCardRegion]
+        /// Les noms peints, posés sur les blocs qu'ils signent (#26087).
+        var nameRegions: [MessageCardRegion] = []
         /// La coupe vient des médias — l'avis le dit (revue #8979).
         var crowdedByMedia = false
         /// L'échelle la plus grande que la carte laisse aux médias — le pincement s'y arrête.
@@ -152,7 +159,8 @@ struct MessageCardExportSheet: View {
 
     private func cardKey(_ disposition: MessageCardDisposition) -> ImagerCardMemo.Key {
         ImagerCardMemo.Key(whole: whole, choices: choices, disposition: disposition,
-                           linkImage: glimpse?.picture != nil, backdrop: chosenBackdrop != nil)
+                           linkImage: glimpse?.picture != nil, linkContent: glimpse?.content != nil,
+                           backdrop: chosenBackdrop != nil)
     }
 
     private func card(for disposition: MessageCardDisposition) -> ImagerCard {
@@ -174,6 +182,7 @@ struct MessageCardExportSheet: View {
     var currentMedia: [MessageCardMedia] {
         // Une vignette n'est pas au rapport de l'œuvre : son cadre 9:16 ne bouge pas à son arrivée.
         loadedMedia.over(glance).media(of: subject.media, heroID: leadPending ? nil : subject.heroID)
+            .map { $0.id == clipFile?.id ? $0.with(duration: clipFile?.duration) : $0 }
     }
 
     /// Le format tel que la carte le peint : avec le visuel choisi (#9235).
@@ -202,12 +211,13 @@ struct MessageCardExportSheet: View {
         loadedMedia.over(glance).pictures
             .replacing(MessageCardBackdrop.mediaID, with: chosenBackdrop?.poster)
             .replacing(MessageCardWebLink.mediaID, with: glimpse?.picture)
+            .replacing(MessageCardWebLink.avatarID, with: glimpse?.avatar)
     }
 
     /// Le plan d'une carte animée : la durée choisie, à partir du passage choisi (#8979).
     var motionPlan: MessageCardMotionPlan? {
-        MessageCardMotionPlan.of(output, media: movingMedia, length: format.disposition.clipLength,
-                                 quarter: clipQuarter, start: clipStart)
+        MessageCardMotionPlan.of(output, media: movingMedia, length: format.disposition.clip,
+                                 start: clipChoice.start, passage: clipChoice.passage)
     }
 
     /// Le texte dépasse son format à sa taille naturelle : il peut défiler (#18671).
@@ -226,7 +236,7 @@ struct MessageCardExportSheet: View {
 
     /// Ce qui reste à choisir dans la vidéo d'un média — rien quand c'est le texte qui défile.
     var clip: ImagerClipOffer {
-        scrollPlan == nil ? .of(output: output, media: movingMedia, plan: motionPlan) : .none
+        scrollPlan == nil ? .of(output: output, media: movingMedia, length: format.disposition.clip, choice: clipChoice) : .none
     }
 
     var facts: ImagerFacts {
@@ -238,7 +248,7 @@ struct MessageCardExportSheet: View {
     var facet: ImagerFacet { navigation.facet.settled(for: facts) }
 
     /// L'extrait que l'aperçu montre — celui que la vidéo emportera.
-    private var clipKey: String {
+    private var windowKey: String {
         motionPlan.map { "\($0.start)+\($0.duration)" } ?? ""
     }
 
@@ -254,7 +264,7 @@ struct MessageCardExportSheet: View {
 
     /// Tout ce qui repeint une carte, hors de son format.
     private var stateKey: String {
-        [choices.key, exportLanguage ?? "", "\(mediaVersion)", clipKey, compositionKey, chosenBackdrop?.key ?? "",
+        [choices.key, exportLanguage ?? "", "\(mediaVersion)", windowKey, compositionKey, chosenBackdrop?.key ?? "",
          MessageCardCropRule.key(framings), glimpse?.key ?? ""].joined(separator: "|")
     }
 
@@ -288,6 +298,7 @@ struct MessageCardExportSheet: View {
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.bottom, MeeshySpacing.md)
             .background(ambient)
+            .background(clipWatch)
             .navigationTitle(MessageCardExportText.text("export.card.title", "Imager"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
@@ -479,12 +490,14 @@ struct MessageCardExportSheet: View {
             stylesRow: stylesRow,
             links: currentModel?.offeredLinks ?? MessageCardLinkID.allCases,
             hasTitle: title != nil,
-            hasHandles: card.subject.hasHandles,
             hasMediaAuthors: card.subject.hasMediaAuthors,
             media: currentMedia,
             kinds: Dictionary(whole.media.map { ($0.media.id, $0.media.kind) }, uniquingKeysWith: { first, _ in first }),
             clip: clip,
-            clipQuarter: $clipQuarter,
+            clipChoice: $clipChoice,
+            clipPlayer: clipPlayer,
+            clipLoading: clipAwaited,
+            onListen: listen,
             languages: request.languages,
             exportLanguage: $exportLanguage,
             thumbs: thumbSource,
@@ -497,8 +510,7 @@ struct MessageCardExportSheet: View {
                 var next = navigation
                 next.open(section, facts: facts)
                 openFacet(next.facet)
-            },
-            onExcerptStart: { clipStart = $0 }
+            }
         )
     }
 
@@ -538,8 +550,8 @@ struct MessageCardExportSheet: View {
     }
 
     /// Choisir une facette à la main désigne la partie qu'elle règle.
-    private func openFacet(_ next: ImagerFacet) {
-        let painted = Set(rendered?.regions.map(\.part) ?? [])
+    func openFacet(_ next: ImagerFacet) {
+        let painted = Set(((rendered?.regions ?? []) + (rendered?.nameRegions ?? [])).map(\.part))
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             navigation.open(next)
             focus = ImagerTrayNavigation.part(settledBy: next, painted: painted, current: focus)
@@ -602,12 +614,14 @@ struct MessageCardExportSheet: View {
             anonymousLabel: MessageCardExportText.text("export.card.anonymous", "Anonyme"),
             formatDate: { Self.dateFormatter.string(from: $0) },
             formatTime: { Self.timeFormatter.string(from: $0) },
+            kindLabel: { ImagerWords.kind($0) },
             media: currentMedia
         ).clipped(to: motionPlan?.clip)
         card.backdrop = chosenBackdrop?.backdrop
         // L'aperçu d'une autre adresse n'habille jamais ce lien.
         let preview = glimpse?.address == shown.link?.link.url ? glimpse : nil
-        card.webLink = shown.webLink(preview: preview?.preview, place: format.disposition.linkPlace, image: preview?.media)
+        card.webLink = shown.webLink(preview: preview?.preview, place: format.disposition.linkPlace, image: preview?.media,
+                                     content: preview?.content, hasAvatar: preview?.avatar != nil, withheld: shown.subject.maskedNames(format))
         card.framings = framings
         return card
     }
@@ -627,7 +641,7 @@ struct MessageCardExportSheet: View {
             chosenReplies = composition.initialChoice
         }
         glance = MessageCardLoadedMedia.glance(at: whole.media)
-        glimpse = linkAddress.map { links.known($0) }
+        glimpse = linkAddress.map { links.known($0, isEndToEndEncrypted: request.isEndToEndEncrypted) }
     }
 
     /// « Un média n'a pas pu se charger » + « Réessayer » (#8901) — jamais un cadre muet.
@@ -709,12 +723,12 @@ struct MessageCardExportSheet: View {
     private func loadLink() async {
         guard loaded, let address = linkAddress else { return }
         if glimpse?.address != address {
-            glimpse = links.known(address)
+            glimpse = links.known(address, isEndToEndEncrypted: request.isEndToEndEncrypted)
             linkWaived = false
             framings[MessageCardWebLink.mediaID] = nil
         }
         guard rendered != nil, glimpse?.settled != true else { return }
-        let resolved = await links.resolved(address)
+        let resolved = await links.resolved(address, isEndToEndEncrypted: request.isEndToEndEncrypted)
         guard !Task.isCancelled else { return }
         glimpse = resolved
     }
@@ -770,6 +784,7 @@ struct MessageCardExportSheet: View {
             truncated: card.truncated,
             size: CGSize(width: card.width, height: card.height),
             regions: card.regions,
+            nameRegions: card.nameRegions,
             crowdedByMedia: card.crowdedByMedia,
             mediaScaleLimit: card.mediaScaleLimit,
             scrollContent: tall.height,
@@ -805,9 +820,31 @@ struct MessageCardExportSheet: View {
 
 /// La progression d'une carte animée — écrite depuis l'encodeur, lue par le plateau.
 final class MessageCardMotionProgress: ObservableObject {
-    @Published var value: Double?
+    @Published private(set) var value: Double?
     /// Le bouton qui a lancé l'animation : seul lui porte l'avancement.
-    @Published var destination: MessageCardExportSheet.Destination?
+    @Published private(set) var destination: MessageCardExportSheet.Destination?
+    private(set) var run = 0
+
+    /// Commence un export : son avancement n'écrit plus rien dès qu'il est fini, annulé ou remplacé.
+    func begin(for destination: MessageCardExportSheet.Destination) -> @Sendable (Double) -> Void {
+        run += 1
+        value = 0
+        self.destination = destination
+        let started = run
+        let motion = self
+        return { fraction in
+            Task { @MainActor in motion.advance(to: fraction, run: started) }
+        }
+    }
+
+    func advance(to fraction: Double, run started: Int) {
+        guard isRunning(started) else { return }
+        value = fraction
+    }
+
+    func isRunning(_ started: Int) -> Bool { started == run && value != nil }
+
+    func end() { value = nil }
 
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466) → double-free au démontage.
     // Garde : MainActorDeinitSourceGuardTests.

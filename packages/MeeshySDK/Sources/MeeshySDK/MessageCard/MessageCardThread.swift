@@ -8,12 +8,21 @@ public struct MessageCardThreadLine: Equatable, Sendable {
     /// Qui parle et ce qu'il dit, quand la ligne les connaît — `nil` : un pli (« +N réponses »).
     public let author: String?
     public let words: String
+    /// Le pseudo de qui parle, quand on le connaît.
+    public let handle: String?
+    /// La ligne est la réponse visée : son nom suit le traitement de la réponse, les autres celui de la citation.
+    public let isReply: Bool
+    /// Le masque du nom : `author` n'est alors que le mot du catalogue (#26087).
+    public let mask: ImagerNameMask?
 
     public init(text: String, level: Int) {
         self.init(author: nil, words: text, level: level)
     }
 
-    public init(author: String?, words: String, level: Int) {
+    public init(author: String?, words: String, level: Int, handle: String? = nil, isReply: Bool = false, mask: ImagerNameMask? = nil) {
+        self.handle = handle
+        self.isReply = isReply
+        self.mask = mask
         self.author = author
         self.words = words
         self.text = author.map { words.isEmpty ? $0 : "\($0) : \(words)" } ?? words
@@ -21,7 +30,7 @@ public struct MessageCardThreadLine: Equatable, Sendable {
     }
 
     func saying(_ words: String) -> MessageCardThreadLine {
-        MessageCardThreadLine(author: author, words: words, level: level)
+        MessageCardThreadLine(author: author, words: words, level: level, handle: handle, isReply: isReply, mask: mask)
     }
 }
 
@@ -50,6 +59,8 @@ public enum MessageCardThread {
         public let text: String
         public let level: Int
         public let separator: Bool
+        /// Le nom masqué qui ouvre la ligne — `nil` : la ligne s'écrit en clair.
+        public var name: ImagerPaintedName?
     }
 
     /// Les lignes peintes d'un fil : chaque entrée coupée dans la largeur qui reste à son niveau,
@@ -57,7 +68,10 @@ public enum MessageCardThread {
     public static func rows(of lines: [MessageCardThreadLine], width: Double, font: MessageCardFont, measure: MessageCardMeasure) -> [Row] {
         lines.flatMap { line -> [Row] in
             let room = max(minimumWidth, width - Double(line.level) * indent)
-            let body = MessageCardText.wrap(line.text, maxWidth: room, font: font, measure: measure).map { Row(text: $0, level: line.level, separator: false) }
+            let masked = line.mask.flatMap { mask in line.author.map { ImagerPaintedName(text: $0, mask: mask) } }
+            let body = MessageCardText.wrap(line.text, maxWidth: room, font: font, measure: measure).enumerated().map { index, text in
+                Row(text: text, level: line.level, separator: false, name: index == 0 ? masked : nil)
+            }
             return line.level > 0 ? [Row(text: "", level: line.level, separator: true)] + body : body
         }
     }

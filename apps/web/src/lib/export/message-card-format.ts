@@ -20,6 +20,8 @@ import {
   type CardMediaLayout,
 } from './message-card-arrangement';
 import { CARD_LINK_FORMS, CARD_LINK_PLACES, DEFAULT_LINK_FORM, DEFAULT_LINK_PLACE, type CardLinkForm, type CardLinkPlace } from './imager-link';
+import { CARD_IDENTITIES, DEFAULT_IDENTITY, identityOfLegacy, type CardIdentity } from './imager-identity';
+import { CARD_KIND_BADGES, DEFAULT_KIND_BADGE, type CardKindBadge } from './imager-kind';
 import { CARD_AUDIO_STYLES, DEFAULT_AUDIO_STYLE, type CardAudioStyle } from './message-card-media';
 import { CARD_DECOR_ALIGNMENTS, CARD_DECOR_FRAMES, CARD_DECOR_ORNAMENTS, NO_DECOR, isValidModelId, type CardDecor } from './message-card-models';
 import { DEFAULT_TEMPLATE_ID, parseTemplateId, type MessageCardTemplateId } from './message-card-templates';
@@ -32,10 +34,12 @@ import { DEFAULT_TEMPLATE_ID, parseTemplateId, type MessageCardTemplateId } from
  * représenter les médias. L'atelier « Imagine » est un composer simplifié : il
  * ne crée aucun contenu, il choisit l'affichage.
  *
- * L'ANONYMAT se choisit par bloc — l'auteur du message cité, celui de la
- * réponse — et ne touche jamais au filigrane, qui signe toujours la carte du
- * pseudo de qui l'exporte. Le PSEUDO au lieu du nom affiché est un anonymat
- * plus doux : on sait qui parle, par son identifiant public.
+ * COMMENT UN AUTEUR SE NOMME se choisit par bloc (`imager-identity.ts`) —
+ * l'auteur du message cité, celui de la réponse : son nom, son pseudo, Anonyme,
+ * un masque, ou rien. Le filigrane n'y touche jamais : il signe toujours la
+ * carte du pseudo de qui l'exporte. Un format enregistré avant ces traitements
+ * portait trois bascules (`showAuthors`, `anonymize…`, `usePseudonyms`) : il se
+ * relit, et se réécrit sous sa forme nouvelle.
  *
  * UN FORMAT PAR DÉFAUT, ENREGISTRÉ SUR L'APPAREIL, sert « Imager rapide » :
  * toute carte suivante part dans ce format, sans passer par les options. Il
@@ -55,16 +59,17 @@ import { DEFAULT_TEMPLATE_ID, parseTemplateId, type MessageCardTemplateId } from
 export type MessageCardFormat = {
   readonly template: MessageCardTemplateId;
   readonly showConversationTitle: boolean;
-  readonly showAuthors: boolean;
   readonly showDate: boolean;
-  readonly anonymizeQuoted: boolean;
-  readonly anonymizeReply: boolean;
+  /** Comment se nomme l'auteur de la réponse, et celui de la citation. */
+  readonly replyIdentity: CardIdentity;
+  readonly quotedIdentity: CardIdentity;
+  /** Le type du contenu, en tête de carte — rien par défaut. */
+  readonly kindBadge: CardKindBadge;
   readonly aspect: CardAspect;
   readonly header: CardHeaderOrientation;
   readonly authorsAt: CardAuthorPlacement;
   readonly tilt: CardTilt;
   readonly showTimes: boolean;
-  readonly usePseudonyms: boolean;
   readonly mediaLayout: CardMediaLayout;
   readonly mediaArrangement: CardMediaArrangement;
   readonly showsMediaAuthor: boolean;
@@ -77,25 +82,25 @@ export type MessageCardFormat = {
   readonly decor: CardDecor;
 };
 
-export type MessageCardToggle = 'showConversationTitle' | 'showAuthors' | 'showDate' | 'showTimes' | 'anonymizeQuoted' | 'anonymizeReply' | 'usePseudonyms' | 'showsMediaAuthor';
+export type MessageCardToggle = 'showConversationTitle' | 'showDate' | 'showTimes' | 'showsMediaAuthor';
 
-/** Les cinq bascules d'origine : un défaut enregistré les porte toutes, sinon il est abîmé. */
-const LEGACY_TOGGLES = ['showConversationTitle', 'showAuthors', 'showDate', 'anonymizeQuoted', 'anonymizeReply'] as const;
-const TOGGLES: readonly MessageCardToggle[] = [...LEGACY_TOGGLES, 'showTimes', 'usePseudonyms', 'showsMediaAuthor'];
+/** Les bascules d'origine : un défaut enregistré les porte toutes, sinon il est abîmé. */
+const FIRST_TOGGLES = ['showConversationTitle', 'showDate'] as const;
+const LEGACY_NAMING = ['showAuthors', 'anonymizeQuoted', 'anonymizeReply'] as const;
+const TOGGLES: readonly MessageCardToggle[] = [...FIRST_TOGGLES, 'showTimes', 'showsMediaAuthor'];
 
 export const INITIAL_MESSAGE_CARD_FORMAT: MessageCardFormat = {
   template: DEFAULT_TEMPLATE_ID,
   showConversationTitle: false,
-  showAuthors: true,
   showDate: false,
-  anonymizeQuoted: false,
-  anonymizeReply: false,
+  replyIdentity: DEFAULT_IDENTITY,
+  quotedIdentity: DEFAULT_IDENTITY,
+  kindBadge: DEFAULT_KIND_BADGE,
   aspect: 'auto',
   header: 'horizontal',
   authorsAt: 'top',
   tilt: 'none',
   showTimes: false,
-  usePseudonyms: false,
   mediaLayout: DEFAULT_MEDIA_LAYOUT,
   mediaArrangement: DEFAULT_MEDIA_ARRANGEMENT,
   showsMediaAuthor: false,
@@ -110,6 +115,19 @@ export const MESSAGE_CARD_FORMAT_KEY = 'meeshy.export.message-card.default-forma
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T => values.find((candidate) => candidate === value) ?? fallback;
 
+/** Les deux traitements d'un format enregistré — `null` : il est abîmé. */
+function namingOf(record: Readonly<Record<string, unknown>>): Pick<MessageCardFormat, 'replyIdentity' | 'quotedIdentity'> | null {
+  if (record['replyIdentity'] !== undefined || record['quotedIdentity'] !== undefined) {
+    return { replyIdentity: oneOf(CARD_IDENTITIES, record['replyIdentity'], 'anonymous'), quotedIdentity: oneOf(CARD_IDENTITIES, record['quotedIdentity'], 'anonymous') };
+  }
+  if (!LEGACY_NAMING.every((toggle) => typeof record[toggle] === 'boolean')) return null;
+  const legacy = { showAuthors: record['showAuthors'] === true, usePseudonyms: record['usePseudonyms'] === true };
+  return {
+    replyIdentity: identityOfLegacy({ ...legacy, anonymized: record['anonymizeReply'] === true }),
+    quotedIdentity: identityOfLegacy({ ...legacy, anonymized: record['anonymizeQuoted'] === true }),
+  };
+}
+
 export function parseMessageCardFormat(raw: string | null): MessageCardFormat | null {
   if (raw === null) return null;
   try {
@@ -117,7 +135,8 @@ export function parseMessageCardFormat(raw: string | null): MessageCardFormat | 
     if (typeof value !== 'object' || value === null) return null;
     const record = value as Record<string, unknown>;
     const template = parseTemplateId(record['template']);
-    if (template === null || !LEGACY_TOGGLES.every((toggle) => typeof record[toggle] === 'boolean')) return null;
+    const naming = namingOf(record);
+    if (template === null || naming === null || !FIRST_TOGGLES.every((toggle) => typeof record[toggle] === 'boolean')) return null;
     const flag = (toggle: MessageCardToggle) => record[toggle] === true;
     const initial = INITIAL_MESSAGE_CARD_FORMAT;
     const legacyStyle = record['mediaStyle'];
@@ -126,12 +145,10 @@ export function parseMessageCardFormat(raw: string | null): MessageCardFormat | 
     return {
       template,
       showConversationTitle: flag('showConversationTitle'),
-      showAuthors: flag('showAuthors'),
       showDate: flag('showDate'),
-      anonymizeQuoted: flag('anonymizeQuoted'),
-      anonymizeReply: flag('anonymizeReply'),
+      ...naming,
+      kindBadge: oneOf(CARD_KIND_BADGES, record['kindBadge'], initial.kindBadge),
       showTimes: flag('showTimes'),
-      usePseudonyms: flag('usePseudonyms'),
       showsMediaAuthor: flag('showsMediaAuthor'),
       aspect: oneOf(CARD_ASPECTS, record['aspect'], initial.aspect),
       header: oneOf(CARD_HEADER_ORIENTATIONS, record['header'], initial.header),
@@ -168,7 +185,7 @@ export function writeDefaultMessageCardFormat(storage: Pick<SafeStorage, 'setIte
   storage.setItem(MESSAGE_CARD_FORMAT_KEY, JSON.stringify(format));
 }
 
-const CHOICES = ['aspect', 'header', 'authorsAt', 'tilt', 'mediaLayout', 'mediaArrangement', 'audioStyle', 'linkForm', 'linkPlace'] as const;
+const CHOICES = ['replyIdentity', 'quotedIdentity', 'kindBadge', 'aspect', 'header', 'authorsAt', 'tilt', 'mediaLayout', 'mediaArrangement', 'audioStyle', 'linkForm', 'linkPlace'] as const;
 
 export const sameMessageCardFormat = (a: MessageCardFormat, b: MessageCardFormat | null): boolean =>
   b !== null &&

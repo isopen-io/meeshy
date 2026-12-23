@@ -231,11 +231,11 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             // Le message a quitté le fil : l'atelier ne se rouvrira pas sur lui plus tard.
             LaunchedEffect(id) { exportMessageId = null }
         } else {
-            CardExportSheet(bubble = target, conversationTitle = state.conversationTitle, onDismiss = { exportMessageId = null })
+            CardExportSheet(bubble = target, conversationTitle = state.conversationTitle, encrypted = state.isEndToEnd, onDismiss = { exportMessageId = null })
         }
     }
     discussionEndingAt?.let { id ->
-        DiscussionCardExportSheet(state.messages, endingAt = id, conversationTitle = state.conversationTitle, onDismiss = { discussionEndingAt = null })
+        DiscussionCardExportSheet(state.messages, endingAt = id, conversationTitle = state.conversationTitle, encrypted = state.isEndToEnd, onDismiss = { discussionEndingAt = null })
     }
 
     var fileViewer by remember { mutableStateOf<FileViewerRequest?>(null) }

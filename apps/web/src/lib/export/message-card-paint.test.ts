@@ -25,6 +25,12 @@ function recordingContext() {
     textBaseline: 'alphabetic' as CanvasTextBaseline,
     direction: 'ltr' as CanvasDirection,
     globalAlpha: 1,
+    shadowColor: '',
+    shadowBlur: 0,
+    shadowOffsetX: 0,
+    shadowOffsetY: 0,
+    scale: () => {},
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) as DOMMatrix,
     fillRect: () => calls.push('fillRect'),
     fillText(text: string) {
       painted.push({ text, font: this.font, alpha: this.globalAlpha });

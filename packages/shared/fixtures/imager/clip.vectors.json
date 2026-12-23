@@ -1,0 +1,300 @@
+{
+  "_law": "L’extrait d’un son ou d’une vidéo (#25964), en secondes. `lengths` : les durées offertes et le défaut. `windows` : la fenêtre rendue. `trims` : tirer une poignée laisse l’autre bord en place. Une seconde au moins, six au plus en GIF, sinon tout le média. Écrits à la main.",
+  "lengths": [
+    {
+      "_label": "un vocal de 4 s",
+      "output": "video",
+      "total": 4,
+      "expected": [
+        "all"
+      ],
+      "default": "all"
+    },
+    {
+      "_label": "un vocal de 42 s",
+      "output": "video",
+      "total": 42,
+      "expected": [
+        "s5",
+        "s15",
+        "s30",
+        "all"
+      ],
+      "default": "all"
+    },
+    {
+      "_label": "une minute juste",
+      "output": "video",
+      "total": 60,
+      "expected": [
+        "s5",
+        "s15",
+        "s30",
+        "all"
+      ],
+      "default": "all"
+    },
+    {
+      "_label": "une vidéo de 3 min 20",
+      "output": "video",
+      "total": 200,
+      "expected": [
+        "s5",
+        "s15",
+        "s30",
+        "s60",
+        "q1",
+        "q2",
+        "q3",
+        "all"
+      ],
+      "default": "all"
+    },
+    {
+      "_label": "un GIF de 4 s",
+      "output": "gif",
+      "total": 4,
+      "expected": [
+        "s3",
+        "all"
+      ],
+      "default": "all"
+    },
+    {
+      "_label": "un GIF d’une vidéo longue : six secondes au plus",
+      "output": "gif",
+      "total": 30,
+      "expected": [
+        "s3",
+        "s6"
+      ],
+      "default": "s6"
+    },
+    {
+      "_label": "durée inconnue : rien à choisir",
+      "output": "video",
+      "total": null,
+      "expected": [],
+      "default": "all"
+    }
+  ],
+  "windows": [
+    {
+      "_label": "tout le son",
+      "output": "video",
+      "total": 42,
+      "length": "all",
+      "start": 0,
+      "expected": {
+        "start": 0,
+        "duration": 42
+      }
+    },
+    {
+      "_label": "tout, même au-delà de la minute",
+      "output": "video",
+      "total": 200,
+      "length": "all",
+      "start": 0,
+      "expected": {
+        "start": 0,
+        "duration": 200
+      }
+    },
+    {
+      "_label": "quinze secondes au milieu",
+      "output": "video",
+      "total": 42,
+      "length": "s15",
+      "start": 10,
+      "expected": {
+        "start": 10,
+        "duration": 15
+      }
+    },
+    {
+      "_label": "le passage glisse pour tenir",
+      "output": "video",
+      "total": 42,
+      "length": "s15",
+      "start": 40,
+      "expected": {
+        "start": 27,
+        "duration": 15
+      }
+    },
+    {
+      "_label": "la moitié",
+      "output": "video",
+      "total": 200,
+      "length": "q2",
+      "start": 0,
+      "expected": {
+        "start": 0,
+        "duration": 100
+      }
+    },
+    {
+      "_label": "trois quarts, posés plus loin",
+      "output": "video",
+      "total": 200,
+      "length": "q3",
+      "start": 80,
+      "expected": {
+        "start": 50,
+        "duration": 150
+      }
+    },
+    {
+      "_label": "un départ négatif",
+      "output": "video",
+      "total": 42,
+      "length": "s5",
+      "start": -3,
+      "expected": {
+        "start": 0,
+        "duration": 5
+      }
+    },
+    {
+      "_label": "un GIF borné à six secondes",
+      "output": "gif",
+      "total": 30,
+      "length": "all",
+      "start": 12,
+      "expected": {
+        "start": 12,
+        "duration": 6
+      }
+    },
+    {
+      "_label": "plus long que le média",
+      "output": "video",
+      "total": 4,
+      "length": "s15",
+      "start": 2,
+      "expected": {
+        "start": 0,
+        "duration": 4
+      }
+    },
+    {
+      "_label": "durée inconnue",
+      "output": "video",
+      "total": null,
+      "length": "all",
+      "start": 9,
+      "expected": {
+        "start": 0,
+        "duration": 6
+      }
+    }
+  ],
+  "trims": [
+    {
+      "_label": "avancer le début",
+      "handle": "start",
+      "to": 10,
+      "output": "video",
+      "total": 42,
+      "window": {
+        "start": 0,
+        "duration": 42
+      },
+      "expected": {
+        "start": 10,
+        "duration": 32
+      }
+    },
+    {
+      "_label": "le début ne passe pas la fin",
+      "handle": "start",
+      "to": 41.8,
+      "output": "video",
+      "total": 42,
+      "window": {
+        "start": 0,
+        "duration": 42
+      },
+      "expected": {
+        "start": 41,
+        "duration": 1
+      }
+    },
+    {
+      "_label": "reculer la fin",
+      "handle": "end",
+      "to": 20,
+      "output": "video",
+      "total": 42,
+      "window": {
+        "start": 5,
+        "duration": 37
+      },
+      "expected": {
+        "start": 5,
+        "duration": 15
+      }
+    },
+    {
+      "_label": "la fin ne passe pas le début",
+      "handle": "end",
+      "to": 2,
+      "output": "video",
+      "total": 42,
+      "window": {
+        "start": 5,
+        "duration": 10
+      },
+      "expected": {
+        "start": 5,
+        "duration": 1
+      }
+    },
+    {
+      "_label": "la fin bute sur le média",
+      "handle": "end",
+      "to": 90,
+      "output": "video",
+      "total": 42,
+      "window": {
+        "start": 5,
+        "duration": 10
+      },
+      "expected": {
+        "start": 5,
+        "duration": 37
+      }
+    },
+    {
+      "_label": "un GIF : la fin s’arrête à six secondes",
+      "handle": "end",
+      "to": 20,
+      "output": "gif",
+      "total": 30,
+      "window": {
+        "start": 4,
+        "duration": 3
+      },
+      "expected": {
+        "start": 4,
+        "duration": 6
+      }
+    },
+    {
+      "_label": "un GIF : le début ne s’éloigne pas de plus de six",
+      "handle": "start",
+      "to": 0,
+      "output": "gif",
+      "total": 30,
+      "window": {
+        "start": 10,
+        "duration": 3
+      },
+      "expected": {
+        "start": 7,
+        "duration": 6
+      }
+    }
+  ]
+}

@@ -1,7 +1,11 @@
 package me.meeshy.sdk.model.imagine
 
-/** Comment un lien se peint : laissé dans le texte, ou à part. La bannière et le fond demandent une image d'aperçu. */
+/**
+ * Comment un lien se peint : laissé dans le texte, ou à part. Un contenu Meeshy public s'offre d'abord en [CONTENT], la carte
+ * qu'il a dans une conversation ; la bannière et le fond demandent une image d'aperçu.
+ */
 enum class CardLinkForm(val id: String) {
+    CONTENT("content"),
     TEXT("text"),
     CHIP("chip"),
     CARD("card"),
@@ -10,16 +14,17 @@ enum class CardLinkForm(val id: String) {
     ;
 
     /** La forme qui se peint : celle voulue, sinon la carte. */
-    fun painted(hasImage: Boolean, backdropTaken: Boolean): CardLinkForm =
-        if (this in offered(hasImage, backdropTaken)) this else CARD
+    fun painted(hasImage: Boolean, backdropTaken: Boolean, isContent: Boolean = false): CardLinkForm =
+        if (this in offered(hasImage, backdropTaken, isContent)) this else CARD
 
     companion object {
-        val DEFAULT: CardLinkForm = CARD
+        val DEFAULT: CardLinkForm = CONTENT
 
         fun of(id: String?): CardLinkForm? = entries.firstOrNull { it.id == id }
 
-        fun offered(hasImage: Boolean, backdropTaken: Boolean): List<CardLinkForm> = entries.filter { form ->
+        fun offered(hasImage: Boolean, backdropTaken: Boolean, isContent: Boolean = false): List<CardLinkForm> = entries.filter { form ->
             when (form) {
+                CONTENT -> isContent
                 TEXT, CHIP, CARD -> true
                 BANNER -> hasImage
                 BACKDROP -> hasImage && !backdropTaken

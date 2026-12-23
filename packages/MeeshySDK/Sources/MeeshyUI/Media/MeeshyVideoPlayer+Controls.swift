@@ -264,7 +264,7 @@ internal struct _InlineOverlayControls: View {
         .accessibilityLabel(manager.isPlaying
             ? String(localized: "media.video.pause", defaultValue: "Pause", bundle: .module)
             : String(localized: "media.video.play", defaultValue: "Lire la vidéo", bundle: .module))
-        .playbackHoldAdjust(manager.playbackAdjustment, onTap: { manager.togglePlayPause() })
+        .playbackHoldAdjust(manager.playbackAdjustment, showsSpeed: !controls.contains(.speed), onTap: { manager.togglePlayPause() })
         .mediaPlayControlAnchor(attachmentId: attachmentId)
     }
 

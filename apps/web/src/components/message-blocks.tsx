@@ -353,10 +353,14 @@ export function Check({
   isMine,
   sendStartedAt,
   progressKey,
+  onFill = false,
   onOpen,
 }: {
   status: Delivery;
   isMine: boolean;
+  /** La coche repose sur l'aplat de MA bulle (#10794) : « lu » s'y pose sur une
+   * pastille claire, l'indigo sur l'indigo de marque ne rendant que 1,41:1. */
+  onFill?: boolean;
   /** `clientMessageId` du message en envoi (#16134) — la pastille y lit SA
    * progression de téléversement, à la place de l'horloge. */
   progressKey?: string;
@@ -384,13 +388,21 @@ export function Check({
   if (!isMine) return null;
   const check = CHECKS[status];
   if (!check) return null;
-  const glyph = (
+  const onBadge = check.read && onFill;
+  const mark = (
     <Glyph
       name={check.name}
       size={check.size}
       {...(onOpen === undefined ? { title: statusLabel(status) } : {})}
-      {...(check.read ? { style: { color: 'var(--color-read)' } } : {})}
+      {...(check.read ? { style: { color: onBadge ? 'var(--ios-indigo-600)' : 'var(--color-read)' } } : {})}
     />
+  );
+  const glyph = onBadge ? (
+    <span data-read-badge className="inline-flex items-center rounded-full px-1 py-0.5" style={{ backgroundColor: 'var(--ios-on-brand)' }}>
+      {mark}
+    </span>
+  ) : (
+    mark
   );
   const node =
     onOpen === undefined ? (

@@ -44,6 +44,8 @@ data class ContentCard(
     val imagerSeed: PublicationVisualSeed = PublicationVisualSeed.of(postId),
     /** L'original et les traductions du texte, avec la langue servie (#21338). */
     val textVersions: ContentCardTextVersions = ContentCardTextVersions.None,
+    /** Tout le monde peut le lire, l'original d'une republication compris : la seule audience qu'une image emporte (#26088). */
+    val isPublic: Boolean = false,
 ) {
     /**
      * Le texte de la zone du bas : dans la langue choisie sur les drapeaux du MESSAGE qui porte la carte quand le
@@ -113,6 +115,7 @@ object ContentCardProjection {
     private const val MAX_HEIGHT_DP = 350
     private const val PORTRAIT_MAX_HEIGHT_DP = 420
     private const val MILLIS_PER_SECOND = 1000
+    private const val PUBLIC = "PUBLIC"
     private const val BACKGROUND_SOUND_SUFFIX = "-audio"
 
     private object NoPreferences : LanguageResolver.ContentLanguagePreferences {
@@ -159,6 +162,7 @@ object ContentCardProjection {
             } else {
                 ContentCardTextVersions.of(post.content, post.originalLanguage, post.translations, servedText)
             },
+            isPublic = isPublic(post.visibility) && (post.repostOf?.visibility?.let(::isPublic) ?: true),
         )
     }
 
@@ -224,6 +228,8 @@ object ContentCardProjection {
     private fun String?.isVideo(): Boolean = this?.trim()?.lowercase()?.startsWith("video/") == true
 
     private fun String?.isAudio(): Boolean = this?.trim()?.lowercase()?.startsWith("audio/") == true
+
+    private fun isPublic(visibility: String?): Boolean = visibility.equals(PUBLIC, ignoreCase = true)
 
     private fun Int?.counted(): Int = (this ?: 0).coerceAtLeast(0)
 }
