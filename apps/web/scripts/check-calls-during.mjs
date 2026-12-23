@@ -290,8 +290,11 @@ try {
       check(await appears(page, '[data-call-bubble="right"]', 3000), `${label} : la flèche droite ramène la bulle à droite`);
 
       // ------------------------------------------------ 6. revenir en un geste, raccrocher
+      /* #24334 — la bulle reste à sa place, sous l'écran qui grandit depuis elle, jusqu'à ce qu'il soit posé. */
       await page.click('[data-call-bubble-body]');
       check(await appears(page, '[data-call-screen]'), `${label} : toucher la bulle rend l'écran d'appel`);
+      const landed = await page.waitForSelector('[data-call-bubble]', { state: 'detached', timeout: 3000 }).then(() => true, () => false);
+      check(landed, `${label} : l'écran d'appel posé, la bulle est partie`);
 
       // ------------------------------------------------ 7. l'image dans l'image (bouton de l'en-tête, entre Réduire et Conversation, #17329)
       const pipButton = await page.$('[data-call-pip]');
