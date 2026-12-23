@@ -10,7 +10,7 @@ import MeeshySDK
 @MainActor
 final class AppearanceDepthRenderingTests: XCTestCase {
 
-    private static let palettes = #"{"light":{"base":"#F7F7FB","ink":"#1E1B4B","soft":"#E4E4F0"},"dark":{"base":"#0F0E1A","ink":"#C7C5F0","soft":"#1B1A2E"}}"#
+    private static let palettes = ##"{"light":{"base":"#F7F7FB","ink":"#1E1B4B","soft":"#E4E4F0"},"dark":{"base":"#0F0E1A","ink":"#C7C5F0","soft":"#1B1A2E"}}"##
     private static let backdrop = #"{"angle":160,"stops":[{"role":"base","at":0},{"role":"soft","at":1}],"blobs":[{"x":0.2,"y":0.1,"r":0.6,"role":"accent","opacity":0.1}]}"#
     private static let stroke = #"{"d":"M0 0L10 10","role":"ink","opacity":0.08,"width":1}"#
 
