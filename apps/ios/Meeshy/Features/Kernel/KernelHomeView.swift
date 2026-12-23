@@ -27,7 +27,7 @@ struct KernelHomeView: View {
     }
 
     var body: some View {
-        VStack(spacing: MeeshySpacing.sm) {
+        VStack(spacing: MeeshySpacing.md) {
             KernelHomeChipsBar(selected: current, onShow: show, onSettings: { settings = true }, servesMessages: showsMessages)
                 .padding(.top, MeeshySpacing.sm)
             content.frame(maxHeight: .infinity)

@@ -60,7 +60,7 @@ nonisolated enum ComposerDrawerTab: String, Hashable, CaseIterable, Sendable {
         case .location: return String(localized: "composer.attach.location", defaultValue: "Position", bundle: .main)
         case .contact: return String(localized: "composer.attach.contact", defaultValue: "Contact", bundle: .main)
         case .emoji: return String(localized: "composer.drawer.tab.emoji", defaultValue: "Emoji", bundle: .main)
-        case .kernel: return String(localized: "composer.drawer.tab.myKernel", defaultValue: "My Kernel", bundle: .main)
+        case .kernel: return String(localized: "composer.drawer.tab.myKernel", defaultValue: "Kernel", bundle: .main)
         }
     }
 

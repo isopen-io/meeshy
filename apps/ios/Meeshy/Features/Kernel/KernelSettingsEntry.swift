@@ -23,7 +23,7 @@ struct KernelSettingsEntry: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SettingsSectionHeader(title: String(localized: "kernel.title", defaultValue: "My Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
+            SettingsSectionHeader(title: String(localized: "kernel.title", defaultValue: "Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
             MeeshyGroupCard(surface: .accent, tint: MeeshyColors.brandPrimary, label: "\(Self.open). \(Self.summary)", onPress: { isPresented = true }) {
                 layout {
                     KernelVaultArt(side: 84).accessibilityHidden(true)

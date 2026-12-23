@@ -36,6 +36,8 @@ struct ComposerPanelGrabHandle: View {
                     .lineLimit(1)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
                     .foregroundStyle(color)
+                    .padding(.top, MeeshySpacing.xs)
+                    .padding(.bottom, MeeshySpacing.sm)
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
