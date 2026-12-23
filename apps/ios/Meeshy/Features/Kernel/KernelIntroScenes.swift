@@ -247,7 +247,7 @@ struct KernelDefenseScene: View {
     /// Ce que le dernier échec a déclenché : une pause, ou la fin.
     private var verdict: some View {
         VStack(spacing: 3) {
-            Image(systemName: isDestroyed ? "trash.fill" : "pause.fill").font(MeeshyFont.relative(17, weight: .bold))
+            Image(systemName: isDestroyed ? "trash.fill" : "hourglass").font(MeeshyFont.relative(17, weight: .bold))
             Text(rung.map(KernelIntroCopy.pause) ?? "").font(MeeshyFont.relative(14, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
         }
         .foregroundStyle(.white)

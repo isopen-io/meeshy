@@ -65,32 +65,13 @@ nonisolated enum KernelSceneClock {
     }
 }
 
-/// Ce que chaque type de code oppose à qui devine : compté, jamais estimé.
+/// Un exemple de chaque type de code, noté par la vraie règle de solidité.
 extension KernelCodeKind {
-    /// Les codes de la longueur minimale : dix chiffres par case, ou des lettres
-    /// et des chiffres mêlés (ni tout en lettres, ni tout en chiffres).
-    nonisolated var combinations: Int {
-        switch self {
-        case .digits: Self.power(10, minimumLength)
-        case .alphanumeric: Self.power(36, minimumLength) - Self.power(26, minimumLength) - Self.power(10, minimumLength)
-        }
-    }
-
-    /// Deux chiffres significatifs, arrondis vers le bas : « plus de » reste vrai.
-    nonisolated var announcedCombinations: Int {
-        let unit = Self.power(10, max(0, String(combinations).count - 2))
-        return combinations / unit * unit
-    }
-
     /// Le code que l'aperçu tape : il respecte les règles qu'il illustre.
     nonisolated var sample: String { self == .digits ? "849273" : "k7m2p9xa" }
 
     nonisolated var sampleStrength: Int {
         KernelCodeChecklist.evaluate(sample, kind: self, personalWords: []).strength
-    }
-
-    private nonisolated static func power(_ base: Int, _ exponent: Int) -> Int {
-        (0..<exponent).reduce(1) { product, _ in product * base }
     }
 }
 

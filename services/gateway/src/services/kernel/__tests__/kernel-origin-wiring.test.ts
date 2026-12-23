@@ -14,6 +14,7 @@ import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER } from '../
 import { processKernelEffects } from '../kernel-effects';
 import type { MediaObjectStore } from '../../storage/objects/MediaObjectStore';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
+import { sealedKey } from './kernel-sealed-fixtures';
 import { broadcastToUser } from '../../../utils/socket-broadcast';
 
 jest.mock('../../../utils/socket-broadcast', () => ({ broadcastToUser: jest.fn() }));
@@ -69,8 +70,8 @@ async function createThroughTheRoutes(instance: FastifyInstance, origin: unknown
     url: '/kernel/setup/finish',
     payload: {
       registrationRecord: finish.registrationRecord,
-      wrappedMasterKey: 'wrapped-mk',
-      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: `wrapped-${category}` })),
+      wrappedMasterKey: sealedKey('wrapped-mk'),
+      categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`wrapped-${category}`) })),
       ...(origin === undefined ? {} : { origin }),
     },
   });
@@ -116,7 +117,7 @@ describe('kernel:state — l’origine passe du corps HTTP à l’événement', 
 
     const finished = await instance.inject({
       method: 'POST', url: '/kernel/code/finish', headers: { 'x-kernel-session': session },
-      payload: { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: 'w', origin: ORIGIN },
+      payload: { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord: fin.registrationRecord, wrappedKey: sealedKey('w'), origin: ORIGIN },
     });
 
     expect(finished.statusCode).toBe(200);
