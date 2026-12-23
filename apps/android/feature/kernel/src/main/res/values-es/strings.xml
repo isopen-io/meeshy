@@ -7,4 +7,7 @@
     <string name="kernel_error_password_not_set">Tu cuenta aún no tiene contraseña. Crea una para borrar tu Kernel.</string>
     <string name="kernel_error_too_many_attempts">Demasiados intentos. Vuelve a intentarlo dentro de una hora.</string>
     <string name="kernel_destroy_create_password">Crear una contraseña</string>
+    <string name="kernel_keep_line_preview">Vista previa</string>
+    <string name="kernel_keep_line_remove">Quitar</string>
+    <string name="kernel_keep_line_removeNamed">Quitar %1$s</string>
 </resources>

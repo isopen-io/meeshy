@@ -7,4 +7,7 @@
     <string name="kernel_error_password_not_set">لا توجد كلمة مرور لحسابك بعد. أنشئ واحدة لمحو Kernel.</string>
     <string name="kernel_error_too_many_attempts">محاولات كثيرة جدًا. أعد المحاولة بعد ساعة.</string>
     <string name="kernel_destroy_create_password">إنشاء كلمة مرور</string>
+    <string name="kernel_keep_line_preview">معاينة</string>
+    <string name="kernel_keep_line_remove">إزالة</string>
+    <string name="kernel_keep_line_removeNamed">إزالة %1$s</string>
 </resources>

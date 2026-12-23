@@ -41,6 +41,9 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 private const val MAX_VIEWER_EDGE = 2_048
 
+/** Les types dont la visionneuse montre le contenu ; les autres disent qu'ils n'ont pas d'aperçu. */
+internal fun kernelShowsPicture(mimeType: String): Boolean = mimeType.startsWith("image/")
+
 /** Ce que la visionneuse montre : la lecture en cours, une image, un type sans aperçu, ou un échec. */
 private sealed interface Viewing {
     data class Reading(val fraction: Double) : Viewing
@@ -56,18 +59,24 @@ private sealed interface Viewing {
  */
 @Composable
 internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
+    KernelViewer(entry.id, entry.manifest.name, entry.manifest.mimeType, read = { progress -> read(entry, progress) }, onClose = onClose)
+}
+
+/** La même visionneuse, pour un clair que [read] rend sans passer par le coffre : ce qu'on s'apprête à y ajouter (#26100). */
+@Composable
+internal fun KernelViewer(id: String, name: String, mimeType: String, read: suspend ((Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    val holder = remember(entry.id) { PlainHolder() }
-    DisposableEffect(entry.id) { onDispose { holder.wipe() } }
-    val viewing by produceState<Viewing>(Viewing.Reading(0.0), entry.id) {
+    val holder = remember(id) { KernelPlainHolder() }
+    DisposableEffect(id) { onDispose { holder.wipe() } }
+    val viewing by produceState<Viewing>(Viewing.Reading(0.0), id) {
         value = try {
-            val plain = read(entry) { value = Viewing.Reading(it) }
+            val plain = read { value = Viewing.Reading(it) }
             when {
                 plain == null -> Viewing.Failed
                 !holder.keep(plain) -> Viewing.Failed
-                !entry.manifest.mimeType.startsWith("image/") -> Viewing.NoPreview.also { holder.wipePlain() }
+                !kernelShowsPicture(mimeType) -> Viewing.NoPreview.also { holder.wipePlain() }
                 else -> {
-                    val image = decodeErasingOnCancel(plain)
+                    val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
                     holder.wipePlain()
                     if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
                 }
@@ -90,7 +99,7 @@ internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Doubl
             }
             is Viewing.Picture -> Image(
                 bitmap = shown.image,
-                contentDescription = entry.manifest.name,
+                contentDescription = name,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -112,7 +121,7 @@ private fun ViewerMessage(text: String, modifier: Modifier) {
  * Le clair lu pour la visionneuse : ses octets s'effacent dès l'image décodée, et l'image elle-même à la fermeture —
  * jamais laissés au ramasse-miettes. Une lecture qui aboutit APRÈS la fermeture est effacée aussitôt reçue.
  */
-private class PlainHolder {
+internal class KernelPlainHolder {
     private var plain: ByteArray? = null
     private var image: Bitmap? = null
     private var closed = false
@@ -145,21 +154,21 @@ private class PlainHolder {
 }
 
 /** Une visionneuse fermée pendant le décodage écrase l'image décodée au lieu de la laisser au ramasse-miettes. */
-private suspend fun decodeErasingOnCancel(bytes: ByteArray): Bitmap? {
+internal suspend fun decodeErasingOnCancel(bytes: ByteArray, maxEdge: Int): Bitmap? {
     val decoded = AtomicReference<Bitmap?>(null)
     return try {
-        withContext(Dispatchers.Default) { decode(bytes).also(decoded::set) }
+        withContext(Dispatchers.Default) { decode(bytes, maxEdge).also(decoded::set) }
     } catch (cancelled: CancellationException) {
         decoded.get()?.eraseIfMutable()
         throw cancelled
     }
 }
 
-private fun decode(bytes: ByteArray): Bitmap? {
+private fun decode(bytes: ByteArray, maxEdge: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > MAX_VIEWER_EDGE) sample *= 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxEdge) sample *= 2
     val options = BitmapFactory.Options().apply {
         inSampleSize = sample
         inMutable = true

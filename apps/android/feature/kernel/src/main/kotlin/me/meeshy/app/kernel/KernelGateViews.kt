@@ -80,6 +80,7 @@ internal fun KernelUnlockGate(
     onUnlock: suspend (String) -> KernelUnlockOutcome?,
     onCancel: () -> Unit,
     category: KernelCategory? = null,
+    padModifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -103,7 +104,7 @@ internal fun KernelUnlockGate(
         warning = warning?.let { warningLine(it) },
         isWorking = submitting || isWorking,
         rejection = rejection,
-        modifier = Modifier.fillMaxSize(),
+        modifier = padModifier,
         onSubmit = { code ->
             submitting = true
             scope.launch {

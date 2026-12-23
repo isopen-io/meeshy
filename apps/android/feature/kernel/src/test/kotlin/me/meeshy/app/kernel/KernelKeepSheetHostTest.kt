@@ -53,6 +53,8 @@ class KernelKeepSheetHostTest {
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+    private fun describes(text: String) = compose.onAllNodesWithContentDescription(text).fetchSemanticsNodes().isNotEmpty()
+
     /** Un Kernel déjà créé, fermé : la feuille montre sa porte. */
     private fun lockedKernel(): KeepGateway {
         val gateway = KeepGateway()
@@ -90,8 +92,7 @@ class KernelKeepSheetHostTest {
 
         sheet(parts, AtomicInteger(0))
 
-        settle { shows("Filed in Images.") }
-        assertThat(shows("beach.jpg")).isTrue()
+        settle { describes("beach.jpg. Filed in Images.") }
         assertThat(shows("Add to Kernel")).isTrue()
     }
 
@@ -103,7 +104,8 @@ class KernelKeepSheetHostTest {
         sheet(parts, AtomicInteger(0))
 
         settle { shows("2 media") }
-        assertThat(shows("Each media is filed by its type.")).isTrue()
+        assertThat(describes("a.jpg. Filed in Images.")).isTrue()
+        assertThat(describes("b.mp4. Filed in Videos.")).isTrue()
     }
 
     @Test

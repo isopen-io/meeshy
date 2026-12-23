@@ -1,11 +1,13 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelRootLaw
@@ -42,6 +44,7 @@ internal fun KernelVaultFlow(
     settingUp: Boolean,
     onSettingUp: (Boolean) -> Unit,
     actions: KernelFlowActions,
+    padModifier: Modifier = Modifier.fillMaxSize(),
     open: @Composable (requestDestroy: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -76,6 +79,7 @@ internal fun KernelVaultFlow(
             creationUnconfirmed = state.creationUnconfirmed,
             onUnlock = actions.unlock,
             onCancel = actions.leave,
+            padModifier = padModifier,
         )
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,
