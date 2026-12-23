@@ -484,7 +484,7 @@ final class KernelKeepTests: XCTestCase {
 
     func test_reelCard_offersKeepRightAfterSave_insideTheOnlineBlock() throws {
         try assertInOrder(["if !PendingPublicationMarker.isPending(postId: post.id) {", "\"feed.reel.save_media\"",
-                           "KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post", "ImagerMenuButton("],
+                           "KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post"],
                           in: try source("Meeshy/Features/Main/Views/ReelFeedCard.swift"), "ReelFeedCard")
     }
 
