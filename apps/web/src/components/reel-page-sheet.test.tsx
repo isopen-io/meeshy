@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { REEL_STUDIO } from '@/lib/api/fixtures-reels';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
+import { silencePlayback } from '@/lib/export/imager-door';
 import type { SceneYield } from '@/lib/view/scene-yields';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -136,6 +137,21 @@ describe('ReelPage — sous la feuille, en pause sous son affiche floutée (#113
     });
     expect(calls).toEqual(['pause', 'play']);
     expect(veilOf(container)).toBeNull();
+  });
+});
+
+describe('ReelPage — sous l’atelier « Imager » (#25965)', () => {
+  test('ouvrir l’atelier met le réel en pause, NET ; le fermer le relance', async () => {
+    const { container, calls } = await mountPlaying();
+    let end: () => void = () => undefined;
+    await act(async () => {
+      end = silencePlayback();
+    });
+    expect(calls).toContain('pause');
+    expect(calls).not.toContain('play');
+    expect(veilOf(container)).toBeNull();
+    await act(async () => end());
+    expect(calls.at(-1)).toBe('play');
   });
 });
 

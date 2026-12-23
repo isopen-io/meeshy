@@ -14,7 +14,7 @@ import { PersonName } from '@/components/person-name';
 import { GlyphSvg } from '@/components/glyph';
 import { CommentReactionBar } from '@/components/comment-reaction-bar';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
-import { useImagerGesture } from '@/components/imager-wand';
+import { preloadImager, useImagerGesture } from '@/components/imager-wand';
 import { PopOn } from '@/components/toggle-pop';
 import type {
   CommentGestureIssue,
@@ -249,6 +249,7 @@ function CommentImageButton({ language, onImage, onImageQuick }: { readonly lang
     <button
       type="button"
       data-comment-rail-image=""
+      onPointerDownCapture={preloadImager}
       {...quick}
       onClick={onClick}
       aria-label={translate(language, 'comments.action.image')}

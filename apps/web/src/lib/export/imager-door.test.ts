@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 
 import { createMediaCoordinator } from '@/lib/view/media-coordinator';
 
-import { createImagerPreload, silencePlayback } from './imager-door';
+import { createImagerPreload } from '@/components/imager-wand';
+
+import { silencePlayback } from './imager-door';
 
 const player = (options: { readonly paused?: boolean; readonly live?: boolean } = {}) => {
   const state = { paused: options.paused ?? false, pauses: 0 };

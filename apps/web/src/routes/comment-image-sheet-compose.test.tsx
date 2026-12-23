@@ -85,7 +85,7 @@ const mountSheet = async (value: CommentImageRequest) => {
 /** Ouvre la facette « Composition » : Contenu, puis sa puce s'il y en a plusieurs. */
 const openCompose = async () => {
   await mounter.click(document.querySelector('[data-export-section="content"]'));
-  const facet = document.querySelector('[data-export-facet="compose"]');
+  const facet = document.querySelector<HTMLElement>('[data-export-facet="compose"]');
   if (facet !== null) await mounter.click(facet);
   await mounter.settle();
 };
