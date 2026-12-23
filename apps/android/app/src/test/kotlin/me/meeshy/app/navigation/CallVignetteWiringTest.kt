@@ -43,6 +43,20 @@ class CallVignetteWiringTest {
     }
 
     @Test
+    fun `the vignette reads no link state, so a reduced call never contradicts the full screen (#24308, #25891)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        val vignetteHost = host.substring(host.indexOf("internal fun MinimizedCallVignette("))
+        val frame = source("../core/model/src/main/kotlin/me/meeshy/sdk/model/call/CallReducedFrame.kt")
+        listOf("signalingDegraded", "networkLost", "connectionQuality").forEach {
+            assertWithMessage("l'hôte de la vignette ne lit pas : $it").that(vignetteHost).doesNotContain(it)
+            assertWithMessage("la vignette ne reçoit pas : $it").that(vignette).doesNotContain(it)
+        }
+        listOf("isReconnecting", "isSignalingDegraded", "isPeerReconnecting", "isNetworkLost").forEach {
+            assertWithMessage("la vignette ne décide rien du lien : $it").that(frame).doesNotContain(it)
+        }
+    }
+
+    @Test
     fun `the vignette host hands over my camera and the stop of my share, the pill's own (#24128)`() {
         val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
         assertThat(host).contains("selfVideo = localTrack?.let")
