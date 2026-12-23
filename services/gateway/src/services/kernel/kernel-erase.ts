@@ -11,21 +11,14 @@
  * suivant n'existe. Un lien de courriel porte la sienne DANS le jeton.
  */
 import { randomBytes } from 'node:crypto';
-import type { KernelPrisma } from './KernelVaultService';
-
-/**
- * « Ce champ optionnel n'a pas de valeur », tel que MongoDB le stocke (#22267).
- * Prisma n'écrit PAS un champ optionnel que `create` ne nomme pas, et
- * `{ champ: null }` ne trouve que les `null` explicites : un coffre neuf
- * (`opaqueRecord` absent) n'était donc jamais trouvé par l'écriture
- * conditionnelle de `finishSetup`, ni un jeton de destruction neuf (`usedAt`).
- */
-export function unset<F extends string>(field: F): { OR: Array<Record<F, null | { isSet: false }>> } {
-  return { OR: [{ [field]: null } as Record<F, null>, { [field]: { isSet: false } } as Record<F, { isSet: false }>] };
-}
+import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 export type KernelErasure = { readonly vaultId: string; readonly epoch: number; readonly erasedAt: Date };
 
+type RemoveFiles = (keys: readonly string[]) => Promise<void>;
+
+/** Durée de vie d'un essai OPAQUE en cours : passé ce délai, il compte comme un échec. */
+export const KERNEL_PENDING_ATTEMPT_MS = 2 * 60 * 1000;
 /** Le lien « Tout supprimer maintenant » vit 7 jours. */
 export const KERNEL_DESTROY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -40,8 +33,14 @@ export function destroyTokenEpoch(token: string): number | null {
   return epoch === undefined ? null : Number(epoch);
 }
 
+/** Les clés de stockage des parts d'un élément : `kernel/<coffre>/<élément>/<n>`. */
+export function kernelPartKeys(item: { storageKey: string; partCount: number }): string[] {
+  if (!item.storageKey) return [];
+  return Array.from({ length: Math.max(0, item.partCount) }, (_, n) => `${item.storageKey}/${n}`);
+}
+
 /** Les clés, les sessions et les liens de l'époque effacée. */
-export async function eraseKernelAccess(prisma: KernelPrisma, { vaultId, epoch, erasedAt }: KernelErasure): Promise<void> {
+async function eraseKernelAccess(prisma: KernelPrisma, { vaultId, epoch, erasedAt }: KernelErasure): Promise<void> {
   const upToEpoch = { vaultId, epoch: { lte: epoch } };
   await prisma.kernelCategoryKey.deleteMany({ where: upToEpoch });
   await prisma.kernelSession.deleteMany({ where: upToEpoch });
@@ -49,15 +48,53 @@ export async function eraseKernelAccess(prisma: KernelPrisma, { vaultId, epoch, 
 }
 
 /** Les éléments de l'époque effacée, fichiers d'abord. */
-export async function eraseKernelItems(
+async function eraseKernelItems(
   prisma: KernelPrisma,
   { vaultId, epoch }: KernelErasure,
-  removeFiles: (item: { storageKey: string; partCount: number }) => Promise<void>
+  removeFiles: RemoveFiles
 ): Promise<void> {
   for (;;) {
     const batch = await prisma.kernelItem.findMany({ where: { vaultId, epoch: { lte: epoch } }, take: 200, select: { id: true, storageKey: true, partCount: true } });
     if (batch.length === 0) return;
-    for (const item of batch) await removeFiles(item);
+    for (const item of batch) await removeFiles(kernelPartKeys(item));
     await prisma.kernelItem.deleteMany({ where: { id: { in: batch.map(({ id }) => id) } } });
   }
+}
+
+/**
+ * Remet le compteur à zéro, borné à ce qui existait à `asOf` : un effacement
+ * en retard ne rend pas ses essais à qui devine le code du coffre suivant.
+ */
+export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, asOf: Date): Promise<void> {
+  await prisma.kernelAttemptLedger.updateMany({
+    where: {
+      vaultId,
+      AND: [
+        { OR: [...unset('lastFailureAt').OR, { lastFailureAt: { lte: asOf } }] },
+        { OR: [...unset('pendingExpiresAt').OR, { pendingExpiresAt: { lte: new Date(asOf.getTime() + KERNEL_PENDING_ATTEMPT_MS) } }] },
+      ],
+    },
+    data: { consecutiveFailures: 0, lockedUntil: null, pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null },
+  });
+}
+
+/** Tout ce qui reste d'une époque en DESTROYING, puis DESTROYED. Rejouable : c'est aussi la reprise d'un effacement interrompu. */
+export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles): Promise<void> {
+  await eraseKernelAccess(prisma, erasure);
+  await resetKernelLedger(prisma, erasure.vaultId, erasure.erasedAt);
+  await eraseKernelItems(prisma, erasure, removeFiles);
+  await settledWrite(prisma, (tx) => tx.kernelVault.updateMany({
+    where: { id: erasure.vaultId, epoch: erasure.epoch, state: 'DESTROYING' },
+    data: { state: 'DESTROYED' },
+  }));
+}
+
+/** Les effacements commencés avant `before` et jamais finis, les plus anciens d'abord. */
+export async function interruptedErasures(prisma: KernelPrisma, before: Date): Promise<readonly KernelErasure[]> {
+  const vaults = await prisma.kernelVault.findMany({
+    where: { state: 'DESTROYING', OR: [...unset('destroyedAt').OR, { destroyedAt: { lte: before } }] },
+    orderBy: { destroyedAt: 'asc' },
+    take: 50,
+  });
+  return vaults.map(({ id, epoch, destroyedAt }) => ({ vaultId: id, epoch, erasedAt: destroyedAt ?? before }));
 }

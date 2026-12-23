@@ -130,6 +130,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       folders: Array.isArray(body.folders)
         ? (body.folders as Array<Record<string, unknown>>).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) }))
         : [],
+      epoch: body.epoch,
       origin: kernelOrigin(body.origin),
     }));
   }));

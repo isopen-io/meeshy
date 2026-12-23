@@ -93,7 +93,17 @@ function harness() {
     };
   };
   const vault = () => prisma.kernelVault.rows[0];
-  return { prisma, service, effects, alerts, advance, register, create, attempt, addItem, erase, staleRead, vault };
+  /** Les `times` prochaines écritures conditionnelles perdent un conflit MongoDB. */
+  const conflict = (times: number) => {
+    const run = prisma.$transaction;
+    let left = times;
+    prisma.$transaction = async (write) => {
+      if (left <= 0) return run(write);
+      left -= 1;
+      throw Object.assign(new Error('write conflict'), { code: 'P2034' });
+    };
+  };
+  return { prisma, service, effects, alerts, advance, register, create, attempt, addItem, erase, staleRead, vault, conflict };
 }
 
 describe('un effacement en retard ne touche pas le Kernel recréé', () => {
@@ -239,6 +249,15 @@ describe('le lien du courriel ne vaut que pour le Kernel qui l’a émis', () =>
     expect(h.vault()).toMatchObject({ state: 'ACTIVE', epoch: 2 });
   });
 
+  it('un effacement qui échoue ne le consomme pas', async () => {
+    const { h, token } = await withLink();
+    h.conflict(6);
+    await expect(h.service.destroyWithEmailToken(USER, token, null)).rejects.toThrow();
+    expect(h.vault().state).toBe('ACTIVE');
+    await h.service.destroyWithEmailToken(USER, token, null);
+    expect(h.vault().state).toBe('DESTROYED');
+  });
+
   it('émis avant ce lot, sans époque, il sert encore', async () => {
     const { h, row } = await withLink();
     const { hashKernelToken } = await import('../KernelVaultService');
@@ -255,6 +274,31 @@ describe('créer ou changer le code reste dans son époque', () => {
     h.staleRead(async () => { await h.erase(); await h.register('777333'); });
     await expect(h.service.finishSetup(USER, late)).rejects.toMatchObject({ code: 'VAULT_EXISTS' });
     expect(h.vault()).toMatchObject({ state: 'ACTIVE', epoch: 2, opaqueRecord: null });
+  });
+
+  it('une création qui nomme une époque dépassée est refusée ; sans époque, un ancien client crée toujours', async () => {
+    const h = harness();
+    const late = await h.register('483920');
+    await h.erase();
+    await h.register('777333');
+    await expect(h.service.finishSetup(USER, { ...late, epoch: 1 })).rejects.toMatchObject({ code: 'INVALID_INPUT', details: { reason: 'epoch' } });
+    expect(h.vault()).toMatchObject({ epoch: 2, opaqueRecord: null });
+    await expect(h.service.finishSetup(USER, { ...(await h.register('777333')), epoch: 2 })).resolves.toBeTruthy();
+    const old = harness();
+    await expect(old.create('483920')).resolves.toBeTruthy();
+  });
+
+  it('un conflit d’écriture au changement de code se rejoue, sans fermer la session', async () => {
+    const h = harness();
+    const { sessionToken } = await h.create('483920');
+    const start = opaque.client.startRegistration({ password: '111222' });
+    const { registrationResponse } = await h.service.startCodeChange(USER, sessionToken, 'VAULT', start.registrationRequest);
+    const { registrationRecord } = opaque.client.finishRegistration({
+      password: '111222', registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    h.conflict(1);
+    await h.service.finishCodeChange(USER, sessionToken, { target: 'VAULT', registrationRecord, wrappedKey: sealedKey('autre') });
+    expect(await h.attempt('111222')).toBe(true);
   });
 
   it('un changement de code resté en suspens ne remplace pas le code du nouveau', async () => {
@@ -292,11 +336,7 @@ describe('un effacement va au bout', () => {
   it('un conflit d’écriture ne le fait pas passer pour fait', async () => {
     const h = harness();
     await h.create('483920');
-    const run = h.prisma.$transaction;
-    h.prisma.$transaction = async () => {
-      h.prisma.$transaction = run;
-      throw Object.assign(new Error('write conflict'), { code: 'P2034' });
-    };
+    h.conflict(1);
     await h.erase();
     expect(h.vault().state).toBe('DESTROYED');
   });

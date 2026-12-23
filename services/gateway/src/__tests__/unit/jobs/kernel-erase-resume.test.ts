@@ -1,0 +1,101 @@
+/**
+ * Un effacement du Kernel interrompu reprend tout seul (#26093) : au démarrage
+ * puis à intervalle régulier, un nœud à la fois, sans toucher un Kernel recréé.
+ */
+import { KernelEraseResumeJob, KERNEL_ERASE_GRACE_MS } from '../../../jobs/kernel-erase-resume';
+import { fakeKernelPrisma } from '../../../services/kernel/__tests__/kernel-fake-prisma';
+
+const NOW = new Date('2026-12-23T12:00:00Z');
+const interrupted = new Date(NOW.getTime() - KERNEL_ERASE_GRACE_MS - 1);
+
+async function harness(options: { claims?: { setnx: () => Promise<boolean>; del: () => Promise<unknown> } } = {}) {
+  const prisma = fakeKernelPrisma();
+  const removed: string[] = [];
+  const held = new Set<string>();
+  const claims = options.claims ?? {
+    async setnx(key: string) { return held.has(key) ? false : Boolean(held.add(key)); },
+    async del(key: string) { held.delete(key); },
+  };
+  const job = () => new KernelEraseResumeJob(prisma as never, {
+    now: () => NOW, claims: claims as never, removeFiles: async (keys) => { removed.push(...keys); },
+  });
+  const vault = async (userId: string, state: string, destroyedAt: Date | null, epoch = 1) => {
+    const row = await prisma.kernelVault.create({ data: { userId, state, destroyedAt, epoch } });
+    await prisma.kernelItem.create({ data: { vaultId: row.id, clientItemId: 'c', storageKey: `kernel/${userId}`, partCount: 1, epoch } });
+    await prisma.kernelCategoryKey.create({ data: { vaultId: row.id, category: 'IMAGE', epoch } });
+    return row.id as string;
+  };
+  const stateOf = (id: string) => prisma.kernelVault.rows.find((row) => row.id === id)?.state;
+  return { prisma, job, vault, stateOf, removed, held };
+}
+
+describe('la reprise d’un effacement interrompu', () => {
+  it('finit l’effacement et rend le Kernel recréable ; un Kernel actif reste entier', async () => {
+    const h = await harness();
+    const stuck = await h.vault('a', 'DESTROYING', interrupted);
+    const live = await h.vault('b', 'ACTIVE', null);
+    await h.job().runNow();
+    expect([h.stateOf(stuck), h.stateOf(live)]).toEqual(['DESTROYED', 'ACTIVE']);
+    expect(h.removed).toEqual(['kernel/a/0']);
+    expect(h.prisma.kernelItem.rows.map((row) => row.vaultId)).toEqual([live]);
+    expect(h.prisma.kernelCategoryKey.rows.map((row) => row.vaultId)).toEqual([live]);
+    expect(h.held.size).toBe(0);
+  });
+
+  it('laisse un effacement qui vient de commencer à la requête qui le mène', async () => {
+    const h = await harness();
+    const running = await h.vault('a', 'DESTROYING', NOW);
+    await h.job().runNow();
+    expect(h.stateOf(running)).toBe('DESTROYING');
+  });
+
+  it('deux nœuds : un seul reprend', async () => {
+    const h = await harness();
+    await h.vault('a', 'DESTROYING', interrupted);
+    await Promise.all([h.job().runNow(), h.job().runNow()]);
+    expect(h.removed).toEqual(['kernel/a/0']);
+  });
+
+  it('un magasin de verrous en panne ne retient pas la reprise', async () => {
+    const broken = async () => { throw new Error('redis muet'); };
+    const h = await harness({ claims: { setnx: broken, del: broken } });
+    const stuck = await h.vault('a', 'DESTROYING', interrupted);
+    await h.job().runNow();
+    expect(h.stateOf(stuck)).toBe('DESTROYED');
+  });
+
+  it('un Kernel qui échoue ne retient pas les autres, et se reprend au passage suivant', async () => {
+    const h = await harness();
+    const first = await h.vault('a', 'DESTROYING', interrupted);
+    const second = await h.vault('b', 'DESTROYING', interrupted);
+    const read = h.prisma.kernelItem.findMany;
+    h.prisma.kernelItem.findMany = async (args: any) => {
+      if (args.where.vaultId === first) throw new Error('mongo muet');
+      return read(args);
+    };
+    await h.job().runNow();
+    expect([h.stateOf(first), h.stateOf(second)]).toEqual(['DESTROYING', 'DESTROYED']);
+    h.prisma.kernelItem.findMany = read;
+    await h.job().runNow();
+    expect(h.stateOf(first)).toBe('DESTROYED');
+  });
+
+  it('part au démarrage et s’arrête avec la passerelle', async () => {
+    jest.useFakeTimers();
+    try {
+      const h = await harness();
+      const job = h.job();
+      const run = jest.spyOn(job, 'runNow').mockResolvedValue(undefined);
+      job.start();
+      expect(run).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(10 * 60_000);
+      const beats = run.mock.calls.length;
+      expect(beats).toBeGreaterThan(1);
+      job.stop();
+      jest.advanceTimersByTime(60 * 60_000);
+      expect(run).toHaveBeenCalledTimes(beats);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
