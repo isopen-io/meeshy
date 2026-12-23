@@ -43,7 +43,7 @@ const de = {
   'settings.notif.feed': 'Social-Feed',
   'settings.notif.new_message': 'Neue Nachrichten',
   'settings.notif.missed_call': 'Verpasste Anrufe',
-  'settings.notif.conversation': 'Unterhaltungen',
+  'settings.notif.conversation': 'Hinzugefügt oder entfernt',
   'settings.notif.reply': 'Antworten',
   'settings.notif.mention': 'Erwähnungen',
   'settings.notif.reaction': 'Reaktionen',
@@ -87,6 +87,17 @@ const de = {
   'settings.sync_pill.outbox': 'Laufende Sendungen',
   'settings.sync_pill.close_ones': 'Hinweise meiner Nahestehenden',
   'settings.sync_pill.game': 'Akt des Spiels',
+  'settings.notif.incoming_calls': 'Eingehende Anrufe',
+  'settings.notif.system': 'System',
+  'settings.notif.display': 'Anzeige',
+  'settings.notif.preview': 'Vorschau',
+  'settings.notif.sender_name': 'Absendername',
+  'settings.notif.group_by_conversation': 'Nach Unterhaltung gruppieren',
+  'settings.notif.dnd': 'Nicht stören',
+  'settings.notif.dnd.start': 'Beginn',
+  'settings.notif.dnd.end': 'Ende',
+  'settings.notif.dnd.days': 'Tage',
+  'settings.notif.dnd.every_day': 'Jeden Tag',
 } as const satisfies CircleNotifyCatalog;
 
 export default de;

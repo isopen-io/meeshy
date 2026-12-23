@@ -34,7 +34,7 @@ import me.meeshy.sdk.model.game.FriendsAttention
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderActionButton
 import me.meeshy.ui.component.chrome.FriendsAttentionAnchor
-import me.meeshy.ui.component.chrome.friendsCircleReasons
+import me.meeshy.ui.component.chrome.friendsAttentionReasons
 import me.meeshy.ui.icons.MeeshyIcons
 
 private val ACTION_DIAMETER = ConversationHeaderMetrics.ACTION_DIAMETER_DP.dp
@@ -123,7 +123,7 @@ internal fun FriendsHeaderButton(attention: FriendsAttention, onClick: () -> Uni
     val label = attention.spoken(
         base = base,
         invited = stringResource(R.string.conversations_header_friends_duo_invited),
-        reasons = friendsCircleReasons(attention.circles),
+        reasons = friendsAttentionReasons(attention),
     )
     FriendsAttentionAnchor(attention) {
         CollapsibleHeaderActionButton(

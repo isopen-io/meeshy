@@ -120,7 +120,8 @@ export interface PushResult {
   tokenId: string;
   error?: string;
   /**
-   * True when `error` represents a transient provider-side failure (APNs
+   * True when the token itself is not at fault: the server's own provider client is not
+   * initialised (#26126), or `error` represents a transient provider-side failure (APNs
    * InternalServerError/ServiceUnavailable, FCM messaging/internal-error, etc.)
    * rather than a permanently invalid token. `handleFailedToken` uses this to
    * avoid deactivating healthy tokens during an Apple/Google outage.
@@ -463,7 +464,7 @@ export class PushNotificationService {
     payload: PushNotificationPayload
   ): Promise<PushResult> {
     if (!this.firebaseMessaging) {
-      return { success: false, tokenId: tokenRecord.id, error: 'Firebase not initialized' };
+      return { success: false, tokenId: tokenRecord.id, error: 'Firebase not initialized', transient: true };
     }
 
     try {
@@ -699,7 +700,7 @@ export class PushNotificationService {
     const client = env === 'sandbox' ? this.apnsClientSandbox : this.apnsClientProduction;
 
     if (!client) {
-      return { success: false, tokenId: tokenRecord.id, error: `APNS ${env} client not initialized` };
+      return { success: false, tokenId: tokenRecord.id, error: `APNS ${env} client not initialized`, transient: true };
     }
 
     try {

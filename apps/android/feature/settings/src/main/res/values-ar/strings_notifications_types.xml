@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_notif_type_game">اللعبة: ثنائي، دوري، موسم</string>
+    <string name="settings_notif_type_game">اللعبة: تحالف، مبارزة، رحلة</string>
 </resources>

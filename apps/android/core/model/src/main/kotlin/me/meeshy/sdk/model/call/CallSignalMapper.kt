@@ -245,10 +245,10 @@ object CallSignalMapper {
         }
 
     /**
-     * The FSM has no distinct remote-reject/failed event, so every remote
-     * teardown except a ring-timeout carries [CallEvent.RemoteHangUp]; a
-     * `missed` reason carries [CallEvent.RingTimeout] (parity with the dedicated
-     * `call:missed` event the gateway emits alongside).
+     * A `missed` reason carries [CallEvent.RingTimeout] (parity with the dedicated `call:missed` event the gateway
+     * emits alongside), `rejected` / `declined` a [CallEvent.RemoteReject] (iOS `CallEndReasonMapper`, web
+     * `mapServerEndReason`), a transient failure a [CallEvent.ConnectionFailed] ; any other reason, or none, is a
+     * [CallEvent.RemoteHangUp].
      */
     private fun endedEvent(payload: CallEndedPayload): CallEvent = endedEvent(payload.reason)
 
@@ -256,6 +256,7 @@ object CallSignalMapper {
     fun endedEvent(reason: String?): CallEvent =
         when (reason) {
             "missed" -> CallEvent.RingTimeout
+            "rejected", "declined" -> CallEvent.RemoteReject
             // A server/peer-signalled TRANSIENT failure must reach the FSM as a
             // ConnectionFailed (→ retryable Ended(Failed)), NOT a RemoteHangUp
             // (→ non-retryable Ended(Remote)). Mirrors iOS `handleRemoteEnd`

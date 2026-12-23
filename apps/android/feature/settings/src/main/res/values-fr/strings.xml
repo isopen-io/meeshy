@@ -20,7 +20,7 @@
     <string name="settings_notification_types_search">Rechercher un type</string>
     <string name="settings_notification_types_empty">Aucun type ne correspond à votre recherche</string>
     <string name="settings_notif_cat_groups">Groupes et contacts</string>
-    <string name="settings_notif_type_conversation">Mises à jour de conversation</string>
+    <string name="settings_notif_type_conversation">Ajouts et retraits</string>
     <string name="settings_notif_type_voicemail">Messagerie vocale</string>
     <string name="settings_notif_type_friend_content">Activité des amis</string>
     <string name="settings_notif_type_group_invite">Invitations de groupe</string>

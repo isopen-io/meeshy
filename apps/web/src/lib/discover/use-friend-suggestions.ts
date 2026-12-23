@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
+import { newestSuggestionDay } from '@meeshy/shared/utils/friends-attention';
 
 import { apiDeps } from '@/lib/api/deps';
 import { performDismissSuggestion, type FriendActionDeps, type FriendActionOutcome } from '@/lib/api/friend-actions';
 import { friendSuggestionsQueryOptions } from '@/lib/api/friend-suggestions';
 import { appQueryClient } from '@/lib/api/query-client';
+import { suggestionsSeen } from '@/lib/view/suggestions-seen';
 
 const NO_SUGGESTIONS: readonly FriendSuggestion[] = [];
 
@@ -17,6 +19,16 @@ const NO_SUGGESTIONS: readonly FriendSuggestion[] = [];
  */
 export function useFriendSuggestions(enabled: boolean): readonly FriendSuggestion[] {
   const query = useQuery({ ...friendSuggestionsQueryOptions(apiDeps), enabled }, appQueryClient);
+  return query.data?.suggestions ?? NO_SUGGESTIONS;
+}
+
+/** La file sous les yeux du lecteur (la vue Amis) : ses personnes ne sont plus nouvelles, la pastille de la porte se tait (#26118). */
+export function useSeenFriendSuggestions(enabled: boolean, viewerId: string | null): readonly FriendSuggestion[] {
+  const query = useQuery({ ...friendSuggestionsQueryOptions(apiDeps), enabled }, appQueryClient);
+  const day = enabled && query.data !== undefined ? newestSuggestionDay(query.data.suggestions) : null;
+  useEffect(() => {
+    if (day !== null) suggestionsSeen.mark(viewerId, day);
+  }, [day, viewerId]);
   return query.data?.suggestions ?? NO_SUGGESTIONS;
 }
 

@@ -24,6 +24,20 @@ class CallVoicemailOfferLawTest {
     }
 
     @Test
+    fun `l'appel refuse a distance dit refuse, deconnecte Telecom comme refuse et offre de laisser un message`() {
+        val signal = CallSignalMapper.endedSignal("call:ended", """{"callId":"c7","reason":"rejected"}""")!!
+        listOf(CallState.Ringing(isOutgoing = true), CallState.Offering).forEach { state ->
+            val reason = (CallStateMachine.reduce(state, signal.event) as CallState.Ended).reason
+
+            assertThat(CallStatusLabelLaw.motive(reason)).isEqualTo(CallEndMotive.Rejected)
+            assertThat(TelecomCallPolicy.disconnectCauseFor(reason)).isEqualTo(TelecomDisconnectCause.Rejected)
+            assertThat(reason.wireValue).isEqualTo("rejected")
+            assertThat(CallVoicemailOfferLaw.offer(facts(reason = reason)))
+                .isEqualTo(CallVoicemailOffer("conv-1", "507f1f77bcf86cd799439011"))
+        }
+    }
+
+    @Test
     fun `un appel raccroche, coupe en route ou sans motif ne propose rien`() {
         listOf(null, CallEndReason.Local, CallEndReason.Remote, CallEndReason.ConnectionLost).forEach { reason ->
             assertThat(CallVoicemailOfferLaw.offer(facts(reason = reason))).isNull()

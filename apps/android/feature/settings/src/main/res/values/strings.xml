@@ -20,7 +20,7 @@
     <string name="settings_notification_types_search">Search notification types</string>
     <string name="settings_notification_types_empty">No notification types match your search</string>
     <string name="settings_notif_cat_groups">Groups &amp; contacts</string>
-    <string name="settings_notif_type_conversation">Conversation updates</string>
+    <string name="settings_notif_type_conversation">Added or removed</string>
     <string name="settings_notif_type_voicemail">Voicemail</string>
     <string name="settings_notif_type_friend_content">Friend activity</string>
     <string name="settings_notif_type_group_invite">Group invites</string>

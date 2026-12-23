@@ -41,6 +41,16 @@ const suggestion = (overrides: Record<string, unknown> = {}) => ({
     { kind: 'shared-community', count: 1, communityName: null },
     { kind: 'shared-language', languages: ['fr', 'en'] },
   ],
+  languages: ['fr', 'pt'],
+  countryCode: 'PT',
+  bannerUrl: 'https://cdn/b.jpg',
+  accentColor: '#112233',
+  profileDecor: {
+    avatarRing: { pack: 'p', item: 'ring', origin: 'builtin', contract: null },
+    banner: null,
+    bannerFrame: null,
+  },
+  suggestedOn: '2026-12-02',
   ...overrides,
 });
 
@@ -68,7 +78,7 @@ async function mount(auth: 'registered' | 'anonymous' = 'registered'): Promise<F
 }
 
 describe('GET /directory/suggestions', () => {
-  it('sert la sélection du jour du lecteur, toutes raisons comprises', async () => {
+  it('sert la file du lecteur : toutes les raisons, et tout ce qui dessine la carte', async () => {
     const app = await mount();
     today.mockResolvedValue(selection());
 

@@ -239,3 +239,43 @@ describe('doWork fatal error', () => {
     await expect(job.runNow()).resolves.toBeUndefined();
   });
 });
+
+// ─── #26119 — l'absence d'un proche ne s'écrit jamais par e-mail ─────────────
+
+describe('doWork — inactivity_alert', () => {
+  const alert = { type: 'inactivity_alert', delivery: { emailSent: false } };
+
+  it('seule non lue, elle ne déclenche aucun récapitulatif', async () => {
+    const { prisma, emailService, magicLinkService } = makeMocks({ globalFindManyResult: [{ userId: 'u-1', ...alert }] });
+
+    await new NotificationDigestJob(prisma, emailService, magicLinkService).runNow();
+
+    expect(emailService.sendNotificationDigestEmail).not.toHaveBeenCalled();
+  });
+
+  it('à côté d’une autre notification, elle ne compte pas dans le récapitulatif', async () => {
+    const message = { type: 'new_message', delivery: { emailSent: false } };
+    const { prisma, emailService, magicLinkService } = makeMocks({
+      globalFindManyResult: [{ userId: 'u-1', ...alert }, { userId: 'u-1', ...message }],
+      userFindManyResult: [
+        { id: 'n-1', context: {}, ...alert },
+        { id: 'n-2', context: { conversationId: 'conv-1' }, ...message },
+      ],
+    });
+    prisma.notification.update = jest.fn<any>().mockResolvedValue({});
+
+    await new NotificationDigestJob(prisma, emailService, magicLinkService).runNow();
+
+    expect(emailService.sendNotificationDigestEmail.mock.calls[0][0].unreadCount).toBe(1);
+    expect(prisma.notification.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('lit le type des lignes qu’il trie', async () => {
+    const { prisma, emailService, magicLinkService } = makeMocks();
+    prisma.notification.update = jest.fn<any>().mockResolvedValue({});
+
+    await new NotificationDigestJob(prisma, emailService, magicLinkService).runNow();
+
+    expect(prisma.notification.findMany.mock.calls.every(([args]: any) => args.select.type === true)).toBe(true);
+  });
+});

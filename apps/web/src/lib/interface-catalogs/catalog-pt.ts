@@ -424,8 +424,6 @@ const pt = {
   'profile.section.contact': 'CONTATO',
   'profile.section.languages': 'IDIOMAS',
   'profile.language.intro': 'O conteúdo é traduzido para o primeiro destes idiomas que estiver disponível.',
-  'profile.section.stats': 'ESTATÍSTICAS',
-  'profile.section.member_since': 'MEMBRO DESDE',
   'profile.first_name': 'Nome',
   'profile.last_name': 'Sobrenome',
   'profile.username': 'Nome de usuário',
@@ -456,9 +454,6 @@ const pt = {
   'profile.stats.loading': 'Carregando as estatísticas',
   'profile.progression.title': 'Minha Lenda',
   'profile.progression.subtitle': 'Medalhas, nível e sequência',
-  'profile.friend_requests': 'Solicitações de amizade',
-  'profile.friend_requests.count.one': '{count} solicitação pendente',
-  'profile.friend_requests.count.other': '{count} solicitações pendentes',
 
   'settings.title': 'Ajustes',
   'settings.my_profile': 'Meu perfil',

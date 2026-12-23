@@ -192,4 +192,51 @@ final class NSEPreferencesGateTests: XCTestCase {
 
         XCTAssertEqual(content.interruptionLevel, .passive)
     }
+
+    private static var silentNight: UserNotificationPreferences {
+        var prefs = UserNotificationPreferences.defaults
+        prefs.systemEnabled = false
+        prefs.dndEnabled = true
+        prefs.dndStartTime = "00:00"
+        prefs.dndEndTime = "23:59"
+        prefs.dndDays = []
+        return prefs
+    }
+
+    private static let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12))
+
+    func test_apply_sos_passesDoNotDisturbPushOffAndSoundsOff() throws {
+        var prefs = Self.silentNight
+        prefs.pushEnabled = false
+        prefs.soundEnabled = false
+        let content = makeContent()
+        content.interruptionLevel = .timeSensitive
+
+        NSEPreferencesGate.apply(preferences: prefs, to: content, rawType: "sos_alert", now: try XCTUnwrap(Self.noon))
+
+        XCTAssertEqual(content.interruptionLevel, .timeSensitive)
+        XCTAssertNotNil(content.sound)
+    }
+
+    func test_apply_safetyAlertServedByTheGateway_isNeverDowngraded() throws {
+        for type in ["safety_alert", "circle_signal"] {
+            let content = makeContent()
+            content.interruptionLevel = .timeSensitive
+
+            NSEPreferencesGate.apply(preferences: Self.silentNight, to: content, rawType: type, now: try XCTUnwrap(Self.noon))
+
+            XCTAssertEqual(content.interruptionLevel, .timeSensitive, type)
+            XCTAssertNotNil(content.sound, type)
+        }
+    }
+
+    func test_apply_safetyAlert_keepsThePersonsSoundChoice() {
+        var prefs = UserNotificationPreferences.defaults
+        prefs.soundEnabled = false
+        let content = makeContent()
+
+        NSEPreferencesGate.apply(preferences: prefs, to: content, rawType: "safety_alert")
+
+        XCTAssertNil(content.sound)
+    }
 }
