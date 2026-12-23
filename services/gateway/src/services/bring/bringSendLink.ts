@@ -8,6 +8,8 @@
  * - Un seul message par Bring et par sens, quel qu'en soit l'auteur : l'app, ou la passerelle (`bringPhrases.ts`).
  * - Un blocage ne se devine pas : la bulle d'un Bring accepté passe la porte du blocage comme le Bring l'a passée, et
  *   naît masquée à l'autre (`socketio/maskedReaders.ts`). Celle-là seulement : un second message est refusé.
+ * - Qui a seulement coupé les Bring reçoit le message : il est écrit librement, il ne se perd pas. Rien n'a sonné, il
+ *   se notifie donc comme un autre, et l'expéditeur ne voit aucune différence.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { BRING_LINK_GRACE_MS, BRING_RING_WINDOW_MS, type BringSendLink } from '@meeshy/shared/types/bring';
@@ -36,8 +38,11 @@ export type BringSendDeps = {
   readonly report: (message: string, error: unknown) => void;
 };
 
-/** Ce que la passerelle a admis, jamais ce que le client a envoyé. `hiddenFrom` : la ligne naît masquée à cette personne. */
-export type AdmittedBringLink = Pick<BringMessageMark, 'bringId' | 'direction'> & Pick<LinkableBring, 'fromUserId' | 'toUserId'> & { readonly hiddenFrom?: string };
+/**
+ * Ce que la passerelle a admis, jamais ce que le client a envoyé. `hiddenFrom` : la ligne naît masquée à cette personne.
+ * `unannounced` : elle la reçoit, mais aucune sonnerie ne l'a prévenue.
+ */
+export type AdmittedBringLink = Pick<BringMessageMark, 'bringId' | 'direction'> & Pick<LinkableBring, 'fromUserId' | 'toUserId'> & { readonly hiddenFrom?: string; readonly unannounced?: true };
 
 export type BringSendAdmission =
   | { readonly kind: 'none'; readonly link?: undefined; readonly release?: undefined }
@@ -50,6 +55,8 @@ type Named = Pick<BringMessageMark, 'bringId' | 'direction'>;
 
 const BRING_ID = /^[0-9a-f]{24}$/;
 const LINK_TTL_SECONDS = Math.ceil((BRING_RING_WINDOW_MS + BRING_LINK_GRACE_MS) / 1000);
+/** La place se souvient de son porteur bien après le délai : rejouée tard, une bulle déjà partie n'est pas refusée. */
+const SAID_TTL_SECONDS = 7 * 24 * 60 * 60;
 const NONE: BringSendAdmission = { kind: 'none' };
 
 const linkableKey = (bringId: string): string => `bring:linkable:${bringId}`;
@@ -72,9 +79,13 @@ export const bringSendDepsOf = (prisma: PrismaClient): BringSendDeps => {
 export const rememberLinkable = (cache: Pick<BringLinkCache, 'set'>, bring: LinkableBring): Promise<void> =>
   cache.set(linkableKey(bring.bringId), JSON.stringify(bring), LINK_TTL_SECONDS);
 
-/** Prend la place unique d'un sens. Le même porteur la retrouve : un envoi rejoué garde son indicateur. */
-export async function claimBringSaid(cache: BringLinkCache, named: Named, holder: string): Promise<boolean> {
-  return (await cache.setnx(saidKey(named), holder, LINK_TTL_SECONDS)) || (await cache.get(saidKey(named))) === holder;
+/**
+ * Prend la place unique d'un sens. Le même porteur la retrouve (`held`) : un envoi rejoué garde son indicateur, mais seul
+ * qui l'a prise (`taken`) la rend. `null` : un autre message l'occupe.
+ */
+export async function claimBringSaid(cache: BringLinkCache, named: Named, holder: string): Promise<'taken' | 'held' | null> {
+  if (await cache.setnx(saidKey(named), holder, SAID_TTL_SECONDS)) return 'taken';
+  return (await cache.get(saidKey(named))) === holder ? 'held' : null;
 }
 
 export const releaseBringSaid = (cache: BringLinkCache, named: Named): Promise<void> => cache.del(saidKey(named));
@@ -82,11 +93,11 @@ export const releaseBringSaid = (cache: BringLinkCache, named: Named): Promise<v
 /** « Mina répond à ton Bring » ne s'annonce qu'une fois par Bring. */
 export const tellBringReplyOnce = (cache: BringLinkCache, bringId: string): Promise<boolean> => cache.setnx(toldKey(bringId), '1', LINK_TTL_SECONDS);
 
-const holderOf = ({ clientMessageId }: SendRequest): string => `app:${clientMessageId ?? ''}`;
+const holderOf = ({ clientMessageId }: Pick<SendRequest, 'clientMessageId'>): string => `app:${clientMessageId}`;
 
-/** Un transfert porte ce qu'un autre a écrit : il ne nomme aucun Bring. */
-function namedBy({ bringSent, bringReplyTo, forwardedFromId }: SendRequest): Named | null {
-  if (forwardedFromId || (bringSent !== undefined && bringReplyTo !== undefined)) return null;
+/** Un transfert porte ce qu'un autre a écrit : il ne nomme aucun Bring. Sans `clientMessageId`, rien ne distingue deux envois. */
+function namedBy({ bringSent, bringReplyTo, forwardedFromId, clientMessageId }: SendRequest): Named | null {
+  if (!clientMessageId || forwardedFromId || (bringSent !== undefined && bringReplyTo !== undefined)) return null;
   const bringId = bringSent ?? bringReplyTo;
   if (typeof bringId !== 'string' || !BRING_ID.test(bringId)) return null;
   return { bringId, direction: bringSent === undefined ? 'reply' : 'sent' };
@@ -133,20 +144,22 @@ export async function admitBringSend(
   const named = namedBy(request);
   if (!named) return NONE;
   const placed = await quietly(deps, 'Bring link unreadable', null, () => placeOf(deps, named, conversationId, ({ id }) => id === participantId));
-  const claim = (): Promise<boolean> => quietly(deps, 'Bring link not claimed', false, () => claimBringSaid(deps.cache, named, holderOf(request)));
-  const marked = ({ bring, peerUserId }: Placed, hidden: boolean): BringSendAdmission => ({
+  const claim = () => quietly(deps, 'Bring link not claimed', null, () => claimBringSaid(deps.cache, named, holderOf(request)));
+  const marked = ({ bring }: Placed, claimed: 'taken' | 'held', reach: Pick<AdmittedBringLink, 'hiddenFrom' | 'unannounced'> = {}): BringSendAdmission => ({
     kind: 'marked',
-    link: { ...named, fromUserId: bring.fromUserId, toUserId: bring.toUserId, ...(hidden ? { hiddenFrom: peerUserId } : {}) },
-    release: () => quietly(deps, 'Bring link not released', undefined, () => releaseBringSaid(deps.cache, named)),
+    link: { ...named, fromUserId: bring.fromUserId, toUserId: bring.toUserId, ...reach },
+    release: async () => { if (claimed === 'taken') await quietly(deps, 'Bring link not released', undefined, () => releaseBringSaid(deps.cache, named)); },
   });
 
   if (named.direction === 'reply') {
     if (!placed || placed.bring.unheard) return NONE;
     const open = await quietly(deps, 'Bring law unreadable', false, () => deps.allowed(placed.bring.fromUserId, placed.bring.toUserId));
-    return open && (await claim()) ? marked(placed, false) : NONE;
+    const claimed = open ? await claim() : null;
+    return claimed ? marked(placed, claimed) : NONE;
   }
   const blocked = placed ? await isBlockedBetween(deps.prisma, placed.authorUserId, placed.peerUserId) : await blockedHere(deps, conversationId, participantId);
-  if (placed && (await claim())) return marked(placed, blocked || placed.bring.unheard === true);
+  const claimed = placed ? await claim() : null;
+  if (placed && claimed) return marked(placed, claimed, blocked ? { hiddenFrom: placed.peerUserId } : placed.bring.unheard ? { unannounced: true } : {});
   return blocked ? { kind: 'blocked' } : NONE;
 }
 
@@ -166,8 +179,8 @@ export async function bringSentGoesThrough(deps: BringSendDeps, request: SendReq
   const named = namedBy(request);
   if (named?.direction !== 'sent') return false;
   return quietly(deps, 'Bring link unreadable', false, async () => {
-    if (!(await placeOf(deps, named, request.conversationId, ({ userId }) => userId === request.userId))) return false;
     const holder = await deps.cache.get(saidKey(named));
-    return holder === null || holder === holderOf(request);
+    if (holder !== null) return holder === holderOf(request);
+    return (await placeOf(deps, named, request.conversationId, ({ userId }) => userId === request.userId)) !== null;
   });
 }

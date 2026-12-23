@@ -972,7 +972,7 @@ export class MessageProcessor {
     processedContent: string
   ): Promise<void> {
     // #26050 — la sonnerie a prévenu : la bulle qui l'accompagne ne prévient pas une seconde fois.
-    if (data.bringLink?.direction === 'sent') return;
+    if (data.bringLink?.direction === 'sent' && !data.bringLink.unannounced) return;
     try {
       // 1. Gérer les mentions en DB (validation + création). Le court-circuit
       // « pas de `@`, pas de requête » vit dans l'unité, pas ici : c'est une

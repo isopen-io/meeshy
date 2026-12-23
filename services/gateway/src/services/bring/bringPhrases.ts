@@ -105,7 +105,7 @@ type Destination = { readonly conversationId: string | null; readonly withdrawn?
 
 /** La place est commune à l'app et à la passerelle ; illisible, la clé d'unicité de la ligne suffit à cette dernière. */
 const claimed = (deps: BringPhraseDeps, mark: BringMessageMark): Promise<boolean> =>
-  claimBringSaid(deps.cache, mark, 'gateway').catch((error: unknown) => {
+  claimBringSaid(deps.cache, mark, 'gateway').then((place) => place !== null).catch((error: unknown) => {
     deps.report('Bring phrase not claimed:', error);
     return true;
   });
