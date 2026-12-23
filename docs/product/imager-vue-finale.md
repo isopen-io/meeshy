@@ -11,6 +11,9 @@ Les lois se rejouent sur les vecteurs partagés de `packages/shared/fixtures/ima
 | `facets.vectors.json` | sections, facettes, toucher | `lib/export/imager-facets.ts` | `ImagerFacets` | `ImagerFacets` |
 | `parts.vectors.json` | exporter en tout ou partie | `lib/export/imager-parts.ts` | `ImagerParts` | `ImagerParts` |
 | `link.vectors.json` | lien : détection, formes, texte | `lib/export/imager-link.ts` | `ImagerLink` | `ImagerLink` |
+| `identity.vectors.json` | nommer un auteur, ou le taire | `lib/export/imager-identity.ts` | `ImagerIdentity` | `ImagerIdentity` |
+| `kind.vectors.json` | type du contenu | `lib/export/imager-kind.ts` | `ImagerKind` | `ImagerKind` |
+| `clip.vectors.json` | extrait d'un son ou d'une vidéo | `lib/export/imager-clip.ts` | `ImagerClipLaw` | `ImagerClipLaw` |
 | `framing.vectors.json` | cadrage | `lib/export/message-card-framing.ts` | `MessageCardFraming` | `CardFraming` |
 
 ## 1. L'écran
@@ -38,16 +41,18 @@ De haut en bas, et rien d'autre :
 | | `decor` | centré, cadre, ornement | toujours |
 | Contenu | `compose` | composition d'un commentaire (modes, réponses, tête) | la demande en porte une |
 | | `parts` | citation, texte, médias, lien, puis titre, date, heures | toujours |
-| | `names` | noms, pseudos, anonymats, auteur du média | toujours |
+| | `kind` | type du contenu : rien, le mot, l'icône, les deux | la carte montre une publication ou un commentaire |
+| | `names` | l'auteur de la réponse : nom, pseudo, Anonyme, flouté, barré, particules, sans auteur ; puis l'auteur du média | toujours |
+| | `quotedName` | les mêmes sept traitements pour l'auteur cité | une citation est peinte |
 | | `signature` | noms au-dessus ou à la fin | noms affichés |
 | | `language` | comme je le lis, puis les langues | deux langues au moins |
-| Médias | `mediaPlace` | au-dessus, en dessous, à gauche, à droite, en fond | un visuel |
+| Médias | `mediaPlace` | au-dessus, en dessous, à gauche, à droite, en fond ; un son seul : au-dessus, en dessous, en fond | un visuel ou un son |
 | | `arrangement` | mosaïque, une seule, vague, grande, zigzag | deux visuels gardés, hors fond |
 | | `pick` | vignettes : garder ou retirer un visuel ; choisir celui qui se montre si la carte n'en montre qu'un | deux visuels, gardés ou retirés |
 | | `framing` | curseur de zoom, recentrer ; l'aperçu passe en mode cadrage | un visuel recadré (pas un sticker) |
 | | `sound` | style du son, transcription, minuteur, police de la transcription | un son |
-| | `clip` | durée et passage | sortie animée et un média |
-| Lien | `linkForm` | dans le texte, pastille, carte, bannière, fond | un lien est peint |
+| | `clip` | tout, une durée ou une part, et deux poignées sur la bande | sortie animée et un média |
+| Lien | `linkForm` | contenu Meeshy (s'il en est un), dans le texte, pastille, carte, bannière, fond | un lien est peint |
 | | `linkPlace` | au-dessus ou en dessous du texte | forme autre que « dans le texte » |
 | Format | `aspect` | ajusté, story, portrait, carré, paysage | toujours |
 | | `header` | sens du titre et de la date | titre ou date peints |
@@ -66,20 +71,21 @@ Citation, texte, médias et lien se masquent d'un toucher. Il reste toujours un 
 
 Le premier lien de la réponse s'image. Peint à part, il quitte le texte. Une seule règle de protection : celle du contenu qui le porte — un contenu qui ne s'image pas n'image pas son lien, et aucun aperçu n'est demandé.
 
-L'aperçu (titre, résumé, image) vient de ce que la plateforme sait déjà lire : `LinkPreviewStore` sur iOS et Android ; sur le web, les seuls contenus Meeshy (un site externe attend #25968). Il arrive **après** la première peinture et ne la retarde jamais ; un export demandé avant son arrivée l'attend 2 s au plus.
+L'aperçu (titre, résumé, image) d'un site externe se charge dès qu'il existe : `LinkPreviewStore` sur iOS et Android ; sur le web, la passerelle (`GET /link-preview`, #25968), jamais pour une conversation chiffrée de bout en bout ni quand `linkPreviewEnabled` est coupé. Un contenu Meeshy PUBLIC se lit par sa propre route. Il arrive **après** la première peinture et ne la retarde jamais ; un export demandé avant son arrivée l'attend 2 s au plus.
 
 Cotes, en pixels d'une carte de 1080 de large. `W` = largeur de la colonne de la réponse. L'encre du titre est `replyInk`, celle des autres lignes `quoteInk`, le panneau `quotePanel`, l'accent `accent`. En arabe tout se retourne.
 
 | Forme | Dessin |
 |---|---|
+| Contenu | la carte d'une conversation et d'une scène, largeur `W`, coins 32. Le visuel du contenu à son rapport (4:5 à 16:9 ; 2:3 pour un réel ou une story) ; voile du haut : avatar 56, nom 600/28, pastille du type (icône et mot) ; voile du bas : ♥ et favoris, chiffres seuls. Dessous, le texte servi 500/30 sur trois lignes, marge 28. Sans visuel : le bandeau de l'auteur, puis le texte sur six lignes, sur `quotePanel`. Une vidéo porte son triangle et sa durée, un son son lecteur |
 | Pastille | hauteur 76, coins 38, marge 28 ; glyphe de chaîne 34 (accent), espace 16, une ligne 600/30 : titre d'aperçu, sinon adresse ; largeur au plus juste, bornée à `W` |
 | Carte | hauteur 184, coins 32, largeur `W` ; carré de 184 au départ : image couvrante, sinon monogramme 800/72 sur l'accent ; marge 28 ; titre 700/34 sur deux lignes, puis détail 400/26 et hôte 600/26, une ligne chacun, tant qu'ils tiennent |
 | Bannière | largeur `W`, coins 32 ; image en tête, hauteur `W` × 0,525 ; dessous, marge 28 : hôte 600/26, titre 700/36 sur deux lignes, détail 400/28 sur deux lignes |
 | Fond | l'image couvre la carte sous le voile d'un média en fond ; la pastille reste dans la colonne |
 
-Le bloc se pose contre le texte, à 28 de lui : sous lui par défaut, ou au-dessus. Les médias restent à l'extérieur. Bannière et fond se cadrent comme un visuel.
+Le bloc se pose contre le texte, à 28 de lui : sous lui par défaut, ou au-dessus. Les médias restent à l'extérieur. Contenu, bannière et fond se cadrent comme un visuel.
 
-**Le lien ne pousse jamais le texte hors de la carte.** `place` = hauteur utile, moins l'en-tête, le héros, les noms, la liaison, les médias et le texte au plancher de ses polices (deux lignes citées, une ligne de réponse). L'image de la bannière prend le plus petit de `W` × 0,525, de 42 % de la hauteur utile et de `place` moins le texte de la bannière. Sous 120 de haut, la bannière se peint en carte ; une carte qui n'a pas ses 184 se peint en pastille. Le carré de tête et l'image de bannière n'arrondissent que les coins qui touchent le bord du panneau. L'hôte ne se répète pas quand il est déjà le titre. Dans une maquette centrée, la pastille se centre ; le texte d'une carte ou d'une bannière reste aligné au départ.
+**Le lien ne pousse jamais le texte hors de la carte.** `place` = hauteur utile, moins l'en-tête, le héros, les noms, la liaison, les médias et le texte au plancher de ses polices (deux lignes citées, une ligne de réponse). L'image de la bannière prend le plus petit de `W` × 0,525, de 42 % de la hauteur utile et de `place` moins le texte de la bannière. La carte de contenu, forme par défaut d'un contenu Meeshy, réduit d'abord son visuel, jamais sous 320 ; à défaut elle se peint en carte. Elle ne porte ni l'heure relative (elle serait fausse demain), ni l'état du lecteur (aimé, vu, gardé), ni aucune commande. Sous 120 de haut, la bannière se peint en carte ; une carte qui n'a pas ses 184 se peint en pastille. Le carré de tête et l'image de bannière n'arrondissent que les coins qui touchent le bord du panneau. L'hôte ne se répète pas quand il est déjà le titre. Dans une maquette centrée, la pastille se centre ; le texte d'une carte ou d'une bannière reste aligné au départ.
 
 ## 5. Cadrage
 
@@ -87,12 +93,36 @@ Zoom ×1 à ×4 et point focal, pour toute photo, vidéo (son affiche et chacune
 
 ## 6. Ouvrir vite, et faire taire
 
-- **Une seule porte.** Tout point d'entrée passe par elle.
+- **Une seule porte.** Tout point d'entrée passe par elle et ouvre le même atelier ; une garde de source le vérifie sur chaque plateforme.
 - **Elle coupe ce qui joue** avant de paraître : vidéos, sons, scènes, stories. La lecture ne reprend pas seule à la fermeture, sauf une surface que la feuille recouvrait et qui gère déjà sa pause (story, réel).
 - **Elle paraît tout de suite.** La première peinture prend ce qui est en mémoire — texte, affiche, vignette, image d'attente d'une œuvre. Le reste arrive ensuite, sans effacer l'aperçu. Aucun indicateur d'attente ne remplace une carte déjà peinte.
 - **Elle attend un fait, pas une durée** : la fin de la fermeture précédente, jamais un sondage.
 
-## 7. Les mots
+## 7. Nommer un auteur, ou le taire
+
+Un traitement par bloc : la réponse et la citation ont chacune le leur, et une composition de commentaire l'applique à chaque ligne du bloc (tout le fil suit la citation). L'auteur du média suit le bloc auquel le média appartient.
+
+**Un nom masqué n'est pas dans l'image.** Flouté, barré ou en particules, le peintre reçoit le mot « Anonyme », jamais le nom : un flou se défait, et une longueur se devine. L'avatar, le pseudo, l'arobase et l'auteur du média suivent. Le texte alternatif, le nom du fichier et le texte partagé aussi.
+
+| Traitement | Dessin (`h` = hauteur de ligne du nom, `w` = largeur du mot « Anonyme ») |
+|---|---|
+| Flouté | le mot peint puis flouté, rayon `h` × 0,28, dans un cadre qui déborde de `h` × 0,3 |
+| Barré | une barre pleine à l'encre du nom, hauteur `h` × 0,72, coins 6 ; le mot dessous n'est pas peint |
+| Particules | les grains de la loi (`maskParticles`) à l'encre du nom, sur `w` × `h` |
+
+Un format enregistré avant se relit : noms masqués → sans auteur, anonymat → Anonyme, pseudos → pseudo, sinon nom. Le filigrane reste signé de qui exporte. Une mention écrite DANS le texte n'est pas un nom d'auteur : elle reste, et « Texte » la masque.
+
+## 8. Le type du contenu
+
+Une pastille en tête de carte, au départ, au-dessus de l'en-tête : Post, Réel, Story, Humeur ou Commentaire. Hauteur 52, coins 26, marge 20, glyphe 28 (accent), espace 12, mot 600/26 à l'encre `quoteInk`, fond `quotePanel`. Les mots et les glyphes sont ceux de la carte de contenu. Rien par défaut.
+
+## 9. Sons et vidéos, en partie ou en entier
+
+La vidéo (ou le GIF) rend **tout le média par défaut**, ou une durée (5 s, 15 s, 30 s, 1 min), une part au-delà d'une minute (1/4, 2/4, 3/4), ou un passage tiré par deux poignées sur la bande. Un GIF tient en six secondes. La bande se lit au clavier et au lecteur d'écran (deux curseurs, début et fin). L'aperçu joue le passage choisi, son compris. L'export montre sa progression et s'annule ; il écrit au fil de l'eau, sans garder les images en mémoire.
+
+**Un son** garde ses quatre lecteurs (onde, spectre, pastille, étiquette), sa transcription et son minuteur ; il se pose au-dessus, en dessous, ou **en fond** : le lecteur couvre alors toute la carte sous le voile, le texte par-dessus. **Une vidéo en fond** couvre toute la carte et y joue, cadrée ; le voile garde le texte lisible sur chaque image, pas seulement sur l'affiche.
+
+## 10. Les mots
 
 | Clé | fr | en | es | pt | de | it | ar |
 |---|---|---|---|---|---|---|---|
@@ -109,7 +139,9 @@ Zoom ×1 à ×4 et point focal, pour toute photo, vidéo (son affiche et chacune
 | `decor` | Décor | Decor | Decoración | Decoração | Dekor | Decoro | الزخرفة |
 | `compose` | Composition | Layout | Composición | Composição | Aufbau | Composizione | التكوين |
 | `parts` | Éléments | Elements | Elementos | Elementos | Elemente | Elementi | العناصر |
-| `names` | Noms | Names | Nombres | Nomes | Namen | Nomi | الأسماء |
+| `names` | Auteur | Author | Autor | Autor | Autor | Autore | الكاتب |
+| `kind` | Type | Type | Tipo | Tipo | Typ | Tipo | النوع |
+| `quotedName` | Auteur cité | Quoted author | Autor citado | Autor citado | Zitierte Person | Autore citato | صاحب الاقتباس |
 | `signature` | Signature | Signature | Firma | Assinatura | Signatur | Firma | التوقيع |
 | `language` | Langue | Language | Idioma | Idioma | Sprache | Lingua | اللغة |
 | `mediaPlace`, `linkPlace` | Place | Position | Posición | Posição | Position | Posizione | الموضع |
@@ -125,6 +157,21 @@ Zoom ×1 à ×4 et point focal, pour toute photo, vidéo (son affiche et chacune
 | `scroll` | Défilement | Scrolling | Desplazamiento | Rolagem | Scrollen | Scorrimento | التمرير |
 | élément `quote` | Citation | Quote | Cita | Citação | Zitat | Citazione | الاقتباس |
 | élément `text` | Texte | Text | Texto | Texto | Text | Testo | النص |
+| nom `name` | Nom | Name | Nombre | Nome | Name | Nome | الاسم |
+| nom `handle` | Pseudo | Username | Usuario | Usuário | Benutzername | Nome utente | اسم المستخدم |
+| nom `anonymous` | Anonyme | Anonymous | Anónimo | Anônimo | Anonym | Anonimo | مجهول |
+| nom `blur` | Flouté | Blurred | Difuminado | Desfocado | Verschwommen | Sfocato | مموّه |
+| nom `strike` | Barré | Crossed out | Tachado | Riscado | Geschwärzt | Barrato | مشطوب |
+| nom `particles` | Particules | Particles | Partículas | Partículas | Partikel | Particelle | جزيئات |
+| nom `hidden` | Sans auteur | No author | Sin autor | Sem autor | Ohne Autor | Senza autore | بلا كاتب |
+| type `none` | Aucun | None | Ninguno | Nenhum | Keiner | Nessuno | بلا |
+| type `label` | Mot | Word | Palabra | Palavra | Wort | Parola | كلمة |
+| type `icon` | Icône | Icon | Icono | Ícone | Symbol | Icona | أيقونة |
+| type `full` | Icône et mot | Icon and word | Icono y palabra | Ícone e palavra | Symbol und Wort | Icona e parola | أيقونة وكلمة |
+| extrait `all` | Tout | All | Todo | Tudo | Alles | Tutto | الكل |
+| poignée début | Début | Start | Inicio | Início | Anfang | Inizio | البداية |
+| poignée fin | Fin | End | Fin | Fim | Ende | Fine | النهاية |
+| forme `content` | Contenu | Content | Contenido | Conteúdo | Inhalt | Contenuto | المحتوى |
 | forme `text` | Dans le texte | In the text | En el texto | No texto | Im Text | Nel testo | داخل النص |
 | forme `chip` | Pastille | Chip | Etiqueta | Etiqueta | Chip | Etichetta | شارة |
 | forme `card` | Carte | Card | Tarjeta | Cartão | Karte | Scheda | بطاقة |
@@ -138,6 +185,6 @@ Zoom ×1 à ×4 et point focal, pour toute photo, vidéo (son affiche et chacune
 
 « Lien » nomme une adresse, « Liaison » le trait entre la citation et la réponse : un libellé ne dit jamais l'un pour l'autre.
 
-## 8. Lois héritées, inchangées
+## 11. Lois héritées, inchangées
 
-La protection (`contentExitLaw`, vue unique, flouté, éphémère, citation protégée), le Prisme et la piste servie, le filigrane, les formats enregistrés (un format d'avant se relit ; un champ absent prend son défaut : lien en carte, sous le texte), les maquettes, la galerie des combinaisons, l'export rapide, la discussion, les compositions de commentaire, les sorties image, GIF et vidéo.
+La protection (`contentExitLaw`, vue unique, flouté, éphémère, citation protégée), le Prisme et la piste servie, le filigrane, les formats enregistrés (un format d'avant se relit ; un champ absent prend son défaut : contenu Meeshy ou carte, sous le texte), les maquettes, la galerie des combinaisons, l'export rapide, la discussion, les compositions de commentaire, les sorties image, GIF et vidéo.
