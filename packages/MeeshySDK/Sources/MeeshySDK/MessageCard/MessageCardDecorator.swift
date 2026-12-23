@@ -48,7 +48,7 @@ struct MessageCardDecorator {
     /// n'a plus de bord où s'appuyer, se retire.
     private func centered(_ op: MessageCardOp, x: Double, quote: MessageCardRegion?) -> MessageCardOp? {
         switch op {
-        case let .text(text) where text.rotation == 0 && Self.startsTheLine(text):
+        case let .text(text) where text.rotation == 0 && !text.pinned && Self.startsTheLine(text):
             return .text(MessageCardTextOp(text: text.text, x: x, y: text.y, font: text.font, color: text.color, align: .center, direction: text.direction))
         case let .bar(bar) where Self.isQuoteBar(bar, quote: quote):
             return nil

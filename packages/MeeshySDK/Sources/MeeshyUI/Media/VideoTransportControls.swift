@@ -110,7 +110,7 @@ public struct VideoTransportControls: View {
             }
         }
         .buttonStyle(MeeshyGlassPressStyle())
-        .preference(key: MediaScrubbingPreferenceKey.self, value: isSeeking)
+        .transformPreference(MediaScrubbingPreferenceKey.self) { $0 = $0 || isSeeking }
     }
 
     /// Le `switch` ci-dessus dit QUEL conteneur ; `showsCenter` dit si la couche
@@ -201,6 +201,7 @@ public struct VideoTransportControls: View {
         .buttonStyle(PressableButtonStyle())
         .meeshyKeyShortcut(VideoTransportShortcuts.playPause)
         .accessibilityLabel(playPauseLabel)
+        .playbackHoldAdjust(manager.playbackAdjustment, onTap: { manager.togglePlayPause() })
     }
 
     // MARK: - Barre unique bas : temps · scrubber · durée · mute · airplay · ⋯

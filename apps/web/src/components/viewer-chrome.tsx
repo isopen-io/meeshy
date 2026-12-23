@@ -17,7 +17,7 @@ import type { SoundCreditControl } from './background-sound-credit';
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
-import { useImagerGesture } from './imager-wand';
+import { preloadImager, useImagerGesture } from './imager-wand';
 import { MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 import { meeshyGlassRecipe } from './kit/meeshy-glass-recipe';
 import { PersonName } from './person-name';
@@ -294,6 +294,7 @@ export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
       {...(item.pressed === undefined ? {} : { 'aria-pressed': item.pressed })}
       {...(item.busy === true ? { 'aria-busy': true } : {})}
       disabled={item.busy === true}
+      {...(item.action === 'imager' ? { onPointerDownCapture: preloadImager } : {})}
       {...quick}
       onClick={(event) => {
         event.stopPropagation();

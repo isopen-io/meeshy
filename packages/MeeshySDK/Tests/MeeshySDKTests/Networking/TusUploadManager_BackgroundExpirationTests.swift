@@ -317,6 +317,35 @@ final class TusUploadManager_BackgroundExpirationTests: XCTestCase {
         XCTAssertEqual(memoised, try TusUploadManager.sha256Hex(of: file))
     }
 
+    // MARK: - Ce qui disparaît ne laisse pas de copie (#25229)
+
+    private func uploadedVideo(keepsLocalCopy: Bool) async throws -> URL? {
+        let file = try writeFile(bytes: 128)
+        let served = "2026/10/68c07400/\(UUID().uuidString).mp4"
+        let body = """
+        {"success":true,"data":{"attachment":{"id":"a","fileName":"a.mp4","mimeType":"video/mp4",\
+        "fileSize":128,"fileUrl":"\(served)"}}}
+        """
+        TusExpirationStubURLProtocol.replies = [
+            .respond(status: 201, headers: ["Location": location], body: Data()),
+            .respond(status: 200, headers: [:], body: Data(body.utf8))
+        ]
+        _ = try await makeManager(store: try makeCheckpointStore(), backgroundTasks: FakeBackgroundTasks()).uploadFile(
+            fileURL: file, mimeType: "video/mp4", credential: .bearer("token"), keepsLocalCopy: keepsLocalCopy
+        )
+        return CacheCoordinator.videoLocalFileURL(for: TusUploadManager.renderCacheKey(forFileUrl: served))
+    }
+
+    func test_uploadFile_ordinarySend_leavesItsCopyOnTheDevice() async throws {
+        let copy = try await uploadedVideo(keepsLocalCopy: true)
+        XCTAssertNotNil(copy)
+    }
+
+    func test_uploadFile_vanishingSend_leavesNoCopy() async throws {
+        let copy = try await uploadedVideo(keepsLocalCopy: false)
+        XCTAssertNil(copy)
+    }
+
     // MARK: - La clé d'ensemencement est la clé de rendu (#9839)
 
     func test_renderCacheKey_ofAStorageKey_isTheResolvedAddressTheReaderLooksUp() {

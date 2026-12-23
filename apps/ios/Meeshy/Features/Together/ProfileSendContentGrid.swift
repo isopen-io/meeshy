@@ -268,7 +268,7 @@ private struct ProfileSendContentSoundFace: View {
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(.default) { onSelect() }
             AudioPlayerView(attachment: attachment, context: .messageBubble, chrome: .flatMinimal,
-                            accentColor: accentColor)
+                            showsProgressText: false, accentColor: accentColor)
         }
         .padding(MeeshySpacing.xs)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

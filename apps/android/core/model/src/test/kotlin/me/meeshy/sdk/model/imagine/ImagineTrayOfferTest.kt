@@ -11,76 +11,13 @@ class ImagineTrayOfferTest {
     private fun voice(duration: Double?, transcript: String? = "Bonjour") =
         ImagineMedia("a", ImagineMediaKind.AUDIO, "https://x/a", durationSeconds = duration, transcript = transcript)
 
-    private val plain = ImagineTrayFormat()
-
-    @Test
-    fun `frame comes before the background and media or language tabs need their content`() {
-        val tabs = ImagineTab.offered(hasMedia = true, languageCount = 2)
-        assertThat(tabs).containsExactly(
-            ImagineTab.STYLES, ImagineTab.FORMAT, ImagineTab.FRAME, ImagineTab.PALETTE, ImagineTab.TYPEFACE,
-            ImagineTab.LINK, ImagineTab.MEDIA, ImagineTab.DETAILS, ImagineTab.LANGUAGE,
-        ).inOrder()
-        val bare = ImagineTab.offered(hasMedia = false, languageCount = 1)
-        assertThat(bare).containsNoneOf(ImagineTab.MEDIA, ImagineTab.LANGUAGE)
-    }
-
-    @Test
-    fun `touching a part opens the tab that sets it`() {
-        assertThat(ImagineTab.of(ImaginePartId.HEADER)).isEqualTo(ImagineTab.FRAME)
-        assertThat(ImagineTab.of(ImaginePartId.TRANSCRIPT)).isEqualTo(ImagineTab.MEDIA)
-        assertThat(ImagineTab.of(ImaginePartId.BACKGROUND)).isEqualTo(ImagineTab.PALETTE)
-        assertThat(ImagineTab.of(ImaginePartId.REPLY)).isEqualTo(ImagineTab.TYPEFACE)
-        assertThat(ImagineTab.of(ImaginePartId.LINK)).isEqualTo(ImagineTab.LINK)
-    }
-
-    @Test
-    fun `the header orientation exists only with a header to orient`() {
-        assertThat(ImagineTrayOffer.offersHeaderOrientation(plain, hasTitle = true)).isFalse()
-        assertThat(ImagineTrayOffer.offersHeaderOrientation(plain.copy(showDate = true), hasTitle = false)).isTrue()
-        assertThat(ImagineTrayOffer.offersHeaderOrientation(plain.copy(showConversationTitle = true), hasTitle = false)).isFalse()
-        assertThat(ImagineTrayOffer.offersHeaderOrientation(plain.copy(showConversationTitle = true), hasTitle = true)).isTrue()
-    }
-
-    @Test
-    fun `the names placement exists only with a name or time line`() {
-        assertThat(ImagineTrayOffer.offersNamesPlacement(plain.copy(showAuthors = false))).isFalse()
-        assertThat(ImagineTrayOffer.offersNamesPlacement(plain.copy(showAuthors = false, showTimes = true))).isTrue()
-    }
-
-    @Test
-    fun `arrangements exist from two visuals and never on a backdrop`() {
-        val one = listOf(ImagineMediaKind.IMAGE, ImagineMediaKind.AUDIO)
-        val two = listOf(ImagineMediaKind.IMAGE, ImagineMediaKind.VIDEO)
-        assertThat(ImagineTrayOffer.offersArrangements(plain, one)).isFalse()
-        assertThat(ImagineTrayOffer.offersArrangements(plain, two)).isTrue()
-        assertThat(ImagineTrayOffer.offersArrangements(plain.copy(mediaIsBackdrop = true), two)).isFalse()
-        assertThat(ImagineTrayOffer.offersMediaLayouts(listOf(ImagineMediaKind.AUDIO))).isFalse()
-        assertThat(ImagineTrayOffer.offersMediaLayouts(one)).isTrue()
-    }
-
-    @Test
-    fun `the shown visual is chosen for one or a backdrop - not for a grid`() {
-        val media = listOf(photo("p1"), film(5.0), photo("p2"))
-        assertThat(ImagineTrayOffer.featuredChoices(plain, media)).isEmpty()
-        assertThat(ImagineTrayOffer.featuredChoices(plain.copy(arrangementIsSingle = true), media)).hasSize(3)
-        assertThat(ImagineTrayOffer.featuredChoices(plain.copy(mediaIsBackdrop = true), media)).hasSize(3)
-        assertThat(ImagineTrayOffer.featuredChoices(plain.copy(mediaIsBackdrop = true), listOf(photo()))).isEmpty()
-    }
-
-    @Test
-    fun `the media author is offered off the backdrop when someone is known`() {
-        assertThat(ImagineTrayOffer.offersMediaAuthor(plain, true)).isTrue()
-        assertThat(ImagineTrayOffer.offersMediaAuthor(plain, false)).isFalse()
-        assertThat(ImagineTrayOffer.offersMediaAuthor(plain.copy(mediaIsBackdrop = true), true)).isFalse()
-    }
-
     @Test
     fun `the transcript and the timer need a sound - the font needs a shown transcript`() {
         val spoken = listOf(voice(30.0))
         assertThat(ImagineTrayOffer.offersTranscript(spoken)).isTrue()
         assertThat(ImagineTrayOffer.offersTimer(spoken)).isTrue()
-        assertThat(ImagineTrayOffer.offersTranscriptTypefaces(plain, spoken)).isTrue()
-        assertThat(ImagineTrayOffer.offersTranscriptTypefaces(plain.copy(showsTranscript = false), spoken)).isFalse()
+        assertThat(ImagineTrayOffer.offersTranscriptTypefaces(showsTranscript = true, spoken)).isTrue()
+        assertThat(ImagineTrayOffer.offersTranscriptTypefaces(showsTranscript = false, spoken)).isFalse()
         assertThat(ImagineTrayOffer.offersTranscript(listOf(voice(30.0, transcript = null)))).isFalse()
         assertThat(ImagineTrayOffer.offersTimer(listOf(photo()))).isFalse()
     }

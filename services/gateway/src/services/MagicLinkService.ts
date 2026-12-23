@@ -26,6 +26,7 @@ import { scheduleContactJoinedAnnouncement } from './notifications/contact-joine
 import { mintPendingTwoFactorChallenge } from './auth/pending-two-factor';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { unsetOrNull } from '../utils/prisma-unset';
+import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
 import { getJwtSecret } from '../utils/secrets';
 import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../utils/recipient-language';
 import { AUTO_TRANSLATE_PREFERENCE_SELECT, resolveAutoTranslateEnabled } from '../utils/auto-translate-preference';
@@ -357,6 +358,8 @@ export class MagicLinkService {
               displayName: true,
               bio: true,
               avatar: true,
+              banner: true,
+              profileAccentColor: true,
               role: true,
               systemLanguage: true,
               regionalLanguage: true,
@@ -589,6 +592,8 @@ export class MagicLinkService {
         displayName: user.displayName || `${user.firstName} ${user.lastName}`,
         bio: user.bio,
         avatar: user.avatar,
+        banner: user.banner ?? null,
+        profileAccentColor: servedProfileAccentColor(user.profileAccentColor),
         role: user.role,
         isOnline: true,
         lastActiveAt: new Date(),

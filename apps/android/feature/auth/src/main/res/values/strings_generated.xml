@@ -139,6 +139,9 @@
     <string name="link_switch_title">Open another account?</string>
     <string name="login_account_row_signed_in">Signed in</string>
     <string name="login_button">Log in</string>
+    <string name="login_error_locked">This account is temporarily locked. Contact support.</string>
+    <string name="login_error_locked_until">This account is temporarily locked. Try again after %1$s.</string>
+    <string name="login_error_password_not_set">This account doesn’t have a password yet. Get a sign-in link by email.</string>
     <string name="login_forgot_password">Forgot password?</string>
     <string name="login_keep_signed_in">Stay signed in on this device</string>
     <string name="login_magic_link">Sign in with email</string>

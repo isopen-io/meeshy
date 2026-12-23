@@ -6,10 +6,10 @@ import MeeshySDK
 /// La commande de lecture d'un vocal (#18421), composée des atomes du kit : le
 /// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger, et UN
 /// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
-/// depuis midi dans le sens horaire (#21526) ; pendant un chargement ou un
+/// depuis six heures dans le sens horaire (#25948) ; pendant un chargement ou un
 /// téléchargement, il dit le transfert, et la lecture se tait
-/// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit SOUS
-/// l'anneau, centré, hors de son cercle (`percentTop`, #21749) : il dit ce que
+/// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit juste sous
+/// le bouton, sur le trait de l'anneau (`percentTop`, #25948) : il dit ce que
 /// dit l'anneau et ouvre le plein écran, dans tous les états. Dans les états de
 /// transfert, la taille du fichier vient sous le pourcentage, sur sa propre
 /// ligne, comme la vignette d'une vidéo (`DownloadBadgeView`) : deux lignes
@@ -64,6 +64,8 @@ public struct AudioPlayerPlayControl: View {
     /// Le dernier téléchargement a échoué : le bouton devient « réessayer ».
     let hasFailed: Bool
     let onRetry: (() -> Void)?
+    /// Ce que tenir puis glisser sur le bouton règle (#25948) ; `nil` : rien.
+    let adjustment: PlaybackAdjustment?
 
     public init(
         availability: AudioAvailability,
@@ -85,7 +87,8 @@ public struct AudioPlayerPlayControl: View {
         size: MeeshyGlassButtonSize? = nil,
         inFullscreen: Bool = false,
         hasFailed: Bool = false,
-        onRetry: (() -> Void)? = nil
+        onRetry: (() -> Void)? = nil,
+        adjustment: PlaybackAdjustment? = nil
     ) {
         self.availability = availability
         self.isCompact = isCompact
@@ -107,6 +110,7 @@ public struct AudioPlayerPlayControl: View {
         self.inFullscreen = inFullscreen
         self.hasFailed = hasFailed
         self.onRetry = onRetry
+        self.adjustment = adjustment
     }
 
     private var size: MeeshyGlassButtonSize { sizeOverride ?? (isCompact ? .s36 : .s40) }
@@ -158,6 +162,7 @@ public struct AudioPlayerPlayControl: View {
             tint: .solid(accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: isLive))),
             showsPercent: false, tone: tone
         )
+        .rotationEffect(.degrees(AudioWaveformChipLaw.ringRotationDegrees))
     }
 
     private var transferFraction: Double? {
@@ -217,6 +222,7 @@ public struct AudioPlayerPlayControl: View {
                 haptic: .none,
                 action: onPlay
             )
+            .playbackHoldAdjust(adjustment, isDark: isDark, onTap: onPlay)
         case .download:
             MeeshyGlassButton(
                 systemImage: "arrow.down.to.line",
@@ -255,6 +261,7 @@ public struct AudioPlayerPlayControl: View {
                     progress: progress, label: label, diameter: CGFloat(recipe.ringDiameter),
                     tint: .solid(accent), showsPercent: false, tone: tone
                 )
+                .rotationEffect(.degrees(AudioWaveformChipLaw.ringRotationDegrees))
             }
     }
 

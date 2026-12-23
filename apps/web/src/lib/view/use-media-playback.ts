@@ -90,6 +90,8 @@ const PROGRESS_UPDATE_STEP = 1 / 50;
  */
 export type MediaPlaybackReport = {
   readonly kind: 'listened' | 'watched';
+  /** La pièce à nommer au serveur, quand le LECTEUR garde l'identité d'avant l'écho d'un envoi (#25951). */
+  readonly attachmentId?: string;
   /** La durée CONNUE côté serveur (ms) — repli quand l'élément n'a pas
    * encore chargé ses métadonnées (`preload="none"`) ; l'élément gagne dès
    * qu'il la connaît. */
@@ -402,7 +404,7 @@ export function useMediaPlayback(params: {
       const language = reportableLanguage(reportConfig.language);
       void reportAttachmentStatus({
         ...deps,
-        attachmentId,
+        attachmentId: reportConfig.attachmentId ?? attachmentId,
         report: {
           action: reportConfig.kind,
           playPositionMs: options.positionMs,
