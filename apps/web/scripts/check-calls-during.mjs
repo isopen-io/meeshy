@@ -340,7 +340,9 @@ try {
       if (box !== null) {
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
-        await page.mouse.move(40, box.y + box.height / 2 + 30, { steps: 8 });
+        /* Posée sans dépasser le bord ni jeter (#24348) : le doigt s'arrête avant de lâcher. */
+        await page.mouse.move(90, box.y + box.height / 2 + 30, { steps: 8 });
+        await page.waitForTimeout(160);
         await page.mouse.up();
       }
       const left = await page.waitForSelector('[data-call-bubble="left"]', { timeout: 3000 }).then(() => true, () => false);
@@ -349,6 +351,52 @@ try {
       await page.focus('[data-call-bubble-body]');
       await page.keyboard.press('ArrowRight');
       check(await appears(page, '[data-call-bubble="right"]', 3000), `${label} : la flèche droite ramène la bulle à droite`);
+
+      // ------------------------------------------------ 5 bis. la pilule de bord (#24348)
+      const formBox = () => page.$eval('[data-call-bubble]', (el) => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(window.innerWidth - r.right), top: Math.round(r.top), bottom: Math.round(window.innerHeight - r.bottom), width: Math.round(r.width), height: Math.round(r.height) }; });
+      const rest = () => page.waitForFunction(() => document.querySelector('[data-call-bubble]')?.getAnimations().every((animation) => animation.playState !== 'running') ?? false, undefined, { timeout: 3000 }).catch(() => undefined);
+      const grab = async () => {
+        const at = await page.locator('[data-call-bubble-body]').boundingBox();
+        return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+      };
+      const vignette = await grab();
+      await page.mouse.move(vignette.x, vignette.y);
+      await page.mouse.down();
+      await page.mouse.move(width - 40, vignette.y, { steps: 12 });
+      check((await page.$('[data-call-edge-morph]')) !== null, `${label} : poussée contre le bord droit, la forme change sous le doigt`);
+      await page.mouse.move(width - 2, vignette.y, { steps: 6 });
+      await page.mouse.up();
+      check(await appears(page, '[data-call-edge-pill="right"]', 3000), `${label} : forcée au-delà du bord, la vignette devient la pilule`);
+      await rest();
+      const pill = await formBox();
+      check(pill.width === 104 && pill.height === 36 && pill.right === 0, `${label} : la pilule fait 104 × 36, collée au bord (${JSON.stringify(pill)})`);
+      const face = await page.$eval('[data-call-bubble]', (el) => ({ signal: el.querySelector('[data-call-edge-signal]') !== null, clock: el.querySelector('[data-call-edge-clock]')?.textContent ?? '', radius: getComputedStyle(el).borderTopRightRadius, inner: getComputedStyle(el).borderTopLeftRadius }));
+      check(face.signal && /^\d+:\d\d$/.test(face.clock) && face.radius === '0px' && face.inner === '18px', `${label} : le réseau et la durée, angle droit côté bord (${JSON.stringify(face)})`);
+      check(await hitsItself(page, '[data-call-bubble-body]'), `${label} : la pilule reçoit le toucher`);
+      await capture(page, `pilule-${slug}`);
+      const stuck = await grab();
+      await page.mouse.move(stuck.x, stuck.y);
+      await page.mouse.down();
+      await page.mouse.move(stuck.x, height + 40, { steps: 10 });
+      await page.waitForTimeout(160);
+      await page.mouse.up();
+      await rest();
+      const low = await formBox();
+      check(low.height === 36 && low.right === 0 && low.bottom === 0, `${label} : glissée le long du bord, elle s'arrête en bas de la zone sûre (${JSON.stringify(low)})`);
+      const down = await grab();
+      await page.mouse.move(down.x, down.y);
+      await page.mouse.down();
+      await page.mouse.move(down.x - 120, down.y - 80, { steps: 12 });
+      await page.waitForTimeout(160);
+      await page.mouse.up();
+      check(await page.waitForSelector('[data-call-bubble]:not([data-call-edge-pill])', { timeout: 3000 }).then(() => true, () => false), `${label} : tirée hors du bord, la pilule redevient la vignette`);
+      await rest();
+      await page.focus('[data-call-bubble-body]');
+      await page.keyboard.press('ArrowRight');
+      check(await appears(page, '[data-call-edge-pill="right"]', 3000), `${label} : au clavier, la flèche vers son bord la range en pilule`);
+      await page.keyboard.press('ArrowLeft');
+      check(await page.waitForSelector('[data-call-bubble]:not([data-call-edge-pill])', { timeout: 3000 }).then(() => true, () => false), `${label} : la flèche vers l'intérieur rend la vignette`);
+      await rest();
 
       // ------------------------------------------------ 6. revenir en un geste, raccrocher
       /* #24334 — la bulle reste à sa place, sous l'écran qui grandit depuis elle, jusqu'à ce qu'il soit posé : relevé à
