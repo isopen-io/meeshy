@@ -294,7 +294,8 @@ struct ProfileDecorSheet: View {
             DecorZone(itemCount: entries.count + 1, minimumTile: 140, estimatedRow: 80) {
                 imageTile
                 ForEach(entries) { entry in
-                    bannerTile(ref: entry.ref, design: entry.design, label: AppearanceCatalog.shared.designName(entry.design.key, language: language) ?? entry.design.key)
+                    bannerTile(ref: entry.ref, design: entry.design,
+                               label: served.designLabel(entry.design.key, pack: entry.ref.pack, domain: .banner, language: language))
                 }
             }
             if bannerChoice.photoHidesDesigns {
