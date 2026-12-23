@@ -29,32 +29,41 @@ const endedCall = (overrides: Partial<OfferInput> = {}, reason: CallEndReason = 
   ...overrides,
 });
 
+const clear = (): boolean => true;
+
 describe('l’offre « Laisser un message » (#21180)', () => {
+  test('vers une conversation dont le clair est retenu (bout en bout, ou régime inconnu), aucune offre (#26110, `unlessSealed`)', () => {
+    const asked: string[] = [];
+    const sealed = (conversationId: string): boolean => void asked.push(conversationId) !== undefined;
+    for (const reason of ['missed', 'rejected', 'failed'] as const) expect(voicemailOfferOf(endedCall({}, reason), sealed)).toBeNull();
+    expect(asked).toEqual(['c-direct', 'c-direct', 'c-direct']);
+  });
+
   test('un appel sortant 1:1 manqué, refusé ou en échec l’offre pour son appel', () => {
     for (const reason of ['missed', 'rejected', 'failed'] as const) {
-      expect(voicemailOfferOf(endedCall({}, reason))).toEqual({ callId: '65a0c0ffee0000000000abcd', conversationId: 'c-direct' });
+      expect(voicemailOfferOf(endedCall({}, reason), clear)).toEqual({ callId: '65a0c0ffee0000000000abcd', conversationId: 'c-direct' });
     }
   });
 
   test('un appel raccroché, occupé, privé de micro ou retiré ne l’offre pas', () => {
     for (const reason of ['local', 'remote', 'busy', 'permission', 'removed'] as const) {
-      expect(voicemailOfferOf(endedCall({}, reason))).toBeNull();
+      expect(voicemailOfferOf(endedCall({}, reason), clear)).toBeNull();
     }
   });
 
   test('un appel coupé par le réseau avant réponse ne l’offre plus : il se relance (#24221, iOS isUnanswered)', () => {
-    expect(voicemailOfferOf(endedCall({}, 'connectionLost'))).toBeNull();
+    expect(voicemailOfferOf(endedCall({}, 'connectionLost'), clear)).toBeNull();
   });
 
   test('un appel décroché puis perdu ne l’offre pas', () => {
-    expect(voicemailOfferOf(endedCall({ connectedAt: 1_000 }, 'connectionLost'))).toBeNull();
+    expect(voicemailOfferOf(endedCall({ connectedAt: 1_000 }, 'connectionLost'), clear)).toBeNull();
   });
 
   test('l’appelé, un groupe, un appel sans identifiant ou encore vivant ne l’offrent pas', () => {
-    expect(voicemailOfferOf(endedCall({ direction: 'incoming' }))).toBeNull();
-    expect(voicemailOfferOf(endedCall({ isGroup: true }))).toBeNull();
-    expect(voicemailOfferOf(endedCall({ callId: null }))).toBeNull();
-    expect(voicemailOfferOf(endedCall({ phase: { kind: 'outgoing' } }))).toBeNull();
+    expect(voicemailOfferOf(endedCall({ direction: 'incoming' }), clear)).toBeNull();
+    expect(voicemailOfferOf(endedCall({ isGroup: true }), clear)).toBeNull();
+    expect(voicemailOfferOf(endedCall({ callId: null }), clear)).toBeNull();
+    expect(voicemailOfferOf(endedCall({ phase: { kind: 'outgoing' } }), clear)).toBeNull();
   });
 
   test('l’écran de fin tient dix secondes quand il offre la messagerie', () => {
