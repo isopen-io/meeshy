@@ -12,6 +12,7 @@ import {
 } from '../../routes/conversations/ephemeralReaderDeadlines';
 import { isLapsedForReader, withholdRawContent } from '../../routes/conversations/ephemeralTombstone';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { accountParticipantIds } from '../calls/liveCallParticipations';
 import { unsetOrNull } from '../../utils/prisma-unset';
 
 const logger = enhancedLogger.child({ module: 'quoteCascade' });
@@ -33,6 +34,7 @@ const logger = enhancedLogger.child({ module: 'quoteCascade' });
  * | annoncer une mort à UN lecteur | {@link loadQuoteDescendants} | `EphemeralRecipientExpiryService` (`message:expired`) |
  * | détruire pour TOUS | {@link loadQuoteDescendants} | `ExpiredMessagesCleanupService` |
  * | diffuser une réponse | {@link readQuoteCascadeAudience} | `message:new`, `message:edited`, mention, traduction, bannière |
+ * | rejouer une file à UN lecteur | {@link readRepliesDeadForReader} | retour en ligne (`drainAuthorization`) |
  *
  * L'échéance servie d'une réponse à `u` est la plus PROCHE de la sienne et de
  * celle de chaque ancêtre cité (`inheritedEphemeralExpiresAt`) : chaque maillon
@@ -449,5 +451,46 @@ export async function readQuoteCascadeAudience(
   } catch (err) {
     logger.warn('quote cascade audience failed', { quotedId, err });
     return { deaths: new Map(), complete: false };
+  }
+}
+
+export type QueueReader = { readonly key: string; readonly isAnonymous: boolean };
+
+/**
+ * Parmi ces réponses, celles qui sont mortes pour CE lecteur : un message de
+ * leur chaîne citée est échu pour lui, et il n'en est pas l'auteur. `unproven` :
+ * la lecture n'a rien dit de celles-là ; les autres sont hors de cause.
+ */
+export async function readRepliesDeadForReader(
+  prisma: QuoteCascadePrisma & Pick<PrismaClient, 'participant'>,
+  replies: readonly QuotingRow[],
+  reader: QueueReader,
+  now: Date = new Date(),
+): Promise<{ readonly dead: ReadonlySet<string>; readonly unproven: ReadonlySet<string> }> {
+  const quoting = replies.filter((row) => Boolean(row.replyToId));
+  let suspects = quoting;
+  try {
+    if (quoting.length === 0) return { dead: new Set(), unproven: new Set() };
+    const nodes = await loadAncestry(prisma, quoting.map((row) => row.replyToId as string));
+    const ephemeralOf = (row: QuotingRow) => chainFrom(row.replyToId, nodes).filter((node) => hasPerReaderEphemeralDeadline(node));
+    suspects = quoting.filter((row) => ephemeralOf(row).length > 0);
+    if (suspects.length === 0) return { dead: new Set(), unproven: new Set() };
+    // Par ids de participant, jamais par `participant: { userId }` : ce filtre de relation parcourt la collection (#10831).
+    const readerIds = reader.isAnonymous ? [reader.key] : await accountParticipantIds(prisma, reader.key);
+    const lapsed = await prisma.messageStatusEntry.findMany({
+      where: {
+        messageId: { in: distinct(suspects.flatMap(ephemeralOf).map((node) => node.id)) },
+        ephemeralExpiresAt: { lte: now },
+        participantId: { in: readerIds },
+      },
+      select: { messageId: true, participantId: true },
+      take: AUDIENCE_SCAN_CAP,
+    });
+    if (lapsed.length >= AUDIENCE_SCAN_CAP) return { dead: new Set(), unproven: new Set(suspects.map((row) => row.id)) };
+    const over = new Set(lapsed.filter((entry) => nodes.get(entry.messageId)?.senderId !== entry.participantId).map((entry) => entry.messageId));
+    return { dead: new Set(suspects.filter((row) => ephemeralOf(row).some((node) => over.has(node.id))).map((row) => row.id)), unproven: new Set() };
+  } catch (err) {
+    logger.warn('replies dead for reader unreadable', { replies: suspects.length, err });
+    return { dead: new Set(), unproven: new Set(suspects.map((row) => row.id)) };
   }
 }

@@ -322,6 +322,21 @@ describe('drain hors ligne — le plancher d’historique est relu au dernier in
     expect(emittedWith(SERVER_EVENTS.MESSAGE_NEW)).toEqual([]);
   });
 
+  it('#26183 — la seule entrée est une réponse dont les échéances ne se lisent pas : sa conversation est nommée, à relire', async () => {
+    seedReader([{ conversationId: OTHER, role: 'admin' }]);
+    const quoted = oid('m-quoted');
+    prisma.message.findMany = jest.fn(async (args: any) => (args.where.id.in.includes(quoted)
+      ? [{ id: quoted, replyToId: null, senderId: oid('p-author'), ephemeralDuration: 60, effectFlags: 0, expiresAt: null }]
+      : [{ id: AFTER_JOIN, createdAt: AFTER_JOIN_AT, replyToId: quoted, deletedAt: null, expiresAt: null }])) as any;
+    prisma.messageStatusEntry = { findMany: jest.fn(async () => { throw new Error('db'); }) };
+    manager.setDeliveryQueue(queueOf([entry(AFTER_JOIN, OTHER)]));
+
+    await manager._drainPendingMessages('reader', false);
+
+    expect(emittedWith(SERVER_EVENTS.MESSAGE_NEW)).toEqual([]);
+    expect(emittedWith(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED)).toEqual([{ count: 0, conversationIds: [OTHER] }]);
+  });
+
   /**
    * Un refus PROUVÉ ne fait avancer aucun signal de livraison, et ne NOMME pas
    * sa conversation : aucune porte REST ne sert ce message à ce lecteur, donc
@@ -329,7 +344,7 @@ describe('drain hors ligne — le plancher d’historique est relu au dernier in
    *
    * **Le premier jet de ce témoin ne pouvait pas tomber** (audit adversarial) :
    * il assertait `count > 0` vide dans une scène où `pending-messages:delivered`
-   * n'est pas émis DU TOUT (`authorized.length === 0` ⇒ `return`). Mesuré :
+   * n'est pas émis DU TOUT (rien de gardé, rien à relire ⇒ `return`). Mesuré :
    * pousser les refus dans `undelivered` — c'est-à-dire faire exactement
    * l'inverse de ce que le témoin prétendait garder — ne faisait tomber aucun
    * des 1 396 témoins du sous-arbre. La scène juste est donc un lot MIXTE sur

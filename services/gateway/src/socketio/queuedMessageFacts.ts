@@ -53,6 +53,8 @@ import { carriesMessageText } from './queuedEventContract';
  */
 export type QueuedMessageFactsRow = Required<MessageLivenessRow> & {
   readonly createdAt: Date | null;
+  /** Ce que le message cite : une réponse suit l'échéance de sa citation (#26183). */
+  readonly replyToId: string | null;
 };
 
 export type QueuedMessageFacts =
@@ -95,7 +97,7 @@ export async function readQueuedMessageFacts(
       // `createdAt` entre pour le plancher ; les autres colonnes sont celles de
       // la vivacité, et c'est la LOI qui les énumère. La requête ne change pas
       // de forme — elle change de largeur, sur une ligne déjà lue.
-      select: { id: true, createdAt: true, ...MESSAGE_LIVENESS_SELECT },
+      select: { id: true, createdAt: true, replyToId: true, ...MESSAGE_LIVENESS_SELECT },
     });
     return {
       kind: 'read',
@@ -109,7 +111,7 @@ export async function readQueuedMessageFacts(
           // est parti avec elle — il DÉCLARAIT une forme plus étroite que ce
           // que le `select` ramène, et c'est lui qui rendait la perte
           // invisible à `tsc`.
-          { createdAt: row.createdAt ?? null, ...messageLivenessRowOf(row) },
+          { createdAt: row.createdAt ?? null, replyToId: row.replyToId ?? null, ...messageLivenessRowOf(row) },
         ]),
       ),
     };
