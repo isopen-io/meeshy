@@ -255,7 +255,7 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
   test('#12963 — conversation chiffrée de bout en bout : aucune puce, et la phrase dit pourquoi', () => {
     const view = mount(<CallRecordChoice Button={CallButton} id="r" closeGlyph="x" language="fr" onClose={() => undefined} request={() => undefined} allowed={false} videoAvailable />);
     expect(view.find('[data-call-record-kind]')).toBeNull();
-    expect(view.find('[data-call-record-consent]')?.textContent).toContain('chiffrée de bout en bout');
+    expect(view.find('[data-call-record-consent]')?.textContent).toContain('chiffrement de bout en bout');
     view.done();
   });
 });

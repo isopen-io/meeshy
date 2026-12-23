@@ -66,7 +66,7 @@ const it = {
   'callControls.error.gone': '{name} non è più nella chiamata',
   'callControls.record.title': 'Registra la chiamata',
   'callControls.record.consent': 'Tutti devono accettare. La registrazione si interrompe se qualcuno si unisce.',
-  'callControls.record.sealed': 'Registrazione non disponibile: questa conversazione è crittografata end-to-end, oppure non è stato possibile verificarne la crittografia',
+  'callControls.record.sealed': 'Nessuna registrazione: crittografia end-to-end attiva o non verificata',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Video',
   'callControls.capture': 'Cattura',

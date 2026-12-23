@@ -56,7 +56,7 @@ enum CallRecordingCopy {
 
     /// #12963 — à la place des deux choix quand le serveur ne doit rien entendre de cette conversation.
     static var endToEnd: String {
-        String(localized: "call.recording.refused.e2ee", defaultValue: "Enregistrement indisponible : cette conversation est chiffrée de bout en bout, ou son chiffrement n’a pas pu être vérifié", bundle: .main)
+        String(localized: "call.recording.refused.e2ee", defaultValue: "Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié", bundle: .main)
     }
 
     static var kindHint: String {

@@ -260744,43 +260744,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "التسجيل غير متاح: هذه المحادثة مشفرة من طرف إلى طرف، أو تعذّر التحقق من تشفيرها"
+            "value": "لا تسجيل: التشفير من طرف إلى طرف مفعّل أو تعذّر التحقق منه"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aufnahme nicht verfügbar: Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt, oder ihre Verschlüsselung konnte nicht geprüft werden"
+            "value": "Keine Aufnahme: Ende-zu-Ende-Verschlüsselung aktiv oder nicht geprüft"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recording is unavailable: this conversation is end-to-end encrypted, or its encryption could not be verified"
+            "value": "No recording: end-to-end encryption is on or could not be verified"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grabación no disponible: esta conversación está cifrada de extremo a extremo, o no se pudo verificar su cifrado"
+            "value": "Sin grabación: cifrado de extremo a extremo activo o sin verificar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enregistrement indisponible : cette conversation est chiffrée de bout en bout, ou son chiffrement n’a pas pu être vérifié"
+            "value": "Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Registrazione non disponibile: questa conversazione è crittografata end-to-end, oppure non è stato possibile verificarne la crittografia"
+            "value": "Nessuna registrazione: crittografia end-to-end attiva o non verificata"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gravação indisponível: esta conversa é criptografada de ponta a ponta, ou não foi possível verificar sua criptografia"
+            "value": "Sem gravação: criptografia de ponta a ponta ativa ou não verificada"
           }
         }
       }
