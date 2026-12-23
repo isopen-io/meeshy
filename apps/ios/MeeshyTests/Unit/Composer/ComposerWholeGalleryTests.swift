@@ -15,22 +15,28 @@ final class ComposerWholeGalleryTests: XCTestCase {
         XCTAssertFalse(ComposerWholeGallery.isOffered(offer(recents: false)), "une porte vers la photothèque n'est pas une grille")
     }
 
-    func test_tabs_wholeGallery_showsTheGalleryAlone_soNoTabRow() {
-        XCTAssertEqual(ComposerWholeGallery.tabs([.gallery, .stickers, .emoji], whole: true), [.gallery])
+    /// #26142 : tirer la poignée jusqu'en haut agrandit l'onglet qu'on regarde, jamais un autre.
+    func test_grownTab_isTheOneOnScreen_forEveryTab() {
+        for tab in [ComposerDrawerTab.gallery, .meeshy, .stickers, .poll, .location, .contact, .kernel] {
+            XCTAssertEqual(ComposerWholeGallery.grownTab(chosen: tab, opening: .gallery), tab)
+        }
+        XCTAssertEqual(ComposerWholeGallery.grownTab(chosen: nil, opening: .gallery), .gallery, "sans choix, l'onglet d'ouverture")
     }
 
-    func test_tabs_underTheField_keepsEveryServedTab() {
-        XCTAssertEqual(ComposerWholeGallery.tabs([.gallery, .stickers], whole: false), [.gallery, .stickers])
+    func test_handle_speaksTheGrownTab_notTheGallery() {
+        XCTAssertEqual(ComposerPanelGrabHandle.spokenDetent(.whole, tabTitle: ComposerDrawerTab.kernel.label), ComposerDrawerTab.kernel.label)
     }
 
-    func test_tabs_withoutGallery_neverEmpties() {
-        XCTAssertEqual(ComposerWholeGallery.tabs([.stickers], whole: true), [.stickers])
+    func test_filters_whole_onlyTheGalleryLosesItsOwn() {
+        let served: [ComposerDrawerTab: Int] = [.gallery: 1, .meeshy: 2, .stickers: 3]
+        XCTAssertEqual(ComposerWholeGallery.filters(served, whole: true), [.meeshy: 2, .stickers: 3])
+        XCTAssertEqual(ComposerWholeGallery.filters(served, whole: false), served)
     }
 
-    func test_hidesBar_onlyWhileTheGalleryFillsTheWindow() {
-        XCTAssertTrue(ComposerWholeGallery.hidesBar(panelOpen: true, detent: .gallery))
+    func test_hidesBar_onlyWhileATabFillsTheWindow() {
+        XCTAssertTrue(ComposerWholeGallery.hidesBar(panelOpen: true, detent: .whole))
         XCTAssertFalse(ComposerWholeGallery.hidesBar(panelOpen: true, detent: .large))
-        XCTAssertFalse(ComposerWholeGallery.hidesBar(panelOpen: false, detent: .gallery))
+        XCTAssertFalse(ComposerWholeGallery.hidesBar(panelOpen: false, detent: .whole))
     }
 
     // MARK: - La conversation déclare son en-tête à la barre (#24592)

@@ -212,18 +212,18 @@ final class ComposerPanelDetentsTests: XCTestCase {
     // MARK: - Au plus haut, continuer de glisser mène à toute la galerie (G3, G4, #24358)
 
     func test_gallery_offeredAboveTheLargeDetent_onlyWhenTheBarServesTheGallery() {
-        XCTAssertEqual(bar(gallery: true).offered, [.compact, .medium, .large, .gallery])
-        XCTAssertFalse(bar(gallery: false).offered.contains(.gallery), "un hôte sans galerie garde trois hauteurs")
-        XCTAssertFalse(phone().offered.contains(.gallery))
+        XCTAssertEqual(bar(gallery: true).offered, [.compact, .medium, .large, .whole])
+        XCTAssertFalse(bar(gallery: false).offered.contains(.whole), "un hôte sans galerie garde trois hauteurs")
+        XCTAssertFalse(phone().offered.contains(.whole))
     }
 
     func test_gallery_takesTheWholeWindowUnderTheTopSafeArea() {
-        XCTAssertEqual(bar(gallery: true).height(.gallery), 874 - 62)
+        XCTAssertEqual(bar(gallery: true).height(.whole), 874 - 62)
     }
 
     func test_gallery_shortWindow_isNotOffered() {
         let landscape = bar(window: 400, top: 0, bottom: 21, chrome: 60, keyboard: 200, gallery: true)
-        XCTAssertFalse(landscape.offered.contains(.gallery))
+        XCTAssertFalse(landscape.offered.contains(.whole))
     }
 
     func test_height_pastTheLargeDetent_keepsFollowingTheFinger_untilTheZoneFillsTheWindow() {
@@ -232,11 +232,11 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(dragged(-10).height(from: .large, in: detents), large + 10, "G3 : continu, 1 pour 1")
         XCTAssertEqual(dragged(-2000).height(from: .large, in: detents), 874 - 62 - 60,
                        "la barre reste à l'écran tant que le doigt la porte")
-        XCTAssertEqual(ComposerPanelHandleTrack().height(from: .gallery, in: detents), detents.height(.gallery))
+        XCTAssertEqual(ComposerPanelHandleTrack().height(from: .whole, in: detents), detents.height(.whole))
     }
 
     func test_settle_continuingUpFromTheLargeDetent_landsOnTheWholeGallery() {
-        XCTAssertEqual(bar(gallery: true).settle(from: .large, translation: -26, predicted: -90), .detent(.gallery))
+        XCTAssertEqual(bar(gallery: true).settle(from: .large, translation: -26, predicted: -90), .detent(.whole))
     }
 
     func test_settle_aSmallNudgeAtTheTop_staysLarge() {
@@ -245,15 +245,15 @@ final class ComposerPanelDetentsTests: XCTestCase {
 
     func test_settle_downFromTheWholeGallery_bringsThePanelBackUnderTheField() {
         let detents = bar(gallery: true)
-        XCTAssertEqual(detents.settle(from: .gallery, translation: 120, predicted: 140), .detent(.large), "G4")
-        XCTAssertEqual(detents.settle(from: .gallery, translation: 400, predicted: 900), .detent(.medium),
+        XCTAssertEqual(detents.settle(from: .whole, translation: 120, predicted: 140), .detent(.large), "G4")
+        XCTAssertEqual(detents.settle(from: .whole, translation: 400, predicted: 900), .detent(.medium),
                        "un lancé ne franchit qu'une détente de plus que sous le doigt")
     }
 
     func test_step_voiceOverReachesTheGalleryAndComesBack() {
         let detents = bar(gallery: true)
-        XCTAssertEqual(detents.step(from: .large, up: true), .gallery)
-        XCTAssertEqual(detents.step(from: .gallery, up: false), .large)
+        XCTAssertEqual(detents.step(from: .large, up: true), .whole)
+        XCTAssertEqual(detents.step(from: .whole, up: false), .large)
     }
 
     // MARK: - La poignée monte la zone jusqu'à l'en-tête, puis le recouvre (#24592)
@@ -289,7 +289,7 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(ComposerPanelHostReach.headerYield(height: (large + top) / 2, in: detents), 0.5, accuracy: 0.001,
                        "l'en-tête s'efface progressivement sous le doigt")
         XCTAssertEqual(ComposerPanelHostReach.headerYield(height: top, in: detents), 1)
-        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: detents.height(.gallery), in: detents), 1)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(height: detents.height(.whole), in: detents), 1)
     }
 
     func test_headerYield_withoutTheWholeGallery_theHeaderNeverYields() {
@@ -298,7 +298,7 @@ final class ComposerPanelDetentsTests: XCTestCase {
     }
 
     func test_headerYield_settled_onlyTheWholeGalleryHidesTheHeader() {
-        XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: .gallery), 1)
+        XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: .whole), 1)
         for detent in [ComposerPanelDetent.compact, .medium, .large] {
             XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: detent), 0, "\(detent) rend l'en-tête")
         }

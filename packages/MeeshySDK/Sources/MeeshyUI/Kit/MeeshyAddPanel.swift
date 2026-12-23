@@ -64,6 +64,8 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     private let label: String
     private let tabsLabel: String
     private let tabs: [MeeshyAddPanelTab<ID>]
+    /// Faux : la rangée d'onglets se retire, les pages restent montées (#26142).
+    private let showsTabs: Bool
     private let presentation: MeeshyAddPanelPresentation
     private let title: String?
     private let verb: MeeshyAddPanelVerb?
@@ -89,6 +91,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
     public init(label: String,
                 tabsLabel: String,
                 tabs: [MeeshyAddPanelTab<ID>],
+                showsTabs: Bool = true,
                 presentation: MeeshyAddPanelPresentation = .embedded,
                 initialTab: ID? = nil,
                 selection: Binding<ID?>? = nil,
@@ -104,6 +107,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
         self.label = label
         self.tabsLabel = tabsLabel
         self.tabs = tabs
+        self.showsTabs = showsTabs
         self.presentation = presentation
         self.title = title
         self.verb = verb
@@ -297,7 +301,7 @@ public struct MeeshyAddPanel<ID: Hashable & Sendable, Header: View, Page: View>:
 
     @ViewBuilder
     private var tabRow: some View {
-        if MeeshyAddPanelRule.showsTabRow(tabCount: tabs.count), let tab = current {
+        if showsTabs, MeeshyAddPanelRule.showsTabRow(tabCount: tabs.count), let tab = current {
             MeeshyChipRow(tabs.map(\.chip), selection: [tab], label: tabsLabel, mode: .single, layout: .scroll,
                           semantics: .tabs, surface: surface, size: .compact, inset: MeeshySpacing.md,
                           onChange: { _, tapped in select(tapped, animated: true) })
@@ -313,6 +317,7 @@ public extension MeeshyAddPanel where Header == EmptyView {
     init(label: String,
          tabsLabel: String,
          tabs: [MeeshyAddPanelTab<ID>],
+         showsTabs: Bool = true,
          presentation: MeeshyAddPanelPresentation = .embedded,
          initialTab: ID? = nil,
          selection: Binding<ID?>? = nil,
@@ -323,7 +328,7 @@ public extension MeeshyAddPanel where Header == EmptyView {
          filters: [ID: MeeshyAddPanelFilters] = [:],
          marks: [ID: MeeshyAddPanelMarks] = [:],
          @ViewBuilder page: @escaping (ID) -> Page) {
-        self.init(label: label, tabsLabel: tabsLabel, tabs: tabs, presentation: presentation, initialTab: initialTab,
+        self.init(label: label, tabsLabel: tabsLabel, tabs: tabs, showsTabs: showsTabs, presentation: presentation, initialTab: initialTab,
                   selection: selection, title: title, verb: verb, surface: surface, tint: tint, filters: filters, marks: marks,
                   header: { EmptyView() }, page: page)
     }

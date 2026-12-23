@@ -37,7 +37,7 @@ extension UniversalComposerBar {
             ComposerAddPanelView(seed: addPanelSeed, wiring: addPanelWiring(gallery: gallery), verb: panelSendVerb,
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
-                                 accentHex: servedAccentHex, isDark: style == .dark, wholeGallery: panelDetent == .gallery,
+                                 accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole,
                                  onClosePanel: { closeAttachMenu() }) {
                 mediaPanelGrabHandle
             } recents: {
@@ -123,6 +123,8 @@ extension UniversalComposerBar {
     var mediaPanelGrabHandle: some View {
         ComposerPanelGrabHandle(
             drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
+            tabTitle: ComposerWholeGallery.grownTab(chosen: drawerSelection.tab, opening: addPanelSeed.openingTab(
+                among: ComposerDrawerTabs.tabs(offer: drawerOffer)))?.label ?? "",
             color: mutedColor, reduceMotion: reduceMotion,
             onClose: { closeAttachMenu() })
     }

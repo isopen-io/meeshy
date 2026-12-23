@@ -8,9 +8,9 @@ nonisolated enum ComposerPanelDetent: Int, CaseIterable, Comparable, Sendable {
     case medium
     /// Le composeur reste visible au-dessus (`chromeReserve`).
     case large
-    /// **Toute la galerie** (G3, #24358) : au plus haut, continuer de glisser la fait paraître sur
-    /// toute la fenêtre, sans la barre ni les onglets — la poignée et « Galerie » seulement.
-    case gallery
+    /// **L'onglet ouvert en entier** (G3, #24358, #26142) : au plus haut, continuer de glisser fait grandir
+    /// l'onglet COURANT sur toute la fenêtre, sans la barre ni la rangée d'onglets — la poignée et son nom.
+    case whole
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
@@ -107,7 +107,7 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     }
 
     private func zone(_ detent: ComposerPanelDetent) -> CGFloat {
-        detent == .gallery ? height(.gallery) : height(detent) + chrome
+        detent == .whole ? height(.whole) : height(detent) + chrome
     }
 
     /// La détente où le (+) ouvre le panneau : la moyenne quand elle est offerte, sinon la seule.
@@ -117,14 +117,14 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         guard largeHeight - compact >= Self.minimumSpan else { return [.compact] }
         let panel: [ComposerPanelDetent] = [.compact, .medium, .large]
         guard let galleryZone, galleryZone - largeHeight >= ComposerPanelHandleLaw.closeThreshold else { return panel }
-        return panel + [.gallery]
+        return panel + [.whole]
     }
 
     /// Le plus haut que le doigt porte le panneau depuis `detent` : la grande, ou — la galerie
     /// offerte — la zone qui remplit la fenêtre, barre comprise (G3 : le geste reste continu).
     func reach(from detent: ComposerPanelDetent) -> CGFloat {
-        guard offered.contains(.gallery), let galleryZone else { return height(.large) }
-        return detent == .gallery ? galleryZone : max(height(.large), galleryZone - chrome)
+        guard offered.contains(.whole), let galleryZone else { return height(.large) }
+        return detent == .whole ? galleryZone : max(height(.large), galleryZone - chrome)
     }
 
     func height(_ detent: ComposerPanelDetent) -> CGFloat {
@@ -133,7 +133,7 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         case .compact: return compact
         case .medium: return mediumHeight ?? ((compact + largeHeight) / 2).rounded()
         case .large: return largeHeight
-        case .gallery: return galleryZone ?? largeHeight
+        case .whole: return galleryZone ?? largeHeight
         }
     }
 

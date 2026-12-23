@@ -12,6 +12,8 @@ struct ComposerPanelGrabHandle: View {
     let drag: ComposerPanelDrag
     @Binding var detent: ComposerPanelDetent
     let detents: ComposerPanelDetents
+    /// L'onglet ouvert : c'est lui que la poignée agrandit, et son nom qu'elle porte alors (#26142).
+    let tabTitle: String
     let color: Color
     let reduceMotion: Bool
     let onClose: () -> Void
@@ -23,9 +25,10 @@ struct ComposerPanelGrabHandle: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.xxs) {
             ComposerPanelGrabCapsule(color: color, emphasis: 0.55)
-            // Toute la galerie (G3, #24358) : la poignée et « Galerie », rien d'autre.
-            if detent == .gallery {
-                Text(Self.spokenDetent(.gallery))
+            // L'onglet en entier (G3, #24358, #26142) : la poignée et le nom de l'onglet, rien d'autre.
+            if detent == .whole {
+                Text(tabTitle)
+                    .lineLimit(1)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
                     .foregroundStyle(color)
                     .accessibilityHidden(true)
@@ -55,7 +58,7 @@ struct ComposerPanelGrabHandle: View {
             .onDisappear { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { hostHeader?.cover.follow(0) } }
             .accessibilityElement()
             .accessibilityLabel(String(localized: "composer.a11y.panelHandle", defaultValue: "Poignée du panneau", bundle: .main))
-            .accessibilityValue(Self.spokenDetent(detent))
+            .accessibilityValue(Self.spokenDetent(detent, tabTitle: tabTitle))
             // VoiceOver ne peut pas produire le glissé : il monte et descend d'une détente.
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -66,12 +69,12 @@ struct ComposerPanelGrabHandle: View {
             }
     }
 
-    static func spokenDetent(_ detent: ComposerPanelDetent) -> String {
+    static func spokenDetent(_ detent: ComposerPanelDetent, tabTitle: String) -> String {
         switch detent {
         case .compact: return String(localized: "composer.panel.detent.compact", defaultValue: "Compact", bundle: .main)
         case .medium: return String(localized: "composer.panel.detent.medium", defaultValue: "Moyen", bundle: .main)
         case .large: return String(localized: "composer.panel.detent.large", defaultValue: "Grand", bundle: .main)
-        case .gallery: return String(localized: "composer.panel.detent.gallery", defaultValue: "Galerie", bundle: .main)
+        case .whole: return tabTitle
         }
     }
 
