@@ -158,6 +158,22 @@ class ComposerPanelFreeHeightComposeTest {
     }
 
     @Test
+    fun `chaque pas du doigt porte le panneau d'autant, sans à-coup`() {
+        compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
+        openPollTab()
+        press()
+        move((-40).dp)
+        listOf(-15f, 15f).forEach { step ->
+            repeat(14) {
+                val before = panelHeight().value
+                move(step.dp)
+                assertThat(panelHeight().value - before).isWithin(1f).of(-step)
+            }
+        }
+        lift()
+    }
+
+    @Test
     fun `changer d'onglet garde la hauteur choisie`() {
         compose.setContent { Screen { Composer(ComposerPanelHostLink()) } }
         openPollTab()
@@ -179,7 +195,7 @@ class ComposerPanelFreeHeightComposeTest {
         val whole = rowRoom()
         press()
         move((-40).dp)
-        move((-2000).dp)
+        move(-(screen().bottom - panelHeight()))
         move(20.dp)
         val between = rowRoom()
         move(20.dp)
