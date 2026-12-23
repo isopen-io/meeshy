@@ -22,7 +22,28 @@ object CallVignetteGlide {
     const val DAMPING = 0.82f
 
     /** Les bornes du coin haut-gauche de la vignette dans l'écran. */
-    data class Bounds(val minX: Float, val maxX: Float, val minY: Float, val maxY: Float)
+    data class Bounds(val minX: Float, val maxX: Float, val minY: Float, val maxY: Float) {
+        /** La hauteur où la vignette peut reposer, que la place vienne d'un lâcher ou de la mémoire. */
+        fun clampY(y: Float): Float = y.coerceIn(minY, maxOf(minY, maxY))
+    }
+
+    /**
+     * Les bornes au repos, dans la zone sûre : à [margin] des côtés et du bas, et jamais dans la bande de l'en-tête
+     * ([headerBand]), qui l'emporte quand la fenêtre est trop courte (iOS `clampedVerticalPosition`).
+     */
+    fun bounds(
+        containerWidth: Float,
+        containerHeight: Float,
+        width: Float,
+        height: Float,
+        margin: Float,
+        headerBand: Float,
+    ): Bounds = Bounds(
+        minX = margin,
+        maxX = maxOf(margin, containerWidth - width - margin),
+        minY = headerBand,
+        maxY = maxOf(headerBand, containerHeight - height - margin),
+    )
 
     data class Landing(val x: Float, val y: Float)
 
@@ -35,7 +56,7 @@ object CallVignetteGlide {
         val glidedX = glide(x, velocityX, maxGlide)
         val glidedY = glide(y, velocityY, maxGlide)
         val edgeX = if (glidedX < (bounds.minX + bounds.maxX) / 2) bounds.minX else bounds.maxX
-        return Landing(edgeX, glidedY.coerceIn(bounds.minY, maxOf(bounds.minY, bounds.maxY)))
+        return Landing(edgeX, bounds.clampY(glidedY))
     }
 
     /** La capsule glissée assez loin, d'un côté ou de l'autre, se replie en vignette. */

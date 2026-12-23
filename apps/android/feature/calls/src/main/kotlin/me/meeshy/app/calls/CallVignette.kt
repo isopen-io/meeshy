@@ -71,6 +71,7 @@ import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallHeaderNames
 import me.meeshy.sdk.model.call.CallReducedCaption
 import me.meeshy.sdk.model.call.CallReducedEnding
+import me.meeshy.sdk.model.call.CallReducedForm
 import me.meeshy.sdk.model.call.CallReducedFrame
 import me.meeshy.sdk.model.call.CallStateIcon
 import me.meeshy.sdk.model.call.CallVignetteGlide
@@ -92,6 +93,7 @@ private val VIGNETTE_MARGIN = CallVignetteSize.EDGE_MARGIN_DP.dp
  * `CallBubble`). Elle ne porte AUCUN bouton d'appel (#19696) et, depuis #24128, aucun texte : la personne — sa vidéo si
  * sa caméra tourne, sinon son avatar —, ma caméra quand elle tourne, et des icônes ([CallVignette]). Un toucher rouvre l'appel ; le doigt la porte image par image et, au lâcher, l'élan la fait
  * glisser puis la pose au bord le plus proche ([CallVignetteGlide]).
+ * #24299 — au repos elle reste sous la bande de l'en-tête ([CallReducedForm.DOCK_ZONE_DP]), jamais sur ses boutons.
  * #24160 — poussée contre le bord haut, elle devient le bandeau sous le doigt ([onDock], seuils forcés de #24365), et
  * TalkBack a la même chose en action ; sa place ([placement]) survit d'une réduction à l'autre.
  * #24349 — poussée contre un bord gauche ou droit (ou jetée vers lui), elle devient la pilule de bord ([CallEdgePillTab]),
@@ -127,18 +129,19 @@ fun CallVignetteLayer(
         var pinchProgress by remember { mutableStateOf<Float?>(null) }
         val dims = CallVignetteSize.interpolated(pinchProgress ?: sizeTier.ordinal.toFloat())
         val bounds = with(density) {
-            val margin = VIGNETTE_MARGIN.toPx()
-            CallVignetteGlide.Bounds(
-                minX = margin,
-                maxX = maxOf(margin, maxWidth.toPx() - dims.width.dp.toPx() - margin),
-                minY = margin,
-                maxY = maxOf(margin, maxHeight.toPx() - dims.height.dp.toPx() - margin),
+            CallVignetteGlide.bounds(
+                containerWidth = maxWidth.toPx(),
+                containerHeight = maxHeight.toPx(),
+                width = dims.width.dp.toPx(),
+                height = dims.height.dp.toPx(),
+                margin = VIGNETTE_MARGIN.toPx(),
+                headerBand = CallReducedForm.DOCK_ZONE_DP.dp.toPx(),
             )
         }
         val maxGlide = with(density) { CallVignetteGlide.MAX_GLIDE_DP.dp.toPx() }
         val position = remember {
             val x = if (placement.trailing) bounds.maxX else bounds.minX
-            val y = (placement.verticalFraction * constraints.maxHeight).coerceIn(bounds.minY, maxOf(bounds.minY, bounds.maxY))
+            val y = bounds.clampY(placement.verticalFraction * constraints.maxHeight)
             Animatable(Offset(x, y), Offset.VectorConverter)
         }
         val dock = remember { Animatable(0f) }
@@ -175,7 +178,7 @@ fun CallVignetteLayer(
         }
         /** La forme se pose contre son bord à la hauteur du doigt, rangée en pilule ou non, et l'hôte garde la place. */
         fun restOnSide(pinnedToEdge: Boolean) {
-            val y = finger.y.coerceIn(bounds.minY, maxOf(bounds.minY, bounds.maxY))
+            val y = bounds.clampY(finger.y)
             onPlaced(CallVignettePlacement(edgePill.isTrailing, y / constraints.maxHeight, pinnedToEdge))
             move(Offset(if (edgePill.isTrailing) bounds.maxX else bounds.minX, y))
         }

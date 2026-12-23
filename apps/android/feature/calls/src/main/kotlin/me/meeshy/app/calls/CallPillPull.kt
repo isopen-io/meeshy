@@ -145,7 +145,8 @@ fun CallPillPull(
             )
             val vignette = DockRect(
                 x = if (placement.trailing) boxWidth - dims.width - margin else margin,
-                y = maxOf(margin, CallReducedForm.UNDOCKED_VERTICAL_FRACTION * safeHeight) - MeeshySpacing.xs.value,
+                y = maxOf(CallReducedForm.DOCK_ZONE_DP, CallReducedForm.UNDOCKED_VERTICAL_FRACTION * safeHeight) -
+                    MeeshySpacing.xs.value,
                 width = dims.width,
                 height = dims.height,
             )
