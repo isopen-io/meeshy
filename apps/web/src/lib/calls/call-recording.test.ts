@@ -255,6 +255,18 @@ describe('une demande retirée dont l’arrêt s’est perdu est arrêtée de no
     expect(h.view()).toEqual({ kind: 'idle' });
     expect(h.recorders).toEqual([]);
   });
+
+  test('retirée APRÈS son accusé, pendant l’attente des accords : l’arrêt perdu est renvoyé au `started`, et rien ne capte', async () => {
+    const h = harness({ stopLost: true });
+    await h.recording.request('audio');
+    expect(h.view()).toMatchObject({ kind: 'pending', mine: true });
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await flush();
+    expect(stops(h)).toEqual([stop, stop]);
+    expect(h.view()).toEqual({ kind: 'idle' });
+    expect(h.recorders).toEqual([]);
+  });
 });
 
 describe('ce qu’on enregistre — l’audio seul, ou la vidéo avec son audio (#8437)', () => {
