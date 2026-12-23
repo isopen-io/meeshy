@@ -251,7 +251,7 @@ enum KernelHomeCopy {
     static var delete: String { String(localized: "kernel.delete", defaultValue: "Supprimer") }
     static var cancel: String { String(localized: "kernel.selection.cancel", defaultValue: "Annuler") }
     static var select: String { String(localized: "kernel.selection.select", defaultValue: "Sélectionner") }
-    static var selectFirst: String { String(localized: "kernel.selection.empty", defaultValue: "Touchez les éléments à choisir") }
+    static var selectFirst: String { String(localized: "kernel.selection.empty", defaultValue: "Touche les éléments à choisir") }
     static var empty: String { String(localized: "kernel.category.empty", defaultValue: "Rien ici pour l'instant") }
     static var loading: String { String(localized: "kernel.loading", defaultValue: "Ouverture du Kernel") }
     static func selected(_ count: Int) -> String {
