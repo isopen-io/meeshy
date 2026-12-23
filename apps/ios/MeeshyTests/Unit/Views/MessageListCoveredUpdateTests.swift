@@ -41,6 +41,7 @@ final class MessageListCoveredUpdateTests: XCTestCase {
             isDirect: false,
             bottomInset: bottomInset,
             bottomInsetTransition: nil,
+            keyboardCover: 0,
             topInset: 59,
             headerBandHeight: 44,
             scrollToBottomTrigger: scrollToBottomTrigger,
@@ -120,7 +121,7 @@ final class MessageListCoveredUpdateTests: XCTestCase {
     func test_conversationView_mountsTheListBehindTheCoveredGate() throws {
         let code = try source("Meeshy/Features/Main/Views/ConversationView.swift")
         let start = try XCTUnwrap(code.range(of: "MessageListView("), "le pont UIKit a quitté ConversationView")
-        let end = try XCTUnwrap(code.range(of: ".ignoresSafeArea(.container, edges: [.top, .bottom])",
+        let end = try XCTUnwrap(code.range(of: ".ignoresSafeArea(.container, edges: .top)",
                                            range: start.upperBound..<code.endIndex))
         XCTAssertTrue(code[start.lowerBound..<end.lowerBound].contains(").equatable()"),
                       "MessageListView doit être monté derrière `.equatable()` pour que la porte s'applique")

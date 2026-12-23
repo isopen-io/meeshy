@@ -29,6 +29,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// `isHeaderExpanded`) : l'init memberwise impose l'ordre de déclaration
     /// aux call sites.
     var bottomInsetTransition: ListInsetTransition? = nil
+    /// Ce que le clavier couvre du bas de la liste (#26168), en plus de `bottomInset`.
+    var keyboardCover: CGFloat = 0
     /// Hauteur de la bande status bar / Dynamic Island que la liste recouvre :
     /// le parent l'étend sous la safe area haute pour que les bulles défilent
     /// jusqu'au bord de l'écran, et lui passe ici l'inset réel de la fenêtre
@@ -283,7 +285,7 @@ struct MessageListView: UIViewControllerRepresentable {
         // Le MONTAGE reste sec : animer un inset depuis 0 sur un contrôleur
         // qui vient de naître ferait glisser le fil à chaque ouverture de
         // conversation. Seul `updateUIViewController` suit une courbe.
-        vc.applyBottomInset(bottomInset)
+        vc.applyBottomInset(bottomInset, keyboard: keyboardCover, transition: nil)
         vc.headerBandHeight = headerBandHeight
         vc.applyTopInset(topInset)
         return vc
@@ -362,7 +364,7 @@ struct MessageListView: UIViewControllerRepresentable {
         // La réserve basse rejoint sa valeur SUR la courbe de ce qui
         // l'a causée (le clavier qui monte ou descend), jamais en un pas sec.
         // `transition == nil` retombe mot pour mot sur la pose sèche.
-        vc.applyBottomInset(bottomInset, transition: bottomInsetTransition)
+        vc.applyBottomInset(bottomInset, keyboard: keyboardCover, transition: bottomInsetTransition)
         vc.headerBandHeight = headerBandHeight
         vc.applyTopInset(topInset)
     }

@@ -33,6 +33,9 @@ struct KeyboardTransition: Equatable {
 
     /// Hauteur occupée par le clavier à la FIN du mouvement — 0 au masquage.
     let height: CGFloat
+    /// Ce que le clavier COUVRE du bas de la fenêtre (#26168) : 0 pour un clavier masqué, flottant ou détaché.
+    /// Le fil passe derrière lui et réserve exactement cette place.
+    let cover: CGFloat
     let duration: TimeInterval
     let curve: UIView.AnimationOptions
     /// L'instant de l'annonce. La transition n'a de sens que PENDANT le
@@ -44,8 +47,9 @@ struct KeyboardTransition: Equatable {
     /// traîner.
     let announcedAt: Date
 
-    init(height: CGFloat, duration: TimeInterval, curve: UIView.AnimationOptions, announcedAt: Date = Date()) {
+    init(height: CGFloat, cover: CGFloat? = nil, duration: TimeInterval, curve: UIView.AnimationOptions, announcedAt: Date = Date()) {
         self.height = height
+        self.cover = cover ?? height
         self.duration = duration
         self.curve = curve
         self.announcedAt = announcedAt
@@ -56,6 +60,7 @@ struct KeyboardTransition: Equatable {
     /// - Parameters:
     ///   - userInfo: le `userInfo` de la notification reçue.
     ///   - isPresenting: `true` pour `keyboardWillShow`.
+    ///   - window: la fenêtre, dans le repère de l'ÉCRAN comme la frame annoncée ; sans elle, la hauteur fait foi.
     ///
     /// Rend `nil` pour une PRÉSENTATION sans frame d'arrivée : la hauteur y
     /// serait inventée, et une hauteur inventée dégèlerait la mesure du
@@ -66,12 +71,16 @@ struct KeyboardTransition: Equatable {
     /// il ne rétrécit pas) : la hauteur qui nous intéresse y vaut 0, jamais
     /// celle de la frame. La durée et la courbe, elles, sont bien celles de la
     /// descente — c'est tout l'intérêt de lire aussi cette notification-là.
-    init?(userInfo: [AnyHashable: Any]?, isPresenting: Bool) {
+    init?(userInfo: [AnyHashable: Any]?, isPresenting: Bool, window: CGRect? = nil) {
         if isPresenting {
             guard let frame = userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return nil }
             self.height = frame.height
+            self.cover = window.map {
+                ComposerPanelHeightLaw.keyboardHeight(endFrame: frame.offsetBy(dx: 0, dy: -$0.minY), windowHeight: $0.height) ?? 0
+            } ?? frame.height
         } else {
             self.height = 0
+            self.cover = 0
         }
         self.duration = (userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double)
             ?? Self.fallbackDuration
@@ -102,9 +111,8 @@ struct KeyboardTransition: Equatable {
         return UIView.AnimationOptions(rawValue: UInt(rawCurve) << 16)
     }
 
-    /// Projection vers la transition d'inset de la liste : la hauteur ne
-    /// traverse pas (le fil ne réserve JAMAIS la place du clavier — SwiftUI
-    /// remonte déjà tout le conteneur), seul le TIMING traverse.
+    /// Projection vers la transition d'inset de la liste : le TIMING. La place
+    /// du clavier, elle, voyage par `cover` (#26168).
     var listInset: ListInsetTransition {
         ListInsetTransition(duration: duration, curve: curve)
     }

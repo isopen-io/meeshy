@@ -19,6 +19,13 @@ nonisolated enum ComposerPlateLaw {
     static func isShown(_ context: Context) -> Bool {
         context.recording || context.panelOpen || context.quoted || context.attached || context.bandOpen
     }
+
+    /// Le voile du panneau ouvert (#26168) : un seul fond du titre aux images, très translucide sous la ligne de
+    /// saisie, plus dense dès les filtres — le fil ne se lit plus à travers leurs mots —, jamais opaque.
+    static func veil(panelOpen: Bool) -> [(opacity: Double, location: CGFloat)] {
+        guard panelOpen else { return [(0, 0), (0, 1)] }
+        return [(MeeshyOpacity.subtle, 0), (MeeshyOpacity.strong, 0.2), (MeeshyOpacity.heavy, 1)]
+    }
 }
 
 /// Ce que la bande au-dessus de la ligne dit à la plaque : elle seule sait qui l'occupe (`ComposerFieldBandOccupant`).
@@ -38,6 +45,8 @@ struct ComposerPlate<S: Shape>: ViewModifier {
     let tint: Color?
 
     @State private var bandOpen = false
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var served: ComposerPlateLaw.Context {
         var served = context
@@ -51,10 +60,19 @@ struct ComposerPlate<S: Shape>: ViewModifier {
             .background {
                 shape.fill(Color.clear)
                     .meeshyGlass(in: shape, tone: .theme, tint: tint)
+                    .meeshyGlassClear(served.panelOpen && !reduceTransparency)
+                    .overlay { veil }
                     .opacity(ComposerPlateLaw.isShown(served) ? 1 : 0)
                     .allowsHitTesting(false)
             }
             .meeshyMotion(.rise, value: served)
+    }
+
+    private var veil: some View {
+        let ink = MeeshyColors.backgroundPrimary(isDark: colorScheme == .dark)
+        let stops = ComposerPlateLaw.veil(panelOpen: served.panelOpen)
+            .map { Gradient.Stop(color: ink.opacity($0.opacity), location: $0.location) }
+        return shape.fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
     }
 }
 

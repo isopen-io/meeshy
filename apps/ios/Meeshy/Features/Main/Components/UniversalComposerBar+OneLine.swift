@@ -11,7 +11,7 @@ extension UniversalComposerBar {
     }
 
     /// Ce qui s'ouvre avec la ligne, donc ce qui appelle la plaque (#25712) ; la bande au-dessus se dit elle-même.
-    var plateContext: ComposerPlateLaw.Context { .init(recording: effectiveIsRecording, panelOpen: showAttachOptions, quoted: editBanner != nil || replyBanner != nil, attached: customAttachmentsPreview != nil || !allAttachments.isEmpty) }
+    var plateContext: ComposerPlateLaw.Context { .init(recording: effectiveIsRecording, panelOpen: showAttachOptions && !panelFades, quoted: editBanner != nil || replyBanner != nil, attached: customAttachmentsPreview != nil || !allAttachments.isEmpty) }
 
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(

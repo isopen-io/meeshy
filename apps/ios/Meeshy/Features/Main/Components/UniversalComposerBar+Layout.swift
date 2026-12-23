@@ -46,7 +46,7 @@ extension UniversalComposerBar {
         .adaptiveOnChange(of: showAttachOptions) { _, open in ComposerAddPanelPresence.announce(isOpen: open) }
         .modifier(ComposerPanelKeyboardEvents(
             holdsSpace: ComposerPanelArrival.holdsKeyboardSpace(open: showAttachOptions, fieldFocused: panelFieldFocused, margin: keyboardMargin),
-            yieldsToHost: panelYieldsToHost, onWillShow: { panelKeyboard.keyboardWillShow { setPanel(open: false, arrival: $0) } },
+            yieldsToHost: panelYieldsToHost, onWillShow: { panelKeyboard.keyboardWillShow(rising: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelFades = true } }) { setPanel(open: false, arrival: $0) } },
             onDidShow: keyboardArrivesForPanel))
         .onReceive(NotificationCenter.default.publisher(for: ComposerAddPanelPresence.close)) { _ in
             if showAttachOptions { closeAttachMenu() }
@@ -159,7 +159,7 @@ extension UniversalComposerBar {
 
             composerRow
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerChromeHeight = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if ConversationHeaderState.hasMoved(from: composerChromeHeight, to: $0) { composerChromeHeight = $0 } }
     }
 
     private var expandedComposer: some View {
@@ -181,7 +181,7 @@ extension UniversalComposerBar {
         }
         .modifier(ComposerPlate(context: plateContext, shape: Self.panelShape, tint: panelGlassTint)) // transparente, sauf sous une bande ou un panneau (#25712)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
-        .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
+        .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions && !panelFades, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)
         .modifier(ComposerOneLineMotion(state: oneLine))
         .meeshyMotion(.rise, value: dominantProtection)

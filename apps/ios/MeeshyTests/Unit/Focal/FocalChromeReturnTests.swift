@@ -55,7 +55,7 @@ final class FocalChromeReturnTests: XCTestCase {
         let code = try normalized("Meeshy/Features/Main/Views/MessageListViewController.swift")
         XCTAssertTrue(code.contains("setChromeHiddenForScroll(FocalChromeReturn.isHidden( isTracking: scrollView.isTracking, isDecelerating: scrollView.isDecelerating, remainingDistance: decelerationTargetOffsetY.map { $0 - scrollView.contentOffset.y } ) && keyboardFirst.chromeMayCollapse)"),
                       "Le chrome suit la règle, alimentée par l'offset d'arrivée de la décélération.")
-        XCTAssertTrue(code.contains("func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) { decelerationTargetOffsetY = targetContentOffset.pointee.y }"),
+        XCTAssertTrue(code.contains("func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) { decelerationTargetOffsetY = targetContentOffset.pointee.y"),
                       "L'offset d'arrivée est capturé à la fin du geste.")
         XCTAssertFalse(code.contains("setChromeHiddenForScroll(scrollView.isTracking)"),
                        "Plus de retour à la simple levée du doigt.")

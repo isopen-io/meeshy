@@ -235,8 +235,10 @@ final class ComposerPanelKeyboardDriver {
     func awaitKeyboard(_ bar: Bar) { awaitKeyboard(waits: bar.seam.waitsForKeyboard, close: bar.close) }
 
     /// `keyboardWillShow` : le clavier demandé est en route ; un clavier lent garde le panneau jusqu'au plafond long.
-    func keyboardWillShow(close: @escaping Close) {
+    /// `rising` : le panneau qui l'attend s'efface avec lui (#26168).
+    func keyboardWillShow(rising: () -> Void = {}, close: @escaping Close) {
         guard handoff.keyboardWillShow() else { return }
+        rising()
         arm(after: ComposerPanelKeyboardReturn.risingCap, close: close) { $0.risingTimedOut() }
     }
 
