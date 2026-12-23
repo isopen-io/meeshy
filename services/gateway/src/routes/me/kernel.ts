@@ -31,6 +31,7 @@ import type { MediaObjectStore } from '../../services/storage/objects/MediaObjec
 import { verifyPassword } from '../../utils/password-hash.js';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import { validatePagination } from '../../utils/pagination';
 
 const logger = enhancedLogger.child({ module: 'KernelRoutes' });
@@ -101,7 +102,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
         const code = error.code === 'SESSION_REQUIRED' ? 'KERNEL_SESSION_REQUIRED' : `KERNEL_${error.code}`;
         return sendError(reply, ERROR_STATUS[error.code] ?? 400, error.code, { code, details: error.details });
       }
-      logger.error('kernel route failed', error);
+      logger.error('kernel route failed', loggablePrismaError(error));
       return sendInternalError(reply, 'Kernel operation failed');
     }
   };

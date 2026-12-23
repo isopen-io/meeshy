@@ -38,14 +38,17 @@ import {
 import {
   KERNEL_ITEM_SELECT,
   ensureKeptFolderKey,
+  isClientItemId,
+  isSealedKey,
   keptFolderKeys,
   kernelItemPage,
   readKeptFolderKey,
+  partsMatchCipherSize,
   sealedManifestBytes,
   type KernelFolderKey,
   type KernelKeptFolder,
 } from './kernel-kept-store';
-import { kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
+import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 
 /**
@@ -330,7 +333,7 @@ export class KernelVaultService {
    * ACTIF déjà prêt refuse : changer le code passe par `startCodeChange`.
    */
   async startSetup(userId: string, registrationRequest: string): Promise<{ registrationResponse: string; epoch: number }> {
-    if (!registrationRequest) throw new KernelServiceError('INVALID_INPUT');
+    if (!hasOpaqueShape('registrationRequest', registrationRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRequest' });
     let vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (vault && vault.state === 'ACTIVE' && vault.opaqueRecord) throw new KernelServiceError('VAULT_EXISTS');
     if (vault && vault.state === 'DESTROYING') throw new KernelServiceError('VAULT_DESTROYED');
@@ -343,10 +346,7 @@ export class KernelVaultService {
       });
     }
     await this.ledgerFor(vault.id);
-    const registrationResponse = await this.opaque.createRegistrationResponse(
-      kernelCredentialId(vault.id, vault.epoch, 'VAULT'),
-      registrationRequest
-    );
+    const registrationResponse = await this.registrationResponse(kernelCredentialId(vault.id, vault.epoch, 'VAULT'), registrationRequest);
     return { registrationResponse, epoch: vault.epoch };
   }
 
@@ -361,9 +361,10 @@ export class KernelVaultService {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('NO_VAULT');
     if (vault.opaqueRecord) throw new KernelServiceError('VAULT_EXISTS');
-    if (!input.registrationRecord || !input.wrappedMasterKey) throw new KernelServiceError('INVALID_INPUT');
+    await this.requireReadableRecord(input.registrationRecord);
+    if (!isSealedKey(input.wrappedMasterKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedMasterKey' });
     const byCategory = new Map(input.categories.map((c) => [c.category, c.wrappedKey]));
-    if (!KERNEL_CATEGORIES.every((c) => typeof byCategory.get(c) === 'string' && byCategory.get(c)!.length > 0)) {
+    if (!KERNEL_CATEGORIES.every((c) => isSealedKey(byCategory.get(c)))) {
       throw new KernelServiceError('INVALID_INPUT', { reason: 'categories' });
     }
     const kept = readKeptFolderKey(input.folders ?? []);
@@ -399,7 +400,8 @@ export class KernelVaultService {
     context: KernelAttemptContext | null,
     sessionToken: string | null
   ): Promise<{ loginId: string; loginResponse: string; expiresAt: string }> {
-    if (!startLoginRequest || !isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT');
+    if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
+    if (!hasOpaqueShape('startLoginRequest', startLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'startLoginRequest' });
     const vault = await this.activeVault(userId);
     let record: string | null = vault.opaqueRecord;
     if (target !== 'VAULT') {
@@ -459,7 +461,8 @@ export class KernelVaultService {
     context: KernelAttemptContext | null,
     sessionToken: string | null
   ): Promise<{ ok: true; grant: KernelUnlockSuccess } | { ok: false; failure: KernelUnlockFailure }> {
-    if (!loginId || !finishLoginRequest) throw new KernelServiceError('INVALID_INPUT');
+    if (!loginId) throw new KernelServiceError('INVALID_INPUT', { reason: 'loginId' });
+    if (!hasOpaqueShape('finishLoginRequest', finishLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'finishLoginRequest' });
     const vault = await this.activeVault(userId);
     const ledger = await this.ledgerFor(vault.id);
     const now = this.now();
@@ -660,13 +663,24 @@ export class KernelVaultService {
   // ── Changement de code ─────────────────────────────────────────────────────
 
   async startCodeChange(userId: string, sessionToken: string | null, target: KernelTarget, registrationRequest: string): Promise<{ registrationResponse: string }> {
-    if (!isKernelTarget(target) || !registrationRequest) throw new KernelServiceError('INVALID_INPUT');
+    if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
+    if (!hasOpaqueShape('registrationRequest', registrationRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRequest' });
     const session = await this.requireSession(userId, sessionToken);
-    const registrationResponse = await this.opaque.createRegistrationResponse(
-      kernelCredentialId(session.vaultId, session.epoch, target),
-      registrationRequest
-    );
+    const registrationResponse = await this.registrationResponse(kernelCredentialId(session.vaultId, session.epoch, target), registrationRequest);
     return { registrationResponse };
+  }
+
+  /** Une requête que la bibliothèque refuse est une entrée fausse, pas une panne. */
+  private async registrationResponse(credentialId: string, registrationRequest: string): Promise<string> {
+    return this.opaque.createRegistrationResponse(credentialId, registrationRequest).catch(() => {
+      throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRequest' });
+    });
+  }
+
+  private async requireReadableRecord(record: string | null | undefined): Promise<void> {
+    if (!hasOpaqueShape('registrationRecord', record) || !(await this.opaque.canReadRecord(record))) {
+      throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRecord' });
+    }
   }
 
   /**
@@ -680,11 +694,12 @@ export class KernelVaultService {
     sessionToken: string | null,
     input: { target: KernelTarget; mode?: 'INHERITED' | 'OWN_CODE'; registrationRecord?: string | null; wrappedKey: string; origin?: string }
   ): Promise<void> {
-    if (!isKernelTarget(input.target) || !input.wrappedKey) throw new KernelServiceError('INVALID_INPUT');
+    if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
+    if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
     const session = await this.requireSession(userId, sessionToken);
     const now = this.now();
     if (input.target === 'VAULT') {
-      if (!input.registrationRecord) throw new KernelServiceError('INVALID_INPUT');
+      await this.requireReadableRecord(input.registrationRecord);
       await this.prisma.kernelVault.update({
         where: { id: session.vaultId },
         data: { opaqueRecord: input.registrationRecord, wrappedMasterKey: input.wrappedKey, codeChangedAt: now },
@@ -696,7 +711,7 @@ export class KernelVaultService {
       return;
     }
     const mode = input.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED';
-    if (mode === 'OWN_CODE' && !input.registrationRecord) throw new KernelServiceError('INVALID_INPUT');
+    if (mode === 'OWN_CODE') await this.requireReadableRecord(input.registrationRecord);
     const key = await this.prisma.kernelCategoryKey.findFirst({ where: { vaultId: session.vaultId, category: input.target } });
     if (!key) throw new KernelServiceError('NO_VAULT');
     // Retirer ou changer un code propre exige d'avoir ouvert cette catégorie.
@@ -800,9 +815,10 @@ export class KernelVaultService {
   ) {
     const { category } = input;
     if (!isKernelFolder(category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
-    if (!input.clientItemId || !input.encryptedManifest || !input.wrappedDek) throw new KernelServiceError('INVALID_INPUT');
+    if (!isClientItemId(input.clientItemId)) throw new KernelServiceError('INVALID_INPUT', { reason: 'clientItemId' });
+    if (!isSealedKey(input.wrappedDek)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedDek' });
     if (!Number.isInteger(input.partCount) || input.partCount < 1 || input.partCount > KERNEL_MAX_PARTS) throw new KernelServiceError('INVALID_INPUT', { reason: 'partCount' });
-    if (!Number.isFinite(input.cipherSize) || input.cipherSize < 0 || input.cipherSize > KERNEL_MAX_PARTS * KERNEL_MAX_PART_BYTES) {
+    if (!partsMatchCipherSize(input.partCount, input.cipherSize)) {
       throw new KernelServiceError('INVALID_INPUT', { reason: 'cipherSize' });
     }
     const manifestBytes = sealedManifestBytes(input.encryptedManifest);

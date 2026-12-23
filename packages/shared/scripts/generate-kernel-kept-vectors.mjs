@@ -81,6 +81,8 @@ ok('invité sans identifiant de compte', { ...base, text, author: { displayName:
 ok('messageType inconnu : le texte et les pièces se lisent', { ...base, text, messageType: 'hologram' });
 ok('quote.kind inconnu : lu brut', { ...base, text, quote: { kind: 'hologram' } });
 ok('role inconnu : la pièce se lit comme un fichier', withPieces([{ role: 'hologram', offset: 0, size: 3, mimeType: 'application/octet-stream' }]), PIECES);
+ok('of vers une pièce originale placée plus loin', withPieces([dubbed(0, 5, 1), audio(5, 10)]), PIECES);
+ok('of sur une pièce originale : lu, sans effet', withPieces([audio(0, 10, { of: 0 }), audio(10, 5, { of: 9 })]), PIECES);
 ok('deux parts, la pièce finit exactement au bout', withPieces([audio(0, 8 * MIB)]), { plainSize: 8 * MIB });
 cases[cases.length - 1].partCount = 2;
 
@@ -108,6 +110,9 @@ refused('of hors de la liste', withPieces([audio(0, 10), dubbed(10, 5, 2)]), PIE
 refused('of négatif', withPieces([audio(0, 10), dubbed(10, 5, -1)]), PIECES);
 refused('of vers elle-même', withPieces([audio(0, 10), dubbed(10, 5, 1)]), PIECES);
 refused('of vers une autre piste traduite', withPieces([audio(0, 10), dubbed(10, 5, 0), dubbed(15, 5, 1)]), PIECES);
+refused('of vers une pièce de rôle inconnu', withPieces([{ role: 'hologram', offset: 0, size: 10, mimeType: 'audio/mp4' }, dubbed(10, 5, 0)]), PIECES);
+refused('lieu sans longitude', { ...base, messageType: 'location', place: { latitude: 48.8584 } });
+refused('réponse de sondage sans mine', { ...base, messageType: 'poll', poll: { question: 'On part quand ?', options: [{ text: 'Samedi', votes: 3 }] } });
 refused('première pièce ailleurs qu’à 0', withPieces([audio(1, 10)]), PIECES);
 refused('trou', withPieces([audio(0, 10), audio(11, 10)]), PIECES);
 refused('chevauchement', withPieces([audio(0, 10), audio(9, 10)]), PIECES);
