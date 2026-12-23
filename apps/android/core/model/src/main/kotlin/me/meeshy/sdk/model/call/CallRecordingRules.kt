@@ -43,19 +43,32 @@ object CallRecordingRules {
 
     private fun onRequested(state: CallRecordingState, event: CallRecordingRequested, viewerId: String?): CallRecordingReduction = when {
         event.recordingId in state.withdrawnRecordingIds -> CallRecordingReduction(state)
-        isCancelledAsk(state, event.callId, event.requesterId, viewerId) -> withdraw(state, event.callId, event.recordingId)
+        isCancelledAsk(state, event.callId, event.requesterId, viewerId) -> withdrawCancelled(state, event.callId, event.recordingId)
         else -> CallRecordingReduction(requested(state, event, viewerId))
     }
 
     private fun onStarted(state: CallRecordingState, event: CallRecordingStarted, viewerId: String?): CallRecordingReduction = when {
         event.recordingId in state.withdrawnRecordingIds ->
             CallRecordingReduction(state, emitStopFor = event.callId to event.recordingId)
-        isCancelledAsk(state, event.callId, event.recorderId, viewerId) -> withdraw(state, event.callId, event.recordingId)
+        isCancelledAsk(state, event.callId, event.recorderId, viewerId) -> withdrawCancelled(state, event.callId, event.recordingId)
         else -> started(state, event, viewerId)
     }
 
+    /**
+     * Une demande annulée dont l'accusé n'est pas revenu reste en attente de retrait, même si une
+     * autre a été posée depuis : la passerelle n'en ouvre qu'une par appel, et la plus ancienne
+     * annulée est la première à pouvoir s'y présenter. Dans le doute, on retire (fail-closed).
+     */
     private fun isCancelledAsk(state: CallRecordingState, callId: String, authorId: String, viewerId: String?): Boolean =
-        viewerId != null && authorId == viewerId && state.cancelledAsks[state.askTicket] == callId
+        viewerId != null && authorId == viewerId && oldestCancelledAsk(state, callId) != null
+
+    private fun oldestCancelledAsk(state: CallRecordingState, callId: String): Int? =
+        state.cancelledAsks.filterValues { it == callId }.keys.minOrNull()
+
+    private fun withdrawCancelled(state: CallRecordingState, callId: String, recordingId: String): CallRecordingReduction {
+        val ticket = oldestCancelledAsk(state, callId) ?: return withdraw(state, callId, recordingId)
+        return withdraw(askAbandoned(state, ticket), callId, recordingId)
+    }
 
     private fun withdraw(state: CallRecordingState, callId: String, recordingId: String): CallRecordingReduction {
         if (recordingId in state.withdrawnRecordingIds) return CallRecordingReduction(state)
@@ -122,8 +135,13 @@ object CallRecordingRules {
 
     fun askAccepted(state: CallRecordingState, callId: String, ticket: Int, recordingId: String, viewerId: String): CallRecordingReduction = when {
         ticket in state.cancelledAsks -> withdraw(askAbandoned(state, ticket), callId, recordingId)
+        isAwaiting(state, callId, ticket) && recordingId in state.withdrawnRecordingIds ->
+            CallRecordingReduction(state.copy(phase = CallRecordingPhase.Idle))
         isAwaiting(state, callId, ticket) -> CallRecordingReduction(
-            state.copy(phase = CallRecordingPhase.Pending(callId, recordingId, viewerId, mine = true, mustAnswer = false)),
+            state.copy(
+                phase = CallRecordingPhase.Pending(callId, recordingId, viewerId, mine = true, mustAnswer = false),
+                cancelledAsks = state.cancelledAsks.filterNot { (asked, call) -> asked < ticket && call == callId },
+            ),
         )
         else -> CallRecordingReduction(state)
     }
