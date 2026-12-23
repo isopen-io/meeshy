@@ -189,9 +189,10 @@ final class ComposerLanguagePillReachTests: XCTestCase {
         let protectionsActive: Bool
         var servesStickerTab = false
         var hidesAttachment = false
-        /// Avec le focus, la fin du champ porte la langue (A3) ; sans lui, la photo (A2).
+        /// Avec le focus et une première frappe, la fin du champ porte la langue (A3, #25933).
         var focused = true
         @State private var focusRequest = false
+        @State private var draft = ""
 
         var body: some View {
             VStack {
@@ -201,6 +202,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                     mode: .message,
                     forceHideAttachment: hidesAttachment,
                     selectedLanguage: "fr",
+                    textBinding: $draft,
                     onStartRecording: {},
                     onStopRecordingToAttachment: {},
                     onSendRecording: {},
@@ -218,7 +220,11 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                 )
             }
             .frame(width: width, height: 874)
-            .task { if focused { focusRequest = true } }
+            .task {
+                guard focused else { return }
+                focusRequest = true
+                draft = "Bonjour"
+            }
         }
     }
 
