@@ -3,6 +3,7 @@ package me.meeshy.core.e2ee.session
 import me.meeshy.core.e2ee.E2eeWire
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
 import me.meeshy.core.e2ee.store.E2eeIdentityLearning
+import me.meeshy.core.e2ee.store.E2eeKnownPeers
 import me.meeshy.core.e2ee.store.E2eeLocalIdentity
 import me.meeshy.core.e2ee.store.MeeshySignalProtocolStore
 import me.meeshy.core.e2ee.store.unbase64
@@ -35,6 +36,7 @@ public class E2eeSessionCipher(
     private val local: E2eeDeviceAddress,
     private val identity: E2eeLocalIdentity,
     private val vault: RecordVault,
+    private val knownPeers: E2eeKnownPeers,
 ) {
     private fun store(transaction: RecordTransaction, learning: E2eeIdentityLearning = E2eeIdentityLearning.RECEIVING): MeeshySignalProtocolStore =
         MeeshySignalProtocolStore(identity, transaction, ownUserId = local.userId, learning = learning)

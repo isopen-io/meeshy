@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import me.meeshy.core.e2ee.keys.E2eeDeviceKeyFactory
 import me.meeshy.core.e2ee.store.E2eeEnrollmentRecords
 import me.meeshy.core.e2ee.store.E2eeIdentityRecords
+import me.meeshy.core.e2ee.store.E2eeKnownPeers
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eeLocalIdentity
 import me.meeshy.core.e2ee.store.isSameAccount
@@ -34,6 +35,7 @@ public sealed class E2eeEnrollmentException(message: String) : Exception(message
 public class E2eeDeviceRegistrar(
     private val vault: RecordVault,
     private val directory: E2eeDirectoryClient,
+    private val knownPeers: E2eeKnownPeers,
     private val platform: E2eePlatform,
     private val label: String?,
     private val nowMillis: () -> Long = System::currentTimeMillis,
