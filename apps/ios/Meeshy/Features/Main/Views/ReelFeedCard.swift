@@ -540,7 +540,7 @@ struct ReelFeedCard: View, Equatable {
                        hint: String(localized: "a11y.feed.post.save.hint", defaultValue: "Enregistre la publication dans vos favoris", bundle: .main),
                        participated: isBookmarked) { onBookmark(post.id) }
             // « Imager » en accès direct (#16676), dernière action de la rangée
-            // comme sur la carte d'un post : la même action que l'entrée du menu.
+            // comme sur la carte d'un post — son seul chemin : le ⋯ ne la redit pas (#21864).
             if let imagerAction {
                 Spacer()
                 ImagerWandButton(
@@ -600,7 +600,6 @@ struct ReelFeedCard: View, Equatable {
                 }
             }
             KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator))
-            ImagerMenuButton(action: PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator))
             if PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
                 PublicationViewersMenuButton { showViewersSheet = true }
             }
