@@ -277,6 +277,59 @@ class CallRecordingRulesTest {
         assertThat(late.emitStopFor).isNull()
     }
 
+    private fun cancelledThenAskedAgain(): CallRecordingState {
+        val cancelled = cancelledAsk()
+        val lost = CallRecordingRules.askRefused(cancelled, "c1", cancelled.askTicket, "TIMEOUT")
+        return CallRecordingRules.ask(lost, "c1", CallRecordingKind.VIDEO)!!
+    }
+
+    private fun mineRequested(id: String) =
+        CallRecordingSocketEvent.Requested(CallRecordingRequested("c1", id, "me", listOf("peer"), CallRecordingKind.AUDIO, null))
+
+    private fun mineStarted(id: String) =
+        CallRecordingSocketEvent.Started(CallRecordingStarted("c1", id, "me", CallRecordingKind.AUDIO))
+
+    @Test
+    fun `a cancelled request whose ack was lost never starts a capture once a new one is asked`() {
+        val heard = receive(cancelledThenAskedAgain(), mineStarted("r1"))
+        assertThat(heard.capture).isEqualTo(CallRecordingCapture.None)
+        assertThat(heard.emitStopFor).isEqualTo("c1" to "r1")
+    }
+
+    @Test
+    fun `a cancelled request whose ack was lost is not adopted by the new ask`() {
+        val heard = receive(cancelledThenAskedAgain(), mineRequested("r1"))
+        assertThat(heard.emitStopFor).isEqualTo("c1" to "r1")
+        assertThat(receive(heard.state, mineStarted("r1")).capture).isEqualTo(CallRecordingCapture.None)
+    }
+
+    @Test
+    fun `the new ask accepted by its own ack still records`() {
+        val again = cancelledThenAskedAgain()
+        val pending = CallRecordingRules.askAccepted(again, "c1", again.askTicket, "r2", "me").state
+        val heard = receive(pending, mineStarted("r2"))
+        assertThat(heard.capture).isEqualTo(CallRecordingCapture.Begin("c1", "r2", CallRecordingKind.AUDIO))
+        assertThat(heard.emitStopFor).isNull()
+    }
+
+    @Test
+    fun `a cancelled request is withdrawn once and never blocks the asks that follow`() {
+        val withdrawn = receive(cancelledThenAskedAgain(), mineRequested("r1")).state
+        val refused = CallRecordingRules.askRefused(withdrawn, "c1", withdrawn.askTicket, "RECORDING_ALREADY_PENDING")
+        val third = CallRecordingRules.ask(refused, "c1", CallRecordingKind.AUDIO)!!
+        val heard = receive(third, mineRequested("r3"))
+        assertThat(heard.emitStopFor).isNull()
+        assertThat((heard.state.phase as CallRecordingPhase.Pending).recordingId).isEqualTo("r3")
+    }
+
+    @Test
+    fun `an ack naming a request already withdrawn as cancelled never waits on it`() {
+        val again = cancelledThenAskedAgain()
+        val withdrawn = receive(again, mineRequested("r2")).state
+        val late = CallRecordingRules.askAccepted(withdrawn, "c1", withdrawn.askTicket, "r2", "me")
+        assertThat(late.state.phase).isEqualTo(CallRecordingPhase.Idle)
+    }
+
     @Test
     fun `android keeps no consent window of its own`() {
         assertThat(CallRecordingRules::class.java.declaredFields.map { it.name })
