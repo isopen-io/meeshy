@@ -34,6 +34,9 @@ data class InstalledPackSummary(
     val name: String? = null,
     /** `{ "<langue>": { "name": …, "description": … } }` ; lu au mieux. */
     val names: JsonObject? = null,
+    /** Langue → le fichier adressé des noms de ses modèles (`{ "<clé>": "<nom>" }`, #26048) ; absent ⇒ vide, une entrée illisible tombe seule. */
+    @Serializable(with = LossyPackAssetRefMapSerializer::class)
+    val strings: Map<String, PackAssetRef> = emptyMap(),
 ) {
     val isPaid: Boolean get() = (price ?: 0) > 0
 

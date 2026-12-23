@@ -62,17 +62,21 @@ public final class ServedPackElementDesigns: PackElementDesignProviding {
     private func downloaded(domain: PackDomain, pack: String, language: String) -> [PackElement] {
         switch domain {
         case .wallpaper:
-            appearanceElements(served.contract(domain: .wallpaper, slug: pack), pack: pack, language: language, art: PackElementArt.wallpaper)
+            appearanceElements(domain: .wallpaper, pack: pack, language: language, art: PackElementArt.wallpaper)
         case .banner:
-            appearanceElements(served.contract(domain: .banner, slug: pack), pack: pack, language: language, art: PackElementArt.banner)
+            appearanceElements(domain: .banner, pack: pack, language: language, art: PackElementArt.banner)
         case .avatarRing:
             (served.contract(domain: .avatarRing, slug: pack)?.rings ?? []).map {
-                PackElement(pack: pack, item: $0.key, name: rings.ringName($0.key, language: language) ?? $0.key,
+                PackElement(pack: pack, item: $0.key,
+                            name: rings.ringName($0.key, language: language)
+                                ?? served.designName(domain: .avatarRing, slug: pack, key: $0.key, language: language) ?? $0.key,
                             art: .avatarRing($0))
             }
         case .bannerFrame:
             (served.contract(domain: .bannerFrame, slug: pack)?.frames ?? []).map {
-                PackElement(pack: pack, item: $0.key, name: frames.frameName($0.key, language: language) ?? $0.key,
+                PackElement(pack: pack, item: $0.key,
+                            name: frames.frameName($0.key, language: language)
+                                ?? served.designName(domain: .bannerFrame, slug: pack, key: $0.key, language: language) ?? $0.key,
                             art: .bannerFrame($0))
             }
         case .sticker:
@@ -84,10 +88,12 @@ public final class ServedPackElementDesigns: PackElementDesignProviding {
         }
     }
 
-    private func appearanceElements(_ contract: ServedAppearanceContract?, pack: String, language: String,
+    private func appearanceElements(domain: PackDomain, pack: String, language: String,
                                     art: (AppearanceDesign) -> PackElementArt) -> [PackElement] {
-        (contract?.appearanceDesigns ?? []).map {
-            PackElement(pack: pack, item: $0.key, name: appearance.designName($0.key, language: language) ?? $0.key, art: art($0))
+        (served.contract(domain: domain, slug: pack)?.appearanceDesigns ?? []).map {
+            PackElement(pack: pack, item: $0.key,
+                        name: served.designLabel($0.key, pack: pack, domain: domain, language: language, catalog: appearance),
+                        art: art($0))
         }
     }
 }
