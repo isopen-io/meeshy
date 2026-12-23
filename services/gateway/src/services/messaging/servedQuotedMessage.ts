@@ -418,10 +418,14 @@ export function sealedQuotedMessage(sealedAt: Date): Record<string, unknown> {
  * 2026-09-29) : elle part vidée, datée de la mort du cité, que les clients
  * retirent comme un éphémère échu. Aucun `deletedAt` : ce n'est pas une
  * suppression, que les clients peindraient en « Message supprimé ».
+ *
+ * #26094 — `replyToId` seul dit déjà une réponse : les routes de modification
+ * qui ne relisent pas la ligne citée scellent aussi, sans inventer de citation.
  */
 export function withSealedQuote<T extends object>(payload: T, sealedAt: Date): T {
-  const quote = (payload as { replyTo?: unknown }).replyTo;
-  if (!quote || typeof quote !== 'object') return payload;
+  const { replyTo, replyToId } = payload as { replyTo?: unknown; replyToId?: unknown };
+  const quote = replyTo && typeof replyTo === 'object' ? (replyTo as Record<string, unknown>) : null;
+  if (!quote && !replyToId) return payload;
   const ownExpiry = (payload as { expiresAt?: unknown }).expiresAt;
   const expiresAt = ownExpiry instanceof Date && ownExpiry.getTime() < sealedAt.getTime() ? ownExpiry : sealedAt;
   return {
@@ -439,7 +443,7 @@ export function withSealedQuote<T extends object>(payload: T, sealedAt: Date): T
     encryptionMetadata: undefined,
     postReplyTo: undefined,
     expiresAt,
-    replyTo: { ...(quote as Record<string, unknown>), ...sealedQuotedMessage(sealedAt) },
+    ...(quote ? { replyTo: { ...quote, ...sealedQuotedMessage(sealedAt) } } : {}),
   };
 }
 

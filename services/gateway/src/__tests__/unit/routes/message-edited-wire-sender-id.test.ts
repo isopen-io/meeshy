@@ -340,14 +340,17 @@ const editedPayload = () => {
   return call.payload as Record<string, unknown>;
 };
 
-// Les TROIS entrées REST, exercées par leur vraie route.
+// Les TROIS entrées REST, exercées par leur vraie route. `loadsQuote` : son `include` charge la ligne citée ; les deux
+// autres ne relisent que la colonne `replyToId`.
 const TRANSPORTS = [
   {
+    loadsQuote: false,
     name: 'PUT /messages/:messageId — le transport d\'édition du client iOS',
     inject: (app: FastifyInstance) =>
       app.inject({ method: 'PUT', url: `/messages/${MSG_ID}`, payload: { content: 'le texte APRÈS' } }),
   },
   {
+    loadsQuote: true,
     name: 'PUT /conversations/:id/messages/:messageId — la forme conversation-scopée',
     inject: (app: FastifyInstance) =>
       app.inject({
@@ -357,6 +360,7 @@ const TRANSPORTS = [
       }),
   },
   {
+    loadsQuote: false,
     name: 'PATCH /messages/:messageId — le transport d\'édition du client Android',
     inject: (app: FastifyInstance) =>
       app.inject({ method: 'PATCH', url: `/messages/${MSG_ID}`, payload: { content: 'le texte APRÈS' } }),
@@ -408,6 +412,31 @@ describe('`message:edited` — le `senderId` du fil est un `User.id`, sur les TR
         expect(servedTo('peer-user')).not.toMatch(new RegExp(`${QUOTED_ID}|secret`));
         expect(servedTo(USER_ID)).toContain(QUOTED_ID);
         expect(res.body).toContain(QUOTED_ID);
+        await app.close();
+      });
+
+      it.each([['un lecteur', 'peer-user'], ['l’éditeur', USER_ID]] as const)('#26094 — le message cité est échu pour %s : la réponse modifiée lui part vide et datée de cette mort', async (_who, reader) => {
+        const diedAt = new Date('2026-01-01T00:05:00Z');
+        const app = await buildApp(REGISTERED_SENDER, {
+          replyToId: QUOTED_ID,
+          ...(transport.loadsQuote ? { replyTo: { id: QUOTED_ID, senderId: PART_ID, content: 'secret', attachments: [], sender: null } } : {}),
+        });
+        lastPrisma.message.findMany.mockImplementation(async (args: any) => args?.where?.id?.in?.includes(QUOTED_ID)
+          ? [{ id: QUOTED_ID, replyToId: null, senderId: 'another-participant', ephemeralDuration: 60, effectFlags: 0, expiresAt: null }]
+          : []);
+        lastPrisma.messageStatusEntry = {
+          findMany: jest.fn<any>(async () => [{ messageId: QUOTED_ID, participantId: 'reader-participant', ephemeralExpiresAt: diedAt, participant: { userId: reader } }]),
+        };
+
+        const res = await transport.inject(app);
+
+        const { sealedQuoteAudience, payload } = mockBroadcastMessageMutation.mock.calls.map((call) => call[0] as any).find((p) => p.eventType === 'edited');
+        const served = sealedQuoteVariant<Record<string, unknown>>(sealedQuoteAudience, reader, payload);
+        expect(served).toMatchObject({ id: MSG_ID, replyToId: QUOTED_ID, content: '', translations: [], expiresAt: diedAt });
+        expect(JSON.stringify(served)).not.toMatch(/le texte APRÈS|secret/);
+        expect(sealedQuoteVariant(sealedQuoteAudience, 'someone-else', payload)).toBe(payload);
+        expect(res.statusCode).toBe(200);
+        expect(res.body.includes('le texte APRÈS')).toBe(reader !== USER_ID);
         await app.close();
       });
 
