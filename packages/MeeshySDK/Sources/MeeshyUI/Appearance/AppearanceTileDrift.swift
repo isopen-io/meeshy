@@ -12,6 +12,24 @@ import MeeshySDK
 
 nonisolated public enum AppearanceTileDrift {
 
+    /// La dérive de la tuile d'un motif : la fraction du défilement qu'elle suit (contrat, #25915).
+    /// La source d'un fond transporte la course de la TUILE ; une couche de profondeur s'y rapporte.
+    public static let tileRate: CGFloat = 0.25
+
+    /// La vitesse d'une couche de profondeur rapportée à la course de la tuile : `dérive / 0,25`.
+    /// Une dérive nulle ou négative ne bouge pas.
+    public static func relativeRate(ofDrift drift: Double) -> CGFloat {
+        guard drift > 0, drift.isFinite else { return 0 }
+        return CGFloat(drift) / tileRate
+    }
+
+    /// Une couche de profondeur dérive si elle est DROITE, non dégénérée, et qu'elle a une dérive ;
+    /// une couche tournée reste fixe, comme un motif tourné.
+    public static func drifts(_ layer: AppearanceDepthLayer) -> Bool {
+        let tile = layer.tile
+        return tile.rotation == 0 && tile.width > 0 && tile.height > 0 && tile.scale > 0 && relativeRate(ofDrift: layer.drift) > 0
+    }
+
     /// La période verticale d'une tuile DROITE, en points (sa hauteur à l'échelle du modèle) ;
     /// `nil` pour un motif tourné, une illustration, un dégradé ou une tuile dégénérée : rien ne boucle.
     public static func period(of design: AppearanceDesign) -> CGFloat? {

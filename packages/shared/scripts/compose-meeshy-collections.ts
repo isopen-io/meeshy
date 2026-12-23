@@ -22,6 +22,7 @@ import { FRAMES_SIGNATURE, FRAMES_VIVANTS, LANGUAGES, RINGS_SIGNATURE, RINGS_VIV
 import { VIVANT_REACH } from './meeshy-collections/rings-vivants.js';
 import { upsertPacks } from './meeshy-collections/source-packs.js';
 import { SEASONAL_ADDED_SLUGS } from './seasonal/slugs.js';
+import { withWallpaperDepth } from './wallpaper-depth.js';
 
 type Write = (src: string, bytes: Buffer) => void;
 type Ref = { readonly src: string; readonly bytes: number; readonly sha256: string };
@@ -104,7 +105,7 @@ export function sourcePacks(
     installedByDefault: false,
     removable: true,
     ...(usage === undefined ? {} : { usage }),
-    [itemsKey]: items,
+    [itemsKey]: itemsKey === 'designs' ? items.map((item) => withWallpaperDepth(item as { readonly key: string })) : items,
   }));
 }
 

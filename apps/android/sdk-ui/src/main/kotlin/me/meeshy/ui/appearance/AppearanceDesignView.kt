@@ -5,11 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -25,10 +28,12 @@ import me.meeshy.sdk.model.appearance.AppearanceDesignGradient
 import me.meeshy.sdk.model.appearance.AppearanceDesignPalette
 import me.meeshy.sdk.model.appearance.AppearanceDesignScene
 import me.meeshy.sdk.model.appearance.AppearanceDesignStyle
+import me.meeshy.sdk.model.appearance.AppearanceDesignTile
 import me.meeshy.sdk.model.appearance.AppearanceScheme
 import me.meeshy.sdk.model.appearance.AppearanceSceneLayout
 import me.meeshy.sdk.model.appearance.AppearanceTilePlan
 import me.meeshy.sdk.model.appearance.GradientAngle
+import me.meeshy.sdk.model.appearance.backdrop
 
 /**
  * Un fond ou une bannière de design (spec §§ 5.1, 8.2) — building block AGNOSTIQUE, miroir d'`AppearanceDesignView` :
@@ -36,10 +41,14 @@ import me.meeshy.sdk.model.appearance.GradientAngle
  * (l'orchestration est côté app). Motif : une tuile rendue une fois (cache borné) puis répétée ; illustration et
  * dégradé : un seul `Canvas`. Décoratif : masqué aux lecteurs d'écran.
  *
+ * La PROFONDEUR (#25918, ordre de `designToSvg`) : sous un motif ou une scène, le dégradé de profondeur remplace l'aplat,
+ * puis les couches de la plus LENTE à la plus RAPIDE, puis la forme ; sous un dégradé, le dégradé puis les couches.
+ *
  * [scrollDistancePx] (#24363) : la distance défilée par le contenu posé dessus, en px, positive quand il MONTE. Une tuile
- * DROITE la suit au quart ([AppearanceTilePlan.driftOffset]) par une translation de couche lue au dessin : le défilement
- * ne recompose rien et la tuile ne se re-rend jamais. `null` (ou tout autre style, ou une tuile tournée) : fixe. C'est
- * l'appelant qui décide QUAND la couche dérive (« Réduire les animations » compris).
+ * DROITE la suit au quart, une couche de profondeur droite à SA dérive ([AppearanceTilePlan.driftOffset]), par une
+ * translation de couche lue au dessin : le défilement ne recompose rien et aucune tuile ne se re-rend. `null` (ou une
+ * scène, un dégradé, une tuile tournée) : fixe. C'est l'appelant qui décide QUAND le fond dérive (« Réduire les
+ * animations » compris : il passe alors `null`, et tout reste fixe).
  */
 @Composable
 public fun AppearanceDesignView(
@@ -57,10 +66,20 @@ public fun AppearanceDesignView(
             .background(appearanceHexColor(palette.base))
             .clearAndSetSemantics { },
     ) {
+        design.backdrop?.let { GradientLayer(it, palette, accentHex) }
         when (design.style) {
-            AppearanceDesignStyle.PATTERN -> PatternLayer(design, scheme, accentHex, scrollDistancePx)
-            AppearanceDesignStyle.ILLUSTRATION -> design.scene?.let { IllustrationLayer(it, palette, accentHex) }
-            AppearanceDesignStyle.GRADIENT -> design.gradient?.let { GradientLayer(it, palette, accentHex) }
+            AppearanceDesignStyle.PATTERN -> {
+                DepthLayers(design, scheme, accentHex, scrollDistancePx)
+                PatternLayer(design, scheme, accentHex, scrollDistancePx)
+            }
+            AppearanceDesignStyle.ILLUSTRATION -> {
+                DepthLayers(design, scheme, accentHex, scrollDistancePx)
+                design.scene?.let { IllustrationLayer(it, palette, accentHex) }
+            }
+            AppearanceDesignStyle.GRADIENT -> {
+                design.gradient?.let { GradientLayer(it, palette, accentHex) }
+                DepthLayers(design, scheme, accentHex, scrollDistancePx)
+            }
         }
     }
 }
@@ -72,22 +91,48 @@ private fun PatternLayer(design: AppearanceDesign, scheme: AppearanceScheme, acc
     val image = remember(design, scheme, accentHex, density) {
         AppearanceTileRenderer.tileImage(design, scheme, accentHex, density)
     } ?: return
+    TiledLayer(image, tile, AppearanceTilePlan.DRIFT_RATIO, scrollDistancePx?.takeIf { AppearanceTilePlan.drifts(tile) })
+}
+
+/** Les couches de profondeur, de la plus lointaine à la plus proche : chacune sa tuile cachée, chacune sa dérive. */
+@Composable
+private fun DepthLayers(design: AppearanceDesign, scheme: AppearanceScheme, accentHex: String, scrollDistancePx: (() -> Float)?) {
+    val layers = remember(design) { AppearanceTilePlan.depthLayers(design) }
+    if (layers.isEmpty()) return
+    val density = LocalDensity.current.density
+    layers.forEachIndexed { index, layer ->
+        key(index) {
+            val image = remember(design, index, scheme, accentHex, density) {
+                AppearanceTileRenderer.layerImage(design, index, scheme, accentHex, density)
+            }
+            if (image != null) {
+                TiledLayer(image, layer.tile, layer.drift, scrollDistancePx?.takeIf { AppearanceTilePlan.drifts(layer) })
+            }
+        }
+    }
+}
+
+/**
+ * Une tuile répétée sur toute la boîte : [scrollDistancePx] non nul ⇒ elle dérive à [ratio] ; sinon fixe, tournée de sa
+ * rotation (la couche est alors agrandie de la diagonale, puis rognée).
+ */
+@Composable
+private fun TiledLayer(image: ImageBitmap, tile: AppearanceDesignTile, ratio: Double, scrollDistancePx: (() -> Float)?) {
+    val density = LocalDensity.current.density
     val brush = remember(image, density) { ShaderBrush(AppearanceTileRenderer.shader(image, density)) }
-    val drift = scrollDistancePx?.takeIf { AppearanceTilePlan.drifts(tile) }
-    if (drift != null) {
-        DriftingPatternLayer(brush, (AppearanceTilePlan.driftPeriod(tile) * density).toFloat(), drift)
+    if (scrollDistancePx != null) {
+        DriftingTiledLayer(brush, (AppearanceTilePlan.driftPeriod(tile) * density).toFloat(), ratio, scrollDistancePx)
         return
     }
     val spread = AppearanceTilePlan.spread(tile).toFloat()
     Canvas(Modifier.fillMaxSize()) {
-        // Une rotation découvre des coins : la couche est agrandie de la diagonale, puis rognée.
         val layerWidth = size.width * spread
         val layerHeight = size.height * spread
         val left = (size.width - layerWidth) / 2
         val top = (size.height - layerHeight) / 2
         rotate(tile.rotation.toFloat(), pivot = center) {
             withTransform({ translate(left, top) }) {
-                drawRect(brush, size = androidx.compose.ui.geometry.Size(layerWidth, layerHeight))
+                drawRect(brush, size = Size(layerWidth, layerHeight))
             }
         }
     }
@@ -95,18 +140,19 @@ private fun PatternLayer(design: AppearanceDesign, scheme: AppearanceScheme, acc
 
 /**
  * Une tuile droite qui dérive (#24363) : la couche déborde d'une [periodPx] vers le bas (la boîte du dessin la rogne) et
- * glisse par `translationY`, lue dans le bloc de la couche — le défilement ne touche que la composition des couches.
+ * glisse par `translationY` à [ratio] du défilement, lue dans le bloc de la couche — le défilement ne touche que la
+ * composition des couches.
  */
 @Composable
-private fun DriftingPatternLayer(brush: ShaderBrush, periodPx: Float, scrollDistancePx: () -> Float) {
+private fun DriftingTiledLayer(brush: ShaderBrush, periodPx: Float, ratio: Double, scrollDistancePx: () -> Float) {
     Canvas(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                translationY = AppearanceTilePlan.driftOffset(scrollDistancePx().toDouble(), periodPx.toDouble()).toFloat()
+                translationY = AppearanceTilePlan.driftOffset(scrollDistancePx().toDouble(), periodPx.toDouble(), ratio).toFloat()
             },
     ) {
-        drawRect(brush, size = androidx.compose.ui.geometry.Size(size.width, size.height + periodPx))
+        drawRect(brush, size = Size(size.width, size.height + periodPx))
     }
 }
 

@@ -554,7 +554,8 @@ button.thread-scroll-to-bottom:active {
   overflow: hidden;
 }
 .thread-backdrop-photo,
-.thread-backdrop-veil {
+.thread-backdrop-veil,
+.thread-backdrop-layer {
   position: absolute;
   inset: 0;
 }
@@ -579,15 +580,18 @@ button.thread-scroll-to-bottom:active {
     animation: none;
   }
 }
-/* LA PROFONDEUR DU FOND (#24363, prototype `docs/product/fonds-signature`) — une
-   tuile droite (`data-drift`) défile à ×0,25 du fil : une période de tuile
-   toutes les quatre défilées, et la boucle reprend sur la même image, la tuile
-   se répétant. La couche dépasse le cadre d'une période vers le bas (la racine
-   coupe) et glisse par `translate`, sur le compositeur : ni repeint ni script.
-   Le défileur du fil nomme sa frise (`scroll-timeline`), la racine la rend
-   visible à la couche sœur (`timeline-scope`). Décoratif, donc amélioration
-   progressive : sans frise de défilement, ou sous « Réduire les animations »,
-   le fond reste fixe, comme avant. */
+/* LA PROFONDEUR DU FOND (#24363, #25916, prototype `docs/product/fonds-signature`) —
+   chaque plan qui dérive (`data-drift`) glisse de `--drift-factor` px par px
+   défilé, modulo sa période `--drift-period` (la hauteur de sa tuile) : la
+   tuile d'un fond simple à ×0,25, chaque couche de profondeur à SA dérive, la
+   plus lointaine la plus lente. Une itération par période sur 1000, donc la
+   plage vaut période ÷ facteur × 1000, et la boucle reprend sur la même image,
+   la tuile se répétant. Le plan dépasse son cadre d'une période vers le bas
+   (la racine, ou la couche du fond, coupe) et glisse par `translate`, sur le
+   compositeur : ni repeint ni script. Le défileur du fil nomme sa frise
+   (`scroll-timeline`), la racine la rend visible aux plans (`timeline-scope`).
+   Décoratif, donc amélioration progressive : sans frise de défilement, ou
+   sous « Réduire les animations », tout reste fixe, comme avant. */
 @supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
   @media (prefers-reduced-motion: no-preference) {
     .thread-root {
@@ -596,13 +600,14 @@ button.thread-scroll-to-bottom:active {
     main.thread-column {
       scroll-timeline: --thread-scroll block;
     }
-    .thread-root > .thread-backdrop[data-drift] {
+    .thread-root > .thread-backdrop[data-drift],
+    .thread-root > .thread-backdrop > .thread-backdrop-layer[data-drift] {
       bottom: calc(-1 * var(--drift-period));
       animation:
         thread-backdrop-in 180ms ease-out,
         thread-backdrop-drift linear 1000 both;
       animation-timeline: auto, --thread-scroll;
-      animation-range: normal, 0px calc(var(--drift-period) * 4000);
+      animation-range: normal, 0px calc(var(--drift-period) / var(--drift-factor) * 1000);
     }
   }
 }
