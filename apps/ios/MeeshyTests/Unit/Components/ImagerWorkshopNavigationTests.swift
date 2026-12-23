@@ -158,6 +158,18 @@ final class ImagerWorkshopNavigationTests: XCTestCase {
         XCTAssertNil(MessageCardCropRule.part(under: .zero, scale: 0, regions: regions))
     }
 
+    // MARK: - Lisibilité
+
+    func test_inks_readOnTheirGlass_inLightAndDark() throws {
+        func source(_ name: String) throws -> String {
+            AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Export/\(name).swift"))
+        }
+        XCTAssertTrue(try source("MessageCardExportSheet+Output").contains(".meeshyGlassTone(.deep)"),
+                      "« Partager » est écrit en blanc : jamais sur le verre clair du thème")
+        XCTAssertTrue(try source("MessageCardExportTray").contains("style: .continuous), tone: .theme)"),
+                      "le plateau écrit à l'encre du thème : son verre est celui du thème")
+    }
+
     // MARK: - Ouverture
 
     func test_presenter_isReadyOnAControllerAtRest() {

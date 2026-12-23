@@ -297,12 +297,12 @@ extension MessageCardExportSheet {
             scale: scale,
             settled: ready,
             selectedID: framedTarget(among: targets)?.media.mediaID,
-            commit: frame,
+            commit: applyFraming,
             onTap: { point, target in tapWhileFraming(point, target: target, rendered: rendered, scale: scale) }
         )
     }
 
-    func frame(_ id: String, _ framing: MessageCardFraming) {
+    func applyFraming(_ id: String, _ framing: MessageCardFraming) {
         framedID = id
         framings[id] = framing.isCentered ? nil : framing
     }
@@ -322,7 +322,7 @@ extension MessageCardExportSheet {
 
     var framingRow: ImagerFramingRow {
         ImagerFramingRow(targets: framingTargets, selectedID: framedTarget(among: framingTargets)?.media.mediaID,
-                         framings: framings, onSelect: { framedID = $0 }, onFrame: frame)
+                         framings: framings, onSelect: { framedID = $0 }, onFrame: applyFraming)
     }
 }
 

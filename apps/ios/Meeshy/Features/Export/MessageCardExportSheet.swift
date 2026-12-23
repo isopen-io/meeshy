@@ -439,7 +439,7 @@ struct MessageCardExportSheet: View {
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, MeeshySpacing.mdPlus)
                 .padding(.vertical, MeeshySpacing.sm)
-                .meeshyGlass(in: Capsule())
+                .meeshyGlass(in: Capsule(), tone: .theme)
                 .padding(.bottom, MeeshySpacing.smPlus)
                 .allowsHitTesting(false)
                 .transition(.opacity)

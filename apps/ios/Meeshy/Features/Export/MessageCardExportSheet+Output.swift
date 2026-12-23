@@ -47,6 +47,8 @@ extension MessageCardExportSheet {
             actionButton(.share, title: MessageCardExportText.text("export.card.share", "Partager"),
                          systemImage: "square.and.arrow.up", kind: .glass) { share() }
         }
+        // « Partager » s'écrit en blanc : son verre reste foncé dans les deux apparences.
+        .meeshyGlassTone(.deep)
         .disabled(!canSave || isLeaving)
     }
 

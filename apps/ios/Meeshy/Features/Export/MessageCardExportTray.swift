@@ -9,7 +9,8 @@ import MeeshyUI
 /// (`ImagerFacet.isOffered`), et sa hauteur ne change jamais : l'aperçu ne saute
 /// pas quand on change de réglage.
 ///
-/// Les tuiles ne sont PAS en verre : on ne pose pas de verre sur du verre.
+/// Les tuiles ne sont PAS en verre : on ne pose pas de verre sur du verre. Le
+/// plateau écrit à l'encre du thème, son verre est donc celui du thème.
 struct MessageCardExportTray: View {
     let offers: [ImagerSectionOffer]
     let facet: ImagerFacet
@@ -68,7 +69,7 @@ struct MessageCardExportTray: View {
         }
         .padding(.vertical, MeeshySpacing.sm)
         .fixedSize(horizontal: false, vertical: true)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous), tone: .theme)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
