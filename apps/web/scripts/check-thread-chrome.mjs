@@ -547,6 +547,13 @@ for (const scheme of ['light', 'dark']) {
       await page.waitForTimeout(30);
     }
     await page.waitForTimeout(250);
+    /* Le doigt tenu la garde révélée (`dayPillRevealed`) : une opacité entre 0
+       et 1 est ici un fondu d'ENTRÉE que la machine n'a pas fini de peindre
+       (0,77 et 0,81 relevés sous charge), jamais un départ. */
+    await awaitCondition(page, () => {
+      const node = document.querySelector('.thread-day-pill');
+      return node !== null && getComputedStyle(node).opacity === '1';
+    });
     const duringGesture = await page.evaluate(() => {
       const node = document.querySelector('.thread-day-pill');
       return node === null ? null : { opacity: getComputedStyle(node).opacity, label: node.textContent };

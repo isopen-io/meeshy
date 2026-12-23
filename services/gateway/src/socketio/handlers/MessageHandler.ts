@@ -77,6 +77,7 @@ import { emitMessageNewBestEffort, messageNewLiveAudience } from '../messageNewE
 import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort, readerSignedPlanForMessageIdBestEffort } from '../readerSignedDelivery';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
+import { commonQuoteVariant, loadSealedQuoteAudience, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant } from '../quotedEphemeralAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRateLimitRefusal, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -141,9 +142,6 @@ import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import type { QueuedVariantFor } from '../queuedEventContract';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { messageRefusesPlainErasure, SIGNAL_CHANNEL_REFUSAL } from '../../services/e2ee/e2ee-signal-channel';
-
-/** Ce transport ne résout aucune audience de citation scellée (#8562). */
-const NO_SEALED_EDIT: ReadonlyMap<string, Date> = new Map();
 
 const handlerLogger = enhancedLogger.child({ module: 'MessageHandler' });
 
@@ -739,6 +737,8 @@ export class MessageHandler {
               // PARTAGÉ, et le recomposer sans le lire écraserait `postReplyTo` et
               // `location`.
               metadata: true,
+              // #26094 — ce que le message cite décide de la charge de chaque lecteur.
+              replyToId: true,
               // #12792 — lus par `admitMessageEdit` (vue unique) ; le chiffré ci-dessus (#12881), les pièces par `attachmentSocketSelect`.
               isViewOnce: true, effectFlags: true,
               sender: { select: { id: true, userId: true, displayName: true, avatar: true, role: true } },
@@ -945,7 +945,10 @@ export class MessageHandler {
         // est ici la seule garde — ce chemin ne passe par aucune source qui le
         // pose en amont, contrairement à `_buildMessagePayload` (#7070).
         attachments: message.attachments.map((att) => serializeAttachmentForSocket(att)),
+        ...(message.replyToId ? { replyToId: message.replyToId } : {}),
       };
+      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
+      const commonPayload = commonQuoteVariant(quote, editedPayload);
 
       // Plan signé par destinataire, plancher d'historique, et enrobage
       // best-effort : les trois raisons vivent à leur site, `editedAudience.ts`.
@@ -972,12 +975,12 @@ export class MessageHandler {
           io: this.io,
           conversationId: message.conversationId,
           audienceRooms: editAudience.rooms,
-          payload: editedPayload,
+          payload: commonPayload,
           plan: editPlan,
-          sealed: NO_SEALED_EDIT,
+          sealed: sealedQuoteReaders(quote),
           blocked: editBlocked,
-          sealedVariant: (payload) => payload,
-          sealedForAll: (payload) => payload,
+          sealedVariant: (_common, key) => sealedQuoteVariant(quote, key, editedPayload),
+          sealedForAll: () => sealedForEveryone(quote, editedPayload),
         }), (error) => handlerLogger.error('message:edited live emission failed — offline replay unaffected', { conversationId: message.conversationId, messageId: validated.messageId, error }));
       }
 
@@ -1005,14 +1008,14 @@ export class MessageHandler {
       // La file est la TROISIÈME sortie de la même charge — exclusion,
       // `'unknown'`, et signature par lecteur : tout est à son site,
       // `socketio/editedOfflineSigning.ts`.
-      const signedEdit = offlineSignedEdit({ plan: editPlan, payload: editedPayload });
+      const signedEdit = offlineSignedEdit({ plan: editPlan, payload: editedPayload, quote });
       if (editReaders.kind !== 'unknown' && signedEdit.kind !== 'withhold') {
         this._enqueueOfflineEventForParticipants({
           conversationId: message.conversationId,
           actorUserId: userId,
           eventType: 'edited',
           messageId: validated.messageId,
-          payload: editedPayload,
+          payload: commonPayload,
           atRest: queuedEventSealsAtRest(message),
           ...(editBlocked.size > 0 ? { excludedQueueKeys: editBlocked } : {}),
           ...queueSigningFields(signedEdit),

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.destroy.createPassword",
+          "androidName": "kernel_destroy_create_password",
+          "status": "candidate"
+        },
+        {
+          "androidName": "kernel_error_password_not_set",
+          "status": "android-only"
+        },
+        {
+          "androidName": "kernel_error_too_many_attempts",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -1,11 +1,9 @@
 import { useRef, useState } from 'react';
 
 import { isBubbleTap, releaseVelocity, type Point, type PointerSample } from './call-bubble';
+import type { BubbleLift } from './call-bubble-pose';
 
 export type BubblePointer = { readonly pointerId: number; readonly clientX: number; readonly clientY: number; readonly timeStamp: number };
-
-/** Le trajet d'un glissé lâché : le déplacement, l'élan des derniers instants, et celui lu jusqu'au lâcher. */
-export type BubbleLift = { readonly moved: Point; readonly velocity: Point; readonly atLift: Point };
 
 const sample = ({ clientX, clientY, timeStamp }: BubblePointer): PointerSample => ({ x: clientX, y: clientY, t: timeStamp });
 

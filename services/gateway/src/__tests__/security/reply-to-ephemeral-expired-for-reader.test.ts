@@ -182,6 +182,19 @@ describe('withSealedQuote — la variante scellée d’une charge de diffusion',
     expect(payload.replyTo.content).toBe('le code du coffre est 4271');
   });
 
+  it('#26094 — une charge qui ne porte que `replyToId` est une réponse : elle part vide, sans citation inventée', () => {
+    const payload = { id: 'r1', replyToId: 'q1', content: 'ma réponse', translations: [{ language: 'en' }], attachments: [{ id: 'a1' }] };
+    const sealed = withSealedQuote(payload, BEFORE);
+    expect(sealed).toMatchObject({ id: 'r1', replyToId: 'q1', content: '', translations: [], attachments: [], expiresAt: BEFORE });
+    expect(sealed).not.toHaveProperty('replyTo');
+    expect(payload.content).toBe('ma réponse');
+  });
+
+  it.each([null, undefined, ''])('`replyToId` à %p et aucune citation chargée : la charge repart telle quelle', (replyToId) => {
+    const payload = { id: 'r1', content: 'x', replyToId, replyTo: null };
+    expect(withSealedQuote(payload, BEFORE)).toBe(payload);
+  });
+
   it('une charge sans citation repart telle quelle', () => {
     const payload = { id: 'r1', content: 'x' };
     expect(withSealedQuote(payload, BEFORE)).toBe(payload);

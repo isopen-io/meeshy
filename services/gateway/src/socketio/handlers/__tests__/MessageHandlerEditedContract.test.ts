@@ -518,6 +518,60 @@ describe('message:edited — le transport socket respecte le PLANCHER D\'HISTORI
     expect(versRoom.length).toBe(1);
   });
 
+  describe('#26094 — le message cité est échu ou masqué pour un lecteur', () => {
+    const QUOTED_ID = 'b1b2c3d4e5f6a1b2c3d4e5f6';
+    const DIED_AT = new Date(CREATED_AT.getTime() + 5_000);
+    const PEER: MongoDocument = invite({ id: 'p-peer', userId: 'peer-user', shareLinkId: null, joinedAt: new Date(CREATED_AT.getTime() - 3_600_000) });
+    const editedFor = (key: string) =>
+      reaching(deps.io, SERVER_EVENTS.MESSAGE_EDITED, ROOMS.user(key)).map(({ args }) => args[1] as Record<string, unknown>);
+
+    const citer = (reader: { readonly dead?: string; readonly masked?: string }) => {
+      armer([HOTE, PEER]);
+      (deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(makeMessageRecord({ replyToId: QUOTED_ID }));
+      const tables = deps.prisma as unknown as Record<string, Record<string, unknown>>;
+      tables.message.findMany = jest.fn(async (args: any) => args?.where?.id?.in?.includes(QUOTED_ID)
+        ? [{ id: QUOTED_ID, replyToId: null, senderId: 'p-other', ephemeralDuration: 60, effectFlags: 0, expiresAt: null }]
+        : []);
+      tables.messageStatusEntry = {
+        findMany: jest.fn(async () => reader.dead
+          ? [{ messageId: QUOTED_ID, participantId: 'p-dead', ephemeralExpiresAt: DIED_AT, participant: { userId: reader.dead } }]
+          : []),
+      };
+      tables.userMessageDeletion.findMany = jest.fn(async (args: any) =>
+        reader.masked && args?.where?.messageId === QUOTED_ID ? [{ userId: reader.masked, messageId: QUOTED_ID }] : []);
+      const enqueue = jest.fn(async (_params: any) => undefined);
+      (handler as unknown as Record<string, unknown>)._enqueueOfflineEventForParticipants = enqueue;
+      return enqueue;
+    };
+
+    it.each([['un pair', 'peer-user', USER_ID], ['l’éditeur', USER_ID, 'peer-user']] as const)('échu pour %s : la réponse modifiée lui part vide et datée, en direct comme dans la file, et entière aux autres', async (_who, dead, other) => {
+      const enqueue = citer({ dead });
+
+      await editer();
+
+      const [served, ...more] = editedFor(dead);
+      expect(more).toEqual([]);
+      expect(served).toMatchObject({ id: VALID_MSG_ID, replyToId: QUOTED_ID, content: '', expiresAt: DIED_AT });
+      expect(JSON.stringify(editedFor(other))).toContain('SECRET APRÈS ÉDITION');
+      const queued = enqueue.mock.calls[0]![0];
+      expect(queued.resolvePayloadForReader(dead, 'p-dead')).toMatchObject({ content: '', expiresAt: DIED_AT });
+      expect(queued.resolvePayloadForReader(other, 'p-other-reader')).toMatchObject({ content: 'SECRET APRÈS ÉDITION' });
+    });
+
+    it('masqué à un pair : l’édition lui part sans l’identifiant de la ligne masquée', async () => {
+      const enqueue = citer({ masked: 'peer-user' });
+
+      await editer();
+
+      const [served, ...more] = editedFor('peer-user');
+      expect(more).toEqual([]);
+      expect(served).toMatchObject({ content: 'SECRET APRÈS ÉDITION' });
+      expect(JSON.stringify(served)).not.toContain(QUOTED_ID);
+      expect(JSON.stringify(enqueue.mock.calls[0]![0].resolvePayloadForReader('peer-user', 'p-peer'))).not.toContain(QUOTED_ID);
+      expect(JSON.stringify(editedFor(USER_ID))).toContain(QUOTED_ID);
+    });
+  });
+
   it('un invité entré après le message mais par un lien OUVERT reçoit son édition', async () => {
     armer([HOTE, invite({ shareLinkId: 'lnk-ouvert' })]);
 

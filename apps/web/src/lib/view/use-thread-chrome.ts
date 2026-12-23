@@ -5,6 +5,7 @@ import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes
 import * as sceneActivity from '@/lib/scene/activity';
 import type { SceneActivityState, SceneEvent } from '@/lib/scene/activity';
 
+import { openComposerPanel, requestComposerPanelClose } from './composer-panel-close';
 import { chromeMayCollapse, dismissesKeyboard, velocityTowardOlder, withFingerSample, type FingerSample } from './keyboard-first';
 import { chromeHiding, type ChromeHiding } from './thread-chrome';
 
@@ -188,7 +189,7 @@ const DEFAULT_NOW = (): number => performance.now();
 
 /**
  * La sonde du clavier virtuel (#8000) — `isOpen` : le champ du composeur a le
- * focus ; `dismiss` : le lui retirer (`blur()`), ce qui referme le clavier.
+ * focus, ou le panneau du (+) tient sa place (#26167) ; `dismiss` : les refermer.
  * Absente (tests historiques, écrans sans composeur) ⇒ clavier jamais ouvert.
  */
 export type KeyboardProbe = {
@@ -199,19 +200,26 @@ export type KeyboardProbe = {
 const NO_KEYBOARD: KeyboardProbe = { isOpen: () => false, dismiss: () => {} };
 
 /**
- * `composerKeyboard` — la sonde de PRODUCTION : le clavier est ouvert tant
- * qu'une saisie de `.thread-composer-chrome` porte le focus.
+ * `composerKeyboard` — la sonde de PRODUCTION : le bas de l'écran est occupé tant
+ * qu'une saisie de `.thread-composer-chrome` porte le focus, ou que son panneau
+ * d'ajout est ouvert (`bottomSurfaceOpen` d'iOS).
  */
 export function composerKeyboard(host: { current: HTMLElement | null }): KeyboardProbe {
+  const composerOf = (): Element | null => host.current?.querySelector('.thread-composer-chrome') ?? null;
+  const panel = (): HTMLElement | null => openComposerPanel(composerOf());
   const field = (): HTMLElement | null => {
     const active = document.activeElement;
-    const composer = host.current?.querySelector('.thread-composer-chrome') ?? null;
+    const composer = composerOf();
     if (!(active instanceof HTMLElement) || composer === null || !composer.contains(active)) return null;
     return active.matches('textarea, input, [contenteditable="true"]') ? active : null;
   };
   return {
-    isOpen: () => field() !== null,
-    dismiss: () => field()?.blur(),
+    isOpen: () => field() !== null || panel() !== null,
+    dismiss: () => {
+      field()?.blur();
+      const open = panel();
+      if (open !== null) requestComposerPanelClose(open);
+    },
   };
 }
 

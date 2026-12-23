@@ -39,6 +39,23 @@ class KeyboardFirstScrollEffectTest {
     }
 
     @Test
+    fun `le panneau d'ajout suit la meme regle, et rien ne se replie tant qu'il est ouvert`() {
+        var open = true
+        val s = ThreadChromeScroll(panelOpen = { open }, closePanel = { open = false })
+        listOf(1_200f, -6_000f).forEach {
+            s.gestureBegan()
+            assertThat(s.chromeMayCollapse).isFalse()
+            s.released(it)
+        }
+        assertThat(open).isTrue()
+
+        s.gestureBegan()
+        s.released(3_000f)
+        assertThat(open).isFalse()
+        assertThat(s.chromeMayCollapse).isFalse()
+    }
+
+    @Test
     fun `un geste commence clavier ouvert ne replie pas le chrome meme une fois le clavier parti`() {
         val s = scroll(keyboardOpen = true)
         s.gestureBegan()

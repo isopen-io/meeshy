@@ -2,6 +2,9 @@ package me.meeshy.app.chat
 
 import java.io.File
 import me.meeshy.app.chat.export.LocalLinkPreviews
+import me.meeshy.ui.component.chrome.LocalGlassScene
+import me.meeshy.ui.component.chrome.glassScene
+import me.meeshy.ui.component.chrome.rememberGlassScene
 import me.meeshy.ui.component.bubble.LocalUploadProgress
 import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.media.MediaIntake
@@ -249,13 +252,16 @@ fun ChatScreen(
         LaunchedEffect(threadWaits) { if (!threadWaits) composerHeightPx = composerMeasuredPx }
         val composerHeight = with(LocalDensity.current) { composerHeightPx.toDp() }
         val listBottomInset = rememberKeyboardFollowingInset(composerHeight + MeeshySpacing.sm, rememberComposerKeyboardState())
+        val threadScene = rememberGlassScene(motion = { host.chrome.backdropDrift.distancePx })
         Scaffold(containerColor = Color.Transparent) { _ ->
             Box(Modifier.fillMaxSize()) {
-                ChatListHost(
-                    host,
-                    topInset = headerHeight,
-                    bottomInset = listBottomInset,
-                )
+                Box(Modifier.glassScene(threadScene)) {
+                    ChatListHost(
+                        host,
+                        topInset = headerHeight,
+                        bottomInset = listBottomInset,
+                    )
+                }
                 // Pendant le geste du doigt l'en-tête et la barre de saisie glissent vers leur bord en se
                 // fondant, et reviennent doigt levé (iOS `EdgeHiddenChrome`, `FocalChromeReturn`) ; sauf
                 // recherche ouverte ou suggestions de mention.
@@ -291,7 +297,7 @@ fun ChatScreen(
                         }
                         .hiddenTowardsEdge(chromeHidden, ChromeEdge.Bottom),
                 ) {
-                    ChatBottomBarHost(host)
+                    CompositionLocalProvider(LocalGlassScene provides threadScene) { ChatBottomBarHost(host) }
                 }
             }
         }

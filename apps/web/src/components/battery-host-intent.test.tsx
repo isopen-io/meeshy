@@ -146,7 +146,8 @@ describe('l’intention du worker', () => {
   test('une demande qui n’existe plus : « Cette demande n’existe plus », Oui / Non grisés, puis la modale se retire', async () => {
     await loadBatteryCatalog('fr');
     const intents = intentSource();
-    const { asks, element } = hostWith({ intents, socket: socketAnswering({ success: false, code: BATTERY_ERROR_CODES.ASK_GONE }) });
+    /* La fenêtre laisse le temps de LIRE la modale sur une machine chargée : à 40 ms, elle pouvait se retirer avant. */
+    const { asks, element } = hostWith({ intents, socket: socketAnswering({ success: false, code: BATTERY_ERROR_CODES.ASK_GONE }), goneCloseMs: 500 });
     await mount(element);
     await act(async () => intents.fire(intent({ displayName: 'Ada' })));
     await settle();
@@ -155,7 +156,7 @@ describe('l’intention du worker', () => {
     expect(dialogOf()?.querySelector('[data-battery-ask-problem]')?.textContent).toBe('Cette demande n’existe plus.');
     expect(dialogOf()?.querySelector<HTMLButtonElement>('[data-battery-ask-answer="no"]')?.disabled).toBe(true);
     expect(asks.getState().pending).not.toBeNull();
-    await settle(60);
+    for (let tour = 0; tour < 60 && asks.getState().pending !== null; tour += 1) await settle(50);
     expect(asks.getState().pending).toBeNull();
   });
 });
