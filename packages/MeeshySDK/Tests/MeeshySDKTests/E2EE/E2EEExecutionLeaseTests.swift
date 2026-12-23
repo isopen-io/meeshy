@@ -175,7 +175,7 @@ final class E2EEExecutionLeaseTests: XCTestCase {
         let secrets = E2EEInMemorySecretStore()
         let directory = server.client(userId: alice, sessionId: "s1")
         func registrar(_ lock: E2EEProcessLock) -> E2EEDeviceRegistrar {
-            E2EEDeviceRegistrar(identities: E2EEIdentityVault(secrets: secrets), vault: vault, lock: lock, directory: directory, platform: .ios, label: "iPhone")
+            E2EEDeviceRegistrar(identities: E2EEIdentityVault(secrets: secrets), vault: vault, lock: lock, directory: directory, knownPeers: E2EEInMemoryKnownPeers(), platform: .ios, label: "iPhone")
         }
         let enrolled = try await registrar(E2EEProcessLock(path: E2EETestDevice.temporaryPath("lock"))).ensureEnrolled(userId: alice)
         _ = server.client(userId: bob, sessionId: "b").bundlesSync(of: alice, count: 90)
@@ -203,7 +203,8 @@ final class E2EEExecutionLeaseTests: XCTestCase {
             local: bobIPhone.device.address,
             store: MeeshySignalProtocolStore(identity: bobIPhone.enrolled.identity, ownUserId: bob),
             vault: bobIPhone.vault,
-            lock: E2EEProcessLock(path: E2EETestDevice.temporaryPath("lock"), leasing: leasing)
+            lock: E2EEProcessLock(path: E2EETestDevice.temporaryPath("lock"), leasing: leasing),
+            knownPeers: bobIPhone.knownPeers
         )
         let opener = E2EEEnvelopeOpener(
             local: bobIPhone.device, cipher: leased, plaintexts: bobIPhone.plaintexts,

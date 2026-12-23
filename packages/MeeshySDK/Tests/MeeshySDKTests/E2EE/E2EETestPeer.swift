@@ -21,6 +21,9 @@ struct E2EETestPeer {
     let opener: E2EEEnvelopeOpener
     let store: MeeshySignalProtocolStore
     let lock: E2EEProcessLock
+    let registrar: E2EEDeviceRegistrar
+    /// Le registre durable des contacts connus chiffrés (#20181), hors du coffre.
+    let knownPeers: any E2EEKnownPeersProviding
     /// Les Sender Keys de position en direct de CETTE installation, sur ses stores (#24660).
     let senderKeys: E2EELiveLocationSenderKeys
 
@@ -32,6 +35,7 @@ struct E2EETestPeer {
         session: String = UUID().uuidString,
         databasePath: String? = nil,
         capabilities: [String] = [],
+        knownPeers: any E2EEKnownPeersProviding = E2EEInMemoryKnownPeers(),
         liveLocation ledger: (any LiveLocationKeyLedgerProviding)? = nil,
         onLiveLocation: @escaping @Sendable (E2EELiveLocationPairwiseReception) -> Void = { _ in }
     ) async throws -> E2EETestPeer {
@@ -41,11 +45,11 @@ struct E2EETestPeer {
         let directory = server.client(userId: userId, sessionId: session)
         let registrar = E2EEDeviceRegistrar(
             identities: E2EEIdentityVault(secrets: E2EEInMemorySecretStore()), vault: vault, lock: lock,
-            directory: directory, platform: .ios, label: "iPhone", capabilities: capabilities
+            directory: directory, knownPeers: knownPeers, platform: .ios, label: "iPhone", capabilities: capabilities
         )
         let enrolled = try await registrar.ensureEnrolled(userId: userId)
         let store = MeeshySignalProtocolStore(identity: enrolled.identity, ownUserId: enrolled.device.userId)
-        let cipher = E2EESessionCipher(local: enrolled.device.address, store: store, vault: vault, lock: lock)
+        let cipher = E2EESessionCipher(local: enrolled.device.address, store: store, vault: vault, lock: lock, knownPeers: knownPeers)
         let approvals = E2EEOwnDeviceApprovals(vault: vault)
         let plaintexts = E2EEPlaintextVault(vault: vault)
         let signals = E2EESignalInbox(vault: vault)
@@ -59,7 +63,7 @@ struct E2EETestPeer {
                 local: enrolled.device, cipher: cipher, plaintexts: plaintexts, directory: directory, approvals: approvals,
                 signals: signals, liveLocation: receiver
             ),
-            store: store, lock: lock, senderKeys: senderKeys
+            store: store, lock: lock, registrar: registrar, knownPeers: knownPeers, senderKeys: senderKeys
         )
     }
 
