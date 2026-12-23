@@ -3,12 +3,11 @@ import MeeshySDK
 import MeeshyUI
 
 /// L'écran d'un Bring qui sonne chez moi (#26023) : la personne occupe l'écran — sa bannière, sa photo, ou un fond
-/// signature de l'app — et deux gestes coupent la sonnerie : « Arrêter », et « Je vais bien », qui le lui dit en plus.
+/// signature de l'app — et un seul geste coupe la sonnerie et le lui dit : « Arrêter, je vais bien ».
 /// Il se monte par-dessus toute l'app (`bringRingOverlay()`), comme l'écran de refus d'âge : rien d'autre n'est
 /// atteignable tant qu'il sonne, et VoiceOver le lit comme une alerte modale.
 struct BringRingView: View {
     let incoming: BringIncoming
-    let onStop: () -> Void
     let onImOk: () -> Void
     private let loadImage: @MainActor (String) async -> UIImage?
     private let design: AppearanceDesign?
@@ -20,11 +19,9 @@ struct BringRingView: View {
     @State private var shown: BringBackdropShown?
 
     init(incoming: BringIncoming,
-         onStop: @escaping () -> Void,
          onImOk: @escaping () -> Void,
          loadImage: @escaping @MainActor (String) async -> UIImage? = BringBackdrop.load) {
         self.incoming = incoming
-        self.onStop = onStop
         self.onImOk = onImOk
         self.loadImage = loadImage
         design = BringBackdrop.signature(for: incoming.id)
@@ -54,13 +51,14 @@ struct BringRingView: View {
         GeometryReader { geo in
             VStack(spacing: MeeshySpacing.xl) {
                 ViewThatFits(in: .vertical) {
-                    announcement(avatar: min(geo.size.height * 0.26, 216))
+                    announcement(avatar: min(geo.size.height * 0.3, 256))
                     announcement(avatar: 104)
+                    announcement(avatar: 104, titleSize: 32)
                     announcement(avatar: nil)
                     ScrollView { announcement(avatar: nil) }
                 }
                 .frame(maxHeight: .infinity)
-                gestures
+                stopButton
             }
             .padding(.horizontal, MeeshySpacing.xxl)
             .padding(.bottom, MeeshySpacing.xl)
@@ -81,13 +79,13 @@ struct BringRingView: View {
     // MARK: - Qui sonne
 
     /// Sans la place du portrait (très grands textes, petit écran), les mots passent d'abord.
-    private func announcement(avatar: CGFloat?) -> some View {
+    private func announcement(avatar: CGFloat?, titleSize: CGFloat = 42) -> some View {
         VStack(spacing: MeeshySpacing.lg) {
             Spacer(minLength: MeeshySpacing.lg)
             if let avatar { person(size: avatar).padding(.bottom, MeeshySpacing.xxxl) }
-            urgency
+            question
             Text(BringRingWording.title(name: name))
-                .font(MeeshyFont.relative(42, weight: .heavy, design: .rounded))
+                .font(MeeshyFont.relative(titleSize, weight: .heavy, design: .rounded))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -118,8 +116,8 @@ struct BringRingView: View {
         .accessibilityHidden(true)
     }
 
-    private var urgency: some View {
-        Label(BringRingWording.urgency, systemImage: "bell.and.waves.left.and.right.fill")
+    private var question: some View {
+        Label(BringRingWording.question, systemImage: "bell.and.waves.left.and.right.fill")
             .font(.title3.weight(.bold))
             .foregroundStyle(MeeshyColors.onMedia)
             .lineLimit(1)
@@ -130,55 +128,16 @@ struct BringRingView: View {
             .background(Capsule().fill(MeeshyColors.errorInk))
     }
 
-    // MARK: - Deux gestes
+    // MARK: - Un geste
 
-    /// Un à chaque bord, de couleur et de signe différents : le pouce n'envoie pas « Je vais bien » en cherchant « Arrêter ».
-    private var gestures: some View {
-        HStack(alignment: .top, spacing: MeeshySpacing.lg) {
-            BringGestureButton(title: BringRingWording.stop, systemImage: "bell.slash.fill", tint: MeeshyColors.errorInk,
-                               ink: ink, hint: BringRingWording.stopHint, action: onStop)
-                .accessibilityIdentifier("bring.incoming.stop")
-            Spacer(minLength: 0)
-            BringGestureButton(title: BringRingWording.imOk, systemImage: "checkmark", tint: MeeshyColors.successInk,
-                               ink: ink, hint: BringRingWording.imOkHint(name: name), action: onImOk)
-                .accessibilityIdentifier("bring.incoming.ok")
-        }
-    }
-}
-
-/// Un grand disque teinté et son nom dessous : le vocabulaire de l'appel entrant, en plus grand.
-private struct BringGestureButton: View {
-    let title: String
-    let systemImage: String
-    let tint: Color
-    let ink: Color
-    let hint: String
-    let action: () -> Void
-
-    private static let diameter: CGFloat = 104
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: MeeshySpacing.md) {
-                Image(systemName: systemImage)
-                    .font(MeeshyFont.fixedGlyph(42, weight: .bold))
-                    .foregroundStyle(MeeshyColors.onMedia)
-                    .frame(width: Self.diameter, height: Self.diameter)
-                    .background(Circle().fill(tint))
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(ink)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-            }
-            .frame(minWidth: Self.diameter + MeeshySpacing.xxxl)
-            .contentShape(Rectangle())
-        }
-        .pressable()
-        .accessibilityLabel(title)
-        .accessibilityHint(hint)
+    /// Un seul bouton, d'un bord à l'autre : il coupe la sonnerie et répond à la question. Son texte part plus grand que
+    /// celui d'un bouton ordinaire et passe sur deux lignes plutôt que d'être coupé.
+    private var stopButton: some View {
+        MeeshyButton(BringRingWording.stopImOk, systemImage: "checkmark", kind: .accent, size: .s56, width: .fill,
+                     tint: MeeshyColors.successInk, action: onImOk)
+            .dynamicTypeSize(DynamicTypeSize.xxxLarge...DynamicTypeSize.accessibility2)
+            .accessibilityHint(BringRingWording.stopImOkHint(name: name))
+            .accessibilityIdentifier("bring.incoming.stopImOk")
     }
 }
 
@@ -223,29 +182,24 @@ struct BringWaves: View {
     }
 }
 
-/// Les mots de l'écran de sonnerie. Deux gestes, deux mots.
+/// Les mots de l'écran de sonnerie : une question, une réponse.
 nonisolated enum BringRingWording {
     static func title(name: String) -> String {
         String(format: String(localized: "bring.incoming.title", defaultValue: "%@ te fait sonner", bundle: .main), name)
     }
 
-    static var urgency: String {
-        String(localized: "bring.incoming.urgency", defaultValue: "Urgence extrême", bundle: .main)
+    static var question: String {
+        String(localized: "bring.incoming.question", defaultValue: "Comment ça va ?", bundle: .main)
     }
 
-    static var stop: String {
-        String(localized: "bring.incoming.stop", defaultValue: "Arrêter", bundle: .main)
+    /// Le même texte sur l'écran et sur l'action de la bannière.
+    static var stopImOk: String { stopImOk(bundle: .main) }
+
+    static func stopImOk(bundle: Bundle) -> String {
+        String(localized: "bring.incoming.stopImOk", defaultValue: "Arrêter, je vais bien", bundle: bundle)
     }
 
-    static var stopHint: String {
-        String(localized: "bring.incoming.stop.hint", defaultValue: "Coupe la sonnerie", bundle: .main)
-    }
-
-    static var imOk: String {
-        String(localized: "bring.incoming.ok", defaultValue: "Je vais bien", bundle: .main)
-    }
-
-    static func imOkHint(name: String) -> String {
+    static func stopImOkHint(name: String) -> String {
         String(format: String(localized: "bring.incoming.ok.hint", defaultValue: "Coupe la sonnerie et le dit à %@", bundle: .main), name)
     }
 
@@ -269,7 +223,7 @@ private struct BringRingOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay {
             if let incoming = center.incoming {
-                BringRingView(incoming: incoming, onStop: { center.stopIncoming() }, onImOk: { center.answerImOk() })
+                BringRingView(incoming: incoming, onImOk: { center.answerImOk() })
                     .transition(.opacity)
                     .id(incoming.id)
             }

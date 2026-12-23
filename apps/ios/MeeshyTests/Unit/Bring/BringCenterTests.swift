@@ -90,7 +90,7 @@ final class BringCenterTests: XCTestCase {
         let rig = makeRig()
         rig.sut.receive(ring(clock: rig.clock))
 
-        rig.sut.stopIncoming()
+        rig.sut.answerImOk()
 
         XCTAssertNil(rig.sut.incoming)
         XCTAssertFalse(rig.ringer.isRinging)
@@ -265,7 +265,7 @@ final class BringCenterTests: XCTestCase {
         XCTAssertEqual(cancelled, ["b9"])
     }
 
-    // MARK: - « Je vais bien » (#26023)
+    // MARK: - « Arrêter, je vais bien » (#26023)
 
     func test_imOk_silencesAtOnce_andTellsThePersonWhoRings() async {
         let rig = makeRig()
@@ -281,15 +281,46 @@ final class BringCenterTests: XCTestCase {
         XCTAssertTrue(rig.notices.notSent.isEmpty)
     }
 
-    func test_stop_saysNothingToThePersonWhoRings() async {
+    /// L'alarme système dessine son propre bouton : l'arrêter n'écrit pas « je vais bien » à ma place.
+    func test_systemAlarmStop_carriesNoAnswer() async {
         let rig = makeRig()
         rig.sut.receive(ring(clock: rig.clock), name: "Alice")
 
-        rig.sut.stopIncoming()
+        rig.sut.stop(bringId: "b1")
         await settle()
 
         XCTAssertEqual(rig.service.stopped, ["b1"])
         XCTAssertEqual(rig.service.replies, [nil])
+    }
+
+    func test_theBannerAction_givesTheSameAnswer_asTheScreen() async {
+        let rig = makeRig()
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+        await rig.sut.answerImOkAndWait(bringId: "b1")
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertFalse(rig.ringer.isRinging)
+        XCTAssertEqual(rig.service.stopped, ["b1"])
+        XCTAssertEqual(rig.service.replies, [.ok])
+    }
+
+    /// Ni l'échéance ni l'annulation par l'expéditeur ne disent que je vais bien : je n'ai rien touché.
+    func test_expiry_andTheSendersCancel_neverAnswerForMe() async {
+        let expired = makeRig()
+        expired.sut.receive(ring(clock: expired.clock), name: "Alice")
+        expired.clock.now = expired.clock.now.addingTimeInterval(3600)
+        expired.sut.expireDue()
+        let cancelled = makeRig()
+        cancelled.sut.receive(ring(clock: cancelled.clock), name: "Alice")
+        cancelled.stops.send(BringStopped(bringId: "b1", fromUserId: "alice", toUserId: "me", reason: .sender))
+        await settle()
+
+        for rig in [expired, cancelled] {
+            XCTAssertNil(rig.sut.incoming)
+            XCTAssertTrue(rig.service.stopped.isEmpty)
+            XCTAssertTrue(rig.service.replies.isEmpty)
+        }
     }
 
     func test_imOk_whenItDoesNotLeave_saysSoAfterwards_withoutRingingAgain() async {
@@ -328,7 +359,7 @@ final class BringCenterTests: XCTestCase {
         rig.service.stopError = URLError(.timedOut)
         rig.sut.receive(ring(clock: rig.clock), name: "Alice")
 
-        rig.sut.stopIncoming()
+        rig.sut.stop(bringId: "b1")
         await settle()
 
         XCTAssertTrue(rig.notices.notSent.isEmpty)
@@ -389,7 +420,7 @@ final class BringCenterTests: XCTestCase {
     func test_aPortraitThatArrivesAfterTheStop_doesNotBringTheScreenBack() async {
         let rig = makeRig(portraits: FakeBringPortraits(fetched: BringPortrait(name: "Alice", avatarURL: nil, bannerURL: "b.jpg")))
         rig.sut.receive(ring(clock: rig.clock))
-        rig.sut.stopIncoming()
+        rig.sut.answerImOk()
         await settle()
 
         XCTAssertNil(rig.sut.incoming)

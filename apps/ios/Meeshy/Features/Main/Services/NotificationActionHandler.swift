@@ -202,7 +202,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         endToEnd: any EndToEndMessagingProviding = EndToEndMessagingRuntime.shared,
         repliesAwaitingRegime: any NotificationRepliesAwaitingRegimeStoring = NotificationRepliesAwaitingRegime.shared,
         awaitingReplyRules: NotificationReplyRegimeWait.Rules = .live,
-        stopBring: @escaping @MainActor (String) async -> Void = { await BringCenter.shared.stopAndWait(bringId: $0) },
+        stopBring: @escaping @MainActor (String) async -> Void = { await BringCenter.shared.answerImOkAndWait(bringId: $0) },
         answerWellness: @escaping @MainActor () async -> Void = { _ = await InactivityCheckCenter.shared.answerWellness() },
         answerBatteryAsk: @escaping @MainActor (String, BatteryAskAnswer) async -> Void = {
             _ = await BatteryAskCenter.live.answer(askId: $0, with: $1)
@@ -352,7 +352,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         }
     }
 
-    /// #17442 — « Arrêter » sur la bannière d'un Bring : le Bring s'éteint partout, l'app ne s'ouvre pas.
+    /// #17442 — « Arrêter, je vais bien » sur la bannière d'un Bring : le Bring s'éteint partout, la personne le sait, l'app ne s'ouvre pas.
     private func handleStopBring(_ userInfo: [AnyHashable: Any]) async {
         guard let bringId = userInfo["bringId"] as? String, !bringId.isEmpty else { return }
         await stopBring(bringId)

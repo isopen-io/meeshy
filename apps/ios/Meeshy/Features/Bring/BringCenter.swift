@@ -50,8 +50,8 @@ protocol BringNoticing {
 ///
 /// - **Recevoir** : `bring:ring` (socket) et le push `bring` au premier plan arrivent ICI, dédoublonnés par
 ///   `bringId` ; l'écran de sonnerie se monte par-dessus l'app, la sonnerie d'appel joue (elle ignore le
-///   silencieux), et un geste l'arrête chez tous les appareils (`DELETE`, optimiste) : « Arrêter », ou « Je vais bien »,
-///   qui le dit en plus à la personne qui sonne (#26023).
+///   silencieux), et « Arrêter, je vais bien » l'arrête chez tous les appareils (`DELETE`, optimiste) et le dit à la
+///   personne qui sonne (#26023). L'échéance et l'annulation par l'expéditeur ne répondent jamais à ma place.
 /// - **Cesser** : `bring:stopped` (les deux côtés), ou `expiresAt` — aucun événement n'annonce l'expiration.
 /// - **Envoyer** : `outgoing` garde, par destinataire, le Bring qui sonne chez lui, pour « Ça sonne chez X · Annuler ».
 /// - Un Bring déjà arrêté ou expiré ne resonne JAMAIS, même si son push arrive après son arrêt.
@@ -126,47 +126,41 @@ final class BringCenter: ObservableObject {
         Task { await self.dress(ring) }
     }
 
-    /// « Arrêter » : un geste, optimiste — le son cesse ici avant que le réseau réponde, et l'arrêt se propage à mes
-    /// autres appareils et à l'expéditeur.
-    func stopIncoming() {
-        guard let current = incoming else { return }
-        end(current.id)
-        let service = self.service
-        Task { try? await service.stop(bringId: current.id) }
-    }
-
-    /// « Je vais bien » : le même arrêt, tout aussi immédiat, et la personne qui sonne le sait. Un envoi raté se dit
-    /// après coup, avec de quoi le reprendre ; il ne refait rien sonner.
+    /// « Arrêter, je vais bien » : un geste, optimiste — le son cesse ici avant que le réseau réponde, l'arrêt se propage
+    /// à mes autres appareils, et la personne qui sonne sait que je vais bien. Un envoi raté se dit après coup, avec de
+    /// quoi le reprendre ; il ne refait rien sonner.
     func answerImOk() {
         guard let current = incoming else { return }
         end(current.id)
         sendImOk(bringId: current.id, name: current.name)
     }
 
+    /// Le même geste sur une bannière, attendu : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
+    /// que le temps de sa réponse.
+    func answerImOkAndWait(bringId: String) async {
+        let name = incoming?.id == bringId ? incoming?.name : nil
+        end(bringId)
+        await deliverImOk(bringId: bringId, name: name)
+    }
+
     private func sendImOk(bringId: String, name: String?) {
-        let service = self.service
-        Task { [weak self] in
-            do {
-                try await service.stop(bringId: bringId, reply: .ok)
-            } catch {
-                self?.notices?.okNotSent(name: name) { self?.sendImOk(bringId: bringId, name: name) }
-            }
+        Task { await self.deliverImOk(bringId: bringId, name: name) }
+    }
+
+    private func deliverImOk(bringId: String, name: String?) async {
+        do {
+            try await service.stop(bringId: bringId, reply: .ok)
+        } catch {
+            notices?.okNotSent(name: name) { [weak self] in self?.sendImOk(bringId: bringId, name: name) }
         }
     }
 
-    /// Le même geste, depuis le bouton « Arrêter » de l'alarme système (AlarmKit) : l'alarme se tait d'elle-même, le
-    /// Bring s'arrête partout.
+    /// « Arrêter » sur l'alarme système (AlarmKit) : l'alarme se tait d'elle-même, le Bring s'arrête partout. Depuis
+    /// iOS 26.1 le système dessine ce bouton sans texte à nous : il ne répond donc pas « je vais bien » à ma place.
     func stop(bringId: String) {
         end(bringId)
         let service = self.service
         Task { try? await service.stop(bringId: bringId) }
-    }
-
-    /// Le même arrêt, attendu : l'action « Arrêter » d'une bannière s'exécute en arrière-plan, et le système ne la
-    /// laisse vivre que le temps de sa réponse.
-    func stopAndWait(bringId: String) async {
-        end(bringId)
-        try? await service.stop(bringId: bringId)
     }
 
     // MARK: - Envoyer
