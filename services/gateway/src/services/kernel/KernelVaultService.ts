@@ -52,6 +52,7 @@ import {
 import {
   KERNEL_DESTROY_TOKEN_TTL_MS,
   KERNEL_PENDING_ATTEMPT_MS,
+  announceErased,
   destroyTokenEpoch,
   eraseKernelEpoch,
   interruptedErasures,
@@ -152,6 +153,9 @@ export interface KernelSideEffects {
   /** Efface les parts d'un blob ; idempotent (une clé absente ne lève pas). */
   removeBlobs(keys: readonly string[]): Promise<void>;
 }
+
+/** Ce qui prévient le propriétaire, sans socket : la reprise planifiée s'en sert aussi. */
+export type KernelNotices = Pick<KernelSideEffects, 'sendAlert' | 'recordSecurityEvent'>;
 
 /**
  * Ce que CETTE passerelle sait garder hors des quatre catégories (#26055). Constant, servi dans les trois états : on
@@ -627,9 +631,11 @@ export class KernelVaultService {
       throw new KernelServiceError('SESSION_REQUIRED');
     }
     const expiresAt = new Date(now.getTime() + KERNEL_SESSION_TTL_MS);
-    await this.prisma.kernelSession.update({ where: { id: session.id }, data: { expiresAt } });
+    // Révoquée entre ces lectures : le coffre lu est peut-être celui d'après un changement de code.
+    const { count } = await this.prisma.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt } });
+    if (count !== 1) throw new KernelServiceError('SESSION_REQUIRED');
     return { ...session, expiresAt, vault } as {
-      id: string; vaultId: string; epoch: number; openedCategories: string[]; expiresAt: Date; vault: { id: string; epoch: number; userId: string };
+      id: string; vaultId: string; epoch: number; openedCategories: string[]; expiresAt: Date; vault: { id: string; epoch: number; userId: string; opaqueRecord: string | null };
     };
   }
 
@@ -688,14 +694,21 @@ export class KernelVaultService {
     const now = this.now();
     if (input.target === 'VAULT') {
       await this.requireReadableRecord(input.registrationRecord);
-      // Bornée à l'époque de la session : jamais sur un coffre en cours d'effacement, ni sur celui qui l'a remplacé.
-      const changed = await settledWrite(this.prisma, (tx) => tx.kernelVault.updateMany({
-        where: { id: session.vaultId, state: 'ACTIVE', epoch: session.epoch },
-        data: { opaqueRecord: input.registrationRecord, wrappedMasterKey: input.wrappedKey, codeChangedAt: now },
-      }));
+      // Bornée à l'époque de la session ET au code qu'elle a ouvert : jamais sur un coffre en cours d'effacement ou
+      // remplacé, ni par-dessus le code qu'un autre appareil vient de poser. Les autres appareils reverrouillent dans
+      // la même transaction : aucun ne passe entre le nouveau code et sa révocation.
+      const changed = await settledWrite(this.prisma, async (tx) => {
+        // La session se relit par une ÉCRITURE : la refermer au même instant entre en conflit au lieu de passer inaperçu.
+        const alive = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt: session.expiresAt } });
+        if (alive.count !== 1) return alive;
+        const written = await tx.kernelVault.updateMany({
+          where: { id: session.vaultId, state: 'ACTIVE', epoch: session.epoch, opaqueRecord: session.vault.opaqueRecord },
+          data: { opaqueRecord: input.registrationRecord, wrappedMasterKey: input.wrappedKey, codeChangedAt: now },
+        });
+        if (written.count === 1) await tx.kernelSession.deleteMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } } });
+        return written;
+      });
       if (changed !== 1) throw new KernelServiceError('SESSION_REQUIRED');
-      // Les autres appareils reverrouillent.
-      await this.prisma.kernelSession.deleteMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } } });
       this.effects.emitState(userId, 'code-changed', session.epoch, kernelOrigin(input.origin));
       await this.effects.recordSecurityEvent({ userId, eventType: 'KERNEL_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS', description: 'My Kernel code changed', context: null });
       return;
@@ -742,14 +755,8 @@ export class KernelVaultService {
     const erasure = await this.beginErasure(userId, reason, epoch, now);
     if (!erasure) return;
     this.effects.emitState(userId, 'destroyed', erasure.epoch);
-    await this.erase(erasure);
-    await this.effects.recordSecurityEvent({
-      userId, eventType: 'KERNEL_DESTROYED', severity: 'CRITICAL', status: 'SUCCESS',
-      description: `My Kernel destroyed (${reason})`, metadata: { reason, consecutiveFailures }, context,
-    });
-    await this.effects.sendAlert({
-      userId, vaultId: erasure.vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt: this.destroyAt, context, destroyToken: null, at: now,
-    });
+    if (!(await this.erase(erasure))) return;
+    await announceErased(this.effects, erasure, { context, consecutiveFailures, destroyAt: this.destroyAt });
   }
 
   /** L'effacement cryptographique, conditionné à l'époque. `null` : il n'y a plus rien à effacer de cette époque. */
@@ -760,10 +767,10 @@ export class KernelVaultService {
       where: { id: vault.id, epoch: vault.epoch, state: { in: ['ACTIVE', 'DESTROYING'] } },
       data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, destroyedAt: erasedAt, destroyedReason: reason },
     }));
-    return count === 1 ? { vaultId: vault.id, epoch: vault.epoch, erasedAt } : null;
+    return count === 1 ? { vaultId: vault.id, userId, epoch: vault.epoch, erasedAt, reason } : null;
   }
 
-  private erase(erasure: KernelErasure): Promise<void> {
+  private erase(erasure: KernelErasure): Promise<boolean> {
     return eraseKernelEpoch(this.prisma, erasure, (keys) => this.effects.removeBlobs(keys));
   }
 

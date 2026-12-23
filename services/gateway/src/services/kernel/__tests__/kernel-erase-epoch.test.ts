@@ -64,15 +64,32 @@ function harness() {
   }
   const create = async (code: string) => service.finishSetup(USER, await register(code));
 
-  async function attempt(code: string) {
+  /** Prépare un changement de code ; la fonction rendue l'enregistre. */
+  async function changeCode(sessionToken: string, code: string) {
+    const start = opaque.client.startRegistration({ password: code });
+    const { registrationResponse } = await service.startCodeChange(USER, sessionToken, 'VAULT', start.registrationRequest);
+    const { registrationRecord } = opaque.client.finishRegistration({
+      password: code, registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
+    });
+    return () => service.finishCodeChange(USER, sessionToken, { target: 'VAULT', registrationRecord, wrappedKey: sealedKey(code) });
+  }
+
+  async function login(code: string) {
     const start = opaque.client.startLogin({ password: code });
     const { loginId, loginResponse } = await service.startUnlock(USER, 'VAULT', start.startLoginRequest, null, null);
     const done = opaque.client.finishLogin({ password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained' });
     if (!done) {
       await service.abortUnlock(USER, loginId, null);
-      return false;
+      return null;
     }
-    return (await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, null)).ok;
+    return service.finishUnlock(USER, loginId, done.finishLoginRequest, null, null);
+  }
+  const attempt = async (code: string) => (await login(code))?.ok ?? false;
+  /** Ouvre le Kernel sur un autre appareil et rend sa session. */
+  async function open(code: string): Promise<string> {
+    const result = await login(code);
+    if (!result?.ok) throw new Error('code refusé');
+    return result.grant.sessionToken;
   }
 
   const addItem = (epoch: number) => {
@@ -103,10 +120,38 @@ function harness() {
       throw Object.assign(new Error('write conflict'), { code: 'P2034' });
     };
   };
-  return { prisma, service, effects, alerts, advance, register, create, attempt, addItem, erase, staleRead, vault, conflict };
+  return { prisma, service, effects, alerts, advance, register, create, attempt, addItem, erase, staleRead, vault, conflict, changeCode, open };
 }
 
 describe('un effacement en retard ne touche pas le Kernel recréé', () => {
+  it('un conflit sur sa dernière écriture se rejoue', async () => {
+    const h = harness();
+    await h.create('483920');
+    const run = h.prisma.$transaction;
+    let writes = 0;
+    h.prisma.$transaction = async (write) => {
+      writes += 1;
+      if (writes === 2) throw Object.assign(new Error('write conflict'), { code: 'P2034' });
+      return run(write);
+    };
+    await h.erase();
+    expect(h.vault().state).toBe('DESTROYED');
+  });
+
+  it('demandé deux fois ensemble, il ne prévient le propriétaire qu’une fois', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.addItem(1);
+    const files = stop();
+    h.effects.removeBlobs = files.pass;
+    const first = h.erase();
+    await files.reached;
+    await h.erase();
+    files.release();
+    await first;
+    expect(h.alerts.filter((alert) => alert.email === 'destroyed')).toHaveLength(1);
+  });
+
   it('arrêté sur ses fichiers, il laisse ceux du nouveau', async () => {
     const h = harness();
     await h.create('483920');
@@ -291,13 +336,57 @@ describe('créer ou changer le code reste dans son époque', () => {
   it('un conflit d’écriture au changement de code se rejoue, sans fermer la session', async () => {
     const h = harness();
     const { sessionToken } = await h.create('483920');
-    const start = opaque.client.startRegistration({ password: '111222' });
-    const { registrationResponse } = await h.service.startCodeChange(USER, sessionToken, 'VAULT', start.registrationRequest);
-    const { registrationRecord } = opaque.client.finishRegistration({
-      password: '111222', registrationResponse, clientRegistrationState: start.clientRegistrationState, identifiers, keyStretching: 'memory-constrained',
-    });
+    const finish = await h.changeCode(sessionToken, '111222');
     h.conflict(1);
-    await h.service.finishCodeChange(USER, sessionToken, { target: 'VAULT', registrationRecord, wrappedKey: sealedKey('autre') });
+    await finish();
+    expect(await h.attempt('111222')).toBe(true);
+  });
+
+  it.each(['en conflit', 'sans conflit'])('deux appareils changent le code ensemble, %s : seul le premier compte', async (how) => {
+    const h = harness();
+    const first = await h.create('483920');
+    const second = await h.open('483920');
+    const winner = await h.changeCode(first.sessionToken, '111222');
+    const loser = await h.changeCode(second, '333444');
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => {
+      h.prisma.$transaction = run;
+      await winner();
+      if (how === 'en conflit') throw Object.assign(new Error('write conflict'), { code: 'P2034' });
+      return run(write);
+    };
+    await expect(loser()).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    expect(await h.attempt('111222')).toBe(true);
+  });
+
+  it('une session refermée juste avant l’écriture ne change pas le code', async () => {
+    const h = harness();
+    const { sessionToken } = await h.create('483920');
+    const finish = await h.changeCode(sessionToken, '111222');
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => {
+      h.prisma.$transaction = run;
+      await h.service.lock(USER, sessionToken);
+      return run(write);
+    };
+    await expect(finish()).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    expect(await h.attempt('483920')).toBe(true);
+  });
+
+  it('un appareil lu juste avant la fin du premier changement n’écrase pas le nouveau code', async () => {
+    const h = harness();
+    const first = await h.create('483920');
+    const second = await h.open('483920');
+    const winner = await h.changeCode(first.sessionToken, '111222');
+    const loser = await h.changeCode(second, '333444');
+    const read = h.prisma.kernelSession.findUnique;
+    h.prisma.kernelSession.findUnique = async (args: unknown) => {
+      const seen = await read(args);
+      h.prisma.kernelSession.findUnique = read;
+      await winner();
+      return seen;
+    };
+    await expect(loser()).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
     expect(await h.attempt('111222')).toBe(true);
   });
 

@@ -11,22 +11,27 @@ const interrupted = new Date(NOW.getTime() - KERNEL_ERASE_GRACE_MS - 1);
 async function harness(options: { claims?: { setnx: () => Promise<boolean>; del: () => Promise<unknown> } } = {}) {
   const prisma = fakeKernelPrisma();
   const removed: string[] = [];
+  const told: string[] = [];
   const held = new Set<string>();
   const claims = options.claims ?? {
     async setnx(key: string) { return held.has(key) ? false : Boolean(held.add(key)); },
     async del(key: string) { held.delete(key); },
   };
-  const job = () => new KernelEraseResumeJob(prisma as never, {
-    now: () => NOW, claims: claims as never, removeFiles: async (keys) => { removed.push(...keys); },
+  const job = (removeFiles?: (keys: readonly string[]) => Promise<void>) => new KernelEraseResumeJob(prisma as never, {
+    now: () => NOW, claims: claims as never, removeFiles: removeFiles ?? (async (keys) => { removed.push(...keys); }),
+    notices: {
+      async recordSecurityEvent(event) { told.push(`${event.eventType} ${event.userId} ${event.metadata?.reason}`); },
+      async sendAlert(alert) { told.push(`${alert.email} ${alert.userId} ${alert.consecutiveFailures}`); },
+    },
   });
   const vault = async (userId: string, state: string, destroyedAt: Date | null, epoch = 1) => {
-    const row = await prisma.kernelVault.create({ data: { userId, state, destroyedAt, epoch } });
+    const row = await prisma.kernelVault.create({ data: { userId, state, destroyedAt, destroyedReason: destroyedAt && 'FAILURES', epoch } });
     await prisma.kernelItem.create({ data: { vaultId: row.id, clientItemId: 'c', storageKey: `kernel/${userId}`, partCount: 1, epoch } });
     await prisma.kernelCategoryKey.create({ data: { vaultId: row.id, category: 'IMAGE', epoch } });
     return row.id as string;
   };
   const stateOf = (id: string) => prisma.kernelVault.rows.find((row) => row.id === id)?.state;
-  return { prisma, job, vault, stateOf, removed, held };
+  return { prisma, job, vault, stateOf, removed, held, told };
 }
 
 describe('la reprise d’un effacement interrompu', () => {
@@ -40,6 +45,15 @@ describe('la reprise d’un effacement interrompu', () => {
     expect(h.prisma.kernelItem.rows.map((row) => row.vaultId)).toEqual([live]);
     expect(h.prisma.kernelCategoryKey.rows.map((row) => row.vaultId)).toEqual([live]);
     expect(h.held.size).toBe(0);
+    expect(h.told).toEqual(['KERNEL_DESTROYED a FAILURES', 'destroyed a 10']);
+  });
+
+  it('un effacement demandé par son propriétaire ne se dit pas causé par des échecs', async () => {
+    const h = await harness();
+    await h.vault('a', 'DESTROYING', interrupted);
+    h.prisma.kernelVault.rows[0].destroyedReason = 'USER_REQUEST';
+    await h.job().runNow();
+    expect(h.told).toEqual(['KERNEL_DESTROYED a USER_REQUEST', 'destroyed a 0']);
   });
 
   it('laisse un effacement qui vient de commencer à la requête qui le mène', async () => {
@@ -52,8 +66,17 @@ describe('la reprise d’un effacement interrompu', () => {
   it('deux nœuds : un seul reprend', async () => {
     const h = await harness();
     await h.vault('a', 'DESTROYING', interrupted);
-    await Promise.all([h.job().runNow(), h.job().runNow()]);
-    expect(h.removed).toEqual(['kernel/a/0']);
+    let release: () => void = () => undefined;
+    let arrive: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const reached = new Promise<void>((resolve) => { arrive = resolve; });
+    const first = h.job(async () => { arrive(); await gate; }).runNow();
+    await reached;
+    await h.job().runNow();
+    expect(h.removed).toEqual([]);
+    release();
+    await first;
+    expect(h.told).toEqual(['KERNEL_DESTROYED a FAILURES', 'destroyed a 10']);
   });
 
   it('un magasin de verrous en panne ne retient pas la reprise', async () => {

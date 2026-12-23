@@ -5,16 +5,19 @@
  * DESTROYING : son propriétaire ne peut pas en recréer un, et ses fichiers
  * chiffrés restent stockés. Au démarrage puis toutes les cinq minutes, ce job
  * finit l'effacement demandé, borné à son époque. Il n'efface rien que son
- * propriétaire, ou l'échelle d'échecs, n'ait déjà décidé d'effacer.
+ * propriétaire, ou l'échelle d'échecs, n'ait déjà décidé d'effacer, et prévient
+ * le propriétaire comme l'aurait fait la requête interrompue.
  *
  * Un nœud à la fois par coffre (`SET NX`) ; sans magasin de verrous, il passe
  * quand même : l'effacement se rejoue sans dommage. Les deux premières minutes
  * appartiennent à la requête qui mène l'effacement.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { KERNEL_DESTROY_AT } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { getCacheStore, type CacheStore } from '../services/CacheStore.js';
-import { eraseKernelEpoch, interruptedErasures, type KernelErasure } from '../services/kernel/kernel-erase';
+import { announceErased, eraseKernelEpoch, interruptedErasures, type KernelErasure } from '../services/kernel/kernel-erase';
 import { removeKernelFiles } from '../services/kernel/kernel-effects';
+import type { KernelNotices } from '../services/kernel/KernelVaultService';
 import { processMediaObjectStores } from '../services/storage/objects/mediaObjectStoreFactory';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { guardedInterval } from '../utils/guarded-timer.js';
@@ -28,18 +31,20 @@ const CLAIM_TTL_SECONDS = 15 * 60;
 type Options = {
   readonly now?: () => Date;
   readonly claims?: Pick<CacheStore, 'setnx' | 'del'>;
+  /** Prévient le propriétaire d'un effacement que la reprise a fini. */
+  readonly notices: KernelNotices;
   readonly removeFiles?: (keys: readonly string[]) => Promise<void>;
 };
 
 export class KernelEraseResumeJob {
   private interval: NodeJS.Timeout | null = null;
 
-  constructor(private readonly prisma: PrismaClient, private readonly options: Options = {}) {}
+  constructor(private readonly prisma: PrismaClient, private readonly options: Options) {}
 
   start(): void {
     if (this.interval) return;
-    const run = () => this.runNow().catch((error) => logger.error('Kernel erase resume failed', error));
-    void run();
+    const run = () => this.runNow();
+    void run().catch((error) => logger.error('Kernel erase resume failed', error));
     this.interval = guardedInterval({ name: 'kernel-erase-resume', everyMs: KERNEL_ERASE_RESUME_EVERY_MS, logger, run });
     this.interval.unref?.();
   }
@@ -63,7 +68,10 @@ export class KernelEraseResumeJob {
     if (!mine) return;
     try {
       const removeFiles = this.options.removeFiles ?? ((keys: readonly string[]) => removeKernelFiles(processMediaObjectStores().store, keys));
-      await eraseKernelEpoch(this.prisma, erasure, removeFiles);
+      if (!(await eraseKernelEpoch(this.prisma, erasure, removeFiles))) return;
+      // Le compteur est déjà remis à zéro ; « 0 échec » ferait écrire « à ta demande » au courriel.
+      const consecutiveFailures = erasure.reason === 'FAILURES' ? KERNEL_DESTROY_AT : 0;
+      await announceErased(this.options.notices, erasure, { context: null, consecutiveFailures, destroyAt: KERNEL_DESTROY_AT });
       logger.info('Interrupted Kernel erasure finished', { vaultId: erasure.vaultId, epoch: erasure.epoch });
     } catch (error) {
       logger.error('Interrupted Kernel erasure still unfinished', error, { vaultId: erasure.vaultId, epoch: erasure.epoch });

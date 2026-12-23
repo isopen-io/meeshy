@@ -23,6 +23,7 @@ import { BackupStatusCheckJob } from './backup-status-check';
 import { MediaMirrorFollowJob, processMediaMirrorFollowJob } from './media-mirror-follow';
 import { RelationWeeklyJob } from './relation-weekly';
 import { KernelEraseResumeJob } from './kernel-erase-resume';
+import { kernelNotices } from '../services/kernel/kernel-effects';
 import type { RelationIo } from '../socketio/relationEvents';
 import { createE2EEEnvelopeRelay } from '../services/e2ee/E2EEEnvelopeRelay';
 import { sweepDevicesOfEndedSessions } from '../services/e2ee/device-retirement';
@@ -121,7 +122,7 @@ export class BackgroundJobsManager {
     this.backupStatusCheckJob = new BackupStatusCheckJob({ prisma, emailService });
     this.mediaMirrorFollowJob = processMediaMirrorFollowJob(prisma, logger);
     this.relationWeeklyJob = new RelationWeeklyJob(prisma, { resolveIO: options.resolveIO });
-    this.kernelEraseResumeJob = new KernelEraseResumeJob(prisma);
+    this.kernelEraseResumeJob = new KernelEraseResumeJob(prisma, { notices: kernelNotices(prisma, emailService) });
   }
 
   /**
