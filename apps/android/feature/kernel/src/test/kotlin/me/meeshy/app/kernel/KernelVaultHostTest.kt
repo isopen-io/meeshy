@@ -85,6 +85,24 @@ class KernelVaultHostTest {
         }
     }
 
+    /** #26091 — les réglages mènent à la même fenêtre que la pause : elle dit le refus, et rien ne s'efface. */
+    @Test
+    fun `a wrong password from the settings says so, and erases nothing`() {
+        val gateway = HostGateway()
+        openVault(gateway)
+
+        compose.onAllNodes(settingsChip).onFirst().performClick()
+        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        typeIn(0, "delete")
+        typeIn(1, "not it")
+        compose.onNodeWithText("Destroy my Kernel").performScrollTo().performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(WRONG_PASSWORD).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(gateway.hasVault).isTrue()
+    }
+
     @Test
     fun `closing the destroy confirmation opened from the settings returns to the settings`() {
         openVault(HostGateway())
@@ -96,5 +114,9 @@ class KernelVaultHostTest {
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("Attempt log").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private companion object {
+        const val WRONG_PASSWORD = "Incorrect account password."
     }
 }
