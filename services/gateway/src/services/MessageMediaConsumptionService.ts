@@ -31,7 +31,7 @@ import { PrismaClient } from "@meeshy/shared/prisma/client";
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { appendPlaybackStretches, newStretchesDurationMs, parsePlaybackTrace } from '../utils/playback-trace';
-import { mergeViewedLanguages, MAX_VIEWED_LANGUAGES } from '../utils/viewed-languages';
+import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, mergeViewedLanguages, MAX_VIEWED_LANGUAGES } from '../utils/viewed-languages';
 import { EngagementService } from './engagement/EngagementService';
 
 const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
@@ -134,6 +134,9 @@ export class MessageMediaConsumptionService {
     if (!code) return;
 
     try {
+      const message = await this.prisma.message.findUnique({ where: { id: messageId }, select: ACCOUNTABLE_REGIME_SELECT });
+      if (!languagesAdmittedIn(message)) return;
+
       const entry = await this.prisma.messageStatusEntry.findFirst({
         where: { messageId, participantId },
         select: { id: true, viewedLanguages: true },
@@ -173,7 +176,7 @@ export class MessageMediaConsumptionService {
         select: {
           id: true,
           messageId: true,
-          message: { select: { conversationId: true, sender: { select: { userId: true } } } },
+          message: { select: { conversationId: true, ...ACCOUNTABLE_REGIME_SELECT, sender: { select: { userId: true } } } },
         },
       });
 
@@ -182,6 +185,8 @@ export class MessageMediaConsumptionService {
       }
 
       const now = new Date();
+      // #26121 — jamais de langue de lecture en bout en bout ; celle d'avant part avec ce rapport.
+      const keepsLanguage = languagesAdmittedIn(attachment.message);
 
       const { becameComplete, ...served } = await withRetry(() =>
         this.prisma.$transaction(async (tx) => {
@@ -207,10 +212,9 @@ export class MessageMediaConsumptionService {
           // `newStretchesDurationMs`) : c'est elle, pas un paramètre distinct,
           // qui incrémente `totalListenDurationMs` (#7359).
           const addedListenMs = newStretchesDurationMs(existingTrace, options?.stretches ?? []);
-          const viewedLanguages = mergeViewedLanguages(
-            previous?.viewedLanguages,
-            options?.language
-          );
+          const viewedLanguages = keepsLanguage
+            ? mergeViewedLanguages(previous?.viewedLanguages, options?.language)
+            : [];
 
           // La position et le « complet » SERVIS ne régressent jamais : un
           // seek arrière ou une réécoute partielle après un premier passage
@@ -336,7 +340,7 @@ export class MessageMediaConsumptionService {
         select: {
           id: true,
           messageId: true,
-          message: { select: { conversationId: true } },
+          message: { select: { conversationId: true, ...ACCOUNTABLE_REGIME_SELECT } },
         },
       });
 
@@ -345,6 +349,8 @@ export class MessageMediaConsumptionService {
       }
 
       const now = new Date();
+      // #26121 — jamais de langue de lecture en bout en bout ; celle d'avant part avec ce rapport.
+      const keepsLanguage = languagesAdmittedIn(attachment.message);
 
       const served = await withRetry(() =>
         this.prisma.$transaction(async (tx) => {
@@ -367,10 +373,9 @@ export class MessageMediaConsumptionService {
           // Même raison que pour l'audio : la durée AJOUTÉE par ce rapport,
           // jamais la durée de la piste. Voir `markAudioAsListened`.
           const addedWatchMs = newStretchesDurationMs(existingTrace, options?.stretches ?? []);
-          const viewedLanguages = mergeViewedLanguages(
-            previous?.viewedLanguages,
-            options?.language
-          );
+          const viewedLanguages = keepsLanguage
+            ? mergeViewedLanguages(previous?.viewedLanguages, options?.language)
+            : [];
 
           // Même anti-régression que l'audio : la position et le complet
           // SERVIS ne redescendent jamais. Voir `markAudioAsListened`.
@@ -443,7 +448,7 @@ export class MessageMediaConsumptionService {
         select: {
           id: true,
           messageId: true,
-          message: { select: { conversationId: true } },
+          message: { select: { conversationId: true, ...ACCOUNTABLE_REGIME_SELECT } },
         },
       });
 
@@ -452,6 +457,8 @@ export class MessageMediaConsumptionService {
       }
 
       const now = new Date();
+      // #26121 — jamais de langue de lecture en bout en bout ; celle d'avant part avec ce rapport.
+      const keepsLanguage = languagesAdmittedIn(attachment.message);
 
       await withRetry(() =>
         this.prisma.$transaction(async (tx) => {
@@ -462,10 +469,9 @@ export class MessageMediaConsumptionService {
             select: { viewedLanguages: true },
           });
 
-          const viewedLanguages = mergeViewedLanguages(
-            previous?.viewedLanguages,
-            options?.language
-          );
+          const viewedLanguages = keepsLanguage
+            ? mergeViewedLanguages(previous?.viewedLanguages, options?.language)
+            : [];
 
           await tx.attachmentStatusEntry.upsert({
             where: {

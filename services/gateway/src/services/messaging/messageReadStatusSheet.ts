@@ -23,7 +23,7 @@ import { readerTraceGate, type ReaderTraceDb } from '../traces/traceSharing';
 import { resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../../utils/read-exactness';
 import { getExactReadTrackingCutover } from '../../config/read-exactness-config';
 import { parsePlaybackTrace, traceCoverage } from '../../utils/playback-trace';
-import { languageBreakdown } from '../../utils/viewed-languages';
+import { ACCOUNTABLE_REGIME_SELECT, languageBreakdown, languagesAdmittedIn } from '../../utils/viewed-languages';
 
 export const READ_STATUS_TRACES = ['delivery', 'read', 'mediaConsumption'] as const satisfies ReadonlyArray<TraceKind>;
 
@@ -150,7 +150,7 @@ export async function readMessageReadStatus(
 ): Promise<MessageReadStatusSheet> {
   const message = await prisma.message.findUnique({
     where: { id: messageId },
-    select: { createdAt: true, senderId: true },
+    select: { createdAt: true, senderId: true, ...ACCOUNTABLE_REGIME_SELECT },
   });
   if (!message) throw new Error(`Message ${messageId} not found`);
 
@@ -174,7 +174,7 @@ export async function readMessageReadStatus(
   // `include: { participant }` est évité : un curseur peut survivre à son
   // participant (MongoDB n'impose aucune intégrité), et la jointure stricte
   // ferait tomber toute la route.
-  const [cursors, frozenEntries, consumptionEntries] = await Promise.all([
+  const [cursors, storedFrozen, storedConsumption] = await Promise.all([
     prisma.conversationReadCursor.findMany({
       where: { conversationId, participantId: { not: message.senderId } },
       select: { participantId: true, lastDeliveredAt: true, lastReadAt: true },
@@ -199,6 +199,13 @@ export async function readMessageReadStatus(
       },
     }),
   ]);
+
+  // #26121 — en bout en bout, une langue rangée avant la règle ne sort pas.
+  const servesLanguage = languagesAdmittedIn(message);
+  const withServedLanguages = <E extends { viewedLanguages: string[] | null }>(entry: E): E =>
+    servesLanguage ? entry : { ...entry, viewedLanguages: [] };
+  const frozenEntries = storedFrozen.map(withServedLanguages);
+  const consumptionEntries = storedConsumption.map(withServedLanguages);
 
   const cursorByParticipant = new Map(cursors.map((c) => [c.participantId, c]));
   const frozenByParticipant = new Map(frozenEntries.map((e) => [e.participantId, e]));

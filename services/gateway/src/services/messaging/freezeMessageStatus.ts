@@ -2,7 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
-import { MAX_VIEWED_LANGUAGES, mergeViewedLanguages } from '../../utils/viewed-languages';
+import { ACCOUNTABLE_REGIME_SELECT, languagesAdmittedIn, MAX_VIEWED_LANGUAGES, mergeViewedLanguages } from '../../utils/viewed-languages';
 import { startEphemeralCountdowns } from './ephemeralCountdown';
 
 const logger = enhancedLogger.child({ module: 'freezeMessageStatus' });
@@ -98,9 +98,7 @@ export async function freezeMessageStatus(
   const defaultLanguage =
     field === 'readAt' ? normalizeLanguageCode(params.language) : undefined;
   const perMessage = field === 'readAt' ? params.messageLanguages : undefined;
-  const languageFor = (messageId: string): string | undefined =>
-    normalizeLanguageCode(perMessage?.[messageId]) ?? defaultLanguage;
-  const anyLanguage = Boolean(defaultLanguage) || Boolean(perMessage && Object.keys(perMessage).length);
+  const declaresLanguage = Boolean(defaultLanguage) || Boolean(perMessage && Object.keys(perMessage).length);
   try {
     const messages = await prisma.message.findMany({
       where: {
@@ -114,11 +112,15 @@ export async function freezeMessageStatus(
           ? { id: { in: [...messageIds] } }
           : { createdAt: { lte: until ?? at, ...(since ? { gt: since } : {}) } }),
       },
-      select: { id: true },
+      select: { id: true, ...(declaresLanguage ? ACCOUNTABLE_REGIME_SELECT : {}) },
     });
 
     if (messages.length === 0) return 0;
     const ids = messages.map((m) => m.id);
+    // #26121 — en bout en bout, la langue déclarée est écartée ; l'accusé, lui, se grave comme avant.
+    const anyLanguage = declaresLanguage && messages.every(languagesAdmittedIn);
+    const languageFor = (messageId: string): string | undefined =>
+      anyLanguage ? normalizeLanguageCode(perMessage?.[messageId]) ?? defaultLanguage : undefined;
 
     const existing = await prisma.messageStatusEntry.findMany({
       where: { messageId: { in: ids }, participantId },
