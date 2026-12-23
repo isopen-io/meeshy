@@ -14,7 +14,7 @@ final class DocumentLocalCopyTests: XCTestCase {
         let document = try servedDocument()
         await CacheCoordinator.shared.documents.store(Data("pdf".utf8), for: document.address)
 
-        let url = try XCTUnwrap(DocumentFullSheet.readableURL(for: document.key))
+        let url = try XCTUnwrap(DocumentPreviewLaw.readableURL(for: document.key))
 
         XCTAssertTrue(url.isFileURL)
         XCTAssertEqual(try Data(contentsOf: url), Data("pdf".utf8))
@@ -24,7 +24,7 @@ final class DocumentLocalCopyTests: XCTestCase {
     func test_readableURL_noCopy_isTheServedAddress() throws {
         let document = try servedDocument()
 
-        XCTAssertEqual(DocumentFullSheet.readableURL(for: document.key)?.absoluteString, document.address)
+        XCTAssertEqual(DocumentPreviewLaw.readableURL(for: document.key)?.absoluteString, document.address)
     }
 
     func test_forgetMedia_document_leavesNoCopy() async throws {

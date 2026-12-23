@@ -19,12 +19,7 @@ final class DiskPressureSweeper {
     static let shared = DiskPressureSweeper(minimumInterval: 10 * 60, sweep: { await sweepAllCaches() })
 
     nonisolated private static func sweepAllCaches() async {
-        let coordinator = CacheCoordinator.shared
-        await coordinator.video.evictUnderDiskPressure(availableBytes: nil)
-        await coordinator.audio.evictUnderDiskPressure(availableBytes: nil)
-        await coordinator.images.evictUnderDiskPressure(availableBytes: nil)
-        await coordinator.thumbnails.evictUnderDiskPressure(availableBytes: nil)
-        await coordinator.documents.evictUnderDiskPressure(availableBytes: nil)
+        for store in CacheCoordinator.shared.allMediaStores { await store.evictUnderDiskPressure(availableBytes: nil) }
     }
 
     private let minimumInterval: TimeInterval
