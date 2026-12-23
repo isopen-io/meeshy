@@ -79,9 +79,19 @@ final class SangScreensPhotoTests: XCTestCase {
     private func batteryAsk() -> some View {
         let asker = BatteryAsker(id: "awa", username: "awa", displayName: "Awa Diallo")
         return BatteryAskSheet(ask: BatteryAsked(askId: "demande", askedAt: Date(), asker: asker),
+                               own: BatteryReport(level: 62, charging: false, lowPower: false, measuredAt: Date()),
                                answer: { _ in .failed }, close: {})
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(uiColor: .systemBackground))
+    }
+
+    /// La question à la hauteur où sa feuille s'ouvre.
+    private func batterySheet() -> some View {
+        VStack(spacing: 0) {
+            Color(uiColor: .secondarySystemBackground)
+            batteryAsk().frame(height: 595)
+        }
+        .ignoresSafeArea(edges: .top)
     }
 
     private func batteryPulls() -> some View {
@@ -183,6 +193,43 @@ final class SangScreensPhotoTests: XCTestCase {
     func test_chute() throws {
         try photograph(fallBanner(), named: "sang-chute-clair", style: .light)
         try photograph(fallBanner(), named: "sang-chute-sombre", style: .dark)
+    }
+
+    /// « Je vais bien » est sous les mots et prend toute la largeur : il ne leur dispute plus la place.
+    func test_chute_leBoutonEstSousLeTexte_surTouteLaLargeur() throws {
+        let screen = RenderedScreen(fallBanner())
+        defer { screen.dismount() }
+        let text = try XCTUnwrap(screen.frame(of: "fall.own.subtitle"))
+        let button = try XCTUnwrap(screen.frame(of: "fall.own.ok"))
+        XCTAssertGreaterThanOrEqual(button.minY, text.maxY)
+        XCTAssertGreaterThan(button.width, Self.screen.width * 0.75)
+    }
+
+    /// La question de batterie dit qui demande et ce qui partira.
+    func test_batterie_ditLaPersonne_etMaChargeActuelle() {
+        let screen = RenderedScreen(batteryAsk())
+        defer { screen.dismount() }
+        XCTAssertTrue(screen.says(BatteryAskWording.title(name: "Awa Diallo")))
+        XCTAssertTrue(screen.says(BatteryAskWording.ownLevel))
+        XCTAssertTrue(screen.says("62"))
+    }
+
+    func test_chute_surToutAppareil() throws {
+        try photograph(fallBanner(), named: "sang-chute-petit", style: .light, size: Self.small)
+        try photograph(fallBanner().environment(\.dynamicTypeSize, .accessibility5), named: "sang-chute-texte-geant", style: .dark)
+        try photograph(fallBanner().environment(\.layoutDirection, .rightToLeft), named: "sang-chute-droite-a-gauche", style: .light)
+    }
+
+    func test_batterie() throws {
+        try photograph(batterySheet(), named: "sang-batterie-clair", style: .light)
+        try photograph(batterySheet(), named: "sang-batterie-sombre", style: .dark)
+        try photograph(batteryAsk().environment(\.dynamicTypeSize, .accessibility5), named: "sang-batterie-texte-geant", style: .light)
+    }
+
+    func test_batterieDemandee() throws {
+        try photograph(batteryPulls(), named: "sang-batterie-envoi-clair", style: .light)
+        try photograph(batteryPulls(), named: "sang-batterie-envoi-sombre", style: .dark)
+        try photograph(batteryPulls().environment(\.dynamicTypeSize, .accessibility5), named: "sang-batterie-envoi-texte-geant", style: .light)
     }
 
     func test_sonnerie_sansImage() throws {

@@ -96,6 +96,12 @@ final class BatteryAskCenterTests: XCTestCase {
         XCTAssertEqual(rig.sut.pending?.askerBattery?.level, 30)
     }
 
+    /// La modale montre la charge qui partira, lue comme la réponse la lit.
+    func test_ownBattery_isTheReadingTheAnswerSends_andNothingWhenUnreadable() {
+        XCTAssertEqual(makeSUT().sut.ownBattery?.level, 64)
+        XCTAssertNil(makeSUT(report: nil).sut.ownBattery)
+    }
+
     func test_receiveAsked_expiredOrMine_presentsNothing() async {
         let rig = makeSUT()
 
