@@ -133,6 +133,50 @@ describe('un effacement en retard ne touche pas le Kernel recréé', () => {
     expect(h.prisma.kernelAttemptLedger.rows[0].consecutiveFailures).toBe(1);
   });
 
+  it('arrêté sur ses clés, il laisse le lien de courriel du nouveau', async () => {
+    const h = harness();
+    await h.create('483920');
+    const keys = stop();
+    const remove = h.prisma.kernelCategoryKey.deleteMany;
+    h.prisma.kernelCategoryKey.deleteMany = async (args: unknown) => { await keys.pass(); return remove(args); };
+    const slow = h.erase();
+    await keys.reached;
+    await h.erase();
+    h.advance(60_000);
+    await h.create('777333');
+    for (let i = 0; i < 3; i++) await h.attempt('faux');
+    h.advance(HOUR);
+    for (let i = 0; i < 2; i++) await h.attempt('faux');
+    const token = h.alerts.find((alert) => alert.destroyToken)!.destroyToken!;
+    keys.release();
+    await slow;
+    await h.service.destroyWithEmailToken(USER, token, null);
+    expect(h.vault()).toMatchObject({ state: 'DESTROYED', epoch: 2 });
+  });
+
+  it('arrêté sur ses fichiers, il ne déclare pas fini l’effacement du nouveau', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.addItem(1);
+    const old = stop();
+    h.effects.removeBlobs = old.pass;
+    const slow = h.erase();
+    await old.reached;
+    await h.erase();
+    await h.create('777333');
+    await h.addItem(2);
+    const next = stop();
+    h.effects.removeBlobs = next.pass;
+    const current = h.erase();
+    await next.reached;
+    old.release();
+    await slow;
+    expect(h.vault()).toMatchObject({ state: 'DESTROYING', epoch: 2 });
+    next.release();
+    await current;
+    expect(h.vault().state).toBe('DESTROYED');
+  });
+
   it('parti d’une lecture ancienne, il n’efface rien', async () => {
     const h = harness();
     await h.create('483920');
