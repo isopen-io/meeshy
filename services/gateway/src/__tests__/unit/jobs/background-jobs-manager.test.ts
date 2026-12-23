@@ -117,6 +117,21 @@ describe('BackgroundJobsManager', () => {
     manager.stopAll();
   });
 
+  it('#26093 — startAll arme la reprise des effacements du Kernel et stopAll la désarme', () => {
+    const { KernelEraseResumeJob } = require('../../../jobs/kernel-erase-resume');
+    const start = jest.spyOn(KernelEraseResumeJob.prototype, 'start').mockImplementation(() => undefined);
+    const stop = jest.spyOn(KernelEraseResumeJob.prototype, 'stop').mockImplementation(() => undefined);
+    manager = new BackgroundJobsManager(makePrisma(), makeEmailService());
+
+    manager.startAll();
+    manager.stopAll();
+
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledTimes(1);
+    start.mockRestore();
+    stop.mockRestore();
+  });
+
   it('#13932 — startAll arme le rattrapage des cercles et stopAll le désarme', () => {
     const { RelationWeeklyJob } = require('../../../jobs/relation-weekly');
     const start = jest.spyOn(RelationWeeklyJob.prototype, 'start').mockImplementation(() => undefined);

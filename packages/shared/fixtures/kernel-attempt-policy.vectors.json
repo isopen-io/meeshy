@@ -1,5 +1,5 @@
 {
-  "_doc": "L'échelle d'échecs du Kernel (conception § 4). Loi : packages/shared/utils/kernel-attempt-policy.ts (kernelAttemptPolicy, kernelAttemptsBeforeNextConsequence, kernelMinimumTimeToDestroyMs) ; miroirs Swift (KernelAttemptPolicy) et Kotlin rejouent ce fichier. Les attendus sont recopiés de la table de la demande, jamais calculés par la loi.",
+  "_doc": "L'échelle d'échecs du Kernel (conception § 4). Loi : packages/shared/utils/kernel-attempt-policy.ts (kernelAttemptPolicy, kernelAttemptsBeforeNextConsequence, kernelOffersDestroy, kernelMinimumTimeToDestroyMs) ; miroirs Swift (KernelAttemptPolicy) et Kotlin rejouent ce fichier. Les attendus sont recopiés de la table de la demande, jamais calculés par la loi.",
   "policy": [
     {
       "_label": "aucun échec",
@@ -232,6 +232,80 @@
         "consequence": "destroy",
         "lockForMs": 0
       }
+    }
+  ],
+  "offersDestroy": [
+    {
+      "_label": "aucun échec : rien à proposer",
+      "failures": 0,
+      "destroyAt": 10,
+      "expected": false
+    },
+    {
+      "_label": "3 échecs : la première pause ne propose rien",
+      "failures": 3,
+      "destroyAt": 10,
+      "expected": false
+    },
+    {
+      "_label": "4 échecs : toujours rien",
+      "failures": 4,
+      "destroyAt": 10,
+      "expected": false
+    },
+    {
+      "_label": "5 échecs : l'effacement se propose",
+      "failures": 5,
+      "destroyAt": 10,
+      "expected": true
+    },
+    {
+      "_label": "6 échecs : la proposition reste, même sans courriel",
+      "failures": 6,
+      "destroyAt": 10,
+      "expected": true
+    },
+    {
+      "_label": "7 échecs",
+      "failures": 7,
+      "destroyAt": 10,
+      "expected": true
+    },
+    {
+      "_label": "8 échecs",
+      "failures": 8,
+      "destroyAt": 10,
+      "expected": true
+    },
+    {
+      "_label": "9 échecs : dernier avertissement",
+      "failures": 9,
+      "destroyAt": 10,
+      "expected": true
+    },
+    {
+      "_label": "4 échecs, destruction au 9e",
+      "failures": 4,
+      "destroyAt": 9,
+      "expected": false
+    },
+    {
+      "_label": "5 échecs, destruction au 9e",
+      "failures": 5,
+      "destroyAt": 9,
+      "expected": true
+    },
+    {
+      "_label": "2 échecs, destruction au 4e",
+      "failures": 2,
+      "destroyAt": 4,
+      "expected": false
+    },
+    {
+      "_label": "3 échecs, destruction au 4e : le dernier avertissement propose déjà",
+      "failures": 3,
+      "destroyAt": 4,
+      "expected": true
     }
   ],
   "minimumTimeToDestroyMs": [
