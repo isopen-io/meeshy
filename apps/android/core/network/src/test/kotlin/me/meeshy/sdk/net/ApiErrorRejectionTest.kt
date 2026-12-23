@@ -89,6 +89,21 @@ class ApiErrorRejectionTest {
     }
 
     @Test
+    fun `un compte verrouille porte la fin de son verrou (#25978)`() = runTest {
+        val error = failureOf(
+            refused(
+                423,
+                """{"success":false,"error":"User Locked Error","code":"USER_LOCKED","statusCode":423,"lockedUntil":"2026-12-22T14:30:00.000Z"}""",
+            ),
+        )
+        assertThat(error.code).isEqualTo("USER_LOCKED")
+        assertThat(error.httpStatus).isEqualTo(423)
+        assertThat(error.lockedUntilEpochMillis).isEqualTo(1_797_949_800_000L)
+        val older = failureOf(refused(423, """{"success":false,"code":"USER_LOCKED"}"""))
+        assertThat(older.lockedUntilEpochMillis).isNull()
+    }
+
+    @Test
     fun `une limite du jour porte resetAt, limit et retryAfter`() = runTest {
         val error = failureOf(
             refused(
