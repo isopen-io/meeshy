@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -29,7 +30,6 @@ import me.meeshy.sdk.model.call.CallHeaderNames
 import me.meeshy.sdk.model.call.CallReducedCaption
 import me.meeshy.sdk.model.call.CallReducedEnding
 import me.meeshy.sdk.model.call.CallSignalStrength
-import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -75,35 +75,49 @@ internal fun CallEdgePillTab(
     val spoken = farewellTitle?.let { CallReducedEnding.spoken(it, duration.takeIf { farewell?.duration != null }) }
         ?: listOfNotNull(ongoing, signalSpeech, duration).joinToString(", ")
     val reopenLabel = stringResource(R.string.call_pill_reopen)
-    Box(
-        modifier = modifier
-            .meeshyComposerGlass(shape)
-            .then(if (farewell == null) Modifier.clickable(onClickLabel = reopenLabel, onClick = onClick) else Modifier)
-            .semantics(mergeDescendants = true) {
-                contentDescription = spoken
-                if (farewell != null) liveRegion = LiveRegionMode.Polite
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (farewell != null && farewellTitle != null) {
-            CallVignetteFarewellFace(farewellTitle, farewell.duration, shape, Modifier.fillMaxSize(), compact = true)
-        } else {
-            Row(
-                modifier = Modifier.padding(horizontal = MeeshySpacing.sm).clearAndSetSemantics { },
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CallSignalGlyph(strength)
-                state.durationLabel?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TABULAR_DIGITS),
-                        fontWeight = FontWeight.SemiBold,
-                        color = MeeshyTheme.tokens.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    CallGlassPlate(modifier = modifier, shape = shape) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (farewell == null) Modifier.clickable(onClickLabel = reopenLabel, onClick = onClick) else Modifier)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = spoken
+                    if (farewell != null) liveRegion = LiveRegionMode.Polite
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            CallEdgePillFace(state, strength, farewell, farewellTitle, shape)
+        }
+    }
+}
+
+/** Ce que la pilule montre : la fin si l'appel est fini, sinon le réseau et la durée — rien que TalkBack relise. */
+@Composable
+private fun CallEdgePillFace(
+    state: CallUiState,
+    strength: CallSignalStrength,
+    farewell: CallVignetteFarewell?,
+    farewellTitle: String?,
+    shape: Shape,
+) {
+    if (farewell != null && farewellTitle != null) {
+        CallVignetteFarewellFace(farewellTitle, farewell.duration, shape, Modifier.fillMaxSize(), compact = true)
+    } else {
+        Row(
+            modifier = Modifier.padding(horizontal = MeeshySpacing.sm).clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CallSignalGlyph(strength)
+            state.durationLabel?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TABULAR_DIGITS),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MeeshyTheme.tokens.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
