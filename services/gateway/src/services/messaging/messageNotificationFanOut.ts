@@ -566,8 +566,7 @@ export async function notifyMessageRecipients(params: {
         // Cycle 123 — les traductions de la TRANSCRIPTION, que la bannière d'un
         // vocal sert : elles vivent ici, jamais sur `Message.translations`.
         translations: true,
-        // Les drapeaux de masquage de la PIÈCE JOINTE : ils ne suivent pas ceux
-        // du message qui la porte (`maskedAttachment`).
+        // Les drapeaux de masquage de la PIÈCE JOINTE, distincts de ceux de son message (`maskedAttachment`).
         isViewOnce: true, isBlurred: true, effectFlags: true, encryptionMode: true,
         // #8857 — la vignette d'une VIDÉO, déjà en base : la bannière la montre.
         thumbnailUrl: true,
