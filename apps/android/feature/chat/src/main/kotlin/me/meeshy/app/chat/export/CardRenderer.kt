@@ -19,7 +19,11 @@ class CardImage(
     val layoutHeight: Double,
     val regions: List<CardRegion>,
     val truncated: Boolean,
+    val scene: CardScene? = null,
 )
+
+/** De quoi repeindre une carte déjà mise en page sans la remesurer : un cadrage la suit au doigt. */
+class CardScene(val layout: CardLayout, val input: CardInput, val fonts: CardRenderer.Fonts)
 
 /**
  * LA PEINTURE D'UNE CARTE — la moitié impure de la mise en page (miroir de `MessageCardRenderer`).
@@ -87,7 +91,7 @@ object CardRenderer {
         val fonts = Fonts()
         val layout = layout(input, fonts)
         val scale = targetWidth?.let { it / layout.width } ?: 1.0
-        return CardImage(draw(layout, input, scale, fonts, pictures), layout.width, layout.height, layout.regions, layout.truncated)
+        return CardImage(draw(layout, input, scale, fonts, pictures), layout.width, layout.height, layout.regions, layout.truncated, CardScene(layout, input, fonts))
     }
 
     /** La VIGNETTE d'un template : la même carte, peinte à [width] pixels, traits portés à une épaisseur lisible. */
@@ -129,6 +133,12 @@ object CardRenderer {
         canvas.translate(0f, -offset.toFloat())
         layout.opsBetween(offset, offset + window.height).forEach { painter.paint(canvas, it) }
         canvas.restore()
+    }
+
+    /** Quelques opérations hors d'une carte : le dessin d'une liaison sur sa tuile. */
+    internal fun paintOps(canvas: Canvas, ops: List<CardOp>, palette: CardPalette, fonts: Fonts) {
+        val painter = OpPainter(fonts, palette, emptyMap())
+        ops.forEach { painter.paint(canvas, it) }
     }
 
     private fun paintBackground(canvas: Canvas, layout: CardLayout, palette: CardPalette) {

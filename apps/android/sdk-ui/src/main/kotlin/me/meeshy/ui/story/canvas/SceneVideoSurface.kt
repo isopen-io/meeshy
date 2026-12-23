@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.sdk.model.StorySourceWindowMs
 import me.meeshy.sdk.model.scene.DriftSeekGate
 import me.meeshy.sdk.model.scene.PlayheadTickClock
@@ -87,6 +88,8 @@ private fun ScenePlayerView(
 ) {
     val context = LocalContext.current
     val player = remember(url, window, loop) { createScenePlayer(context, url, window, loop) }
+    val covered = LocalImagerPresence.current.isOpen
+    LaunchedEffect(player, covered) { player.playWhenReady = !covered }
     LaunchedEffect(player, volume) { player.volume = volume.coerceIn(0f, 1f) }
     if (expectedPositionMs != null) {
         LaunchedEffect(player) {

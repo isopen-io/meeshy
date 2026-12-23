@@ -10,9 +10,12 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.core.graphics.drawable.toBitmap
 import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.imagine.CardBox
 import me.meeshy.sdk.model.imagine.CardPixels
@@ -67,17 +70,33 @@ internal object CardPicturePainter {
 }
 
 /**
- * Le chargement des images d'une carte, une fois à l'ouverture de l'atelier : la photo, l'image d'attente d'une vidéo, sinon sa
- * première image lue sur le fichier. Une image absente laisse sa tuile en attente — la carte ne se refuse pas pour autant.
+ * Les images d'une carte : la photo, l'image d'attente d'une vidéo, sinon sa première image lue sur le fichier. Ce que
+ * l'application tient déjà en mémoire se rend sans réseau ([inMemory]) ; le reste arrive image par image ([each]). Une image
+ * absente laisse sa tuile en attente — la carte ne se refuse pas pour autant.
  */
 internal object CardPictureLoader {
 
-    suspend fun load(context: Context, media: List<CardMedia>): Map<String, Bitmap> =
-        media.mapNotNull { item -> picture(context, item)?.let { item.id to it } }.toMap()
+    /** Un bitmap matériel ne se dessine pas sur un canevas logiciel : il se copie. */
+    suspend fun inMemory(context: Context, media: List<CardMedia>): Map<String, Bitmap> = withContext(Dispatchers.Default) {
+        val memory = context.imageLoader.memoryCache ?: return@withContext emptyMap()
+        media.mapNotNull { item ->
+            val held = stillOf(item)?.let { memory[MemoryCache.Key(it)] }?.bitmap ?: return@mapNotNull null
+            val drawable = if (held.config == Bitmap.Config.HARDWARE) held.copy(Bitmap.Config.ARGB_8888, false) else held
+            drawable?.let { item.id to it }
+        }.toMap()
+    }
+
+    suspend fun one(context: Context, item: CardMedia): Bitmap? = picture(context, item)
+
+    /** Chaque image dès qu'elle est là, sans attendre ses voisines ; rend la main quand toutes ont répondu. */
+    suspend fun each(context: Context, media: List<CardMedia>, onPicture: (String, Bitmap) -> Unit) = coroutineScope {
+        media.forEach { item -> launch { picture(context, item)?.let { onPicture(item.id, it) } } }
+    }
+
+    private fun stillOf(item: CardMedia): String? = if (item.kind == CardMediaKind.IMAGE) item.url else item.posterUrl
 
     private suspend fun picture(context: Context, item: CardMedia): Bitmap? {
-        val still = if (item.kind == CardMediaKind.IMAGE) item.url else item.posterUrl
-        return still?.let { fetch(context, it) } ?: if (item.kind == CardMediaKind.VIDEO) firstFrame(context, item.url) else null
+        return stillOf(item)?.let { fetch(context, it) } ?: if (item.kind == CardMediaKind.VIDEO) firstFrame(context, item.url) else null
     }
 
     private suspend fun fetch(context: Context, url: String): Bitmap? = runCatching {

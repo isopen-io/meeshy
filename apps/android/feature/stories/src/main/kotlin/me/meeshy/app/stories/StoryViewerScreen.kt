@@ -3,6 +3,7 @@ package me.meeshy.app.stories
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.sdk.model.StoryViewerInitialAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -105,7 +106,7 @@ fun StoryViewerScreen(
         composing = composing,
         reading = chrome.captionExpanded || chrome.transcript.requested,
         groupIntro = groupIntro.shown,
-        profile = LocalProfileSheetPresented.current.value,
+        profile = LocalProfileSheetPresented.current.value || LocalImagerPresence.current.isOpen,
     )
     val cardImager = LocalPostCardImager.current
     val imager: (() -> Unit)? = cardImager?.let { open -> { storyImagerRequest(currentItem, slide, state, videoExport)?.let(open) } }
