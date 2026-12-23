@@ -413,6 +413,7 @@ const f = {
   'admin.people.secEvent.PHONE_TRANSFERRED_OUT': 'Número transferido para outra conta',
   'admin.people.secEvent.PHONE_TRANSFERRED_IN': 'Número recebido de outra conta',
   'admin.people.secEvent.PHONE_TRANSFER_CODE_RESENT': 'Código de transferência de número reenviado',
+  'admin.people.secEvent.KERNEL_UNLOCK_INTERRUPTED': 'Abertura do My Kernel interrompida',
   'admin.people.secEvent.SUSPICIOUS_ACTIVITY': 'Atividade suspeita',
   'admin.people.secEvent.RATE_LIMIT_EXCEEDED': 'Limite de pedidos excedido',
   'admin.people.secEvent.BRUTE_FORCE_DETECTED': 'Tentativas de força bruta detectadas',

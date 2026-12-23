@@ -272,6 +272,18 @@ describe('sécurité', () => {
     noHex(host);
   });
 
+  test('une ouverture interrompue de My Kernel ne se lit ni comme un code faux, ni comme un échec (#26124)', async () => {
+    const host = await open(
+      (deps) => <AdminUserSecurityTab userId={USER} language="fr" deps={deps} now={() => NOW} onAnnounce={() => undefined} />,
+      sessions,
+      at('/security-events', page([{ id: 'e1', eventType: 'KERNEL_UNLOCK_INTERRUPTED', severity: 'LOW', status: 'FAILED', description: '', ipAddress: '', createdAt: '2026-09-30T10:00:00.000Z' }])),
+    );
+    const text = textOf(host.querySelector('[data-admin-security]'));
+    expect(text).toContain('Ouverture de My Kernel interrompue');
+    expect(text).toContain('Interrompu');
+    expect(text).not.toMatch(/Échoué|code/);
+  });
+
   test('un 403 dit que la section est réservée — pas une panne', async () => {
     const host = await open(
       (deps) => <AdminUserSecurityTab userId={USER} language="fr" deps={deps} now={() => NOW} onAnnounce={() => undefined} />,

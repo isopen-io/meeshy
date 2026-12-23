@@ -17,7 +17,7 @@ import {
   interpretReportStatus,
   interpretReportType,
   interpretReportedEntity,
-  interpretSecurityStatus,
+  interpretSecurityEventStatus,
   interpretSeverity,
 } from '@/lib/admin/interpret/enums';
 import { formatCount, formatPercent } from '@/lib/admin/interpret/numbers';
@@ -369,7 +369,7 @@ export function AdminUserSecurityTab({
       ),
     },
     { id: 'severity', header: translateAdmin(language, 'admin.security.severity'), cell: (evenement) => <AdminInterpretedBadge value={interpretSeverity(evenement.severity, language)} /> },
-    { id: 'status', header: translateAdmin(language, 'admin.people.dossier.eventStatus'), cell: (evenement) => <AdminInterpretedBadge value={interpretSecurityStatus(evenement.status, language)} /> },
+    { id: 'status', header: translateAdmin(language, 'admin.people.dossier.eventStatus'), cell: (evenement) => <AdminInterpretedBadge value={interpretSecurityEventStatus(evenement, language)} /> },
     {
       id: 'where',
       header: translateAdmin(language, 'admin.people.event.where'),
