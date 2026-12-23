@@ -83,7 +83,7 @@ class KernelKeepPreparingTest {
         assertThat(available(parts)).isTrue()
 
         val started = parts.coordinator.keepShared(
-            listOf(KernelSharedFile(photo, "plage.jpg", "image/jpeg")),
+            listOf(KernelSharedFile("plage.jpg", "image/jpeg", photo.length(), photo::inputStream)),
             text = "https://www.meeshy.me/blog\nà lire",
         )
         assertThat(started).isTrue()
@@ -103,7 +103,7 @@ class KernelKeepPreparingTest {
         assertThat(available(parts)).isTrue()
 
         assertThat(parts.coordinator.keepShared(emptyList(), "  ")).isFalse()
-        assertThat(parts.coordinator.keepShared(listOf(KernelSharedFile(File("/nowhere/a.pdf"), "a.pdf", "application/pdf")), null)).isTrue()
+        assertThat(parts.coordinator.keepShared(listOf(KernelSharedFile("a.pdf", "application/pdf", 8) { File("/nowhere/a.pdf").inputStream() }), null)).isTrue()
         preparingEnds(parts)
 
         assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
