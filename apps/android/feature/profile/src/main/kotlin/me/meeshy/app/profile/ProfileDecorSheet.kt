@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -89,6 +90,8 @@ private val RING_TILE_WIDTH = 84.dp
 private val RING_AVATAR = 56.dp
 private val RING_FOOTPRINT = 68.dp
 private const val BANNER_COLUMNS = 2
+private val RING_ROW_ESTIMATE = 100.dp
+private val BANNER_ROW_ESTIMATE = 80.dp
 
 /**
  * « Contour et bannière » (miroir de `ProfileDecorSheet` iOS, #10632) : choisir le contour d'avatar, la bannière de
@@ -203,13 +206,22 @@ private fun SectionHeader(title: String) {
 private fun RingSection(ui: ProfileDecorUiState, catalog: AppearanceCatalog, shop: (() -> Unit)?, onChoose: (ProfileDecorRef?) -> Unit) {
     val language = remember { Locale.getDefault().language }
     val title = stringResource(R.string.profile_decor_ring_section)
+    val (tilePx, gapPx) = with(LocalDensity.current) { RING_TILE_WIDTH.toPx() to MeeshySpacing.sm.toPx() }
     Column(Modifier.semantics(mergeDescendants = false) { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         SectionHeader(title)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-            RingTile(null, stringResource(R.string.profile_decor_none), ui.current(ProfileDecorSide.AVATAR_RING) == null, ui) { onChoose(null) }
-            ProfileDecorOptions.flattened(ui.rings).forEach { entry ->
-                val label = catalog.ringName(entry.design.key, language) ?: entry.design.key
-                RingTile(entry.design, label, ui.current(ProfileDecorSide.AVATAR_RING) == entry.ref, ui) { onChoose(entry.ref) }
+        val entries = ProfileDecorOptions.flattened(ui.rings)
+        DecorZone(
+            itemCount = entries.size + 1,
+            estimatedRow = RING_ROW_ESTIMATE,
+            testTag = "profile.decor.zone.ring",
+            columns = { width -> DecorZoneLayout.columns(width, tilePx, gapPx) },
+        ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
+                RingTile(null, stringResource(R.string.profile_decor_none), ui.current(ProfileDecorSide.AVATAR_RING) == null, ui) { onChoose(null) }
+                entries.forEach { entry ->
+                    val label = catalog.ringName(entry.design.key, language) ?: entry.design.key
+                    RingTile(entry.design, label, ui.current(ProfileDecorSide.AVATAR_RING) == entry.ref, ui) { onChoose(entry.ref) }
+                }
             }
         }
         shop?.let { ShopLink(it) }
@@ -245,15 +257,18 @@ private fun BannerSection(ui: ProfileDecorUiState, catalog: AppearanceCatalog, u
     val accent = ui.accentHex
     Column(Modifier.semantics(mergeDescendants = false) { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         SectionHeader(title)
-        FlowRow(
-            maxItemsInEachRow = BANNER_COLUMNS,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-        ) {
-            ImageTile(choice.imagePreview, stringResource(R.string.profile_decor_image), choice.imageSelected, uploading, Modifier.weight(1f), onPickImage)
-            ProfileDecorOptions.flattened(ui.banners).forEach { entry ->
-                val label = catalog.designName(entry.design.key, language) ?: entry.design.key
-                BannerTile(entry.design, label, choice.isSelected(entry.ref), accent, Modifier.weight(1f)) { onChoose(entry.ref) }
+        val entries = ProfileDecorOptions.flattened(ui.banners)
+        DecorZone(itemCount = entries.size + 1, estimatedRow = BANNER_ROW_ESTIMATE, testTag = "profile.decor.zone.banner", columns = { BANNER_COLUMNS }) {
+            FlowRow(
+                maxItemsInEachRow = BANNER_COLUMNS,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            ) {
+                ImageTile(choice.imagePreview, stringResource(R.string.profile_decor_image), choice.imageSelected, uploading, Modifier.weight(1f), onPickImage)
+                entries.forEach { entry ->
+                    val label = catalog.designName(entry.design.key, language) ?: entry.design.key
+                    BannerTile(entry.design, label, choice.isSelected(entry.ref), accent, Modifier.weight(1f)) { onChoose(entry.ref) }
+                }
             }
         }
         if (choice.photoHidesDesigns) {
@@ -297,16 +312,19 @@ private fun FrameSection(ui: ProfileDecorUiState, catalog: AppearanceCatalog, sh
     val accent = ui.accentHex
     Column(Modifier.semantics(mergeDescendants = false) { contentDescription = title }, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         SectionHeader(title)
-        FlowRow(
-            maxItemsInEachRow = BANNER_COLUMNS,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-        ) {
-            val current = ui.current(ProfileDecorSide.BANNER_FRAME)
-            FrameTile(null, ui.bannerPaint, accent, stringResource(R.string.profile_decor_none), current == null, Modifier.weight(1f)) { onChoose(null) }
-            ProfileDecorOptions.flattened(ui.frames).forEach { entry ->
-                val label = catalog.frameName(entry.design.key, language) ?: entry.design.key
-                FrameTile(entry.design, ui.bannerPaint, accent, label, current == entry.ref, Modifier.weight(1f)) { onChoose(entry.ref) }
+        val entries = ProfileDecorOptions.flattened(ui.frames)
+        DecorZone(itemCount = entries.size + 1, estimatedRow = BANNER_ROW_ESTIMATE, testTag = "profile.decor.zone.frame", columns = { BANNER_COLUMNS }) {
+            FlowRow(
+                maxItemsInEachRow = BANNER_COLUMNS,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+            ) {
+                val current = ui.current(ProfileDecorSide.BANNER_FRAME)
+                FrameTile(null, ui.bannerPaint, accent, stringResource(R.string.profile_decor_none), current == null, Modifier.weight(1f)) { onChoose(null) }
+                entries.forEach { entry ->
+                    val label = catalog.frameName(entry.design.key, language) ?: entry.design.key
+                    FrameTile(entry.design, ui.bannerPaint, accent, label, current == entry.ref, Modifier.weight(1f)) { onChoose(entry.ref) }
+                }
             }
         }
         shop?.let { ShopLink(it) }
