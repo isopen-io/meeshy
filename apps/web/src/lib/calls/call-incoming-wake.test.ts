@@ -11,7 +11,7 @@ afterEach(() => {
   forgetCallEngineFailure();
 });
 
-type Verdict = 'fail' | 'ok';
+type Verdict = 'fail' | 'ok' | 'hang';
 
 const harness = (options: { readonly loads: ReadonlyArray<Verdict>; readonly mayRing?: () => boolean; readonly onLoaded?: () => void }) => {
   const clock = { now: 0 };
@@ -23,6 +23,7 @@ const harness = (options: { readonly loads: ReadonlyArray<Verdict>; readonly may
       const verdict = options.loads[Math.min(log.loads, options.loads.length - 1)];
       log.loads += 1;
       if (verdict === 'fail') return Promise.reject(new Error('chunk'));
+      if (verdict === 'hang') return new Promise(() => undefined);
       options.onLoaded?.();
       return Promise.resolve();
     },
@@ -234,7 +235,20 @@ describe('le toast d’un appel entrant sans moteur se retire quand la sonnerie 
     expect(toast()).toBeNull();
   });
 
-  test('la fin vue à la retente, ou pendant un chargement en vol, retire aussi le toast', async () => {
+  test('fin pendant un chargement en vol : le toast n’attend pas la réponse du chargement', async () => {
+    const h = harness({ loads: ['fail', 'fail', 'fail', 'hang'], mayRing: pendingCallMayRing });
+    setCallEngineWake(h.wake);
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    binding.dispatch('call:initiated', { callId: 'a' });
+    await h.settle();
+    await h.advance(9_000);
+    expect(h.log.loads).toBe(4);
+    expect(toast()).not.toBeNull();
+    binding.dispatch('call:ended', { callId: 'a' });
+    expect(toast()).toBeNull();
+  });
+
+  test('la fin que seule la retente voit retire aussi le toast', async () => {
     const ringing = { now: true };
     const { wake, settle, advance } = harness({ loads: ['fail'], mayRing: () => ringing.now });
     wake();
