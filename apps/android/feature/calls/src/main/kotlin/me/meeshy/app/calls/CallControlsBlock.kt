@@ -23,7 +23,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * The pill, ONE glass for a duo and a group. A touch that stows the chrome (G1.3, laws 11 and 17) does not swap it for a
- * second glass: the captions and a consent card never hide, so the same glass stays, loses its base row and tightens
+ * second glass: the captions and a question in the plaque never hide, so the same glass stays, loses its base row and tightens
  * around them ([CallPillText.staysWhenChromeStowed]); a pill with no text leaves by the bottom edge, its whole measured
  * height, and comes back the same way ([CallChromeFade], G1.11 and G2.8).
  */

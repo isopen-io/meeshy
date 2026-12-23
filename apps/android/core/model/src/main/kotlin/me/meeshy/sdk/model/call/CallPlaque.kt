@@ -17,14 +17,21 @@ sealed interface CallPlaqueKind {
     data class Waiting(val cancel: String) : CallPlaqueKind
 }
 
+/** Le glyphe qui précède les mots (iOS `CallPlaque.symbol`) ; la couleur et le glyphe ne disent jamais seuls le sens. */
+enum class CallPlaqueSymbol { Record }
+
 data class CallPlaque(
     val id: String,
     val text: String,
     val kind: CallPlaqueKind = CallPlaqueKind.Announcement,
     /** Un échec de MON geste : annoncé en alerte à TalkBack et teinté en erreur ; le reste se dit en statut. */
     val urgent: Boolean = false,
+    val symbol: CallPlaqueSymbol? = null,
 ) {
     val isRequest: Boolean get() = kind != CallPlaqueKind.Announcement
+
+    /** Une question (« Autoriser ? ») garde la pilule à l'écran, chrome rangé compris : rien ne se cache à qui doit répondre. */
+    val holdsThePill: Boolean get() = kind is CallPlaqueKind.Request
 
     /** Une annonce part seule ; une demande ou une attente jamais. */
     val autoDismissAfterMillis: Long? get() = if (isRequest) null else ANNOUNCEMENT_MILLIS
@@ -39,6 +46,9 @@ data class CallPlaqueQueue(private val items: List<CallPlaque> = emptyList()) {
     val current: CallPlaque? get() = items.firstOrNull()
 
     val count: Int get() = items.size
+
+    /** #24230 — la première question de la file, montrée ou en attente derrière la plaque montrée : elle garde la pilule. */
+    val question: CallPlaque? get() = items.firstOrNull { it.holdsThePill }
 
     fun enqueuing(plaque: CallPlaque): CallPlaqueQueue {
         val known = items.indexOfFirst { it.id == plaque.id }
