@@ -119,7 +119,7 @@ extension DiskCacheStore {
                 throw DiskCacheError.notCached(urlString)
             }
             if MediaCacheDirective.meansGone(statusCode: http.statusCode) {
-                await evict(urlString)
+                await invalidate(for: urlString)
                 throw DiskCacheError.notCached(urlString)
             }
             guard (200...299).contains(http.statusCode) else {
