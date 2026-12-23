@@ -73,6 +73,8 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
         var keptId: String?
         /// La passerelle a dit cet élément validé : seul un retrait réussi permet alors de dire que rien n'est gardé.
         var isValidated = false
+        /// La validation est partie : sans réponse lue, la passerelle a pu garder l'élément.
+        var isCommitSent = false
         var isAbandoned = false
         var isBusy = false
         var waiting: [CheckedContinuation<Void, Never>] = []
@@ -100,6 +102,8 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     var body: Body? { state.withLock { $0.body } }
     var keptId: String? { state.withLock { $0.keptId } }
     var isAbandoned: Bool { state.withLock { $0.isAbandoned } }
+    var isCommitSent: Bool { state.withLock { $0.isCommitSent } }
+    func commitSent() { state.withLock { $0.isCommitSent = true } }
     var isValidated: Bool { state.withLock { $0.isValidated } }
     var depositId: String? { state.withLock { $0.depositId } }
 
@@ -113,12 +117,15 @@ public final class KernelKeptDraft: Sendable, KernelKeptPrivate {
     func withdrawn() { state.withLock { $0.depositId = nil } }
 
     /// Jette le texte et la clé, tout de suite et sans réseau ; une garde en cours s'arrête et retire son dépôt. À appeler au
-    /// verrouillage et à la déconnexion. Un message déjà gardé le reste.
-    public func discard() {
+    /// verrouillage et à la déconnexion. Un message déjà gardé le reste, et se dit gardé ; une validation partie dont on ignore
+    /// l'effet se dit `.unconfirmed`.
+    @discardableResult
+    public func discard() -> KernelKeptOutcome {
         state.withLock {
-            guard $0.keptId == nil else { return }
+            if let id = $0.keptId { return .kept(id: id) }
             $0.isAbandoned = true
             $0.body = nil
+            return $0.depositId != nil && ($0.isCommitSent || $0.isValidated) ? .unconfirmed : .abandoned
         }
     }
 

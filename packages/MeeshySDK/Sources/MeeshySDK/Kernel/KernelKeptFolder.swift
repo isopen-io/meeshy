@@ -64,6 +64,9 @@ public enum KernelKeptOutcome: Equatable, Sendable {
     /// L'app y a renoncé, ou ce brouillon ne porte plus rien : rien n'est gardé. Un dépôt non validé peut rester scellé sur la
     /// passerelle (#21490).
     case abandoned
+    /// L'app y a renoncé, mais la validation était partie : la passerelle n'a ni répondu ni retiré l'élément. On ne sait pas si
+    /// le message est gardé ; la liste relue le dit. `KernelKeptFolder.abandon` réessaie le retrait.
+    case unconfirmed
 }
 
 /// Le dossier des messages gardés, OUVERT : sa clé et une session du coffre, tenues par l'app et rendues ici. Aucune
@@ -142,7 +145,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         await draft.takeTurn()
         defer { draft.endTurn() }
         if let id = draft.keptId { return .kept(id: id) }
-        guard let body = draft.body else { return .abandoned }
+        guard let body = draft.body else { return await renounced(draft) }
         do {
             return try await deposit(draft, body, progress: progress, recheck: recheck)
         } catch {
@@ -156,12 +159,14 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     }
 
     /// Renonce à `draft`, garde en cours comprise : son texte et sa clé quittent la mémoire, et son dépôt se retire. À appeler
-    /// quand l'écran se ferme sans avoir gardé. Un message déjà gardé le reste : seul `delete` le retire.
-    public func abandon(_ draft: KernelKeptDraft) async {
+    /// quand l'écran se ferme sans avoir gardé. Un message déjà gardé le reste, et se dit gardé : seul `delete` le retire.
+    @discardableResult
+    public func abandon(_ draft: KernelKeptDraft) async -> KernelKeptOutcome {
         draft.discard()
         await draft.takeTurn()
         defer { draft.endTurn() }
-        if draft.keptId == nil { await withdraw(draft) }
+        if let id = draft.keptId { return .kept(id: id) }
+        return await renounced(draft)
     }
 
     /// Dépose, envoie, relit le portillon, valide.
@@ -188,6 +193,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
             return .refused(refusal)
         }
         if !created.isCommitted {
+            draft.commitSent()
             try await Task { [service, session] in try await service.commitItem(itemId: created.id, session: session) }.value
         }
         return draft.kept(created.id) ? .kept(id: created.id) : await renounced(draft)
@@ -214,17 +220,19 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         if draft.isAbandoned { throw CancellationError() }
     }
 
-    /// Rien n'est gardé, sauf si le message était déjà validé et que la passerelle ne l'a pas retiré : il se dit alors gardé.
+    /// Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Sinon, il est gardé quand
+    /// la passerelle l'a dit validé, et incertain quand elle n'a pas répondu.
     private func renounced(_ draft: KernelKeptDraft) async -> KernelKeptOutcome {
         let id = draft.depositId
         if await withdraw(draft) { return .abandoned }
-        guard let id, draft.isValidated else { return .abandoned }
+        guard let id else { return .abandoned }
+        guard draft.isValidated else { return draft.isCommitSent ? .unconfirmed : .abandoned }
         draft.stays(id)
         return .kept(id: id)
     }
 
-    /// Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé et absent de la liste ; aucun balayage ne
-    /// l'efface encore (#21490).
+    /// Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé, et absent de la liste s'il n'est
+    /// pas validé ; aucun balayage ne l'efface encore (#21490).
     @discardableResult
     private func withdraw(_ draft: KernelKeptDraft) async -> Bool {
         guard let id = draft.depositId else { return true }

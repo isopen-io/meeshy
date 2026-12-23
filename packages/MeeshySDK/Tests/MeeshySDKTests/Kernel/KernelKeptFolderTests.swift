@@ -470,4 +470,40 @@ struct KernelKeptFolderTests {
         #expect(try await folder.keep(draft) { draft.discard(); return nil } == .kept(id: "k0"))
         #expect(await gateway.rows.count == 1)
     }
+
+    @Test("renoncer pendant une validation sans réponse se dit incertain tant que le retrait échoue")
+    func abandonedWithoutAnswer() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let draft = try KeptSample.draft()
+        await gateway.loseCommitAnswer()
+        await gateway.failDeletes(3)
+        await gateway.whenCommitting { draft.discard() }
+
+        #expect(try await folder.keep(draft) { nil } == .unconfirmed)
+        #expect(await gateway.committed.count == 1)
+        #expect(draft.body == nil)
+
+        #expect(try await folder.keep(draft) { nil } == .unconfirmed)
+        #expect(await folder.abandon(draft) == .unconfirmed)
+        #expect(await folder.abandon(draft) == .abandoned)
+        #expect(try await folder.keep(draft) { nil } == .abandoned)
+        #expect(await gateway.rows.isEmpty)
+    }
+
+    @Test("jeter un brouillon dit ce qu'on sait de lui, sans réseau")
+    func discardTells() async throws {
+        let gateway = FakeKeptGateway()
+        let folder = try await folder(gateway)
+        let fresh = try KeptSample.draft(), unanswered = try KeptSample.draft(), kept = try KeptSample.draft()
+        #expect(fresh.discard() == .abandoned)
+
+        await gateway.loseCommitAnswer()
+        await #expect(throws: FakeKeptGateway.Cut.self) { try await folder.keep(unanswered) { nil } }
+        #expect(unanswered.discard() == .unconfirmed)
+        #expect(await folder.abandon(unanswered) == .abandoned)
+        #expect(unanswered.discard() == .abandoned)
+
+        #expect(try await folder.keep(kept) { nil } == kept.discard())
+    }
 }

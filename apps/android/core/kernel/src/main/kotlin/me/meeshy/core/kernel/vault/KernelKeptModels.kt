@@ -47,6 +47,12 @@ public sealed interface KernelKeepOutcome {
     /** On a renoncé ([KernelKeptShelf.abandon]) : rien n'est gardé. Un dépôt non validé peut rester scellé sur la passerelle (#21490). */
     public data object Abandoned : KernelKeepOutcome
 
+    /**
+     * On a renoncé, mais la validation était partie : la passerelle n'a ni répondu ni retiré l'élément. On ne sait pas si le
+     * message est gardé ; la liste relue le dit. [KernelKeptShelf.abandon] réessaie le retrait.
+     */
+    public data object Unconfirmed : KernelKeepOutcome
+
     /** Le même brouillon peut repartir ; il n'a pas été validé, ou sa validation n'a pas été confirmée. Kernel fermé entre-temps : il se recompose. */
     public data class Failed(val problem: KernelProblem) : KernelKeepOutcome
 }

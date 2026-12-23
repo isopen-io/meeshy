@@ -111,6 +111,11 @@ public class KernelKeptDraft private constructor(
         return true
     }
 
+    /** La validation est partie : sans réponse lue, la passerelle a pu garder l'élément. */
+    @get:Synchronized
+    @set:Synchronized
+    internal var isCommitSent: Boolean = false
+
     /** Validé puis abandonné : seul un retrait réussi permet de dire que rien n'est gardé. */
     @get:Synchronized
     @set:Synchronized
@@ -134,7 +139,8 @@ public class KernelKeptDraft private constructor(
      */
     @Synchronized
     internal fun abandon(): String? {
-        if (keptId != null || isAbandoned) return null
+        if (keptId != null) return null
+        if (isAbandoned) return depositId.takeIf { keeping == null }
         isAbandoned = true
         forget()
         val running = keeping ?: return depositId

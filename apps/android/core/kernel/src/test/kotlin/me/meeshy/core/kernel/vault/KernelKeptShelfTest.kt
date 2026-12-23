@@ -402,4 +402,36 @@ class KernelKeptShelfTest {
         assertThat(outcome).isEqualTo(KernelKeepOutcome.Kept("k0"))
         assertThat(gateway.rows).hasSize(1)
     }
+
+    @Test
+    fun `renoncer pendant une validation sans reponse se dit incertain tant que le retrait echoue`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        val draft = draft()
+        gateway.loseCommitAnswer = true
+        gateway.failDeletes = 2
+        gateway.onCommit = { vault.kept.abandon(draft) }
+
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
+        assertThat(vault.kept.state.value.entries).hasSize(1)
+        assertThat(draft.body).isNull()
+
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Unconfirmed)
+        assertThat(vault.keep(draft)).isEqualTo(KernelKeepOutcome.Abandoned)
+        assertThat(gateway.rows).isEmpty()
+    }
+
+    @Test
+    fun `renoncer apres une validation sans reponse relit la liste si le retrait echoue`() = runTest {
+        val gateway = FakeKeptGateway().apply { loseCommitAnswer = true }
+        val vault = opened(gateway)
+        val draft = draft()
+        assertThat(vault.keep(draft)).isInstanceOf(KernelKeepOutcome.Failed::class.java)
+        gateway.failDeletes = 1
+
+        vault.kept.abandon(draft)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.kept.state.value.entries).hasSize(1)
+    }
 }

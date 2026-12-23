@@ -115,7 +115,7 @@ public class KernelKeptShelf internal constructor(
                 var token: String? = null
                 try {
                     val outcome = coroutineScope {
-                        if (!draft.begin(currentCoroutineContext().job)) return@coroutineScope KernelKeepOutcome.Abandoned
+                        if (!draft.begin(currentCoroutineContext().job)) return@coroutineScope renounced(draft, vault.ring.session(vault.now()))
                         send(draft, startedAt, vault.session().also { token = it }, progress, recheck)
                     }
                     draft.end()
@@ -137,7 +137,7 @@ public class KernelKeptShelf internal constructor(
                     draft.end()
                 }
             }.also {
-                if (it is KernelKeepOutcome.Kept && vault.epoch == startedAt) {
+                if ((it is KernelKeepOutcome.Kept || it is KernelKeepOutcome.Unconfirmed) && vault.epoch == startedAt) {
                     reload()
                     vault.refresh()
                 }
@@ -149,10 +149,14 @@ public class KernelKeptShelf internal constructor(
         if (draft.keptId == null && !vault.publishIfInside(startedAt) { waiting += draft }) draft.abandon()
     }
 
-    /** Rien n'est gardé, sauf si le message était déjà validé et que la passerelle ne l'a pas retiré : il se dit alors gardé. */
+    /**
+     * Rien n'est gardé si la passerelle a retiré l'élément, ou si la validation n'est jamais partie. Sinon, il est gardé quand
+     * la passerelle l'a dit validé, et incertain quand elle n'a pas répondu.
+     */
     private suspend fun renounced(draft: KernelKeptDraft, token: String?): KernelKeepOutcome {
         val id = draft.depositId
-        if (withdraw(draft, token) || id == null || !draft.isValidated) return KernelKeepOutcome.Abandoned
+        if (withdraw(draft, token) || id == null) return KernelKeepOutcome.Abandoned
+        if (!draft.isValidated) return if (draft.isCommitSent) KernelKeepOutcome.Unconfirmed else KernelKeepOutcome.Abandoned
         draft.stays(id)
         return KernelKeepOutcome.Kept(id)
     }
@@ -176,7 +180,10 @@ public class KernelKeptShelf internal constructor(
             draft.refuse()
             return KernelKeepOutcome.Refused(refusal)
         }
-        if (!created.isCommitted) withContext(NonCancellable) { service.commitItem(created.id, token) }
+        if (!created.isCommitted) {
+            draft.isCommitSent = true
+            withContext(NonCancellable) { service.commitItem(created.id, token) }
+        }
         if (!draft.kept(created.id)) throw CancellationException()
         return KernelKeepOutcome.Kept(created.id)
     }
@@ -190,7 +197,7 @@ public class KernelKeptShelf internal constructor(
         waiting -= draft
         draft.abandon() ?: return
         val token = vault.ring.session(vault.now())
-        vault.launch { withdraw(draft, token) }
+        vault.launch { if (renounced(draft, token) != KernelKeepOutcome.Abandoned) reload() }
     }
 
     /**
@@ -248,7 +255,7 @@ public class KernelKeptShelf internal constructor(
     }
 
     /**
-     * Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé et absent de la liste ; aucun balayage ne
+     * Retire le dépôt. `false` : la passerelle ne l'a pas fait, il y reste, scellé, et absent de la liste s'il n'est pas validé ; aucun balayage ne
      * l'efface encore (#21490).
      */
     private suspend fun withdraw(draft: KernelKeptDraft, token: String?): Boolean {
