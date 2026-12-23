@@ -53,8 +53,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * page lourde attend sa première visite, ou d'être la voisine d'un panneau posé ([MeeshyAddPanelRule]). Chaque changement
  * d'onglet, au toucher comme au balayage, est dit à l'hôte par [onSelectionChange].
  *
- * [tabsShare] et [filtersShare] : la part que gardent la rangée d'onglets et les filtres (1 entière, 0 retirée), lue sans
- * recomposer ; les pages restent montées (l'onglet en entier, #26155).
+ * [tabsShare] : la part que garde la rangée d'onglets (1 entière, 0 retirée), lue sans recomposer ; les pages restent montées
+ * (l'onglet en entier, #26155). Quand l'hôte passe un [header], il reçoit les filtres de l'onglet courant et les pose
+ * lui-même, à la place du nom (#26178).
  *
  * Pendant iOS : `MeeshyAddPanel`.
  */
@@ -68,14 +69,13 @@ public fun <T> MeeshyAddPanel(
     initialTab: T? = null,
     title: String? = null,
     tabsShare: () -> Float = { 1f },
-    filtersShare: () -> Float = { 1f },
     verb: MeeshyAddPanelVerb? = null,
     surface: MeeshyChipRowSurface = MeeshyChipRowSurface.Theme,
     tint: Color = MeeshyPalette.Indigo500,
     filters: Map<T, MeeshyAddPanelFilters> = emptyMap(),
     marks: Map<T, MeeshyAddPanelMarks> = emptyMap(),
     onSelectionChange: (T) -> Unit = {},
-    header: (@Composable () -> Unit)? = null,
+    header: (@Composable (filters: (@Composable () -> Unit)?) -> Unit)? = null,
     page: @Composable (T) -> Unit,
 ) {
     assert(label.isNotEmpty()) { "MeeshyAddPanel : le nom du panneau est obligatoire et non vide" }
@@ -109,26 +109,31 @@ public fun <T> MeeshyAddPanel(
                 isTraversalGroup = true
             },
     ) {
-        header?.invoke()
-        SheetBar(presentation = presentation, title = title, verb = verb, tint = tint)
         val served = current?.let { filters[it] }?.takeIf { it.chips.isNotEmpty() }
-        if (current != null && served != null) {
-            key(current) {
-                MeeshyChipRow(
-                    chips = served.chips,
-                    selection = served.selection,
-                    label = served.label,
-                    onChange = served.onChange,
-                    mode = served.mode,
-                    surface = surface,
-                    size = MeeshyChipRowSize.Compact,
-                    inset = MeeshySpacing.md,
-                    onAction = served.onAction,
-                    modifier = Modifier.fillMaxWidth().collapsing(filtersShare)
-                        .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = MeeshySpacing.md),
-                )
+        val row: (@Composable () -> Unit)? = if (served == null) {
+            null
+        } else {
+            {
+                key(current) {
+                    MeeshyChipRow(
+                        chips = served.chips,
+                        selection = served.selection,
+                        label = served.label,
+                        onChange = served.onChange,
+                        mode = served.mode,
+                        surface = surface,
+                        size = MeeshyChipRowSize.Compact,
+                        inset = MeeshySpacing.md,
+                        onAction = served.onAction,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(top = if (header == null) MeeshySpacing.sm else 0.dp, bottom = MeeshySpacing.md),
+                    )
+                }
             }
         }
+        header?.invoke(row)
+        SheetBar(presentation = presentation, title = title, verb = verb, tint = tint)
+        if (header == null) row?.invoke()
         if (tabs.isNotEmpty() && current != null) {
             Pages(
                 tabs = tabs,

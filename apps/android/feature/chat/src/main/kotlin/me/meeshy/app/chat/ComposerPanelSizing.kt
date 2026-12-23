@@ -32,6 +32,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import me.meeshy.sdk.model.composer.ComposerPanelDetents
+import me.meeshy.sdk.model.composer.ComposerPanelMorph
 
 /**
  * Ce que l'écran hôte lit du panneau d'ajout ouvert (#26142, #26155) : [cover], la part de l'en-tête qu'il a prise ; [whole],
@@ -85,6 +86,12 @@ internal class ComposerPanelSizeState {
     private var motion: Job? = null
     private var origin: Float? = null
 
+    /** Ce qu'ouvre l'onglet courant tout en haut, posé par la poignée ; `null`, l'onglet grandit seulement. */
+    var library: (() -> Unit)? = null
+
+    /** Le doigt porte le panneau ; un changement de forme lancé le lui retire jusqu'au prochain toucher. */
+    private var held = false
+
     /** La hauteur où le doigt a pris le panneau, le temps du geste. */
     private var grabbedAt by mutableStateOf<Float?>(null)
 
@@ -121,31 +128,57 @@ internal class ComposerPanelSizeState {
     fun grab() {
         val served = detents ?: return
         val from = heightDp(served)
+        val rest = restingDp(served)
         halt()
-        origin = from
+        origin = rest
         grabbedAt = from
         live = from
+        held = true
     }
 
-    fun drag(deltaDp: Float) {
+    /** [morph] reçoit la forme que ce pas lance (#26178). */
+    fun drag(deltaDp: Float, morph: (ComposerPanelMorph) -> Unit) {
         val served = detents ?: return
-        live = served.dragged(heightDp(served), deltaDp)
+        if (!held) return
+        val next = served.dragged(heightDp(served), deltaDp)
+        live = next
+        val launched = served.carried(origin ?: next, next, up = deltaDp < 0) ?: return
+        held = false
+        morph(launched)
     }
 
     /**
      * Le panneau reste où le doigt s'arrête. Rend `true` quand il se ferme, depuis cette hauteur. [openLibrary] : ce
-     * qu'ouvre l'arrivée tout en haut ; `null`, l'onglet grandit seulement.
+     * qu'ouvre l'arrivée tout en haut ; `null`, l'onglet grandit seulement. [morph] : la forme à rejoindre depuis ici.
      */
-    fun release(openLibrary: (() -> Unit)?): Boolean {
+    fun release(openLibrary: (() -> Unit)?, morph: (ComposerPanelMorph) -> Unit): Boolean {
         grabbedAt = null
         val served = detents ?: return false
+        if (!held) return false
+        held = false
         val height = heightDp(served)
-        val kept = served.released(height) ?: return true
         val from = origin ?: height
+        served.dropped(from, height)?.let {
+            morph(it)
+            return false
+        }
+        val kept = served.released(height) ?: return true
         chosen = kept
         live = null
         if (served.reachesTop(from, kept)) arriveOnTop(from, openLibrary)
         return false
+    }
+
+    /** Le changement de forme, d'ici jusqu'au bout. [openLibrary] vient à l'arrivée tout en haut. */
+    suspend fun play(morph: ComposerPanelMorph, spec: AnimationSpec<Float>?, openLibrary: (() -> Unit)?) {
+        val served = detents ?: return
+        when (morph) {
+            ComposerPanelMorph.WHOLE -> moveTo(served.top, spec, openLibrary)
+            ComposerPanelMorph.ATTACHED -> {
+                val rest = origin?.takeUnless(served::isTop)
+                if (rest == null) leaveTop(spec) else moveTo(rest, spec, openLibrary = null)
+            }
+        }
     }
 
     /** Agrandir ou réduire sans le doigt : jusqu'à la hauteur nommée suivante. */
@@ -163,13 +196,16 @@ internal class ComposerPanelSizeState {
     private suspend fun moveTo(next: Float, spec: AnimationSpec<Float>?, openLibrary: (() -> Unit)?) {
         val served = detents ?: return
         val from = heightDp(served)
+        val before = origin ?: from
         halt()
         motion = currentCoroutineContext()[Job]
         chosen = next
         live = from
-        if (served.reachesTop(from, next)) arriveOnTop(from, openLibrary)
+        val climbs = served.reachesTop(before, next)
+        if (climbs) beforeTop = before
         if (spec != null) animate(from, next, 0f, spec) { value, _ -> live = value.coerceIn(served.floor, served.top) }
         live = null
+        if (climbs) arriveOnTop(before, openLibrary)
     }
 
     /** Caché sous la photothèque, le panneau reprend la hauteur d'où il était parti : il ne redescend jamais sous les yeux. */
@@ -202,6 +238,7 @@ internal class ComposerPanelSizeState {
         motion = null
         origin = null
         grabbedAt = null
+        held = false
         handedOver = false
     }
 

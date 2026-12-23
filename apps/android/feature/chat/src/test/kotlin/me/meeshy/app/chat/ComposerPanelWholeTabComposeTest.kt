@@ -389,7 +389,7 @@ class ComposerPanelWholeTabComposeTest {
                             Column { BasicTextField(typed, { typed = it }, Modifier.testTag("kernel-field")) }
                         },
                         cover = size::cover,
-                        handle = { _, title -> ComposerPanelHandle(size, title, onClose = {}) },
+                        handle = { _, title, filters -> ComposerPanelHandle(size, title, onClose = {}, filters = filters) },
                     )
                 }) { Text("barre") }
             }

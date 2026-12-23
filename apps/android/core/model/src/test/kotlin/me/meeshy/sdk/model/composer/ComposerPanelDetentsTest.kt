@@ -101,4 +101,47 @@ class ComposerPanelDetentsTest {
         assertThat(bar().nearest(800f)).isEqualTo(LARGE)
         assertThat(bar().nearest(812f)).isEqualTo(WHOLE)
     }
+
+    @Test
+    fun `depuis toute la fenêtre, un dixième de fenêtre vers le bas rend la forme d'attachement, pas avant`() {
+        val detents = bar()
+        assertThat(detents.carried(812f, 812f - 87f, up = false)).isNull()
+        assertThat(detents.carried(812f, 812f - 87.5f, up = false)).isEqualTo(ComposerPanelMorph.ATTACHED)
+        assertThat(detents.carried(812f, 812f - 87.5f, up = true)).isNull()
+        assertThat(detents.dropped(812f, 770f)).isEqualTo(ComposerPanelMorph.WHOLE)
+        assertThat(detents.dropped(812f, 700f)).isEqualTo(ComposerPanelMorph.ATTACHED)
+        assertThat(detents.dropped(812f, 812f)).isNull()
+    }
+
+    @Test
+    fun `en montant, la forme change à 85 pour cent de la fenêtre, barre comprise, et le doigt garde tout ce qui est dessous`() {
+        val detents = bar()
+        val at = host * 0.85f - 60f
+        assertThat(detents.carried(336f, at - 1f, up = true)).isNull()
+        assertThat(detents.dropped(336f, at - 1f)).isNull()
+        assertThat(detents.carried(336f, at + 0.1f, up = true)).isEqualTo(ComposerPanelMorph.WHOLE)
+        assertThat(detents.carried(336f, at + 0.1f, up = false)).isNull()
+    }
+
+    @Test
+    fun `posé au-dessus du seuil, la course part de là, et le premier pas franc suffit sans la place d'un dixième`() {
+        val detents = bar()
+        assertThat(detents.carried(660f, 747f, up = true)).isNull()
+        assertThat(detents.carried(660f, 748f, up = true)).isEqualTo(ComposerPanelMorph.WHOLE)
+        assertThat(detents.carried(740f, 747f, up = true)).isNull()
+        assertThat(detents.carried(740f, 748f, up = true)).isEqualTo(ComposerPanelMorph.WHOLE)
+        assertThat(detents.carried(808f, 812f, up = true)).isEqualTo(ComposerPanelMorph.WHOLE)
+    }
+
+    @Test
+    fun `un geste qui reprend une redescente en route ne pose rien à mi-chemin`() {
+        assertThat(bar().dropped(336f, 780f)).isEqualTo(ComposerPanelMorph.ATTACHED)
+    }
+
+    @Test
+    fun `un hôte qui ne cède pas la fenêtre ne change jamais de forme`() {
+        assertThat(bar(whole = false).carried(336f, 726f, up = true)).isNull()
+        assertThat(bar(whole = false).carried(726f, 400f, up = false)).isNull()
+        assertThat(bar(whole = false).dropped(726f, 700f)).isNull()
+    }
 }
