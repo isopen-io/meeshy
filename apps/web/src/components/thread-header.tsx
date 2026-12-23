@@ -27,7 +27,7 @@ import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import type { ListConversation } from '@/lib/api/list-preview';
 import type { Conversation } from '@/lib/api/types';
 import type { MenuRow } from '@/lib/reading-mode/catalog';
-import { callStore, liveCallIn } from '@/lib/calls/call-store';
+import { callStore, liveCallIn, showThread } from '@/lib/calls/call-store';
 import { sessionStore } from '@/lib/api/session';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { avatarOf, initialsOf, peerOf, presenceKeyOf } from '@/lib/view/conversation';
@@ -286,9 +286,10 @@ export function ThreadHeader({
      Proche, jamais chiffré ni en aperçu. Une voix qui part ou arrive prend
      toute la barre : le reste s'efface sans libérer sa place, et le pointeur
      qui tient le bouton reste dessous. */
-  /* PENDANT UN APPEL ICI (#24155), l'en-tête ne garde que retour, recherche et avatar : ni appel, ni Bring, ni
-     talkie. La pastille flottante de l'appel reste le chemin de retour ; un appel tenu AILLEURS ne retire rien. */
+  /* PENDANT UN APPEL ICI (#24155), ni appel, ni Bring, ni talkie : seulement le COMPTEUR qui ramène à l'appel
+     (#24161), le bandeau s'effaçant ici ; un appel tenu AILLEURS ne retire rien. */
   const callHere = useStore(callStore, (state) => liveCallIn(state, conversation.id) !== null);
+  useEffect(() => (preview ? undefined : showThread(conversation.id)), [conversation.id, preview]);
   const talkiePeer = callHere ? null : threadHeaderTalkiePeer({ group, preview, guest: sessionIsGuest, encryptionMode: conversation.encryptionMode, peerId: peerKey });
   const [talkieLive, setTalkieLive] = useState<HeaderTalkieLive>(TALKIE_AT_REST);
   const bringPeer = group || preview || sessionIsGuest || callHere ? null : (peerKey ?? null);
@@ -515,7 +516,7 @@ export function ThreadHeader({
                 <ThreadHeaderTalkie key={talkiePeer} language={interfaceLanguage} peerId={talkiePeer} peerName={title} secondary={talkieSecondary} onLive={setTalkieLive} />
               </Suspense>
             )}
-            {callHere || callOffer === 'none' || !callsAvailable() ? null : (
+            {!callHere && (callOffer === 'none' || !callsAvailable()) ? null : (
               <ThreadCallButton conversationId={conversation.id} title={title} avatar={photo ?? null} group={group} peerKey={group ? null : (peerKey ?? null)} liveCallHint={(conversation as ListConversation).activeCall ?? null} mayStart={callOffer === 'start'} />
             )}
             {/* EN APERÇU, « AGRANDIR » PREND LA PLACE DE LA LOUPE (#9031) :

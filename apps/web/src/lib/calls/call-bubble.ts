@@ -53,6 +53,9 @@ export function pillSwipeOutcome({ travelled, mayCollapse }: { readonly travelle
   return mayCollapse ? 'collapse' : 'stay';
 }
 
+/** Les marges que la bulle au repos ne recouvre jamais : l'en-tête d'un écran en haut, le champ d'écriture et le barreau en bas (#8145). */
+export const BUBBLE_INSETS: Insets = { top: 64, bottom: 120 };
+
 const MARGIN = 12;
 const TAP_SLOP = 8;
 const KEY_STEP = 0.1;

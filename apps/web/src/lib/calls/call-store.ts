@@ -159,6 +159,37 @@ export function isCallLive(call: ActiveCall | null): boolean {
   return call !== null && call.phase.kind !== 'ended';
 }
 
+type Reducible = Pick<ActiveCall, 'phase' | 'screenSharing' | 'cameraOn' | 'members'>;
+
+/** Y a-t-il quelque chose à REGARDER : ma caméra, la sienne, ou un écran (`CallReducedForm`, #24161). */
+export const carriesVideo = (call: Reducible): boolean => call.cameraOn || call.screenSharing || Object.values(call.members).some((member) => member.cameraOn || member.screenSharing);
+
+/** Réduire (#24161, iOS `reducedMode`) : une vidéo part en vignette, un audio en bandeau. Une sonnerie et mon partage (P18.10) restent le bandeau. */
+export const reducedDisplay = (call: Reducible | null): Extract<CallDisplay, 'pill' | 'bubble'> =>
+  call !== null && call.phase.kind !== 'incoming' && !call.screenSharing && carriesVideo(call) ? 'bubble' : 'pill';
+
+/**
+ * **DANS LA CONVERSATION DE L'APPEL, NI BANDEAU NI VIGNETTE** (#24161 ; `CallReducedPresence.swift` d'iOS) — l'en-tête
+ * y porte le compteur qui ramène à l'appel. Une VIDÉO y garde sa forme réduite (#24191 : on écrit en voyant l'appel) ;
+ * une sonnerie aussi, sa seule porte vers la bannière. L'en-tête du fil DIT quelle conversation est à l'écran : lui
+ * seul la connaît quel que soit le chemin qui l'a ouverte (deux volets, adresse par identifiant).
+ */
+export const visibleThreadStore = createStore<{ readonly conversationId: string | null }>(() => ({ conversationId: null }));
+
+/** L'en-tête montre ce fil ; rend ce qui le retire. */
+export function showThread(conversationId: string): () => void {
+  visibleThreadStore.setState({ conversationId });
+  return () => {
+    if (visibleThreadStore.getState().conversationId === conversationId) visibleThreadStore.setState({ conversationId: null });
+  };
+}
+
+/** Un audio effacé ici le reste à sa fin : il ne reparaît pas pour la dire (iOS `CallReducedEnding.farewell` ne part que d'une vignette qui se voyait). */
+export function hiddenInThread(call: Reducible & Pick<ActiveCall, 'conversationId'>, visibleConversationId: string | null): boolean {
+  if (call.phase.kind === 'incoming') return false;
+  return visibleConversationId !== null && call.conversationId === visibleConversationId && !carriesVideo(call);
+}
+
 /** L'appel en cours DANS cette conversation — ce qui change le bouton du fil en « Revenir à l'appel ». */
 export function liveCallIn(state: CallStoreState, conversationId: string): ActiveCall | null {
   return isCallLive(state.call) && state.call?.conversationId === conversationId ? state.call : null;

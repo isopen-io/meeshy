@@ -5,11 +5,13 @@ import { useStore } from 'zustand/react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_BUBBLE_GLYPHS } from '@/components/glyphs-call-bubble';
+import { useFormArrival, useHiddenInThread } from '@/components/call-reduced-face';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { StreamVideo } from '@/components/call-media-elements';
 import { MeeshyGlass, meeshyGlassRecipe } from '@/components/kit/meeshy-glass-tone';
 import { callActions } from '@/lib/calls/call-actions';
 import {
+  BUBBLE_INSETS,
   bubbleOrigin,
   BUBBLE_SETTLE_TRANSITION,
   bubbleSize,
@@ -35,6 +37,7 @@ import { reducedTitle } from '@/lib/calls/call-header';
 import { cachedCallNames } from '@/lib/calls/call-header-names';
 import { pipOpenStore, remoteSource } from '@/lib/calls/call-pip';
 import { bubbleHandoffStore } from '@/lib/calls/call-bubble-handoff';
+import { bandFaceOpacity, dockFrame, dockProgress, elasticVerticalTranslation, fallbackBand, lastBand, leaveForm, predictedOffset, vignetteFaceOpacity, vignetteRelease, type Frame } from '@/lib/calls/call-reduced-form';
 import { reducedFrameOf, type ReducedState } from '@/lib/calls/call-reduced-frame';
 import { CALL_STATE_ICON_KEY } from '@/lib/calls/call-state-icon';
 import { peerColor } from '@/lib/calls/call-speaker-color';
@@ -67,15 +70,11 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  * depuis elle, muette et hors de la couche supérieure, jusqu'à ce qu'il se soit posé.
  */
 
-/* Les marges que la bulle ne recouvre jamais : l'en-tête d'un écran (et ses
-   boutons d'appel) en haut, le champ d'écriture et le barreau en bas — 114
-   mesurés au bas de sa course par `check-calls-during.mjs` (#8145), que 96
-   recouvrait de 18. La zone sûre du système s'y AJOUTE en CSS. */
-const INSETS = { top: 64, bottom: 120 };
 /* Le verre du kit (loi 18.1, #18223), celui de la capsule de l'appel réduit : la recette, pas le composant, pour que l'étiquette posée sur l'image garde son propre verre au lieu de devenir un verre imbriqué transparent. */
 const BUBBLE_GLASS = meeshyGlassRecipe({ tone: 'deep', density: 'dense' });
 /** Le liseré à la couleur de l'autre (P18.4) et le fondu qui efface la bulle pendant l'image dans l'image (P18.9) : la transformation et l'opacité seules ; « Réduire les animations » garde ce fondu court. */
 const RING_WIDTH = 2;
+const DOCK_RADIUS = 24;
 const AWAY_FADE = 'opacity 200ms ease-out';
 const AVATAR: Readonly<Record<BubbleTier, number>> = { small: 48, medium: 60, large: 72 };
 
@@ -213,6 +212,7 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
   const trail = useRef<readonly PointerSample[]>([]);
   const frame = useRef<HTMLDivElement | null>(null);
   useTopLayer(frame, !held);
+  useFormArrival(frame, 'bubble');
   const farewell = endingFarewell(call);
   const exit = endingExit({ edge: placement.edge, reduce: prefersReducedMotion() });
   const { leaving, gone } = useFarewellExit(farewell !== null, exit.ms);
@@ -227,9 +227,14 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
   const title = reducedTitle({ givenName: names.givenName, groupName: names.groupName, displayName: call.title }) ?? call.title;
   const tint = peerColor(call);
   const kind = source === null ? 'portrait' : 'video';
-  const tier = fittingTier(placement.tier, viewport, INSETS, (candidate) => bubbleSize(kind, candidate));
+  const tier = fittingTier(placement.tier, viewport, BUBBLE_INSETS, (candidate) => bubbleSize(kind, candidate));
   const size = bubbleSize(kind, tier);
-  const origin = bubbleOrigin(placement, viewport, INSETS, size);
+  const origin = bubbleOrigin(placement, viewport, BUBBLE_INSETS, size);
+  /* #24365 — `origin.top` est la place qui sépare la vignette du bord haut : elle y glisse en vignette, puis résiste, et la poussée qui continue la transforme. */
+  const docking = drag === null || farewell !== null ? 0 : dockProgress(origin.top + drag.y);
+  const held2d = drag === null ? null : { x: drag.x, y: elasticVerticalTranslation(drag.y, origin.top) };
+  const morph: Frame | null = docking === 0 || held2d === null ? null : dockFrame({ left: origin.left + held2d.x, top: origin.top + held2d.y, ...size }, fallbackBand(viewport, lastBand()), docking);
+  const vignetteShows = vignetteFaceOpacity(docking);
 
   const place = (next: BubblePlacement) => {
     setPlacement(next);
@@ -262,6 +267,7 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
     trail.current = [...trail.current.slice(-5), { x: event.clientX, y: event.clientY, t: event.timeStamp }];
     if (!dragged.current && isBubbleTap(moved)) return;
     dragged.current = true;
+    if (dockProgress(origin.top + moved.y) >= 1 !== docking >= 1) impact('light');
     setDrag(moved);
   };
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
@@ -276,11 +282,23 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
     start.current = null;
     setDrag(null);
     if (moved === null || !dragged.current) return;
-    /* #19701 — l'élan du lâcher emporte la vignette, puis le bord le plus proche la reçoit, en glissant. */
-    const glided = glideBubble(moved, releaseVelocity(trail.current));
+    const velocity = releaseVelocity(trail.current);
+    /* Le doigt arrêté avant de lâcher ne « jette » rien : la vitesse se lit jusqu'au lâcher. */
+    const atLift = releaseVelocity([...trail.current, { x: event.clientX, y: event.clientY, t: event.timeStamp }]);
     trail.current = [];
-    place({ ...placement, ...snapBubble({ x: origin.left + glided.x + size.width / 2, y: origin.top + glided.y + size.height / 2 }, viewport, INSETS, size) });
+    const topEdge = origin.top + moved.y;
+    if (vignetteRelease({ topEdge, predictedTopEdge: predictedOffset(topEdge, atLift.y) }) === 'dock') return dock();
+    /* #19701 — l'élan du lâcher emporte la vignette, puis le bord le plus proche la reçoit, en glissant. */
+    const glided = glideBubble(moved, velocity);
+    place({ ...placement, ...snapBubble({ x: origin.left + glided.x + size.width / 2, y: origin.top + glided.y + size.height / 2 }, viewport, BUBBLE_INSETS, size) });
     impact('light');
+  };
+  /* La vignette devient le bandeau : il part de son cadre. */
+  const dock = () => {
+    const element = frame.current;
+    if (element !== null) leaveForm('pill', element.getBoundingClientRect());
+    impact('light');
+    callActions.dock();
   };
   const onClick = () => {
     if (dragged.current) {
@@ -290,6 +308,11 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
     callActions.expand();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    /* L'équivalent clavier de la poussée : flèche haut quand la vignette est déjà en haut. */
+    if (event.key === 'ArrowUp' && placement.fraction === 0 && !event.repeat) {
+      event.preventDefault();
+      return dock();
+    }
     const next = nudgeBubble({ ...placement, tier }, event.key);
     if (next === null) return;
     event.preventDefault();
@@ -316,8 +339,9 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
         className={`fixed z-[190] flex flex-col overflow-hidden rounded-card ${BUBBLE_GLASS.className}`}
         {...BUBBLE_GLASS.attributes}
         style={{
-          width: size.width,
-          height: size.height,
+          width: morph?.width ?? size.width,
+          height: morph?.height ?? size.height,
+          ...(morph === null ? {} : { borderRadius: DOCK_RADIUS }),
           left: 0,
           top: 0,
           right: 'auto',
@@ -325,7 +349,7 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
           margin: 0,
           padding: 0,
           border: 0,
-          translate: bubbleTranslate({ origin, drag }),
+          translate: morph === null ? bubbleTranslate({ origin, drag: held2d }) : bubbleTranslate({ origin: morph, drag: null }),
           color: 'var(--color-on-media)',
           transform: leaving ? `scale(${exit.scale})` : pinch === null ? undefined : `scale(${Math.min(1.6, Math.max(0.6, pinch))})`,
           transformOrigin: leaving ? exit.origin : placement.edge === 'left' ? 'left center' : 'right center',
@@ -348,11 +372,13 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onDragStart={(event) => event.preventDefault()}
           onClick={onClick}
           onKeyDown={onKeyDown}
           inert={farewell !== null}
           className="relative grid min-h-0 flex-1 cursor-grab place-items-center"
           data-call-bubble-body=""
+          style={vignetteShows === 1 ? undefined : { opacity: vignetteShows }}
         >
           {source === null ? (
             <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={tint} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} />
@@ -363,7 +389,12 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
             {`${translate(language, 'call.bubble.moveHint')}. ${translate(language, 'call.bubble.resizeHint')}`}
           </span>
         </button>
-        {shown.self === null ? null : (
+        {docking === 0 ? null : (
+          <span aria-hidden className="pointer-events-none absolute inset-0 z-20 grid place-content-center truncate px-3 text-center text-body font-semibold" style={{ opacity: bandFaceOpacity(docking) }} data-call-bubble-docking={docking.toFixed(2)}>
+            {title}
+          </span>
+        )}
+        {shown.self === null || docking > 0 ? null : (
           <span aria-hidden="true" className="pointer-events-none absolute bottom-1 end-1 z-10 aspect-[3/4] w-[34%] overflow-hidden rounded-chip shadow-md" data-call-bubble-self="">
             <StreamVideo stream={shown.self.stream} mirrored={shown.self.mirrored} className="size-full" self />
           </span>
@@ -389,6 +420,12 @@ export const bubbleShows = (call: ActiveCall): boolean => {
   return call.phase.kind !== 'ended' || bubbleOwnsEnd(call);
 };
 
+/** Dans la conversation de l'appel audio, la vignette s'efface : l'en-tête y porte le compteur (#24161). */
+function CallBubbleInPlace({ call, away, held }: { readonly call: ActiveCall; readonly away: boolean; readonly held: boolean }) {
+  const inThread = useHiddenInThread(call);
+  return <CallBubble call={call} away={away || inThread} held={held} />;
+}
+
 export function CallBubbleLayer() {
   const call = useStore(callStore, (state) => state.call);
   const pipOpen = useStore(pipOpenStore, (state) => state.open);
@@ -396,7 +433,7 @@ export function CallBubbleLayer() {
   if (call === null) return null;
   const holding = held === call.callId;
   if (!holding && !bubbleShows(call)) return null;
-  return <CallBubble call={call} away={pipOpen} held={holding} />;
+  return <CallBubbleInPlace call={call} away={pipOpen} held={holding} />;
 }
 
 export default CallBubbleLayer;
