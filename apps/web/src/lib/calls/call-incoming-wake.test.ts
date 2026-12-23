@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import { CALL_RING_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 
@@ -6,14 +6,10 @@ import { callEngineFailureStore, forgetCallEngineFailure, withdrawCallEngineFail
 import { createIncomingWake } from './call-incoming-wake';
 import { bindCallTransport, listenCallEvents, pendingCallMayRing, resetCallTransportForTests, setCallEngineWake } from './call-transport';
 
-const retryBefore = callEngineFailureStore.getState().retry;
-
 afterEach(() => {
   resetCallTransportForTests();
   callEngineFailureStore.setState({ retry: null });
 });
-
-afterAll(() => callEngineFailureStore.setState({ retry: retryBefore }));
 
 type Verdict = 'fail' | 'ok' | 'hang';
 
