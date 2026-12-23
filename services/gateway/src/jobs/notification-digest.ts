@@ -10,6 +10,7 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { EmailService, NotificationDigestEmailData } from '../services/EmailService';
 import { MagicLinkService } from '../services/MagicLinkService';
+import { isPushOnlyNotificationType } from '../services/notifications/push-only-types';
 import { visibleNotificationsWhere } from '../services/notifications/visibleNotificationsWhere';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../utils/recipient-language';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -132,13 +133,13 @@ export class NotificationDigestJob {
       // l'e-mail ramènerait l'utilisateur sur une inbox qui ne la montre pas.
       const unreadNotifs = await this.prisma.notification.findMany({
         where: visibleNotificationsWhere({ unreadOnly: true }),
-        select: { userId: true, delivery: true },
+        select: { userId: true, type: true, delivery: true },
       });
 
       // Group by userId, filtering out already-emailed notifications in application code
       const userCounts = new Map<string, number>();
       for (const n of unreadNotifs) {
-        if (isNotYetEmailed(n.delivery)) {
+        if (isNotYetEmailed(n.delivery) && !isPushOnlyNotificationType(n.type)) {
           userCounts.set(n.userId, (userCounts.get(n.userId) || 0) + 1);
         }
       }
@@ -205,11 +206,11 @@ export class NotificationDigestJob {
     const allUnread = await this.prisma.notification.findMany({
       where: visibleNotificationsWhere({ userId, unreadOnly: true }),
       orderBy: { createdAt: 'desc' },
-      select: { id: true, context: true, createdAt: true, delivery: true },
+      select: { id: true, type: true, context: true, createdAt: true, delivery: true },
     });
 
     // Filter out already emailed in app code
-    const pending = allUnread.filter(n => isNotYetEmailed(n.delivery));
+    const pending = allUnread.filter(n => isNotYetEmailed(n.delivery) && !isPushOnlyNotificationType(n.type));
     if (pending.length === 0) return false;
 
     const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';

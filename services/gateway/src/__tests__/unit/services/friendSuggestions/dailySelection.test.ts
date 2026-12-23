@@ -79,6 +79,7 @@ describe('selectDailySuggestions — les raisons', () => {
       bannerUrl: null,
       accentColor: null,
       profileDecor: { avatarRing: null, banner: null, bannerFrame: null },
+      suggestedOn: '2026-12-02',
     });
   });
 

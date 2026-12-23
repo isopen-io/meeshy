@@ -5,8 +5,8 @@ import { z } from 'zod';
  * passerelle (`GET /api/v1/directory/suggestions`), le web, iOS et Android.
  *
  * Chaque lecteur reçoit, par jour UTC, de `FRIEND_SUGGESTIONS_DAILY_MIN` à
- * `FRIEND_SUGGESTIONS_DAILY_MAX` personnes à ajouter. La sélection est stable
- * toute la journée. Aucune présence ne voyage : les schémas sont stricts et
+ * `FRIEND_SUGGESTIONS_DAILY_MAX` personnes à ajouter, qui rejoignent celles des
+ * jours précédents. La sélection du jour est stable toute la journée. Aucune présence ne voyage : les schémas sont stricts et
  * n'ont aucun champ pour elle, et aucune raison ne dépend de l'activité.
  */
 
@@ -14,10 +14,15 @@ export const FRIEND_SUGGESTIONS_DAILY_MIN = 1;
 export const FRIEND_SUGGESTIONS_DAILY_MAX = 10;
 
 /**
- * Une personne ÉCARTÉE ne revient pas avant ce délai. Une personne déjà
- * proposée, elle, passe après toute personne jamais proposée pendant ce délai
- * et ne revient que pour compléter le quota du jour.
+ * Les propositions s'ACCUMULENT (#26118) : la réponse porte les dernières
+ * personnes proposées et encore disponibles, jusqu'à ce nombre, de la plus
+ * récente à la plus ancienne. Une personne quitte la liste quand une demande,
+ * un lien d'au moins Connaissance ou un message en tête-à-tête existe entre
+ * elle et le lecteur, ou quand il l'écarte.
  */
+export const FRIEND_SUGGESTIONS_POOL_MAX = 100;
+
+/** Une personne ÉCARTÉE ne revient pas avant ce délai. */
 export const FRIEND_SUGGESTION_COOLDOWN_DAYS = 14;
 
 /**
@@ -55,6 +60,8 @@ export const FriendSuggestionReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('shared-language'), languages: z.array(z.string()).min(1) }).strict(),
 ]);
 export type FriendSuggestionReason = z.infer<typeof FriendSuggestionReasonSchema>;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const SuggestionDecorItemSchema = z
   .object({
@@ -95,16 +102,18 @@ export const FriendSuggestionSchema = z
     bannerUrl: z.string().nullable().default(null),
     accentColor: z.string().nullable().default(null),
     profileDecor: FriendSuggestionDecorSchema.default(EMPTY_FRIEND_SUGGESTION_DECOR),
+    /** Le jour UTC où la personne a été proposée ; `null` = un serveur d'avant #26118. */
+    suggestedOn: z.string().regex(DAY).nullable().default(null),
   })
   .strict();
 export type FriendSuggestion = z.infer<typeof FriendSuggestionSchema>;
 
 export const FriendSuggestionsResponseSchema = z
   .object({
-    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    day: z.string().regex(DAY),
     dailyLimit: z.number().int().min(FRIEND_SUGGESTIONS_DAILY_MIN).max(FRIEND_SUGGESTIONS_DAILY_MAX),
     refreshesAt: z.string(),
-    suggestions: z.array(FriendSuggestionSchema).max(FRIEND_SUGGESTIONS_DAILY_MAX),
+    suggestions: z.array(FriendSuggestionSchema).max(FRIEND_SUGGESTIONS_POOL_MAX),
   })
   .strict();
 export type FriendSuggestionsResponse = z.infer<typeof FriendSuggestionsResponseSchema>;
