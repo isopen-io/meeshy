@@ -66,7 +66,7 @@ enum KernelKeptCopy {
         switch messageType.lowercased() {
         case "image": String(localized: "kernel.kept.kind.image", defaultValue: "Photo")
         case "video": String(localized: "kernel.kept.kind.video", defaultValue: "Vidéo")
-        case "audio": String(localized: "kernel.kept.kind.audio", defaultValue: "Message vocal")
+        case "audio": MediaKindLabel.voiceMessageTitle()
         case "location": String(localized: "kernel.kept.kind.location", defaultValue: "Lieu")
         case "poll": String(localized: "kernel.kept.kind.poll", defaultValue: "Sondage")
         case "sticker": String(localized: "kernel.kept.kind.sticker", defaultValue: "Sticker")
