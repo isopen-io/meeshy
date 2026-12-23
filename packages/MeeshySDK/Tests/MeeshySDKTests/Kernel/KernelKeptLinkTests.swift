@@ -91,10 +91,23 @@ struct KernelKeptLinkTests {
         let now = try Self.instant(cards.now)
         #expect(cards.served.count >= 9 && cards.refused.count >= 12)
         for row in cards.served {
-            let card = KernelKeptCard.served(expiresAt: try row.expiresAt.map(Self.instant), isMine: row.isMine, referenceAccess: row.referenceAccess, now: now)
+            let card = KernelKeptCard.served(expiresAt: row.expiresAt, isMine: row.isMine, referenceAccess: row.referenceAccess, now: now)
             #expect(card.rawValue == row.expected, "\(row.label)")
         }
         for row in cards.refused { #expect(KernelKeptCard.refused(status: row.status, code: row.code).rawValue == row.expected, "\(row.label)") }
+    }
+
+    @Test("une échéance illisible est une panne, jamais une publication sans échéance", arguments: ["demain", "", "2026-12-22", "1766397600"])
+    func unreadableExpiry(expiresAt: String) throws {
+        let now = try Self.instant("2026-12-23T10:00:00.000Z")
+        for access in [nil, ReferenceAccess.granted] {
+            #expect(KernelKeptCard.served(expiresAt: expiresAt, isMine: false, referenceAccess: access, now: now) == .unreachable)
+        }
+    }
+
+    @Test("« Réessayer » s'offre dès que la réponse a pu cacher une panne ou une session perdue")
+    func retry() {
+        #expect(KernelKeptCard.allCases.filter(\.offersRetry) == [.unavailable, .unreachable])
     }
 
     @Test("rien du lien ne sort par une description ni par un miroir")

@@ -106,6 +106,7 @@ class KernelKeptLinkTest {
         }
         cards.refused.forEach { assertWithMessage(it.label).that(KernelKeptCard.refused(it.status, it.code).shared()).isEqualTo(it.expected) }
         assertThat(KernelKeptCard.served("demain", isMine = false, referenceAccess = null, nowEpochMs = now)).isEqualTo(KernelKeptCard.UNREACHABLE)
+        assertThat(KernelKeptCard.entries.filter { it.offersRetry }).containsExactly(KernelKeptCard.UNAVAILABLE, KernelKeptCard.UNREACHABLE)
     }
 
     @Test

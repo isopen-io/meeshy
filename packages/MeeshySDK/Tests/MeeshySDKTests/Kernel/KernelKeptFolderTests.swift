@@ -211,7 +211,8 @@ struct KernelKeptFolderTests {
     func blind() async throws {
         let gateway = FakeKeptGateway()
         let file = Data("CONTENU-DU-FICHIER-SECRET".utf8)
-        let message = KeptSample.message("TEXTE-DU-MESSAGE-SECRET", pieces: [KeptSample.piece("NOM-DU-FICHIER-SECRET.txt")])
+        let message = KeptSample.message("TEXTE-DU-MESSAGE-SECRET", pieces: [KeptSample.piece("NOM-DU-FICHIER-SECRET.txt")],
+                                         conversation: "IDENTIFIANT-DE-LA-CONVERSATION", title: "TITRE-DE-LA-CONVERSATION")
         let draft = try KeptSample.draft(message, files: [file])
         let clear = try #require(draft.body?.manifestJSON)
         _ = try await folder(gateway).keep(draft) { nil }
@@ -220,7 +221,8 @@ struct KernelKeptFolderTests {
         for field in [deposit.encryptedManifest, deposit.wrappedDek, await gateway.folderKey ?? ""] {
             sent += Data(field.utf8) + (try #require(Data(base64URLKernel: field)))
         }
-        for word in ["TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName"] {
+        for word in ["TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName",
+                     "IDENTIFIANT-DE-LA-CONVERSATION", "TITRE-DE-LA-CONVERSATION"] {
             #expect(clear.range(of: Data(word.utf8)) != nil)
             #expect(sent.range(of: Data(word.utf8)) == nil)
         }

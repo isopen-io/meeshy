@@ -17,6 +17,7 @@ import me.meeshy.core.kernel.kept.KernelKeptComposition
 import me.meeshy.core.kernel.kept.KernelKeptDraft
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
+import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.kept.keptMessage
@@ -91,14 +92,15 @@ class KernelKeptShelfTest {
     fun `rien de clair n'atteint la passerelle`() = runTest {
         val gateway = FakeKeptGateway()
         val file = "CONTENU-DU-FICHIER-SECRET"
-        val draft = draft(keptMessage("TEXTE-DU-MESSAGE-SECRET", listOf(keptPiece("NOM-DU-FICHIER-SECRET.txt"))), listOf(file.encodeToByteArray()))
+        val origin = KernelKeptOrigin("IDENTIFIANT-DE-LA-CONVERSATION", "m1", conversationTitle = "TITRE-DE-LA-CONVERSATION", wasE2EE = true)
+        val draft = draft(keptMessage("TEXTE-DU-MESSAGE-SECRET", listOf(keptPiece("NOM-DU-FICHIER-SECRET.txt"))).copy(ref = origin), listOf(file.encodeToByteArray()))
         val clear = draft.body!!.manifestJson
         opened(gateway).keep(draft)
         val deposit = gateway.deposits.single()
         val fields = listOf(deposit.encryptedManifest, deposit.wrappedDek, checkNotNull(gateway.folderKey))
         val bytes = fields.map { Base64.getUrlDecoder().decode(it) } + gateway.base.parts.values
         val sent = fields.joinToString() + bytes.joinToString { it.toString(Charsets.ISO_8859_1) }
-        listOf("TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName").forEach {
+        listOf("TEXTE-DU-MESSAGE-SECRET", "NOM-DU-FICHIER-SECRET", "65f0c0c0c0c0c0c0c0c0c0c0", "displayName", "IDENTIFIANT-DE-LA-CONVERSATION", "TITRE-DE-LA-CONVERSATION").forEach {
             assertThat(clear).contains(it)
             assertThat(sent.contains(it)).isFalse()
         }

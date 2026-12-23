@@ -44,8 +44,9 @@ public data class KernelKeptLink(
 }
 
 /**
- * Ce que dit la carte d'un signet. Une panne ne se lit jamais comme une suppression ni comme une absence, et aucune réponse
- * ne retire un signet.
+ * Ce que dit la carte d'un signet. Une panne ne se lit jamais comme une suppression, et aucune réponse ne retire un signet.
+ * « Indisponible » n'est pas une preuve d'absence : la passerelle répond de même quand elle n'a pas reconnu la session du
+ * lecteur ; la carte offre donc toujours « Réessayer ».
  */
 public enum class KernelKeptCard {
     /** Le contenu servi se montre. */
@@ -60,6 +61,8 @@ public enum class KernelKeptCard {
     UNREACHABLE,
     SIGNED_OUT,
     ;
+
+    public val offersRetry: Boolean get() = this == UNAVAILABLE || this == UNREACHABLE
 
     public companion object {
         /** La publication est servie. À relire à chaque affichage : l'échéance passe pendant que la carte est à l'écran. */
