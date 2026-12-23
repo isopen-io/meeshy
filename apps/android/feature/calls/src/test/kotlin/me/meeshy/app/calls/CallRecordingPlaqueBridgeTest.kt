@@ -85,10 +85,6 @@ class CallRecordingPlaqueBridgeTest {
         CallRecordingRequested("c1", "r1", requesterId, listOf("me"), CallRecordingKind.VIDEO, null),
     )
 
-    private fun await(predicate: (CallRecordingPhase) -> Boolean) = runBlocking {
-        withTimeout(5_000) { controller.state.first { predicate(it.phase) } }
-    }
-
     private fun current() = toasts.plaques.value.current
 
     private fun awaitPlaque(id: String) = runBlocking {

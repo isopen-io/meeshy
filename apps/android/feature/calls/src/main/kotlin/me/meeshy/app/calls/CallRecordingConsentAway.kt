@@ -11,10 +11,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -25,7 +27,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.lifecycle.HiltViewModel
-import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.CallRecordingController
 import me.meeshy.sdk.model.call.CallRecordingKind
 import me.meeshy.sdk.model.call.CallRecordingPhase
@@ -113,16 +114,11 @@ internal fun CallRecordingConsentQuestion(
     onAnswer: (accepted: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val who = requesterName.ifBlank { stringResource(R.string.call_recording_someone) }
-    val ask = if (kind == CallRecordingKind.VIDEO) R.string.call_recording_ask_video else R.string.call_recording_ask
-    val words = CallRecordingPlaques.Words(
-        ask = stringResource(ask, who),
-        waiting = stringResource(R.string.call_recording_waiting),
-        accept = stringResource(R.string.call_recording_accept),
-        refuse = stringResource(R.string.call_recording_refuse),
-        cancel = stringResource(R.string.call_recording_cancel),
-    )
-    val plaque = CallRecordingPlaques.question(words)
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val plaque = remember(context, configuration, requesterName, kind) {
+        CallRecordingPlaques.question(context.callRecordingWords(requesterName, kind))
+    }
     Box(modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
         CallPlaqueRow(plaque = plaque, tappable = false, onAnswer = onAnswer, onDismiss = {}, onTap = {})
     }

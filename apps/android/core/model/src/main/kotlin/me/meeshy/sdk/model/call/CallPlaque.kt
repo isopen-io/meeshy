@@ -47,6 +47,9 @@ data class CallPlaqueQueue(private val items: List<CallPlaque> = emptyList()) {
 
     val count: Int get() = items.size
 
+    /** #24230 — la première question de la file, montrée ou en attente derrière la plaque montrée : elle garde la pilule. */
+    val question: CallPlaque? get() = items.firstOrNull { it.holdsThePill }
+
     fun enqueuing(plaque: CallPlaque): CallPlaqueQueue {
         val known = items.indexOfFirst { it.id == plaque.id }
         if (known >= 0) return CallPlaqueQueue(items.mapIndexed { index, item -> if (index == known) plaque else item })

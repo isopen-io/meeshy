@@ -35,20 +35,27 @@ interface CallRecordingPlaqueWording {
 class AndroidCallRecordingPlaqueWording @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : CallRecordingPlaqueWording {
-    override fun words(requesterName: String, kind: CallRecordingKind): CallRecordingPlaques.Words {
-        val who = requesterName.ifBlank { context.getString(R.string.call_recording_someone) }
-        val ask = if (kind == CallRecordingKind.VIDEO) R.string.call_recording_ask_video else R.string.call_recording_ask
-        return CallRecordingPlaques.Words(
-            ask = context.getString(ask, who),
-            waiting = context.getString(R.string.call_recording_waiting),
-            accept = context.getString(R.string.call_recording_accept),
-            refuse = context.getString(R.string.call_recording_refuse),
-            cancel = context.getString(R.string.call_recording_cancel),
-        )
-    }
+    override fun words(requesterName: String, kind: CallRecordingKind): CallRecordingPlaques.Words =
+        context.callRecordingWords(requesterName, kind)
 
     override fun notice(notice: CallRecordingNotice): String =
         context.getString(CallRecordingPresenter.noticeRes(notice))
+}
+
+/**
+ * Les mots de la demande, en UN site (iOS `CallRecordingCopy`) : la plaque, la feuille hors de l'écran d'appel et la
+ * notification d'arrière-plan disent la même phrase. Un demandeur sans nom se lit « un participant ».
+ */
+internal fun Context.callRecordingWords(requesterName: String, kind: CallRecordingKind): CallRecordingPlaques.Words {
+    val who = requesterName.ifBlank { getString(R.string.call_recording_someone) }
+    val ask = if (kind == CallRecordingKind.VIDEO) R.string.call_recording_ask_video else R.string.call_recording_ask
+    return CallRecordingPlaques.Words(
+        ask = getString(ask, who),
+        waiting = getString(R.string.call_recording_waiting),
+        accept = getString(R.string.call_recording_accept),
+        refuse = getString(R.string.call_recording_refuse),
+        cancel = getString(R.string.call_recording_cancel),
+    )
 }
 
 /**

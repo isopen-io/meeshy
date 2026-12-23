@@ -251,7 +251,7 @@ internal fun CallConnectedColumn(
     val shownPlaque = plaques.current
 
     // #24230 : une question ne se cache pas avec le chrome ; un mode (Effets, Montage) la montre en haut ([CallScreen]).
-    val isAsked = shownPlaque?.holdsThePill == true && !inPip && !chromeState.layer.freesTheScreen
+    val isAsked = questionHoldsThePill(plaques, inPip, chromeState.layer.freesTheScreen)
     val pillShown = controlsVisible || isAsked
 
     BoxWithConstraints(modifier) {
