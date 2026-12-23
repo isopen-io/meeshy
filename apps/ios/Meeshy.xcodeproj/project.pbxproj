@@ -4648,6 +4648,7 @@
 		CA3333DF7EF89B9BC11CD890 /* CallRecordingConsentNotifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE04DF20D1523EA027A5080 /* CallRecordingConsentNotifierTests.swift */; };
 		CA35FEEC295D0E7B284B2220 /* RouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20D23507955CFF9872C7900 /* RouterTests.swift */; };
 		32F65624FDF1905FAF8684F3 /* LastScreenKeeperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3CBA6BE08286234D163755 /* LastScreenKeeperTests.swift */; };
+		2B656BE431116130EC4DEF76 /* LastScreenRootPhotoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CC222D7319119CC03386814 /* LastScreenRootPhotoTests.swift */; };
 		CA4C8BB7D639450A61D0E9EA /* RemoteMediaStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD867FBC3168F10FA0DA10D0 /* RemoteMediaStateTests.swift */; };
 		CA4EB2CA50E142A860D05C0C /* ConversationStoryReplyDoor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEFDAB2DF12B82457BB63179 /* ConversationStoryReplyDoor.swift */; };
 		CA5AA0B38CEA5D6A04E09242 /* ProfileLinksMutationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88A5672DBA441977849D19AD /* ProfileLinksMutationsTests.swift */; };
@@ -10313,6 +10314,7 @@
 		C201870156248B71107E6FF5 /* ProviderSubstitutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSubstitutionTests.swift; sourceTree = "<group>"; };
 		C20D23507955CFF9872C7900 /* RouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouterTests.swift; sourceTree = "<group>"; };
 		CE3CBA6BE08286234D163755 /* LastScreenKeeperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastScreenKeeperTests.swift; sourceTree = "<group>"; };
+		8CC222D7319119CC03386814 /* LastScreenRootPhotoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastScreenRootPhotoTests.swift; sourceTree = "<group>"; };
 		C23BF94D5AAD1D4B4741646E /* SleepCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepCenterTests.swift; sourceTree = "<group>"; };
 		C23EE5399ADBBB74848DEB78 /* ConversationVideoInlineMinimalGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationVideoInlineMinimalGuardTests.swift; sourceTree = "<group>"; };
 		C24503025218676515DACAED /* BackgroundTransitionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundTransitionCoordinator.swift; sourceTree = "<group>"; };
@@ -17096,6 +17098,7 @@
 				F1E5232B4A4F6E2295CCDCAB /* RouterNearbyDiscoveryTests.swift */,
 				C20D23507955CFF9872C7900 /* RouterTests.swift */,
 				CE3CBA6BE08286234D163755 /* LastScreenKeeperTests.swift */,
+				8CC222D7319119CC03386814 /* LastScreenRootPhotoTests.swift */,
 				6E4B90811A6A9644680B9DDD /* SceneCommandTargetsTests.swift */,
 				F282E30FE8530879DF9B348A /* ShareLinkAccountReplayTests.swift */,
 				80A6931F6BCF56B490F08E08 /* ShareLinkEntryResolverTests.swift */,
@@ -25125,6 +25128,7 @@
 				6B007F8C210C33111C3CE471 /* RouterNearbyDiscoveryTests.swift in Sources */,
 				CA35FEEC295D0E7B284B2220 /* RouterTests.swift in Sources */,
 				32F65624FDF1905FAF8684F3 /* LastScreenKeeperTests.swift in Sources */,
+				2B656BE431116130EC4DEF76 /* LastScreenRootPhotoTests.swift in Sources */,
 				C7AFCB480B1CD51BB543DB51 /* SafetyAlertNotificationTests.swift in Sources */,
 				C3F6A05CA411165D8FA05F2F /* SafetyNumberVerificationModelTests.swift in Sources */,
 				577CA1C97812C67C8998A6B0 /* SceneCaptionTests.swift in Sources */,

@@ -221,6 +221,7 @@ struct PhoneLastScreenLayer: ViewModifier {
     @ObservedObject var router: Router
     @Binding var showFeed: Bool
     @Binding var feedWasVisibleBeforeNav: Bool
+    var keeper: LastScreenKeeper = .shared
 
     /// Le fil posé PAR-DESSUS une conversation (#21306) est ce qu'on regarde :
     /// c'est lui qui se rouvre.
@@ -233,13 +234,13 @@ struct PhoneLastScreenLayer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .adaptiveOnChange(of: visible) { _, screen in
-                LastScreenKeeper.shared.record(routes: screen.routes, showsFeed: screen.showsFeed)
+                keeper.record(routes: screen.routes, showsFeed: screen.showsFeed)
             }
-            .onReceive(LastScreenKeeper.shared.restorations) { _ in restore() }
+            .onReceive(keeper.restorations) { _ in restore() }
     }
 
     private func restore() {
-        guard let screen = LastScreenKeeper.shared.take(), router.path.isEmpty, !showFeed else { return }
+        guard let screen = keeper.take(), router.path.isEmpty, !showFeed else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -258,16 +259,17 @@ struct PhoneLastScreenLayer: ViewModifier {
 struct TabletLastScreenLayer: ViewModifier {
     let navigationStack: [Route]
     let restore: ([Route]) -> Void
+    var keeper: LastScreenKeeper = .shared
 
     func body(content: Content) -> some View {
         content
             .adaptiveOnChange(of: navigationStack) { _, stack in
-                LastScreenKeeper.shared.record(routes: stack, showsFeed: false)
+                keeper.record(routes: stack, showsFeed: false)
             }
             // Au tour suivant : `restore` passe par les callbacks du routeur,
             // que la racine n'installe qu'à son `onAppear`.
-            .onReceive(LastScreenKeeper.shared.restorations.receive(on: DispatchQueue.main)) { _ in
-                guard let screen = LastScreenKeeper.shared.take(), navigationStack.isEmpty else { return }
+            .onReceive(keeper.restorations.receive(on: DispatchQueue.main)) { _ in
+                guard let screen = keeper.take(), navigationStack.isEmpty else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { restore(screen.routes) }

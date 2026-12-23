@@ -1,5 +1,6 @@
 import XCTest
 import Combine
+import SwiftUI
 import UIKit
 import MeeshySDK
 @testable import Meeshy
@@ -158,5 +159,103 @@ final class LastScreenKeeperTests: XCTestCase {
         center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
 
         XCTAssertEqual(keeper.take()?.routes, [.settings])
+    }
+
+    // MARK: - Les racines posent l'écran, et gravent le suivant
+
+    private final class Stage: ObservableObject {
+        nonisolated deinit {}
+        let router = Router(surfaces: PresentedSurfaceRegistry())
+        @Published var showFeed = false
+        @Published var feedBehind = false
+        @Published var stack: [Route] = []
+    }
+
+    private struct PhoneHost: View {
+        @ObservedObject var stage: Stage
+        let keeper: LastScreenKeeper
+        var body: some View {
+            Color.clear.modifier(PhoneLastScreenLayer(
+                router: stage.router, showFeed: $stage.showFeed,
+                feedWasVisibleBeforeNav: $stage.feedBehind, keeper: keeper))
+        }
+    }
+
+    private struct TabletHost: View {
+        @ObservedObject var stage: Stage
+        let keeper: LastScreenKeeper
+        var body: some View {
+            Color.clear.modifier(TabletLastScreenLayer(
+                navigationStack: stage.stack, restore: { stage.stack = $0 }, keeper: keeper))
+        }
+    }
+
+    private func mount<Content: View>(_ content: Content) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: content)
+        window.isHidden = false
+        return window
+    }
+
+    private func eventually(_ condition: () -> Bool) async {
+        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    func test_phoneLayer_restoresTheStack_andKeepsTheFeedBehindIt() async throws {
+        let keeper = makeKeeper(try makeDefaults())
+        keeper.record(routes: [.settings], showsFeed: true)
+        keeper.offer(conversations: [], isInBackground: false)
+        let stage = Stage()
+        let window = try mount(PhoneHost(stage: stage, keeper: keeper))
+        defer { window.isHidden = true }
+
+        await eventually { stage.router.path == [.settings] }
+
+        XCTAssertEqual(stage.router.path, [.settings])
+        XCTAssertTrue(stage.feedBehind)
+        XCTAssertFalse(stage.showFeed)
+    }
+
+    func test_phoneLayer_neverMovesSomeoneAlreadyElsewhere() async throws {
+        let keeper = makeKeeper(try makeDefaults())
+        keeper.record(routes: [.settings], showsFeed: false)
+        let stage = Stage()
+        stage.router.path = [.notifications]
+        let window = try mount(PhoneHost(stage: stage, keeper: keeper))
+        defer { window.isHidden = true }
+        keeper.offer(conversations: [], isInBackground: false)
+        try? await Task.sleep(for: .milliseconds(200))
+
+        XCTAssertEqual(stage.router.path, [.notifications])
+    }
+
+    func test_phoneLayer_recordsEveryMove() async throws {
+        let keeper = makeKeeper(try makeDefaults())
+        let stage = Stage()
+        let window = try mount(PhoneHost(stage: stage, keeper: keeper))
+        defer { window.isHidden = true }
+        try? await Task.sleep(for: .milliseconds(100))
+        stage.router.path = [.links]
+
+        await eventually { keeper.lastScreen(conversations: []) != nil }
+
+        XCTAssertEqual(keeper.lastScreen(conversations: [])?.routes, [.links])
+    }
+
+    func test_tabletLayer_restoresThePanel_andRecordsTheNextOne() async throws {
+        let keeper = makeKeeper(try makeDefaults())
+        keeper.record(routes: [.settings], showsFeed: false)
+        keeper.offer(conversations: [], isInBackground: false)
+        let stage = Stage()
+        let window = try mount(TabletHost(stage: stage, keeper: keeper))
+        defer { window.isHidden = true }
+
+        await eventually { stage.stack == [.settings] }
+        XCTAssertEqual(stage.stack, [.settings])
+
+        stage.stack = [.links]
+        await eventually { keeper.lastScreen(conversations: [])?.routes == [.links] }
+        XCTAssertEqual(keeper.lastScreen(conversations: [])?.routes, [.links])
     }
 }
