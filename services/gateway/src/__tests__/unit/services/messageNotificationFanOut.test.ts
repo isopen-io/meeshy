@@ -89,9 +89,7 @@ function makePrisma(options: {
     },
     messageAttachment: { findMany: jest.fn<any>().mockResolvedValue(options.attachments ?? []) },
     userConversationPreferences: {
-      findMany: jest
-        .fn<any>()
-        .mockResolvedValue((options.suppressed ?? []).map((userId) => ({ userId }))),
+      findMany: jest.fn<any>().mockResolvedValue((options.suppressed ?? []).map((userId) => ({ userId }))),
     },
   };
 }

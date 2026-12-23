@@ -209,6 +209,22 @@ describe('createCallDeviceHolders — un compte sans tenue ne relit pas le magas
     expect(await holders.refusesSignal(candidate('socket-B'))).toBe(true);
   });
 
+  it("une absence lue pendant que ce nœud désignait n'efface pas la désignation : le perdant reste refusé", async () => {
+    const { shared, node } = watched();
+    const holders = node();
+    const read = jest.spyOn(shared.store, 'getStrict');
+    const gate: { open?: () => void } = {};
+    read.mockImplementationOnce(() => new Promise((resolve) => { gate.open = () => resolve(null); }));
+    const inFlight = holders.refusesSignal(candidate('socket-B'));
+
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    gate.open!();
+    await inFlight;
+
+    expect(await holders.refusesSignal(candidate('socket-B'))).toBe(true);
+    expect(await holders.refusesJoin(claim('socket-B'))).toBe(true);
+  });
+
   it("une offre ne se fie pas à l'absence retenue : elle relit", async () => {
     const { node } = watched();
     const holders = node();
