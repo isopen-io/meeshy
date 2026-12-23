@@ -28,7 +28,6 @@ struct TwoFactorSetupView: View {
     @State private var step: SetupStep = .loading
     @State private var verificationCode = ""
     @State private var verifying = false
-    @State private var codeError: String?
     @State private var copiedKey = false
     @State private var copiedCodes = false
     @State private var delays = DelayedActions()
@@ -193,12 +192,6 @@ struct TwoFactorSetupView: View {
                     verificationCode = String(newValue.prefix(6).filter(\.isNumber))
                 }
 
-            if let codeError {
-                Text(codeError)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                    .foregroundStyle(MeeshyColors.error)
-            }
-
             MeeshyButton(String(localized: "2fa_verify_button", defaultValue: "Vérifier et activer"),
                          kind: .primary, width: .fill, isPending: verifying, action: submitVerification)
             .disabled(verificationCode.count != 6 || verifying)
@@ -313,16 +306,14 @@ struct TwoFactorSetupView: View {
 
     private func submitVerification() {
         verifying = true
-        codeError = nil
         Task {
             await viewModel.enable(code: verificationCode)
             if !viewModel.recoveryCodes.isEmpty {
                 HapticFeedback.success()
                 celebrate { step = .showBackupCodes(viewModel.recoveryCodes) }
             } else {
-                HapticFeedback.error()
                 let message = viewModel.error ?? String(localized: "twofactor.error.invalidCode", defaultValue: "Code invalide. Vérifiez et réessayez.", bundle: .main)
-                animate { codeError = message }
+                FeedbackToastManager.shared.showNotice(message)
                 viewModel.clearError()
             }
             verifying = false
@@ -344,7 +335,6 @@ struct TwoFactorDisableView: View {
     @State private var disableCode = ""
     @State private var disablePassword = ""
     @State private var disabling = false
-    @State private var disableError: String?
 
     private let tfaColor = MeeshyColors.indigo500
 
@@ -406,12 +396,6 @@ struct TwoFactorDisableView: View {
                             disableCode = String(newValue.prefix(6).filter(\.isNumber))
                         }
 
-                    if let disableError {
-                        Text(disableError)
-                            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                            .foregroundStyle(MeeshyColors.error)
-                    }
-
                     MeeshyButton(String(localized: "2fa_confirm_disable", defaultValue: "Confirmer la désactivation"),
                                  kind: .danger, width: .fill, isPending: disabling, action: submitDisable)
                     .disabled(disableCode.count != 6 || disablePassword.isEmpty || disabling)
@@ -437,15 +421,13 @@ struct TwoFactorDisableView: View {
 
     private func submitDisable() {
         disabling = true
-        disableError = nil
         Task {
             await viewModel.disable(code: disableCode, password: disablePassword)
             if !viewModel.isEnabled {
                 HapticFeedback.success()
                 onComplete()
             } else {
-                HapticFeedback.error()
-                disableError = viewModel.error ?? String(localized: "twofactor.error.invalidCode", defaultValue: "Code invalide. Vérifiez et réessayez.", bundle: .main)
+                FeedbackToastManager.shared.showNotice(viewModel.error ?? String(localized: "twofactor.error.invalidCode", defaultValue: "Code invalide. Vérifiez et réessayez.", bundle: .main))
                 viewModel.clearError()
             }
             disabling = false

@@ -192,7 +192,9 @@ async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
 
   app.decorate('prisma', {
-    userMessageDeletion: { findMany: jest.fn(async () => []) },
+    userMessageDeletion: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     message: {
       findFirst: jest.fn().mockResolvedValue(mockMessage),
       update: jest.fn().mockResolvedValue({ ...mockMessage, isEdited: true }),

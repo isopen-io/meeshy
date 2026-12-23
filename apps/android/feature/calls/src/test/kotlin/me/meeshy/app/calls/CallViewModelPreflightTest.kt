@@ -27,6 +27,8 @@ import me.meeshy.sdk.model.call.CallSound
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.TelecomConnectionUpdate
+import me.meeshy.sdk.outbox.ConversationPlaintextVerdict
+import me.meeshy.sdk.outbox.OutboxAdmissionVerdict
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.AppStatePresenceReporter
 import me.meeshy.sdk.socket.CallSignalManager
@@ -100,6 +102,8 @@ class CallViewModelPreflightTest {
         Dispatchers.resetMain()
     }
 
+    private var verdict = OutboxAdmissionVerdict.ADMIT
+
     private fun vm() = CallViewModel(
         signalManager, coordinator, sessionRepository,
         object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
@@ -133,6 +137,7 @@ class CallViewModelPreflightTest {
         videoFallbackAnnouncer = fallbackAnnouncer,
         preflightAnnouncer = announcer,
         ringGuard = CallRingGuardController(),
+        voicemailSeal = CallVoicemailSeal(ConversationPlaintextVerdict { verdict }),
     )
 
     @Test
@@ -252,6 +257,41 @@ class CallViewModelPreflightTest {
 
         assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Missed)
         assertThat(vm.endProposes()).isTrue()
+    }
+
+    private fun assertUnansweredCallOffersNothing(refused: OutboxAdmissionVerdict) {
+        verdict = refused
+        val vm = vm()
+        vm.start(outgoing)
+
+        dispatcher.scheduler.advanceTimeBy(45_000)
+        dispatcher.scheduler.runCurrent()
+
+        assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Missed)
+        assertThat(vm.endProposes()).isFalse()
+    }
+
+    @Test
+    fun `an unanswered call to an end-to-end conversation offers no message (24756)`() {
+        assertUnansweredCallOffersNothing(OutboxAdmissionVerdict.WITHHOLD)
+    }
+
+    @Test
+    fun `an unanswered call whose conversation regime is unknown offers no message (24756)`() {
+        assertUnansweredCallOffersNothing(OutboxAdmissionVerdict.WAIT)
+    }
+
+    @Test
+    fun `a dismissed end screen forgets the conversation regime it read (24756)`() {
+        val vm = vm()
+        vm.start(outgoing)
+        dispatcher.scheduler.advanceTimeBy(45_000)
+        dispatcher.scheduler.runCurrent()
+        assertThat(vm.voicemailSeal.reading.value.sealedIn(outgoing.conversationId)).isFalse()
+
+        vm.dismiss()
+
+        assertThat(vm.voicemailSeal.reading.value).isEqualTo(CallVoicemailReading())
     }
 
     @Test

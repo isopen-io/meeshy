@@ -103,10 +103,15 @@ describeWithRedisServer('La fenêtre d’un débit est FIXE, même après un ren
     await new Promise((resolve) => setTimeout(resolve, 1_200));
 
     const info = await limiteur.consume('acteur-2', 1);
-    const vivante = Math.ceil((Date.now() + (await redis.pttl(cleDe('acteur-2')))) / 1000);
+    const echeance = Date.now() + (await redis.pttl(cleDe('acteur-2')));
 
+    // `reset` est une seconde ENTIÈRE et l'échéance se relit quelques ms plus
+    // tard : autour d'un changement de seconde, l'égalité stricte échouait au
+    // hasard. Le jeu reste loin des 1 200 ms de l'ancienne fenêtre.
+    const jeuMs = 250;
     expect(info).not.toBeNull();
-    expect(info?.reset).toBe(vivante);
+    expect(info?.reset).toBeGreaterThanOrEqual(Math.ceil((echeance - jeuMs) / 1000));
+    expect(info?.reset).toBeLessThanOrEqual(Math.ceil((echeance + jeuMs) / 1000));
   });
 
   /**

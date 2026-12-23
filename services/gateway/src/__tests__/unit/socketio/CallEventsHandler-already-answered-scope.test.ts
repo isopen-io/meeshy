@@ -153,6 +153,8 @@ function makeSignalSession(overrides: Partial<{ answeredAt: Date | null; initiat
     initiatorId: overrides.initiatorId ?? CALLER_ID,
     answeredAt: 'answeredAt' in overrides ? overrides.answeredAt : null,
     status: 'ringing',
+    conversation: { type: 'direct' },
+    invitedUserIds: [],
     participants: [
       { participantId: CALLER_PARTICIPANT_ROW_ID, leftAt: null, participant: { userId: CALLER_ID } },
       { participantId: CALLEE_PARTICIPANT_ROW_ID, leftAt: null, participant: { userId: CALLEE_ID } },

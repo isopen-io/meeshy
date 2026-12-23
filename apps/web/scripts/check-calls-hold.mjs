@@ -20,7 +20,10 @@
  *  4. de nouveau en attente, la caméra s'éteint (permis), puis se rallumer est
  *     refusé : la plaque dit « Vidéo indisponible pendant la mise en attente de
  *     l’appel » et la caméra reste éteinte ;
- *  5. aucune erreur de page.
+ *  5. un appel vidéo décroché micro DÉJÀ muet (appel GSM en cours, #26039) :
+ *     « En attente » dès la connexion, le pair reçoit `enabled: false`, et tout
+ *     repart quand le micro est rendu ;
+ *  6. aucune erreur de page.
  */
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
@@ -52,6 +55,7 @@ const ARM_PEER_AND_CAPTURE = () => {
   const original = MediaDevices.prototype.getUserMedia;
   MediaDevices.prototype.getUserMedia = async function getUserMedia(constraints) {
     const stream = await original.call(this, constraints);
+    if (probe.micTaken === true) for (const track of stream.getAudioTracks()) Object.defineProperty(track, 'muted', { configurable: true, get: () => true });
     probe.tracks.push(...stream.getTracks());
     return stream;
   };
@@ -80,14 +84,15 @@ const openActions = async (page) => {
   await auRepos(page, { selecteur: '[data-call-screen]' });
 };
 
-const startConnectedAudioCall = async (page) => {
+const startConnectedCall = async (page, kind = 'Appel vocal', { micTaken = false } = {}) => {
   await page.goto(`${BASE}/chats`, { waitUntil: 'load' });
   await page.waitForSelector('[data-row] a');
   const first = await page.$eval('[data-row]', (el) => el.getAttribute('data-row'));
   await page.click(`[data-row="${first}"] a`);
   await page.waitForURL(`**/c/${first}`);
+  await page.evaluate((taken) => (window.__gateCapture.micTaken = taken), micTaken);
   await page.click('[data-thread-call="menu"]');
-  await page.getByRole('menuitem', { name: 'Appel vocal' }).click();
+  await page.getByRole('menuitem', { name: kind }).click();
   return appears(page, '[data-call-screen="connected"]', 15_000);
 };
 
@@ -104,7 +109,7 @@ try {
 
     try {
       // ------------------------------------------------ 1. un appel connecté, caméra allumée
-      check(await startConnectedAudioCall(page), `${label} : l'appel vocal se connecte au pair`);
+      check(await startConnectedCall(page), `${label} : l'appel vocal se connecte au pair`);
       await openActions(page);
       await page.click('button[aria-label="Activer la caméra"]');
       check(await appears(page, 'button[aria-label="Couper la caméra"]'), `${label} : la caméra s'allume`);
@@ -135,6 +140,17 @@ try {
       check((await lastVideoToggle(page)) === false, `${label} : le pair ne reçoit aucune vidéo`);
       check(await systemMute(page, false), `${label} : la piste du micro reprend`);
       check(await detached(page, HOLD), `${label} : « En attente » repart`);
+
+      await page.click('[data-call-screen] button[aria-label="Raccrocher"]');
+
+      // ------------------------------------------------ 5. micro déjà repris au décroché (#26039)
+      check(await startConnectedCall(page, 'Appel vidéo', { micTaken: true }), `${label} : un appel vidéo se connecte micro déjà repris`);
+      check(await attached(page, HOLD), `${label} : « En attente » dès la connexion`);
+      check(await holdSays(page, 'En attente'), `${label} : la pastille dit « En attente » dès la connexion`);
+      check(await peerVideo(page, false), `${label} : le pair reçoit call:toggle-video enabled false dès la connexion`);
+      check(await systemMute(page, false), `${label} : le micro est rendu`);
+      check(await detached(page, HOLD), `${label} : « En attente » repart`);
+      check(await peerVideo(page, true), `${label} : le pair retrouve la vidéo`);
 
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await page.click('[data-call-screen] button[aria-label="Raccrocher"]');

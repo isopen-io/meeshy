@@ -849,27 +849,27 @@ final class CallPillLabelsTests: XCTestCase {
         return try XCTUnwrap(unite["value"] as? String)
     }
 
-    // Les tests d'exécution tournent dans la langue du simulateur (en en CI) :
-    // on compare au catalogue dans cette langue, la langue française est gardée
-    // par le test de catalogue ci-dessous.
+    /// La langue que l'app sert dans CE processus : l'attendu s'y lit, quel que soit le simulateur.
+    private static var langueCourante: String { Bundle.main.preferredLocalizations.first ?? "fr" }
+
     func test_moreLabel_whenExpanded_isTheHideAction() throws {
         let chaines = try Self.catalogue()
-        XCTAssertEqual(CallControlsCopy.moreLabel(isExpanded: true), try Self.valeur(chaines, cle: "call.control.more.hide", langue: "en"))
+        XCTAssertEqual(CallControlsCopy.moreLabel(isExpanded: true), try Self.valeur(chaines, cle: "call.control.more.hide", langue: Self.langueCourante))
     }
 
     func test_moreLabel_whenCollapsed_isTheShowAction() throws {
         let chaines = try Self.catalogue()
-        XCTAssertEqual(CallControlsCopy.moreLabel(isExpanded: false), try Self.valeur(chaines, cle: "call.control.more.show", langue: "en"))
+        XCTAssertEqual(CallControlsCopy.moreLabel(isExpanded: false), try Self.valeur(chaines, cle: "call.control.more.show", langue: Self.langueCourante))
     }
 
     func test_cameraLabel_whenEnabled_isTurnOff() throws {
         let chaines = try Self.catalogue()
-        XCTAssertEqual(CallControlsCopy.cameraLabel(isEnabled: true), try Self.valeur(chaines, cle: "call.control.camera.off", langue: "en"))
+        XCTAssertEqual(CallControlsCopy.cameraLabel(isEnabled: true), try Self.valeur(chaines, cle: "call.control.camera.off", langue: Self.langueCourante))
     }
 
     func test_cameraLabel_whenDisabled_isTurnOn() throws {
         let chaines = try Self.catalogue()
-        XCTAssertEqual(CallControlsCopy.cameraLabel(isEnabled: false), try Self.valeur(chaines, cle: "call.control.camera.on", langue: "en"))
+        XCTAssertEqual(CallControlsCopy.cameraLabel(isEnabled: false), try Self.valeur(chaines, cle: "call.control.camera.on", langue: Self.langueCourante))
     }
 
     // Le bouton Caméra autour de ma vignette est le même bouton que celui de la
@@ -889,7 +889,7 @@ final class CallPillLabelsTests: XCTestCase {
 
     func test_outputLabel_isTheAudioOutput() throws {
         let chaines = try Self.catalogue()
-        XCTAssertEqual(CallControlsCopy.outputAudioLabel, try Self.valeur(chaines, cle: "call.control.output.a11y", langue: "en"))
+        XCTAssertEqual(CallControlsCopy.outputAudioLabel, try Self.valeur(chaines, cle: "call.control.output.a11y", langue: Self.langueCourante))
     }
 
     func test_catalogue_francais_portLesMotsDeLaPlanche() throws {

@@ -27,4 +27,11 @@ class CallHeaderHostedCallTest {
         assertThat(CallHeaderSnapshot.IDLE.hostsCall("conv-1")).isFalse()
         assertThat(CallHeaderSnapshot(isActive = false, conversationId = "conv-1").hostsCall("conv-1")).isFalse()
     }
+
+    @Test
+    fun `the hosting conversation offers the counter alone, the others every action`() {
+        val hosted = CallHeaderSnapshot(isActive = true, conversationId = "conv-1")
+        assertThat(hosted.headerOffer("conv-1")).isEqualTo(CallHeaderOffer.CounterOnly)
+        assertThat(hosted.headerOffer("conv-2")).isEqualTo(CallHeaderOffer.AllActions)
+    }
 }

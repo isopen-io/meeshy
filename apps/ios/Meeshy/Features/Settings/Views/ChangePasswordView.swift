@@ -16,7 +16,6 @@ struct ChangePasswordView: View {
     @State private var newPassword = ""
     @State private var confirmPassword = ""
     @State private var isSaving = false
-    @State private var errorMessage: String?
     @State private var showSuccess = false
     /// #9186 — `security.hasPassword` servi par la passerelle ; `nil` tant
     /// qu'il est inconnu, et le formulaire reste celui d'un changement.
@@ -195,14 +194,6 @@ struct ChangePasswordView: View {
 
     private var saveButton: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(MeeshyColors.error)
-                    .multilineTextAlignment(.center)
-                    .transition(.opacity)
-            }
-
             MeeshyButton(form.asksCurrentPassword
                          ? String(localized: "auth.password.change.submit", defaultValue: "Changer le mot de passe", bundle: .main)
                          : String(localized: "auth.password.set.submit", defaultValue: "Définir le mot de passe", bundle: .main),
@@ -299,20 +290,11 @@ struct ChangePasswordView: View {
 
     // MARK: - Actions
 
-    /// Le message d'erreur se fond sous le bouton : sa transition ne jouait
-    /// jamais, faute de transaction animée autour de la mutation.
-    private func showError(_ message: String?) {
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            errorMessage = message
-        }
-    }
-
     private func changePassword() {
         guard isValid else { return }
         let submitted = form
 
         isSaving = true
-        errorMessage = nil
         focusedField = nil
 
         Task {
@@ -331,19 +313,18 @@ struct ChangePasswordView: View {
                 _ = await cancellableSleep(for: .milliseconds(1500))
                 dismiss()
             } catch let error as MeeshyError {
-                HapticFeedback.error()
                 // Le stack réseau ne lève que MeeshyError (pas APIError) : un 400
                 // = « mot de passe actuel incorrect » → message localisé dédié.
-                if case .server(let statusCode, let msg) = error {
-                    showError(statusCode == 400 && submitted.asksCurrentPassword
-                        ? String(localized: "auth.password.change.error.current", defaultValue: "Mot de passe actuel incorrect", bundle: .main)
-                        : msg)
+                if case .server(400, _) = error, submitted.asksCurrentPassword {
+                    FeedbackToastManager.shared.showNotice(
+                        String(localized: "auth.password.change.error.current", defaultValue: "Mot de passe actuel incorrect", bundle: .main))
+                } else if case .server(_, let message) = error {
+                    FeedbackToastManager.shared.showError(message)
                 } else {
-                    showError(error.localizedDescription)
+                    FeedbackToastManager.shared.showError(error.localizedDescription)
                 }
             } catch {
-                HapticFeedback.error()
-                showError(String(localized: "common.error.generic", defaultValue: "Une erreur est survenue", bundle: .main))
+                FeedbackToastManager.shared.showError(String(localized: "common.error.generic", defaultValue: "Une erreur est survenue", bundle: .main))
             }
             isSaving = false
         }

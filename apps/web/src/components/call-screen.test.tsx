@@ -982,8 +982,8 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
 
   const tapStage = (view: ReturnType<typeof mount>) => act(() => (view.find('[data-call-stage-surface]') as HTMLElement | null)?.click());
 
-  test('les sous-titres vivent DANS la pilule, (…) les range, et ils ne s’effacent pas avec les commandes : la pilule rangée les garde dans son verre, qui se resserre (#17343, loi 11, G1.3)', async () => {
-    const view = mount({ isGroup: true, cameraOn: true, members: peers, captionsMode: 'translated' });
+  test('les sous-titres vivent DANS la pilule, (…) ouvert les garde (#24206), et ils ne s’effacent pas avec les commandes : la pilule rangée les garde dans son verre, qui se resserre (#17343, loi 11, G1.3)', async () => {
+    const view = mount({ isGroup: true, cameraOn: true, members: peers, captionsMode: 'translated', captions: [{ id: 'w-1', speakerId: 'u-peer', speakerName: 'Amina', original: 'Line 1', translated: 'Ligne 1', pair: { from: 'en', to: 'fr' }, isFinal: true, at: 1, mine: false }] });
     await act(async () => {
       await import('./call-captions-panel');
     });
@@ -991,7 +991,7 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     expect(panel()?.getAttribute('data-call-captions-surface')).toBe('inset');
     expect(panel()?.closest('[data-call-control-pill]')).not.toBeNull();
     view.press('[data-call-more]');
-    expect(panel()?.closest('[data-leaving]')).not.toBeNull();
+    expect(panel()?.closest('[data-leaving]')).toBeNull();
     view.press('[data-call-more]');
     expect(panel()?.getAttribute('data-call-captions-surface')).toBe('inset');
     expect(panel()?.closest('[data-leaving]')).toBeNull();

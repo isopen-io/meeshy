@@ -11,11 +11,32 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { callActions } from '@/lib/calls/call-actions';
 import { rememberCallIdentity } from '@/lib/calls/call-notice';
-import { callStore, liveCallIn, type CallMedia } from '@/lib/calls/call-store';
+import { callStore, elapsedSeconds, formatCallClock, liveCallIn, type CallMedia } from '@/lib/calls/call-store';
 import { conversationActiveCallQuery } from '@/lib/calls/conversation-active-call-query';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+
+/** Le compteur « appel en cours » (`returnToCallIndicator` d'iOS) : point vert, combiné, durée quand l'appel est établi. */
+function ReturnCounter({ conversationId }: { readonly conversationId: string }) {
+  const call = useStore(callStore, (state) => liveCallIn(state, conversationId));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const handle = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(handle);
+  }, []);
+  return (
+    <span
+      aria-hidden="true"
+      className="flex items-center gap-1 whitespace-nowrap rounded-chip px-2.5 text-check font-semibold tabular-nums"
+      style={{ height: 30, color: 'var(--color-success)', backgroundColor: 'color-mix(in srgb, var(--color-success) 8%, transparent)' }}
+    >
+      <span className="size-[7px] rounded-full" style={{ background: 'var(--color-success)' }} />
+      <Glyph name="phone" size={12} />
+      {call === null || call.connectedAt === null ? null : <span data-thread-call-clock="">{formatCallClock(elapsedSeconds(call, now))}</span>}
+    </span>
+  );
+}
 
 /**
  * **LE BOUTON D'APPEL DU FIL** (#6382, #8045) — iOS pose deux boutons,
@@ -128,10 +149,8 @@ export function ThreadCallButton({
   }
   if (live) {
     return (
-      <button type="button" className={CHROME_ACTION_HIT_CLASS} style={{ color: 'var(--color-ok)' }} aria-label={translate(language, 'call.action.return')} onClick={callActions.expand} data-thread-call="return">
-        <ChromeActionDisc>
-          <Glyph name="phone" size={13} />
-        </ChromeActionDisc>
+      <button type="button" className="chrome-action grid min-h-11 min-w-11 shrink-0 place-items-center focus-visible:outline-2 focus-visible:outline-offset-2" style={{ outlineColor: 'var(--color-success)' }} aria-label={translate(language, 'call.action.return')} onClick={callActions.expand} data-thread-call="return">
+        <ReturnCounter conversationId={conversationId} />
       </button>
     );
   }

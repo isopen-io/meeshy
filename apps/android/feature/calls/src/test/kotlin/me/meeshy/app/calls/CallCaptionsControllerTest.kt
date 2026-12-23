@@ -14,6 +14,9 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.call.CallCaptionsGate
+import me.meeshy.sdk.model.call.CallCaptionsState
+import me.meeshy.sdk.model.call.CallJournalSegment
+import me.meeshy.sdk.model.call.CallLiveJournal
 import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallParticipantLeftPayload
@@ -243,6 +246,18 @@ class CallCaptionsControllerTest {
         job.cancel()
 
         assertThat(asked).isEqualTo(1)
+    }
+
+    @Test
+    fun `#24207 the chip says whether somebody has spoken`() {
+        val segment = CallJournalSegment(
+            wireId = "w", speakerId = "u", speakerDisplayName = "Awa", text = "Salut", language = "fr",
+            isFinal = true, capturedAtMs = 0,
+        )
+        val spoken = CallCaptionsState(gate = CallCaptionsGate.Open, journal = CallLiveJournal().receive(segment))
+
+        assertThat(CallCaptionsChip.of(CallCaptionsState(gate = CallCaptionsGate.Open)).hasLines).isFalse()
+        assertThat(CallCaptionsChip.of(spoken).hasLines).isTrue()
     }
 
     @Test

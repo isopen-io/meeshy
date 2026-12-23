@@ -16,17 +16,47 @@ class CallVignetteWiringTest {
     private val vignette = source("../feature/calls/src/main/kotlin/me/meeshy/app/calls/CallVignette.kt")
 
     @Test
-    fun `the pill collapses into the vignette and the two never show together`() {
-        assertThat(app).contains("onCollapse = { callVignette = true }")
-        assertThat(app).contains("val showsCallPill = callReduced && !callVignette")
-        assertThat(app).contains("CallReducedVignetteHost(callReduced, callVignette,")
+    fun `one reduced form at a time, decided by the pure presence law (#24160)`() {
+        val reduced = source("src/main/kotlin/me/meeshy/app/navigation/ReducedCall.kt")
+        assertThat(reduced).contains("CallReducedPresence.resolve(")
+        assertThat(reduced).contains("CallReducedForm.reducedMode(isVideo)")
+        assertThat(app).contains("val showsCallPill = reducedCall.presence == CallReducedPresence.Pill")
+        assertThat(source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt"))
+            .contains("val vignetteShown = reducedCall.presence == CallReducedPresence.Vignette")
         assertThat(source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt"))
             .contains("if (vignetteShown || farewell.shown) {")
     }
 
     @Test
+    fun `the vignette pushed to the top becomes the pill, the pulled pill the vignette (#24160)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(host).contains("onDock = { reducedCall.choose(CallReducedShape.Pill) },")
+        assertThat(host).contains("CallPillPull(")
+        assertThat(host).contains("CallReducedForm.UNDOCKED_VERTICAL_FRACTION")
+    }
+
+    @Test
+    fun `the edge pill holds across the reduced call and returns to the vignette on reopen (#24349)`() {
+        val reduced = source("src/main/kotlin/me/meeshy/app/navigation/ReducedCall.kt")
+        assertThat(reduced).contains("onEdge = it.onEdge")
+        assertThat(reduced).contains("CallVignettePlacement(trailing, fraction, onEdge)")
+        assertWithMessage("la fin la dit encore sur la pilule").that(reduced)
+            .contains("if (!isReduced && !ended) onEdge = false")
+    }
+
+    @Test
+    fun `the system picture in picture covers the app outside the video call screen (#24156)`() {
+        val pipAt = app.indexOf("CallSystemPipHost(callViewModel, onCallScreen)")
+        assertThat(pipAt).isGreaterThan(-1)
+        // La fenêtre flottante ne montre que l'appel : aucun calque de l'app ne se pose par-dessus sa carte.
+        listOf("OnboardingHost(", "VisitorContentHost(", "OverlayHost()", "LoggingOutVeil(").forEach { layer ->
+            assertWithMessage("après $layer").that(pipAt).isGreaterThan(app.indexOf(layer))
+        }
+    }
+
+    @Test
     fun `the vignette is mounted above the navigation and the in-app banners`() {
-        val vignetteAt = app.indexOf("CallReducedVignetteHost(callReduced")
+        val vignetteAt = app.indexOf("CallReducedVignetteHost(reducedCall")
         assertWithMessage("après la navigation").that(vignetteAt).isGreaterThan(app.indexOf("NavHost("))
         assertWithMessage("après la bannière in-app").that(vignetteAt).isGreaterThan(app.indexOf("NotificationBannerHost("))
     }

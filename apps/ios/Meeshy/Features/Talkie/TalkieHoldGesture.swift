@@ -78,7 +78,7 @@ struct TalkieHoldModifier: ViewModifier {
         pressedAt = nil
         Task { await sender.release() }
         guard quick else { return }
-        FeedbackToastManager.shared.showNotice(ProfileTalkieWording.holdReminder(delivery))
+        TalkieHoldReminder.show(delivery)
     }
 }
 
@@ -128,7 +128,7 @@ struct TalkieLongHoldModifier: ViewModifier {
             .onDisappear { end() }
             .modifier(PhoneUnreachableLastingReader(userId: userId, lasting: $unreachableLasting))
             .accessibilityAction(named: Text(ProfileTalkieWording.holdA11y(name: displayName, delivery: delivery))) {
-                FeedbackToastManager.shared.showNotice(ProfileTalkieWording.holdReminder(delivery))
+                TalkieHoldReminder.show(delivery)
             }
     }
 
@@ -159,5 +159,14 @@ struct TalkieLongHoldModifier: ViewModifier {
         pressed = false
         onHold?(false)
         Task { await sender.release() }
+    }
+}
+
+/// « Garde le doigt appuyé » : un rappel, ni une limite ni un refus. Il garde la couleur de l'information (#26115).
+@MainActor
+enum TalkieHoldReminder {
+    static func show(_ delivery: TalkieDelivery) {
+        HapticFeedback.warning()
+        FeedbackToastManager.shared.show(ProfileTalkieWording.holdReminder(delivery), type: .info)
     }
 }

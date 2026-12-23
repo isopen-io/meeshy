@@ -58,6 +58,7 @@ import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.CallSpeakerColor
 import me.meeshy.sdk.model.call.CallButtonRole
 import me.meeshy.sdk.model.call.CallCaptionsFooter
+import me.meeshy.sdk.model.call.CallJournalButtonMetrics
 import me.meeshy.sdk.model.call.CallJournalFollow
 import me.meeshy.sdk.model.call.CallJournalSizing
 import me.meeshy.sdk.model.call.CallLiveCaptionLine
@@ -67,6 +68,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
 
 private val CAPTION_TARGET = 48.dp
+private val JOURNAL_DISC_HEIGHT = CallJournalButtonMetrics.VISUAL_HEIGHT_DP.dp
 
 /**
  * The whole call, DRAWN IN THE PILL in place of the captions (#17343, iOS `CallJournalPanel`): a header (« Journal » on
@@ -142,8 +144,8 @@ private const val JOURNAL_FOOT_LINES = 2
 /**
  * #17964 — « Journal » at the foot: at rest under the captions, a glass chip that opens the journal; journal open in the
  * pill, at the same place, a solid white disc with dark icon and text that closes it (P6, P9b — as the column of the wide
- * screen, #17932). ONE piece for both states, of the same glass atom as the other buttons of the call, a 48 dp target:
- * TalkBack reads a toggle, and the hint « Opens every sentence of the call » stays on the state that opens. Mirrors iOS
+ * screen, #17932). ONE piece for both states, of the same glass atom as the other buttons of the call. #24207 — the disc is
+ * drawn two fifths shorter ([CallJournalButtonMetrics]) inside a 48 dp target: TalkBack reads a toggle, and the hint « Opens every sentence of the call » stays on the state that opens. Mirrors iOS
  * `CallJournalButton(isOpen:)`.
  */
 @Composable
@@ -152,29 +154,33 @@ internal fun CallJournalButton(isOpen: Boolean, onClick: () -> Unit) {
     val pressed by source.collectIsPressedAsState()
     val hint = stringResource(R.string.call_captions_journal_hint)
     val ink = if (isOpen) MeeshyPalette.Indigo950 else Color.White
-    CallGlassButtonSurface(
-        role = if (isOpen) CallButtonRole.Active else CallButtonRole.Neutral,
-        shape = CircleShape,
-        isPressed = pressed,
+    Box(
         modifier = Modifier
             .defaultMinSize(minHeight = CAPTION_TARGET, minWidth = CAPTION_TARGET)
-            .clip(CircleShape)
             .clickable(interactionSource = source, indication = null, onClickLabel = hint.takeUnless { isOpen }, role = Role.Button, onClick = onClick)
             .semantics { toggleableState = ToggleableState(isOpen) },
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+        CallGlassButtonSurface(
+            role = if (isOpen) CallButtonRole.Active else CallButtonRole.Neutral,
+            shape = CircleShape,
+            isPressed = pressed,
+            modifier = Modifier.height(JOURNAL_DISC_HEIGHT).clip(CircleShape),
         ) {
-            if (isOpen) Icon(MeeshyIcons.ListChecklist, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
-            Text(
-                text = stringResource(R.string.call_captions_journal),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-                maxLines = 1,
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = MeeshySpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+            ) {
+                if (isOpen) Icon(MeeshyIcons.ListChecklist, contentDescription = null, tint = ink, modifier = Modifier.size(12.dp))
+                Text(
+                    text = stringResource(R.string.call_captions_journal),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ink,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

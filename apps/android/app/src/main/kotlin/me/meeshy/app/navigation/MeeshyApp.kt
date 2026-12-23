@@ -29,7 +29,6 @@ import me.meeshy.app.auth.AuthViewModel
 import me.meeshy.app.auth.LoggingOutVeil
 import me.meeshy.app.auth.guest.GuestSessionEndViewModel
 import me.meeshy.app.auth.guest.GuestSessionEndedScreen
-import me.meeshy.app.calls.CallBannerReduction
 import me.meeshy.app.calls.CallInAppBannerRule
 import me.meeshy.app.calls.CallLaunchResumeViewModel
 import me.meeshy.app.calls.IncomingCallBanner
@@ -62,6 +61,8 @@ import me.meeshy.app.upgrade.UpgradeGateHost
 import me.meeshy.app.upgrade.UpgradeRequiredViewModel
 import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.model.call.CallLinkRequest
+import me.meeshy.sdk.model.call.CallReducedPresence
+import me.meeshy.sdk.model.call.CallReducedShape
 import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.rootnav.RootRoute
 import me.meeshy.ui.call.LocalActiveCallIdentity
@@ -212,14 +213,13 @@ fun MeeshyApp(
     ) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
-    // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
-    var callVignette by rememberSaveable { mutableStateOf(false) }
     // #24472 — la taille de la vignette tient d'une réduction à l'autre (iOS `CallManager.bubbleSizeTier`).
     var callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }
     val callReduced = CallPillPresenter.shouldShow(callStatus, onCallScreen) ||
         CallInAppBannerRule.showsStowedPill(callStatus, onCallScreen, bannerStowed)
-    LaunchedEffect(callReduced) { if (!callReduced) callVignette = false }
-    ProvideViewerCallPill(callViewModel, navController, shown = callReduced && !callVignette) {
+    // #24160 — une seule forme réduite à la fois : bandeau, vignette, ou la seule pastille d'en-tête de la conversation.
+    val reducedCall = rememberReducedCall(callViewModel, callStatus, callReduced, navBackStack)
+    ProvideViewerCallPill(callViewModel, navController, shown = callReduced && reducedCall.shape == CallReducedShape.Pill) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MeeshyTheme.tokens.backgroundPrimary,
@@ -229,7 +229,7 @@ fun MeeshyApp(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
         ) { padding ->
             Box(modifier = Modifier.fillMaxSize().rootPresentationContent().hiddenBehindOnboarding(onboardingCovers)) {
-                val showsCallPill = callReduced && !callVignette
+                val showsCallPill = reducedCall.presence == CallReducedPresence.Pill
                 val miniPlayerShown by rememberMiniPlayerShown()
                 val playerBannerShown = rememberPlayerBannerShown(hosted = showMenuFab, free = !showsCallPill && !miniPlayerShown)
                 // The minimised-call pill PUSHES the destination down instead of floating
@@ -242,7 +242,8 @@ fun MeeshyApp(
                         visible = showsCallPill,
                         callViewModel = callViewModel,
                         navController = navController,
-                        onCollapse = { callVignette = true },
+                        reducedCall = reducedCall,
+                        sizeTier = callVignetteTier,
                         onRingingTap = { bannerStowed = false },
                     )
                     // Le mini-lecteur audio (iOS `MiniAudioPlayerBar`) se range SOUS la pastille d'appel et pousse la destination.
@@ -339,14 +340,14 @@ fun MeeshyApp(
         IncomingCallBanner(
             viewModel = callViewModel,
             shown = CallInAppBannerRule.showsBanner(callStatus, onCallScreen, bannerStowed),
-            onAnswered = { reduction -> callVignette = reduction == CallBannerReduction.Vignette },
+            onAnswered = reducedCall::answered,
             onOpenFullScreen = { navController.navigateSingleTop(CallRoute.reopen(callViewModel.activeConfig)) },
             onStow = { bannerStowed = true },
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
-        CallReducedVignetteHost(callReduced, callVignette, callStatus, callViewModel, navController, callVignetteTier) { callVignetteTier = it }
+        CallReducedVignetteHost(reducedCall, callStatus, callViewModel, navController, callVignetteTier) { callVignetteTier = it }
 
         // #24265 — la demande d'enregistrement quand l'appel n'est pas en grand : feuille ici, notification en arrière-plan.
         val callParticipantNames by remember(callViewModel) { callViewModel.state.map { it.participantNames }.distinctUntilChanged() }
@@ -382,6 +383,9 @@ fun MeeshyApp(
         OverlayHost()
 
         LoggingOutVeil(visible = authState.isLoggingOut)
+
+        // #24156 — en fenêtre flottante système, l'appel (audio compris) couvre l'app, au-dessus de tous ses calques.
+        CallSystemPipHost(callViewModel, onCallScreen)
 
         SplashOverlay()
     }

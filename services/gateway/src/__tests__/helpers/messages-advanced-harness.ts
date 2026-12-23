@@ -30,7 +30,9 @@ export const PART_ID = '507f1f77bcf86cd799439055';
 // ─── Factories ────────────────────────────────────────────────────────────────
 
 export const makePrisma = (): any => ({
-  userMessageDeletion: { findMany: jest.fn().mockResolvedValue([]) },
+  userMessageDeletion: {
+    findMany: jest.fn().mockResolvedValue([]),
+  },
   message: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockResolvedValue([]),

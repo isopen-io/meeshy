@@ -28,8 +28,12 @@ data class CallReducedFrame(
     )
 
     companion object {
+        /** L'image de l'autre est sa vidéo tant que sa caméra tourne ou qu'il partage son écran : vignette, bandeau, PiP. */
+        fun showsPeerVideo(isVideoCall: Boolean, isPeerCameraOff: Boolean, isPeerScreenSharing: Boolean): Boolean =
+            isVideoCall && (!isPeerCameraOff || isPeerScreenSharing)
+
         fun resolve(input: Input): CallReducedFrame = CallReducedFrame(
-            showsPeerVideo = input.isVideoCall && (!input.isPeerCameraOff || input.isPeerScreenSharing),
+            showsPeerVideo = showsPeerVideo(input.isVideoCall, input.isPeerCameraOff, input.isPeerScreenSharing),
             showsSelfInset = input.isVideoCall && input.isLocalVideoEnabled && input.hasLocalVideoTrack && !input.isLocalVideoSuspended,
             showsShareBadge = input.isSharingScreen,
             abnormal = CallStateIcon.PEER_MUTED.takeIf { input.isPeerMuted },

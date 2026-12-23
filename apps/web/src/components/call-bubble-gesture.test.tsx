@@ -64,7 +64,7 @@ const pointer = (type: string, pointerId: number, x: number, y: number) =>
   new PointerEvent(type, { bubbles: true, pointerId, clientX: x, clientY: y, button: 0 });
 
 describe('la bulle répond quand on la pose', () => {
-  test('un glissé lâché se pose contre son bord avec un haptique léger ; un pincement relâché aussi ; un toucher, non', () => {
+  test('un glissé lâché se pose contre son bord avec un haptique léger ; un pincement relâché aussi ; un toucher, non', async () => {
     const cues: HapticCue[] = [];
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
     const host = document.createElement('div');
@@ -79,8 +79,10 @@ describe('la bulle répond quand on la pose', () => {
     expect(cues).toEqual([]);
 
     act(() => void bubble.dispatchEvent(pointer('pointerdown', 1, 100, 100)));
-    act(() => void bubble.dispatchEvent(pointer('pointermove', 1, 180, 260)));
-    act(() => void bubble.dispatchEvent(pointer('pointerup', 1, 180, 260)));
+    act(() => void bubble.dispatchEvent(pointer('pointermove', 1, 20, 260)));
+    /* Posé, pas jeté : un jet vers un bord ferait la pilule (#24348). */
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    act(() => void bubble.dispatchEvent(pointer('pointerup', 1, 20, 260)));
     expect(cues).toEqual(['light']);
 
     act(() => void bubble.dispatchEvent(pointer('pointerdown', 1, 100, 100)));

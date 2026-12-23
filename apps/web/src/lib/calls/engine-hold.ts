@@ -18,6 +18,8 @@ import { isCallLive, type ActiveCall } from './call-store';
  * le système suspend (page en arrière-plan) n'est pas une attente. Pendant l'attente, rallumer la
  * caméra est refusé et dit (iOS `call.video.hold.blocked`, Android `refusesCameraActivation`), et
  * une caméra changée (retournée, choisie, reprise) reste suspendue jusqu'à la reprise.
+ * Rien ne se pose avant la connexion ; le moteur relit la piste à « connecté », donc un micro déjà
+ * repris au décroché se dit « En attente » dès la connexion (#26039, D-278).
  *
  * Sorti du moteur dans `call_engine_extras` : le moteur n'a pas de marge sous son plafond de poids.
  */
