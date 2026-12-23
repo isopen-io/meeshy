@@ -27,10 +27,54 @@ import type { LinkState, PeerLink, PeerLinkDeps } from '@/lib/calls/peer-link';
 export const ME = 'u-me';
 export const PEER = 'u-peer';
 
-export type FakeTrack = { kind: 'audio' | 'video'; enabled: boolean; readyState: 'live' | 'ended'; onended: (() => void) | null; stop: () => void };
+export type FakeTrack = { kind: 'audio' | 'video'; enabled: boolean; readyState: 'live' | 'ended'; onended: (() => void) | null; stop: () => void; addEventListener: (type: string, listener: () => void) => void; end: () => void };
 
+/** `end()` : le navigateur ou l'appareil termine la piste (débranché, autorisation retirée) — `stop()` ne dit rien, comme le vrai. */
 export const track = (kind: 'audio' | 'video'): FakeTrack => {
-  const self: FakeTrack = { kind, enabled: true, readyState: 'live', onended: null, stop: () => (self.readyState = 'ended') };
+  const ended: Array<() => void> = [];
+  const self: FakeTrack = {
+    kind,
+    enabled: true,
+    readyState: 'live',
+    onended: null,
+    stop: () => (self.readyState = 'ended'),
+    addEventListener: (type, listener) => void (type === 'ended' && ended.push(listener)),
+    end: () => {
+      self.readyState = 'ended';
+      self.onended?.();
+      ended.splice(0).forEach((listener) => listener());
+    },
+  };
+  return self;
+};
+
+/** Une piste LOCALE que le système peut reprendre (`silence()` : `mute`, appel GSM ou alarme ; `resume()` : `unmute`) — `enabled` n'y touche jamais, comme le vrai. */
+export type SystemTrack = FakeTrack & { muted: boolean; silence: () => void; resume: () => void };
+
+export const systemTrack = (kind: 'audio' | 'video'): SystemTrack => {
+  const listeners: Record<'mute' | 'unmute' | 'ended', Array<() => void>> = { mute: [], unmute: [], ended: [] };
+  const self: SystemTrack = {
+    kind,
+    enabled: true,
+    readyState: 'live',
+    onended: null,
+    muted: false,
+    stop: () => (self.readyState = 'ended'),
+    addEventListener: (type, listener) => void (type === 'mute' || type === 'unmute' || type === 'ended' ? listeners[type].push(listener) : undefined),
+    end: () => {
+      self.readyState = 'ended';
+      self.onended?.();
+      listeners.ended.splice(0).forEach((listener) => listener());
+    },
+    silence: () => {
+      self.muted = true;
+      listeners.mute.forEach((listener) => listener());
+    },
+    resume: () => {
+      self.muted = false;
+      listeners.unmute.forEach((listener) => listener());
+    },
+  };
   return self;
 };
 
@@ -46,6 +90,7 @@ export const silentTrack = (kind: 'audio' | 'video'): SilentTrack => {
     onended: null,
     muted: true,
     stop: () => (self.readyState = 'ended'),
+    end: () => (self.readyState = 'ended'),
     addEventListener: (type, listener) => void (type === 'unmute' && listeners.push(listener)),
     receivePacket: () => {
       self.muted = false;
@@ -70,7 +115,7 @@ export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
 
 export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; readonly iceServers: Array<readonly RTCIceServer[]>; offers: number; restarts: number; firstRestarts: number; closed: boolean; received: string[]; sent: unknown[] };
 
-export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports; readonly mediaGranted?: CallEngineDeps['mediaGranted']; readonly ringWarmup?: boolean; readonly previewConsents?: CallPreviewConsentStore; readonly viewer?: string } = {}) {
+export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly acquireMicrophone?: CallEngineDeps['acquireMicrophone']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports; readonly mediaGranted?: CallEngineDeps['mediaGranted']; readonly ringWarmup?: boolean; readonly previewConsents?: CallPreviewConsentStore; readonly viewer?: string } = {}) {
   resetCallTransportForTests();
   let qualityDeps: QualityLoopDeps | null = null;
   const store: CallStoreApi = createCallStore();
@@ -129,6 +174,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
         cameras.push(camera);
         return camera as unknown as MediaStreamTrack;
       }),
+    ...(options.acquireMicrophone === undefined ? {} : { acquireMicrophone: options.acquireMicrophone }),
     rememberCamera: (deviceId) => void remembered.push(deviceId),
     controlState: { reactions: createCallReactionStore(), notices },
     acquireDisplay: async () => {

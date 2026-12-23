@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 
+import { useImagerSilence } from '@/lib/export/imager-door';
 import type { CommentImageRequest } from '@/routes/comment-image-sheet';
 
 /**
@@ -15,6 +16,7 @@ const LazyCommentImageSheet = lazy(() => import('@/routes/comment-image-sheet'))
 
 export function CommentImagePortal({ request, handle, onClose }: { readonly request: CommentImageRequest | null; readonly handle: string | null; readonly onClose: () => void }) {
   const [announcement, setAnnouncement] = useState('');
+  useImagerSilence(request !== null);
   return (
     <>
       <p role="status" aria-live="polite" className="sr-only" data-comment-image-status="">

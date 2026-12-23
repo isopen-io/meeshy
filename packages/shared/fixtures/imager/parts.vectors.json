@@ -1,0 +1,327 @@
+{
+  "_law": "Exporter un contenu en tout ou partie (#25964) : la citation, le texte, les médias et le lien se masquent ; il reste toujours au moins un élément du corps (texte, média ou lien). Ordre canonique : quote, text, media, link. `picks` : les visuels qu’on garde. Écrits à la main.",
+  "visibility": [
+    {
+      "_label": "rien de masqué",
+      "present": [
+        "quote",
+        "text",
+        "media",
+        "link"
+      ],
+      "hidden": [],
+      "visible": [
+        "quote",
+        "text",
+        "media",
+        "link"
+      ],
+      "offered": [
+        "quote",
+        "text",
+        "media",
+        "link"
+      ]
+    },
+    {
+      "_label": "sans la citation",
+      "present": [
+        "quote",
+        "text"
+      ],
+      "hidden": [
+        "quote"
+      ],
+      "visible": [
+        "text"
+      ],
+      "offered": [
+        "quote"
+      ]
+    },
+    {
+      "_label": "un texte seul n’offre rien à masquer",
+      "present": [
+        "text"
+      ],
+      "hidden": [],
+      "visible": [
+        "text"
+      ],
+      "offered": []
+    },
+    {
+      "_label": "texte et photo : chacun se masque",
+      "present": [
+        "text",
+        "media"
+      ],
+      "hidden": [
+        "text"
+      ],
+      "visible": [
+        "media"
+      ],
+      "offered": [
+        "text",
+        "media"
+      ]
+    },
+    {
+      "_label": "tout le corps masqué ne se peint pas vide : il revient en entier",
+      "present": [
+        "text",
+        "media"
+      ],
+      "hidden": [
+        "text",
+        "media"
+      ],
+      "visible": [
+        "text",
+        "media"
+      ],
+      "offered": [
+        "text",
+        "media"
+      ]
+    },
+    {
+      "_label": "un élément masqué mais absent ne compte pas",
+      "present": [
+        "text",
+        "link"
+      ],
+      "hidden": [
+        "media"
+      ],
+      "visible": [
+        "text",
+        "link"
+      ],
+      "offered": [
+        "text",
+        "link"
+      ]
+    },
+    {
+      "_label": "une citation masquée ne rend pas le corps",
+      "present": [
+        "quote",
+        "media"
+      ],
+      "hidden": [
+        "quote"
+      ],
+      "visible": [
+        "media"
+      ],
+      "offered": [
+        "quote"
+      ]
+    }
+  ],
+  "toggles": [
+    {
+      "_label": "masquer le texte",
+      "present": [
+        "text",
+        "media"
+      ],
+      "hidden": [],
+      "part": "text",
+      "next": [
+        "text"
+      ]
+    },
+    {
+      "_label": "le montrer de nouveau",
+      "present": [
+        "text",
+        "media"
+      ],
+      "hidden": [
+        "text"
+      ],
+      "part": "text",
+      "next": []
+    },
+    {
+      "_label": "le dernier élément du corps ne se masque pas",
+      "present": [
+        "text",
+        "media"
+      ],
+      "hidden": [
+        "text"
+      ],
+      "part": "media",
+      "next": [
+        "text"
+      ]
+    },
+    {
+      "_label": "la citation se masque même s’il ne reste qu’un élément",
+      "present": [
+        "quote",
+        "text"
+      ],
+      "hidden": [],
+      "part": "quote",
+      "next": [
+        "quote"
+      ]
+    },
+    {
+      "_label": "un élément absent ne change rien",
+      "present": [
+        "text",
+        "media"
+      ],
+      "hidden": [],
+      "part": "link",
+      "next": []
+    },
+    {
+      "_label": "l’ordre canonique est gardé",
+      "present": [
+        "quote",
+        "text",
+        "media",
+        "link"
+      ],
+      "hidden": [
+        "link"
+      ],
+      "part": "quote",
+      "next": [
+        "quote",
+        "link"
+      ]
+    }
+  ],
+  "picks": [
+    {
+      "_label": "retirer un visuel",
+      "ids": [
+        "a",
+        "b",
+        "c"
+      ],
+      "excluded": [],
+      "featured": null,
+      "exclusive": false,
+      "tap": "b",
+      "next": {
+        "excluded": [
+          "b"
+        ],
+        "featured": null
+      }
+    },
+    {
+      "_label": "le remettre",
+      "ids": [
+        "a",
+        "b",
+        "c"
+      ],
+      "excluded": [
+        "b"
+      ],
+      "featured": null,
+      "exclusive": false,
+      "tap": "b",
+      "next": {
+        "excluded": [],
+        "featured": null
+      }
+    },
+    {
+      "_label": "le dernier visuel gardé ne se retire pas",
+      "ids": [
+        "a",
+        "b"
+      ],
+      "excluded": [
+        "a"
+      ],
+      "featured": null,
+      "exclusive": false,
+      "tap": "b",
+      "next": {
+        "excluded": [
+          "a"
+        ],
+        "featured": null
+      }
+    },
+    {
+      "_label": "une seule image ou un fond : le toucher la choisit",
+      "ids": [
+        "a",
+        "b",
+        "c"
+      ],
+      "excluded": [],
+      "featured": "a",
+      "exclusive": true,
+      "tap": "c",
+      "next": {
+        "excluded": [],
+        "featured": "c"
+      }
+    },
+    {
+      "_label": "choisir un visuel retiré le remet",
+      "ids": [
+        "a",
+        "b",
+        "c"
+      ],
+      "excluded": [
+        "c"
+      ],
+      "featured": "a",
+      "exclusive": true,
+      "tap": "c",
+      "next": {
+        "excluded": [],
+        "featured": "c"
+      }
+    },
+    {
+      "_label": "retirer le visuel choisi : le choix tombe",
+      "ids": [
+        "a",
+        "b",
+        "c"
+      ],
+      "excluded": [],
+      "featured": "b",
+      "exclusive": false,
+      "tap": "b",
+      "next": {
+        "excluded": [
+          "b"
+        ],
+        "featured": null
+      }
+    },
+    {
+      "_label": "un visuel inconnu ne change rien",
+      "ids": [
+        "a",
+        "b"
+      ],
+      "excluded": [],
+      "featured": null,
+      "exclusive": false,
+      "tap": "z",
+      "next": {
+        "excluded": [],
+        "featured": null
+      }
+    }
+  ]
+}

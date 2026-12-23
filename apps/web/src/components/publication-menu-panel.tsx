@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode, type RefObject, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import { preloadImager } from '@/components/imager-wand';
 import type { PostToggleKind } from '@/lib/feed/interactions';
 import type { PostMenuEntry } from '@/lib/feed/publication-menu';
 import { openPublicationImage, type PublicationImageRequest } from '@/lib/export/publication-image-store';
@@ -120,6 +121,10 @@ export function PostMenuPanel(props: PostMenuPanelProps) {
     const subject = sceneExport === undefined ? null : postExportSubject(sceneExport);
     if (subject !== null) void launchSceneExport({ subject, mode: 'save' });
   };
+  const imageable = imageRequest !== null;
+  useEffect(() => {
+    if (imageable) preloadImager();
+  }, [imageable]);
   const image = () => {
     if (imageRequest !== null) openPublicationImage(imageRequest);
   };

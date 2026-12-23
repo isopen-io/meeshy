@@ -6,7 +6,6 @@ import me.meeshy.sdk.model.media.MediaPlayerContext
 
 internal class RecordedActions {
     var plays = 0
-    var downloads = 0
     var retries = 0
     var cycles = 0
     var fullscreens = 0
@@ -17,7 +16,6 @@ internal class RecordedActions {
         onPlayPause = { plays++ },
         onSeek = { seeks += it },
         onCycleSpeed = { cycles++ },
-        onDownload = { downloads++ },
         onRetry = { retries++ },
         onFullscreen = if (withFullscreen) ({ fullscreens++ }) else null,
         onEdit = if (withComposer) ({ }) else null,

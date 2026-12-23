@@ -53,6 +53,10 @@ export function controlNoticeText(language: InterfaceLanguage, notice: CallContr
       return t(language, 'callControls.invite.unanswered', { name: notice.name });
     case 'camera-failed':
       return t(language, notice.failure === 'permission' ? 'callControls.camera.denied' : 'callControls.camera.failed');
+    case 'input-lost':
+      return t(language, notice.input === 'microphone' ? 'callControls.microphone.lost' : 'callControls.camera.lost');
+    case 'video-held':
+      return t(language, 'callControls.camera.held');
     case 'call-error':
       return t(language, notice.code === 'RATE_LIMIT_EXCEEDED' ? 'callControls.error.rateLimited' : 'callControls.error.call');
   }

@@ -99,6 +99,7 @@ function makeActiveParticipation() {
     id: CALL_PART_ID,
     callSessionId: CALL_ID,
     participantId: MEMBERSHIP_ID,
+    answeredAt: new Date(Date.now() - 55_000),
     leftAt: null,
     callSession: {
       id: CALL_ID,
@@ -193,7 +194,8 @@ describe('CallEventsHandler — disconnect-grace leave absorbs CallAlreadyEndedE
     await handlers['disconnect']();
     await jest.advanceTimersByTimeAsync(GRACE_EXPIRY_MS);
 
-    expect(roomEmit).not.toHaveBeenCalled();
+    // #25850 : la chute de socket est dite aux pairs ; rien d'AUTRE ne part.
+    expect(roomEmit.mock.calls.map(([event]) => event)).toEqual(['call:peer-reconnecting']);
   });
 
   it('does NOT re-post the call summary', async () => {

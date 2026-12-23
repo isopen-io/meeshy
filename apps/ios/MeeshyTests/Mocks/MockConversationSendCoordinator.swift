@@ -43,6 +43,11 @@ final class MockConversationSendCoordinator: ConversationSendCoordinatorProvidin
         return acknowledgeResult
     }
 
+    func settleAttachments(localId: String, uploaded: [MeeshyMessageAttachment]) async {
+        guard !uploaded.isEmpty else { return }
+        callLog.append("settleAttachments")
+    }
+
     func recordFailure(_ error: any Error, localId: String) async {
         callLog.append("recordFailure")
         recordedFailures.append(localId)

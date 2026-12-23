@@ -100,5 +100,5 @@ internal fun ChallengeColumn(
 
 @Composable
 internal fun ChallengeError(state: AuthUiState) {
-    AuthErrorMessage(text = state.errorRes?.let { stringResource(it) } ?: state.errorMessage)
+    AuthErrorMessage(text = state.errorText())
 }

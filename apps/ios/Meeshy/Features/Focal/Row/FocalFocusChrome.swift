@@ -128,12 +128,21 @@ struct FocalFocusChrome {
 
     /// Réaction sur la ligne : fond PLEIN (accent) si j'ai réagi, sans cercle
     /// autour (#24943), sinon la chip neutre ; toucher = basculer, maintenir =
-    /// qui a réagi. VoiceOver le dit par le libellé de la bulle.
+    /// qui a réagi. VoiceOver le dit par le libellé de la bulle. L'appui long
+    /// réclame la pression (la rangée n'ouvre pas aussi son menu) et son
+    /// relâcher ne bascule pas la réaction (#25984).
     private func focusReactionChip(_ reaction: MeeshyReactionSummary) -> some View {
         let mine = reaction.includesMe
-        return Button {
-            actions.onToggleReaction?(reaction.emoji)
-        } label: {
+        return ComposerHoldButton(
+            label: BubbleReactionsOverlay.pillAccessibilityLabel(reaction),
+            holdName: String(localized: "bubble.reactions.viewAll.hint", defaultValue: "Voir toutes les réactions", bundle: .main),
+            onTap: { actions.onToggleReaction?(reaction.emoji) },
+            onHold: {
+                MessagePressClaim.claim()
+                actions.onShowReactions?(content.messageId)
+            },
+            minimumDuration: MessagePressClaim.pieceMinimumDuration
+        ) {
             focusChip(filled: mine) {
                 HStack(spacing: MeeshySpacing.xxs) {
                     Text(reaction.emoji).font(.caption2)
@@ -145,12 +154,6 @@ struct FocalFocusChrome {
                 }
             }
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
-            HapticFeedback.medium()
-            actions.onShowReactions?(content.messageId)
-        })
-        .accessibilityLabel(BubbleReactionsOverlay.pillAccessibilityLabel(reaction))
     }
 
     /// Le CADRE de l'élu Focal (#8506), fond de la colonne du message : il

@@ -5,35 +5,46 @@ import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
-/// **L'atelier « Imagine » (#8692)** — l'ordre de ses onglets (« Frame » avant
-/// « Fond »), ce que ses panneaux offrent (un réglage n'existe que s'il change
+/// **L'atelier « Imagine » (#8692)** — ses sections et leurs facettes
+/// (#25966), ce que ses réglages offrent (un réglage n'existe que s'il change
 /// la carte), et ses mots, dans les sept langues du catalogue.
 @MainActor
 final class ImagineWorkshopTests: XCTestCase {
 
-    // MARK: - Onglets
+    // MARK: - Sections et facettes
 
-    func test_tabs_formatThenFrame_comeBeforeTheBackground() {
-        let tabs = MessageCardExportTab.offered(hasMedia: true, languageCount: 2)
-        XCTAssertEqual(tabs, [.styles, .format, .frame, .palette, .typeface, .link, .media, .details, .language])
-        guard let frame = tabs.firstIndex(of: .frame), let palette = tabs.firstIndex(of: .palette) else {
-            return XCTFail("« Frame » et « Fond » attendus")
-        }
-        XCTAssertLessThan(frame, palette)
+    private static var fullFacts: ImagerFacts {
+        var facts = ImagerFacts()
+        facts.visuals = 2
+        facts.audio = 1
+        facts.languages = 2
+        facts.quote = true
+        return facts
     }
 
-    func test_tabs_mediaAndLanguageOnlyWhenTheContentHasThem() {
-        let tabs = MessageCardExportTab.offered(hasMedia: false, languageCount: 1)
-        XCTAssertFalse(tabs.contains(.media))
-        XCTAssertFalse(tabs.contains(.language))
+    func test_sections_comeInTheOrderOfTheContract() {
+        var facts = Self.fullFacts
+        facts.link = true
+        XCTAssertEqual(ImagerSectionOffer.offered(for: facts).map(\.section), [.style, .content, .media, .link, .format])
     }
 
-    func test_touchingAPart_opensTheTabThatSetsIt() {
-        XCTAssertEqual(MessageCardExportTab.of(.header), .frame)
-        XCTAssertEqual(MessageCardExportTab.of(.media), .media)
-        XCTAssertEqual(MessageCardExportTab.of(.transcript), .media, "la transcription se règle dans « Médias »")
-        XCTAssertEqual(MessageCardExportTab.of(.background), .palette)
-        XCTAssertEqual(MessageCardExportTab.of(.link), .link)
+    func test_sections_mediaAndLanguageOnlyWhenTheContentHasThem() {
+        let offers = ImagerSectionOffer.offered(for: ImagerFacts())
+        XCTAssertFalse(offers.map(\.section).contains(.media))
+        XCTAssertFalse(offers.flatMap(\.facets).contains(.language))
+        let full = ImagerSectionOffer.offered(for: Self.fullFacts)
+        XCTAssertTrue(full.map(\.section).contains(.media))
+        XCTAssertTrue(full.flatMap(\.facets).contains(.language))
+    }
+
+    func test_touchingAPart_opensTheFacetThatSetsIt() {
+        var facts = Self.fullFacts
+        facts.header = true
+        XCTAssertEqual(ImagerFacet.touched(ImagerTouch(.header), facts: facts), .header)
+        XCTAssertEqual(ImagerFacet.touched(ImagerTouch(.media), facts: facts).section, .media)
+        XCTAssertEqual(ImagerFacet.touched(ImagerTouch(.transcript), facts: facts), .sound, "la transcription se règle avec le son")
+        XCTAssertEqual(ImagerFacet.touched(ImagerTouch(.background), facts: facts), .palette)
+        XCTAssertEqual(ImagerFacet.touched(ImagerTouch(.link), facts: facts), .connector)
     }
 
     // MARK: - Ce que les panneaux offrent
@@ -79,13 +90,24 @@ final class ImagineWorkshopTests: XCTestCase {
     }
 
     func test_media_theShownVisualIsChosenForOneOrABackdrop_notForAGrid() {
-        XCTAssertEqual(MessageCardTrayOffer.featuredChoices(.initial, media: Self.photos).map(\.id), ["p1", "v1", "p2"])
-        var wave = MessageCardFormat.initial
-        wave.disposition.mediaArrangement = .wave
-        XCTAssertTrue(MessageCardTrayOffer.featuredChoices(wave, media: Self.photos).isEmpty)
-        wave.disposition.mediaLayout = .backdrop
-        XCTAssertEqual(MessageCardTrayOffer.featuredChoices(wave, media: Self.photos).count, 3, "le fond n'en montre qu'un : on le choisit")
-        XCTAssertTrue(MessageCardTrayOffer.featuredChoices(.initial, media: [Self.photos[0]]).isEmpty)
+        func card(_ media: [MessageCardMedia], _ arrangement: MessageCardMediaArrangement, _ layout: MessageCardMediaLayout) -> ImagerCard {
+            var disposition = MessageCardFormat.initial.disposition
+            disposition.mediaArrangement = arrangement
+            disposition.mediaLayout = layout
+            let subject = MessageCardSubject(quoted: nil, reply: MessageCardPart(author: "Awa", text: "Bonjour"), sentAt: Date(),
+                                             media: media.map { MessageCardSubjectMedia(media: $0, fileURL: $0.id) })
+            return ImagerCard(subject, choices: .untouched, disposition: disposition, linkImage: false, backdrop: false)
+        }
+        let one = card(Self.photos, .single, .above)
+        XCTAssertTrue(one.isExclusive)
+        XCTAssertEqual(one.visuals.map(\.id), ["p1", "v1", "p2"])
+        XCTAssertFalse(card(Self.photos, .wave, .above).isExclusive)
+        let behind = card(Self.photos, .wave, .backdrop)
+        XCTAssertTrue(behind.isExclusive, "le fond n'en montre qu'un : on le choisit")
+        XCTAssertEqual(behind.visuals.count, 3)
+        var facts = ImagerFacts()
+        facts.visuals = 1
+        XCTAssertFalse(ImagerFacet.pick.isOffered(for: facts), "un visuel seul ne se choisit pas")
     }
 
     func test_media_theMediaAuthorIsOfferedOffTheBackdrop_whenSomeoneIsKnown() {
@@ -304,7 +326,6 @@ final class ImagineWorkshopTests: XCTestCase {
         let strings = try Self.catalog()
         XCTAssertEqual(Self.value(strings["export.card.title"], "fr"), "Imager")
         XCTAssertEqual(Self.value(strings["export.card.save"], "fr"), "Enregistrer")
-        XCTAssertEqual(Self.value(strings["export.card.tab.frame"], "fr"), "Frame")
         for language in Self.languages {
             XCTAssertEqual(Self.value(strings["export.card.title"], language),
                            Self.value(strings["message.menu.export"], language), "titre [\(language)]")
@@ -325,7 +346,7 @@ final class ImagineWorkshopTests: XCTestCase {
     func test_catalog_everyImagineWordSpeaksTheSevenLanguages() throws {
         let strings = try Self.catalog()
         var keys = ["message.menu.export", "export.card.title", "message.action.create",
-                    "export.card.tab.format", "export.card.tab.frame", "export.card.tab.media", "export.card.part.media",
+                    "export.card.tab.format", "export.card.part.media",
                     "export.card.option.times", "export.card.option.handles", "export.card.output.label",
                     "export.card.tabs.label", "export.card.backdrop.loading", "export.card.gallery.suggestions",
                     "export.announce.galleryMotion", "export.announce.sharedMotion",
@@ -525,7 +546,7 @@ final class ImagineWorkshopTests: XCTestCase {
 
     func test_catalog_theCropWordsSpeakTheSevenLanguages() throws {
         let strings = try Self.catalog()
-        let keys = ["export.card.crop", "export.card.crop.done", "export.card.crop.photo",
+        let keys = ["export.card.crop", "export.card.crop.photo",
                     "export.card.crop.backdrop", "export.card.crop.zoomIn", "export.card.crop.zoomOut", "export.card.crop.recenter",
                     "export.card.crop.showTop", "export.card.crop.showBottom", "export.card.crop.showLeft", "export.card.crop.showRight"]
         for key in keys {

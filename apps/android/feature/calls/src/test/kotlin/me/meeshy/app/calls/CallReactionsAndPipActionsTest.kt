@@ -28,7 +28,6 @@ class CallReactionsAndPipActionsTest {
                 CallState.Idle, CallState.Connected,
                 CallSessionInfo("c", CallConfig(peerId = "u", peerName = "A", isVideo = true, isOutgoing = true)),
             )
-            setCallScreenShown(true)
         }
         val viewModel = CallPictureInPictureViewModel(pip)
 

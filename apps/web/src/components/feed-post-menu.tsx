@@ -100,6 +100,8 @@ export function FeedPostMenu({
   onShare,
   onGesture,
   bookmarkInRail = false,
+  shareInRail = false,
+  imagerInRail = false,
   face,
 }: {
   readonly postId: string;
@@ -131,6 +133,10 @@ export function FeedPostMenu({
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
   readonly bookmarkInRail?: boolean;
+  /** « Partager » est dans la rangée ou le rail de l'hôte (#25982). */
+  readonly shareInRail?: boolean;
+  /** La baguette « Imager » est dans la rangée ou le rail de l'hôte (#21864). */
+  readonly imagerInRail?: boolean;
   /** Le disque visible et la cible, fournis par l'hôte : la barre des Réels y pose le disque de ses visionneuses (#21863). */
   readonly face?: PostMenuFace | undefined;
 }) {
@@ -157,6 +163,8 @@ export function FeedPostMenu({
     canImage: imageRequest !== null && labelsLoaded,
     canToggleComments: menu.onToggleComments !== undefined,
     bookmarkInRail,
+    shareInRail,
+    imagerInRail,
   });
 
   const [box, setBox] = useState<{ top: number; right: number; width: number }>({ top: 0, right: 0, width: MENU_WIDTH });
@@ -293,6 +301,8 @@ export function ModelPostMenu({
   onShare,
   onGesture,
   bookmarkInRail = false,
+  shareInRail = false,
+  imagerInRail = false,
   face,
 }: {
   readonly model: FeedCardModel;
@@ -302,6 +312,8 @@ export function ModelPostMenu({
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
   readonly bookmarkInRail?: boolean;
+  readonly shareInRail?: boolean;
+  readonly imagerInRail?: boolean;
   readonly face?: PostMenuFace | undefined;
 }) {
   return (
@@ -323,6 +335,8 @@ export function ModelPostMenu({
       onShare={onShare}
       onGesture={onGesture}
       bookmarkInRail={bookmarkInRail}
+      shareInRail={shareInRail}
+      imagerInRail={imagerInRail}
       face={face}
     />
   );

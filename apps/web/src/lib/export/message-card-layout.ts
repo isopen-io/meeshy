@@ -1,3 +1,5 @@
+import type { CardFraming } from './message-card-framing';
+import { LINK_BLOCK_GAP, LINK_CHIP_HEIGHT, layoutCardLink, type CardLinkBlock, type CardLinkInput } from './message-card-link-block';
 import { CARD_ASPECT_SIZE, CARD_TILT_RADIANS, DEFAULT_CARD_FRAME, metaLine, sideHeaderOps, type CardAspect, type CardFrame } from './message-card-frame';
 import {
   DEFAULT_MEDIA_ARRANGEMENT,
@@ -19,7 +21,7 @@ import { GUILLEMET_FONT, canvasFont, templateOf, type CardLinkId, type CardPalet
 import { textDirection, truncateLines, wrapText, type Measure } from './message-card-text';
 
 export { textDirection, truncateLines, wrapText, type Measure } from './message-card-text';
-export type { CardBarOp, CardDotOp, CardMediaOp, CardOp, CardPanelOp, CardPlayOp, CardSeparatorOp, CardTextOp, CardWaveOp } from './message-card-ops';
+export type { CardBarOp, CardChainOp, CardDotOp, CardMediaOp, CardOp, CardPanelOp, CardPlayOp, CardSeparatorOp, CardTextOp, CardWaveOp } from './message-card-ops';
 
 /**
  * **LA MISE EN PAGE D'UNE CARTE D'EXPORT** — LOI PURE : aucun canvas, aucun
@@ -118,6 +120,10 @@ export type MessageCardInput = {
    * `veil` (bornée à `BACKDROP_VEIL_MAX`).
    */
   readonly chosenBackdrop?: ChosenBackdrop | null;
+  /** Le lien de la réponse, peint à part (#25964) — déjà retiré de son texte ; absent : aucun. */
+  readonly webLink?: CardLinkInput | null;
+  /** Le cadrage de chaque source, par rang — absent : centré. */
+  readonly framings?: Readonly<Record<number, CardFraming>>;
 };
 
 export type ChosenBackdrop = { readonly video: boolean; readonly veil: number };
@@ -126,11 +132,11 @@ export const BACKDROP_VEIL_MAX = 0.9;
 
 /**
  * Les PARTIES d'une carte qu'un geste peut désigner sur l'aperçu : l'en-tête,
- * la citation, la liaison, la réponse, ses médias — et le fond, partout
- * ailleurs. Le filigrane n'en est pas une : il signe toujours la carte, rien ne
+ * la citation, la liaison, la réponse, ses médias, son lien — et le fond,
+ * partout ailleurs. Le filigrane n'en est pas une : il signe toujours la carte, rien ne
  * le règle.
  */
-export type CardPart = 'header' | 'quote' | 'link' | 'reply' | 'media' | 'replies' | 'background';
+export type CardPart = 'header' | 'quote' | 'link' | 'reply' | 'media' | 'webLink' | 'replies' | 'background';
 
 /** La zone d'une partie, en pixels de la carte. */
 export type CardRegion = {
@@ -162,7 +168,7 @@ export type CardLayout = {
 };
 
 /** Le visuel de fond : son rang dans `MessageCardInput.media`, et le voile qui garde le texte lisible. */
-export type CardBackdrop = { readonly index: number; readonly video: boolean; readonly veil: string };
+export type CardBackdrop = { readonly index: number; readonly video: boolean; readonly veil: string; readonly framing?: CardFraming };
 
 export const CARD_WIDTH = 1080;
 export const CARD_MIN_HEIGHT = 1080;
@@ -196,6 +202,8 @@ const SIDE_REGION = 64;
 const FOLLOW_GAP = 40;
 /** La part de la hauteur utile qu'un visuel se prend au plus quand du texte l'accompagne — la même que sur iOS. */
 const MEDIA_SHARE = 0.42;
+/** Sous cette hauteur, un visuel ne se lit plus : il ne cède pas davantage au lien. */
+const MEDIA_FLOOR = 160;
 const FOLLOW_MAX_LINES = 3;
 /** La part de la colonne de texte qu'une colonne de médias prend, et l'espace qui la sépare de la réponse. */
 const BESIDE_SHARE = 0.42;
@@ -258,13 +266,17 @@ type Chrome = {
   readonly media: number;
   /** La hauteur d'une colonne de médias à côté de la réponse — elle ne s'ADDITIONNE pas au texte. */
   readonly beside: number;
+  /** Le bloc du lien, contre le texte de la réponse. */
+  readonly webLink: number;
 };
+
+const joined = (above: number, below: number, gap: number): number => above + below + (above > 0 && below > 0 ? gap : 0);
 
 function contentHeight(sized: Sized, hasQuote: boolean, chrome: Chrome): number {
   const quote = hasQuote ? chrome.quoteMeta + sized.quoteLines.length * quoteLineHeight(sized.quoteSize) + chrome.bubble + chrome.link : 0;
-  const mediaGap = chrome.media > 0 && sized.replyLines.length > 0 ? MEDIA_GAP : 0;
-  const text = chrome.replyMeta + sized.replyLines.length * replyLineHeight(sized.replySize);
-  const reply = chrome.beside > 0 ? Math.max(text, chrome.beside) : chrome.media + mediaGap + text;
+  const words = joined(sized.replyLines.length * replyLineHeight(sized.replySize), chrome.webLink, LINK_BLOCK_GAP);
+  const text = chrome.replyMeta + words;
+  const reply = chrome.beside > 0 ? Math.max(text, chrome.beside) : chrome.replyMeta + joined(chrome.media, words, MEDIA_GAP);
   return chrome.header + chrome.hero + quote + reply + chrome.bubble;
 }
 
@@ -339,14 +351,38 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
   const replyTextWidth = beside ? replyWidth - besideWidth - BESIDE_GAP : replyWidth;
   const backdropIndex = placement === 'backdrop' ? (painted[0] ?? null) : null;
   const backdropMedia = backdropIndex === null ? undefined : media[backdropIndex];
-  const replyRtl = textDirection(input.reply.text) === 'rtl';
+  const webLink = input.webLink ?? null;
+  /* Sans texte, le lien donne son sens de lecture à la réponse. */
+  const replyVoice = replyHasText ? input.reply.text : (webLink?.preview?.title ?? '');
+  const replyRtl = textDirection(replyVoice) === 'rtl';
+  const metaHeight = (line: string | null) => (line === null ? 0 : AUTHOR_LINE + AUTHOR_GAP);
+  /** Ce qui reste dans la hauteur utile, tout le reste étant au plancher de ses polices. */
+  const roomAround = (around: Omit<Chrome, 'webLink'>): number => {
+    if (unbounded) return budget;
+    const quote = hasQuote ? around.quoteMeta + (quotedText === '' ? 0 : 2 * quoteLineHeight(QUOTE_FLOOR)) + around.bubble + around.link : 0;
+    const words = replyHasText ? replyLineHeight(REPLY_FLOOR * typeface.replyScale) + LINK_BLOCK_GAP : 0;
+    const follows = followMetas.reduce((sum, line) => sum + FOLLOW_GAP + metaHeight(line) + quoteLineHeight(QUOTE_FLOOR) + around.bubble, 0);
+    return budget - around.header - around.hero - quote - around.replyMeta - words - (around.media > 0 ? around.media + MEDIA_GAP : 0) - around.bubble - follows;
+  };
+  const bareChrome = {
+    hero: hasHero ? heroBlock.height + HERO_GAP : 0,
+    header: sideHeader !== null || (title === null && date === null) ? 0 : (title === null ? 0 : TITLE_LINE) + (date === null ? 0 : DATE_LINE) + HEADER_GAP,
+    quoteMeta: metaHeight(quoteMeta),
+    replyMeta: metaHeight(replyMeta),
+    bubble: geometry.bubbles ? 2 * BUBBLE_PAD_Y : 0,
+    link: geometry.block,
+    media: 0,
+    beside: 0,
+  };
+  const mediaShare = Math.round(budget * (beside ? 0.62 : replyHasText || hasQuote || webLink !== null ? MEDIA_SHARE : 0.8));
+  /* Avec un lien, les médias lui laissent au moins la place de sa pastille. */
   const mediaBlock: CardMediaBlock = layoutCardMedia({
     media,
     painted: placement === 'backdrop' ? [] : painted,
     arrangement,
     audioStyle: input.audioStyle ?? DEFAULT_AUDIO_STYLE,
     width: beside ? besideWidth : replyWidth,
-    maxHeight: Math.round(budget * (beside ? 0.62 : replyHasText || hasQuote ? MEDIA_SHARE : 0.8)),
+    maxHeight: webLink === null || beside ? mediaShare : Math.min(mediaShare, Math.max(MEDIA_FLOOR, roomAround(bareChrome) - LINK_CHIP_HEIGHT - MEDIA_GAP)),
     column: beside,
     creditAt: placement === 'backdrop' ? null : frame.authors,
     measure,
@@ -354,17 +390,9 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     rtl: replyRtl,
     font: (size, weight) => canvasFont({ family: null, weight, style: 'normal' }, size),
   });
-  const metaHeight = (line: string | null) => (line === null ? 0 : AUTHOR_LINE + AUTHOR_GAP);
-  const chrome: Chrome = {
-    hero: hasHero ? heroBlock.height + HERO_GAP : 0,
-    header: sideHeader !== null || (title === null && date === null) ? 0 : (title === null ? 0 : TITLE_LINE) + (date === null ? 0 : DATE_LINE) + HEADER_GAP,
-    quoteMeta: metaHeight(quoteMeta),
-    replyMeta: metaHeight(replyMeta),
-    bubble: geometry.bubbles ? 2 * BUBBLE_PAD_Y : 0,
-    link: geometry.block,
-    media: beside ? 0 : mediaBlock.height,
-    beside: beside ? mediaBlock.height : 0,
-  };
+  const chromeAround = { ...bareChrome, media: beside ? 0 : mediaBlock.height, beside: beside ? mediaBlock.height : 0 };
+  const linkBlock = webLink === null ? null : layoutCardLink({ link: webLink, width: replyTextWidth, room: roomAround(chromeAround), budget, palette, rtl: replyRtl, measure });
+  const chrome: Chrome = { ...chromeAround, webLink: linkBlock?.height ?? 0 };
 
   const sizeAt = (step: number): Sized => {
     const replySize = Math.max(REPLY_FLOOR * typeface.replyScale, REPLY_START * typeface.replyScale * SHRINK ** step);
@@ -406,8 +434,10 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     const quoteLH = quoteLineHeight(sized.quoteSize);
     const replyLH = replyLineHeight(sized.replySize);
     /* Une colonne de médias se pose À CÔTÉ des lignes : elle ne leur prend pas de place en hauteur. */
-    const besideShare = beside ? Math.max(chrome.replyMeta, chrome.beside) - chrome.replyMeta : 0;
-    const fixed = total({ ...sized, quoteLines: [], replyLines: [] }) - besideShare + (chrome.media > 0 && replyHasText ? MEDIA_GAP : 0);
+    const besideText = chrome.replyMeta + chrome.webLink;
+    const besideShare = beside ? Math.max(besideText, chrome.beside) - besideText : 0;
+    const gaps = (chrome.webLink > 0 ? LINK_BLOCK_GAP : chrome.media > 0 ? MEDIA_GAP : 0) * (replyHasText ? 1 : 0);
+    const fixed = total({ ...sized, quoteLines: [], replyLines: [] }) - besideShare + gaps;
     const room = textBudget - fixed;
     /* La citation cède d'abord : au plus un tiers de la place, deux lignes au moins. */
     const quoteKeep = hasQuote ? Math.min(sized.quoteLines.length, Math.max(2, Math.floor((room * 0.3) / quoteLH))) : 0;
@@ -495,15 +525,21 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       readonly bubble: { readonly offset: number; readonly color: string; readonly width: number } | null;
       /** Le niveau et la séparation de chaque ligne d'un fil — absent : toutes au niveau 0. */
       readonly rows?: readonly ThreadRow[];
+      /** Le lien peint contre les lignes — absent : aucun. */
+      readonly webLink?: { readonly block: CardLinkBlock; readonly at: 'above' | 'below' } | null;
+      /** Le texte qui donne le sens de lecture — absent : celui du bloc. */
+      readonly voice?: string;
     },
   ) => {
-    const direction = textDirection(part.text);
+    const direction = textDirection(options.voice ?? part.text);
     const rtl = direction === 'rtl';
     const top = y;
     const panelIndex = ops.length;
     const inset = options.bubble === null ? options.inset : options.bubble.offset + BUBBLE_PAD_X;
     if (options.bubble !== null) y += BUBBLE_PAD_Y;
     const media = options.media !== null && options.media.block.height > 0 ? options.media : null;
+    const link = options.webLink ?? null;
+    const hasWords = lines.length > 0 || link !== null;
     const boxLeft = rtl ? width - PAD_X - inset - replyWidth : PAD_X + inset;
     const columnX = media?.at === 'left' ? boxLeft : boxLeft + replyWidth - besideWidth;
     /* À côté d'une colonne, la réponse — son nom compris — se resserre dans ce qui reste de la largeur. */
@@ -522,8 +558,13 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     if (media?.at === 'above') {
       mediaTop = y;
       ops.push(...media.block.place(boxLeft, y));
-      y += media.block.height + (lines.length > 0 ? MEDIA_GAP : 0);
+      y += media.block.height + (hasWords ? MEDIA_GAP : 0);
     }
+    const centred = input.decor?.alignment === 'center';
+    const linkX = link === null ? 0 : centred ? textStart + ((rtl ? -1 : 1) * replyTextWidth) / 2 - link.block.width / 2 : rtl ? textStart - link.block.width : textStart;
+    const linkTop = link === null ? null : link.at === 'above' ? y : y + lines.length * options.lineHeight + (lines.length > 0 ? LINK_BLOCK_GAP : 0);
+    if (link !== null && linkTop !== null) ops.push(...link.block.place(linkX, linkTop));
+    if (link?.at === 'above') y += link.block.height + (lines.length > 0 ? LINK_BLOCK_GAP : 0);
     lines.forEach((line, index) => {
       const row = options.rows?.[index];
       const x = textStart + (rtl ? -1 : 1) * threadShift(row?.level ?? 0);
@@ -534,8 +575,9 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       }
       y += options.lineHeight;
     });
+    if (link?.at === 'below') y += link.block.height + (lines.length > 0 ? LINK_BLOCK_GAP : 0);
     if (media?.at === 'below') {
-      y += lines.length > 0 ? MEDIA_GAP : 0;
+      y += hasWords ? MEDIA_GAP : 0;
       mediaTop = y;
       ops.push(...media.block.place(boxLeft, y));
       y += media.block.height;
@@ -547,7 +589,13 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       const x = rtl ? width - PAD_X - options.bubble.offset - options.bubble.width : PAD_X + options.bubble.offset;
       ops.splice(panelIndex, 0, { kind: 'panel', x, y: top, width: options.bubble.width, height: y - top, radius: BUBBLE_RADIUS, color: options.bubble.color });
     }
-    return { top, rtl, mediaTop, mediaX: media?.at === 'left' || media?.at === 'right' ? columnX : null };
+    return {
+      top,
+      rtl,
+      mediaTop,
+      mediaX: media?.at === 'left' || media?.at === 'right' ? columnX : null,
+      webLink: link === null || linkTop === null ? null : { x: linkX, y: linkTop, width: link.block.width, height: link.block.height },
+    };
   };
 
   if (hasHero) {
@@ -585,11 +633,14 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     media: placement === 'backdrop' ? { block: mediaBlock, at: 'above' } : { block: mediaBlock, at: placement },
     bubble: geometry.bubbles ? { offset: BUBBLE_OFFSET, color: palette.replyPanel, width: bubbleWidth } : null,
     rows: sized.replyRows,
+    voice: replyVoice,
+    webLink: linkBlock === null || webLink === null ? null : { block: linkBlock, at: webLink.place },
   });
   region('reply', reply.top, y);
   /* Les médias vivent DANS la réponse : leur zone vient après pour se poser au-dessus d'elle. */
   if (reply.mediaTop !== null && reply.mediaX !== null) regions.push({ part: 'media', x: reply.mediaX, y: reply.mediaTop, width: besideWidth, height: mediaBlock.height });
   if (reply.mediaTop !== null && reply.mediaX === null) region('media', reply.mediaTop, reply.mediaTop + mediaBlock.height);
+  if (reply.webLink !== null) regions.push({ part: 'webLink', ...reply.webLink });
 
   const followTop = y + FOLLOW_GAP;
   followUps.forEach((part, index) => {
@@ -609,16 +660,24 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
   if (followUps.length > 0) region('replies', followTop, y);
 
   const chosen = input.chosenBackdrop ?? null;
-  const backdrop: CardBackdrop | null =
+  const linkBackdrop = webLink?.form === 'backdrop' ? webLink.image : null;
+  const backdropFace: CardBackdrop | null =
     chosen !== null
       ? { index: media.length, video: chosen.video, veil: veilOf(palette, chosen.veil) }
-      : backdropIndex === null || backdropMedia === undefined
-        ? null
-        : { index: backdropIndex, video: backdropMedia.kind === 'video', veil: veilOf(palette) };
+      : backdropIndex !== null && backdropMedia !== undefined
+        ? { index: backdropIndex, video: backdropMedia.kind === 'video', veil: veilOf(palette) }
+        : linkBackdrop === null
+          ? null
+          : { index: linkBackdrop, video: false, veil: veilOf(palette) };
+  const framed = <T extends { readonly index: number }>(visual: T): T => {
+    const framing = input.framings?.[visual.index];
+    return framing === undefined ? visual : { ...visual, framing };
+  };
+  const backdrop = backdropFace === null ? null : framed(backdropFace);
   const laid: CardLayout = {
     width,
     height,
-    ops,
+    ops: input.framings === undefined ? ops : ops.map((op) => (op.kind === 'media' && op.contain !== true ? framed(op) : op)),
     regions,
     watermark: watermarkOf(input.handle),
     truncated,

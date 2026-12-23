@@ -1,0 +1,1205 @@
+{
+  "_doc": "My Kernel — éléments gardés (#26055). Généré par packages/shared/scripts/generate-kernel-kept-vectors.mjs. `read` : le JSON du manifeste DÉCHIFFRÉ et le partCount servi ; `expected` = ok | newer | unreadable ; `body` = ce que rend le lecteur, sans nul ni champ inconnu. Octets en hex, scellés en base64url sans bourrage : nonce(12) ‖ chiffré ‖ tag(16).",
+  "limits": {
+    "maxManifestJsonBytes": 1048576,
+    "maxSealedManifestBytes": 1398139,
+    "maxPlainSize": 3758096384,
+    "plainPartBytes": 7340032
+  },
+  "read": [
+    {
+      "label": "texte et ses traductions",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "message modifié, conversation nommée, chiffrée de bout en bout",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":true,\"conversationTitle\":\"Famille\",\"conversationType\":\"group\"},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": true,
+          "conversationTitle": "Famille",
+          "conversationType": "group"
+        },
+        "editedAt": "2026-12-20T08:31:00.000Z",
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "photo avec vignette, texte alternatif et légende traduits",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"image\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":65536,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":4032,\"height\":3024,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Une plage\"}]},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "image",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [
+          {
+            "role": "original",
+            "offset": 0,
+            "size": 65536,
+            "mimeType": "image/jpeg",
+            "name": "plage.jpg",
+            "width": 4032,
+            "height": 3024,
+            "preview": "/9j/4AAQ+w==",
+            "title": "Plage",
+            "alt": {
+              "text": "A beach",
+              "language": "en",
+              "translations": [
+                {
+                  "language": "fr",
+                  "text": "Une plage"
+                }
+              ]
+            },
+            "caption": {
+              "text": "Hier"
+            }
+          }
+        ],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        }
+      }
+    },
+    {
+      "label": "deux vocaux, chacun avec sa piste traduite, dans le désordre",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\",\"durationMs\":1200,\"language\":\"en\",\"transcript\":{\"text\":\"The meeting moved\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"La réunion est déplacée\"}]}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"es\",\"transcript\":{\"text\":\"Hasta luego\",\"language\":\"es\"}},{\"role\":\"translatedAudio\",\"offset\":30,\"size\":5,\"of\":1,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"},{\"role\":\"translatedAudio\",\"offset\":35,\"size\":7,\"of\":0,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "audio",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [
+          {
+            "role": "original",
+            "offset": 0,
+            "size": 10,
+            "mimeType": "audio/mp4",
+            "durationMs": 1200,
+            "language": "en",
+            "transcript": {
+              "text": "The meeting moved",
+              "language": "en",
+              "translations": [
+                {
+                  "language": "fr",
+                  "text": "La réunion est déplacée"
+                }
+              ]
+            }
+          },
+          {
+            "role": "original",
+            "offset": 10,
+            "size": 20,
+            "mimeType": "audio/mp4",
+            "durationMs": 900,
+            "language": "es",
+            "transcript": {
+              "text": "Hasta luego",
+              "language": "es"
+            }
+          },
+          {
+            "role": "translatedAudio",
+            "offset": 30,
+            "size": 5,
+            "of": 1,
+            "mimeType": "audio/mpeg",
+            "language": "fr"
+          },
+          {
+            "role": "translatedAudio",
+            "offset": 35,
+            "size": 7,
+            "of": 0,
+            "mimeType": "audio/mpeg",
+            "language": "fr"
+          }
+        ],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        }
+      }
+    },
+    {
+      "label": "sticker emoji",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"sticker\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"emoji\":\"👋\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "sticker",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "sticker": {
+          "emoji": "👋"
+        }
+      }
+    },
+    {
+      "label": "sticker d'un pack : sa référence, aucun fichier",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"sticker\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"👋\"},\"alt\":\"Coucou\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "sticker",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "sticker": {
+          "ref": {
+            "kind": "pack",
+            "pack": "mee",
+            "rev": 1,
+            "key": "coucou",
+            "alt": "👋"
+          },
+          "alt": "Coucou"
+        }
+      }
+    },
+    {
+      "label": "KLIPY : référence du fournisseur, aucun fichier",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"sticker\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"ref\":{\"kind\":\"provider\",\"provider\":\"klipy\",\"media\":\"gif\",\"slug\":\"chat-qui-danse\",\"title\":\"Chat\",\"width\":480,\"height\":270}}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "sticker",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "sticker": {
+          "ref": {
+            "kind": "provider",
+            "provider": "klipy",
+            "media": "gif",
+            "slug": "chat-qui-danse",
+            "title": "Chat",
+            "width": 480,
+            "height": 270
+          }
+        }
+      }
+    },
+    {
+      "label": "lieu fixe",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"location\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "location",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "place": {
+          "latitude": 48.8584,
+          "longitude": 2.2945,
+          "name": "Tour Eiffel",
+          "address": "Paris"
+        }
+      }
+    },
+    {
+      "label": "sondage, un compte caché",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"poll\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"mine\":false}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "poll",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "poll": {
+          "question": "On part quand ?",
+          "options": [
+            {
+              "text": "Samedi",
+              "votes": 3,
+              "mine": true
+            },
+            {
+              "text": "Dimanche",
+              "mine": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "message transféré, avec son auteur d'origine",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        },
+        "forward": {
+          "author": "Moussa"
+        }
+      }
+    },
+    {
+      "label": "réponse à un message",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        },
+        "quote": {
+          "kind": "message",
+          "author": "Moussa",
+          "sentAt": "2026-12-20T08:00:00.000Z",
+          "text": "Tu viens ?"
+        }
+      }
+    },
+    {
+      "label": "réponse à un message qui ne se garde pas",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"quote\":{\"kind\":\"message\",\"withheld\":true}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        },
+        "quote": {
+          "kind": "message",
+          "withheld": true
+        }
+      }
+    },
+    {
+      "label": "réponse à une humeur",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"quote\":{\"kind\":\"mood\",\"author\":\"Moussa\",\"emoji\":\"🎉\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        },
+        "quote": {
+          "kind": "mood",
+          "author": "Moussa",
+          "emoji": "🎉"
+        }
+      }
+    },
+    {
+      "label": "invité sans identifiant de compte",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Visiteur\",\"isGuest\":true,\"avatar\":\"/9j/4AAQ+w==\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Visiteur",
+          "isGuest": true,
+          "avatar": "/9j/4AAQ+w=="
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "messageType inconnu : le texte et les pièces se lisent",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"hologram\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "hologram",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "quote.kind inconnu : lu brut",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"quote\":{\"kind\":\"hologram\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        },
+        "quote": {
+          "kind": "hologram"
+        }
+      }
+    },
+    {
+      "label": "role inconnu : la pièce se lit comme un fichier",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"hologram\",\"offset\":0,\"size\":3,\"mimeType\":\"application/octet-stream\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "audio",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [
+          {
+            "role": "hologram",
+            "offset": 0,
+            "size": 3,
+            "mimeType": "application/octet-stream"
+          }
+        ],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        }
+      }
+    },
+    {
+      "label": "of vers une pièce originale placée plus loin",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"translatedAudio\",\"offset\":0,\"size\":5,\"of\":1,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"},{\"role\":\"original\",\"offset\":5,\"size\":10,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "audio",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [
+          {
+            "role": "translatedAudio",
+            "offset": 0,
+            "size": 5,
+            "of": 1,
+            "mimeType": "audio/mpeg",
+            "language": "fr"
+          },
+          {
+            "role": "original",
+            "offset": 5,
+            "size": 10,
+            "mimeType": "audio/mp4"
+          }
+        ],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        }
+      }
+    },
+    {
+      "label": "of sur une pièce originale : lu, sans effet",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\",\"of\":0},{\"role\":\"original\",\"offset\":10,\"size\":5,\"mimeType\":\"audio/mp4\",\"of\":9}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "audio",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [
+          {
+            "role": "original",
+            "offset": 0,
+            "size": 10,
+            "mimeType": "audio/mp4",
+            "of": 0
+          },
+          {
+            "role": "original",
+            "offset": 10,
+            "size": 5,
+            "mimeType": "audio/mp4",
+            "of": 9
+          }
+        ],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        }
+      }
+    },
+    {
+      "label": "deux parts, la pièce finit exactement au bout",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":8388608,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":8388608,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 2,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "audio",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [
+          {
+            "role": "original",
+            "offset": 0,
+            "size": 8388608,
+            "mimeType": "audio/mp4"
+          }
+        ],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        }
+      }
+    },
+    {
+      "label": "champ inconnu : ignoré",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"mystere\":{\"a\":1}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "un nul vaut absent",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":null},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"editedAt\":null,\"sticker\":null}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "text",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "text": {
+          "content": "Hello",
+          "language": "en",
+          "translations": [
+            {
+              "language": "fr",
+              "text": "Bonjour"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "référence de sticker inconnue : absente, le texte reste",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"sticker\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"ref\":{\"kind\":\"hologram\",\"id\":\"x\"},\"alt\":\"Coucou\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "sentAt": "2026-12-20T08:30:00.000Z",
+        "messageType": "sticker",
+        "author": {
+          "displayName": "Awa",
+          "userId": "64f0c0ffee0000000000e001",
+          "username": "awa"
+        },
+        "pieces": [],
+        "ref": {
+          "conversationId": "64f0c0ffee0000000000c001",
+          "messageId": "64f0c0ffee0000000000a001",
+          "wasE2EE": false
+        },
+        "sticker": {
+          "alt": "Coucou"
+        }
+      }
+    },
+    {
+      "label": "v: 2",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":2,\"kind\":\"message\",\"body\":{\"autre\":true}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "newer"
+    },
+    {
+      "label": "v: 2, manifeste sans plainSize lisible",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":-1,\"addedAt\":787000000.5,\"kept\":{\"v\":2,\"kind\":\"message\",\"body\":{}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "newer"
+    },
+    {
+      "label": "kind inconnu",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"hologram\",\"body\":{\"autre\":true}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "newer"
+    },
+    {
+      "label": "pas du JSON",
+      "json": "{\"name\":\"kept\"",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "un tableau",
+      "json": "[]",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "sans kept",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":1}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "v: 0",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":0,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "v en texte",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":\"1\",\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "auteur sans nom",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"userId\":\"x\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "sans la liste des pièces",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "date qui ne se lit pas",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"hier\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "avatar en base64url",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"avatar\":\"_9j_4AAQ-w\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "of absent",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"translatedAudio\",\"offset\":10,\"size\":5,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "of hors de la liste",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"translatedAudio\",\"offset\":10,\"size\":5,\"of\":2,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "of négatif",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"translatedAudio\",\"offset\":10,\"size\":5,\"of\":-1,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "of vers elle-même",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"translatedAudio\",\"offset\":10,\"size\":5,\"of\":1,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "of vers une autre piste traduite",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"translatedAudio\",\"offset\":10,\"size\":5,\"of\":0,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"},{\"role\":\"translatedAudio\",\"offset\":15,\"size\":5,\"of\":1,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "of vers une pièce de rôle inconnu",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"hologram\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"translatedAudio\",\"offset\":10,\"size\":5,\"of\":0,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "lieu sans longitude",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"location\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"place\":{\"latitude\":48.8584}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "réponse de sondage sans mine",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"poll\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "première pièce ailleurs qu’à 0",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":1,\"size\":10,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "trou",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"original\",\"offset\":11,\"size\":10,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "chevauchement",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"original\",\"offset\":9,\"size\":10,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "offset négatif",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":-1,\"size\":10,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "size négative",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"},{\"role\":\"original\",\"offset\":10,\"size\":-5,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "size nulle",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":0,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "size qui n’est pas un entier",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":1.5,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "fin au-delà de plainSize",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":65537,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "addition qui déborde un entier de 64 bits",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":65000,\"mimeType\":\"audio/mp4\"},{\"role\":\"original\",\"offset\":65000,\"size\":9223372036854775000,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "plainSize nul",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":0,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "plainSize au-delà du plafond",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":3758096385,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 513,
+      "expected": "unreadable"
+    },
+    {
+      "label": "partCount trop grand pour plainSize",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]}}},\"pad\":\"\"}",
+      "partCount": 2,
+      "expected": "unreadable"
+    },
+    {
+      "label": "partCount trop petit pour plainSize",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":8388608,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"audio\",\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"audio/mp4\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    }
+  ],
+  "paddedContent": [
+    {
+      "contentBytes": 0,
+      "plainSize": 4096
+    },
+    {
+      "contentBytes": 1,
+      "plainSize": 65536
+    },
+    {
+      "contentBytes": 65535,
+      "plainSize": 65536
+    },
+    {
+      "contentBytes": 65536,
+      "plainSize": 65536
+    },
+    {
+      "contentBytes": 65537,
+      "plainSize": 81920
+    },
+    {
+      "contentBytes": 81919,
+      "plainSize": 81920
+    },
+    {
+      "contentBytes": 81920,
+      "plainSize": 81920
+    },
+    {
+      "contentBytes": 81921,
+      "plainSize": 98304
+    },
+    {
+      "contentBytes": 98304,
+      "plainSize": 98304
+    },
+    {
+      "contentBytes": 98305,
+      "plainSize": 114688
+    },
+    {
+      "contentBytes": 114687,
+      "plainSize": 114688
+    },
+    {
+      "contentBytes": 114688,
+      "plainSize": 114688
+    },
+    {
+      "contentBytes": 114689,
+      "plainSize": 131072
+    },
+    {
+      "contentBytes": 131071,
+      "plainSize": 131072
+    },
+    {
+      "contentBytes": 131072,
+      "plainSize": 131072
+    },
+    {
+      "contentBytes": 131073,
+      "plainSize": 163840
+    },
+    {
+      "contentBytes": 7340031,
+      "plainSize": 7340032
+    },
+    {
+      "contentBytes": 7340032,
+      "plainSize": 7340032
+    },
+    {
+      "contentBytes": 7340033,
+      "plainSize": 8388608
+    },
+    {
+      "contentBytes": 3221225473,
+      "plainSize": 3758096384
+    },
+    {
+      "contentBytes": 3758096383,
+      "plainSize": 3758096384
+    },
+    {
+      "contentBytes": 3758096384,
+      "plainSize": 3758096384
+    },
+    {
+      "contentBytes": 3758096385,
+      "plainSize": null
+    }
+  ],
+  "partCounts": [
+    {
+      "plainSize": 4096,
+      "partCount": 1
+    },
+    {
+      "plainSize": 7340032,
+      "partCount": 1
+    },
+    {
+      "plainSize": 7340033,
+      "partCount": 2
+    },
+    {
+      "plainSize": 8388608,
+      "partCount": 2
+    },
+    {
+      "plainSize": 14680064,
+      "partCount": 2
+    },
+    {
+      "plainSize": 14680065,
+      "partCount": 3
+    },
+    {
+      "plainSize": 3758096384,
+      "partCount": 512
+    }
+  ],
+  "paddedManifest": [
+    {
+      "jsonBytes": 1,
+      "paddedBytes": 4096
+    },
+    {
+      "jsonBytes": 4095,
+      "paddedBytes": 4096
+    },
+    {
+      "jsonBytes": 4096,
+      "paddedBytes": 4096
+    },
+    {
+      "jsonBytes": 4097,
+      "paddedBytes": 8192
+    },
+    {
+      "jsonBytes": 8193,
+      "paddedBytes": 16384
+    },
+    {
+      "jsonBytes": 524289,
+      "paddedBytes": 1048576
+    },
+    {
+      "jsonBytes": 1048576,
+      "paddedBytes": 1048576
+    },
+    {
+      "jsonBytes": 1048577,
+      "paddedBytes": null
+    }
+  ],
+  "sealed": {
+    "masterKeyHex": "1111111111111111111111111111111111111111111111111111111111111111",
+    "folderKeyHex": "4444444444444444444444444444444444444444444444444444444444444444",
+    "dekHex": "5555555555555555555555555555555555555555555555555555555555555555",
+    "clientItemId": "kept-item-1",
+    "wrappedFolderKey": {
+      "aad": "ck:KEPT:v1",
+      "sealed": "BgYGBgYGBgYGBgYGyTSXmzdwcHDQpnWVPqtIokJFO8Mp_jYEJ-biuOn_JFkZOcO8hSgoC4t7lKDxu1lB"
+    },
+    "wrappedItemKey": {
+      "aad": "dek:kept-item-1:v1",
+      "sealed": "BwcHBwcHBwcHBwcHYZ4if5LZW7tvwAlKxue-shm0Hkj48N-bacszZgzUrWuhsPbSzERRelEcXjVXPYyu"
+    },
+    "manifest": {
+      "aad": "manifest:v1",
+      "jsonBytes": 4096,
+      "sealed": "CAgICAgICAgICAgIeB7_W5LT-UXYr1BsaCboO1FGqwD2un-sbS6SbINJ-290JxZ9TwFwiMRQPaLvEia7rqEeTfbvikXrRBtmfO0T8KIc4zaPmXGAZX_QYf5xvRyCDajgMFF_xpfg8eNxhD3OVjmSHEof9L_Egd_6ffA98QIDTot5ga9NNyS4wDAecmC5nfE2Xaefpa0Glc883jn3P9mpB-IVGWOGaC2V1N5MYc2xTdUU3XbNhE6yXB_dlo69p7W0zkKT9hWMEjqWxcI4Cr4pwhVKhVHmCCEc9ANj8PL8pdx4XVJ9d7TdIlYdXVngQ_bLx5xIQRwNhhnvzH3EnZFsmYpIOuQi8UAJy_d1bO_lz2O5ZEgvuvUWje6Tg2DrAK549auFqf0raHt4Wz1CubDdg1023B12lOhPqNiQQFg53YgWPXdj33IoYxgJQYuKyUlkYcCZOvNYCmvMhHaEE1aVgpV5G8ZS5DE01izD8oc4scwljrmWB-yZ5_gkqNMFRSg7m3shv-V8Mae_7kzO3UOXW9zXrkZoNAaVBenAwUUqaqqeETUl6lt50oeNL0217L0ZbY_lFwLLXodatFPeORd4DG6hPHpoNsVL_f9lKL3HQQQcFOHv7Khs7llDPkRn8KgqltQ1sNW_K0vWGAeIrZ1dtWpsQzGnj1pvLN-AShFgftRlnhbYoIc9w9Nh-A_Q_qxzWQlTb21C8oydwKgKyNKLuJp8L9QFNIxiY3iY4dsHWkAZkvbjKYLrTX5hM_R1J1p8YXFiq3SlK397z2hCmrBKvKWX42oXzvuSYxWrSCuxh_FQv2j5erST0oTrXW-VtAJmlMv0fw4aSxb1sIKNYDUhGdCCQVmI1CT1sw1ovtJDqKuSTNcDtqXO1YooRbHxW67cDgdpmdGtghWNB-SxVvUEi7FvoLwOC_yUO5gGY_pVDTY76PvVZrVxvhDIxmNlm8LOxUq92L8AT2oNbIT6D6q0MMRtJFaUjMilKECbb4wnk08XX7GUiZI_X_Jst5mBfGg6aiYXhgigF4Nj946mxLSUpBpx__dyVxM2vBRrH1XgPMollWVZkliPgQOx_W7xVmJ6Mq8u86YBdJZSgtMNQ-eUKoOEU74mc-RdL4Dx-ikO_pGt86pt75IpgZS8ZyANWixXM2RQBCWoZyssYirReDbo_YkiGw09j0hD68UNzeiQFbrptCj8LfQS8n_Xh3uF8cLxqOhKC5FFon5t3cGBAoNL_7wBYqtyAdYsJeoHZQSnUuxG1MBk9DJH3jor7V8_p81RrK_GXTN6D6jB0xVuOkka29CViTuyi7q3BA9-Iso2uc0hE9lZbuM36MJ9FNi2Y8tt47GwedqiycGcHHdLs5s8ssVl2ZuRyWcDh-BCDG5NeJ9blVobC-fXWoxn42NyzSqm6AmNpyX5PUr_x3D8ndTjnlqh7ux92TaaTTHuHQ5ZXQf4BlDtGo8KsoLzYjqXFizzMfv6F_aw_MFK3w764ZbLJklZFT6bAPa6LA0GIQYhwWrMDEhDHSG4nieqS7gLnwM3iGs_EttIFqcK-EwVb_qskuS8vbi_NY2vOeskqu_uLUSuZNMRXKe7dUCp7KDVJZ37AqeUzJB0sXJ5WCqqsBXzc9D3B3tmOCjhC4IFrY_DUL0RN9M-ero7WDijxyfuNyaEtIl73VgSBoEg85yQh010HJEcKWO3c9-tQBkLrsEO6yOon9ETE23-vEPnDUypR2XCKuuUZchiKDDjjjCsKkBvWIIQeTKQedjQTt6iubYoxdlArOmwF_mjNllG-uLRJinC6QZDr30NLOGSaH3KKqEKmJFmtbpPjcEcqorEyRtKk4zWnjsi7s1AC1oLRA7BczoLUlLcdlSo07PyaNyQ3zRKcjWnmltrD1vwj2a0TcZTF0QE-K7jUNcliNbci71nL3mwMeLn0ZW4aSLRTiIN4OrMX4HydNoObPdFv-Ky0BElAjhXCehYL9spTZqfdgaszI93Z5zldjVzuX_UT_sUAbkVPN2lGTTMsvESjuK8YphkRHrSwllgUuGduP8HE0Dxd6d6TSExNFw0nia4XC1m0wedzNF_d25LrstDOn-CturhJY4ssypYMYm3Un7Ubn-tBqXGBl5eEoehQrCZcAftLL4c6nFRQV7DqnyVfrgOpwOnuEAGumlY-UoM1MeNFOTEue4pGHB25oAGFbBlF818ijts1MigBwowYmKlPd4GoU54HwCub9OXEtXc8EHM_ZxTk66Xb7rHTL-by3s3vbvY3hhYYnhHizNn1fPsQImFP0JXWY44J-gPGg7zUNTZPNACXHxlpKMBfFlBR6dERSe5Ysdj5_zNgR96BuqSNXwQEBgysfj1Am-PMecyhLRK8hxZfekzY0Ge7mT3n7_KuY5bAp5w9enOexMjRDggp3IVvQCi1jAscu3aq13XBERuB2CudRxhPr_xb7oBJ1Z_aALKnZGnWcvM3DsCNX8vmW3sMCHg_oZVXQmMUb3TKqfAbXMqwsBkL_fyIWGxGWV4eWTd6-RSJlZizweP1MxLxFvjdRC9AuvB8tsMJq6Nsz32NydfV340H8lSS1fZgnmVaY6aOsswk0VLp1GnbWkTA7fdss0et9XaY5sEvXXVzPtKfJwfSHSpkmHyX6qj3kFL_9ACbwrmw46sRLrn9toYaxdZaRP7M32_f84u6JCZiWoUBmcRihLL0Eeb6PVcBmQFqK2E_U3MHpgD-qflKIGf5EveHf3Hqa4oePVQesB3mynFGsHU_TQdMt3Szj3xlpNZ9_PYak3lofEWb__n3okvYMeREyC446LN5t6fWnJgfzybc6NhC-iRJXIVhkW9K7Se0Ig8DRCFqRHhmZdOOWq9rO9RXVEt2BpEW6WkcwsHwv4lb87xRs6dp_cShkGcniccDu1jfAdkRF373lL6Y6Zom71XE39PUuVrQkv8eCKf371hzT_MjDOVyFRAXqCuPhqUb1cx6wXolkC0T-rZTCP36MsyMpmRaUrqtGdxdZo3mh49C9tZUcdJXMgK63PR4m4dgBZrSnnuTRR256R0z94y7I755VkRmc6vwJK3jJbjqbfpshFQNq8sGIBETmdtDMTQSVJNoA9pd-PnAb3CsQbbU_fVhF-X5Fh8Nsy1vpJtIMkzYcREsphg_E_kHXJi-RJNCy7jqx1O46sY1A26Wwal0XTVdJqwHdn5BPJ4Z_TNRW7VsQub4BzdUCQaiEeH-3M1fyhZUUn-4J1Ei3pGTSxpkSOwYWZF7AB8hudM5r2bGL48sRyVXciAvAjSPF55VgG54gif-juOeG03YOmNNpo50OqmLn6i2Ib8-yPMKSGNGfy0wWbM5vAwJ7XVnZ6jvFruzq08u3C2tZklwCq2njekBABAvMBUXSLhuO1AjBEUJJgdjyTK-1Pydk2IIEpObnGL_7AvoSaveqRGusC8DfjY9FmdFGCj2tICjN5yzZBXtlvxQLopHzGFM-7-bFo2wGdUAY6_fYdPVFDEyYm_ZlfTaXODq4A93YA1VhzeCkSgdHpEa0JSAzQRika_HtAUK6lyyMGjJ_PY12gZKJSxEmSbf2BRIHPZ5xAsY-fA9jgP2SigZ2G25RNwKsoGdZUDZTVeKYqVzLwpMEyw2HwPtvMc2O1FqNMymyPhQAJkZQndLcDod18ZQOTEAMNQbRbhAJMN6BmjfZRxs4m6PqCwwi1zIJ73HRqnQdwfvz7ab2AalrY8KGGa2Pj9yf7EpGEIFIZ6ZbhAwo6nrPVn-AJWT4_thzcExUlG6XpGOrvwn0gxdZeOqKzTm19fORRId5UDC25iwOVqjn099f5q-Q-RL-v0dXJ0kEo9YQ2S7DfrPhbLjY5NhdaSIlz_39zV6F369f1pNnwk4mD55TiMhRKkjoJirKzpG0bMaE-_HEKQNsEkb71v5-lRhetX5dS3dYUjRvaoMy2jcydtrcB60CxkVbmuLovmqfocTOfabj1lYPg8h7qkwZVe8L4fD1QRHnpvxLBjQUxJ2mDI4yRardnotZbR-ve9UrLczmO6Y1UHtbTyj-EUTkY5X7FPl79g8Ffoc-wqnf3JyEsWPQa3mi6RT_OrV7T78Q2K6oS2fVyHxePP3GbwPvHSM7RItr67OER-PY3hDDt6T1PRQjEQVSZ-A4-82l34OmUffTYaVbuMOYQbEFASvXa6AB5olwg2WzeRtdkkgrGRk8AA6-039MFt7iNY-Dj8xSjNA112Y6JfCeDTNoIRy8EJStwL4clQgNOE8VAPUM7qw-EbaH7bl_3oPATao5oSaXZrlhvQ1A2Fa5cnFnzsAZYvKqorLKS_ED5_sKgahDHTDtRumiqZFn3--475F-DFaq2JehDWLxUrhAAbrx9dklcqsm8tnLVyt2NjywOzWU2BSTcpAxnSs9wbs0_dqKKfYZ3Ee7oEg3bTcOoFEYtRn-WiVAhCXPdinqCRyw8o2T4khlhO48CeY0550whvC2Xr61at9m91c4gNxCwogak6HQ41JATUO7xkDjZADqEdZISkrkuzcWwVGXHk2d4OA6nX66q9Gp4l2rQD4u9OjEUW7TxheiThefjZD6zUuHaEN5DtldCQWPru3388SRGbADd07b4u8VJRyRK8WtZ3DZaUiFTCnENfifzOiFjqXkVG3TUFs9AUw61sqeYvjdBnhbogtPW4x5IehssgAVBIoqGBIbpVPXh1gb-W1DSveUAKdVfX6cUOKPCxFBJEwF8yj1XRiRv7z_acCveUXWBnfVwdLy5L34lZjwdg2eCxA1q23UhEE2twpTvauiWegCVlKFAqhzQ25SttqMJo1EViOdcWLyPlBHrJjMPGG-4mOmuwd7l_7Bn5h-A6pXFX8sLRUL8_ykfTpNNXXxlqA67gF7c2T6bSDupDTjD-s3_JgD4QrtkK5V3nQnse97SU2UWzupqH7VfIymrZpyT5f1GM39VN5dqpOS9dqFxZATWIlC4iNU0RO1kJILGPhZcQlmb18cLVWZpEOSfLLyvEYZj-rcNhk-FCPogVED9AXr7x3sCWXKWQGz0juyrsFxzFNT5kyBfY1kXVCHob7yVLtYJu2wNqzzpYTu3ArFkpP9rKCZLd1EcGzkHimlFKWVaPFFAtzcBeRxTvj_yBTfWGmAzYS9MI8If3A9nkpKuka6tasNZYYl53ifTaTiAu7M5SRTjYJw6Hn__28fFyUEIfUO1FzdQGp5Mm4iOvuZyA3veRefZhj7WZ4NT3lb1unII2uJqa4VCHXQX8fBJiF8sgw8zGPpvUlXfdSpgNhyAYVm9q69_wfV_GRPkSzSsO8_Re6PpzYnIhhILzzuVDFj_Bf0Xjpi2S9zlWkHumP5xb3U9cCDAv6Ghid99GKa1CdrutUkgHJ1WTpY2P-ekYQIGksG0NdZfV1wUMSINWDojpb-LpeP579DipMqeNg8_tq9PTKEiYqiiOBnBXcApIJ4Xpvj8xDpCs-Z3RKLwSbefQ-Zt83VlLpm7AHFsDLWnKXNx3Bk_4QjwaNQvN8JpGHotJBBZ5qMKqjS4"
+    },
+    "content": {
+      "aad": "seg:0:1:v1",
+      "plainSize": 4096,
+      "sealed": "CQkJCQkJCQkJCQkJhlvhCITmQLI9eg2zBKHE0qvn6Dw9KueFxV10icvk8hVYwaGECu9jVFvgn9YJOp_Lp1AtlolNWvOJaE972z1c7m3BPZujbAhex8k357F9TZmc51JSlIxUezVp9z9_kxeO5MrfDTT_h2mz6gk-wvee5l7SdmhORfcy-Hzqv-5BhBwSipewlmTX7x5CAeYKPBrsyeRArAQDpjUK0Xo6AChKX0vzY5MfeNv5-G5xEEkmu-NuYi29K-6LgaEz0Voo2kAC78mcDt4HJiGvZ9Qm0CXf4Dpl2iUOYDJSPsnfh_mXeHY6Gioc7MjK32kUSTbqHC4NqL-epD3HhZQE23xcMLernlzHHkAyf4gELfnIXUPlV6Sg-gl6m_OgqU1hxpju7kwtLqLEHg1VDyjbuCJwOfvsEFpIQ66f_NSarI7Og5KZAyG11gzWHKR53LNMZqqxPdLIHF_xVFc5A0kXoA7nLpFxyCUzbbmZFQ0fvRzV9PTJ3GP2-9WZ5KmoYlcnZKtSMEZ-UBOtpSUwCNWbYyGbw0R59apia2ttF636E_wYcNPKu9U5LtOKqUeFBBS4b-X3XARxqnB1okKsNTKcWCTZEYLSCdW-pOe4ZAaCUqprS3opvgMFoBbX6HscHtYKQqsEICz-o6rwCd0RaCAL8DJCd8-JxYJ7iaEThfbIv_vS-cHowawH_dm2YUJELFgFYOQLdP3gzesFapigsGzlYK0OGNgo-2Uvit-8rG6R-hUU5OZ8WVI0qoX8DT29zGIvS270in1cO8S70vxVhHBIuVSvoWPhIhOtewwdCAVQfTdf6aDTjuIx5SLXu8XrCFPZGb_sb--hv7QXRjau4cnH3YCoyacE7vb6GYpJ2i2WVsHwecb8O8oFqWyBq_eQ_XFlPQk-pHoQAJ5iIXBzuzKLioVEi_ke3PbCzkow8iLZ919UMXdWK9OljZMV-aJcBYG-V6eAFUZ6szdKo1PuZrxuGYSyXNpyiWArKCZm10IbbiLh5RqnSiD7_l1OrUPcCo1erIxB7XWMMki8gsrdWcgD7iqwlfTD6FdvX5W2tTAY87_XmY2zHBYl8h2WUiBw__qiaSCZVf8GCOGK20WTlAR5Gk9HAjb4ZVgSGcmp7WQE6e2Miy6lwyJcx_GUYnJz5UvH1dGf2IxJB-uPROhQ9QzhC65OwvsRAp107m7aoaTo_KSsp8dlMwOkWJ--gH0U0juutMlijncUIUiCxBkxJskbFdaOlYMuoyZVp-Q9h9EOG6O8CSczqHFQi_UzWkdwshLb9m_-EZO3KElukIzIeRMCR_khfPad9bzmKFBq8_uYM_gDcn7ku_SBjSFojeK_waoAb_k-PMxurGg51rHo0wi6Cq3mjdDbgfU-NpitGjLUGtVNkc2boE7V08FM4z2z89AzasKAHoJwdljzzEKHZNEXOA23OIulCM93BhldfyBcdAHI7utqwtdpuvP-kcptkTfqiajHZttWftVb3ivSbqfLkqGk7aZc2o6kgPWcg4FPgX6EQ4GOwA8AgJOGzXDy1n8JOxJgiCY18ahsF3PVH4ZximvQXwx3t59o_H7c1W9QZZzgv2MlqVQV00uVCygrX1nXzIIODSRGiwNBsd1JSARwVLkbKuQevmpEMzgg0O51LeY9MXj7QLydE6iZN33MI-sHJcVb7Q4rp3lyYE88mW4MvYaDkt1cDLJJhKWqmI_MYjEjvh4HqRdn06TbsaLHg8zj4YPxCcttPmz5zksEktMPbywXrYCK6VjMNzHIVQiMZ79DN6ep22lzlHZaDWSd3fOz_utCpV0ZB9qrcyE6pwZ7H-qcfmzUQAhVPF-aL0j6aIg_YUAdWNEmOK832ieTZV25HnTZUePYkkP1BFKuhrML738eKWQtekBoPXgw6RkIhMwJR96GhVh2_FnhmFYgTnTrG96fOYx_0x4P3Awpqt5rz0zEYzhxA_dmUGImhgkk6YTX_BfGFQw9Dh_s3c45va5R1EOUwJLgGYRBGK7vgssu5n96AqEh5g5RegKeIdFyocpiMSicetPoI7xTyNS5dCvSb2bYsxMsaUtA_Qr0zBGUGPE8hP6oFARtcP3v2BM6Du_EZz0NOp8iNur_aJoTtdFkXajoAh9WmXqp3LMUVgFaId9NstWKFROKS0prboMZ9p4IjQ5EfyJAPuFFk2wDJ0GNR7gqUIB6xJerIh62tB8H1JKzINShvRNK72pZsS18s1Wwf-_MiysR_Rg-DidApdXHLIu02jZh4SVydmHYd06bUoJFr0njSPFdz7PNiI5fzE64VvpmodTY5TabcukP_RUIpk3w-vV1NRDHAOgS2dnOnQtjA-6P5eF_6wS0DFjT9mLqqzGpITHjVZzPEe6xduNUe5xMMmfMzHVKekTDN7BlFiMamSXx9wqFdKqBdYTZe_YMBciVJgaliTk-z93Quu4_SSp-4Cen1htSDPZ2D5rfF_Y6BWzOc6uzHkw6itL7kONf60puR5EX2ShMDL2v6L_lDFxehsuriStRQYN44UunSGMNQ49xKhUbSOIH89rI7_zZxFMQozIjAS11srDmQIw196IKRckVDYQ2WOPr_0ZlpDUszQcDXBzAN9yRTlWWK6-GjgITF9tRWxJicNlNRm8e-RHPnKuspF_mNPuvGVkN5wg_RfrRSxDxkYqRzKbWxlHMaBu8LRM5OJfLP8DImtfeoEHB6NnM0mjup-BCi20SP1WFPy0mxh4nn6bbJ8_9ZPnR7JIoaz8eS9gj3hypiUBGwRVlsRXiuJ8z8ZvlOGLOgC7T95WFwAizRde12MTyfj2NRKf9Lhyw8EWPBBPmfbSXdPBy_olbUL4r7NC0PAGlZHon3rBxCPnmXWROEHBCYbEPlmwMKtZTy0hkyCGzn1RsdNS_bBIDIWfejJMUTqsXe2XW4vCw7tjT2I5Or2WlRALXEQ2N9yKQA7hih3ORc3YREr_cikGygJfVMD0M_veeCkuIwz__dOLahgfSesxK6fEZNYWafRsQhH-C_0bEdJ9tr4M6BoPneWcmsXXBZ1El4uACSylUZwwmZCzcXUqZyc0sc244vT138MPu_tdVUKiI2QG0V2k3j3Nw9hTuElvTHPp0Ks-8Svi_SLR4j3Mugk0KwUwD4dhcmQIsMAofJXA6pNPB5Iwu_mO2EtbU7X77YPk9r2N7mSeOaAKXz_TwhALnXvtL7fmANq1gvWu8bGtwQ0g3xizDNMY3myBD2ViMbVUH-qFyr90ZEmudDIrqqHBiUNcW8noqgygfjTysx2i9zae0ozzOrM1iKkzwegnirHNFavqb4eivJylEKig24HBhbEW5PrGu0yllD5itcY4VLogUtSlSEH82E5lwn7_XiAqGTj3-Iks0WGj2ZsQH6nUAu40IECVGhQrbbjBQNfdLo4krkR4C8B4eHFuVSqqEAr-hnn2wXwxGKcR7749j7_K0JYz8dLOprxY5xulKInEg5q63wtNRrdOCDDEcEPK3U7r2Ov_qzVGPVjjDaa5CAn1aOnyV1R_Xs5wdxJQFc3ascSuucLuwpUzh1_j2a1evrONU4r4rcFuAhjk5UI-sR0lNlNPyUvczvdPiNFPufqd2Z-XmT5T8K8CnCcLtrThpbN6v6g9waCpy6MQxIeyrfUsm-kkyNy6paD8xzfkw9gDtlNWI4ycSfnIzMPa1U2OtqiJb1l4HMfWSqLHJE52g8UW1gg2Ggo0r85NFd4aVE2eh34uh56PahL5JLbN3Iyd5O8B4-69xlCbVXY1B2FaN_cQLFoSA4vb75AOLAYyfQ7eB012ui56unSno4VaB8pgA3OCWhgZKT8dqwJzR5P1hyB6i2KWZy5a8tTtNNZUmbvNzNf-wMyWxs9P26brgADG_ZxVm2ADQVxankskocvm1FubNqB3BOQXJztz0-b90pELr9IAdkGcXYgU2YEq629rd1AmBvWdONPtA5Snngvkdkjwn4ra7jEHluj0-puBASGx_gE81qnKCWWdaDa1-vQmsvKJcgOeQTZvQ0W4UXKsmya_zk7Pamw8tt78TVY4xE0StJ5W95cmIIKXIPEqUJ8_RdbU2m565_S4HflGHNlYbUNSdBj-NlyqZsUP6gQXZx4B4p3UN8OyB0NTMsEm5pQautdjuLF4vhrFCnewZOzXz7IRsxCJY3lda6RYjj0SYCdbSned_3HIBs173sWq2FconvC7dylmLfA7OOXQs1DgQUNwc7D28NryrtXQOEGwxWEEvo6DC29298DCPOSJNYFHdr6RnJUAX1r7maDHvWAKYhZOpkRkpaJmKlgMyKghRE3lDLnTGDiEf7pZmZ1VNGrqomWnMmnXannLQRpbaMfC9mgfFdODE5rFv_Nmup1bXp0X4AC9drIXr-7HOcPWPmBF28RT-pJfABwf3wYkF-2YesQ_ExoiwoAzSCgrKewd4W1T5gzJ9DyM-3MkKaXjiz-OLiWnbAqoCt6_RFikZnYV-_VhMyLkqpFllo3RzUzxeSFBkUO9WXtAvSBcxFH4DPCTN00HcI-EMRdxX-o4codvHvC9xBYrTPorxolzuo1hb-jdHZupueg5rAJLZPcg5L5Iu6P9eJtwmQASUzKM8y49QdtTQjEXnEswXwqR1qz7yL0KLD_8pgIc4QPBmMM8YDfY9yCeDWoIlilayoxUDLZfHM2AHL33umpHyH-mAfZv_iYzOhqDDbbaTh3h_TqFwpI8AKfw5Pt9w4IN9wvEP2EVkbVZLKU5rwIeqTBalhZqgNFxZSDXsvKov4OV-B1feZ1TpF53a1WJ5MTS7fblriHcSNrx25MrhMjlSZAXsNu3PHlCuJOiEY8Xn2zGmOgaJlv0bVDf50HNLq1hVv59gPtvR8RV4jS45bdovyybB1kX7tMnfV7fPaun_BLbPpeOk_LIguOwN0qA6Ms7OAaP4nzxzKIBzU-pu8bvbAVhNRosGw2u9lZl_lsS5VXtygSuD5iGXJO8RKIdZszi1rIZSbL0O70ZAAg7Qn02vU7-MQPluJVKaid5NGmUF4g5hTXKpLadTrYRxXdkifp3wK3qRal4dXUXAJ9TC0utRQjYDzKibYThm4CdTQ47FYM215MsFHUnA7HzB6MVob9iK7ij8dB-xo8pFRbcetwlAfdy2F4W4UN28JvO8KeJpjMYFlHER44Jf0oHEUJ6VySkaKHi0B4hHZnrmkTJ9Fi0wDk8ngPnJkXrj6PAMN1shVrRI9xFpIcnNZkWcsjToqVDQJxFOGd2TDBWcynNR_H1F4MOaplLr0xKr-8Oum2wt5VAnbJn5Bsr72-apjOwvmw3ehDo8x7-iiLXyKMOeFv7f7rynGB2W_0ZLOXT-yDJqt11UCuf2rm4ghBF9J4MuvOal4DZswreZMbBmwFxhmUj91JVWIbdpMudCu7NV6q1pKl-SK2JsHMM_LgIoVhX7qF6-kNsKsvGtmpb5KwoJ1GZS090NCLIQogRj7dyTxqtEKRWnD2JrriIn7-zlz87u9vqAcpEeKDkRU20AQcfKmRU",
+      "alteredByteIndex": 100
+    }
+  },
+  "composition": {
+    "piecesHex": [
+      "a1a1a1a1a1a1a1a1a1a1",
+      "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+      "a3a3a3a3a3",
+      "a4a4a4a4a4a4a4"
+    ],
+    "plainSize": 65536,
+    "sha256Hex": "89bfef9d56c5b3d9c08a349c5efc8e476027c0319cd6cf82ded0d70954783c1b"
+  }
+}

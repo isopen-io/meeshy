@@ -18,11 +18,6 @@ public enum CacheDataKind: String, Sendable, CaseIterable, Codable {
 /// fonctionnalité manquante. L'UI les affiche telles quelles : une case grisée
 /// sans explication passerait pour un bug.
 public enum CachePurgeLimitation: String, Sendable, Equatable, Codable {
-    /// Aucun `DiskCacheStore` ne détient ce type. Le SDK n'en déclare que
-    /// quatre — Images, Audio, Video, Thumbnails. Les documents ne sont
-    /// jamais conservés localement : il n'y a rien à libérer.
-    case noDedicatedStore
-
     /// La donnée n'a pas d'entrée propre : elle est un CHAMP du payload qui la
     /// porte (compteurs de likes d'un post, tableau `reactions` d'un message).
     /// La « purger » voudrait dire réécrire le payload pour en retirer un
@@ -81,7 +76,7 @@ public struct CachePurgeReport: Sendable, Equatable {
     /// Octets présents sur disque qu'aucun domaine ne revendique — l'entité
     /// porteuse a quitté le cache GRDB. Purgeable en bloc, jamais par domaine.
     public let unattributedBytes: Int
-    /// Total réel des quatre stores disque, mesuré indépendamment de
+    /// Total réel des stores disque, mesuré indépendamment de
     /// l'attribution. Sert de garde-fou : `somme(cases média) + résidu` doit
     /// l'égaler.
     public let totalDiskBytes: Int
@@ -155,9 +150,6 @@ public actor CachePurgeService {
         indices: [CacheDomain: CacheMediaIndex]
     ) async -> CachePurgeAvailability {
         switch kind {
-        case .documents:
-            return .unavailable(.noDedicatedStore)
-
         case .reactions:
             return .unavailable(.embeddedInPayload)
 
@@ -177,7 +169,7 @@ public actor CachePurgeService {
                 return .purgeable(bytes: await coordinator.stories.l2ByteSize())
             }
 
-        case .images, .videos, .audio:
+        case .images, .videos, .audio, .documents:
             let index = indices[domain] ?? CacheMediaIndex()
             guard let mediaKind = Self.mediaKind(for: kind) else { return .unavailable(.notApplicable) }
             let urls = index.urls(for: mediaKind)
@@ -190,6 +182,7 @@ public actor CachePurgeService {
         case .images: return .images
         case .videos: return .videos
         case .audio: return .audio
+        case .documents: return .documents
         default: return nil
         }
     }
@@ -199,34 +192,28 @@ public actor CachePurgeService {
     /// un fichier absent d'un store compte pour zéro, donc la somme reste
     /// exacte et il n'y a pas de double comptage.
     private func diskBytes(mediaKind: CacheMediaKind, urls: Set<String>) async -> Int {
-        guard !urls.isEmpty else { return 0 }
-        switch mediaKind {
-        case .videos:
-            return await coordinator.video.diskBytes(forURLs: urls)
-        case .audio:
-            return await coordinator.audio.diskBytes(forURLs: urls)
-        case .images:
-            let images = await coordinator.images.diskBytes(forURLs: urls)
-            let thumbs = await coordinator.thumbnails.diskBytes(forURLs: urls)
-            return images + thumbs
-        }
+        let addresses = Self.cacheAddresses(of: urls)
+        var total = 0
+        for store in coordinator.mediaStores(for: mediaKind) { total += await store.diskBytes(forURLs: addresses) }
+        return total
     }
 
     private func unattributedBytes(excluding index: CacheMediaIndex) async -> Int {
-        let images = await coordinator.images.unattributedDiskBytes(excluding: index.images)
-        let thumbs = await coordinator.thumbnails.unattributedDiskBytes(excluding: index.images)
-        let videos = await coordinator.video.unattributedDiskBytes(excluding: index.videos)
-        let audio = await coordinator.audio.unattributedDiskBytes(excluding: index.audio)
-        return images + thumbs + videos + audio
+        var total = 0
+        for kind in CacheMediaKind.allCases {
+            let known = Self.cacheAddresses(of: index.urls(for: kind))
+            for store in coordinator.mediaStores(for: kind) { total += await store.unattributedDiskBytes(excluding: known) }
+        }
+        return total
     }
 
-    private func totalDiskBytes() async -> Int {
-        var total = 0
-        total += await coordinator.images.estimatedDiskBytes()
-        total += await coordinator.thumbnails.estimatedDiskBytes()
-        total += await coordinator.video.estimatedDiskBytes()
-        total += await coordinator.audio.estimatedDiskBytes()
-        return total
+    private func totalDiskBytes() async -> Int { await coordinator.mediaDiskBytes() }
+
+    /// Un payload porte l'adresse telle que le serveur la rend, une clé de stockage
+    /// nue le plus souvent ; le fichier est rangé sous l'adresse RÉSOLUE. Les deux
+    /// formes désignent des entrées distinctes, jamais le même fichier deux fois.
+    private static func cacheAddresses(of served: Set<String>) -> Set<String> {
+        served.union(served.compactMap { MeeshyConfig.resolveMediaURL($0)?.absoluteString })
     }
 
     // MARK: - Attribution
@@ -270,7 +257,7 @@ public actor CachePurgeService {
 
         for cell in selection {
             switch cell.kind {
-            case .documents, .reactions:
+            case .reactions:
                 continue
 
             case .messages:
@@ -293,7 +280,7 @@ public actor CachePurgeService {
                     await coordinator.stories.invalidateAll()
                 }
 
-            case .images, .videos, .audio:
+            case .images, .videos, .audio, .documents:
                 guard let mediaKind = Self.mediaKind(for: cell.kind) else { continue }
                 let urls = (indices[cell.domain] ?? CacheMediaIndex()).urls(for: mediaKind)
                 freed += await purgeDisk(mediaKind: mediaKind, urls: urls)
@@ -305,17 +292,10 @@ public actor CachePurgeService {
     }
 
     private func purgeDisk(mediaKind: CacheMediaKind, urls: Set<String>) async -> Int {
-        guard !urls.isEmpty else { return 0 }
-        switch mediaKind {
-        case .videos:
-            return await coordinator.video.purge(urls: urls)
-        case .audio:
-            return await coordinator.audio.purge(urls: urls)
-        case .images:
-            let images = await coordinator.images.purge(urls: urls)
-            let thumbs = await coordinator.thumbnails.purge(urls: urls)
-            return images + thumbs
-        }
+        let addresses = Self.cacheAddresses(of: urls)
+        var freed = 0
+        for store in coordinator.mediaStores(for: mediaKind) { freed += await store.purge(urls: addresses) }
+        return freed
     }
 
     /// Purge le résidu non attribuable (fichiers dont l'entité porteuse a
@@ -325,10 +305,10 @@ public actor CachePurgeService {
         let indices = await attributions()
         let all = indices.values.reduce(into: CacheMediaIndex()) { $0.formUnion($1) }
         var freed = 0
-        freed += await coordinator.images.purgeUnattributed(excluding: all.images)
-        freed += await coordinator.thumbnails.purgeUnattributed(excluding: all.images)
-        freed += await coordinator.video.purgeUnattributed(excluding: all.videos)
-        freed += await coordinator.audio.purgeUnattributed(excluding: all.audio)
+        for kind in CacheMediaKind.allCases {
+            let known = Self.cacheAddresses(of: all.urls(for: kind))
+            for store in coordinator.mediaStores(for: kind) { freed += await store.purgeUnattributed(excluding: known) }
+        }
         return freed
     }
 }

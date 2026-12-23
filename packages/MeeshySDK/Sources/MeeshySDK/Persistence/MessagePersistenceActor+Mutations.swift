@@ -296,22 +296,18 @@ extension MessagePersistenceActor {
         // Return values from the read block so the closure stays @Sendable —
         // Swift 6 picks the async overload of `dbWriter.write` in async actor
         // context, which forbids `inout`-style captures.
-        let snapshot: (json: Data?, convId: String?) = try await dbWriter.write { db -> (Data?, String?) in
+        let snapshot: (json: Data?, convId: String?, flags: UInt32) = try await dbWriter.write { db -> (Data?, String?, UInt32) in
             let existing = try MessageRecord
                 .filter(Column("localId") == localId)
                 .fetchOne(db)
-            return (existing?.attachmentsJson, existing?.conversationId)
+            return (existing?.attachmentsJson, existing?.conversationId, existing?.effectFlags ?? 0)
         }
         let optimisticAttachmentsJson = snapshot.json
         let affectedConversationId = snapshot.convId
-        // PR B+: adopt the local bytes into the canonical typed cache
-        // BEFORE the UPDATE + store refresh so the very first re-render
-        // that observes `fileUrl = https://...` finds the bytes already
-        // sitting under `SHA256(https://...)`. The `file://` URL never
-        // outlives the optimistic phase — the HTTPS URL becomes the
-        // canonical cache key the moment the server hands it back.
+        // La copie locale suit la pièce AVANT l'UPDATE et le rafraîchissement :
+        // le premier rendu qui voit la nouvelle adresse trouve déjà ses octets.
         if let newAtts = attachmentsJson, let oldAtts = optimisticAttachmentsJson {
-            await Self.adoptChangedAttachments(oldJson: oldAtts, newJson: newAtts)
+            await SentMediaCopyCarry(previousJson: oldAtts, servedJson: newAtts, messageFlags: snapshot.flags).perform()
         }
         try await dbWriter.write { db in
             // `COALESCE(?, col)` keeps the existing blob when the caller passes
@@ -347,61 +343,19 @@ extension MessagePersistenceActor {
         }
     }
 
-    /// Pair each new attachment with the optimistic one it replaces — by id,
-    /// then by index, then by `originalName + mimeType` — and adopt the local
-    /// file into the typed cache when the URL flips `file://` → `https://`.
-    private static func adoptChangedAttachments(oldJson: Data, newJson: Data) async {
-        let decoder = JSONDecoder()
-        guard let oldAtts = decoder.decodeOrLog([MeeshyMessageAttachment].self, from: oldJson, field: "attachmentsJson(old)"),
-              let newAtts = decoder.decodeOrLog([MeeshyMessageAttachment].self, from: newJson, field: "attachmentsJson(new)"),
-              !newAtts.isEmpty else { return }
-
-        for (newIdx, newAtt) in newAtts.enumerated() {
-            let pairedById = oldAtts.first(where: { $0.id == newAtt.id })
-            let pairedByIndex: MeeshyMessageAttachment? = newIdx < oldAtts.count ? oldAtts[newIdx] : nil
-            let pairedByMeta = oldAtts.first(where: {
-                $0.originalName == newAtt.originalName && $0.mimeType == newAtt.mimeType
-            })
-            guard let previous = pairedById ?? pairedByIndex ?? pairedByMeta else { continue }
-            await Self.adoptSDKLevel(new: newAtt, previousFileUrl: previous.fileUrl)
-        }
-    }
-
-    /// SDK-level mirror of `OptimisticAttachmentAdopter.adoptIfNeeded` (the app
-    /// helper). Lives here because the SDK cannot import the app target; the
-    /// app helper remains useful for call sites that do not flow through this
-    /// persistence actor.
-    private static func adoptSDKLevel(new: MeeshyMessageAttachment, previousFileUrl: String?) async {
-        guard let previous = previousFileUrl,
-              previous.hasPrefix("file://"),
-              new.fileUrl.hasPrefix("http") else { return }
-
-        guard let localURL = URL(string: previous),
-              FileManager.default.fileExists(atPath: localURL.path) else { return }
-
-        let canonicalKey = MeeshyConfig.resolveMediaURL(new.fileUrl)?.absoluteString ?? new.fileUrl
-
-        switch new.type {
-        case .audio:
-            await CacheCoordinator.shared.audio.adopt(localFile: localURL, for: canonicalKey)
-        case .image:
-            await CacheCoordinator.shared.images.adoptImage(localFile: localURL, for: canonicalKey)
-        case .video:
-            await CacheCoordinator.shared.video.adopt(localFile: localURL, for: canonicalKey)
-        case .file, .location:
-            return
-        }
-    }
-
     /// Overwrite the attachments blob for an already-persisted message.
     /// Used when the server echoes back an existing message with enriched
     /// attachment data (e.g. processed media URLs).
-    public func updateAttachmentsJson(localId: String, attachmentsJson: Data?) throws {
-        var affectedConversationId: String?
-        try dbWriter.write { db in
-            affectedConversationId = try MessageRecord
+    public func updateAttachmentsJson(localId: String, attachmentsJson: Data?) async throws {
+        let existing = try await dbWriter.read { db in
+            try MessageRecord
                 .filter(Column("localId") == localId || Column("serverId") == localId)
-                .fetchOne(db)?.conversationId
+                .fetchOne(db)
+        }
+        if let previousJson = existing?.attachmentsJson, let attachmentsJson {
+            await SentMediaCopyCarry(previousJson: previousJson, servedJson: attachmentsJson, messageFlags: existing?.effectFlags ?? 0).perform()
+        }
+        try await dbWriter.write { db in
             try db.execute(
                 sql: """
                     UPDATE messages SET attachmentsJson = ?,
@@ -411,7 +365,7 @@ extension MessagePersistenceActor {
                 arguments: [attachmentsJson, Date(), localId, localId]
             )
         }
-        if let convId = affectedConversationId {
+        if let convId = existing?.conversationId {
             postMessageStoreRefresh(conversationIds: [convId])
         }
     }

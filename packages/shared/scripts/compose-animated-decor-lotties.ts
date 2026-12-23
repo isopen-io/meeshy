@@ -205,11 +205,11 @@ function braises() {
   ]);
 }
 
-/** Fond « Bulles légères » : huit bulles cerclées montent sans hâte d'un bas à l'autre du fil, en 15 s. */
+/** Fond « Bulles légères » : dix bulles cerclées montent sans hâte d'un bas à l'autre du fil, en 15 s. */
 function bullesLegeres() {
   const frames = 15 * FPS;
   const bubbles: readonly (readonly [number, number, number])[] = [
-    [48, 0, 34], [300, 0.13, 22], [180, 0.27, 52], [86, 0.41, 18], [262, 0.55, 40], [150, 0.69, 26], [330, 0.82, 46], [20, 0.93, 20],
+    [48, 0, 34], [300, 0.13, 22], [180, 0.27, 52], [86, 0.41, 18], [262, 0.55, 40], [150, 0.69, 26], [330, 0.82, 46], [20, 0.93, 20], [120, 0.06, 28], [230, 0.35, 20],
   ];
   return animation('bulles-legeres', 360, 760, frames, [
     layer(

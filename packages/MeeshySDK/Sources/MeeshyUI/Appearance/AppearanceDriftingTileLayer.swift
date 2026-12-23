@@ -13,16 +13,20 @@ import MeeshySDK
 struct AppearanceDriftingTileLayer: UIViewRepresentable {
     let image: UIImage
     let source: AppearanceTileDriftSource
+    /// La vitesse rapportée à la course de la source : 1 pour la tuile, `dérive / 0,25` pour une couche.
+    var rate: CGFloat = 1
 
     func makeUIView(context: Context) -> AppearanceDriftingTileView {
         let view = AppearanceDriftingTileView()
         view.show(image)
+        view.rate = rate
         view.follow(source)
         return view
     }
 
     func updateUIView(_ view: AppearanceDriftingTileView, context: Context) {
         view.show(image)
+        view.rate = rate
         view.follow(source)
     }
 
@@ -42,6 +46,13 @@ final class AppearanceDriftingTileView: UIView {
 
     /// La translation verticale posée sur la grille, dans `(-période, 0]`.
     private(set) var translation: CGFloat = 0
+    /// La vitesse de la grille rapportée à la course de la source.
+    var rate: CGFloat = 1 {
+        didSet {
+            guard rate != oldValue else { return }
+            drift(travel)
+        }
+    }
     var columnCount: Int { columns.instanceCount }
     var rowCount: Int { rows.instanceCount }
 
@@ -103,7 +114,7 @@ final class AppearanceDriftingTileView: UIView {
 
     private func drift(_ travel: CGFloat) {
         self.travel = travel
-        translation = AppearanceTileDrift.translation(travel: travel, period: tileSize.height)
+        translation = AppearanceTileDrift.translation(travel: travel * rate, period: tileSize.height)
         let offset = translation
         withoutActions {
             rows.setAffineTransform(CGAffineTransform(translationX: 0, y: offset))

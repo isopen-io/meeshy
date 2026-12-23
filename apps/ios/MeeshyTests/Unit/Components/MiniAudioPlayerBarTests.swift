@@ -268,15 +268,20 @@ final class MiniAudioPlayerBarTests: XCTestCase {
     }
 
     /// `MiniAudioPlayerBar` documents itself as the "same atom + pattern as the
-    /// floating call pill". The pill already sizes all three of its controls at
-    /// 44×44; this pins the two to the same floor so the claim stays true.
+    /// floating call pill". The pill holds the same 44 pt floor, through the
+    /// kit's button for two controls and its own frame for the output menu.
     func test_transportControls_matchTheFloatingCallPillPrecedent() throws {
         let pill = try source("Meeshy/Features/Call/Views/FloatingCallPillView.swift")
 
-        XCTAssertGreaterThanOrEqual(
-            pill.components(separatedBy: ".frame(width: 44, height: 44)").count - 1, 3,
-            "The precedent this bar mirrors must itself stay at the 44 pt floor."
+        XCTAssertEqual(
+            pill.components(separatedBy: "MeeshyGlassButton(").count - 1, 2,
+            "Mute and hang-up take the kit's button, which carries the 44 pt target itself."
         )
+        XCTAssertTrue(
+            pill.contains(".frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)"),
+            "The output menu cannot be a kit button: it must keep its own 44 pt target."
+        )
+        XCTAssertGreaterThanOrEqual(MeeshyControlSize.tapTarget, 44)
     }
 
     // MARK: - Habillage : aplat indigo, angles droits (retour user 2026-08-13)
@@ -364,17 +369,10 @@ final class MiniAudioPlayerBarTests: XCTestCase {
         XCTAssertTrue(code.contains("size: .s32"), "Le plus petit disque du kit, dans le cadre de toucher de 44 pt.")
     }
 
-    func test_showsRemainingClock_forAFileSound_andTheTalkie_notTheVoiceNote() {
-        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .file),
-                      "Le décompte « −m:ss » est obligatoire sur toute lecture de fichier son.")
-        XCTAssertTrue(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .talkie))
-        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: .voice))
-        XCTAssertFalse(MiniAudioPlayerProgressRule.showsRemainingClock(audioKind: nil))
-    }
-
-    func test_remainingClock_isTheKitClock() throws {
+    func test_bar_showsTheRingAlone_neitherClockNorWrittenPercent() throws {
         let code = try barSource()
-        XCTAssertTrue(code.contains("AudioRemainingClock("), "Le décompte du mini-lecteur est celui de la bulle.")
+        XCTAssertFalse(code.contains("AudioRemainingClock("), "Hors conversation, l'anneau suffit : aucun minuteur (#25948).")
+        XCTAssertTrue(code.contains("percent: nil,"), "Aucun pourcentage écrit ; VoiceOver dit la valeur.")
     }
 
     func test_quantized_outOfBounds_isClamped() {

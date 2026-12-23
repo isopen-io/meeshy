@@ -44,7 +44,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * LA GALERIE DES STYLES — les 784 cartes, peintes sur le message de l'utilisateur, les plus
+ * LA GALERIE DES STYLES — les 1 232 cartes, peintes sur le message de l'utilisateur, les plus
  * utilisées d'abord. On y CHERCHE avec les mots de l'interface (« plume sombre »), sans casse ni
  * accents ; les polices et les liaisons s'offrent en suggestions d'un toucher, le ton se filtre.
  * Feuille pleine hauteur : croix et glissé vers le bas.

@@ -220,10 +220,13 @@ export const kernelDestroy = '/api/v1/me/kernel/destroy';
 /** POST /api/v1/me/kernel/destroy/confirm */
 export const kernelDestroyConfirm = '/api/v1/me/kernel/destroy/confirm';
 
+/** POST /api/v1/me/kernel/folders */
+export const kernelFolders = '/api/v1/me/kernel/folders';
+
 /** GET · POST /api/v1/me/kernel/items */
 export const kernelItems = '/api/v1/me/kernel/items';
 
-/** DELETE /api/v1/me/kernel/items/:id */
+/** GET · DELETE /api/v1/me/kernel/items/:id */
 export const kernelItemsById = (id: string): string => `/api/v1/me/kernel/items/${encodeURIComponent(id)}`;
 
 /** POST /api/v1/me/kernel/items/:id/commit */

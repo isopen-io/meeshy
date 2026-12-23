@@ -143,6 +143,7 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
     selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),
     toggleScreen: () => via((port) => port.toggleScreen()),
     releaseShareCamera: () => ready?.releaseShareCamera(),
+    watch: () => void via((port) => port.watch()),
     replaceInput: async (kind, track) => {
       let taken = false;
       await via((port) => {
@@ -258,6 +259,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     mediaGranted: browserMediaGranted,
     acquireCamera: (facing) => (facing === 'environment' ? import('./rear-camera').then((module) => module.acquireRearCamera({ profile: currentProfile() })) : acquireCamera({ facing, cameraId: preferredInputs().cameraId, profile: currentProfile() })),
     acquireCameraDevice: (deviceId) => acquireChosenInput({ kind: 'camera', deviceId, profile: currentProfile() }),
+    acquireMicrophone: () => acquireChosenInput({ kind: 'microphone', deviceId: null }),
     rememberCamera: (deviceId) => void writeDevicePreference(browserPreferenceStorage(), 'camera', deviceId),
     acquireDisplay: () => acquireDisplay(),
     createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeVideoSdp(shapeOpusSdp(sdp, negotiatedOpus()), videoShapeFor(currentProfile())) }),

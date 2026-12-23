@@ -480,6 +480,12 @@ jobs:
           # d'identité, donc une session laissée posée est un état permanent.
           node scripts/check-test-singleton-restoration.mjs --self-test
           node scripts/check-test-singleton-restoration.mjs
+          # #25833 — le QUATRIÈME volet : l'horloge simulée de bun fige
+          # `Date.now`, `performance.now` et le délai des témoins. Laissée
+          # posée, elle arrête le run au premier témoin qui attend une
+          # minuterie. Chaque `useFakeTimers()` est couvert par un crochet de
+          # sortie ou un `finally`, et `bunfig.toml` précharge le filet.
+          node scripts/check-test-fake-clock-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -1290,6 +1296,29 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-calls-stage-identity.mjs
+
+      # #25568 — un micro ou une caméra qui disparaît en cours d'appel est repris
+      # ou dit coupé : getUserMedia enveloppé retient les pistes et refuse le
+      # micro sur demande ; la piste du micro se termine, un micro est redemandé
+      # et le pair de fixtures reçoit de nouveau du son ; refusé, le micro passe
+      # à « coupé » (call:toggle-audio enabled false) et la plaque le dit ; la
+      # caméra perdue s'éteint (call:toggle-video enabled false). Clair et sombre.
+      - name: Gate capture perdue en cours d'appel (micro repris, caméra éteinte)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-capture-loss.mjs
+
+      # #18397 — « En attente » quand le système reprend le micro : la piste du
+      # micro passe muette (muted puis `mute`, comme un appel GSM), la pastille
+      # monte dans la pile du haut et le pair de fixtures reçoit
+      # call:toggle-video enabled false ; au `unmute` elle repart et la vidéo
+      # revient ; rallumer la caméra pendant l'attente est refusé et dit.
+      - name: Gate « En attente » quand le système reprend le micro
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-hold.mjs
 
       # #6363 / #6321 — découvrir des personnes : trois onglets (Découvrir,
       # Demandes, Bloqués), chaque relation par son geste, accepter/refuser

@@ -10,7 +10,7 @@ import { quickReplyAllowed } from '@/lib/send/served-regime';
 import { monotonicClock } from './call-captions';
 import { createCaptions, type CaptionsContext, type CaptionsDeps, type CaptionsPort } from './call-captions-controller';
 import { recognitionFor } from './call-shell-speech';
-import { askTranscription, cancelTranscriptionAsk } from './call-transcription-ask';
+import { askTranscription, cancelTranscriptionAsk } from './call-control-state';
 import { transcriptionConsentScope, transcriptionConsentStorage } from './call-transcription-consent-scope';
 import { browserTranscriptionConsent } from './call-transcription-permission';
 import { browserSpeech, recognitionOf, type RecognitionConstructor } from './call-speech';
@@ -71,6 +71,7 @@ export function browserCaptionsDeps(): CaptionsDeps {
     // #24380 — la demande de transcrire MA voix : l'accord retenu (D-270), la plaque le demande quand seul l'autre lit.
     permission: consent.read,
     requestPermission: consent.request,
+    watchWithdrawal: consent.watch,
     ask: askTranscription,
     cancelAsk: cancelTranscriptionAsk,
     permissionKnown: consent.known,

@@ -1287,18 +1287,18 @@ emit({
 });
 
 /**
- * LE JEU DU COMPOSER D'EXPORT EN IMAGE (#8667) — les onglets du plateau
- * (Contenu — #16393, Styles, Frame, Fond, Police, Liaison, Détails, Médias — #8693), « Au hasard », « Format par
- * défaut » et « Partager ». Chargé avec la feuille d'export, elle-même montée
- * à la demande depuis le menu du message : jamais dans le socle. `translate`
- * (Langue), `download-simple` (Sauvegarder), `magnifying-glass` et `x`
- * restent au socle, où ils vivent déjà.
+ * LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) — les sections (Style, Contenu,
+ * Médias, Format ; Lien porte `link-simple`, du socle), « Au hasard », les deux
+ * gestes du menu « ⋯ », « Partager », le fond choisi et les quatre directions du
+ * cadrage. Chargé avec la feuille d'export, elle-même montée à la demande :
+ * jamais dans le socle. `download-simple` (Enregistrer), `magnifying-glass`,
+ * `check` et `x` restent au socle, où ils vivent déjà.
  */
 emit({
-  ids: ['squares-four', 'palette', 'text-aa', 'arrow-elbow-down-right', 'sliders-horizontal', 'shuffle', 'bookmark-simple', 'export', 'frame-corners', 'images', 'list-checks'],
+  ids: ['palette', 'list-checks', 'images', 'frame-corners', 'shuffle', 'squares-four', 'bookmark-simple', 'export', 'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right'],
   output: join(HERE, '../src/components/glyphs-export-card.ts'),
   constant: 'EXPORT_CARD_GLYPHS',
-  role: "LE JEU DU COMPOSER D'EXPORT EN IMAGE (#8667) : les onglets du plateau et les gestes de l'en-tete, charge avec la feuille d'export.",
+  role: "LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) : les sections, le menu, le partage et les directions du cadrage, charge avec la feuille d'export.",
 });
 
 emit({

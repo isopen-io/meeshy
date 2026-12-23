@@ -9,8 +9,16 @@ extension AudioPlayerView {
             isCompact: context.isCompact,
             isDark: isDark,
             accent: accent,
-            onCycleSpeed: { player.cycleSpeed() }
+            onCycleSpeed: { changeSpeed(player.speed.next()) },
+            onSpeed: changeSpeed
         )
+    }
+
+    /// Le réglage va au moteur de la bulle ; tant que le moteur PARTAGÉ ne joue
+    /// pas ce vocal, il est gardé pour lui et s'applique au départ (#25943).
+    func changeSpeed(_ speed: PlaybackSpeed) {
+        player.setSpeed(speed)
+        pendingSpeed = usesExternalPlayer ? nil : speed
     }
 
     // MARK: - Context Actions

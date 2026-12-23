@@ -47,6 +47,7 @@ private fun ApiResponse<*>.toApiError(
         unlinked = unlinked,
         emailOwner = MaskedEmailOwner.from(emailOwner),
         resetAtEpochMillis = DailyGestureLimit.parseInstant(resetAt),
+        lockedUntilEpochMillis = DailyGestureLimit.parseInstant(lockedUntil),
         retryAfterSeconds = retryAfterSecondsOf(httpStatus, refusalCode, retryAfterHeader),
         requiredConsents = requiredConsents,
         withoutDeviceUserIds = EndToEndParticipantWithoutDevice.userIdsFrom(withoutDeviceUserIds),

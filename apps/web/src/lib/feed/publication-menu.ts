@@ -50,6 +50,19 @@
  * `lib/view/content-removal.ts`) retire le post, le réel ou la story d'un
  * autre, avec un MOTIF dont l'auteur est prévenu. L'entrée précède « Signaler ».
  *
+ * ## « IMAGER » N'EST OFFERT QU'UNE FOIS (#21864, décision porteur du 2026-12-22)
+ *
+ * La carte du fil, le détail d'une publication et le rail des Réels portent la
+ * baguette : leur ⋯ ne la répète pas (`imagerInRail`), comme le signet des
+ * Réels (`bookmarkInRail`). Un hôte sans baguette garde l'entrée.
+ *
+ * ## « PARTAGER » ET « ENREGISTRER » AUSSI (#25982, miroir iOS #21859)
+ *
+ * La même loi d'épure vaut pour toute action : la rangée de la carte, celle du
+ * détail et le rail des Réels portent « Partager » (`shareInRail`) et le signet
+ * (`bookmarkInRail`), leur ⋯ ne les redit pas. Un hôte dont la rangée ne les
+ * porte pas garde les entrées.
+ *
  * ## « DÉSACTIVER / RÉACTIVER LES COMMENTAIRES » (#16541)
  *
  * À l'AUTEUR (après « Modifier ») et à la modération de plateforme sur la
@@ -83,8 +96,12 @@ export function postMenuEntries(params: {
   readonly canImage?: boolean;
   /** L'hôte sait fermer et rouvrir les commentaires (#16541). Absent ⇒ non. */
   readonly canToggleComments?: boolean;
-  /** Le signet est déjà sur le rail de l'hôte (réels) : le ⋯ ne le répète pas. */
+  /** Le signet est déjà dans la rangée ou le rail de l'hôte : le ⋯ ne le répète pas. */
   readonly bookmarkInRail?: boolean;
+  /** « Partager » est déjà dans la rangée ou le rail de l'hôte (#25982) : le ⋯ ne le répète pas. */
+  readonly shareInRail?: boolean;
+  /** La baguette « Imager » est déjà dans la rangée ou le rail de l'hôte (#21864) : le ⋯ ne la répète pas. */
+  readonly imagerInRail?: boolean;
 }): readonly PostMenuEntry[] {
   const { viewerId, authorId, isDetail, hasText, canShare, canSave, viewerIsAdministrator } = params;
   const signedIn = viewerId !== null && viewerId !== '';
@@ -93,9 +110,9 @@ export function postMenuEntries(params: {
   return [
     ...(isDetail ? [] : (['open'] as const)),
     ...(hasText ? (['copyText'] as const) : []),
-    ...(canShare ? (['share'] as const) : []),
+    ...(canShare && params.shareInRail !== true ? (['share'] as const) : []),
     ...(params.canSaveScene === true ? (['saveMedia'] as const) : []),
-    ...(params.canImage === true ? (['imager'] as const) : []),
+    ...(params.canImage === true && params.imagerInRail !== true ? (['imager'] as const) : []),
     ...(canSave && signedIn && params.canSaveScene !== true && params.bookmarkInRail !== true ? (['save'] as const) : []),
     ...(signedIn && viewerIsAdministrator ? (['views'] as const) : []),
     ...(isOwn ? (['pin', 'edit'] as const) : []),

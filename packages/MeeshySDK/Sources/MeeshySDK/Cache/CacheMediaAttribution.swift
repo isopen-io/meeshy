@@ -15,15 +15,13 @@ public enum CacheDomain: String, Sendable, CaseIterable, Codable {
 
 /// Nature du fichier, c'est-à-dire le store disque qui le détient.
 ///
-/// Il n'existe volontairement PAS de cas `documents` : le SDK ne déclare que
-/// quatre `DiskCacheStore` (`Images`, `Audio`, `Video`, `Thumbnails`). Un
-/// document (PDF…) n'a aucun store de cache — il n'est donc ni mesurable ni
-/// purgeable, et la case correspondante de l'UI est grisée plutôt que de
-/// prétendre libérer un octet.
+/// Un store de médias ajouté à `CacheCoordinator` se range sous l'un de ces cas
+/// (`mediaStores(for:)`) : c'est ce qui le mesure, le purge et le vide à la déconnexion.
 public enum CacheMediaKind: String, Sendable, CaseIterable, Codable {
     case images
     case videos
     case audio
+    case documents
 }
 
 /// Les URLs d'un domaine, ventilées par store.
@@ -35,16 +33,18 @@ public struct CacheMediaIndex: Sendable, Equatable {
     public private(set) var images: Set<String> = []
     public private(set) var videos: Set<String> = []
     public private(set) var audio: Set<String> = []
+    public private(set) var documents: Set<String> = []
 
     public init() {}
 
-    public var isEmpty: Bool { images.isEmpty && videos.isEmpty && audio.isEmpty }
+    public var isEmpty: Bool { images.isEmpty && videos.isEmpty && audio.isEmpty && documents.isEmpty }
 
     public func urls(for kind: CacheMediaKind) -> Set<String> {
         switch kind {
         case .images: return images
         case .videos: return videos
         case .audio: return audio
+        case .documents: return documents
         }
     }
 
@@ -56,16 +56,13 @@ public struct CacheMediaIndex: Sendable, Equatable {
     /// téléchargé dans le store vidéo). Attribuer sur le type déclaré ferait
     /// chercher le fichier dans un store où il n'est pas — la purge ne
     /// libérerait rien et la taille affichée serait fausse.
-    ///
-    /// Un `FeedMediaType.document` retombe ici sans seau correspondant et est
-    /// ignoré : c'est voulu, aucun store ne le détient (cf. `CacheMediaKind`).
     mutating func insert(_ urlString: String?, declaredType: FeedMediaType?) {
         guard let urlString, !urlString.isEmpty else { return }
         switch StoryMediaStoreRouter.effectiveKind(declaredType: declaredType, urlString: urlString) {
         case .video: videos.insert(urlString)
         case .audio: audio.insert(urlString)
         case .image: images.insert(urlString)
-        case .document: break
+        case .document: documents.insert(urlString)
         }
     }
 
@@ -83,10 +80,18 @@ public struct CacheMediaIndex: Sendable, Equatable {
         audio.insert(urlString)
     }
 
+    /// Une pièce déclarée FICHIER est rangée avec les documents, quelle que soit son
+    /// extension : une photo envoyée comme document l'est aussi.
+    mutating func insertDocument(_ urlString: String?) {
+        guard let urlString, !urlString.isEmpty else { return }
+        documents.insert(urlString)
+    }
+
     mutating func formUnion(_ other: CacheMediaIndex) {
         images.formUnion(other.images)
         videos.formUnion(other.videos)
         audio.formUnion(other.audio)
+        documents.formUnion(other.documents)
     }
 }
 
@@ -152,6 +157,7 @@ public enum CacheMediaAttribution {
         for message in messages {
             for attachment in message.attachments {
                 index.insert(attachment.fileUrl, declaredType: declaredType(for: attachment))
+                if attachment.type == .file { index.insertDocument(attachment.fileUrl) }
                 index.insertImage(attachment.thumbnailUrl)
                 for variant in attachment.imageVariants ?? [] {
                     index.insertImage(variant.url)

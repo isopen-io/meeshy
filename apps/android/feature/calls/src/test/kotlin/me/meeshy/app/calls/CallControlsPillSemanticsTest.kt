@@ -201,6 +201,16 @@ class CallControlsPillSemanticsTest {
         assertThat(taps).containsExactly("end")
     }
 
+    /** #24207 — the Captions button lives in the (…): the zone it turns on is drawn in the same glass, rows still open. */
+    @Test
+    fun `#24207 with the menu open the captions stay drawn under the rows, above the base row`() {
+        val text = CallPillText.resolve(isCaptionsEnabled = true, layer = CallScreenLayer.Menu, isChromeRevealed = true)
+        setPill(layer = CallScreenLayer.Menu, pillText = text, captions = { Text("Bonjour Ada") })
+        rule.onNodeWithText("Bonjour Ada").assertIsDisplayed()
+        rule.onNodeWithText("The call".uppercase()).assertExists()
+        rule.onNodeWithContentDescription("Hang up").assertIsDisplayed()
+    }
+
     @Test
     fun `a pill without text carries no captions`() {
         setPill(pillText = CallPillText.None, captions = { Text("Bonjour Ada") })

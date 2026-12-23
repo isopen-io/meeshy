@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import { APPEARANCE_GAMUT } from '@meeshy/shared/utils/appearance-gamut';
 import type { ConversationAppearance } from '@meeshy/shared/types/conversation-appearance';
 
@@ -6,11 +7,17 @@ import { backdropViewOf, designStyle, designStyleCacheSize } from './backdrop-vi
 import { findWallpaperDesign } from './wallpaper-catalog';
 
 const appearance = (background: ConversationAppearance['background']): ConversationAppearance => ({ v: 1, background, accent: null, animate: true });
-const pattern = findWallpaperDesign('essentiels', 'chevrons');
-const scene = findWallpaperDesign('illustrations', 'baobab');
-const gradient = findWallpaperDesign('essentiels', 'aurore');
+/** Un modèle du catalogue tel qu'un client d'avant la profondeur le lit (#25916) : sa forme seule, sous une clé à lui. */
+const withoutDepth = (design: AppearanceDesign | undefined): AppearanceDesign | undefined => {
+  if (design === undefined) return undefined;
+  const { depth: _depth, ...shape } = design;
+  return { ...shape, key: `${design.key}-plat` };
+};
+const pattern = withoutDepth(findWallpaperDesign('essentiels', 'chevrons'));
+const scene = withoutDepth(findWallpaperDesign('illustrations', 'baobab'));
+const gradient = withoutDepth(findWallpaperDesign('essentiels', 'aurore'));
 const args = { scheme: 'dark', accent: '#6366F1', photoSrc: undefined } as const;
-const prisme = findWallpaperDesign('essentiels', 'signature-prisme');
+const prisme = withoutDepth(findWallpaperDesign('essentiels', 'signature-prisme'));
 
 describe('ce que le fond peint', () => {
   test('Signature ne pose rien : le CSS d’origine peint, à l’identique', () => {

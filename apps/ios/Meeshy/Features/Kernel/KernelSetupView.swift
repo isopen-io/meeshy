@@ -46,6 +46,7 @@ struct KernelSetupView: View {
             if let number = flow.stepNumber { KernelSetupProgress(step: number) }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .meeshyGlassTone(.theme)
         .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: flow.step)
         .task(id: flow.step) { model.startSetupCreation() }
         .adaptiveOnChange(of: flow.step) { _, _ in explaining = false }
@@ -74,11 +75,7 @@ struct KernelSetupView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilitySortPriority(1)
-            MeeshyGlassButton(systemImage: explaining ? "info.circle.fill" : "info.circle",
-                              label: KernelSetupCopy.info, value: KernelSetupCopy.explanation(flow.step),
-                              size: .s36, activation: .expanded(explaining)) {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { explaining.toggle() }
-            }
+            trailing
         }
         .accessibilityElement(children: .contain)
         .padding(.horizontal, MeeshySpacing.lg)
@@ -86,9 +83,31 @@ struct KernelSetupView: View {
 
     @ViewBuilder private var leading: some View {
         if flow.step == .welcome {
-            if showsClose { Button(KernelSetupCopy.close) { finish(); onClose() } }
+            if showsClose {
+                MeeshyGlassButton(systemImage: "xmark", label: KernelSetupCopy.close, size: .s36) { finish(); onClose() }
+            }
         } else if flow.canGoBack {
-            Button(KernelSetupCopy.back) { warning = nil; model.setupFlow.back() }
+            MeeshyGlassButton(systemImage: "chevron.backward", label: KernelSetupCopy.back, size: .s36) {
+                warning = nil
+                model.setupFlow.back()
+            }
+        }
+    }
+
+    /// La présentation se passe d'un geste, depuis chaque page qui n'est pas la dernière (elle a déjà « Créer ») ;
+    /// les étapes gardent leur explication.
+    @ViewBuilder private var trailing: some View {
+        if flow.step == .welcome {
+            MeeshyButton(KernelIntroCopy.skip, kind: .text, size: .s36) { model.beginSetup() }
+                .opacity(flow.introPage.next == nil ? 0 : 1)
+                .accessibilityHidden(flow.introPage.next == nil)
+                .allowsHitTesting(flow.introPage.next != nil)
+        } else {
+            MeeshyGlassButton(systemImage: explaining ? "info.circle.fill" : "info.circle",
+                              label: KernelSetupCopy.info, value: KernelSetupCopy.explanation(flow.step),
+                              size: .s36, activation: .expanded(explaining)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { explaining.toggle() }
+            }
         }
     }
 
@@ -104,7 +123,11 @@ struct KernelSetupView: View {
     @ViewBuilder private var screen: some View {
         switch flow.step {
         case .welcome:
-            KernelSetupWelcome { model.beginSetup() }
+            KernelIntroView(page: flow.introPage,
+                            alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil,
+                            finalLabel: KernelSetupCopy.createMine,
+                            onSelect: { model.setupFlow.showIntroPage($0) },
+                            onContinue: { if flow.introPage.next == nil { model.beginSetup() } else { model.setupFlow.continueIntro() } })
         case .codeKind:
             KernelSetupKindChoice(kind: flow.kind, choose: { model.setupFlow.chooseKind($0) }, onContinue: { model.setupFlow.continueFromKind() })
         case .createCode:
@@ -130,11 +153,7 @@ struct KernelSetupView: View {
                 if flow.mismatch { rejection += 1 }
             }
         case .creating:
-            VStack(spacing: MeeshySpacing.lg) {
-                ProgressView().controlSize(.large)
-                Text(KernelSetupCopy.creating).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            KernelSetupCreating()
         case .ready:
             KernelSetupReady(ownCount: flow.appliedOwn, onOpen: finish)
         case .interrupted:
@@ -165,18 +184,21 @@ struct KernelSetupView: View {
     }
 
     @ViewBuilder private var confirmCode: some View {
-        VStack(spacing: MeeshySpacing.md) {
-            if flow.kind == .alphanumeric {
-                KernelSetupConfirmField(mismatch: flow.mismatch) { model.setupFlow.confirm($0) }
-            } else {
+        if flow.kind == .alphanumeric {
+            KernelSetupConfirmField(mismatch: flow.mismatch, onConfirm: { model.setupFlow.confirm($0) },
+                                    onRestart: { model.setupFlow.restart() })
+        } else {
+            VStack(spacing: MeeshySpacing.sm) {
                 KernelPinPad(title: KernelSetupCopy.confirmCode, subtitle: KernelSetupCopy.confirmHint,
                              warning: flow.mismatch ? KernelSetupCopy.mismatch : nil, allowsAlphanumeric: false,
                              rejection: rejection) { code in
                     model.setupFlow.confirm(code)
                     if flow.mismatch { rejection += 1 }
                 }
+                MeeshyButton(KernelSetupCopy.restart, kind: .text, width: .fill) { model.setupFlow.restart() }
+                    .padding(.horizontal, MeeshySpacing.lg)
             }
-            Button(KernelSetupCopy.restart) { model.setupFlow.restart() }.font(.footnote)
+            .padding(.bottom, MeeshySpacing.md)
         }
     }
 
@@ -203,17 +225,10 @@ struct KernelSetupProgress: View {
     let step: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            HStack(spacing: MeeshySpacing.xs) {
-                ForEach(1...KernelSetupFlow.totalSteps, id: \.self) { index in
-                    Capsule().fill(index <= step ? MeeshyColors.indigo500 : Color.secondary.opacity(0.25)).frame(height: 3)
-                }
-            }
-            Text(KernelSetupCopy.stepOf(step)).font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.sm)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(KernelSetupCopy.stepOf(step))
+        MeeshyMeter(value: Double(step), total: Double(KernelSetupFlow.totalSteps), label: KernelSetupCopy.stepOf(step),
+                    spokenValue: KernelSetupCopy.stepOf(step), form: .stepped(count: KernelSetupFlow.totalSteps), size: .s5,
+                    startCaption: KernelSetupCopy.stepOf(step))
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.vertical, MeeshySpacing.sm)
     }
 }

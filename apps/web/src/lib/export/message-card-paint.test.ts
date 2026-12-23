@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { layoutMessageCard, type MessageCardInput } from './message-card-layout';
-import { loadCardFonts, paintMessageCard, strokeFloorAt } from './message-card-paint';
+import { cardVisualsOf, drawMessageCard, loadCardFonts, paintMessageCard, strokeFloorAt } from './message-card-paint';
 import { CARD_PALETTES, templateOf } from './message-card-templates';
 
 type Painted = { readonly text: string; readonly font: string; readonly alpha: number };
@@ -212,5 +212,75 @@ describe('loadCardFonts — les polices sont ATTENDUES avant de peindre', () => 
   test('une police qui ne charge pas n’empêche pas la carte (pile native)', async () => {
     await loadCardFonts(templateOf('aurore.rond.orbite'), { load: async () => Promise.reject(new Error('offline')) });
     expect(true).toBe(true);
+  });
+});
+
+describe('le cadrage et le lien, au pixel', () => {
+  const photo = { width: 1600, height: 800 } as unknown as CanvasImageSource;
+  const media = [{ kind: 'image' as const, width: 1600, height: 800 }];
+
+  test('un visuel cadré se peint agrandi, décalé vers son point focal, et couvre toujours son cadre', () => {
+    const centered = recordingContext();
+    paintMessageCard(centered.ctx, layoutOf({ media }), templateOf(input.template), { sources: [photo] });
+    const framed = recordingContext();
+    const layout = layoutOf({ media, framings: { 0: { zoom: 2, focusX: 0, focusY: 0 } } });
+    paintMessageCard(framed.ctx, layout, templateOf(input.template), { sources: [photo] });
+    const [plain] = centered.drawn;
+    const [zoomed] = framed.drawn;
+    expect(zoomed?.[2]).toBeCloseTo((plain?.[2] ?? 0) * 2, 5);
+    const box = layout.regions.find((region) => region.part === 'media')!;
+    expect(zoomed?.[0]).toBeCloseTo(box.x, 5);
+    expect(zoomed?.[1]).toBeCloseTo(box.y, 5);
+  });
+
+  test('un visuel en fond se cadre sur toute la carte', () => {
+    const { ctx, drawn } = recordingContext();
+    const layout = layoutOf({ media, mediaLayout: 'backdrop', framings: { 0: { zoom: 1, focusX: 1, focusY: 0.5 } } });
+    paintMessageCard(ctx, layout, templateOf(input.template), { sources: [photo] });
+    const [x = 0, , width = 0] = drawn[0] ?? [];
+    expect(x + width).toBeCloseTo(layout.width, 5);
+  });
+
+  test('la pastille d’un lien tire ses deux maillons', () => {
+    const plain = recordingContext();
+    paintMessageCard(plain.ctx, layoutOf(), templateOf(input.template));
+    const linked = recordingContext();
+    paintMessageCard(linked.ctx, layoutOf({ webLink: { form: 'chip', place: 'below', host: 'meeshy.me', address: 'meeshy.me/p/1', preview: null, image: null } }), templateOf(input.template));
+    expect(linked.strokes.length - plain.strokes.length).toBe(2);
+    expect(linked.painted.some((entry) => entry.text === 'meeshy.me/p/1')).toBe(true);
+  });
+
+  test('les visuels cadrables disent leur cadre et leurs pixels ; un sticker et un visuel sans pixels n’en sont pas', () => {
+    const layout = layoutOf({ media });
+    const box = layout.regions.find((region) => region.part === 'media')!;
+    expect(cardVisualsOf(layout, [photo])).toEqual([{ index: 0, box: { x: box.x, y: box.y, width: box.width, height: box.height }, pixels: { width: 1600, height: 800 } }]);
+    expect(cardVisualsOf(layout, [null])).toEqual([]);
+    expect(cardVisualsOf(layoutOf({ media: [{ kind: 'image', width: 400, height: 400, mimeType: 'image/webp' }] }), [photo])).toEqual([]);
+    const backdrop = layoutOf({ media, mediaLayout: 'backdrop' });
+    expect(cardVisualsOf(backdrop, [photo])[0]?.box).toEqual({ x: 0, y: 0, width: backdrop.width, height: backdrop.height });
+  });
+});
+
+describe('drawMessageCard — la carte en direct, sous le doigt', () => {
+  const liveCanvas = (ctx: object | null) => {
+    const encoded: string[] = [];
+    const canvas = { width: 0, height: 0, getContext: () => ctx, toBlob: () => encoded.push('png') };
+    return { canvas: canvas as unknown as HTMLCanvasElement, encoded };
+  };
+  const doc = {} as unknown as Document;
+
+  test('peint la carte à la largeur demandée, sans fabriquer de fichier', async () => {
+    const { ctx, painted } = recordingContext();
+    const scaled: number[] = [];
+    const { canvas, encoded } = liveCanvas({ ...ctx, scale: (x: number) => scaled.push(x), setTransform: () => undefined });
+    expect(await drawMessageCard(canvas, { ...input, aspect: 'square' }, 540, [], doc)).toBe(true);
+    expect([canvas.width, canvas.height]).toEqual([540, 540]);
+    expect(scaled).toEqual([0.5]);
+    expect(painted.map((op) => op.text)).toContain('Chez Lina !');
+    expect(encoded).toEqual([]);
+  });
+
+  test('un navigateur qui refuse le contexte le dit', async () => {
+    expect(await drawMessageCard(liveCanvas(null).canvas, input, 540, [], doc)).toBe(false);
   });
 });

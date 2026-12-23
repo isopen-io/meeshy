@@ -8,6 +8,7 @@ import { backdropViewOf } from '@/lib/appearance/backdrop-view';
 import { appearanceOf } from '@/lib/appearance/read';
 import { useBackdropPhoto, useMediaFlag, useScheme, useSignatureWallpaper, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
 
+import { DesignBackdrop } from './design-backdrop';
 import { PackLottieLayer } from './pack-lottie-layer';
 
 /**
@@ -56,17 +57,9 @@ export function ConversationBackdrop({
       return <div className="thread-backdrop" data-appearance="solid" aria-hidden style={{ backgroundImage: 'none', ...view.style }} />;
     case 'design':
       return (
-        <div
-          className="thread-backdrop"
-          data-appearance="design"
-          {...(paintsSignature ? { 'data-wallpaper': `${signatureRef.pack}/${signatureRef.design}` } : {})}
-          {...(view.flipInRtl ? { 'data-flip-rtl': '' } : {})}
-          {...(view.driftPeriod === undefined ? {} : { 'data-drift': '' })}
-          aria-hidden
-          style={{ backgroundImage: 'none', ...view.style, ...(view.driftPeriod === undefined ? {} : { '--drift-period': `${view.driftPeriod}px` }) } as CSSProperties}
-        >
+        <DesignBackdrop view={view} {...(paintsSignature ? { wallpaper: `${signatureRef.pack}/${signatureRef.design}` } : {})}>
           {appearance.animate && !paintsSignature ? <PackLottieLayer lottie={design?.lottie} /> : null}
-        </div>
+        </DesignBackdrop>
       );
     case 'photo':
       return (

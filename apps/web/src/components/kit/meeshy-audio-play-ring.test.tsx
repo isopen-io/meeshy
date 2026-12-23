@@ -138,6 +138,16 @@ describe('MeeshyAudioPlayRing — l’attente réseau ne se lit jamais comme un 
     expect(sheet.slice(sheet.indexOf('@keyframes kit-play-ring-fade')).split('@keyframes')[1]).not.toContain('scale');
   });
 
+  test('sous 300 ms d’attente, aucun arc : il reste invisible pendant le délai, mouvement réduit compris (#25951)', () => {
+    const moving = sheet.slice(0, sheet.indexOf('@keyframes'));
+    expect(moving).toMatch(/--kit-play-ring-patience:\s*300ms/);
+    const sweep = /\.kit-play-ring__sweep\s*\{([^}]*)\}/.exec(moving)?.[1] ?? '';
+    expect(sweep).toMatch(/kit-play-ring-fade [^,;]*var\(--kit-play-ring-patience\) backwards/);
+    expect(sweep).toMatch(/kit-play-ring-sweep [^,;]*var\(--kit-play-ring-patience\)/);
+    expect(sheet).toMatch(/@keyframes kit-play-ring-fade\s*\{\s*from\s*\{\s*opacity:\s*0;/);
+    expect(reduced).toMatch(/\.kit-play-ring__track\s*\{[^}]*var\(--kit-play-ring-patience\)/);
+  });
+
   test('en mouvement, le balayage se distingue de l’arc joué', () => {
     expect(sheet.slice(0, sheet.indexOf('@keyframes'))).toMatch(/\.kit-play-ring__sweep\s*\{[^}]*opacity:\s*0\.5/);
   });

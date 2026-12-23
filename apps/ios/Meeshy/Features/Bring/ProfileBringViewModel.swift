@@ -76,7 +76,7 @@ final class ProfileBringViewModel: ObservableObject {
         case .offline:
             notice = String(localized: "bring.offline", defaultValue: "Le Bring a besoin du réseau", bundle: .main)
         case .failed:
-            notice = String(localized: "bring.failed", defaultValue: "Le Bring n’est pas parti, réessayez", bundle: .main)
+            notice = String(localized: "bring.failed", defaultValue: "Le Bring n’est pas parti, réessaie", bundle: .main)
         }
         return outcome
     }
@@ -150,7 +150,7 @@ enum ProfileBringWording {
     }
 
     static func confirmBody(name: String) -> String {
-        String(format: String(localized: "bring.confirm.body", defaultValue: "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelez les secours.", bundle: .main), name)
+        String(format: String(localized: "bring.confirm.body", defaultValue: "Le Bring est réservé aux urgences extrêmes. Il sonne jusqu’à ce que %@ l’arrête, deux minutes au plus. Meeshy n’est pas un service d’urgence : en cas de danger, appelle les secours.", bundle: .main), name)
     }
 
     static var confirmSend: String { String(localized: "bring.confirm.send", defaultValue: "Faire sonner", bundle: .main) }

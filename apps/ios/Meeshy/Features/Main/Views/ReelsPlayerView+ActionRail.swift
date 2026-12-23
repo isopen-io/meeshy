@@ -36,7 +36,7 @@ struct ReelActionRail: View {
     /// quand le réel n'a pas de scène à rendre.
     var onImager: (() -> Void)? = nil
 
-    @State private var showsReactionPalette = false
+    @State private var reactionPalette = ReactionPaletteState()
     @State private var showRepostOptions = false
     @State private var stripRoom: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -52,14 +52,17 @@ struct ReelActionRail: View {
                 isActive: isLiked,
                 activeTint: MeeshyColors.error,
                 accentHex: reel.authorColor,
-                action: { viewModel.toggleLike(reel) }
+                action: {
+                    guard !reactionPalette.hold.consumesTap() else { return }
+                    viewModel.toggleLike(reel)
+                }
             )
             // Appui bref = ❤️ ; appui long = la palette. Le GESTE est ici, le
             // CADRE sur le rail entier : un overlay ancré à un bouton s'y
             // trouve comprimé et la rangée d'émojis s'ouvre vide — mesuré au
             // simulateur sur le détail d'un post, et le rail est plus étroit
             // encore.
-            .reactionPaletteTrigger(isPresented: $showsReactionPalette)
+            .reactionPaletteTrigger($reactionPalette)
 
             // Vues/impressions : désormais privées (auteur-only) dans la ligne meta
             // sous le nom — plus de compteur de vues public ici.
@@ -87,7 +90,7 @@ struct ReelActionRail: View {
         // au niveau du cœur. Ancrée au bouton, elle s'ouvrait comprimée et
         // hors cadre — mesuré au simulateur sur le détail d'un post.
         .overlay(alignment: .topTrailing) {
-            if showsReactionPalette, stripRoom > 0 {
+            if reactionPalette.isPresented, stripRoom > 0 {
                 FullscreenReactionStrip(
                     onReact: { emoji in
                         viewModel.react(reel, emoji: emoji)
@@ -103,7 +106,7 @@ struct ReelActionRail: View {
         }
         // APRÈS l'overlay : posée dans sa fermeture, l'animation n'y verrait
         // pas l'insertion de la rangée — seulement ce qui change dedans.
-        .meeshyMotion(.rise, value: showsReactionPalette)
+        .meeshyMotion(.rise, value: reactionPalette.isPresented)
     }
 
     /// Après J'aime et Commenter, l'ordre des cartes du fil (`FeedPostActionsBar`,
@@ -157,7 +160,7 @@ struct ReelActionRail: View {
 
     private func closeReactionPalette() {
         meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
-            showsReactionPalette = false
+            reactionPalette.isPresented = false
         }
     }
 }
@@ -172,13 +175,13 @@ nonisolated struct ReelStripRoomKey: PreferenceKey {
 // MARK: - More Options Menu (top bar)
 
 /// Menu « … » — mêmes actions/libellés/icônes que `FeedPostCard`/`ReelFeedCard`
-/// (copier/partager/enregistrer/épingler/modifier/supprimer/signaler), parité
-/// du lecteur plein écran avec les cartes du feed. Monté par la barre haute du
+/// (ouvrir/copier/sauvegarder/épingler/modifier/supprimer/signaler), parité
+/// du lecteur plein écran avec les cartes du feed. « Imager » et « Envoyer » sont
+/// au rail, leur seul chemin : le ⋯ ne les redit pas (#21864, #25982). Monté par la barre haute du
 /// lecteur (`FullscreenMoreMenu`, #8878), au bord de FIN comme dans la story.
 struct ReelMoreOptionsMenu: View {
     let viewModel: ReelsViewModel
     let reel: FeedPost
-    var onShare: () -> Void
     var onEdit: () -> Void
     var onOpenDetail: (() -> Void)?
     /// « Sauvegarder » est offert ssi `PostSaveRoute` a quelque chose à enregistrer
@@ -187,8 +190,6 @@ struct ReelMoreOptionsMenu: View {
     /// Flux « Enregistrer en local » sur le média du réel (coordinateur possédé
     /// par `ReelsPlayerView`, seul habilité à présenter la sheet de destination).
     var onSaveMedia: () -> Void
-    /// « Imager » (#13871), `nil` hors d'une œuvre composée.
-    var onImager: (() -> Void)? = nil
 
     private var isOwnReel: Bool {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
@@ -217,23 +218,12 @@ struct ReelMoreOptionsMenu: View {
         } label: {
             Label(String(localized: "feed.post.copy_text", defaultValue: "Copier le texte", bundle: .main), systemImage: "doc.on.doc")
         }
-        Button {
-            onShare()
-        } label: {
-            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
-        }
+        // « Envoyer » est au rail (`reels.action.send`) : le ⋯ ne le redit pas (#25982).
         if canSaveMedia {
             Button {
                 onSaveMedia()
             } label: {
                 Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: FullscreenChromeSymbol.save)
-            }
-        }
-        if let onImager {
-            Button {
-                onImager()
-            } label: {
-                Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
             }
         }
         if CommentSettingsToggle.isOffered(authorId: reel.authorId) {

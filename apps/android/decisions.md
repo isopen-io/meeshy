@@ -1477,3 +1477,78 @@ défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
 - **Décrocher en grand reste un geste DÉCIDÉ** : seule la poignée tirée loin (iOS `openStep`) appelle `onOpen`, décroché puis plein écran. *Correction du 2026-12-21 (#25564, relecture Fable)* : la première version de cet ADR câblait le toucher sur `onOpen` — un toucher de 48 dp annoncé « Plein écran » ouvrait le micro. Le toucher (`expand`) et le tirage (`openStep`) sont deux gestes iOS distincts, et seul le second répond.
 
 **Preuve.** `CallInAppBannerRuleTest`, `CallInAppBannerSemanticsTest` (le toucher appelle `onExpand`, jamais `onOpen` ni `onAnswer`) ; compilation jugée par `android.yml` en `workflow_dispatch`.
+
+---
+
+## ADR-049 — L'atelier « Imager » offre ses réglages par une loi, et une seule porte l'ouvre (2026-12-23, #25967, ensemble #25964)
+
+**Contexte.** Huit onglets montraient des réglages sans effet sur la carte affichée, et chaque point d'entrée ouvrait la feuille
+à sa façon, le son du fil jouant encore dessous. Le contrat commun aux trois clients est `docs/product/imager-vue-finale.md`,
+ses vecteurs `packages/shared/fixtures/imager/`.
+
+**Décision.**
+- `ImagerFacets`, `ImagerParts`, `ImagerLink` et `CardFraming` (`:core:model`, purs) décident seuls de ce qui s'offre, de ce qui
+  reste visible, de l'adresse et du cadrage. L'écran dessine la facette ouverte et ne décide rien.
+- Le FORMAT (style, place, agencement, forme du lien) se garde d'une carte à l'autre. Les choix tenant au contenu (éléments
+  masqués, visuels retirés, cadrages) vivent dans `ImagerChoices` et ne s'enregistrent jamais.
+- `ImagerCard` est l'unique passage du contenu à l'entrée du peintre : aperçu, vignettes, galerie, image et vidéo la partagent.
+- `ImagerDoor` est l'unique porte. Elle appelle `PlaybackCoordinator.stopAll()` ; les surfaces de scène, de réel et de story, qui
+  ne sont pas inscrites à ce registre, se mettent en pause par `LocalImagerPresence` et reprennent à la fermeture.
+- La première peinture part de la mémoire. Un export attend l'aperçu d'une adresse deux secondes au plus.
+
+**Écarté.** Inscrire les lecteurs de scène au registre : `stopAll()` y serait sans reprise, et une story couverte doit reprendre.
+
+**Conséquences.** Un réglage nouveau s'ajoute dans la loi, avec son vecteur, avant l'écran. Android n'offre ni « Son » ni
+« Extrait » : sa carte ne peint aucun son et ne sort pas de vidéo jouée.
+
+**Preuve.** `ImagerVectorsTest`, `CardExportStateTest`, `CardExportStageTest`, `ImagerPresenceTest`, `CardExportViewModelTest`.
+
+---
+
+## ADR-050 — La vignette d'appel ne dit aucun état du lien, et « réseau perdu » garde son mot et son glyphe Android (2026-12-23, #25891, jumelles iOS #24308 et #26019)
+
+**Contexte.** #25891 relevait qu'un appel réduit sans réseau disait « reconnexion » dans sa vignette pendant que le plein
+écran disait « réseau perdu », et demandait que la vignette dise « réseau perdu » à son tour. La référence iOS tranche
+l'inverse : par décision du porteur (#24308, 2026-12-17), la vignette ne garde que le micro coupé de l'autre et l'icône
+du partage (`apps/ios/Meeshy/Features/Call/Models/CallReducedFrame.swift`, `abnormal: isPeerMuted ? .peerMuted : nil`).
+La qualité et le lien se lisent en plein écran et sur la bannière du haut. Android montrait encore dans sa vignette la
+reprise, le serveur perdu et la reconnexion de l'autre.
+
+**Décision.**
+- **La vignette ne lit aucun état du lien.** `CallReducedFrame.Input` ne reçoit plus que le micro coupé de l'autre, et
+  `abnormal` vaut `PEER_MUTED` ou rien. `CallStateIcons.mostSerious`, qui ne servait qu'à elle, est retiré. Son hôte
+  (`MinimizedCallVignette`) ne lit plus ni `signalingDegraded` ni `networkLost`. L'incohérence de #25891 se résout donc
+  par l'autre bout : l'appel réduit ne dit plus rien du lien, et ne peut plus contredire le plein écran. C'est la première
+  moitié de #24335. La réouverture sans trou reste à #24335.
+- **Le réseau perdu du plein écran garde « Réseau perdu » et `MeeshyIcons.WifiOff`**, au lieu de « Signal très faible » et
+  `wifi.exclamationmark`. Trois raisons :
+  - iOS déclare `networkLost` sans le produire, puisque `CallStateIcon.statusRow` ne le rend jamais. Il n'y a donc pas de
+    comportement iOS à copier, seulement une déclaration.
+  - Le mot qu'iOS lui prête est `call.quality.lost`, le libellé d'un NIVEAU de qualité. Il a été adouci exprès parce qu'un
+    appel seulement dégradé atteint ce niveau (`CallSignalGlyph.swift`, doc de `accessibilityLabel`). Sur un appareil qui
+    n'a plus de réseau, il dirait moins que la vérité.
+  - `wifi.exclamationmark` est déjà, dans la capsule, le glyphe du réseau faible de l'AUTRE (iOS
+    `CallView+Header+Capsule.swift`, Android `MeeshyIcons.WifiProblem` dans `CallHeaderBar.kt`). Le reprendre ferait dire
+    la même image à deux états. `WifiOff` est le pendant de `wifi.slash`, le glyphe hors ligne du SDK iOS.
+- **iOS produira l'état** : #26019. Si iOS y garde son mot et son glyphe en l'écrivant dans `apps/ios/decisions.md`,
+  Android s'aligne sur ce choix.
+
+**Preuve.** `CallReducedFrameTest` (seul le micro de l'autre fait l'icône), `CallVignetteLinkStateTest` (rendu : pendant
+une coupure, la vignette ne dit ni la reconnexion, ni le réseau perdu, ni le serveur perdu, ni la reprise de l'autre, et
+garde le micro coupé) et `CallVignetteWiringTest` (ni l'hôte ni la vignette ne lisent un état du lien). Compilation jugée
+par `android.yml`.
+
+---
+
+## ADR-051 — La profondeur d'un fond se lit tolérante, se resserre à sa surface, et se peint sous une tuile devenue transparente (2026-12-22, #25918, parent #25915, contrat `packages/shared/types/appearance-design.ts`)
+
+**Contexte.** Le contrat d'apparence gagne un bloc FACULTATIF `depth` : un dégradé de fond (`backdrop`) et jusqu'à deux couches de tuiles, chacune avec sa dérive dans `[0 ; 0,5]`. Le rendu de référence (`designToSvg`) peint : sous un motif ou une scène, le `backdrop` à la place de l'aplat, puis les couches de la plus lente à la plus rapide, puis la forme ; sous un dégradé, le dégradé puis les couches. Android rendait chaque tuile sur un aplat OPAQUE de la palette : rien de ce qui est dessous ne pouvait se voir.
+
+**Décision.**
+- **Lecture tolérante, étage par étage** (`AppearanceDepth.kt`) : bloc absent ⇒ `null` ; bloc illisible ⇒ `null`, le fond garde sa forme ; `backdrop` illisible ⇒ lui seul tombe ; une couche hors contrat (dérive, bornes de tuile, chemin) tombe SEULE. **Plus de deux couches DÉCLARÉES est un abus : la profondeur entière se tait** (comme `maxDeclared` d'une liste), jamais le fond. Les couches ont leur budget de chemins (24 000), à part de la tuile.
+- **L'encre se resserre à la SURFACE, au décodage** (`AppearanceDesign.servedOn`, appelé par le catalogue embarqué et par les contrats servis) : le modèle accepte 0,32 (bannière), un fond n'en garde que les couches ≤ 0,12, une par une. Le même appel retire un `backdrop` posé sous un style `gradient` (le contrat le refuse ; `AppearanceDesign.backdrop` le garde aussi pour tout autre appelant).
+- **Une tuile se rend transparente hors de ses traits**, comme le `<pattern>` du SVG : l'aplat est déjà le fond de la vue, le rendu sans profondeur est donc inchangé. Chaque couche se rend par le même `AppearanceTileRenderer` (cache borné, ×2) sous sa propre clé (`AppearanceTilePlan.layerKey`).
+- **Chaque couche droite dérive à SA dérive** (`driftOffset(scroll, période, ratio)`, la tuile gardant 0,25), par `graphicsLayer` lu au dessin ; une couche tournée ou à dérive nulle reste fixe ; sous « Réduire les animations », l'hôte passe `null` et tout reste fixe.
+- **Un ancien client lit un catalogue qui porte `depth`** : `AppearanceCatalog`, `ServedAppearanceContract` et `ServedAppearanceContractStore` décodent avec `ignoreUnknownKeys = true` (le catalogue porte déjà la clé `fit`, inconnue du modèle Kotlin), et les listes tolérantes relisent avec ce même `Json`.
+
+**Preuve.** `AppearanceDepthTest` et `AppearanceTilePlanTest` (`:core:model`, `./meeshy.sh jvm-check -PjvmCheckModelOnly`), qui tiennent sur le vrai catalogue — aucune couche déclarée perdue, encre de chaque couche de fond entre 0,06 et 0,12 ; le rendu Compose (`AppearanceDesignView`, `AppearanceTileRenderer`) n'est prouvé que par `android.yml`.

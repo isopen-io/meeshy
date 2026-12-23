@@ -452,12 +452,10 @@ struct ReelsPlayerView: View {
                     ReelMoreOptionsMenu(
                         viewModel: viewModel,
                         reel: reel,
-                        onShare: { sentReel = ReelSend.open(reel) },
                         onEdit: { editingReel = reel },
                         onOpenDetail: onOpenDetail.map { handler in { handler(reel.id) } },
                         canSaveMedia: PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable,
-                        onSaveMedia: { requestSaveMedia(reel) },
-                        onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator)
+                        onSaveMedia: { requestSaveMedia(reel) }
                     )
                 }
             }

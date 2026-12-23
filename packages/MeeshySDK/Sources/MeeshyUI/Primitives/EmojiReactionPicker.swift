@@ -380,7 +380,7 @@ public extension View {
 ///
 /// Quand la barre s'ouvre, `hasEntered` passe a `true` ; chaque tuile joue
 /// alors son animation d'entree avec un delai proportionnel a son `index`
-/// (~0.045s/tuile) — d'ou l'apparition en cascade gauche -> droite. La courbe
+/// (`ReactionStripWave.step`, plafonne) — d'ou l'apparition en cascade gauche -> droite. La courbe
 /// d'entree combine fade + montee verticale (la tuile arrive depuis le bas),
 /// l'easing `.spring` rebondissant donnant l'ondulation "wave-like" propre a
 /// chaque tuile au moment de se poser.
@@ -388,10 +388,13 @@ public extension View {
 /// tuile de l'hôte) qui entre avec les premières tuiles plutôt qu'après la
 /// dernière (#18812).
 nonisolated enum ReactionStripWave {
-    static let step = 0.045
+    /// À 45 ms par tuile sans plafond, la quinzième partait à 0,63 s : la barre
+    /// paraissait lente à s'ouvrir (#25984). La vague reste, elle ne retient plus.
+    static let step = 0.015
+    static let rankCap = 6
     static let trailingRankCap = 2
 
-    static func delay(rank: Int) -> Double { Double(max(rank, 0)) * step }
+    static func delay(rank: Int) -> Double { Double(min(max(rank, 0), rankCap)) * step }
 
     static func trailingRank(quickCount: Int) -> Int { min(max(quickCount, 0), trailingRankCap) }
 }

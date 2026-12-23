@@ -12,21 +12,31 @@ enum KernelSetupCopy {
     static var continueLabel: String { String(localized: "kernel.setup.continue", defaultValue: "Continuer") }
     static var welcomeTitle: String { String(localized: "kernel.setup.welcome.title", defaultValue: "Un coffre que toi seul peux ouvrir") }
     static var welcomeBody: String { String(localized: "kernel.setup.welcome.body", defaultValue: "Garde tes images, vidéos, documents et musiques sans les publier.") }
-    static var promiseDevice: String { String(localized: "kernel.setup.promise.device", defaultValue: "Chiffré sur ton téléphone") }
-    static var promiseDeviceDetail: String { String(localized: "kernel.setup.promise.device.detail", defaultValue: "Meeshy stocke des fichiers illisibles, jamais leur contenu.") }
-    static var promiseKey: String { String(localized: "kernel.setup.promise.key", defaultValue: "Ton code est la clé") }
-    static var promiseKeyDetail: String { String(localized: "kernel.setup.promise.key.detail", defaultValue: "Personne ne peut le retrouver, pas même Meeshy.") }
-    static var promiseAttempts: String { String(localized: "kernel.setup.promise.attempts", defaultValue: "Protégé contre les essais") }
-    static var promiseAttemptsDetail: String { String(localized: "kernel.setup.promise.attempts.detail", defaultValue: "Pauses après 3, 5 et 7 erreurs, destruction au 10e.") }
     static var kindTitle: String { String(localized: "kernel.setup.kind.title", defaultValue: "Quel type de code ?") }
     static var alphanumeric: String { String(localized: "kernel.setup.kind.alphanumeric", defaultValue: "Code alphanumérique") }
-    static var alphanumericDetail: String { String(localized: "kernel.setup.kind.alphanumeric.detail", defaultValue: "Lettres et chiffres, 8 caractères ou plus.") }
+    static var alphanumericDetail: String { String(localized: "kernel.setup.kind.alphanumeric.detail", defaultValue: "Bien plus difficile à trouver.") }
     static var digits: String { String(localized: "kernel.setup.kind.digits", defaultValue: "Code à 6 chiffres") }
-    static var digitsDetail: String { String(localized: "kernel.setup.kind.digits.detail", defaultValue: "Plus rapide à taper, moins robuste.") }
+    static var digitsDetail: String { String(localized: "kernel.setup.kind.digits.detail", defaultValue: "Plus rapide à taper, plus facile à trouver.") }
+    static var kindSentence: String { String(localized: "kernel.setup.kind.sentence", defaultValue: "Tu pourras en changer plus tard.") }
+
+    static func kindName(_ kind: KernelCodeKind) -> String { kind == .alphanumeric ? alphanumeric : digits }
+
+    static func kindDetail(_ kind: KernelCodeKind) -> String { kind == .alphanumeric ? alphanumericDetail : digitsDetail }
+
+    /// La carte entière, lue d'un bloc par VoiceOver.
+    static func kindSpoken(_ kind: KernelCodeKind) -> String {
+        [kindName(kind), kind == .alphanumeric ? recommended : nil, kindDetail(kind),
+         kind == .alphanumeric ? ruleLength : nil,
+         "\(strength), \(strengthLabel(kind.sampleStrength))"]
+            .compactMap { $0 }.joined(separator: ". ")
+    }
+
     static var recommended: String { String(localized: "kernel.setup.recommended", defaultValue: "Recommandé") }
     static var createCode: String { String(localized: "kernel.setup.code.title", defaultValue: "Crée ton code") }
     static var codePlaceholder: String { String(localized: "kernel.setup.code.placeholder", defaultValue: "Code") }
     static var digitsHint: String { String(localized: "kernel.setup.code.digitsHint", defaultValue: "6 chiffres, ni une suite ni une date.") }
+    static var codeSentence: String { String(localized: "kernel.setup.code.sentence", defaultValue: "C'est la seule clé de ton coffre : choisis un code que tu retiendras.") }
+    static var creatingSentence: String { String(localized: "kernel.setup.creating.sentence", defaultValue: "Tes clés se fabriquent sur ton téléphone.") }
     static var ruleLength: String { String(localized: "kernel.setup.rule.length", defaultValue: "8 caractères ou plus") }
     static var ruleMix: String { String(localized: "kernel.setup.rule.mix", defaultValue: "Lettres et chiffres") }
     static var ruleSequence: String { String(localized: "kernel.setup.rule.sequence", defaultValue: "Pas une suite (123456, azerty)") }
@@ -39,14 +49,10 @@ enum KernelSetupCopy {
     static var confirmHint: String { String(localized: "kernel.setup.confirm.hint", defaultValue: "Tape-le une seconde fois.") }
     static var mismatch: String { String(localized: "kernel.setup.mismatch", defaultValue: "Les deux codes ne correspondent pas") }
     static var restart: String { String(localized: "kernel.setup.restart", defaultValue: "Recommencer depuis le début") }
-    static var consentTitle: String { String(localized: "kernel.setup.consent.title", defaultValue: "Avant de valider") }
     static var forgotTitle: String { String(localized: "kernel.setup.forgot.title", defaultValue: "Si tu oublies ton code") }
     static var forgotDetail: String { String(localized: "kernel.setup.forgot.detail", defaultValue: "Ton Kernel ne pourra pas être ouvert. Tu pourras le détruire puis en recréer un vide.") }
     static var attemptsTitle: String { String(localized: "kernel.setup.attempts.title", defaultValue: "Si quelqu'un essaie") }
     static var attemptsMail: String { String(localized: "kernel.setup.attempts.mail", defaultValue: "Un mail part à chaque pause, avec l'heure, le lieu et l'appareil.") }
-    static var pause1h: String { String(localized: "kernel.setup.pause1h", defaultValue: "1 h") }
-    static var pause12h: String { String(localized: "kernel.setup.pause12h", defaultValue: "12 h") }
-    static var pause48h: String { String(localized: "kernel.setup.pause48h", defaultValue: "48 h") }
     static var destroyed: String { String(localized: "kernel.setup.destroyed", defaultValue: "détruit") }
     static var alertsTo: String { String(localized: "kernel.setup.alertsTo", defaultValue: "Alertes envoyées à") }
     static var noRecoveryConsent: String { String(localized: "kernel.setup.noRecovery", defaultValue: "J'ai compris que personne ne peut récupérer mon code.") }
@@ -64,8 +70,8 @@ enum KernelSetupCopy {
     static var readyKey: String { String(localized: "kernel.setup.ready.key", defaultValue: "Clé maîtresse créée sur ton téléphone") }
     static var readyCode: String { String(localized: "kernel.setup.ready.code", defaultValue: "Code enregistré sans être envoyé") }
     static var openKernel: String { String(localized: "kernel.setup.ready.open", defaultValue: "Ouvrir mon Kernel") }
-    static var interruptedTitle: String { String(localized: "kernel.setup.interrupted.title", defaultValue: "Pas de connexion") }
-    static var interruptedBody: String { String(localized: "kernel.setup.interrupted.body", defaultValue: "Ton Kernel n'a pas été créé et ton code n'est enregistré nulle part. Tu reprendras à cette étape.") }
+    static var interruptedTitle: String { String(localized: "kernel.setup.interrupted.stopped", defaultValue: "Création interrompue") }
+    static var interruptedBody: String { String(localized: "kernel.setup.interrupted.check", defaultValue: "Rien n'a été créé ni enregistré. Vérifie ta connexion, puis réessaie.") }
     static var retry: String { String(localized: "kernel.setup.retry", defaultValue: "Réessayer") }
     static var resumeLater: String { String(localized: "kernel.setup.resumeLater", defaultValue: "Reprendre plus tard") }
 

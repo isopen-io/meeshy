@@ -3,7 +3,7 @@ import XCTest
 
 /// Attribution d'une URL de média à un DOMAINE métier.
 ///
-/// Les quatre stores disque (`images`, `audio`, `video`, `thumbnails`) sont
+/// Les stores disque (`CacheCoordinator.allMediaStores`) sont
 /// indexés par `SHA256(url)` : rien, dans le cache lui-même, ne dit si un
 /// fichier appartient à une publication, un réel, une conversation ou une
 /// story. L'attribution est donc DÉRIVÉE au moment de la mesure/purge, en

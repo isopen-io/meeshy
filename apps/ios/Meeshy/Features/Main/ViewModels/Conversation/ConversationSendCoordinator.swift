@@ -7,6 +7,7 @@ protocol ConversationSendCoordinatorProviding: AnyObject {
     func emit(_ outgoing: OutgoingMessage, payload: SealedOutgoingPayload, context: SendAttemptContext, socketFirst: Bool) async throws -> SentMessageReceipt
     func emitSocketFallback(_ outgoing: OutgoingMessage, payload: SealedOutgoingPayload, context: SendAttemptContext) async -> SentMessageReceipt?
     func acknowledge(localId: String, serverId: String, at: Date) async -> MessageState?
+    func settleAttachments(localId: String, uploaded: [MeeshyMessageAttachment]) async
     func recordFailure(_ error: any Error, localId: String) async
     func enqueueOffline(_ outgoing: OutgoingMessage, clientMessageId: MessageID, intent: MessageProtectionIntent) async -> Result<SentMessageReceipt, SendFailure>
     func enqueueForRetry(_ outgoing: OutgoingMessage, context: SendAttemptContext, cause: any Error) async -> SendFailure
@@ -163,6 +164,15 @@ final class ConversationSendCoordinator: ConversationSendCoordinatorProviding {
             try await store.applyEvent(localId: localId, event: .serverAck(serverId: serverId, at: at))
         }
         return state ?? nil
+    }
+
+    /// La ligne quitte le fichier local pour la pièce téléversée, sans attendre l'écho (#25945).
+    func settleAttachments(localId: String, uploaded: [MeeshyMessageAttachment]) async {
+        guard !uploaded.isEmpty else { return }
+        let store = persistence
+        await bestEffort("send.settleAttachments", category: .messages, recorder: recorder) {
+            try await store.settleSentAttachments(localId: localId, uploaded: uploaded)
+        }
     }
 
     func recordFailure(_ error: any Error, localId: String) async {

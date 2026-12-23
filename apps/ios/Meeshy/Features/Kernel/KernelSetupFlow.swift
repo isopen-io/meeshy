@@ -35,6 +35,8 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
     static let totalSteps = 5
 
     private(set) var step: Step = .welcome
+    /// La page de la présentation (#26027) : on y revient depuis le type de code.
+    private(set) var introPage: KernelIntroPage = .purpose
     private(set) var kind: KernelCodeKind = .alphanumeric
     private(set) var code: String?
     var draft = ""
@@ -65,6 +67,18 @@ nonisolated struct KernelSetupFlow: Equatable, Sendable {
     }
 
     mutating func start() { step = .codeKind }
+
+    mutating func showIntroPage(_ page: KernelIntroPage) {
+        guard step == .welcome else { return }
+        introPage = page
+    }
+
+    /// Le bouton de la présentation : la page suivante, ou la création depuis la dernière.
+    mutating func continueIntro() {
+        guard step == .welcome else { return }
+        guard let next = introPage.next else { start(); return }
+        introPage = next
+    }
 
     mutating func chooseKind(_ newKind: KernelCodeKind) {
         guard newKind != kind else { return }

@@ -42,15 +42,7 @@ nonisolated enum PieceDownloadLaw {
     }
 }
 
-/// Le cache des documents reçus : un fichier téléchargé n'est téléchargé qu'une fois.
+/// Le cache des documents, reçus ou envoyés : un fichier téléchargé n'est téléchargé qu'une fois.
 nonisolated enum DocumentDownloadStore {
-    static let store = DiskCacheStore(
-        policy: CachePolicy(
-            ttl: .months(6),
-            staleTTL: nil,
-            maxItemCount: nil,
-            storageLocation: .disk(subdir: "Documents", maxBytes: 500_000_000)
-        ),
-        networkTransfer: .streamedToFile
-    )
+    static func store() async -> DiskCacheStore { await CacheCoordinator.shared.documents }
 }

@@ -74,6 +74,9 @@ class EntityBannerSourceGuardTest {
 
     /** Une cote nommée d'après un bandeau qui n'est PAS la bannière d'une entité. */
     private val notAnEntityBanner: Map<String, String> = mapOf(
+        "feature/chat/src/main/kotlin/me/meeshy/app/chat/export/CardWebLink.kt: private const val BANNER_RATIO = 0.525" to
+            "forme « Bannière » d'une ADRESSE sur la carte « Imager » (#25967) : le rapport de l'image d'aperçu d'une page, fixé " +
+                "par docs/product/imager-vue-finale.md § 4, sans avatar ni entité",
         "core/model/src/main/kotlin/me/meeshy/sdk/model/call/CallTopBannerStack.kt: const val BANNER_HEIGHT_DP: Float = 48f" to
             "bandeau d'APPEL (« Vous partagez ») : sa hauteur est la cible tactile de « Arrêter »",
         "core/model/src/main/kotlin/me/meeshy/sdk/model/call/CallSelfTileLaw.kt: val bannerDp: Float = 0f," to

@@ -99,13 +99,20 @@ public class KernelLibrary internal constructor(
 
     // Ranger (N11)
 
-    /** Chiffre sur l'appareil, envoie les parts, valide. La passerelle ne reçoit que des octets scellés. */
+    /**
+     * Chiffre sur l'appareil, envoie les parts, valide. La passerelle ne reçoit que des octets scellés. La garde tient SA
+     * copie de la clé, du manifeste à la dernière part ; un média relâché ne se range plus.
+     */
     public suspend fun add(incoming: KernelIncoming): Boolean = vault.working {
+        val itemKey = incoming.itemKey.copy() ?: return@working false
+        itemKey.use { add(incoming, it) }
+    }
+
+    private suspend fun add(incoming: KernelIncoming, dek: ByteArray): Boolean {
         val startedAt = vault.epoch
-        try {
+        return try {
             if (incoming.source.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
             val token = vault.session()
-            val dek = incoming.itemKey
             val manifest = KernelManifest(
                 name = incoming.name, mimeType = incoming.mimeType, plainSize = incoming.source.size,
                 width = incoming.width, height = incoming.height, durationMs = incoming.durationMs,
@@ -121,8 +128,8 @@ public class KernelLibrary internal constructor(
                 incoming.clientItemId, incoming.category, sealedManifest, wrappedDek,
                 KernelCrypto.cipherSize(incoming.source.size), partCount, token,
             )
-            if (!created.isCommitted) sendParts(incoming, created.id, partCount, token, startedAt)
-            if (vault.epoch != startedAt) return@working true
+            if (!created.isCommitted) sendParts(incoming, dek, created.id, partCount, token, startedAt)
+            if (vault.epoch != startedAt) return true
             loadEntries(incoming.category)
             vault.refresh()
             true
@@ -135,10 +142,10 @@ public class KernelLibrary internal constructor(
     }
 
     /** Une part scellée à la fois, puis la validation : la mémoire reste bornée à une part, quelle que soit la source. */
-    private suspend fun sendParts(incoming: KernelIncoming, itemId: String, partCount: Int, token: String, startedAt: Int) {
+    private suspend fun sendParts(incoming: KernelIncoming, dek: ByteArray, itemId: String, partCount: Int, token: String, startedAt: Int) {
         for (index in 0 until partCount) {
             stillInside(startedAt)
-            val part = withContext(crypto) { KernelCrypto.sealPart(incoming.source, index, incoming.itemKey) }
+            val part = withContext(crypto) { KernelCrypto.sealPart(incoming.source, index, dek) }
             stillInside(startedAt)
             service.uploadPart(itemId, index, part, token)
         }

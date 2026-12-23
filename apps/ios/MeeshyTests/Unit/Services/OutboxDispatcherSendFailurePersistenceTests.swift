@@ -169,6 +169,33 @@ final class OutboxDispatcherSendFailurePersistenceTests: XCTestCase {
         }
     }
 
+    /// #25945 — au rejeu hors ligne comme à l'envoi direct, la ligne acceptée désigne la
+    /// pièce téléversée, plus le fichier d'attente que la file efface.
+    func test_replayAcknowledged_rowPointsToTheUploadedPiece() async throws {
+        let store = try makeStore()
+        let cmid = ClientMessageId.generate()
+        let staged = MeeshyMessageAttachment(
+            id: "local", fileName: "contrat.pdf", originalName: "contrat.pdf", mimeType: "application/pdf",
+            fileSize: 4, fileUrl: "file:///tmp/pending-media/contrat.pdf", uploadedBy: userId
+        )
+        try await store.persistence.insertOptimistic(SendingRowFixture.record(localId: cmid, conversationId: conversationId))
+        try await store.persistence.updateAttachmentsJson(localId: cmid, attachmentsJson: JSONEncoder().encode([staged]))
+        let uploaded = try JSONDecoder().decode(TusUploadResult.self, from: Data("""
+        {"id":"srv_piece","fileName":"contrat.pdf","originalName":"contrat.pdf","mimeType":"application/pdf",
+         "fileSize":4,"fileUrl":"2026/10/68c07400/contrat.pdf"}
+        """.utf8))
+
+        await makeDispatcher(store: store, service: MockMessageService()).reconcileSuccessfulMessageSend(
+            clientMessageId: cmid, serverId: "00000000000000000000d777", conversationId: conversationId, uploaded: [uploaded]
+        )
+
+        let row = try await store.record(cmid)
+        let pieces = try JSONDecoder().decode([MeeshyMessageAttachment].self, from: XCTUnwrap(row?.attachmentsJson))
+        XCTAssertEqual(pieces.map(\.id), ["srv_piece"])
+        XCTAssertEqual(pieces.map(\.fileUrl), ["2026/10/68c07400/contrat.pdf"])
+        XCTAssertEqual(row?.state, .sent)
+    }
+
     func test_fanoutDeferral_doesNotTouchTheRow() async throws {
         let store = try makeStore()
         try await store.persistence.insertOptimistic(

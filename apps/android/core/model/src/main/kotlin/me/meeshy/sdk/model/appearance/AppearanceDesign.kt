@@ -158,6 +158,12 @@ data class AppearanceDesign(
      */
     @Serializable(with = LossyPackAssetRefSerializer::class)
     val lottie: PackAssetRef? = null,
+    /**
+     * La profondeur facultative (#25915) : un dégradé de fond et jusqu'à deux couches lointaines ([AppearanceDepth]).
+     * Illisible ou hors contrat ⇒ ignorée : le fond se peint tel qu'avant.
+     */
+    @Serializable(with = LossyAppearanceDepthSerializer::class)
+    val depth: AppearanceDepth? = null,
 ) {
     init {
         require(FrameDecorField.isGroup(key)) { "clé illisible" }

@@ -174,6 +174,41 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertFalse(overlay.contains(".easeOut("), "le tremblement s'amortit par un jeton")
     }
 
+    // MARK: - #25984 — le « + » répond au contact, un appui long n'ouvre qu'une chose
+
+    func test_reactionStrip_answersOnContact_andClaimsItsHold() throws {
+        let overlay = try source(Self.views + "Bubble/BubbleReactionsOverlay.swift")
+        XCTAssertEqual(overlay.components(separatedBy: ".modifier(ElasticPress())").count - 1, 2,
+                       "le « + » et la pastille répondent dès le contact")
+        XCTAssertEqual(overlay.components(separatedBy: ".onLongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration)").count - 1, 2,
+                       "leur appui long part avant celui de la rangée")
+        XCTAssertTrue(overlay.contains("MessagePressClaim.claim()"), "sinon la rangée ouvre aussi le menu du message")
+        let focus = try source("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
+        XCTAssertTrue(focus.contains("ComposerHoldButton("), "le relâcher de l'appui long ne bascule pas la réaction")
+        XCTAssertTrue(focus.contains("MessagePressClaim.claim()"))
+    }
+
+    func test_quickBarPlus_opensTheFullPicker_withoutWaiting() throws {
+        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        let start = try XCTUnwrap(row.range(of: "private func expandQuickBarToFullPicker("))
+        let end = try XCTUnwrap(row.range(of: "func closeReactionBar()", range: start.upperBound..<row.endIndex))
+        let door = row[start.lowerBound..<end.lowerBound]
+        XCTAssertTrue(door.contains("overlayState.fullReactionPickerMessage = msg"))
+        XCTAssertFalse(door.contains("asyncAfter"))
+    }
+
+    /// Le `Button` du cœur se déclenche aussi au relâcher de l'appui long qui
+    /// ouvre la palette : sans loquet, l'ouvrir posait un ❤️.
+    func test_heartHold_opensThePalette_withoutAlsoLiking() throws {
+        let trigger = try source(Self.views + "ReactionPaletteModifier.swift")
+        XCTAssertTrue(trigger.contains("hold.fire()"))
+        for file in ["PostDetailView+Actions.swift", "ReelsPlayerView+ActionRail.swift"] {
+            let code = try source(Self.views + file)
+            XCTAssertTrue(code.contains("guard !reactionPalette.hold.consumesTap()"), file)
+            XCTAssertTrue(code.contains(".reactionPaletteTrigger($reactionPalette)"), file)
+        }
+    }
+
     /// Le nom accessible d'une pastille de réaction vient du catalogue, au
     /// pluriel de la langue courante — plus de « reaction(s), vous avez reagi »
     /// écrit en dur, sans accents ni traduction.

@@ -10,15 +10,15 @@
     "hidden": false,
     "contractSchema": 1,
     "cover": {
-      "src": "d5665e10a9d85771.webp",
-      "bytes": 994,
-      "sha256": "d5665e10a9d857718a2e2e130f48f85b4d37911c5387d96c996deb0afe0bc2b5"
+      "src": "045f7967d06babaf.webp",
+      "bytes": 1888,
+      "sha256": "045f7967d06babaf0a3392e7f3c0f522252d3d03952e640c2bc954e3ef2cda86"
     },
     "preview": null,
     "contract": {
-      "src": "1f91514f54abfbde.json",
-      "bytes": 1737,
-      "sha256": "1f91514f54abfbde5e4a54828f5f0809d7e629ff08300aee6f7d523f51758a3e"
+      "src": "a083b41f6ab677cd.json",
+      "bytes": 10674,
+      "sha256": "a083b41f6ab677cd8e9e065e2f4d4b73a54e0dc9debe0bb3f51194cb0d13b7df"
     },
     "strings": {
       "fr": {
@@ -58,7 +58,7 @@
       }
     },
     "downloadBytes": {
-      "story": 1737,
+      "story": 10674,
       "square": null
     },
     "names": {

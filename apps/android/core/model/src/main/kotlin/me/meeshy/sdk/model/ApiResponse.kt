@@ -40,6 +40,8 @@ data class ApiResponse<T>(
     val emailOwner: JsonElement? = null,
     /** Une limite du jour (`DAILY_*_LIMIT`) : l'instant ISO de remise à zéro, à la racine (#9584). */
     val resetAt: String? = null,
+    /** La fin du verrou d'un compte (423 `USER_LOCKED`), instant ISO à la racine (#25978). */
+    val lockedUntil: String? = null,
     /** Secondes avant de pouvoir réessayer (`NEWCOMER_SLOW_MODE`, limites du jour), entier ou décimal. */
     val retryAfter: Double? = null,
     /** Les consentements à donner d'un 403 de pièce jointe (`/attachments/:id/translate`). */

@@ -35,7 +35,14 @@ export type TranscriptionConsent = {
   readonly request: () => Promise<TranscriptionPermission>;
   /** Toujours résolue : l'accord est local, il n'attend aucune réponse du navigateur. */
   readonly known: Promise<void>;
+  /** Prévient quand l'accord de CE lecteur est retiré, depuis cet onglet ou un autre ; rend le désabonnement. */
+  readonly watch: (onWithdrawn: () => void) => () => void;
 };
+
+type StorageEvents = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
+
+/** Les retraits faits dans CET onglet : `storage` ne prévient que les autres. */
+const withdrawals = new Set<(key: string) => void>();
 
 export type ConsentStorage = {
   readonly getItem: (key: string) => string | null;
@@ -58,8 +65,11 @@ export const transcriptionConsentKey = (scope: string): string => `meeshy.call.t
  * retient pour ce compte. Tant qu'il n'existe pas : `notDetermined`, donc la plaque. `request` ne rouvre JAMAIS le
  * micro (aucun second `getUserMedia` pendant un appel) ; un refus du moteur de reconnaissance remonte par
  * `onFailure` de la capture. Un stockage indisponible garde l'accord pour l'appel en cours seulement.
+ *
+ * **L'accord se RELIT à chaque lecture** (#26037) : aucune copie en mémoire ne survit à un retrait. La seule
+ * exception est le stockage qui n'a rien pu retenir, et le retrait l'efface aussi.
  */
-export function browserTranscriptionConsent(params: { readonly storage: ConsentStorage | null; readonly scope: string }): TranscriptionConsent {
+export function browserTranscriptionConsent(params: { readonly storage: ConsentStorage | null; readonly scope: string; readonly events?: StorageEvents | null }): TranscriptionConsent {
   const key = transcriptionConsentKey(params.scope);
   const stored = (): boolean => {
     try {
@@ -68,18 +78,38 @@ export function browserTranscriptionConsent(params: { readonly storage: ConsentS
       return false;
     }
   };
-  let given = stored();
+  const events = params.events === undefined ? (typeof window === 'undefined' ? null : window) : params.events;
+  let unretained = false;
   return {
     known: Promise.resolve(),
-    read: () => (given || stored() ? 'authorized' : 'notDetermined'),
+    read: () => (unretained || stored() ? 'authorized' : 'notDetermined'),
     request: async () => {
-      given = true;
       try {
         params.storage?.setItem(key, CONSENT_GIVEN);
       } catch {
         /* Le stockage refuse (mode privé, quota) : l'accord vaut pour cet appel. */
       }
+      unretained = !stored();
       return 'authorized';
+    },
+    watch: (onWithdrawn) => {
+      const withdrawn = (): void => {
+        unretained = false;
+        onWithdrawn();
+      };
+      const here = (gone: string): void => {
+        if (gone === key) withdrawn();
+      };
+      const elsewhere = (event: Event): void => {
+        const changed = (event as StorageEvent).key;
+        if ((changed === key || changed === null) && !stored()) withdrawn();
+      };
+      withdrawals.add(here);
+      events?.addEventListener('storage', elsewhere);
+      return () => {
+        withdrawals.delete(here);
+        events?.removeEventListener('storage', elsewhere);
+      };
     },
   };
 }
@@ -96,12 +126,15 @@ export function retainedTranscriptionConsent(params: { readonly storage: Pick<Co
 /**
  * **RETIRER L'ACCORD DEPUIS LES RÉGLAGES** (#25709, D-270) — le web n'a pas de réglage système pour la reconnaissance
  * vocale (iOS le retire dans Réglages) : c'est à Meeshy de l'offrir. Seul l'accord de CE lecteur sur CET appareil
- * s'efface ; au prochain appel où seul l'autre lit, `notDetermined` repose la plaque. Un fait local : aucune route.
+ * s'efface, et l'appel EN COURS en est prévenu (#26037, `watch`) : sa capture s'arrête aussitôt. Un fait local :
+ * aucune route.
  */
 export function withdrawTranscriptionConsent(params: { readonly storage: Pick<WithdrawableConsentStorage, 'removeItem'> | null; readonly scope: string }): void {
+  const key = transcriptionConsentKey(params.scope);
   try {
-    params.storage?.removeItem(transcriptionConsentKey(params.scope));
+    params.storage?.removeItem(key);
   } catch {
     /* Le stockage refuse : il n'y a rien à retirer que l'on puisse atteindre. */
   }
+  for (const heard of [...withdrawals]) heard(key);
 }
