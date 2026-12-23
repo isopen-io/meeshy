@@ -143,7 +143,7 @@ const sitesDangereux = async (): Promise<readonly string[]> => {
  * servie à l'expiration, de sorte qu'une vraie dérive du Prisme reste rouge
  * avec le même libellé.
  */
-const PLAFOND = 94;
+const PLAFOND = 92;
 
 describe('aucun gate n’ajoute de délai fixe suivi d’une lecture', () => {
   test(`le motif ne dépasse pas son plafond de ${PLAFOND} sites`, async () => {
