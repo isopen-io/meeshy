@@ -1421,7 +1421,7 @@ export class MessageHandler {
           broadcastPayload,
           userRoom: (key) => ROOMS.user(key),
           quoted: message.replyTo,
-          senderKeys: [senderUserId, message.senderId], conversationId: normalizedId,
+          senderKeys: [senderUserId, message.senderId],
         });
 
       // L'émission — diffusion de room, masqués, filtre de langue opt-in

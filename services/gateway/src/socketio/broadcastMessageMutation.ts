@@ -20,7 +20,7 @@ import {
   type MessageReadership,
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { sealedForEveryone, sealedQuoteVariant } from './quotedEphemeralAudience';
+import { commonQuoteVariant, NO_SEALED_QUOTE, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, type SealedQuoteAudience } from './quotedEphemeralAudience';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
 import type { LiveAudienceAddress } from './offlineParticipantQueue';
@@ -229,7 +229,7 @@ export type MessageMutationParams =
        * éphémère déjà échu, avec leur échéance (`loadSealedQuoteAudience`).
        * Ils reçoivent la citation SCELLÉE, et la room ne la leur sert pas.
        */
-      sealedQuoteAudience?: ReadonlyMap<string, Date>;
+      sealedQuoteAudience?: SealedQuoteAudience;
       /** #12822 — le message est chiffré au repos : sa nouvelle version part scellée dans la file hors ligne. */
       atRest: boolean;
     })
@@ -371,10 +371,6 @@ function queuedVariant(
   }
 }
 
-const NO_SEALED_READER: ReadonlyMap<string, Date> = new Map();
-
-const sealedVariant = <T extends object>(payload: T, sealed: ReadonlyMap<string, Date>, key: string): T => sealedQuoteVariant(sealed, key, payload);
-
 /**
  * #16689 — `clientMessageId` ne franchit pas ce transport, sur AUCUNE de ses
  * sorties.
@@ -422,7 +418,8 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   const { manager, conversationId, actorUserId, eventType, messageId, onError } = params;
   if (!manager) return;
 
-  const sealed = params.eventType === 'edited' ? params.sealedQuoteAudience ?? NO_SEALED_READER : NO_SEALED_READER;
+  const quote = (params.eventType === 'edited' ? params.sealedQuoteAudience : undefined) ?? NO_SEALED_QUOTE;
+  const sealed = sealedQuoteReaders(quote);
   // Le texte d'une édition ne part qu'à ceux qui ont le droit de LIRE le
   // message — voir `readableByBestEffort`. Résolu AVANT le `try` d'émission, et
   // partagé par les DEUX canaux : le direct et la file. Les autres familles de
@@ -509,12 +506,12 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         io,
         conversationId,
         audienceRooms: editedAudience?.rooms ?? ROOMS.conversation(conversationId),
-        payload: params.payload,
+        payload: commonQuoteVariant(quote, params.payload),
         plan,
         sealed,
         blocked: blockedKeys,
-        sealedVariant: (payload, key) => sealedVariant(payload, sealed, key),
-        sealedForAll: (payload) => sealedForEveryone(sealed, payload),
+        sealedVariant: (_common, key) => sealedQuoteVariant(quote, key, params.payload),
+        sealedForAll: () => sealedForEveryone(quote, params.payload),
         onError,
       });
     } else {
@@ -619,8 +616,8 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'edited'
       ? offlineSignedPayload({
           plan,
-          base: (queueKey) => sealedVariant(params.payload, sealed, queueKey) as Record<string, unknown>,
-          basePerReader: sealed.size > 0,
+          base: (queueKey) => sealedQuoteVariant(quote, queueKey, params.payload) as Record<string, unknown>,
+          basePerReader: sealed.size > 0 || quote.authorOnly !== null,
         })
       : null;
   try {
@@ -640,9 +637,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         // l'étage même où elle vient de l'être.
         ...queuedVariant(params),
         ...(signed === null
-          ? sealed.size > 0
-            ? { resolvePayloadForReader: (queueKey: string) => sealedVariant(params.payload, sealed, queueKey) }
-            : {}
+          ? {}
           : queueSigningFields(signed)),
         // #23892 — les deux branches d'émission de cette unité portent les rooms
         // personnelles : `readershipAudienceRooms` pour `edited`,

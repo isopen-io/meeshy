@@ -61,7 +61,7 @@ import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './
 import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { maskedReadersOf } from './maskedReaders';
-import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
+import { commonQuoteVariant, loadSealedQuoteAudience, sealedQuoteReaders, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
@@ -3022,8 +3022,8 @@ export class MeeshySocketIOManager {
       // de la room : une diffusion commune ne peut pas porter leur échéance.
       // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
       // de room utilisateur (même règle que le chemin WS).
-      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { conversationId: normalizedId, keys: [senderUserId, message.senderId] });
-      const sealedKeys = [...sealedQuote.keys()].filter((key) => key !== senderUserId && key !== message.senderId);
+      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: [senderUserId, message.senderId] });
+      const sealedKeys = [...sealedQuoteReaders(sealedQuote)].filter((key) => key !== senderUserId && key !== message.senderId);
       // L'émission — la même cascade que le chemin socket, et la remise par
       // destinataire avec adresses signées pour un message dont une pièce se
       // lit par lecteur (#9646) : `messageNewEmission.ts`. Aucun socket
@@ -3058,7 +3058,7 @@ export class MeeshySocketIOManager {
         io: this.io,
         room,
         senderPayload,
-        peerPayload: broadcastPayload,
+        peerPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket: null,
@@ -3135,7 +3135,7 @@ export class MeeshySocketIOManager {
           {
             normalizedId,
             message,
-            broadcastPayload,
+            broadcastPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
             resolvedSenderId, quotedDeaths: sealedQuote,
             // UN seul hook par lecteur : la décision a composé le scellement et
             // la signature, dans l'ordre qui les rend justes (#18619).
