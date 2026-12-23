@@ -295,7 +295,7 @@ struct ProfileDecorSheet: View {
                 imageTile
                 ForEach(entries) { entry in
                     bannerTile(ref: entry.ref, design: entry.design,
-                               label: served.designLabel(entry.design.key, pack: entry.ref.pack, domain: .banner, language: language))
+                               label: ServedAppearanceStore.shared.designLabel(entry.design.key, pack: entry.ref.pack, domain: .banner, language: language))
                 }
             }
             if bannerChoice.photoHidesDesigns {
