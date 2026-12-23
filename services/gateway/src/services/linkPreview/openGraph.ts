@@ -1,4 +1,5 @@
 import { decodeHtmlEntities } from './htmlEntities';
+import { windows1252Text } from './windows1252';
 
 export const MAX_TITLE_LENGTH = 300;
 export const MAX_DESCRIPTION_LENGTH = 600;
@@ -147,5 +148,5 @@ export function decodeHtml(body: Buffer, contentType: string): string {
     decoderFor(charsetIn(contentType)) ??
     decoderFor(charsetIn(body.subarray(0, META_CHARSET_WINDOW).toString('latin1'))) ??
     new TextDecoder('utf-8');
-  return decoder.decode(body);
+  return decoder.encoding === 'windows-1252' ? windows1252Text(body.toString('latin1')) : decoder.decode(body);
 }

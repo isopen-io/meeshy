@@ -1,3 +1,5 @@
+import { windows1252Text } from './windows1252';
+
 const LATIN1_FROM_160 =
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest ' +
   'Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig ' +
@@ -32,10 +34,8 @@ const NAMED: ReadonlyMap<string, string> = new Map([
   ['zwnj', '\u200c'],
 ]);
 
-const windows1252 = new TextDecoder('windows-1252');
-
 const fromCodePoint = (code: number): string => {
-  if (code >= 0x80 && code <= 0x9f) return windows1252.decode(Uint8Array.of(code));
+  if (code >= 0x80 && code <= 0x9f) return windows1252Text(String.fromCharCode(code));
   return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) ? '\ufffd' : String.fromCodePoint(code);
 };
 

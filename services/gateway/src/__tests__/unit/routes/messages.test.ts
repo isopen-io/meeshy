@@ -632,7 +632,6 @@ describe('DELETE /messages/:messageId', () => {
       conversationId: CONV_ID,
       about: MSG_ID,
       senderId: PART_ID,
-      about: MSG_ID,
     });
 
     (app as any).socketIOHandler.getManager = () => null;

@@ -88,6 +88,7 @@ describe('decodeHtml', () => {
   it('lit le jeu de caractères de l’en-tête, puis de la balise, puis UTF-8', () => {
     expect(decodeHtml(Buffer.from('\xe9', 'latin1'), 'text/html; charset="ISO-8859-1"')).toBe('é');
     expect(decodeHtml(latin, 'text/html')).toContain('été');
+    expect(decodeHtml(Buffer.from('L\x92\xe9t\xe9 \x80', 'latin1'), 'text/html; charset=windows-1252')).toBe('L’été €');
     expect(decodeHtml(Buffer.from('été'), 'text/html')).toBe('été');
     expect(decodeHtml(Buffer.from('été'), 'text/html; charset=nimporte')).toBe('été');
   });
