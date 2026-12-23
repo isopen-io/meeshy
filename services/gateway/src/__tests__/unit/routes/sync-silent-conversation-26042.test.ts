@@ -1,13 +1,11 @@
 /**
- * #26042 — `GET /sync?collections=conversations` : une conversation silencieuse n'existe que chez qui l'a créée, et une
- * ligne née masquée ne donne pas son rang. Les doubles ÉVALUENT les `where` de la route montée.
+ * #26042 — `GET /sync?collections=conversations` : une conversation silencieuse n'existe que chez qui l'a créée. Les doubles ÉVALUENT les `where` de la route montée.
  *
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { BORN_MASKED_AT } from '../../../socketio/maskedReaders';
-import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 const USER_ID = '507f1f77bcf86cd799439000';
 const PEER_ID = '507f1f77bcf86cd799439001';
@@ -40,8 +38,8 @@ const none = { findMany: async () => [] };
 const prisma = {
   participant: { findMany: async (args: { where?: { OR?: unknown } }) => (args.where?.OR ? [] : ROWS.map(({ id }) => ({ id: `me-${String(id)}`, conversationId: id }))) },
   conversation: { findMany: async (args: { where: MongoDocument }) => ROWS.filter((r) => matchesMongoWhere(r, args.where)) },
-  userMessageDeletion: findManyIn([{ userId: USER_ID, messageId: 'phantom', deletedAt: BORN_MASKED_AT, message: { conversationId: TOUCHED } }]),
-  message: { ...none, findFirst: async () => ({ createdAt: AT(5) }) },
+  userMessageDeletion: none, ownConversationClock: none,
+  message: none,
   reaction: none, userConversationPreferences: none, conversationShareLink: none, user: none,
   userEventSeq: { findUnique: async () => null },
 };
@@ -60,11 +58,5 @@ const sync = async () => {
 describe('GET /sync (conversations) et la ligne née masquée', () => {
   it('ne sert pas la conversation silencieuse d’un autre, sert la mienne', async () => {
     expect((await sync()).map(({ id }) => id)).toEqual([MINE, TOUCHED]);
-  });
-
-  it('sert le rang du dernier message que JE vois', async () => {
-    const served = await sync();
-    expect(served.find(({ id }) => id === TOUCHED)?.lastMessageAt).toBe(AT(5).toISOString());
-    expect(served.find(({ id }) => id === MINE)?.lastMessageAt).toBe(AT(10).toISOString());
   });
 });

@@ -23,12 +23,18 @@ atterrit dans une conversation directe est encrypted, surtout si la conversation
      dans une conversation en clair à côté. Un régime illisible vaut bout en bout.
    - *Au repos* : la ligne se scelle comme un envoi ordinaire, traductions comprises (`noticeAtRest.ts`), et son
      `metadata` ne redit pas la phrase. Sans clé, rien ne s'écrit et la notification part.
-   - Le régime est relu après l'écriture, avant la diffusion : s'il a changé, la ligne est retirée et rien ne part.
+   - Le régime est relu après l'écriture, avant la diffusion : s'il a changé, la ligne est retirée et rien n'est diffusé.
+     Il l'est encore avant la notification : devenu bout en bout, inconnu ou illisible, elle part sans phrase ni `reply`.
 6. **Un silence ou un blocage ne se devine pas.** La ligne de l'expéditeur tenu dans le silence naît masquée au
    destinataire (`UserMessageDeletion`, `deletedAt` à l'époque) et part par la diffusion ORDINAIRE : mêmes événements,
    même forme, même ordre. **Règle unique (`socketio/maskedReaders.ts`) : l'audience d'un message exclut quiconque
-   l'a masqué**, pour toute sortie. Le destinataire ne reçoit ni ses modifications, ni ses réactions, ni sa citation ;
-   elle ne donne pas son rang à la conversation chez lui et ne ferme pas ses curseurs. Sans conversation, il en naît
+   l'a masqué**, pour toute sortie. Le destinataire ne reçoit ni ses modifications, ni ses réactions, ni sa citation,
+   et elle ne ferme pas ses curseurs. **Elle n'écrit rien sur `Conversation`**, ni à sa naissance, ni quand son auteur
+   y réagit, l'épingle ou la retire : ni rang, ni compteur, ni `updatedAt`. Ce qu'elle avance chez son auteur vit dans
+   `OwnConversationClock` (`services/conversations/ownClock.ts`), une collection à part, lue par `_id` et jamais servie :
+   la liste, la recherche et `/sync` n'ont donc rien à corriger chez l'autre. Aucune lecture ne filtre `Message` par la
+   relation `userDeletions` (un `$lookup` par document). Un masque illisible retient : la page part sans citation,
+   l'aperçu et le rang poussés en direct ne partent vers aucun compte. Sans conversation, il en naît
    une dont l'expéditeur est le créateur et que lui seul voit (`firstMessageSentAt` nul), dans la liste, `/sync` et la
    recherche.
 7. **L'indicateur vient du serveur seul.** Aucun envoi ne pose de `metadata` brut, un transfert ne la copie pas, et
@@ -43,8 +49,7 @@ atterrit dans une conversation directe est encrypted, surtout si la conversation
 12. **`showPreview: false` de l'expéditeur** : le titre de la réponse est neutre, « va bien » compris.
 
 **Limites connues** :
-- L'ordre et la coupe d'une page de `GET /conversations` se font en base sur le rang brut ; le rang SERVI, celui que
-  les clients trient, est corrigé.
+- L'horloge de l'auteur se lit et s'écrit au mieux : une panne lui rend le rang partagé, jamais à l'autre le sien.
 - La ligne masquée n'entre pas dans la file d'une personne hors ligne : son accusé de remise ne vient qu'avec le
   curseur, à un message suivant.
 - Le destinataire qui ouvre lui-même le tête-à-tête démarre la conversation silencieuse, comme toute autre ; la ligne

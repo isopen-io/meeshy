@@ -53,6 +53,7 @@ import { depreciee, type AdresseDepreciee } from '../../utils/deprecation.js';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import { announceConversationActivity } from '../../services/conversations/conversationActivity';
+import { BORN_MASKED_SELECT, isBornMasked } from '../../socketio/maskedReaders';
 import { GLOBAL_ADULTS_ONLY_CODE, MINOR_GLOBAL_REFUSAL_MESSAGE } from '../../services/messaging/conversationWriteAdmission';
 import { refusesMinorInConversationOfType } from '../../services/messaging/globalMinorGate';
 import {
@@ -127,13 +128,14 @@ export function registerMessagePinRoutes(
   // #9026 — épingler ou dépingler est une ACTIVITÉ : la conversation remonte en
   // tête pour TOUS ses participants (`lastActivityAt` pour le rechargement,
   // `listRankAt` servi à chacun en direct). Hors du chemin de la réponse.
-  const announcePinActivity = (conversationId: string, actorUserId: string, at: Date): void => {
+  const announcePinActivity = (conversationId: string, actorUserId: string, at: Date, message: { readonly id: string }): void => {
     void announceConversationActivity({
       prisma,
       io: socketIOHandler ? fastify.socketIOHandler.getManager()?.getIO() ?? null : null,
       conversationId,
       at,
       updatedByUserId: actorUserId,
+      about: { messageId: message.id, bornMasked: isBornMasked(message) },
     }).catch((error: unknown) => logger.warn('[PIN] conversation activity failed', { conversationId, error }));
   };
 
@@ -221,7 +223,7 @@ export function registerMessagePinRoutes(
       // écrire et de ne rien annoncer.
       const message = await prisma.message.findFirst({
         where: { id: messageId, conversationId, deletedAt: null },
-        select: { id: true, pinnedAt: true, pinnedBy: true, messageType: true, metadata: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
+        select: { id: true, pinnedAt: true, pinnedBy: true, ...BORN_MASKED_SELECT, messageType: true, metadata: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
       });
       if (!message) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
@@ -273,7 +275,7 @@ export function registerMessagePinRoutes(
         where: { id: messageId },
         data: { pinnedAt: now, pinnedBy: userId }
       });
-      announcePinActivity(conversationId, userId, now);
+      announcePinActivity(conversationId, userId, now, message);
 
       // Le court-circuit ci-dessus EST la garde de `tool.pin` : passé lui,
       // l'épingle est une TRANSITION. La condition `!message.pinnedAt` qui
@@ -393,7 +395,7 @@ export function registerMessagePinRoutes(
       // jumeau qui épingle avait refermée pour son crédit d'engagement.
       const message = await prisma.message.findFirst({
         where: { id: messageId, conversationId, deletedAt: null },
-        select: { id: true, pinnedAt: true, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
+        select: { id: true, pinnedAt: true, ...BORN_MASKED_SELECT, conversation: { select: { ...PIN_CONVERSATION_SELECT, encryptionMode: true } } }
       });
       if (!message) {
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
@@ -423,7 +425,7 @@ export function registerMessagePinRoutes(
         where: { id: messageId },
         data: { pinnedAt: null, pinnedBy: null }
       });
-      announcePinActivity(conversationId, userId, new Date());
+      announcePinActivity(conversationId, userId, new Date(), message);
 
       logger.info(`[UNPIN] User ${userId} unpinned message ${messageId} in conversation ${conversationId}`);
 

@@ -65,6 +65,7 @@ const MOCK_CONVERSATION = {
 
 function makePrisma(overrides: any = {}) {
   return {
+    ownConversationClock: { findMany: async () => [] },
     userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
     user: {
       findMany: jest.fn<any>().mockResolvedValue([]),

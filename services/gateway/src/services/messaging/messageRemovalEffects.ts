@@ -30,6 +30,8 @@ import { eraseSharedTranslations } from './sharedTranslationErasure';
 import { purgeTranslationCacheFor } from '../message-translation/translationCacheRegistry';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import { togetherMediaOf } from '../together/togetherGate';
+import { BORN_MASKED_SELECT, isBornMasked, wasBornMasked } from '../../socketio/maskedReaders';
+import { advanceOwnClock } from '../conversations/ownClock';
 
 const log = enhancedLogger.child({ module: 'messageRemovalEffects' });
 
@@ -262,17 +264,35 @@ export async function recomputeConversationLastMessageAt(
   });
   if (!conversation) return;
 
-  // #9630 — l'horloge du fil ne se pose jamais sur un avis de capture.
-  const lastAlive = await prisma.message.findFirst({
-    where: withoutCaptureNotices({ conversationId, deletedAt: null }),
-    orderBy: { createdAt: 'desc' },
-    select: { createdAt: true },
-  });
+  const { shared } = await latestLines(prisma, conversationId);
 
   await prisma.conversation.updateMany({
     where: { id: conversationId, lastMessageAt: conversation.lastMessageAt },
-    data: { lastMessageAt: lastAlive?.createdAt ?? conversation.createdAt },
+    data: { lastMessageAt: shared ?? conversation.createdAt },
   });
+}
+
+/**
+ * La dernière ligne vivante que tous voient, et la dernière née masquée au-dessus d'elle (#26042). Le masque se lit
+ * ligne à ligne, jamais dans le `where` : un filtre par relation lirait la conversation entière.
+ * #9630 — l'horloge du fil ne se pose jamais sur un avis de capture.
+ */
+async function latestLines(prisma: PrismaClient, conversationId: string, skip = 0): Promise<{ readonly shared?: Date; readonly masked?: Date }> {
+  const line = await prisma.message.findFirst({
+    where: withoutCaptureNotices({ conversationId, deletedAt: null }),
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true, ...BORN_MASKED_SELECT },
+    ...(skip > 0 ? { skip } : {}),
+  });
+  if (!line || !isBornMasked(line)) return { shared: line?.createdAt };
+  const { shared } = await latestLines(prisma, conversationId, skip + 1);
+  return { shared, masked: line.createdAt };
+}
+
+/** Le retrait d'une ligne née masquée ne touche rien que l'autre lise : seule l'horloge de son auteur recule. */
+async function rewindOwnClock(prisma: PrismaClient, { conversationId, senderUserId }: RemovedMessageRecord): Promise<void> {
+  const { masked } = await latestLines(prisma, conversationId);
+  await advanceOwnClock(prisma, { userId: senderUserId, conversationId, lineAt: masked ?? null });
 }
 
 /**
@@ -348,8 +368,10 @@ export async function applyMessageRemovalEffects(
   // Aucune des deux moitiés ne couvrait l'autre. Il passe EN PREMIER parce
   // qu'il est le seul des quatre effets à lire des champs que le message porte
   // déjà en mémoire : il ne peut être invalidé par rien de ce qui suit.
+  const bornMasked = await wasBornMasked(prisma, message.id);
   try {
-    await conversationMessageStatsService.onMessageDeleted(
+    // #26042 — une ligne née masquée n'est jamais entrée dans les compteurs partagés.
+    if (!bornMasked) await conversationMessageStatsService.onMessageDeleted(
       prisma,
       message.conversationId,
       statsAuthorKey(message.senderId, message.senderUserId),
@@ -380,7 +402,7 @@ export async function applyMessageRemovalEffects(
   }
 
   try {
-    await recomputeConversationLastMessageAt(prisma, message.conversationId);
+    await (bornMasked ? rewindOwnClock(prisma, message) : recomputeConversationLastMessageAt(prisma, message.conversationId));
   } catch (err) {
     log.warn('message removal: lastMessageAt recompute failed', {
       messageId: message.id,

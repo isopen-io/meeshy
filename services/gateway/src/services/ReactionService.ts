@@ -27,6 +27,8 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { EngagementService, type EngagementActivityOptions } from './engagement/EngagementService.js';
 import { recordConversationActivity } from './conversations/conversationActivity.js';
+import { advanceOwnClock, forgetOwnReaction } from './conversations/ownClock';
+import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 import { conversationRefusesPlainSignal, E2eeSignalChannelRequiredError } from './e2ee/e2ee-signal-channel';
 
 const logger = enhancedLogger.child({ module: 'ReactionService' });
@@ -121,6 +123,7 @@ export class ReactionService {
       where: { id: messageId },
       include: {
         sender: { select: { userId: true } },
+        ...BORN_MASKED_SELECT,
         conversation: {
           include: {
             // #19604 — la loi d'appartenance au POINT DE CONVERGENCE.
@@ -268,6 +271,12 @@ export class ReactionService {
     });
 
     await this.updateMessageReactionSummary(messageId);
+    const reactorUserId = message.conversation.participants.find((p) => p.id === participantId)?.userId ?? null;
+    // #26042 — sur une ligne que l'autre ne voit pas, la réaction n'existe que chez son auteur.
+    if (isBornMasked(message)) {
+      await advanceOwnClock(this.prisma, { userId: reactorUserId, conversationId: message.conversationId, activityAt: reaction.createdAt, reactionAt: reaction.createdAt, reactionId: reaction.id });
+      return { reaction: this.mapReactionToData(reaction), unchanged: false };
+    }
     await this.recordLastReaction(message.conversationId, {
       id: reaction.id,
       createdAt: reaction.createdAt,
@@ -281,7 +290,6 @@ export class ReactionService {
     // rang part avec `lastReaction`, `emitConversationActivityUpdate`).
     await recordConversationActivity({ prisma: this.prisma, conversationId: message.conversationId, at: reaction.createdAt });
 
-    const reactorUserId = message.conversation.participants.find((p) => p.id === participantId)?.userId ?? null;
     this.creditReactor(reactorUserId, message.conversationId);
     // Les cercles (#13932) : réagir au message de l'autre compte pour la paire.
     if (reactorUserId && message.sender?.userId) {
@@ -376,7 +384,7 @@ export class ReactionService {
 
     const target = await this.prisma.reaction.findFirst({
       where: { messageId, participantId, emoji: sanitized },
-      select: { id: true, message: { select: { conversationId: true } } }
+      select: { id: true, participant: { select: { userId: true } }, message: { select: { conversationId: true, ...BORN_MASKED_SELECT } } }
     });
 
     const result = await this.prisma.reaction.deleteMany({
@@ -390,7 +398,11 @@ export class ReactionService {
     if (result.count > 0) {
       await this.updateMessageReactionSummary(messageId);
       const conversationId = target?.message?.conversationId;
-      if (target && conversationId) await this.forgetLastReaction(conversationId, target.id);
+      if (target && conversationId) {
+        await (isBornMasked(target.message)
+          ? forgetOwnReaction(this.prisma, { userId: target.participant?.userId, conversationId, reactionId: target.id })
+          : this.forgetLastReaction(conversationId, target.id));
+      }
     }
 
     return result.count > 0;

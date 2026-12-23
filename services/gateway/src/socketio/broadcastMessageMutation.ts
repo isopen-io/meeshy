@@ -138,6 +138,7 @@ export interface MessageMutationManager {
   emitUnreadCountsToRecipients?(params: {
     conversationId: string;
     senderId: string | null | undefined;
+    about?: string;
   }): Promise<void>;
 }
 
@@ -553,7 +554,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'deleted' ||
     params.eventType === 'expired'
   ) {
-    await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError);
+    await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError, { about: messageId });
   }
 
   // (4) La pastille de non-lus, sur une SUPPRESSION ou une EXPIRATION : le
@@ -576,6 +577,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       void manager.emitUnreadCountsToRecipients?.({
         conversationId,
         senderId: params.authorId,
+        about: messageId,
       })?.catch((error: unknown) => onError?.(error));
     } catch (error) {
       onError?.(error);

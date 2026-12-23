@@ -342,6 +342,7 @@ export class AttachmentReactionHandler {
           conversationId,
           updatedByUserId: resolved.isAnonymous ? resolved.participantId : resolved.userId,
           rank: true,
+          about: payload.messageId,
         }).catch((error: unknown) =>
           logger.error('attachment reaction list rank update rejected', { conversationId, error })
         );

@@ -43,6 +43,15 @@ export const BORN_MASKED_AT = new Date(0);
 
 export const isBornMaskedAt = (at: Date): boolean => at.getTime() === BORN_MASKED_AT.getTime();
 
+/**
+ * À répandre dans le `select` ou l'`include` d'un message : la ligne est-elle NÉE masquée à quelqu'un ? Une telle ligne
+ * n'avance aucune donnée PARTAGÉE (rang, compteurs), et ne se filtre jamais par la relation (un `$lookup` par document).
+ */
+export const BORN_MASKED_SELECT = { userDeletions: { where: { deletedAt: BORN_MASKED_AT }, select: { userId: true } } } as const;
+
+/** Lue sous `BORN_MASKED_SELECT`. */
+export const isBornMasked = (row: unknown): boolean => maskedReadersOf(row).size > 0;
+
 const NOBODY: ReadonlySet<string> = new Set();
 
 /** Les `User.id` qu'une ligne DÉJÀ lue déclare ; une ligne lue sans la relation n'en déclare aucun. */
@@ -55,4 +64,14 @@ export function maskedReadersOf(row: unknown): ReadonlySet<string> {
 /** LÈVE quand la lecture tombe : chaque étage décide ce que vaut un masque inconnu. Une lecture, par l'index du message. */
 export async function loadMaskedReaders(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<ReadonlySet<string>> {
   return maskedReadersOf({ userDeletions: await prisma.userMessageDeletion.findMany({ where: { messageId }, select: { userId: true } }) });
+}
+
+/** La même question quand aucune lecture du message n'est à étendre. Illisible ⇒ oui : on tait plutôt que de dire. */
+export async function wasBornMasked(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<boolean> {
+  try {
+    return (await prisma.userMessageDeletion.findMany({ where: { messageId, deletedAt: BORN_MASKED_AT }, select: { userId: true }, take: 1 })).length > 0;
+  } catch (error) {
+    logger.warn('born mask unreadable — treated as masked', { messageId, error });
+    return true;
+  }
 }

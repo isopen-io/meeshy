@@ -161,7 +161,7 @@ describe('emitConversationPreviewUpdate — plancher d’historique du destinata
     expect((prisma as any).message.findFirst).toHaveBeenCalledTimes(1);
   });
 
-  it('n’émet RIEN à un lecteur borné quand la sonde échoue — les autres sont servis', async () => {
+  it('n’émet RIEN quand la sonde du masquage échoue, borné ou non (#26042)', async () => {
     const emissions: Emission[] = [];
     const prisma = makePrisma({
       participants: [
@@ -173,8 +173,7 @@ describe('emitConversationPreviewUpdate — plancher d’historique du destinata
 
     await emitConversationPreviewUpdate(prisma, makeIo(emissions), CONV_ID, ACTOR_ID);
 
-    expect(previewFor(emissions, ACTOR_ID)?.payload.lastMessageId).toBe(LATEST_ID);
-    expect(previewFor(emissions, LATE_USER_ID)).toBeUndefined();
+    expect(emissions).toEqual([]);
   });
 
   /**

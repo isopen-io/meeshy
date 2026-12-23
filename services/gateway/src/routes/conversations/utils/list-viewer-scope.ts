@@ -60,14 +60,18 @@ export const conversationListScope = (userId: string): Prisma.ConversationWhereI
  * cette migration, jamais rattrapé). Les deux branches sont nécessaires : déjà
  * posé (message envoyé) OU absent (legacy) ⇒ visible. Aucun créateur
  * identifiable ⇒ comportement d'avant.
+ *
+ * `ownIds` (#26042) : les conversations où ce lecteur a écrit une ligne que l'autre ne voit pas. Elle ne les démarre
+ * pas (la ligne partagée ne bouge pas), mais lui, il les voit.
  */
-export const emptyDirectVisibility = (userId: string): Prisma.ConversationWhereInput[] => [
+export const emptyDirectVisibility = (userId: string, ownIds: readonly string[] = []): Prisma.ConversationWhereInput[] => [
   // #14644 — un groupe neuf est silencieux comme un tête-à-tête : `group` est
   // soumis à la même règle. Un groupe d'avant ce lot n'a pas le champ ⇒ visible.
   { type: { notIn: ['direct', 'group'] } },
   { OR: [{ NOT: { firstMessageSentAt: null } }, { firstMessageSentAt: { isSet: false } }] },
   { participants: { some: { userId, role: 'creator' } } },
   { participants: { none: { role: 'creator' } } },
+  ...(ownIds.length > 0 ? [{ id: { in: [...ownIds] } }] : []),
 ];
 
 /**

@@ -5,6 +5,8 @@ import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import type { ServerEmitIO } from './serverEmit';
 import type { MeasuredUnreadCounts } from '../services/unreadVerdict';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { loadMaskedReaders } from './maskedReaders';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 const logger = enhancedLogger.child({ module: 'UnreadFanOut' });
 
@@ -53,6 +55,8 @@ export interface UnreadParticipantSource {
       select: { id: true; userId: true; joinedAt: true };
     }): Promise<UnreadRecipient[]>;
   };
+  /** Lu quand `about` nomme un message ; le vrai client le porte toujours. */
+  userMessageDeletion?: PrismaClient['userMessageDeletion'];
 }
 
 /**
@@ -151,6 +155,8 @@ export async function emitUnreadCountsToRecipients(params: {
   readStatusService: UnreadCountReader;
   conversationId: string;
   senderId: string | null | undefined;
+  /** Le message RETIRÉ : qui l'avait masqué ne le comptait pas, et ne reçoit rien (#26042). Illisible ⇒ aucun compte. */
+  about?: string;
   participants?: ReadonlyArray<UnreadRecipient>;
   /**
    * Optionnel — G-123. Absent : comportement d'avant, `{conversationId,
@@ -198,9 +204,13 @@ export async function emitUnreadCountsToRecipients(params: {
     // participant ANONYME dès que `senderId` est nul (`null !== null`). Laisser
     // le filtre tourner à vide exclurait donc exactement la population des
     // liens de partage — la pastille du correctif retirée à ceux qu'il sert.
-    const recipients = senderId
+    const others = senderId
       ? all.filter((p) => p.id !== senderId && p.userId !== senderId)
       : all;
+    const masked = params.about === undefined
+      ? new Set<string>()
+      : await loadMaskedReaders({ userMessageDeletion: prisma.userMessageDeletion } as Pick<PrismaClient, 'userMessageDeletion'>, params.about).catch((error: unknown) => { onError?.(error); return null; });
+    const recipients = others.filter((p) => p.userId === null || (masked !== null && !masked.has(p.userId)));
     // A single-participant conversation is common right after a share link is
     // created, and the count service costs up to two queries.
     if (recipients.length === 0) return;

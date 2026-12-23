@@ -29,7 +29,7 @@ export function bringPhraseDepsOf(fastify: FastifyInstance): BringPhraseDeps {
     seal: noticeSealerOf(fastify.prisma),
     notifications: getSharedNotificationService() ?? null,
     afterWrite: async (written) => {
-      const effects = await Promise.allSettled([countMessage(fastify, written), readWhatWasAnswered(fastify, written)]);
+      const effects = await Promise.allSettled([written.unheard ? undefined : countMessage(fastify, written), readWhatWasAnswered(fastify, written)]);
       effects.forEach((effect) => { if (effect.status === 'rejected') report('Bring phrase effect failed:', effect.reason); });
     },
     now: () => new Date(),

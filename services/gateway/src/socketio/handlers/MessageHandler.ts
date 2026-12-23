@@ -982,7 +982,8 @@ export class MessageHandler {
       // only reaches the conversation room. Mirrors broadcastNewMessage.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
-        (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err })
+        (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err }),
+        { about: message.id }
       );
 
       // Skip the EDITOR, not the author. Depuis que `admitMessageEdit` admet un
@@ -1191,7 +1192,8 @@ export class MessageHandler {
       // helper, consistent with the lastMessageAt recompute above.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
-        (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err })
+        (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err }),
+        { about: message.id }
       );
 
       // Le badge de non-lus doit ce retrait aux mêmes destinataires.
@@ -1208,7 +1210,7 @@ export class MessageHandler {
       // modérateur qui supprime le message d'un autre est, lui, un destinataire
       // à rafraîchir. C'est exactement le contrat de l'unité partagée avec les
       // trois transports d'envoi.
-      await this._updateUnreadCounts(message.senderId, message.conversationId);
+      await this._updateUnreadCounts(message.senderId, message.conversationId, undefined, message.id);
 
       // Skip the DELETER, not the author. A moderator/admin may delete another
       // user's message (`message.senderId` is the author's participant id, not
@@ -1963,7 +1965,8 @@ export class MessageHandler {
   private async _updateUnreadCounts(
     senderId: string,
     conversationId: string,
-    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[]
+    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[],
+    about?: string
   ): Promise<void> {
     await emitUnreadCountsToRecipients({
       io: this.io,
@@ -1971,7 +1974,7 @@ export class MessageHandler {
       readStatusService: this.readStatusService,
       bridgeService: this.bridgeService,
       conversationId,
-      senderId,
+      senderId, about,
       participants: preloadedParticipants,
       onError: (error) => handlerLogger.warn('unread count update failed', { error }),
     });

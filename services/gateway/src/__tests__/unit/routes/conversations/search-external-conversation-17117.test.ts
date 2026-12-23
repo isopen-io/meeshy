@@ -59,6 +59,7 @@ const ROWS: readonly Row[] = [conversation('c-direct', 'direct'), conversation('
 const makePrisma = () => ({
   user: { findMany: jest.fn(async () => [{ id: USER_ID }]) },
   conversation: { findMany: jest.fn(async (args: { where?: Where }) => ROWS.filter((row) => matches(row, args.where))) },
+  ownConversationClock: { findMany: jest.fn(async () => []) },
   userMessageDeletion: { findMany: jest.fn(async () => []) },
   participant: { findMany: jest.fn(async () => ROWS.map((row) => ({ conversationId: row.id }))) },
 });

@@ -121,6 +121,7 @@ function buildPrisma(params: {
       updateMany: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({ count: participants.length }),
     },
     message,
+    userMessageDeletion: { findMany: async () => [] },
     conversation: {
       findUnique: jest.fn<(args: unknown) => Promise<unknown>>()
         .mockResolvedValue({ lastMessageAt: new Date(), createdAt: new Date() }),

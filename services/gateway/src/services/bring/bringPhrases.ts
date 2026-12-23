@@ -12,7 +12,8 @@
  * - Une réponse SANS phrase (`phrase` absente) est celle d'une conversation de bout en bout, que le serveur n'apprend
  *   pas : rien ne s'écrit, la notification dit seulement qu'une réponse existe.
  * - `unheard` (l'expéditeur est tenu dans le silence) : la ligne naît masquée à l'autre et part par la diffusion
- *   ordinaire ; sa conversation, si elle naît, reste silencieuse. L'expéditeur voit ce qu'il verrait à l'ordinaire.
+ *   ordinaire ; sa conversation, si elle naît, reste silencieuse, et le rang n'avance que chez l'expéditeur
+ *   (`../conversations/ownClock.ts`). Il voit ce qu'il verrait à l'ordinaire.
  * - Détaché de la sonnerie et de l'arrêt : chaque échec se journalise, et la notification part même si la
  *   conversation n'a pas pu être écrite.
  */
@@ -43,6 +44,8 @@ export type WrittenBringMessage = {
   readonly content: string;
   readonly language: string;
   readonly mark: BringMessageMark;
+  /** La ligne n'existe que pour son auteur : elle n'entre pas dans les compteurs, que les deux lisent. */
+  readonly unheard?: true;
 };
 
 export type BringPhraseDeps = {
@@ -101,13 +104,16 @@ async function conversationToWriteIn(deps: BringPhraseDeps, pair: DirectPair, bi
 const regimeOf = (deps: BringPhraseDeps, conversationId: string): Promise<NoticeRegime | null> =>
   deps.prisma.conversation.findUnique({ where: { id: conversationId }, select: { encryptionMode: true, encryptionEnabledAt: true, serverEncryptionKeyId: true } });
 
-/** Écrit la phrase, et rend la conversation des deux — celle que la notification ouvre, même si rien n'y est écrit. */
-async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhrase): Promise<string | null> {
+/** La conversation des deux, celle que la notification ouvre ; `withdrawn` : elle a changé de régime pendant l'écriture. */
+type Destination = { readonly conversationId: string | null; readonly withdrawn?: true };
+
+/** Écrit la phrase, et rend la conversation des deux, même si rien n'y est écrit. */
+async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhrase): Promise<Destination> {
   const pair = authorOf(spoken);
   const mark = markOf(spoken);
-  if (mark.phrase === undefined) return (await bringConversationOf(deps.prisma, pair))?.id ?? null;
+  if (mark.phrase === undefined) return { conversationId: (await bringConversationOf(deps.prisma, pair))?.id ?? null };
   const { id: conversationId, writable } = await conversationToWriteIn(deps, pair, { unspoken: true, peerUnaware: spoken.unheard === true });
-  if (!writable) return conversationId;
+  if (!writable) return { conversationId };
 
   const [participant, user, regime] = await Promise.all([
     deps.prisma.participant.findFirst({ where: { userId: pair.userId, conversationId, ...PARTICIPATION_VIVANTE }, select: { id: true, userId: true } }),
@@ -115,7 +121,7 @@ async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhr
     regimeOf(deps, conversationId),
   ]);
   const writing = noticeWriting(regime);
-  if (!participant || writing === 'closed') return conversationId;
+  if (!participant || writing === 'closed') return { conversationId };
 
   const author: NoticeRecipient = { id: participant.id, userId: pair.userId };
   const phrase = phraseWrittenBy(recipientLanguage(user, 'fr'), mark);
@@ -135,14 +141,28 @@ async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhr
     clientMessageId: bringMessageClientId(mark),
     authoredBy: 'member',
     stillAdmitted: async () => noticeWriting(await regimeOf(deps, conversationId)) === writing,
-    ...(spoken.unheard ? { hiddenFromUserId: pair.peerId } : {}),
+    ...(spoken.unheard ? { hiddenFrom: { userId: pair.peerId, authorUserId: pair.userId } } : {}),
   });
   if (outcome.kind === 'not-persisted' || outcome.kind === 'withdrawn') deps.report('Bring phrase not written:', new Error(`${spoken.bringId} ${spoken.direction} ${outcome.kind}`));
   if (outcome.kind === 'written') {
     const messageId = (outcome.message as { readonly id: string }).id;
-    await deps.afterWrite({ messageId, conversationId, author, content: phrase.content, language: phrase.language, mark });
+    await deps.afterWrite({ ...(spoken.unheard ? { unheard: true } : {}), messageId, conversationId, author, content: phrase.content, language: phrase.language, mark });
   }
-  return conversationId;
+  return { conversationId, ...(outcome.kind === 'withdrawn' ? { withdrawn: true } : {}) };
+}
+
+/**
+ * La phrase peut-elle partir dans une notification ? Seulement si la conversation, relue APRÈS l'écriture, est lisible
+ * par le serveur : devenue chiffrée de bout en bout entre-temps, ou illisible, la notification ne la dit pas.
+ */
+async function mayBeSaid(deps: BringPhraseDeps, { conversationId, withdrawn }: Destination): Promise<boolean> {
+  if (conversationId === null || withdrawn) return false;
+  try {
+    return noticeWriting(await regimeOf(deps, conversationId)) !== 'closed';
+  } catch (error) {
+    deps.report('Bring conversation mode unreadable:', error);
+    return false;
+  }
 }
 
 /** Le corps générique des aperçus masqués quand le serveur ne connaît pas la réponse : le titre dit tout ce qu'il sait. */
@@ -192,10 +212,11 @@ async function notifyReply(deps: BringPhraseDeps, spoken: Extract<BringSpokenPhr
  */
 export async function recordBringPhrase(deps: BringPhraseDeps, spoken: BringSpokenPhrase): Promise<void> {
   if (spoken.direction === 'reply' && !(await stillAllowed(deps, spoken))) return;
-  const conversationId = await writeInConversation(deps, spoken).catch((error: unknown) => {
+  const destination = await writeInConversation(deps, spoken).catch((error: unknown): Destination => {
     deps.report('Bring phrase not written:', error);
-    return null;
+    return { conversationId: null };
   });
   if (spoken.direction !== 'reply') return;
-  await notifyReply(deps, spoken, conversationId).catch((error: unknown) => deps.report('Bring reply not notified:', error));
+  const said = (await mayBeSaid(deps, destination)) ? spoken : { ...spoken, phrase: undefined };
+  await notifyReply(deps, said, destination.conversationId).catch((error: unknown) => deps.report('Bring reply not notified:', error));
 }
