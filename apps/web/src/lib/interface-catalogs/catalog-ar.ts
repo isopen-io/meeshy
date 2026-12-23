@@ -419,8 +419,6 @@ const ar = {
   'profile.section.contact': 'الاتصال',
   'profile.section.languages': 'اللغات',
   'profile.language.intro': 'تُترجم المحتويات إلى أول لغة متاحة من هذه اللغات.',
-  'profile.section.stats': 'الإحصائيات',
-  'profile.section.member_since': 'عضو منذ',
   'profile.first_name': 'الاسم الأول',
   'profile.last_name': 'اسم العائلة',
   'profile.username': 'اسم المستخدم',
@@ -451,9 +449,6 @@ const ar = {
   'profile.stats.loading': 'جارٍ تحميل الإحصائيات',
   'profile.progression.title': 'أسطورتي',
   'profile.progression.subtitle': 'الشارات والمستوى والسلسلة',
-  'profile.friend_requests': 'طلبات الصداقة',
-  'profile.friend_requests.count.one': '{count} طلب معلّق',
-  'profile.friend_requests.count.other': '{count} طلبات معلّقة',
 
   'settings.title': 'الإعدادات',
   'settings.my_profile': 'ملفي الشخصي',

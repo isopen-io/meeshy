@@ -2,7 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Les suggestions d'amis du jour (#21315) : peintes depuis le cache, revalidées en silence, écartées
+/// Les suggestions d'amis (#21315, la file des 100 dernières disponibles #26118) : peintes depuis le cache, revalidées en silence, écartées
 /// de façon optimiste. Sert la bande de la liste de conversations et la section de la vue Amis.
 @MainActor
 final class FriendSuggestionsViewModel: ObservableObject {
@@ -52,6 +52,7 @@ final class FriendSuggestionsViewModel: ObservableObject {
         let apply: @MainActor @Sendable ([FriendSuggestion]) -> Void = { [weak self] served in
             guard let self else { return }
             self.suggestions = served.filter { !self.dismissedIds.contains($0.id) }
+            NotificationCenter.default.post(name: .friendSuggestionsServed, object: self.suggestions)
         }
         if forceNetwork {
             await loader.refresh(fetch: fetch, setLoadState: setLoadState, apply: apply)

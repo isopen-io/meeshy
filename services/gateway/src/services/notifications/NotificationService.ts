@@ -148,6 +148,7 @@ import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './pair-notification-budget';
 import { refusesActorContent } from './blocked-actor-content';
 import { blockerContentMatch } from './blockerContentMatch';
+import { isPushOnlyNotificationType } from './push-only-types';
 import { isSecurityEmailType, survivesDoNotDisturb } from './security-types';
 import { bannerTextsWithoutActorName, pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
 
@@ -1259,8 +1260,8 @@ export class NotificationService {
       // Send immediate email for high-priority notifications to offline users.
       // #21220 — `login_new_device` n'en envoie aucun : l'e-mail « Nouvelle
       // connexion » part de la porte de connexion, à chaque session
-      // (`announceNewSession`), sous son propre seuil.
-      if (this.emailService && params.priority === 'high' && params.type !== 'login_new_device') {
+      // (`announceNewSession`), sous son propre seuil. #26119 — l'absence d'un proche non plus : le push suffit.
+      if (this.emailService && params.priority === 'high' && params.type !== 'login_new_device' && !isPushOnlyNotificationType(params.type)) {
         try {
           // Presence check MUST target the room every registered socket joins
           // (`ROOMS.user(id)` === `user:${id}`, cf. AuthHandler). The room named
