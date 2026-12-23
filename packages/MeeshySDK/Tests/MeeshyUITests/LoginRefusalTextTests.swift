@@ -7,6 +7,7 @@ import MeeshySDK
 /// l'interface. Les attendus se lisent dans le catalogue de la langue courante
 /// (jamais une phrase en dur) ; seule l'heure formatée est épinglée, par sa
 /// locale et son fuseau.
+@MainActor
 final class LoginRefusalTextTests: XCTestCase {
 
     private let paris = TimeZone(identifier: "Europe/Paris")!
