@@ -6,7 +6,7 @@ import MeeshySDK
 /// La commande de lecture d'un vocal (#18421), composée des atomes du kit : le
 /// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger, et UN
 /// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
-/// depuis six heures dans le sens horaire (#25948) ; pendant un chargement ou un
+/// depuis midi dans le sens horaire (#26102) ; pendant un chargement ou un
 /// téléchargement, il dit le transfert, et la lecture se tait
 /// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit juste
 /// AU-DESSUS du bouton, sur le trait de l'anneau (`percentEdge`, #26102), dès que

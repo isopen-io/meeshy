@@ -257,7 +257,6 @@ extension PostDetailView {
                         )
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.bottom, MeeshySpacing.sm)
             }

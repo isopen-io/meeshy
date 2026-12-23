@@ -520,7 +520,7 @@ public struct AudioPlayerView: View {
                 }
                 contextActions
             }
-            .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
+            .padding(.horizontal, chromePlan.rowInset(isCompact: context.isCompact))
             .padding(.vertical, chromePlan.rowPadding(isCompact: context.isCompact))
 
             if !chromePlan.rendersTranscription {

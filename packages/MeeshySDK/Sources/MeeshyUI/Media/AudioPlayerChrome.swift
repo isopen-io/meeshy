@@ -70,6 +70,15 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         return isCompact ? 8 : 12
     }
 
+    /// La marge de la rangée de part et d'autre. Sans carte, ce dont l'anneau
+    /// déborde le disque : il tient dans la rangée, aucun hôte ne peut le couper (#26102).
+    func rowInset(isCompact: Bool) -> CGFloat {
+        guard showsCardBackground else {
+            return CGFloat(AudioProgressRingRecipe.resolve(discDiameter: isCompact ? 36 : 40).overhang)
+        }
+        return isCompact ? 10 : 14
+    }
+
     /// La même tenue réduite à l'avancement : son fond est gardé, tout le
     /// reste se retire.
     public func progressOnly() -> AudioPlayerChromePlan {

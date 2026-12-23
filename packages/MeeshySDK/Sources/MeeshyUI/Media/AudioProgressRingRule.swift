@@ -4,19 +4,19 @@ import MeeshySDK
 // MARK: - La règle de l'anneau d'avancement
 
 /// **L'avancement d'un son se lit en anneau autour de lecture / arrêt**
-/// (#21526). L'anneau part de SIX HEURES et tourne
-/// dans le sens horaire ; son pourcentage se pose au-dessus du bouton (#26102) et
+/// (#21526). L'anneau part de MIDI, là où s'écrit son
+/// pourcentage, et tourne dans le sens horaire ; le pourcentage se pose au-dessus du bouton (#26102) et
 /// ouvre le plein écran. La loi de la puce reste l'unique loi : elle reçoit ici l'angle et le
 /// pourcentage, que tout lecteur du dépôt consomme au lieu de les reformater.
 public nonisolated extension AudioWaveformChipLaw {
-    /// Six heures, en degrés du repère de dessin (0° pointe vers la fin de ligne).
-    static let ringStartDegrees: Double = 90
+    /// Midi, en degrés du repère de dessin (0° pointe vers la fin de ligne).
+    static let ringStartDegrees: Double = -90
     /// Le midi d'où part l'arc de l'anneau du kit (K09).
     static let kitRingStartDegrees: Double = -90
-    /// Ce dont un lecteur audio tourne l'anneau du kit pour partir de six heures.
+    /// Ce dont un lecteur audio tourne l'anneau du kit pour partir de `ringStartDegrees` : rien, tous deux partent de midi.
     static var ringRotationDegrees: Double { ringStartDegrees - kitRingStartDegrees }
 
-    /// L'angle atteint par l'arc : six heures à 0, un tour complet à 1.
+    /// L'angle atteint par l'arc : midi à 0, un tour complet à 1.
     static func ringAngleDegrees(fraction: Double) -> Double {
         ringStartDegrees + Double(percentageFraction(fraction)) * 360
     }

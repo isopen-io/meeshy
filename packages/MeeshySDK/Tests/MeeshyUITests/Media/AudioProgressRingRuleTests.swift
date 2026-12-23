@@ -4,7 +4,7 @@ import MeeshySDK
 @testable import MeeshyUI
 
 /// **L'avancement d'un son est un anneau autour de lecture / arrêt** (#21526,
-/// directive porteur du 2026-12-04) : il part de six heures, tourne dans le sens
+/// directive porteur du 2026-12-04) : il part de midi, tourne dans le sens
 /// horaire, et son pourcentage, posé là où le parcours commence et finit, ouvre le plein écran. La règle est
 /// pure ; les vues la consomment.
 final class AudioProgressRingRuleTests: XCTestCase {
@@ -14,20 +14,20 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     // MARK: - L'angle
 
-    func test_ringAngleDegrees_atZero_startsAtSixOClock() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0), 90, accuracy: 0.0001)
+    func test_ringAngleDegrees_atZero_startsAtNoon() {
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0), -90, accuracy: 0.0001)
     }
 
     func test_ringAngleDegrees_advances_clockwiseByFractionOfTheCircle() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.25), 180, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.5), 270, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 1), 450, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.25), 0, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.5), 90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 1), 270, accuracy: 0.0001)
     }
 
     func test_ringAngleDegrees_outOfBoundsOrNotANumber_staysOnTheCircle() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: -2), 90, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 7), 450, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: .nan), 90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: -2), -90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 7), 270, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: .nan), -90, accuracy: 0.0001)
     }
 
     // MARK: - Le pourcentage
@@ -219,19 +219,36 @@ final class AudioProgressRingRuleTests: XCTestCase {
         }
     }
 
-    // MARK: - L'arc du kit, tourné, part de six heures
+    // MARK: - L'arc du kit part de midi, sous le pourcentage
 
-    func test_kitArc_startsAtNoon_andTheRotationBringsItToSixOClock() throws {
+    func test_kitArc_startsAtNoon_andStaysThere() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let ring = try String(contentsOf: root.appendingPathComponent("Sources/MeeshyUI/Kit/MeeshyProgressRing.swift"), encoding: .utf8)
         let start = Int(AudioWaveformChipLaw.kitRingStartDegrees)
         XCTAssertEqual(start, -90)
-        XCTAssertEqual(AudioWaveformChipLaw.ringRotationDegrees, 180)
+        XCTAssertEqual(AudioWaveformChipLaw.ringRotationDegrees, 0)
         XCTAssertTrue(ring.contains(".trim(from: 0, to: fraction)"), "l'arc grandit depuis son origine, dans le sens du tracé (horaire)")
         XCTAssertTrue(ring.contains(".rotationEffect(.degrees(\(start)))"),
-                      "l'arc de K09 part de midi : les lecteurs audio le tournent d'un demi-tour")
+                      "l'arc de K09 part de midi : les lecteurs audio le gardent tel quel")
+    }
+
+    // MARK: - Rien du lecteur ne sort de sa rangée (#26102)
+
+    /// Le pourcentage et l'anneau tiennent dans la rangée, carte ou non : un hôte
+    /// qui découpe n'a plus rien à couper.
+    func test_row_holdsThePercentAndTheRing_withAndWithoutCard() {
+        for chrome in AudioPlayerChrome.allCases {
+            for isCompact in [true, false] {
+                let plan = AudioPlayerChromePlan.plan(for: chrome)
+                let recipe = AudioProgressRingRecipe.resolve(discDiameter: isCompact ? 36 : 40)
+                let margin = Double(plan.rowPadding(isCompact: isCompact))
+                XCTAssertGreaterThanOrEqual(margin + recipe.rowReserve(lines: 1, clearance: margin), recipe.percentDepth(lines: 1))
+                XCTAssertGreaterThanOrEqual(margin, recipe.overhang, "l'anneau tient au-dessus et au-dessous")
+                XCTAssertGreaterThanOrEqual(Double(plan.rowInset(isCompact: isCompact)), recipe.overhang, "et sur les côtés")
+            }
+        }
     }
 
     // MARK: - La cible du pourcentage
