@@ -11,9 +11,10 @@
  * suivant n'existe. Un lien de courriel porte la sienne DANS le jeton.
  */
 import { randomBytes } from 'node:crypto';
+import type { KernelAttemptContext, KernelNotices } from './KernelVaultService';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
-export type KernelErasure = { readonly vaultId: string; readonly epoch: number; readonly erasedAt: Date };
+export type KernelErasure = { readonly vaultId: string; readonly userId: string; readonly epoch: number; readonly erasedAt: Date; readonly reason: string };
 
 type RemoveFiles = (keys: readonly string[]) => Promise<void>;
 
@@ -78,15 +79,32 @@ export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, a
   });
 }
 
-/** Tout ce qui reste d'une époque en DESTROYING, puis DESTROYED. Rejouable : c'est aussi la reprise d'un effacement interrompu. */
-export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles): Promise<void> {
+/**
+ * Tout ce qui reste d'une époque en DESTROYING, puis DESTROYED. Rejouable : c'est aussi la reprise d'un effacement
+ * interrompu. Rend vrai à celui qui l'a CLOS, et à lui seul : c'est lui qui prévient le propriétaire.
+ */
+export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles): Promise<boolean> {
   await eraseKernelAccess(prisma, erasure);
   await resetKernelLedger(prisma, erasure.vaultId, erasure.erasedAt);
   await eraseKernelItems(prisma, erasure, removeFiles);
-  await settledWrite(prisma, (tx) => tx.kernelVault.updateMany({
+  const closed = await settledWrite(prisma, (tx) => tx.kernelVault.updateMany({
     where: { id: erasure.vaultId, epoch: erasure.epoch, state: 'DESTROYING' },
     data: { state: 'DESTROYED' },
   }));
+  return closed === 1;
+}
+
+/** Le journal de sécurité et le courriel « ton Kernel est effacé ». */
+export async function announceErased(
+  notices: KernelNotices,
+  { userId, vaultId, reason, erasedAt }: KernelErasure,
+  { context, consecutiveFailures, destroyAt }: { readonly context: KernelAttemptContext | null; readonly consecutiveFailures: number; readonly destroyAt: number }
+): Promise<void> {
+  await notices.recordSecurityEvent({
+    userId, eventType: 'KERNEL_DESTROYED', severity: 'CRITICAL', status: 'SUCCESS',
+    description: `My Kernel destroyed (${reason})`, metadata: { reason, consecutiveFailures }, context,
+  });
+  await notices.sendAlert({ userId, vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt, context, destroyToken: null, at: erasedAt });
 }
 
 /** Les effacements commencés avant `before` et jamais finis, les plus anciens d'abord. */
@@ -96,5 +114,7 @@ export async function interruptedErasures(prisma: KernelPrisma, before: Date): P
     orderBy: { destroyedAt: 'asc' },
     take: 50,
   });
-  return vaults.map(({ id, epoch, destroyedAt }) => ({ vaultId: id, epoch, erasedAt: destroyedAt ?? before }));
+  return vaults.map(({ id, userId, epoch, destroyedAt, destroyedReason }) => ({
+    vaultId: id, userId, epoch, erasedAt: destroyedAt ?? before, reason: destroyedReason ?? 'UNKNOWN',
+  }));
 }

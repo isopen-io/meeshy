@@ -5,6 +5,7 @@
  * l'interface `KernelSideEffects` : les tests la remplacent.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getRequestContext } from '../GeoIPService';
 import type { EmailService } from '../EmailService';
@@ -13,7 +14,7 @@ import { broadcastToUser } from '../../utils/socket-broadcast';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emailSecretLink } from '../../utils/email-secret-link';
-import type { KernelAlertRequest, KernelAttemptContext, KernelSideEffects } from './KernelVaultService';
+import type { KernelAlertRequest, KernelAttemptContext, KernelNotices, KernelSideEffects } from './KernelVaultService';
 
 const logger = enhancedLogger.child({ module: 'KernelEffects' });
 
@@ -67,14 +68,14 @@ export async function removeKernelFiles(store: MediaObjectStore, keys: readonly 
   }
 }
 
-export function processKernelEffects(fastify: FastifyInstance, store: MediaObjectStore): KernelSideEffects {
-  const emailService = (fastify as unknown as { emailService?: EmailService }).emailService;
+/** Le journal de sécurité et les courriels, sans rien de la requête ni du socket. */
+export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user'>, emailService: Pick<EmailService, 'sendKernelAlertEmail'> | undefined): KernelNotices {
   const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
 
   return {
     async recordSecurityEvent(event) {
       try {
-        await fastify.prisma.securityEvent.create({
+        await prisma.securityEvent.create({
           data: {
             userId: event.userId,
             eventType: event.eventType,
@@ -96,7 +97,7 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
     async sendAlert(request: KernelAlertRequest) {
       if (!emailService) return;
       try {
-        const user = await fastify.prisma.user.findUnique({
+        const user = await prisma.user.findUnique({
           where: { id: request.userId },
           select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
         });
@@ -124,6 +125,12 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
         logger.error('kernel alert email failed', error);
       }
     },
+  };
+}
+
+export function processKernelEffects(fastify: FastifyInstance, store: MediaObjectStore): KernelSideEffects {
+  return {
+    ...kernelNotices(fastify.prisma, (fastify as unknown as { emailService?: EmailService }).emailService),
 
     emitState(userId, reason, epoch, origin) {
       broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString(), ...(origin ? { origin } : {}) });
