@@ -226,7 +226,7 @@ class ProfileSharedConversationsViewModelTest {
             assertThat(readOn).isNotEmpty()
             assertThat(readOn.toSet()).containsExactly("profil-travail")
         } finally {
-            worker.shutdownNow()
+            worker.finishWith(vm)
         }
     }
 }

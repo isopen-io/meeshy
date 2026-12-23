@@ -265,7 +265,7 @@ class ProfileInCommonViewModelTest {
             vm.state.first { InCommonMediaKind.VIDEO in it.pages }
             assertThat(readOn).containsExactly("profil-travail", "profil-travail")
         } finally {
-            worker.shutdownNow()
+            worker.finishWith(vm)
         }
     }
 }
