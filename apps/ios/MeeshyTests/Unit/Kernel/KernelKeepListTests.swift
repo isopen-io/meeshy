@@ -130,9 +130,11 @@ final class KernelKeepListTests: XCTestCase {
     /// L'aperçu ouvert depuis la liste : une photo, puis un message avec son texte.
     func test_sheet_previews() async throws {
         let items = try Self.items(5)
-        let text = KernelKeptVaultTests.message("On se retrouve à la gare ? Je prends le train de 18 h.")
-        var message = try KernelKeptVaultTests.parcel(text)
-        message.reading = KernelKeptReading(message: text, files: [])
+        let pieces = [KernelKeptPiece(mimeType: "image/jpeg", name: "quai.jpg"), KernelKeptPiece(mimeType: "application/pdf", name: "Billet.pdf")]
+        let text = KernelKeptVaultTests.message("On se retrouve à la gare ? Je prends le train de 18 h.", pieces: pieces)
+        let files = [try Self.picture(1), Data([0])]
+        var message = try KernelKeptVaultTests.parcel(text, files: files)
+        message.reading = KernelKeptReading(message: text, files: files.map { KernelDataSource($0) })
         for look in Look.all {
             for (name, batch, spoken) in [("photo", KernelKeepBatch(items: items), KernelKeepLine(items[0]).spoken),
                                           ("message", KernelKeepBatch(items: [], message: message), KernelKeepLine(message).spoken)] {
@@ -203,13 +205,13 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertLessThanOrEqual(list.maxY, look.size.height + 1, name)
         if !look.type.isAccessibilitySize {
             XCTAssertTrue(screen.says(KernelVaultDoor.closed.spoken), "\(name) : le coffre manque")
-            let toggle = try XCTUnwrap(screen.frame(labeled: String(localized: "kernel.pin.useAlphanumeric")), name)
-            XCTAssertLessThanOrEqual(toggle.maxY, list.minY + 1, "\(name) : la liste couvre le pavé")
-            // La marge du pavé, rien de plus.
-            XCTAssertLessThanOrEqual(list.minY - toggle.maxY, 24, "\(name) : un vide sous le pavé")
-            let key = try XCTUnwrap(screen.frame(labeled: "0"), name)
-            XCTAssertGreaterThanOrEqual(key.height, 43.5, name)
         }
+        let toggle = try XCTUnwrap(screen.frame(labeled: String(localized: "kernel.pin.useAlphanumeric")), name)
+        XCTAssertLessThanOrEqual(toggle.maxY, list.minY + 1, "\(name) : la liste couvre le pavé")
+        // La marge du pavé, rien de plus.
+        XCTAssertLessThanOrEqual(list.minY - toggle.maxY, 24, "\(name) : un vide sous le pavé")
+        let key = try XCTUnwrap(screen.frame(labeled: "0"), name)
+        XCTAssertGreaterThanOrEqual(key.height, 43.5, name)
         let nodes = screen.nodes
         let row = nodes.firstIndex { ($0.label ?? "").contains(KernelKeepCopy.filedIn(.image)) || ($0.label ?? "").hasPrefix("Awa Mensah") }
         let digit = nodes.firstIndex { $0.label == "1" }

@@ -113,7 +113,7 @@ class KernelKeepViewModel @Inject constructor(
 
     /**
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code
-     * parti se vérifie jusqu'au bout, même la feuille fermée : laissé en plan, le serveur le compterait comme un échec.
+     * parti se vérifie jusqu'au bout, même la feuille fermée : laissé en plan, ce serait une ouverture interrompue.
      */
     suspend fun unlock(code: String, category: KernelCategory?): KernelUnlockOutcome? = withContext(NonCancellable) {
         vault?.unlock(code, category, warmsRecents = false)

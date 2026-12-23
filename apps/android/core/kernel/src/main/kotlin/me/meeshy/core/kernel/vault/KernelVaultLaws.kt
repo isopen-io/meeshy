@@ -14,7 +14,7 @@ public sealed interface KernelPhase {
     public data object Unavailable : KernelPhase
     public data object Intro : KernelPhase
     public data class Locked(val info: KernelLockInfo) : KernelPhase
-    public data class PausedUntil(val untilEpochMs: Long, val failures: Int) : KernelPhase
+    public data class PausedUntil(val untilEpochMs: Long, val failures: Int, val interrupted: Boolean = false) : KernelPhase
     public data class Destroyed(val atEpochMs: Long?, val byFailures: Boolean) : KernelPhase
     public data object Open : KernelPhase
     public data class Failed(val problem: KernelProblem) : KernelPhase
@@ -29,7 +29,7 @@ public data class KernelLockInfo(
 )
 
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CATEGORY_CLOSED, DESTROYED, GENERIC }
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, CATEGORY_CLOSED, DESTROYED, INTERRUPTED, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas
@@ -67,10 +67,12 @@ public object KernelPhases {
         KernelStatus.State.DESTROYED -> KernelPhase.Destroyed(epochMs(status.destroyedAt), byFailures = status.reason == "FAILURES")
         KernelStatus.State.ACTIVE -> {
             val until = epochMs(status.lockedUntil)
+            val retryAt = epochMs(status.unlockRetryAt)
             when {
                 status.ready != true -> KernelPhase.Intro
                 until != null && until > now -> KernelPhase.PausedUntil(until, status.consecutiveFailures ?: 0)
                 isOpen -> KernelPhase.Open
+                retryAt != null && retryAt > now -> KernelPhase.PausedUntil(retryAt, status.consecutiveFailures ?: 0, interrupted = true)
                 else -> KernelPhase.Locked(lockInfo(status))
             }
         }
@@ -103,6 +105,7 @@ public object KernelPhases {
         is KernelServiceError.TooManyAttempts -> KernelProblem.TOO_MANY_ATTEMPTS
         is KernelCategoryClosed -> KernelProblem.CATEGORY_CLOSED
         is KernelServiceError.Destroyed -> KernelProblem.DESTROYED
+        is KernelServiceError.AttemptInProgress -> KernelProblem.INTERRUPTED
         else -> KernelProblem.GENERIC
     }
 

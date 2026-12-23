@@ -91,6 +91,17 @@ class KernelServiceTest {
     }
 
     @Test
+    fun `le journal demande les ouvertures interrompues et les distingue d'un echec`() = runTest {
+        val transport = FakeTransport {
+            ok("""{"success":true,"data":[{"kind":"KERNEL_UNLOCK_INTERRUPTED","success":false,"at":"2026-12-23T10:00:00.000Z"},{"kind":"KERNEL_UNLOCK_FAILED","success":false,"at":"2026-12-23T09:00:00.000Z"}]}""")
+        }
+        val rows = KernelService(transport).attempts(session = "ks")
+
+        assertThat(rows.map { it.isInterrupted }).containsExactly(true, false).inOrder()
+        assertThat(transport.requests.single().query).containsExactly("interrupted" to "1")
+    }
+
+    @Test
     fun `un depot deja valide est reconnu`() = runTest {
         val transport = FakeTransport { ok("""{"success":true,"data":{"id":"x","state":"COMMITTED"}}""") }
         val created = KernelService(transport).createItem("c", KernelCategory.DOCUMENT, "m", "d", cipherSize = 10, partCount = 1, session = "ks")

@@ -44,9 +44,8 @@ struct KernelUnlockView: View {
                     minimumLength: 6,
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
+                    chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
                     onSubmit: submit)
-                    // Le pavé réserve plus que ses lignes : ce vide passe sous la liste, les touches gardent leur place.
-                    .padding(.bottom, -unusedReserve)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(alignment: .top) {
@@ -68,10 +67,6 @@ struct KernelUnlockView: View {
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
-    }
-
-    private var unusedReserve: CGFloat {
-        chrome.map { max(0, KernelPinPadLook.chromeHeight - $0) } ?? 0
     }
 
     @ViewBuilder private var vault: some View {

@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">Tous vos messages</string>
     <string name="delete_account_warning_preferences">Vos préférences et paramètres</string>
     <string name="kernel_entry_open">Ouvrir My Kernel</string>
-    <string name="kernel_entry_summary">Un coffre chiffré de bout en bout, ouvert par ton code. Personne d\'autre, pas même Meeshy, ne voit son contenu.</string>
+    <string name="kernel_entry_summary">Un coffre chiffré sur ton téléphone, ouvert par ton code. Meeshy ne reçoit pas ce code.</string>
     <string name="kernel_title">My Kernel</string>
     <string name="legal_language_picker_a11y">Langue du document</string>
     <string name="licenses_agpl_title">Texte de la licence AGPL-3.0</string>

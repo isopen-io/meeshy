@@ -30,6 +30,8 @@ public data class KernelStatus(
     val ready: Boolean? = null,
     val consecutiveFailures: Int? = null,
     val lockedUntil: String? = null,
+    /** La fin d'une pause due à des ouvertures interrompues (#26124), jamais à des codes faux ; absente d'une passerelle plus ancienne. */
+    val unlockRetryAt: String? = null,
     val attemptInProgress: Boolean? = null,
     val attemptsBeforeNextConsequence: Int? = null,
     val nextConsequence: String? = null,
@@ -108,7 +110,12 @@ public data class KernelAttemptRow(
     val device: String? = null,
     val location: String? = null,
     val ip: String? = null,
-)
+) {
+    /** Une ouverture interrompue (#26124) n'est ni réussie, ni échouée. */
+    public val isInterrupted: Boolean get() = kind == INTERRUPTED_OPENING
+}
+
+private const val INTERRUPTED_OPENING = "KERNEL_UNLOCK_INTERRUPTED"
 
 @Serializable
 public data class KernelWrappedCategory(val category: KernelCategory, val wrappedKey: String)

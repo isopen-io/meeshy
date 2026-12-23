@@ -45,7 +45,6 @@
     <string name="kernel_keep_action">Add to Kernel</string>
     <string name="kernel_keep_done">Kept in %1$s</string>
     <string name="kernel_keep_done_many">%1$d media kept in the Kernel</string>
-    <string name="kernel_keep_filedByType">Each media is filed by its type.</string>
     <string name="kernel_keep_filedIn">Filed in %1$s.</string>
     <string name="kernel_keep_interrupted">Keeping stopped: you left your Kernel.</string>
     <string name="kernel_keep_mediaCount">%1$d media</string>
@@ -82,7 +81,7 @@
     <string name="kernel_settings">Kernel settings</string>
     <string name="kernel_settings_categoryCode">%1$s code</string>
     <string name="kernel_settings_changeCode">Change the Kernel code</string>
-    <string name="kernel_settings_destroy">Destroy now</string>
+    <string name="kernel_settings_destroyAll">Destroy my Kernel and everything in it</string>
     <string name="kernel_settings_journal">Attempt log</string>
     <string name="kernel_settings_newCode">New code</string>
     <string name="kernel_settings_ownCodes">Own code per category</string>
@@ -109,7 +108,7 @@
     <string name="kernel_setup_promise_attempts">Protected against guessing</string>
     <string name="kernel_setup_promise_attempts_detail">Pauses after 3, 5 and 7 mistakes, destroyed at the 10th.</string>
     <string name="kernel_setup_promise_device">Encrypted on your phone</string>
-    <string name="kernel_setup_promise_device_detail">Meeshy stores unreadable files, never their content.</string>
+    <string name="kernel_setup_promise_device_detail">Meeshy cannot read the copy kept here. The original does not change.</string>
     <string name="kernel_setup_promise_key">Your code is the key</string>
     <string name="kernel_setup_promise_key_detail">Nobody can recover it, not even Meeshy.</string>
     <string name="kernel_setup_restart">Start over</string>

@@ -74,6 +74,32 @@ final class KernelKeepRemovalTests: XCTestCase {
         scene.screen.dismount()
     }
 
+    /// Chaque touche répond, et compte UNE fois, au rythme d'une saisie rapide : avec la liste comme sans elle.
+    func test_keys_eachAnswersOnce_withAndWithoutTheList() async throws {
+        for withList in [true, false] {
+            let scene = try await scene(photos(5))
+            let alone = withList ? nil : RenderedScreen(KernelUnlockView(model: scene.model, info: scene.model.lockInfo, onCancel: {})
+                .environment(\.scenePhase, .active), size: CGSize(width: 402, height: 874))
+            let screen = alone ?? scene.screen
+            try await settle()
+            let erase = String(localized: "kernel.pin.delete", defaultValue: "Effacer")
+            for round in [["2", "5", "8", "0", "1"], ["4", "0", "1", "4", "0"], ["1", "2", "3", "4", "5"], ["6", "7", "8", "9", "0"]] {
+                for key in round {
+                    XCTAssertTrue(screen.activate(labeled: key), "\(key) muette, liste \(withList)")
+                    try await Task.sleep(for: .milliseconds(60))
+                }
+                XCTAssertTrue(screen.says(String(localized: "kernel.pin.count", defaultValue: "\(5) chiffres saisis")), "\(round) liste \(withList)")
+                for _ in round {
+                    XCTAssertTrue(screen.activate(labeled: erase))
+                    try await Task.sleep(for: .milliseconds(60))
+                }
+                XCTAssertTrue(screen.says(String(localized: "kernel.pin.count", defaultValue: "\(0) chiffres saisis")))
+            }
+            alone?.dismount()
+            scene.screen.dismount()
+        }
+    }
+
     /// Ce qui se garde est ce qui se lit quand le code est accepté : pendant la vérification, la liste ne change plus.
     func test_remove_whileTheCodeIsChecked_changesNothing() async throws {
         let scene = try await scene(photos(5))

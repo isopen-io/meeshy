@@ -30,7 +30,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Relecture de la PR #24478 — l'écran racine du Kernel, là où se décide ce qui reste composé quand la phase change.
- * « Détruire maintenant » depuis les réglages vidait le coffre (phase Open → Loading), ce qui retirait l'écran qui
+ * « Détruire mon Kernel » depuis les réglages vidait le coffre (phase Open → Loading), ce qui retirait l'écran qui
  * portait la destruction et annulait la relecture d'état : sans l'écho socket, « Ouverture du Kernel » restait sans fin.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -72,7 +72,7 @@ class KernelVaultHostTest {
         openVault(gateway)
 
         compose.onAllNodes(settingsChip).onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
         typeIn(0, "delete")
         typeIn(1, "pw")
         gateway.holdNextStatus()
@@ -92,7 +92,7 @@ class KernelVaultHostTest {
         openVault(gateway)
 
         compose.onAllNodes(settingsChip).onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
         typeIn(0, "delete")
         typeIn(1, "not it")
         compose.onNodeWithText("Destroy my Kernel").performScrollTo().performClick()
@@ -108,7 +108,7 @@ class KernelVaultHostTest {
         openVault(HostGateway())
 
         compose.onAllNodes(settingsChip).onFirst().performClick()
-        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
         compose.onNodeWithText("Close").performScrollTo().performClick()
 
         compose.waitUntil(timeoutMillis = 5_000) {

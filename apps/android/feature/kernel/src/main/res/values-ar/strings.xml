@@ -10,4 +10,7 @@
     <string name="kernel_keep_line_preview">معاينة</string>
     <string name="kernel_keep_line_remove">إزالة</string>
     <string name="kernel_keep_line_removeNamed">إزالة %1$s</string>
+    <string name="kernel_attempt_interrupted">فتح متقطع</string>
+    <string name="kernel_pause_interrupted">انقطعت عدة محاولات فتح. لا يتغير عدد محاولاتك المتبقية.</string>
+    <string name="kernel_error_interrupted">انقطعت عملية فتح. أعد المحاولة بعد قليل.</string>
 </resources>

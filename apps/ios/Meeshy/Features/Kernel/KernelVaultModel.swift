@@ -611,8 +611,15 @@ private final class KernelPatience {
         let patience = KernelPatience()
         await withCheckedContinuation { continuation in
             patience.waiting = continuation
-            Task { @MainActor in await task.value; patience.end() }
-            Task { @MainActor in try? await Task.sleep(for: limit); patience.end() }
+            let limitReached = Task { @MainActor in
+                do { try await Task.sleep(for: limit) } catch { return }
+                patience.end()
+            }
+            Task { @MainActor in
+                await task.value
+                limitReached.cancel()
+                patience.end()
+            }
         }
     }
 

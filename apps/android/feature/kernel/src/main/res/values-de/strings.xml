@@ -10,4 +10,7 @@
     <string name="kernel_keep_line_preview">Vorschau</string>
     <string name="kernel_keep_line_remove">Entfernen</string>
     <string name="kernel_keep_line_removeNamed">%1$s entfernen</string>
+    <string name="kernel_attempt_interrupted">Öffnen unterbrochen</string>
+    <string name="kernel_pause_interrupted">Das Öffnen wurde mehrmals unterbrochen. Deine verbleibenden Versuche ändern sich nicht.</string>
+    <string name="kernel_error_interrupted">Das Öffnen wurde unterbrochen. Versuche es etwas später erneut.</string>
 </resources>

@@ -163,6 +163,7 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.TOO_MANY_ATTEMPTS -> R.string.kernel_error_too_many_attempts
     KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
+    KernelProblem.INTERRUPTED -> R.string.kernel_error_interrupted
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 
@@ -226,7 +227,14 @@ internal fun KernelFinalWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
  * échecs où le courriel le propose aussi (#26091).
  */
 @Composable
-internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
+internal fun KernelLockout(
+    untilEpochMs: Long,
+    failures: Int,
+    now: () -> Long,
+    onElapsed: () -> Unit,
+    onDestroyRequest: () -> Unit,
+    interrupted: Boolean = false,
+) {
     val clock by rememberUpdatedState(now)
     var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, clock())) }
     LaunchedEffect(untilEpochMs) {
@@ -241,7 +249,7 @@ internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, o
     GateColumn {
         Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_pause_title))
-        GateBody(stringResource(R.string.kernel_pause_body, failures))
+        GateBody(if (interrupted) stringResource(R.string.kernel_pause_interrupted) else stringResource(R.string.kernel_pause_body, failures))
         Text(
             text = KernelDuration.label(left),
             style = MaterialTheme.typography.displaySmall,

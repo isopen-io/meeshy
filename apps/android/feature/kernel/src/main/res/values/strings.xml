@@ -10,4 +10,7 @@
     <string name="kernel_keep_line_preview">Preview</string>
     <string name="kernel_keep_line_remove">Remove</string>
     <string name="kernel_keep_line_removeNamed">Remove %1$s</string>
+    <string name="kernel_attempt_interrupted">Interrupted opening</string>
+    <string name="kernel_pause_interrupted">Several openings were interrupted. Your remaining attempts have not changed.</string>
+    <string name="kernel_error_interrupted">An opening was interrupted. Try again a little later.</string>
 </resources>

@@ -38,6 +38,16 @@ class KernelVaultLawsTest {
     }
 
     @Test
+    fun `une pause d'interruption se dit à part, et ne ferme pas un coffre ouvert`() {
+        val interrupted = KernelStatus(KernelStatus.State.ACTIVE, ready = true, unlockRetryAt = "2027-01-15T09:00:00Z", consecutiveFailures = 1)
+        val until = java.time.Instant.parse("2027-01-15T09:00:00Z").toEpochMilli()
+        assertThat(KernelPhases.phase(interrupted, isOpen = false, now = now)).isEqualTo(KernelPhase.PausedUntil(until, 1, interrupted = true))
+        assertThat(KernelPhases.phase(interrupted, isOpen = true, now = now)).isEqualTo(KernelPhase.Open)
+        assertThat(KernelPhases.phase(interrupted, isOpen = false, now = until)).isInstanceOf(KernelPhase.Locked::class.java)
+        assertThat(KernelPhases.problem(KernelServiceError.AttemptInProgress)).isEqualTo(KernelProblem.INTERRUPTED)
+    }
+
+    @Test
     fun `seul un refus de la passerelle prouve qu'une création n'a pas eu lieu`() {
         assertThat(KernelPhases.mayHaveBeenApplied(java.io.IOException())).isTrue()
         assertThat(KernelPhases.mayHaveBeenApplied(KernelServiceError.Unavailable)).isTrue()

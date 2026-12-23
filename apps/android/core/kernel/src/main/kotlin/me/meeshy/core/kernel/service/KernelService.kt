@@ -112,7 +112,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     }
 
     override suspend fun attempts(session: String): List<KernelAttemptRow> =
-        data(ListSerializer(KernelAttemptRow.serializer()), send("GET", KernelRoute.ATTEMPTS.path(), session = session))
+        data(ListSerializer(KernelAttemptRow.serializer()), send("GET", KernelRoute.ATTEMPTS.path(), query = listOf("interrupted" to "1"), session = session))
 
     override suspend fun destroy(accountPassword: String) {
         send("POST", KernelRoute.DESTROY.path(), json = obj("password" to accountPassword))

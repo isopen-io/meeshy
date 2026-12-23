@@ -188,10 +188,18 @@ struct KernelKeepList: View {
                 }
             }
             Spacer(minLength: 0)
-            Label(line.folder, systemImage: line.folderSymbol)
-                .labelStyle(.titleAndIcon)
+            folder(line)
                 .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 .layoutPriority(1)
+        }
+    }
+
+    /// Au très grand texte, l'icône du dossier suffit : la place va au nom.
+    @ViewBuilder private func folder(_ line: KernelKeepLine) -> some View {
+        if isAccessibilitySize {
+            Image(systemName: line.folderSymbol)
+        } else {
+            Label(line.folder, systemImage: line.folderSymbol).labelStyle(.titleAndIcon)
         }
     }
 

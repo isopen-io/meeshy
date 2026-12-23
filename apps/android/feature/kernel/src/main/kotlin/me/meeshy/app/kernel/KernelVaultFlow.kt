@@ -87,6 +87,7 @@ internal fun KernelVaultFlow(
             now = vault::now,
             onElapsed = { scope.launch { actions.pauseElapsed() } },
             onDestroyRequest = requestDestroy,
+            interrupted = phase.interrupted,
         )
         is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { onSettingUp(true) })
         KernelPhase.Open -> open(requestDestroy)

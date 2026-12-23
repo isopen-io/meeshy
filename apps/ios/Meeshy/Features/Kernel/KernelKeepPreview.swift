@@ -57,6 +57,7 @@ private struct KernelKeepMessagePreview: View {
     let parcel: KernelKeptParcel
     let reading: KernelKeptReading
     @State private var verdict: Verdict?
+    @Environment(\.dismiss) private var dismiss
 
     private enum Verdict { case shows, refuses(KernelKeptRefusal) }
 
@@ -70,7 +71,9 @@ private struct KernelKeepMessagePreview: View {
                         .padding(MeeshySpacing.lg)
                 }
             case .refuses(let refusal):
-                MeeshyStateBlock(kind: .empty, title: KernelKeptCopy.refusal(refusal), art: .none)
+                MeeshyStateBlock(kind: .empty, title: KernelKeptCopy.refusal(refusal),
+                                 primary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() },
+                                 art: .none)
             case nil:
                 Color.clear
             }

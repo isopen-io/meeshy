@@ -6,7 +6,6 @@
       "entries": [
         { "catalog": "app", "iosKey": "kernel.keep.action", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.filedIn", "status": "adopted" },
-        { "catalog": "app", "iosKey": "kernel.keep.filedByType", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.mediaCount", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.done", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.done.many", "status": "adopted" },
