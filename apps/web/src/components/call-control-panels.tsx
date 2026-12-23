@@ -81,34 +81,39 @@ const CHOICES: readonly { readonly kind: CallRecordingKind; readonly label: 'cal
  * **ENREGISTRER L'APPEL** (G3.2) — le titre, la phrase d'accord (« Tout le monde
  * doit accepter… »), puis DEUX puces larges Audio | Vidéo : toucher l'une lance
  * aussitôt la demande d'accord et referme l'option, il n'y a rien à confirmer.
+ * Dans une conversation chiffrée de bout en bout (ou dont le régime n'est pas
+ * connu), l'enregistrement serait lisible par le serveur : les puces sont
+ * absentes et la phrase dit pourquoi (#12963).
  */
-export function CallRecordChoice({ request = (kind) => void callRecording.request(kind), videoAvailable = canRecordVideo(), ...base }: PanelBase & { readonly request?: (kind: CallRecordingKind) => void; readonly videoAvailable?: boolean }) {
+export function CallRecordChoice({ request = (kind) => void callRecording.request(kind), videoAvailable = canRecordVideo(), allowed = callRecording.allowed(), ...base }: PanelBase & { readonly allowed?: boolean; readonly request?: (kind: CallRecordingKind) => void; readonly videoAvailable?: boolean }) {
   const title = t(base.language, 'callControls.record.title');
   return (
     <CallPanelFrame id={base.id} title={title} closeLabel={t(base.language, 'callControls.close')} closeGlyph={base.closeGlyph} onClose={base.onClose} Button={base.Button} back={base.back} data={{ 'data-call-record-choice': '' }}>
       <p className="px-3 text-center text-mini" style={{ color: 'var(--color-on-media-3)' }} data-call-record-consent="">
-        {t(base.language, 'callControls.record.consent')}
+        {t(base.language, allowed ? 'callControls.record.consent' : 'callControls.record.sealed')}
       </p>
-      <div role="toolbar" aria-label={title} aria-orientation="horizontal" onKeyDown={onRowKeyDown} className="grid grid-cols-2 gap-2 px-1.5 pb-0.5">
-        {CHOICES.map((choice, index) => (
-          <button
-            key={choice.kind}
-            type="button"
-            disabled={choice.kind === 'video' && !videoAvailable}
-            onClick={() => {
-              request(choice.kind);
-              base.onClose();
-            }}
-            className={`${CHIP} justify-center disabled:opacity-40`}
-            style={chipStyle(false)}
-            data-call-record-kind={choice.kind}
-            data-row-item=""
-            {...(index === 0 ? { 'data-panel-first': '' } : {})}
-          >
-            {t(base.language, choice.label)}
-          </button>
-        ))}
-      </div>
+      {allowed ? (
+        <div role="toolbar" aria-label={title} aria-orientation="horizontal" onKeyDown={onRowKeyDown} className="grid grid-cols-2 gap-2 px-1.5 pb-0.5">
+          {CHOICES.map((choice, index) => (
+            <button
+              key={choice.kind}
+              type="button"
+              disabled={choice.kind === 'video' && !videoAvailable}
+              onClick={() => {
+                request(choice.kind);
+                base.onClose();
+              }}
+              className={`${CHIP} justify-center disabled:opacity-40`}
+              style={chipStyle(false)}
+              data-call-record-kind={choice.kind}
+              data-row-item=""
+              {...(index === 0 ? { 'data-panel-first': '' } : {})}
+            >
+              {t(base.language, choice.label)}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </CallPanelFrame>
   );
 }

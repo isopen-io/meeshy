@@ -108,6 +108,7 @@ describe('le panneau d’enregistrement d’appel (#8064)', () => {
     expect(render({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'participant-joined', wasRecording: true } })).toContain('Quelqu’un a rejoint l’appel');
     expect(render({ view: { kind: 'idle' }, notice: { kind: 'saved' } })).toContain('ajouté à la conversation');
     expect(render({ view: { kind: 'idle' }, notice: { kind: 'unavailable', code: 'NO_PEER_TO_CONSENT' } })).toContain('impossible');
+    expect(render({ view: { kind: 'idle' }, notice: { kind: 'unavailable', code: 'E2EE_RECORDING_REFUSED' } })).toContain('chiffrée de bout en bout');
   });
 
   test('au repos et sans mot, rien n’est rendu', () => {

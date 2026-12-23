@@ -16,6 +16,7 @@ const en = {
   'callRecording.stopped.joined': 'Someone joined the call: recording stopped',
   'callRecording.stopped.other': 'Recording stopped',
   'callRecording.unavailable': 'Recording is not available right now',
+  'callRecording.sealed': 'Recording is unavailable: this conversation is end-to-end encrypted, or its encryption could not be verified',
   'callRecording.saved': 'The recording was added to the conversation',
   'callRecording.saveFailed': 'The recording could not be added',
   'callRecording.close': 'Close',

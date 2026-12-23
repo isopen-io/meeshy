@@ -16,6 +16,7 @@ const es = {
   'callRecording.stopped.joined': 'Alguien se unió a la llamada: grabación detenida',
   'callRecording.stopped.other': 'Grabación detenida',
   'callRecording.unavailable': 'La grabación no está disponible ahora',
+  'callRecording.sealed': 'Grabación no disponible: esta conversación está cifrada de extremo a extremo, o no se pudo verificar su cifrado',
   'callRecording.saved': 'La grabación se añadió a la conversación',
   'callRecording.saveFailed': 'No se pudo añadir la grabación',
   'callRecording.close': 'Cerrar',

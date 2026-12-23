@@ -16,6 +16,7 @@ const pt = {
   'callRecording.stopped.joined': 'Alguém entrou na chamada: gravação parada',
   'callRecording.stopped.other': 'Gravação parada',
   'callRecording.unavailable': 'Gravação indisponível de momento',
+  'callRecording.sealed': 'Gravação indisponível: esta conversa é encriptada de ponta a ponta, ou não foi possível verificar a sua encriptação',
   'callRecording.saved': 'A gravação foi adicionada à conversa',
   'callRecording.saveFailed': 'Não foi possível adicionar a gravação',
   'callRecording.close': 'Fechar',

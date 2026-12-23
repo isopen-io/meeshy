@@ -16,6 +16,7 @@ const ar = {
   'callRecording.stopped.joined': 'انضم شخص إلى المكالمة: توقف التسجيل',
   'callRecording.stopped.other': 'توقف التسجيل',
   'callRecording.unavailable': 'التسجيل غير متاح حاليًا',
+  'callRecording.sealed': 'التسجيل غير متاح: هذه المحادثة مشفرة من طرف إلى طرف، أو تعذّر التحقق من تشفيرها',
   'callRecording.saved': 'أُضيف التسجيل إلى المحادثة',
   'callRecording.saveFailed': 'تعذّرت إضافة التسجيل',
   'callRecording.close': 'إغلاق',

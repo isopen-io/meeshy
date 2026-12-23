@@ -16,6 +16,7 @@ const de = {
   'callRecording.stopped.joined': 'Jemand ist dem Anruf beigetreten: Aufnahme beendet',
   'callRecording.stopped.other': 'Aufnahme beendet',
   'callRecording.unavailable': 'Aufnahme derzeit nicht möglich',
+  'callRecording.sealed': 'Aufnahme nicht verfügbar: Diese Unterhaltung ist Ende-zu-Ende-verschlüsselt, oder ihre Verschlüsselung konnte nicht geprüft werden',
   'callRecording.saved': 'Die Aufnahme wurde zur Unterhaltung hinzugefügt',
   'callRecording.saveFailed': 'Die Aufnahme konnte nicht hinzugefügt werden',
   'callRecording.close': 'Schließen',

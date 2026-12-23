@@ -70,6 +70,7 @@ const fr = {
   'callControls.error.gone': '{name} n’est plus dans l’appel',
   'callControls.record.title': 'Enregistrer l’appel',
   'callControls.record.consent': 'Tout le monde doit accepter. L’enregistrement s’arrête si quelqu’un rejoint.',
+  'callControls.record.sealed': 'Enregistrement indisponible : cette conversation est chiffrée de bout en bout, ou son chiffrement n’a pas pu être vérifié',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Vidéo',
   'callControls.capture': 'Capture',

@@ -66,6 +66,7 @@ const ar = {
   'callControls.error.gone': 'لم يعد {name} في المكالمة',
   'callControls.record.title': 'تسجيل المكالمة',
   'callControls.record.consent': 'يجب أن يوافق الجميع. يتوقف التسجيل إذا انضم أحد.',
+  'callControls.record.sealed': 'التسجيل غير متاح: هذه المحادثة مشفرة من طرف إلى طرف، أو تعذّر التحقق من تشفيرها',
   'callControls.record.audio': 'الصوت',
   'callControls.record.video': 'الفيديو',
   'callControls.capture': 'التقاط',

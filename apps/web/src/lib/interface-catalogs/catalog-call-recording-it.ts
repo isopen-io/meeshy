@@ -16,6 +16,7 @@ const it = {
   'callRecording.stopped.joined': 'Qualcuno si è unito alla chiamata: registrazione interrotta',
   'callRecording.stopped.other': 'Registrazione interrotta',
   'callRecording.unavailable': 'Registrazione non disponibile al momento',
+  'callRecording.sealed': 'Registrazione non disponibile: questa conversazione è crittografata end-to-end, oppure non è stato possibile verificarne la crittografia',
   'callRecording.saved': 'La registrazione è stata aggiunta alla conversazione',
   'callRecording.saveFailed': 'Impossibile aggiungere la registrazione',
   'callRecording.close': 'Chiudi',
