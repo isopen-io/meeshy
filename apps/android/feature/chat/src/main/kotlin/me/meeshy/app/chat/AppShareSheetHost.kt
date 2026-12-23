@@ -74,10 +74,12 @@ fun IncomingShareSheetHost(
     announce: ((Context, String) -> Unit)? = { context, message -> Toast.makeText(context, message, Toast.LENGTH_SHORT).show() },
     /** Un envoi a été tenté depuis la feuille : l'hôte ne doit plus effacer les copies qu'il a préparées (Annuler n'a plus de sens). */
     onSendAttempted: () -> Unit = {},
+    /** « Ajouter au Kernel » le texte et les fichiers encore montrés (#26192) ; absent, rien n'est offert. */
+    onKeepInKernel: ((text: String?, items: List<MediaUploadItem>) -> Unit)? = null,
 ) {
     val viewModel: ShareSheetViewModel = hiltViewModel()
     LaunchedEffect(text, items, notices) { viewModel.bindIncoming(text, items, notices) }
-    ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, onEditInStudio, announce, onSendAttempted)
+    ShareSheetSurface(viewModel, onDismiss, onOpenConversation, accentColor, modifier, onEditInStudio, announce, onSendAttempted, onKeepInKernel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,6 +93,7 @@ private fun ShareSheetSurface(
     onEditInStudio: (() -> Unit)? = null,
     announce: ((Context, String) -> Unit)?,
     onSendAttempted: () -> Unit = {},
+    onKeepInKernel: ((String?, List<MediaUploadItem>) -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sendAttempted = state.sheet.isSending || state.sheet.hasSent
@@ -120,7 +123,20 @@ private fun ShareSheetSurface(
     }
     if (state.subject == null) return
     val commands = remember(viewModel) { viewModel.commands() }
-    val host = remember(onDismiss, onEditInStudio) { ShareSheetHostCallbacks(onDismiss = onDismiss, onEditInStudio = onEditInStudio) }
+    // Un envoi tenté libère les copies quand il finit : le Kernel ne pourrait plus les lire.
+    val keep = onKeepInKernel?.takeUnless { sendAttempted }
+    val host = remember(onDismiss, onEditInStudio, keep, viewModel) {
+        ShareSheetHostCallbacks(
+            onDismiss = onDismiss,
+            onEditInStudio = onEditInStudio,
+            onKeepInKernel = keep?.let { give ->
+                {
+                    val (text, items) = viewModel.remainingIncoming()
+                    give(text, items)
+                }
+            },
+        )
+    }
     val loader = remember(viewModel) { thumbnailLoaderOf(viewModel) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,

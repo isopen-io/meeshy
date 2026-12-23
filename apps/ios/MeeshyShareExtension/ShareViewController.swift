@@ -95,6 +95,18 @@ final class ShareViewController: UIViewController {
                 self.saveToPhotos(ShareExtensionIncoming.photoLibraryItems(dispatcher.keptMedia(of: model.subject), mediaRoot: mediaRoot))
             }
         }
+        // « Ajouter au Kernel » (#26192) : l'extension n'a pas de coffre — elle
+        // décrit ce qui est gardé à l'écran, et l'app demande le code.
+        if let session, ExtensionShareDirectory(session: session).offersKernel, !incoming.media.isEmpty || incoming.text != nil {
+            actions.kernelKeep = ShareKernelKeep(title: ShareSheetCopy.keepInKernel, symbol: ShareSheetCopy.keepInKernelSymbol) { [weak self] subject in
+                guard let self else { return }
+                self.relayToApp(ShareRelayHandoff(
+                    shareId: self.shareId, createdAt: Date(), text: subject.composedText(caption: ""),
+                    media: dispatcher.keptMedia(of: subject).map(ShareRelayHandoff.Media.init(staged:)),
+                    conversationIds: [], ownerUserId: session.userId, destination: .kernel
+                ))
+            }
+        }
         if session == nil {
             // Fragment 3 : rien ne se perd — la fiche de relais garde le partage,
             // l'écran de l'app le rouvre après la connexion.

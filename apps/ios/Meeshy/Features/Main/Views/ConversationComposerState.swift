@@ -50,6 +50,9 @@ struct ConversationComposerState {
     /// **Le transfert demandé depuis le plein écran** (#12420), RETENU le temps
     /// que la galerie se referme — même course que `pendingComposeTarget`.
     @Indirect var pendingForward: (message: Message, pieceId: String)? = nil
+    /// **« Ajouter au Kernel » demandé depuis la feuille « Envoyer »** (#26192), RETENU jusqu'à ce qu'elle soit
+    /// démontée : la feuille du Kernel ne se présente pas par-dessus.
+    @Indirect var pendingKernelKeep: (message: Message, pieceId: String?)? = nil
     /// La cible de « Composer » — le média reçu que la porte va semer.
     /// Non-nil = la porte est présentée.
     @Indirect var composeMediaTarget: ComposerSeedTarget? = nil
@@ -374,6 +377,22 @@ extension ConversationComposerState {
     func sendsInMeeshy(authority: ConversationMenuAuthority) -> Bool {
         guard let message = forwardMessage, forwardAdditionalMessages.isEmpty else { return true }
         return MessageRowOffer.of(message, authority: authority).canForward
+    }
+
+    /// La feuille « Envoyer » se referme : ni message ni pièce ne survivent.
+    mutating func closeForward() {
+        forwardMessage = nil
+        forwardPieceId = nil
+    }
+
+    /// **La feuille « Envoyer » offre-t-elle « Ajouter au Kernel » ?** (#26192) — la loi du menu de ce qu'on envoie :
+    /// celle de la pièce choisie, sinon celle du message. Une sélection de plusieurs messages ne l'offre pas.
+    func offersKernelKeep(menu: MessageMenuContext) -> Bool {
+        guard let message = forwardMessage, forwardAdditionalMessages.isEmpty else { return false }
+        guard let pieceId = forwardPieceId else { return MessageActionResolver.offersKernelKeep(menu) }
+        guard let piece = message.attachments.first(where: { $0.id == pieceId && $0.type != .location }) else { return false }
+        let isProtected = MessagePieceTarget.isProtected(piece, in: message)
+        return MessagePieceMenu.actions(.init(isProtected: isProtected, menu: menu)).contains(.keepInKernel)
     }
 
     /// **L'écran de partage reçoit ces messages, dans l'ordre du fil** : le

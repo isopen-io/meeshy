@@ -356,7 +356,20 @@ final class MediaSaveCoordinator: ObservableObject {
         await prepareLocal([file])
     }
 
-    private func prepareLocal(_ files: [KernelLocalFile]) async {
+    /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
+    func keepInKernel(shared incoming: ShareIncoming) async {
+        let files = incoming.media.compactMap { piece in
+            piece.fileURL.map { KernelLocalFile(url: $0, name: piece.originalName ?? $0.lastPathComponent, mimeType: piece.mimeType) }
+        }
+        let text = incoming.text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        guard !isProcessing, kernelBatch == nil, !files.isEmpty || text != nil, mayLeave(nil) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        await prepareLocal(files, text: text)
+    }
+
+    private func prepareLocal(_ files: [KernelLocalFile], text: String? = nil) async {
         let now = Date()
         var items: [KernelIncoming] = []
         for file in files {
@@ -367,6 +380,7 @@ final class MediaSaveCoordinator: ObservableObject {
             }
             items.append(incoming)
         }
+        if let text { items.append(.fromSharedText(text, at: now)) }
         kernelBatch = KernelKeepBatch(items: items)
     }
 

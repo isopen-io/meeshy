@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.currentBackStackEntryAsState
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -44,8 +45,11 @@ class KernelKeepOverlay @Inject constructor(
         val preparing by coordinator.isPreparing.collectAsState()
         KernelKeepPreparingIndicator(preparing)
         val destination by navigator.navigation.collectAsState()
-        LaunchedEffect(navController, destination) {
-            val target = destination ?: return@LaunchedEffect
+        // Le graphe se remonte à la fin de la connexion : une feuille posée avant serait emportée avec son lot (#26192).
+        val current by navController.currentBackStackEntryAsState()
+        val ready = current?.destination?.route.let { it != null && it != Routes.LOGIN }
+        LaunchedEffect(navController, destination, ready) {
+            val target = destination?.takeIf { ready } ?: return@LaunchedEffect
             when (target) {
                 KernelKeepNavigation.SHEET -> navController.navigateSingleTop(KernelDestinations.KEEP_ROUTE)
                 KernelKeepNavigation.KERNEL -> navController.navigateSingleTop(KernelDestinations.ROUTE)

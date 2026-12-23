@@ -34,6 +34,9 @@ nonisolated struct ExtensionShareDirectory: ShareRecipientSourcing {
         return decoded?.isServable(to: session?.userId) == true ? decoded : nil
     }
 
+    /// Le verdict que l'app a déposé pour ce compte (#26192) : sans cliché, sans session ou sous un autre compte, non.
+    var offersKernel: Bool { snapshot?.offersKernel == true }
+
     func cachedConversations() async -> [ShareRecipient] {
         guard session != nil else { return [] }
         if let snapshot, !snapshot.conversations.isEmpty { return snapshot.conversations }

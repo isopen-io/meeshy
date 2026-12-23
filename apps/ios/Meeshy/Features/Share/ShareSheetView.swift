@@ -17,6 +17,8 @@ struct ShareSheetHostActions {
     /// l'hôte prépare le fichier — cache d'abord, réseau sinon — et rend ce que
     /// la feuille système reçoit, ou `nil` quand il n'a pas pu le préparer.
     var onShareOut: (@MainActor () async -> [Any]?)?
+    /// « Ajouter au Kernel » ce qui part (#26192) : l'écran se referme et rend la main.
+    var kernelKeep: ShareKernelKeep?
     /// L'extension de partage sans session : « Connectez-vous pour envoyer »
     /// remplace la zone « À qui » et la barre Envoyer (fragment 3).
     var signIn: ShareSignInPrompt?
@@ -28,6 +30,15 @@ struct ShareSheetHostActions {
     /// ne montre alors ni destinataires ni barre d'envoi, et garde ce qu'on
     /// peut en faire — « Partager » en tête.
     var sendsInMeeshy = true
+}
+
+/// « Ajouter au Kernel », dans les mots et sous l'icône de l'hôte : l'extension de partage, qui compile cet écran, n'a
+/// pas de coffre et remet le geste à l'app.
+struct ShareKernelKeep {
+    let title: String
+    let symbol: String
+    /// Reçoit ce que l'écran montre ENCORE : une pièce que l'utilisateur a retirée ne part pas au Kernel.
+    let perform: (ShareSubject) -> Void
 }
 
 /// Le fragment « Connectez-vous pour envoyer » — le partage est gardé.

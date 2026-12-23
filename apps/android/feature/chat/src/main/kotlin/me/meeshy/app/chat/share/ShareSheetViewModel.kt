@@ -179,6 +179,12 @@ internal class ShareSheetViewModel @Inject constructor(
         bind(request, items, notices)
     }
 
+    /** Le texte et les fichiers reçus que la feuille montre encore, dans l'ordre choisi — ce que l'utilisateur a retiré n'y est plus. */
+    fun remainingIncoming(): Pair<String?, List<MediaUploadItem>> {
+        val incoming = _state.value.subject as? ShareSubject.Incoming ?: return null to emptyList()
+        return incoming.text to orderedFiles(incoming)
+    }
+
     /** La porte unique (#15688) : une [ShareRequest] ; [items] sont les fichiers déjà copiés, numérotés `incoming:<rang>`. */
     fun bind(request: ShareRequest, items: List<MediaUploadItem> = emptyList(), notices: List<String> = emptyList()) {
         release(incomingItems.filterNot { it in items })

@@ -123,6 +123,17 @@ enum MessageExitTransport {
         return true
     }
 
+    /// « Ajouter au Kernel » depuis la feuille « Envoyer » (#26192) : la pièce choisie seule, sinon le message, par les
+    /// chemins du menu.
+    static func keepSentInKernel(_ message: Message, piece attachmentId: String?, in viewModel: ConversationViewModel,
+                                 through coordinator: MediaSaveCoordinator) {
+        if let attachmentId {
+            keepInKernel(message, piece: attachmentId, through: coordinator)
+        } else {
+            keepInKernel(message, in: viewModel, through: coordinator)
+        }
+    }
+
     /// Le message peut-il partir dans la feuille de partage système ?
     static func mayShare(_ message: Message) -> Bool {
         message.exitOffer.offers(.share)

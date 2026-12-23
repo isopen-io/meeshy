@@ -54,6 +54,12 @@ nonisolated extension KernelIncoming {
                        suggestedName: file.name.isEmpty ? nil : file.name, fileExtension: ext, source: .files, at: date)
     }
 
+    /// Le texte ou le lien d'un partage entrant (#26192) : un document texte, que la visionneuse du Kernel ouvre.
+    static func fromSharedText(_ text: String, at date: Date) -> KernelIncoming {
+        keeping(Data(text.utf8), kind: .other, declaredMimeType: "text/plain", suggestedName: KernelIncomingName.text(text),
+                fileExtension: "txt", source: .files, at: date)
+    }
+
     private static func keeping(_ data: Data, kind: AttachmentKind, declaredMimeType: String?, suggestedName: String?,
                                 fileExtension: String, source: KernelKeepSource, at date: Date) -> KernelIncoming {
         let declared = declaredMimeType ?? UTType(filenameExtension: fileExtension)?.preferredMIMEType

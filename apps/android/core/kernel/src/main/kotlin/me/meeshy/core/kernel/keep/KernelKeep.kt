@@ -42,6 +42,26 @@ public class KernelKeepRequest(
 }
 
 /**
+ * Un texte ou un lien reçu d'une autre app (#26192, miroir de `KernelIncomingName.text` d'iOS) : il se range en document
+ * texte, sous sa première ligne — sans protocole, sans caractère qu'un nom de fichier refuse. `null` : rien de lisible, la
+ * garde donne alors son nom de document.
+ */
+public object KernelSharedText {
+    public const val MIME: String = "text/plain"
+    private const val MAX_NAME = 48
+    private val PROTOCOL = Regex("^https?://(www\\.)?", RegexOption.IGNORE_CASE)
+    private val UNSAFE = Regex("[\\p{Cntrl}\\p{Cf}/\\\\:*?\"<>|\\s]+")
+
+    public fun name(text: String): String? {
+        val line = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() } ?: return null
+        val clean = line.replace(PROTOCOL, "").replace(UNSAFE, " ").trim(' ', '.')
+        val end = minOf(clean.codePointCount(0, clean.length), MAX_NAME)
+        val short = clean.substring(0, clean.offsetByCodePoints(0, end)).trim(' ', '.')
+        return short.takeIf { it.isNotEmpty() }?.let { "$it.txt" }
+    }
+}
+
+/**
  * Une adresse que la garde sait lire : HTTPS ou HTTP, rien d'autre. Un fichier de l'appareil (`file:`, `content:`) n'a
  * pas de requête par ce chemin — un hôte n'offre pas le verbe sur une pièce qu'il ne pourrait pas lire.
  */
