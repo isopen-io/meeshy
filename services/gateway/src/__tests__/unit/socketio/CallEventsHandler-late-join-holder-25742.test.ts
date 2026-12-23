@@ -439,21 +439,28 @@ describe("CallEventsHandler — la tenue est partagée entre gestionnaires (#261
     expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(0);
   });
 
-  it('magasin muet : la réponse est refusée dans l\'accusé seul, sans call:error ni already-answered', async () => {
+  it('magasin muet : la réponse se relaie sur la désignation en mémoire, et celle de B reste refusée', async () => {
     jest.spyOn(getCacheStore(), 'setnxStrict').mockRejectedValue(new Error('redis down'));
+    jest.spyOn(getCacheStore(), 'getStrict').mockRejectedValue(new Error('redis down'));
     const { io, roomEmit, fetchSockets } = makeIo();
     fetchSockets.mockResolvedValue(connected());
-    mockGetCallSession.mockResolvedValue(makeSignalSession({ answeredAt: null, initiatorId: CALLER_ID }));
+    const handler = new CallEventsHandler(makePrisma());
     const a = makeSocket('socket-A');
-    new CallEventsHandler(makePrisma()).setupCallEvents(a.socket as never, io as never, getUserId);
+    handler.setupCallEvents(a.socket as never, io as never, getUserId);
+    mockGetCallSession.mockResolvedValue(makeSignalSession({ answeredAt: null, initiatorId: CALLER_ID }));
     const ack = jest.fn();
 
     await a.handlers[CALL_EVENTS.SIGNAL](makeAnswerSignal(CALLEE_ID, CALLER_ID), ack);
 
-    expect(ack).toHaveBeenCalledWith({ success: false, error: expect.objectContaining({ code: 'SIGNAL_FAILED' }) });
-    expect(a.directEmit).not.toHaveBeenCalled();
-    expect(a.socket.leave).not.toHaveBeenCalled();
+    expect(ack).toHaveBeenCalledWith({ success: true });
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(1);
+    roomEmit.mockClear();
+
+    const b = makeSocket('socket-B');
+    handler.setupCallEvents(b.socket as never, io as never, getUserId);
+    await b.handlers[CALL_EVENTS.SIGNAL](makeAnswerSignal(CALLEE_ID, CALLER_ID), jest.fn());
+
+    expect(b.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(1);
     expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(0);
-    expect(mockUpdateCallStatus).not.toHaveBeenCalled();
   });
 });

@@ -2963,15 +2963,9 @@ export class CallEventsHandler {
         // #25742 — une seule réponse par compte se relaie, et l'appareil perdant ne signale plus rien au pair (acquitté, pour qu'il ne rejoue pas).
         const alreadyAnswered = data.signal.type === 'answer' && hasUserAlreadyAnswered(callSession, userId);
         const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id };
-        const verdict = data.signal.type === 'answer'
-          ? await this.callHolders.judgeAnswer({ ...deviceClaim, alreadyAnswered })
-          : (await this.callHolders.refusesSignal(deviceClaim)) ? 'losing' : 'relay';
-        // #26106 — magasin muet : pas de relais, et pas de `call:error` (lu comme la fin de l'appel) ; le client rejoue.
-        if (verdict === 'unavailable') {
-          ack?.({ success: false, error: { code: CALL_ERROR_CODES.SIGNAL_FAILED, message: 'Call signal not delivered, retry' } });
-          return;
-        }
-        if (verdict === 'losing') {
+        if (data.signal.type === 'answer'
+          ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
+          : await this.callHolders.refusesSignal(deviceClaim)) {
           socket.leave(ROOMS.call(data.callId));
           socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
           ack?.({ success: true });

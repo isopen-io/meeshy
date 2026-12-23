@@ -35,11 +35,9 @@ export type CallDeviceClaim = {
   readonly onRing?: boolean;
 };
 
-/** `unavailable` : le magasin ne dit pas qui tient l'appel, la réponse ne se relaie pas et le client la rejoue. */
-export type CallAnswerVerdict = 'relay' | 'losing' | 'unavailable';
-
 export type CallDeviceHolders = {
-  readonly judgeAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<CallAnswerVerdict>;
+  /** Vrai quand cette réponse SDP vient d'un appareil perdant : elle ne se relaie pas. */
+  readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
   /** Vrai quand un autre signal (ICE, offre) vient d'un appareil perdant : il n'atteint pas le pair. Ne déplace jamais la désignation. */
   readonly refusesSignal: (claim: CallDeviceClaim) => Promise<boolean>;
   /** Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle. */
@@ -76,14 +74,14 @@ const remember = <T>(map: Map<string, T>, key: string, value: T): void => {
  *
  * #26106 — la tenue vit dans le magasin partagé (Redis quand il est configuré,
  * la mémoire du processus sinon), et expire avec le battement de cœur. Redis
- * configuré mais muet : aucune désignation n'est prise en mémoire, seul le
- * détenteur que ce nœud connaît déjà voit sa réponse relayée.
+ * configuré mais muet : la désignation se replie sur la mémoire de ce nœud,
+ * comme avant #26106 — un appel se décroche toujours.
  */
 export function createCallDeviceHolders(
   options: { readonly store?: CallDeviceStore; readonly now?: () => number } = {}
 ): CallDeviceHolders {
   const { store = getCacheStore(), now = Date.now } = options;
-  /** Ce que ce nœud a lu en dernier : sert seulement quand le magasin ne répond pas. */
+  /** Ce que ce nœud a lu ou décidé en dernier : fait foi quand le magasin ne répond pas. */
   const known = new Map<string, CallHold>();
   const beats = new Map<string, number>();
   const keyOf = (claim: Pick<CallDeviceClaim, 'callId' | 'userId'>) => `call:device-holder:${claim.callId}:${claim.userId}`;
@@ -98,6 +96,11 @@ export function createCallDeviceHolders(
       warn('📞 #25742 — socket listing failed', claim, error);
       return null;
     }
+  };
+
+  const losersOf = async (claim: CallDeviceClaim): Promise<ReadonlyArray<string> | null> => {
+    const sockets = await socketsIn(claim, ROOMS.user(claim.userId));
+    return sockets && sockets.map((s) => s.id).filter((id) => id !== claim.socketId);
   };
 
   /** `undefined` : le magasin ne répond pas. */
@@ -140,6 +143,38 @@ export function createCallDeviceHolders(
     return account !== null && !(issued !== undefined && issued > hold.claimedAt);
   };
 
+  /** Ce que ce nœud sait déjà admet sans aller au magasin : les candidats ICE du détenteur n'attendent jamais Redis. */
+  const surelyAdmitted = (claim: CallDeviceClaim): boolean => {
+    const hold = known.get(keyOf(claim));
+    if (!hold || claim.onRing) return false;
+    return now() - hold.claimedAt > LOSING_DEVICE_WINDOW_MS || (hold.losers !== null && !hold.losers.includes(claim.socketId));
+  };
+
+  const refuses = async (claim: CallDeviceClaim, hold: CallHold, room: string): Promise<boolean> => {
+    if (!(await losesTo(claim, hold, room))) return false;
+    logger.info('📞 #25742 — losing device kept out of an answered call', {
+      callId: claim.callId, userId: claim.userId, socketId: claim.socketId, holderSocketId: hold.holder
+    });
+    return true;
+  };
+
+  /** Le magasin ne répond pas : ce nœud désigne seul, sur ce qu'il sait, comme avant #26106. */
+  const refusesInMemory = async (claim: CallDeviceClaim, room: string, claimIfFree: boolean): Promise<boolean> => {
+    const key = keyOf(claim);
+    const hold = known.get(key);
+    if (hold) {
+      if (await refuses(claim, hold, room)) return true;
+      remember(known, key, { ...hold, holder: claim.socketId });
+      return false;
+    }
+    if (!claimIfFree) return false;
+    const claimed: CallHold = { holder: claim.socketId, losers: null, claimedAt: now() };
+    remember(known, key, claimed);
+    const losers = await losersOf(claim);
+    if (losers && known.get(key)?.holder === claim.socketId) remember(known, key, { ...claimed, losers });
+    return false;
+  };
+
   const claimFirst = async (claim: CallDeviceClaim): Promise<'claimed' | 'taken' | 'unavailable'> => {
     const key = keyOf(claim);
     const hold: CallHold = { holder: claim.socketId, losers: null, claimedAt: now() };
@@ -151,64 +186,55 @@ export function createCallDeviceHolders(
       return 'unavailable';
     }
     remember(known, key, hold);
-    const sockets = await socketsIn(claim, ROOMS.user(claim.userId));
-    if (sockets) {
-      const losers = sockets.map((s) => s.id).filter((id) => id !== claim.socketId);
+    const losers = await losersOf(claim);
+    if (losers) {
       await replace(claim, raw, { ...hold, losers }).catch((error) => warn('📞 #26106 — losing devices not listed', claim, error));
     }
     return 'claimed';
   };
 
-  const admits = async (claim: CallDeviceClaim, stored: Stored, room: string, attempt = 1): Promise<CallAnswerVerdict> => {
-    if (await losesTo(claim, stored.hold, room)) {
-      logger.info('📞 #25742 — losing device kept out of an answered call', {
-        callId: claim.callId, userId: claim.userId, socketId: claim.socketId, holderSocketId: stored.hold.holder
-      });
-      return 'losing';
-    }
-    if (stored.hold.holder === claim.socketId) return 'relay';
+  /** Vrai quand l'appareil est admis : il devient le détenteur. */
+  const admits = async (claim: CallDeviceClaim, stored: Stored, room: string, attempt = 1): Promise<boolean> => {
+    if (await refuses(claim, stored.hold, room)) return false;
+    if (stored.hold.holder === claim.socketId) return true;
+    const moved: CallHold = { ...stored.hold, holder: claim.socketId };
     try {
-      if (await replace(claim, stored.raw, { ...stored.hold, holder: claim.socketId })) return 'relay';
+      if (await replace(claim, stored.raw, moved)) return true;
     } catch (error) {
       warn('📞 #26106 — call device hold not moved', claim, error);
-      return 'unavailable';
+      remember(known, keyOf(claim), moved);
+      return true;
     }
     const current = await read(claim);
-    if (current === null) return 'relay';
-    if (!current || attempt >= MAX_WRITE_ATTEMPTS) return 'unavailable';
-    return admits(claim, current, room, attempt + 1);
-  };
-
-  const judgeUnread = async (claim: CallDeviceClaim): Promise<CallAnswerVerdict> => {
-    const hold = known.get(keyOf(claim));
-    if (hold?.holder === claim.socketId) return 'relay';
-    return hold && (await losesTo(claim, hold, ROOMS.user(claim.userId))) ? 'losing' : 'unavailable';
+    if (current === undefined || attempt >= MAX_WRITE_ATTEMPTS) return !(await refusesInMemory(claim, room, false));
+    return current === null || admits(claim, current, room, attempt + 1);
   };
 
   return {
-    judgeAnswer: async (claim) => {
-      if (claim.userId === claim.initiatorId) return 'relay';
+    refusesAnswer: async (claim) => {
+      if (claim.userId === claim.initiatorId) return false;
+      const room = ROOMS.user(claim.userId);
       if (!claim.alreadyAnswered) {
         const claimed = await claimFirst(claim);
-        if (claimed === 'claimed') return 'relay';
-        if (claimed === 'unavailable') return judgeUnread(claim);
+        if (claimed === 'claimed') return false;
+        if (claimed === 'unavailable') return refusesInMemory(claim, room, true);
       }
       const stored = await read(claim);
-      if (stored === undefined) return judgeUnread(claim);
-      return stored ? admits(claim, stored, ROOMS.user(claim.userId)) : 'relay';
+      if (stored === undefined) return refusesInMemory(claim, room, !claim.alreadyAnswered);
+      return stored ? !(await admits(claim, stored, room)) : false;
     },
     refusesSignal: async (claim) => {
-      if (claim.userId === claim.initiatorId) return false;
+      if (claim.userId === claim.initiatorId || surelyAdmitted(claim)) return false;
       const stored = await read(claim);
       const hold = stored === undefined ? known.get(keyOf(claim)) : stored?.hold;
       return !!hold && (await losesTo(claim, hold, ROOMS.user(claim.userId)));
     },
     refusesJoin: async (claim) => {
       if (claim.userId === claim.initiatorId) return false;
+      const room = ROOMS.call(claim.callId);
       const stored = await read(claim);
-      if (stored) return (await admits(claim, stored, ROOMS.call(claim.callId))) === 'losing';
-      const hold = stored === undefined ? known.get(keyOf(claim)) : undefined;
-      return !!hold && (await losesTo(claim, hold, ROOMS.call(claim.callId)));
+      if (stored === undefined) return refusesInMemory(claim, room, false);
+      return !!stored && !(await admits(claim, stored, room));
     },
     beat: async (beat) => {
       if (!beat.callId) return;

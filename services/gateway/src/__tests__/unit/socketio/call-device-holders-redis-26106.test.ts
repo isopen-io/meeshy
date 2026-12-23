@@ -1,8 +1,8 @@
 /**
  * #26106 — la tenue de l'appel par UN appareil du compte vit dans le magasin
  * partagé : une seconde instance (autre nœud, ou le même après un redémarrage)
- * la lit, elle expire avec le battement de cœur, et un Redis muet ne désigne
- * personne. C'est le MAGASIN qui est en cause, d'où un `redis-server` réel.
+ * la lit, elle expire avec le battement de cœur, et un Redis muet se replie
+ * sur la mémoire du nœud. C'est le MAGASIN qui est en cause, d'où un `redis-server` réel.
  *
  * @jest-environment node
  */
@@ -77,8 +77,8 @@ describeWithRedisServer('createCallDeviceHolders — la tenue vit dans Redis (#2
     const nodeA = createCallDeviceHolders({ store: await openStore() });
     const nodeB = createCallDeviceHolders({ store: await openStore() });
 
-    expect(await nodeA.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false })).toBe('relay');
-    expect(await nodeB.judgeAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: false })).toBe('losing');
+    expect(await nodeA.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false })).toBe(false);
+    expect(await nodeB.refusesAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: false })).toBe(true);
     expect(await nodeB.refusesSignal(claim(callId, 'socket-B', both))).toBe(true);
     expect(await nodeB.refusesJoin(claim(callId, 'socket-B', both))).toBe(true);
   });
@@ -89,29 +89,29 @@ describeWithRedisServer('createCallDeviceHolders — la tenue vit dans Redis (#2
     const nodeB = createCallDeviceHolders({ store: await openStore() });
 
     const verdicts = await Promise.all([
-      nodeA.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false }),
-      nodeB.judgeAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: false }),
+      nodeA.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false }),
+      nodeB.refusesAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: false }),
     ]);
 
-    expect([...verdicts].sort()).toEqual(['losing', 'relay']);
+    expect([...verdicts].sort()).toEqual([false, true]);
   });
 
   it('après un redémarrage, la tenue est la même : la sonnerie reste refusée', async () => {
     const callId = freshCall();
     const before = createCallDeviceHolders({ store: await openStore() });
-    await before.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
+    await before.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
 
     const after = createCallDeviceHolders({ store: await openStore() });
 
     expect(await after.refusesJoin(claim(callId, 'socket-B', both, true))).toBe(true);
-    expect(await after.judgeAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: true })).toBe('losing');
+    expect(await after.refusesAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: true })).toBe(true);
   });
 
   it("la tenue expire à l'échéance du battement de cœur, et le battement du détenteur seul la repousse", async () => {
     const callId = freshCall();
     const store = await openStore();
     const holders = createCallDeviceHolders({ store });
-    await holders.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
     const redis = store.getNativeClient()!;
     const key = `call:device-holder:${callId}:callee-1`;
 
@@ -133,7 +133,7 @@ describeWithRedisServer('createCallDeviceHolders — la tenue vit dans Redis (#2
     const callId = freshCall();
     const store = await openStore();
     const holders = createCallDeviceHolders({ store });
-    await holders.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
 
     holders.forgetCall(callId);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -145,30 +145,31 @@ describeWithRedisServer('createCallDeviceHolders — la tenue vit dans Redis (#2
     const callId = freshCall();
     const holders = createCallDeviceHolders({ store: await openStore() });
     const failing = { in: () => ({ fetchSockets: async () => { throw new Error('adapter timeout'); } }) } as never;
-    await holders.judgeAnswer({ ...claim(callId, 'socket-A', both), io: failing, alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim(callId, 'socket-A', both), io: failing, alreadyAnswered: false });
     const stillListed = () => [connectedBefore('socket-A'), connectedAfter('socket-A2'), connectedBefore('socket-B')];
 
     expect(await holders.refusesJoin(claim(callId, 'socket-B', stillListed))).toBe(true);
     expect(await holders.refusesJoin(claim(callId, 'socket-A2', stillListed))).toBe(false);
   });
 
-  it('Redis muet : la réponse ne se relaie pas, et rien ne se désigne en mémoire', async () => {
+  it('Redis muet : la désignation se replie sur la mémoire du nœud, l’appel se décroche et l’autre appareil reste dehors', async () => {
     const callId = freshCall();
     const deaf = createCallDeviceHolders({ store: await openStore('redis://127.0.0.1:1') });
 
-    expect(await deaf.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false })).toBe('unavailable');
-    expect(await deaf.judgeAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: true })).toBe('unavailable');
+    expect(await deaf.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false })).toBe(false);
+    expect(await deaf.refusesAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: true })).toBe(true);
+    expect(await deaf.refusesJoin(claim(callId, 'socket-B', both))).toBe(true);
   });
 
   it('Redis muet après la désignation : le détenteur connu de ce nœud continue, l’autre appareil reste dehors', async () => {
     const callId = freshCall();
     const store = await openStore();
     const holders = createCallDeviceHolders({ store });
-    await holders.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: false });
     store.getNativeClient()!.disconnect();
 
-    expect(await holders.judgeAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: true })).toBe('relay');
-    expect(await holders.judgeAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: true })).toBe('losing');
+    expect(await holders.refusesAnswer({ ...claim(callId, 'socket-A', both), alreadyAnswered: true })).toBe(false);
+    expect(await holders.refusesAnswer({ ...claim(callId, 'socket-B', both), alreadyAnswered: true })).toBe(true);
     expect(await holders.refusesJoin(claim(callId, 'socket-B', both))).toBe(true);
   });
 });

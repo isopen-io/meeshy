@@ -42,7 +42,7 @@ const inMemory = (now?: () => number) => createCallDeviceHolders({ store: new Re
 describe('createCallDeviceHolders (#25742)', () => {
   it("refuse la jointure de l'appareil perdant tant que la fenêtre court", async () => {
     const holders = inMemory(clock(0).now);
-    await holders.judgeAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
 
     expect(await holders.refusesJoin(claim('socket-B'))).toBe(true);
   });
@@ -50,7 +50,7 @@ describe('createCallDeviceHolders (#25742)', () => {
   it('au-delà de la fenêtre, un autre appareil du compte reprend l\'appel en le rejoignant', async () => {
     const time = clock(0);
     const holders = inMemory(time.now);
-    await holders.judgeAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
     time.advance(LOSING_DEVICE_WINDOW_MS + 1);
 
     expect(await holders.refusesJoin(claim('socket-B'))).toBe(false);
@@ -59,7 +59,7 @@ describe('createCallDeviceHolders (#25742)', () => {
   it("une jointure de SONNERIE est refusée même au-delà de la fenêtre : cet appareil n'a pas décroché", async () => {
     const time = clock(0);
     const holders = inMemory(time.now);
-    await holders.judgeAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
     time.advance(LOSING_DEVICE_WINDOW_MS + 1);
 
     expect(await holders.refusesJoin(claim('socket-reveillee', { onRing: true }))).toBe(true);
@@ -67,7 +67,7 @@ describe('createCallDeviceHolders (#25742)', () => {
 
   it("une lecture de la salle en échec ne refuse jamais : un appel ne se perd pas sur un doute", async () => {
     const holders = inMemory(clock(0).now);
-    await holders.judgeAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
     const failing = ioListing(async () => { throw new Error('adapter down'); });
 
     expect(await holders.refusesJoin(claim('socket-B', { io: failing }))).toBe(false);
@@ -75,21 +75,32 @@ describe('createCallDeviceHolders (#25742)', () => {
 
   it("l'initiateur n'est jamais arbitré", async () => {
     const holders = inMemory(clock(0).now);
-    await holders.judgeAnswer({ ...claim('caller-socket', { userId: CALLER_ID }), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim('caller-socket', { userId: CALLER_ID }), alreadyAnswered: false });
 
-    expect(await holders.judgeAnswer({ ...claim('caller-socket-2', { userId: CALLER_ID }), alreadyAnswered: false })).toBe('relay');
+    expect(await holders.refusesAnswer({ ...claim('caller-socket-2', { userId: CALLER_ID }), alreadyAnswered: false })).toBe(false);
   });
 
   it("une réponse déjà datée (redémarrage du processus) n'élit personne : elle se relaie", async () => {
     const holders = inMemory(clock(0).now);
-    await holders.judgeAnswer({ ...claim('socket-A'), alreadyAnswered: true });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: true });
 
     expect(await holders.refusesJoin(claim('socket-B'))).toBe(false);
   });
 
+  it("les signaux de l'appareil qui tient l'appel ne relisent pas le magasin : un candidat ICE n'attend jamais Redis", async () => {
+    const store = new RedisCacheStore('');
+    const holders = createCallDeviceHolders({ store, now: clock(0).now });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    const getStrict = jest.spyOn(store, 'getStrict');
+
+    expect(await holders.refusesSignal(claim('socket-A'))).toBe(false);
+    expect(getStrict).not.toHaveBeenCalled();
+    expect(await holders.refusesSignal(claim('socket-B'))).toBe(true);
+  });
+
   it("l'appel terminé pour tous rend la place : rien ne reste retenu", async () => {
     const holders = inMemory(clock(0).now);
-    await holders.judgeAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
     holders.forgetCall(CALL_ID);
 
     expect(await holders.refusesJoin(claim('socket-B'))).toBe(false);
