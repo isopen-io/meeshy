@@ -238,8 +238,49 @@ class KernelKeepFlowTest {
         parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
 
         assertThat(sheet.await()).isNull()
+    }
+
+    @Test
+    fun `a batch asked while a sheet is on screen waits for it to leave`() {
+        val parts = KeepParts(HostGateway(), appScope)
+        parts.coordinator.take()
+        val late = keptMedia("late.jpg")
+        val later = keptMedia("later.jpg")
+        parts.coordinator.present(KernelKeepBatch(listOf(late)))
+        parts.coordinator.present(KernelKeepBatch(listOf(later)))
+
         parts.coordinator.sheetClosed()
-        assertThat(parts.coordinator.take()).isNull()
+
+        assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
+        assertThat(parts.coordinator.take()?.items).containsExactly(late, later).inOrder()
+    }
+
+    @Test
+    fun `a keep stopped before its sheet has left is asked again once it has`() {
+        val parts = KeepParts(HostGateway(), appScope)
+        val item = keptMedia("beach.jpg")
+        parts.coordinator.present(KernelKeepBatch(listOf(item)))
+        parts.navigator.presented(KernelKeepNavigation.SHEET)
+        parts.coordinator.take()
+        parts.coordinator.sheetHandedOff()
+        parts.coordinator.resumer(listOf(item))
+
+        parts.coordinator.sheetClosed()
+
+        assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
+        assertThat(parts.coordinator.take()?.items).containsExactly(item)
+    }
+
+    @Test
+    fun `a sheet that leaves with nothing waiting asks for no other`() {
+        val parts = KeepParts(HostGateway(), appScope)
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("one.jpg"))))
+        parts.navigator.presented(KernelKeepNavigation.SHEET)
+        parts.coordinator.take()
+
+        parts.coordinator.sheetClosed()
+
+        assertThat(parts.navigator.navigation.value).isNull()
     }
 
     @Test

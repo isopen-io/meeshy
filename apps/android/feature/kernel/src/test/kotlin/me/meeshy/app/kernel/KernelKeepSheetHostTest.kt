@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -123,6 +124,37 @@ class KernelKeepSheetHostTest {
         assertThat(gateway.created).containsExactly(item.clientItemId)
         settle { gateway.inner.revoked.isNotEmpty() }
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    /** Le lot redemandé porte les MÊMES médias : la feuille les garde une fois (#26070). */
+    private fun keepsTheItem(gateway: KeepGateway, parts: KeepParts, viewModel: KernelKeepViewModel, item: KernelIncoming) {
+        lockedVault(viewModel)
+        runBlocking { viewModel.unlock(KEEP_CODE, null) }
+        settle { parts.announcer.kept.isNotEmpty() }
+        assertThat(gateway.created).containsExactly(item.clientItemId)
+    }
+
+    @Test
+    fun `the same media asked again before the sheet takes them are still kept`() {
+        val gateway = lockedKernel()
+        val parts = KeepParts(gateway, appScope)
+        val item = keptMedia("beach.jpg")
+        parts.coordinator.resumer(listOf(item))
+        parts.coordinator.resumer(listOf(item))
+
+        keepsTheItem(gateway, parts, sheet(parts, AtomicInteger(0)), item)
+    }
+
+    @Test
+    fun `the same media asked again while the sheet shows them are still kept`() {
+        val gateway = lockedKernel()
+        val parts = KeepParts(gateway, appScope)
+        val item = keptMedia("beach.jpg")
+        parts.coordinator.resumer(listOf(item))
+        val viewModel = sheet(parts, AtomicInteger(0))
+        parts.coordinator.resumer(listOf(item))
+
+        keepsTheItem(gateway, parts, viewModel, item)
     }
 
     @Test
