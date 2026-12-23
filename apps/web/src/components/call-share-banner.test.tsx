@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { callActions } from '@/lib/calls/call-actions';
-import { callChromeStore } from '@/lib/calls/call-chrome-store';
 import { NO_LIVE_FRAME } from '@/lib/calls/call-live-frame-store';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
@@ -352,38 +351,9 @@ describe('la capsule de capture et la case de la carte d’accord', () => {
     expect(sheet).toMatch(/\[data-call-banner-stack\]\s*>\s*\[data-call-capture-slot\]\[data-leaving\][^{]*\{[^}]*position:\s*absolute/);
   });
 
-  test('la case de l’enregistrement garde 52 px pour une capsule, la hauteur mesurée de la carte quand elle y est (R2.1)', async () => {
+  test('la case de l’enregistrement garde 52 px pour sa capsule (R2.1)', async () => {
     const view = await mountCapture(false, true);
-    const slot = () => view.host.querySelector<HTMLElement>('[data-call-banner-slot="recording"]');
-    expect(slot()?.style.height).toBe('52px');
-    await act(async () => callChromeStore.setState({ recordingCard: 132 }));
-    expect(slot()?.style.height).toBe('132px');
-    await act(async () => callChromeStore.setState({ recordingCard: 0 }));
-    expect(slot()?.style.height).toBe('52px');
+    expect(view.host.querySelector<HTMLElement>('[data-call-banner-slot="recording"]')?.style.height).toBe('52px');
     view.done();
-  });
-
-  test('quand la carte repart, la capture qui la suivait remonte de la différence, en transformation seule', async () => {
-    const motion = recordAnimations();
-    let card = 132;
-    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'getBoundingClientRect');
-    Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', {
-      configurable: true,
-      value(this: HTMLElement) {
-        const top = this.hasAttribute('data-call-capture-slot') ? 100 + Number(/(\d+)px/.exec(document.querySelector<HTMLElement>('[data-call-banner-slot="recording"]')?.style.height ?? '')?.[1] ?? 0) : 0;
-        return { top, left: 0, right: 0, bottom: top, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) };
-      },
-    });
-    callChromeStore.setState({ recordingCard: card });
-    const view = await mountCapture(true, true);
-    motion.played.length = 0;
-    card = 0;
-    await act(async () => callChromeStore.setState({ recordingCard: card }));
-    const slot = view.host.querySelector('[data-call-capture-slot]');
-    expect(motion.played.find((move) => move.element === slot)?.frames).toEqual([{ transform: 'translateY(80px)' }, { transform: 'none' }]);
-    view.done();
-    if (real === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'getBoundingClientRect');
-    else Object.defineProperty(HTMLElement.prototype, 'getBoundingClientRect', real);
-    motion.restore();
   });
 });

@@ -100,5 +100,5 @@ internal fun ChallengeColumn(
 
 @Composable
 internal fun ChallengeError(state: AuthUiState) {
-    AuthErrorMessage(text = state.errorText())
+    AuthErrorMessage(text = state.errorText(), byToast = state.refusalGoesToToast)
 }

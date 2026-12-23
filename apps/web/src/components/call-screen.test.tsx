@@ -898,7 +898,7 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
   });
 
   /* L1.8 (#17965) : le témoin se pose DEBOUT — couchée, ma vignette garde désormais son coin à côté de la pile (`call-screen-top-of-screen.test.tsx`) ; la fenêtre par défaut de happy-dom, 1024 × 768, est couchée. */
-  test('duo vidéo, debout : ma vignette descend sous la capsule d’enregistrement, puis sous la carte d’accord à sa hauteur mesurée, et remonte quand tout est dit (R3.10)', () => {
+  test('duo vidéo, debout : ma vignette descend sous la capsule d’enregistrement, et pas sous la question, qui est dans la plaque (R3.10, #24229)', () => {
     const window0 = { width: window.innerWidth, height: window.innerHeight };
     const windowOf = (width: number, height: number) => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
@@ -910,15 +910,9 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     const rest = top();
     act(() => callRecordingStore.setState({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null }));
     expect(top() - rest).toBe(60);
-    act(() => {
-      callRecordingStore.setState({ view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-2', requesterId: 'u-peer', mine: false, mustAnswer: true }, notice: null });
-      callChromeStore.setState({ recordingCard: 132 });
-    });
-    expect(top() - rest).toBe(140);
-    act(() => {
-      callRecordingStore.setState({ view: { kind: 'idle' }, notice: null });
-      callChromeStore.setState({ recordingCard: 0 });
-    });
+    act(() => callRecordingStore.setState({ view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-2', requesterId: 'u-peer', mine: false, mustAnswer: true }, notice: null }));
+    expect(top()).toBe(rest);
+    act(() => callRecordingStore.setState({ view: { kind: 'idle' }, notice: null }));
     expect(top()).toBe(rest);
     view.done();
     windowOf(window0.width, window0.height);

@@ -1,5 +1,6 @@
 package me.meeshy.app.auth
 
+import me.meeshy.ui.component.feedback.refusalSaidByToast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -44,16 +45,17 @@ private const val ERROR_EXIT_MS = 160
  * boîte vide.
  */
 @Composable
-internal fun AuthErrorMessage(text: String?, modifier: Modifier = Modifier, boxed: Boolean = false) {
+internal fun AuthErrorMessage(text: String?, modifier: Modifier = Modifier, boxed: Boolean = false, byToast: Boolean = false) {
+    val said = byToast && refusalSaidByToast(text)
     val haptics = rememberMeeshyHaptics()
     val reduceMotion = rememberOnboardingReduceMotion()
     var lastShown by remember { mutableStateOf(text) }
     if (text != null && text != lastShown) lastShown = text
     LaunchedEffect(text) {
-        if (text != null) haptics.error()
+        if (text != null && !said) haptics.error()
     }
     AnimatedVisibility(
-        visible = text != null,
+        visible = text != null && !said,
         enter = if (reduceMotion) {
             fadeIn(tween(ERROR_ENTER_MS))
         } else {

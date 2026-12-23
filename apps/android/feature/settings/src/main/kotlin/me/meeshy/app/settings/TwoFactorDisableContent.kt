@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import me.meeshy.ui.component.feedback.refusalSaidByToast
 import me.meeshy.feature.settings.R
 import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
@@ -121,9 +122,11 @@ internal fun RegenerateContent(state: TwoFactorUiState, viewModel: TwoFactorView
 
 @Composable
 internal fun ErrorText(error: TwoFactorErrorKind?) {
-    val messageRes = error?.messageRes() ?: return
+    val message = error?.let { stringResource(it.messageRes()) }
+    val said = refusalSaidByToast(message.takeUnless { error == TwoFactorErrorKind.STATUS })
+    if (message == null || (said && error != TwoFactorErrorKind.STATUS)) return
     Text(
-        text = stringResource(messageRes),
+        text = message,
         style = MaterialTheme.typography.bodySmall,
         color = MeeshyPalette.Error,
         textAlign = TextAlign.Center,

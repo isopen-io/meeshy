@@ -9,9 +9,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -109,15 +111,19 @@ class CallReducedFormHostTest {
 
     private var docked = 0
 
-    private fun showVignette() {
+    private fun showVignette(
+        sizeTier: CallVignetteTier = CallVignetteTier.SMALL,
+        placement: CallVignettePlacement = CallVignettePlacement(),
+    ) {
         rule.setContent {
             MeeshyTheme {
                 CallVignetteLayer(
                     state = state,
                     onClick = {},
-                    sizeTier = CallVignetteTier.SMALL,
+                    sizeTier = sizeTier,
                     onSizeTierChange = {},
                     reduceMotion = true,
+                    placement = placement,
                     onDock = { docked++ },
                 )
             }
@@ -132,11 +138,29 @@ class CallReducedFormHostTest {
         rule.waitForIdle()
     }
 
+    private fun vignetteTop(): Float =
+        (vignette().getUnclippedBoundsInRoot().top - rule.onRoot().getUnclippedBoundsInRoot().top).value
+
     @Test
-    fun `merely touching the top edge leaves the vignette`() {
+    fun `at rest, the vignette sits under the header band`() {
         showVignette()
-        pushVignetteUp(30f)
+        rule.waitForIdle()
+        assertThat(vignetteTop()).isWithin(1f).of(56f)
+    }
+
+    @Test
+    fun `the large vignette remembered above the header band is brought back under it`() {
+        showVignette(CallVignetteTier.LARGE, CallVignettePlacement(verticalFraction = 0.01f))
+        rule.waitForIdle()
+        assertThat(vignetteTop()).isWithin(1f).of(56f)
+    }
+
+    @Test
+    fun `merely touching the top edge leaves the vignette, which settles back under the header`() {
+        showVignette()
+        pushVignetteUp(70f)
         assertThat(docked).isEqualTo(0)
+        assertThat(vignetteTop()).isWithin(1f).of(56f)
     }
 
     @Test
