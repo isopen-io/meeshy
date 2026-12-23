@@ -50,17 +50,18 @@ struct KernelKeptReading {
     /// Un fichier par pièce du message, dans le même ordre.
     let files: [any KernelPlainSource]
 
-    private func file(of piece: KernelKeptPiece) -> (any KernelPlainSource)? {
-        message.pieces.firstIndex(of: piece).flatMap { $0 < files.count ? files[$0] : nil }
-    }
+    private func file(at rank: Int) -> (any KernelPlainSource)? { files.indices.contains(rank) ? files[rank] : nil }
+
+    /// La taille du vrai fichier ; `nil` : inconnue.
+    func size(at rank: Int) -> Int? { file(at: rank)?.size }
 
     /// Pourquoi cette pièce ne se montre pas ; `nil` : elle se montre.
-    func reasonHidden(_ piece: KernelKeptPiece) -> String? {
-        (file(of: piece)?.size ?? 0) > Self.ceiling ? KernelKeepCopy.previewTooLarge : nil
+    func reasonHidden(at rank: Int) -> String? {
+        (size(at: rank) ?? 0) > Self.ceiling ? KernelKeepCopy.previewTooLarge : nil
     }
 
-    func bytes(of piece: KernelKeptPiece) async throws -> Data {
-        guard let file = file(of: piece), file.size <= Self.ceiling else {
+    func bytes(at rank: Int) async throws -> Data {
+        guard let file = file(at: rank), file.size <= Self.ceiling else {
             throw KernelCrypto.Failure.malformed
         }
         return try await Self.whole(file)

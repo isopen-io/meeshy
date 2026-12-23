@@ -58,6 +58,7 @@ struct KernelUnlockView: View {
                     }
                 }
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
+                .dynamicTypeSize(...(forKeeping ? Self.largestTextAboveTheList : .accessibility5))
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
                 .onAppear {
                     panelNeeds?(.large)
@@ -137,6 +138,9 @@ struct KernelUnlockView: View {
         guard case .wrong(let next) = outcome else { return nil }
         return next
     }
+
+    /// Au-dessus de la liste, le texte s'arrête là : plus grand, « Code alphanumérique » passe sur deux lignes et se coupe.
+    private static let largestTextAboveTheList = DynamicTypeSize.accessibility2
 
     private func submit(_ code: String) {
         submitting = true

@@ -43,7 +43,7 @@ struct KernelKeptReaderView: View {
         switch opening {
         case .opened(let contents):
             ScrollView {
-                KernelKeptMessageView(message: contents.message, bytes: { try await model.bytes(of: $0, in: contents, progress: $1) },
+                KernelKeptMessageView(message: contents.message, bytes: { try await model.bytes(of: contents.message.pieces[$0], in: contents, progress: $1) },
                                       languages: KernelVaultModel.readerLanguages)
                     .padding(MeeshySpacing.lg)
             }
@@ -74,8 +74,9 @@ struct KernelKeptReaderView: View {
     }
 }
 
-/// D'où viennent les octets d'une pièce : le coffre une fois gardée, l'appareil avant. Le second argument suit l'avancée.
-typealias KernelKeptBytes = @MainActor (KernelKeptPiece, @escaping @MainActor (Double) -> Void) async throws -> Data
+/// D'où viennent les octets d'une pièce, désignée par son rang : deux photos sans nom sont égales avant la garde. Le coffre
+/// les lit une fois gardées, l'appareil avant. Le second argument suit l'avancée.
+typealias KernelKeptBytes = @MainActor (Int, @escaping @MainActor (Double) -> Void) async throws -> Data
 
 /// Le corps : qui, à quoi il répondait, ce qu'il disait, ses pièces, puis la date de la copie.
 struct KernelKeptMessageView: View {
@@ -85,7 +86,9 @@ struct KernelKeptMessageView: View {
     /// Avant la garde, l'aperçu ne dit pas « Gardé le ».
     var isKept = true
     /// La raison dite à la place d'une pièce qui ne peut pas se montrer.
-    var reasonHidden: (KernelKeptPiece) -> String? = { _ in nil }
+    var reasonHidden: (Int) -> String? = { _ in nil }
+    /// La taille d'une pièce pas encore gardée : le message ne la porte qu'une fois composé.
+    var size: ((Int) -> Int?)?
     @State private var showsOriginal = false
 
     var body: some View {
@@ -126,12 +129,12 @@ struct KernelKeptMessageView: View {
     @ViewBuilder private var pieces: some View {
         ForEach(Array(message.pieces.enumerated()), id: \.offset) { rank, piece in
             if piece.role != KernelKeptPiece.translatedAudio {
-                if let reason = reasonHidden(piece) {
+                if let reason = reasonHidden(rank) {
                     MeeshyNote([piece.name, reason].compactMap { $0 }.joined(separator: "\n"), lead: .systemImage("doc.fill"))
                 } else if piece.mimeType.hasPrefix("audio/") {
                     KernelKeptVoiceView(pieces: message.pieces, bytes: bytes, rank: rank, languages: languages)
                 } else {
-                    KernelKeptPieceView(bytes: bytes, piece: piece, languages: languages,
+                    KernelKeptPieceView(bytes: { try await bytes(rank, $0) }, piece: piece, size: size.map { $0(rank) } ?? piece.size, languages: languages,
                                         isSticker: message.sticker != nil)
                 }
             }

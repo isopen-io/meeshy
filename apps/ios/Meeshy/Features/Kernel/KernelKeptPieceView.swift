@@ -6,8 +6,10 @@ import SwiftUI
 /// Une photo, une vidéo ou un fichier d'un message gardé. Une photo se charge seule derrière son aperçu ; une vidéo ou un
 /// fichier attend un toucher.
 struct KernelKeptPieceView: View {
-    let bytes: KernelKeptBytes
+    let bytes: @MainActor (@escaping @MainActor (Double) -> Void) async throws -> Data
     let piece: KernelKeptPiece
+    /// Inconnue, elle ne s'affiche pas.
+    let size: Int?
     let languages: [String]
     var isSticker = false
     @State private var picture: UIImage?
@@ -73,7 +75,7 @@ struct KernelKeptPieceView: View {
 
     private var file: some View {
         MeeshyPersonRow(title: piece.name ?? KernelKeptCopy.kind("file"),
-                        subtitle: phase == .failed ? KernelViewerCopy.failed : MediaFormat.bytes(Int64(piece.size)),
+                        subtitle: phase == .failed ? KernelViewerCopy.failed : size.flatMap { $0 > 0 ? MediaFormat.bytes(Int64($0)) : nil },
                         showsDivider: false, onPress: open) {
             if phase == .loading {
                 MeeshyMediaTransferControl(state: transfer, isPlayable: false, size: .s36)
@@ -101,7 +103,7 @@ struct KernelKeptPieceView: View {
         phase = .loading
         progress = nil
         do {
-            let read = try await bytes(piece) { progress = $0 }
+            let read = try await bytes { progress = $0 }
             if isPhoto { picture = await Self.decoded(read) }
             data = read
             phase = .ready

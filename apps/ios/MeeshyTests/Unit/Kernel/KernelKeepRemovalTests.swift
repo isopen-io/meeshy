@@ -188,12 +188,39 @@ final class KernelKeepRemovalTests: XCTestCase {
         scene.screen.dismount()
     }
 
+    /// Avant la garde, le message ne porte aucune taille : celle du vrai fichier s'affiche, jamais « Zéro ko » ; inconnue, rien.
+    func test_preview_aFileSaysItsRealSize_neverZero() async throws {
+        let piece = KernelKeptPiece(mimeType: "application/pdf", name: "Billet.pdf")
+        for (size, shown) in [(184_320, true), (0, false)] {
+            var message = try KernelKeptVaultTests.parcel()
+            message.reading = KernelKeptReading(message: KernelKeptVaultTests.message("Le billet", pieces: [piece]), files: [CountingSource(size: size)])
+            let scene = try await scene([], message: message)
+            XCTAssertTrue(scene.screen.perform(action: KernelKeepCopy.preview, on: KernelKeepLine(message).spoken))
+            try await settle()
+            XCTAssertTrue(scene.screen.says("Billet.pdf"))
+            XCTAssertFalse(scene.screen.says(MediaFormat.bytes(0)))
+            XCTAssertEqual(scene.screen.says(MediaFormat.bytes(Int64(size))), shown)
+            scene.screen.dismount()
+        }
+    }
+
+    /// Deux photos sans nom sont égales avant la garde : chacune montre la sienne.
+    func test_reading_twoPiecesThatLookTheSame_eachReadsItsOwnFile() async throws {
+        let twin = KernelKeptPiece(mimeType: "image/jpeg")
+        let reading = KernelKeptReading(message: KernelKeptVaultTests.message(pieces: [twin, twin]),
+                                        files: [KernelDataSource(Data([1])), KernelDataSource(Data([2, 2]))])
+        let first = try await reading.bytes(at: 0)
+        let second = try await reading.bytes(at: 1)
+        XCTAssertEqual([first, second], [Data([1]), Data([2, 2])])
+        XCTAssertEqual([reading.size(at: 0), reading.size(at: 1), reading.size(at: 2)], [1, 2, nil])
+    }
+
     func test_reading_aFileTooLargeForMemory_isNotLoaded() async throws {
         let file = CountingSource(size: KernelKeptReading.ceiling + 1)
         let piece = KernelKeptPiece(mimeType: "application/octet-stream", name: "a.bin")
         let reading = KernelKeptReading(message: KernelKeptVaultTests.message(pieces: [piece]), files: [file])
         do {
-            _ = try await reading.bytes(of: piece)
+            _ = try await reading.bytes(at: 0)
             XCTFail("chargé")
         } catch {
             XCTAssertEqual(file.reads, 0)

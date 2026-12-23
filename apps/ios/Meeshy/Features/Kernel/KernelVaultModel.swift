@@ -341,8 +341,8 @@ final class KernelVaultModel: ObservableObject {
         }
     }
 
-    /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : le serveur compte comme faux un
-    /// essai qui n'a pas de fin. L'appelant décide ensuite s'il reste quelque chose à ouvrir.
+    /// Un code envoyé se vérifie jusqu'au bout, écran fermé ou app en arrière-plan : un essai sans fin compte comme
+    /// une ouverture interrompue, et plusieurs peuvent imposer une pause. L'appelant décide ensuite s'il reste quelque chose à ouvrir.
     private func verify(_ code: String, target: String, session: String?,
                         with opaque: KernelOpaqueClient) async throws -> (grant: KernelSessionGrant, exportKey: String) {
         let service = service

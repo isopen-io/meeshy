@@ -131,7 +131,7 @@ struct KernelKeptVoiceView: View {
         phase = .loading
         do {
             let wanted = track
-            let data = try await bytes(wanted) { _ in }
+            let data = try await bytes(KernelKeptTranscriptChoice.trackRank(of: rank, in: pieces, language: transcript.language)) { _ in }
             guard wanted == track, !Task.isCancelled else { return }
             phase = voice.load(data) ? .ready : .failed
             if phase == .ready { voice.play() }
@@ -158,9 +158,13 @@ struct KernelKeptTranscriptChoice: Equatable {
 
     /// La piste traduite dans cette langue si elle a été gardée, sinon le vocal d'origine.
     static func track(of rank: Int, in pieces: [KernelKeptPiece], language: String?) -> KernelKeptPiece {
-        pieces.first { piece in
+        pieces[trackRank(of: rank, in: pieces, language: language)]
+    }
+
+    static func trackRank(of rank: Int, in pieces: [KernelKeptPiece], language: String?) -> Int {
+        pieces.firstIndex { piece in
             piece.role == KernelKeptPiece.translatedAudio && piece.of == rank
                 && language.map { piece.language?.caseInsensitiveCompare($0) == .orderedSame } == true
-        } ?? pieces[rank]
+        } ?? rank
     }
 }

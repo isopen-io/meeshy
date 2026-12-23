@@ -66,8 +66,9 @@ private struct KernelKeepMessagePreview: View {
             switch verdict {
             case .shows:
                 ScrollView {
-                    KernelKeptMessageView(message: reading.message, bytes: { piece, _ in try await reading.bytes(of: piece) },
-                                          languages: KernelVaultModel.readerLanguages, isKept: false, reasonHidden: reading.reasonHidden)
+                    KernelKeptMessageView(message: reading.message, bytes: { rank, _ in try await reading.bytes(at: rank) },
+                                          languages: KernelVaultModel.readerLanguages, isKept: false, reasonHidden: reading.reasonHidden(at:),
+                                          size: reading.size(at:))
                         .padding(MeeshySpacing.lg)
                 }
             case .refuses(let refusal):
