@@ -223,6 +223,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 header: { panelHeader(tabs: tabs) }
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
+                    .modifier(ComposerPageUnderLibrary())
                     .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }

@@ -370,6 +370,7 @@ struct UniversalComposerBar: View {
     /// complète — cf. `ComposerLibraryHandoff`. Non-`private` : muté depuis
     /// `UniversalComposerBar+Attachments.swift`.
     @State var isExpandingToLibrary = false
+    @Environment(\.composerInlineLibrary) var inlineLibrary // l'hôte qui sait en recevoir le choix
     @State var panelDrag = ComposerPanelDrag() // le doigt sur la poignée, que la barre ne suit pas (#22694)
     @State var composerChromeHeight: CGFloat = 0 // la barre au-dessus du panneau, mesurée
     /// La détente du panneau d'ajout (#22694) : le (+) l'ouvre en compacte.

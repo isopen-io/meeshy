@@ -67,6 +67,8 @@ final class SourcesHostDoorTests: XCTestCase {
     }
 
     /// Aucune page du panneau (Kernel, espace, pages en ligne) ne monte un sélecteur système : l'hôte en tient un de chaque.
+    /// Seule exception, voulue par le porteur (#26142) : le panneau DEVIENT la photothèque d'Apple, et le choix part à
+    /// l'hôte par sa porte.
     func test_noPanelPage_mountsASystemPicker() throws {
         let pages = ["Kernel", "Main/Components"]
         for folder in pages {
@@ -77,10 +79,20 @@ final class SourcesHostDoorTests: XCTestCase {
                 let source = try String(contentsOf: url.appendingPathComponent(file), encoding: .utf8)
                 XCTAssertFalse(source.contains(".fileImporter("), "\(folder)/\(file) monte un second sélecteur Fichiers")
                 XCTAssertFalse(source.contains(".photosPicker("), "\(folder)/\(file) monte un second sélecteur Photos")
+                guard file != Self.morph else { continue }
                 XCTAssertFalse(source.contains("PhotosPicker("), "\(folder)/\(file) monte un second sélecteur Photos")
             }
         }
     }
+
+    func test_theMorphedLibrary_isTheOnlyOne_andHandsItsChoiceToTheHost() throws {
+        let morph = try Self.source("Main/Components/\(Self.morph)")
+        XCTAssertEqual(morph.components(separatedBy: " PhotosPicker(selection:").count - 1, 1, "une seule photothèque dans le panneau")
+        XCTAssertTrue(morph.contains("library.receive(picked)"), "le choix part à l'hôte, le panneau ne traite aucun média")
+        XCTAssertFalse(morph.contains("loadTransferable"), "le panneau ne lit aucun média lui-même")
+    }
+
+    private static let morph = "ComposerLibraryMorph.swift"
 
     private static func offer(file: Bool) -> ComposerAttachmentOffer {
         ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: true, file: file, sources: true, contact: true,

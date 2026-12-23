@@ -36,76 +36,80 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(tiny.height(.large), 300)
     }
 
-    // MARK: - Le relâcher choisit une détente
+    // MARK: - Là où le doigt s'arrête, le panneau reste (#26142)
 
-    func test_settle_dragUpPastTheMiddle_landsOnTheNearestDetent() {
+    private func released(_ translation: CGFloat, from detent: ComposerPanelDetent,
+                          in detents: ComposerPanelDetents) -> (height: CGFloat, band: ComposerPanelDetent)? {
+        var track = ComposerPanelHandleTrack()
+        guard let band = track.release(from: detent, translation: translation, in: detents) else { return nil }
+        XCTAssertFalse(track.isDragging)
+        return (track.height(from: band, in: detents), band)
+    }
+
+    func test_release_keepsTheExactHeightOfTheFinger_everywhere() throws {
+        let detents = bar(gallery: true)
+        for moved in stride(from: CGFloat(-370), through: 250, by: 13) {
+            let rest = try XCTUnwrap(released(moved, from: .medium, in: detents))
+            XCTAssertEqual(rest.height, detents.height(.medium) - moved, "aucun palier, aucun élan")
+        }
+    }
+
+    func test_release_pastTheTop_fillsTheWindow() throws {
+        let rest = try XCTUnwrap(released(-2000, from: .medium, in: bar(gallery: true)))
+        XCTAssertEqual(rest.height, 874 - 62)
+        XCTAssertEqual(rest.band, .whole)
+    }
+
+    func test_release_underHalfTheCompactHeight_closes() {
         let detents = phone()
-        let toMedium = detents.height(.medium) - detents.height(.compact)
-        XCTAssertEqual(detents.settle(from: .compact, translation: -toMedium, predicted: -toMedium), .detent(.medium))
-        let toLarge = detents.height(.large) - detents.height(.compact)
-        XCTAssertEqual(detents.settle(from: .compact, translation: -toLarge, predicted: -toLarge), .detent(.large))
+        XCTAssertNil(released(336 - 160, from: .compact, in: detents))
+        XCTAssertNotNil(released(336 - 170, from: .compact, in: detents))
+        XCTAssertNil(released(2000, from: .large, in: detents))
     }
 
-    func test_settle_shortDrag_returnsToItsDetent() {
-        XCTAssertEqual(phone().settle(from: .medium, translation: -20, predicted: -30), .detent(.medium))
-        XCTAssertEqual(phone().settle(from: .medium, translation: 20, predicted: 30), .detent(.medium))
-    }
-
-    /// Le flick court aboutit : la vélocité projetée fait franchir une
-    /// détente dans le sens du doigt, jamais à contresens.
-    func test_settle_flickUp_stepsOneDetentUp() {
-        XCTAssertEqual(phone().settle(from: .compact, translation: -12, predicted: -100), .detent(.medium))
-        XCTAssertEqual(phone().settle(from: .medium, translation: -12, predicted: -100), .detent(.large))
-        XCTAssertEqual(phone().settle(from: .large, translation: -12, predicted: -100), .detent(.large))
-    }
-
-    func test_settle_flickDown_stepsOneDetentDown_andClosesFromCompact() {
-        XCTAssertEqual(phone().settle(from: .large, translation: 12, predicted: 100), .detent(.medium))
-        XCTAssertEqual(phone().settle(from: .medium, translation: 12, predicted: 100), .detent(.compact))
-        XCTAssertEqual(phone().settle(from: .compact, translation: 12, predicted: 100), .close)
-    }
-
-    func test_settle_dragDownBelowCompact_closes() {
-        XCTAssertEqual(phone().settle(from: .compact, translation: 44, predicted: 44), .close)
-        XCTAssertEqual(phone().settle(from: .compact, translation: 30, predicted: 40), .detent(.compact))
-    }
-
-    func test_settle_velocityAgainstTheFinger_isIgnored() {
-        XCTAssertEqual(phone().settle(from: .medium, translation: 10, predicted: -200), .detent(.medium))
-        XCTAssertEqual(phone().settle(from: .medium, translation: -10, predicted: 200), .detent(.medium))
-    }
-
-    /// Une grande course vers le bas depuis la grande hauteur se pose où le
-    /// doigt l'emmène — jamais une fermeture par-dessus deux détentes.
-    func test_settle_longDragDownFromLarge_landsOnCompact_notClosed() {
-        let detents = phone()
-        let toCompact = detents.height(.large) - detents.height(.compact)
-        XCTAssertEqual(detents.settle(from: .large, translation: toCompact, predicted: toCompact), .detent(.compact))
-    }
-
-    /// Le relâcher RÉEL d'un lancé : la projection dépasse de loin la course
-    /// du doigt. Depuis la grande hauteur, il franchit UNE détente — la
-    /// fermeture n'est permise qu'à partir de la compacte.
-    func test_settle_flickDownFromLarge_withReleaseVelocity_landsOnMedium_neverCloses() {
-        XCTAssertEqual(phone().settle(from: .large, translation: 150, predicted: 700), .detent(.medium))
-    }
-
-    func test_settle_flickUpFromCompact_withReleaseVelocity_landsOnMedium_notLarge() {
-        XCTAssertEqual(phone().settle(from: .compact, translation: -30, predicted: -700), .detent(.medium))
-    }
-
-    func test_settle_hardFlickDownFromMedium_landsOnCompact_notClosed() {
-        XCTAssertEqual(phone().settle(from: .medium, translation: 400, predicted: 900), .detent(.compact))
-    }
-
-    func test_settle_flickDownFromCompact_withReleaseVelocity_closes() {
-        XCTAssertEqual(phone().settle(from: .compact, translation: 30, predicted: 600), .close)
-    }
-
-    func test_settle_onACollapsedWindow_staysCompactOrCloses() {
+    func test_release_onAShortWindow_keepsTheOnlyHeightAsItsCeiling() throws {
         let landscape = ComposerPanelDetents(compact: 200, windowHeight: 402, safeAreaTop: 0, safeAreaBottom: 21)
-        XCTAssertEqual(landscape.settle(from: .compact, translation: -80, predicted: -200), .detent(.compact))
-        XCTAssertEqual(landscape.settle(from: .compact, translation: 60, predicted: 60), .close)
+        XCTAssertEqual(try XCTUnwrap(released(-80, from: .compact, in: landscape)).height, landscape.ceiling)
+        XCTAssertNil(released(120, from: .compact, in: landscape))
+    }
+
+    func test_band_isTheHighestDetentReached() {
+        let detents = bar(gallery: true)
+        XCTAssertEqual(detents.band(at: 200), .compact)
+        XCTAssertEqual(detents.band(at: 400), .compact)
+        XCTAssertEqual(detents.band(at: 437), .medium)
+        XCTAssertEqual(detents.band(at: detents.height(.large) + 20), .large)
+        XCTAssertEqual(detents.band(at: 874 - 62), .whole)
+    }
+
+    func test_track_aSecondDrag_startsFromWhereTheFingerLeftIt() throws {
+        let detents = bar(gallery: true)
+        var track = ComposerPanelHandleTrack()
+        let band = try XCTUnwrap(track.release(from: .medium, translation: -53, in: detents))
+        track.drag(-10)
+        XCTAssertEqual(track.height(from: band, in: detents), 437 + 63)
+        track.interrupt()
+        XCTAssertEqual(track.height(from: band, in: detents), 437 + 53, "le système reprend le doigt : la hauteur d'avant le geste")
+    }
+
+    func test_track_aHeightPosedWithoutAFinger_replacesTheFingers() throws {
+        let detents = bar(gallery: true)
+        var track = ComposerPanelHandleTrack()
+        _ = track.release(from: .medium, translation: -53, in: detents)
+        XCTAssertEqual(track.height(from: .large, in: detents), detents.height(.large))
+        track.forget()
+        XCTAssertEqual(track.height(from: .medium, in: detents), 437)
+    }
+
+    func test_barYield_theBarIsPushedOut_pointForPoint_neverOverlapped() {
+        let detents = bar(chrome: 60, gallery: true)
+        let top = detents.height(.whole)
+        XCTAssertEqual(detents.barYield(height: top - 60), 0)
+        XCTAssertEqual(detents.barYield(height: top - 30), 0.5, accuracy: 0.001)
+        XCTAssertEqual(detents.barYield(height: top), 1)
+        for height in stride(from: CGFloat(300), through: top, by: 7) {
+            XCTAssertLessThanOrEqual(detents.zone(at: height), top + 0.001)
+        }
     }
 
     // MARK: - La grande hauteur laisse la barre MESURÉE visible
@@ -129,13 +133,12 @@ final class ComposerPanelDetentsTests: XCTestCase {
     // MARK: - Panneau → clavier sans saut
 
     func test_keyboardHandoff_fromCompact_givesTheKeyboardAtOnce() {
-        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .compact, riseMilliseconds: 360), 0)
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(folded: true, riseMilliseconds: 360), 0)
     }
 
     func test_keyboardHandoff_fromMediumOrLarge_foldsToCompactFirst_forTheSpringDuration() {
-        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .medium, riseMilliseconds: 360), 0.36, accuracy: 0.0001)
-        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .large, riseMilliseconds: 360), 0.36, accuracy: 0.0001)
-        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(from: .large, riseMilliseconds: 0), 0, "Réduire les animations : aucun délai")
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(folded: false, riseMilliseconds: 360), 0.36, accuracy: 0.0001)
+        XCTAssertEqual(ComposerPanelKeyboardHandoff.foldDelay(folded: false, riseMilliseconds: 0), 0, "Réduire les animations : aucun délai")
     }
 
     // MARK: - VoiceOver : monter et descendre d'une détente
@@ -160,15 +163,9 @@ final class ComposerPanelDetentsTests: XCTestCase {
         XCTAssertEqual(dragged(-60).height(from: .compact, in: detents), 396, "vers le haut, 1 pour 1")
         XCTAssertEqual(dragged(-2000).height(from: .compact, in: detents), detents.height(.large), "jamais au-delà de la grande")
         XCTAssertEqual(dragged(50).height(from: .medium, in: detents), detents.height(.medium) - 50)
-        XCTAssertEqual(dragged(2000).height(from: .compact, in: detents), ComposerPanelHandleLaw.minimumHeight,
-                       "une rangée reste visible sous le doigt")
+        XCTAssertEqual(dragged(2000).height(from: .compact, in: detents), ComposerPanelHandleLaw.closeThreshold,
+                       "la poignée reste sous le doigt")
         XCTAssertEqual(ComposerPanelHandleTrack().height(from: .large, in: detents), detents.height(.large))
-    }
-
-    func test_release_returnsTheTrackToZero_andDecidesByTheDetents() {
-        var track = dragged(-200)
-        XCTAssertEqual(track.release(from: .compact, translation: -200, predicted: -220, in: phone()), .detent(.large))
-        XCTAssertEqual(track, ComposerPanelHandleTrack())
     }
 
     // MARK: - Le (+) ouvre à mi-hauteur, la poignée monte toute la zone à 90 % (#23181)
@@ -230,24 +227,8 @@ final class ComposerPanelDetentsTests: XCTestCase {
         let detents = bar(gallery: true)
         let large = detents.height(.large)
         XCTAssertEqual(dragged(-10).height(from: .large, in: detents), large + 10, "G3 : continu, 1 pour 1")
-        XCTAssertEqual(dragged(-2000).height(from: .large, in: detents), 874 - 62 - 60,
-                       "la barre reste à l'écran tant que le doigt la porte")
+        XCTAssertEqual(dragged(-2000).height(from: .large, in: detents), 874 - 62, "le doigt va jusqu'au haut de la fenêtre")
         XCTAssertEqual(ComposerPanelHandleTrack().height(from: .whole, in: detents), detents.height(.whole))
-    }
-
-    func test_settle_continuingUpFromTheLargeDetent_landsOnTheWholeGallery() {
-        XCTAssertEqual(bar(gallery: true).settle(from: .large, translation: -26, predicted: -90), .detent(.whole))
-    }
-
-    func test_settle_aSmallNudgeAtTheTop_staysLarge() {
-        XCTAssertEqual(bar(gallery: true).settle(from: .large, translation: -6, predicted: -8), .detent(.large))
-    }
-
-    func test_settle_downFromTheWholeGallery_bringsThePanelBackUnderTheField() {
-        let detents = bar(gallery: true)
-        XCTAssertEqual(detents.settle(from: .whole, translation: 120, predicted: 140), .detent(.large), "G4")
-        XCTAssertEqual(detents.settle(from: .whole, translation: 400, predicted: 900), .detent(.medium),
-                       "un lancé ne franchit qu'une détente de plus que sous le doigt")
     }
 
     func test_step_voiceOverReachesTheGalleryAndComesBack() {
@@ -285,7 +266,7 @@ final class ComposerPanelDetentsTests: XCTestCase {
     func test_headerYield_pastTheLargeDetent_followsTheFinger_untilTheTopOfTheWindow() {
         let detents = bar(gallery: true, header: 128)
         let large = detents.height(.large)
-        let top = detents.reach(from: .large)
+        let top = detents.barReachesTop
         XCTAssertEqual(ComposerPanelHostReach.headerYield(height: (large + top) / 2, in: detents), 0.5, accuracy: 0.001,
                        "l'en-tête s'efface progressivement sous le doigt")
         XCTAssertEqual(ComposerPanelHostReach.headerYield(height: top, in: detents), 1)
@@ -295,13 +276,6 @@ final class ComposerPanelDetentsTests: XCTestCase {
     func test_headerYield_withoutTheWholeGallery_theHeaderNeverYields() {
         let detents = bar(gallery: false, header: 128)
         XCTAssertEqual(ComposerPanelHostReach.headerYield(height: 2000, in: detents), 0)
-    }
-
-    func test_headerYield_settled_onlyTheWholeGalleryHidesTheHeader() {
-        XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: .whole), 1)
-        for detent in [ComposerPanelDetent.compact, .medium, .large] {
-            XCTAssertEqual(ComposerPanelHostReach.headerYield(settled: detent), 0, "\(detent) rend l'en-tête")
-        }
     }
 
     func test_span_anOpenPanelTakesTheWholeViewportWidth() {

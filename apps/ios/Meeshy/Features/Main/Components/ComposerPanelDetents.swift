@@ -18,16 +18,15 @@ nonisolated enum ComposerPanelDetent: Int, CaseIterable, Comparable, Sendable {
     func raised(to needed: ComposerPanelDetent) -> ComposerPanelDetent { max(self, needed) }
 }
 
-/// Ce que décide le relâcher de la poignée.
-nonisolated enum ComposerPanelSettle: Equatable, Sendable {
-    case detent(ComposerPanelDetent)
+/// Ce que décide le relâcher de la poignée : la hauteur où le doigt s'est arrêté, telle quelle, ou la fermeture.
+nonisolated enum ComposerPanelRelease: Equatable, Sendable {
+    case rest(CGFloat)
     case close
 }
 
-/// Les hauteurs d'une fenêtre et la loi du relâcher — pure, testée dans
-/// `ComposerPanelDetentsTests`. La vélocité projetée ne compte que dans le
-/// sens du doigt, et un flick franc fait franchir une détente : même
-/// grammaire que `MessageOverlayDragLaw`.
+/// Les hauteurs d'une fenêtre et la loi du relâcher — pure, testée dans `ComposerPanelDetentsTests`. **Le doigt ne
+/// connaît aucun palier** (#26142) : là où il s'arrête, le panneau reste. Les détentes ne servent qu'à ce qui pose
+/// une hauteur sans doigt : l'ouverture, le clavier, une sélection, VoiceOver.
 nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     let compact: CGFloat
     private let largeHeight: CGFloat
@@ -51,9 +50,6 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
     /// En deçà, la grande hauteur ne se distingue pas de la compacte : une
     /// seule détente reste (paysage, fenêtre courte).
     static let minimumSpan: CGFloat = 120
-    /// Un flick dont la projection dépasse cette course franchit une détente.
-    static let flickDistance: CGFloat = ComposerPanelHandleLaw.closeThreshold * 2
-
     /// `chromeReserve` : ce qui reste visible au-dessus du panneau à la grande
     /// hauteur — la barre MESURÉE (pièces jointes, réponse, Dynamic Type) et
     /// l'en-tête de l'écran (`ComposerPanelHeightLaw.chromeReserve`).
@@ -106,9 +102,14 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         return offered.first { zone($0) >= target } ?? fallback
     }
 
-    private func zone(_ detent: ComposerPanelDetent) -> CGFloat {
-        detent == .whole ? height(.whole) : height(detent) + chrome
-    }
+    /// La zone — panneau et ce qui reste de la barre — d'une détente.
+    func zone(_ detent: ComposerPanelDetent) -> CGFloat { zone(at: height(detent)) }
+
+    /// La zone d'une hauteur vivante, sous le doigt.
+    func zone(at height: CGFloat) -> CGFloat { height + chrome * (1 - barYield(height: height)) }
+
+    /// Une part de la fenêtre, sans jamais passer le haut de la course.
+    func startZone(ratio: CGFloat) -> CGFloat { min((windowHeight ?? 0) * ratio, zone(.whole)) }
 
     /// La détente où le (+) ouvre le panneau : la moyenne quand elle est offerte, sinon la seule.
     var opening: ComposerPanelDetent { offered.contains(.medium) ? .medium : .compact }
@@ -120,12 +121,31 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         return panel + [.whole]
     }
 
-    /// Le plus haut que le doigt porte le panneau depuis `detent` : la grande, ou — la galerie
-    /// offerte — la zone qui remplit la fenêtre, barre comprise (G3 : le geste reste continu).
-    func reach(from detent: ComposerPanelDetent) -> CGFloat {
-        guard offered.contains(.whole), let galleryZone else { return height(.large) }
-        return detent == .whole ? galleryZone : max(height(.large), galleryZone - chrome)
+    /// Le plus haut que le doigt porte le panneau : la fenêtre quand elle est offerte, sinon la grande.
+    var ceiling: CGFloat { height(offered.contains(.whole) ? .whole : .large) }
+
+    /// Relâché plus bas, le panneau se ferme : la moitié de la compacte.
+    var closing: CGFloat { (compact / 2).rounded() }
+
+    /// La détente dont une hauteur libre tient lieu : la plus haute qu'elle atteint. Ce qui lit une détente (la grille
+    /// qui s'aère, une page qui a besoin de place) suit donc la hauteur réelle.
+    func band(at height: CGFloat) -> ComposerPanelDetent {
+        offered.last { self.height($0) <= height + 1 } ?? .compact
     }
+
+    func release(at height: CGFloat) -> ComposerPanelRelease {
+        height < closing ? .close : .rest(min(height, ceiling))
+    }
+
+    /// Ce que la barre cède au panneau qui monte, de 0 (entière) à 1 (sortie) : elle n'est poussée que lorsque la
+    /// fenêtre n'a plus la place pour les deux, point pour point.
+    func barYield(height: CGFloat) -> CGFloat {
+        guard offered.contains(.whole), chrome > 0 else { return height >= ceiling && offered.contains(.whole) ? 1 : 0 }
+        return min(max((height + chrome - self.height(.whole)) / chrome, 0), 1)
+    }
+
+    /// La hauteur où le haut de la barre touche le haut de la fenêtre : l'en-tête de l'hôte y a tout cédé.
+    var barReachesTop: CGFloat { max(height(.large), height(.whole) - chrome) }
 
     func height(_ detent: ComposerPanelDetent) -> CGFloat {
         guard offered.contains(detent) else { return compact }
@@ -146,30 +166,6 @@ nonisolated struct ComposerPanelDetents: Equatable, Sendable {
         let room = largeHeight + safeAreaBottom - keyboard
         let floor = min(ComposerPanelHandleLaw.minimumHeight, compact)
         return max(floor, min(height(detent), room))
-    }
-
-    /// Le relâcher : la détente la plus proche de la PROJECTION, mais un lancé
-    /// ne porte qu'à UNE détente au-delà de celle de départ ou de celle sous
-    /// le doigt — jamais deux d'un coup. Seule la compacte se referme : depuis
-    /// la moyenne ou la grande, le bas de la course pose la compacte.
-    func settle(from detent: ComposerPanelDetent, translation: CGFloat, predicted: CGFloat) -> ComposerPanelSettle {
-        let sameSense = translation != 0 && (predicted > 0) == (translation > 0)
-        let projection = sameSense ? predicted : translation
-        if detent == .compact, translation > 0,
-           height(.compact) - projection <= compact - ComposerPanelHandleLaw.closeThreshold {
-            return .close
-        }
-        let underFinger = nearest(to: height(detent) - translation)
-        let lowest = min(underFinger, step(from: detent, up: false))
-        let highest = max(underFinger, step(from: detent, up: true))
-        let landing = min(max(nearest(to: height(detent) - projection), lowest), highest)
-        guard sameSense, abs(predicted) >= Self.flickDistance, landing == detent else { return .detent(landing) }
-        if translation < 0 { return .detent(step(from: detent, up: true)) }
-        return detent == .compact ? .close : .detent(step(from: detent, up: false))
-    }
-
-    private func nearest(to target: CGFloat) -> ComposerPanelDetent {
-        offered.min { abs(height($0) - target) < abs(height($1) - target) } ?? .compact
     }
 
     func step(from detent: ComposerPanelDetent, up: Bool) -> ComposerPanelDetent {

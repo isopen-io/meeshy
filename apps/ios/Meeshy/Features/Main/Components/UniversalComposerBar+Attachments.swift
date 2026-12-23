@@ -48,6 +48,7 @@ extension UniversalComposerBar {
         .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .modifier(ComposerLibraryMorphStage(stage: panelStage))
         .background(style == .dark ? Color.black.opacity(0.18) : theme.inputBackground.opacity(0.6))
     }
 
@@ -119,12 +120,16 @@ extension UniversalComposerBar {
 
     // MARK: - Grab Handle
 
-    /// La poignée porte le panneau entre ses détentes (`ComposerPanelGrabHandle`, #22694).
+    /// La poignée porte le panneau, qui reste où le doigt s'arrête (`ComposerPanelGrabHandle`, #22694, #26155).
     var mediaPanelGrabHandle: some View {
-        ComposerPanelGrabHandle(
-            drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
-            grown: .of(chosen: drawerSelection.tab, seed: addPanelSeed, offer: drawerOffer, library: openFullPhotoLibraryKeepingRecentSelection),
-            color: mutedColor, reduceMotion: reduceMotion, onClose: { closeAttachMenu() })
+        ComposerPanelGrabHandle(stage: panelStage, color: mutedColor, onClose: { closeAttachMenu() })
+    }
+
+    var panelStage: ComposerPanelStage {
+        .init(drag: panelDrag, detent: $panelDetent, detents: attachmentPanelDetents,
+              grown: .of(chosen: drawerSelection.tab, seed: addPanelSeed, offer: drawerOffer,
+                         servesLibrary: inlineLibrary != nil && ComposerInlineLibrary.isSupported),
+              source: inlineLibrary, selection: recentStripSelectionIds, reduceMotion: reduceMotion)
     }
 
     /// Le relais de « Toute la photothèque » (porte Galerie) : la photothèque, la sélection en cours des récents comprise.
@@ -134,6 +139,7 @@ extension UniversalComposerBar {
     /// s'étire vers le haut, la feuille prolonge le geste et, à son retour, le tiroir est là (#22110,
     /// `ComposerLibraryHandoff`). Reduce Motion garde le chemin direct.
     func openFullPhotoLibrary(preselecting ids: [String]) {
+        if showAttachOptions, panelStage.becomesLibrary(preselecting: ids) { return }
         let present: () -> Void = { onPhotoLibraryPreselecting.map { $0(ids) } ?? onPhotoLibrary?() }
         guard !reduceMotion else { return present() }
         // Deux déclencheurs (poignée puis tuile « + ») ne doivent pas empiler
@@ -206,7 +212,7 @@ extension UniversalComposerBar {
         guard show else { return closeAttachMenu() }
         ContentOpenTrace.shared.noteLink(.panel)
         panelKeyboard.forget()
-        if !showAttachOptions { panelDetent = attachmentPanelDetents.opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
+        if !showAttachOptions { panelDrag.track.forget(); panelDetent = attachmentPanelDetents.opening; panelFieldFocused = false; drawerSelection.recents = .opening() }
         attachRotation += 90
         isFocused = false
         // Let the host dismiss any other bottom surface (e.g. an emoji
@@ -231,7 +237,7 @@ extension UniversalComposerBar {
     /// Le champ a pris le focus panneau ouvert, d'où qu'il vienne (toucher, glisser pour répondre, hôte) : le panneau
     /// se replie sur la compacte pendant que le clavier monte, et l'attend.
     func panelMeetsFocusedField() {
-        if panelDetent != .compact { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact } }
+        panelStage.foldToKeyboardHeight()
         panelKeyboard.awaitKeyboard(panelBar)
     }
 
@@ -243,17 +249,9 @@ extension UniversalComposerBar {
         panelKeyboard.keyboardDidShow(panelOpen: showAttachOptions, panelBar)
     }
 
-    /// Panneau → clavier sans saut : replié d'abord sur la compacte (`ComposerPanelKeyboardHandoff`).
+    /// Le panneau reste jusqu'à l'arrivée du clavier.
     func handPanelToKeyboard() {
-        let rise = reduceMotion ? 0 : MeeshyMotionRecipe.resolve(token: .rise).durationMilliseconds
-        let delay = ComposerPanelKeyboardHandoff.foldDelay(from: panelDetent, riseMilliseconds: rise)
-        let reveal = { panelKeyboard.awaitKeyboard(panelBar); isFocused = true } // le panneau reste jusqu'à l'arrivée du clavier
-        guard delay > 0 else { return reveal() }
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { panelDetent = .compact }
-        Task { @MainActor in
-            guard await cancellableSleep(for: .seconds(delay)), showAttachOptions else { return }
-            reveal()
-        }
+        panelStage.handToKeyboard(stillOpen: { showAttachOptions }, reveal: { panelKeyboard.awaitKeyboard(panelBar); isFocused = true })
     }
 
     // MARK: - Le sticker suggéré (loi 11, #22767)
