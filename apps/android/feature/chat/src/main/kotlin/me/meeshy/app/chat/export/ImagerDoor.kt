@@ -110,5 +110,5 @@ private fun ImagerDoor(source: CardSource, conversationTitle: String?, onDismiss
     }
     val scope = rememberCoroutineScope()
     val previews = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
-    CardExportSheet(source, viewModel.viewer, conversationTitle, previews, viewModel.tools, onDismiss)
+    ImagerWorkshop(source, viewModel.viewer, conversationTitle, previews, viewModel.tools, onDismiss)
 }

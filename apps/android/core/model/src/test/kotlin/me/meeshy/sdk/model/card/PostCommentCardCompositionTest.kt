@@ -173,6 +173,18 @@ class PostCommentCardCompositionTest {
     }
 
     @Test
+    fun `the media of a line above the targeted reply is credited with the quote, the reply's with the reply`() {
+        fun picture(id: String) = listOf(PostCommentCardMedia(id, PostCommentCardMediaKind.IMAGE))
+        val opening = root.copy(media = picture("root-pic"))
+        val between = r1.copy(media = picture("line-pic"))
+        val targeted = r2.copy(media = picture("reply-pic"))
+        val card = subject(source(targeted, thread = listOf(opening, between, targeted)), THREAD_TO_HERE)
+
+        assertThat(card?.media?.map { it.media.id to it.author.quoted })
+            .containsExactly("root-pic" to true, "line-pic" to true, "reply-pic" to false).inOrder()
+    }
+
+    @Test
     fun `a long thread folds its middle and says how many replies it folded`() {
         val replies = (1..9).map { comment("m$it", "U$it", "R$it", it + 1, parent = "root") }
         val from = source(replies.last(), thread = listOf(root) + replies)

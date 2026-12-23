@@ -37,7 +37,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CardExportSheet(source: CardSource, viewer: CardViewer, conversationTitle: String?, previews: LinkPreviewStore, tools: CardExportTools, onDismiss: () -> Unit) {
+internal fun ImagerWorkshop(source: CardSource, viewer: CardViewer, conversationTitle: String?, previews: LinkPreviewStore, tools: CardExportTools, onDismiss: () -> Unit) {
     val state = rememberCardExportState(source, viewer, conversationTitle)
     // Le contenu VIVANT fait foi : supprimé ou protégé pendant que l'atelier est ouvert, il ne s'image plus.
     val subject = state.subject
