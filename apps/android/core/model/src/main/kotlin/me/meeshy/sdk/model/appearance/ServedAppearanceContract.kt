@@ -38,8 +38,8 @@ sealed interface ServedAppearanceContract {
             val root = runCatching { JSON.parseToJsonElement(text) }.getOrNull() as? JsonObject ?: return null
             val domain = (root["domain"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             val contract = when (domain) {
-                AppearancePackDomain.WALLPAPER.wire -> Designs(AppearancePackDomain.WALLPAPER, designs(root))
-                AppearancePackDomain.BANNER.wire -> Designs(AppearancePackDomain.BANNER, designs(root))
+                AppearancePackDomain.WALLPAPER.wire -> Designs(AppearancePackDomain.WALLPAPER, designs(root, AppearanceDesignSurface.WALLPAPER))
+                AppearancePackDomain.BANNER.wire -> Designs(AppearancePackDomain.BANNER, designs(root, AppearanceDesignSurface.BANNER))
                 AppearancePackDomain.AVATAR_RING.wire -> Rings(JSON.decodeLossyList(root["rings"], AvatarRingDesign.serializer()))
                 AppearancePackDomain.BANNER_FRAME.wire -> Frames(JSON.decodeLossyList(root["frames"], BannerFrameDesign.serializer()))
                 else -> null
@@ -62,8 +62,8 @@ sealed interface ServedAppearanceContract {
         /** `<16 hex minuscules>.json` : la seule adresse de contrat qui se télécharge. */
         fun isAddress(src: String): Boolean = PackAssetRef.isContentAddressed(src) && src.endsWith(".json")
 
-        private fun designs(root: JsonObject): List<AppearanceDesign> =
-            JSON.decodeLossyList(root["designs"], AppearanceDesign.serializer())
+        private fun designs(root: JsonObject, surface: AppearanceDesignSurface): List<AppearanceDesign> =
+            JSON.decodeLossyList(root["designs"], AppearanceDesign.serializer()).map { it.servedOn(surface) }
     }
 }
 

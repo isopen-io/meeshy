@@ -18,6 +18,7 @@ import { parseAppearanceDesign, type AppearanceDesign } from '../types/appearanc
 import { SIGNATURE_WALLPAPER_PACK } from '../types/conversation-appearance.js';
 import { LANGUAGES, type Language } from './illustrated-rings/packs.js';
 import { upsertPacks } from './meeshy-collections/source-packs.js';
+import { withWallpaperDepth } from './wallpaper-depth.js';
 
 type Named = Readonly<Record<Language, string>>;
 const n = (fr: string, en: string, es: string, pt: string, de: string, it: string, ar: string): Named => ({ fr, en, es, pt, de, it, ar });
@@ -59,7 +60,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const SIGNATURE_WALLPAPER_SOURCE = join(HERE, '../design/appearance/wallpapers/signature');
 
 export function signatureWallpapers(source: string = SIGNATURE_WALLPAPER_SOURCE): readonly AppearanceDesign[] {
-  const designs = SIGNATURE_WALLPAPER_KEYS.map((key) => JSON.parse(readFileSync(join(source, `${key}.json`), 'utf8')) as unknown);
+  const designs = SIGNATURE_WALLPAPER_KEYS.map((key) => withWallpaperDepth(JSON.parse(readFileSync(join(source, `${key}.json`), 'utf8')) as { readonly key: string }));
   const parsed = designs.map((design) => {
     const checked = parseAppearanceDesign(design, 'wallpaper');
     if (checked === null) throw new Error(`${(design as { key?: string }).key} : refusé par le contrat d'un fond`);

@@ -99,6 +99,7 @@ function makeActiveParticipation() {
     id: CALL_PART_ID,
     callSessionId: CALL_ID,
     participantId: MEMBERSHIP_ID,
+    answeredAt: new Date(Date.now() - 55_000),
     leftAt: null,
     callSession: {
       id: CALL_ID,

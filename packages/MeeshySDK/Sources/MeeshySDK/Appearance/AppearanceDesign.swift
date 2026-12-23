@@ -98,6 +98,9 @@ public struct AppearanceDesign: Codable, Hashable, Sendable, Identifiable {
     /// Couche animée facultative (D6, #10638) : un fichier de pack que le moteur Lottie joue AU-DESSUS du dessin.
     /// Illisible ⇒ ignorée : le dessin vectoriel reste la vérité, l'animation n'est qu'un plus.
     public let lottie: PackAssetRef?
+    /// La profondeur facultative (#25915) : dégradé de fond et couches lointaines, sous la forme du fond.
+    /// Illisible ⇒ ignorée : le fond se peint comme avant.
+    public let depth: AppearanceDepth?
 
     public var id: String { key }
 
@@ -106,7 +109,7 @@ public struct AppearanceDesign: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case key, style, palettes, tile, scene, gradient, lottie
+        case key, style, palettes, tile, scene, gradient, lottie, depth
     }
 
     private enum PaletteKeys: String, CodingKey {
@@ -124,6 +127,7 @@ public struct AppearanceDesign: Codable, Hashable, Sendable, Identifiable {
         scene = try c.decodeIfPresent(AppearanceDesignScene.self, forKey: .scene)
         gradient = try c.decodeIfPresent(AppearanceDesignGradient.self, forKey: .gradient)
         lottie = (try? c.decodeIfPresent(PackAssetRef.self, forKey: .lottie)) ?? nil
+        depth = ((try? c.decodeIfPresent(AppearanceDepth.self, forKey: .depth)) ?? nil)?.fitting(style)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -137,6 +141,7 @@ public struct AppearanceDesign: Codable, Hashable, Sendable, Identifiable {
         try c.encodeIfPresent(scene, forKey: .scene)
         try c.encodeIfPresent(gradient, forKey: .gradient)
         try c.encodeIfPresent(lottie, forKey: .lottie)
+        try c.encodeIfPresent(depth, forKey: .depth)
     }
 
     public init(
@@ -147,7 +152,8 @@ public struct AppearanceDesign: Codable, Hashable, Sendable, Identifiable {
         tile: AppearanceDesignTile? = nil,
         scene: AppearanceDesignScene? = nil,
         gradient: AppearanceDesignGradient? = nil,
-        lottie: PackAssetRef? = nil
+        lottie: PackAssetRef? = nil,
+        depth: AppearanceDepth? = nil
     ) {
         self.key = key
         self.style = style
@@ -157,6 +163,7 @@ public struct AppearanceDesign: Codable, Hashable, Sendable, Identifiable {
         self.scene = scene
         self.gradient = gradient
         self.lottie = lottie
+        self.depth = depth?.fitting(style)
     }
 }
 

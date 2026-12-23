@@ -95,6 +95,74 @@ class AppearanceTilePlanTest {
         assertThat(AppearanceTilePlan.driftOffset(scrollPx = Double.POSITIVE_INFINITY, periodPx = 100.0)).isEqualTo(0.0)
     }
 
+    // --- La profondeur (#25918) ------------------------------------------
+
+    private fun layered(vararg layers: Pair<Double, Double>): AppearanceDesign {
+        val tile = pattern().tile!!
+        return pattern().copy(
+            depth = AppearanceDepth(
+                layers = layers.map { (drift, rotation) ->
+                    AppearanceDepthLayer(width = 30.0, height = 40.0, scale = 2.0, rotation = rotation, paths = tile.paths, drift = drift)
+                },
+            ),
+        )
+    }
+
+    @Test
+    fun `depth layers paint from the slowest to the fastest, whatever the written order`() {
+        val design = layered(0.15 to 0.0, 0.05 to 0.0)
+
+        assertThat(AppearanceTilePlan.depthLayers(design).map { it.drift }).containsExactly(0.05, 0.15).inOrder()
+        assertThat(AppearanceTilePlan.depthLayers(pattern())).isEmpty()
+    }
+
+    @Test
+    fun `the drift ratio is a factor — the tile keeps its quarter, a deeper layer goes slower`() {
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 40.0, periodPx = 100.0)).isEqualTo(-10.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 40.0, periodPx = 100.0, ratio = AppearanceTilePlan.DRIFT_RATIO)).isEqualTo(-10.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 100.0, periodPx = 100.0, ratio = 0.1)).isEqualTo(-10.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 1100.0, periodPx = 100.0, ratio = 0.1)).isEqualTo(-10.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = -100.0, periodPx = 100.0, ratio = 0.1)).isEqualTo(-90.0)
+    }
+
+    @Test
+    fun `a still or degenerate ratio holds the layer still`() {
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 400.0, periodPx = 100.0, ratio = 0.0)).isEqualTo(0.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 400.0, periodPx = 100.0, ratio = -0.2)).isEqualTo(0.0)
+        assertThat(AppearanceTilePlan.driftOffset(scrollPx = 400.0, periodPx = 100.0, ratio = Double.NaN)).isEqualTo(0.0)
+    }
+
+    @Test
+    fun `a depth layer drifts only upright and with a drift, its period is its height times its scale`() {
+        val upright = AppearanceTilePlan.depthLayers(layered(0.1 to 0.0)).single()
+        val still = AppearanceTilePlan.depthLayers(layered(0.0 to 0.0)).single()
+        val rotated = AppearanceTilePlan.depthLayers(layered(0.1 to 12.0)).single()
+
+        assertThat(AppearanceTilePlan.drifts(upright)).isTrue()
+        assertThat(AppearanceTilePlan.drifts(still)).isFalse()
+        assertThat(AppearanceTilePlan.drifts(rotated)).isFalse()
+        assertThat(AppearanceTilePlan.driftPeriod(upright.tile)).isEqualTo(80.0)
+        assertThat(AppearanceTilePlan.spread(rotated.tile)).isEqualTo(AppearanceTilePlan.ROTATION_SPREAD)
+    }
+
+    @Test
+    fun `each depth layer has its own cache key, apart from the tile and from its sibling`() {
+        val design = layered(0.05 to 0.0, 0.15 to 0.0)
+        val tile = AppearanceTilePlan.key(design, AppearanceScheme.LIGHT, "#6366F1", 2.0)
+        val far = AppearanceTilePlan.layerKey(design, 0, AppearanceScheme.LIGHT, "#6366F1", 2.0)
+        val near = AppearanceTilePlan.layerKey(design, 1, AppearanceScheme.LIGHT, "#6366F1", 2.0)
+
+        assertThat(setOf(tile, far, near)).hasSize(3)
+        assertThat(AppearanceTilePlan.layerKey(design, 0, AppearanceScheme.LIGHT, "#6366F1", 2.0)).isEqualTo(far)
+        assertThat(AppearanceTilePlan.layerKey(design, 0, AppearanceScheme.DARK, "#6366F1", 2.0)).isNotEqualTo(far)
+    }
+
+    @Test
+    fun `adding depth to a design changes its tile key, so a pack update repaints`() {
+        assertThat(AppearanceTilePlan.key(layered(0.1 to 0.0), AppearanceScheme.LIGHT, "#6366F1", 2.0))
+            .isNotEqualTo(AppearanceTilePlan.key(pattern(), AppearanceScheme.LIGHT, "#6366F1", 2.0))
+    }
+
     @Test
     fun `a rotated layer is enlarged one and a half times, an upright one is not`() {
         val tile = pattern().tile!!

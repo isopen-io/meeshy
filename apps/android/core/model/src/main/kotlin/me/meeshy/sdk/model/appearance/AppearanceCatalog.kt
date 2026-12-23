@@ -242,8 +242,8 @@ class AppearanceCatalog private constructor(
                 gamut = AppearanceGamut(
                     JSON.decodeLossyList(root["gamut"], AppearanceGamutEntry.serializer()).filter { it.isReadable },
                 ),
-                embeddedWallpaperPacks = JSON.decodeLossyList(root["wallpapers"], AppearanceDesignPack.serializer()).byOrder(),
-                embeddedBannerPacks = JSON.decodeLossyList(root["banners"], AppearanceDesignPack.serializer()).byOrder(),
+                embeddedWallpaperPacks = designPacks(root["wallpapers"], AppearanceDesignSurface.WALLPAPER),
+                embeddedBannerPacks = designPacks(root["banners"], AppearanceDesignSurface.BANNER),
                 embeddedRingPacks = JSON.decodeLossyList(root["rings"], AvatarRingPack.serializer()).byOrder(),
                 embeddedBannerFramePacks = JSON.decodeLossyList(root["bannerFrames"], BannerFramePack.serializer()).byOrder(),
                 strings = AppearanceCatalogStrings.byLanguage(root["strings"]),
@@ -264,6 +264,10 @@ class AppearanceCatalog private constructor(
             }
 
         private fun <P : AppearancePack> List<P>.byOrder(): List<P> = sortedBy { it.order }
+
+        /** Les packs de modèles d'une section, chacun tel que sa [surface] le peint (l'encre de la profondeur, #25918). */
+        private fun designPacks(element: JsonElement?, surface: AppearanceDesignSurface): List<AppearanceDesignPack> =
+            JSON.decodeLossyList(element, AppearanceDesignPack.serializer()).map { it.servedOn(surface) }.byOrder()
     }
 }
 

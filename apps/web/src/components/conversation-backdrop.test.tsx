@@ -66,10 +66,23 @@ describe('le fond du fil', () => {
     }
   });
 
-  test('un motif en tuile droite déclare sa période de dérive : le CSS le fait défiler à ×0,25 sous le fil (#24363)', async () => {
+  test('un motif en tuile droite déclare sa période de dérive : le CSS le fait défiler à ×0,25 sous le fil (#24363), ses couches de profondeur plus lentement (#25916)', async () => {
     const backdrop = await show(conversation());
-    expect(backdrop.hasAttribute('data-drift')).toBe(true);
-    expect(backdrop.style.getPropertyValue('--drift-period')).toMatch(/^\d+(\.\d+)?px$/);
+    const planes = [backdrop, ...backdrop.querySelectorAll<HTMLElement>(':scope > .thread-backdrop-layer')].filter((plane) => plane.hasAttribute('data-drift'));
+    expect(planes.length).toBeGreaterThan(0);
+    planes.forEach((plane) => expect(plane.style.getPropertyValue('--drift-period')).toMatch(/^\d+(\.\d+)?px$/));
+    const factors = planes.map((plane) => Number(plane.style.getPropertyValue('--drift-factor')));
+    expect(factors.at(-1)).toBe(0.25);
+    expect(factors.every((factor) => factor > 0 && factor <= 0.25)).toBe(true);
+  });
+
+  test('le fond signature du type porte sa profondeur : le fond reste, les couches lointaines se posent sous la tuile (#25916)', async () => {
+    const backdrop = await show(conversation());
+    expect(backdrop.hasAttribute('data-drift')).toBe(false);
+    const layers = [...backdrop.querySelectorAll<HTMLElement>(':scope > .thread-backdrop-layer')];
+    expect(layers.length).toBeGreaterThan(1);
+    const factors = layers.map((layer) => Number(layer.style.getPropertyValue('--drift-factor')));
+    expect([...factors].sort((a, b) => a - b)).toEqual(factors);
   });
 
   test('une scène ancrée reste fixe sous le fil : elle ne dérive pas (#24363)', async () => {
