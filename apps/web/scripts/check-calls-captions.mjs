@@ -167,8 +167,7 @@ const openActions = async (page) => {
 };
 
 /**
- * (…) RANGE les sous-titres, les refermer les rend (#17343) : pour les LIRE, on
- * referme les actions. Un témoin qui les cherche menu ouvert ne mesurerait rien.
+ * (…) ouvert GARDE les sous-titres (#24206) ; refermer les actions les laisse seuls au-dessus de la rangée de base.
  */
 const closeActions = async (page) => {
   const more = page.locator('[data-call-more]');
@@ -242,7 +241,14 @@ try {
       await peer(page, 'speak', { id: 'n-1', text: PEER_SAID, translatedText: PEER_TRANSLATED });
       await openActions(page);
       await cc.click();
-      check((await page.$('[data-call-captions-panel]')) === null, `${label} : (…) ouvert, les sous-titres sont rangés`);
+      check(await appears(page, '[data-call-control-pill] [data-call-captions-panel="translated"]'), `${label} : (…) ouvert, la zone des sous-titres paraît aussitôt, sans second toucher (#24206)`);
+      await railsSettled(page);
+      const covered = await page.evaluate(() => {
+        const zone = document.querySelector('[data-call-control-pill] [data-call-captions-panel]')?.getBoundingClientRect();
+        return [...document.querySelectorAll('[data-call-rail]')].map((rail) => rail.getBoundingClientRect()).filter((rail) => zone !== undefined && rail.left < zone.right && rail.right > zone.left && rail.top < zone.bottom && rail.bottom > zone.top).map((rail) => [Math.round(rail.left), Math.round(rail.bottom), Math.round(zone.top)]);
+      });
+      check(covered.length === 0, `${label} : (…) ouvert, aucun rail ne recouvre les sous-titres (${JSON.stringify(covered)})`);
+      await capture(page, `menu-ouvert-${width}x${height}`);
       await closeActions(page);
       check(await appears(page, '[data-call-control-pill] [data-call-captions-panel="translated"]'), `${label} : un toucher ouvre les sous-titres TRADUITS, DANS la pilule`);
       check(await until(async () => (await lineTexts(page)).some((line) => line.includes(PEER_TRANSLATED))), `${label} : la parole du pair s'affiche TRADUITE (${JSON.stringify(await lineTexts(page))})`);
@@ -361,10 +367,11 @@ try {
       check(await appears(page, '[data-call-control-pill] [data-call-captions-panel]'), `${label} : « Journal » en disque blanc rend les sous-titres (#17964)`);
       check(await page.waitForFunction(() => document.activeElement?.hasAttribute('data-call-captions-journal') === true, undefined, { timeout: 3000 }).then(() => true, () => false), `${label} : le focus revient au « Journal » des sous-titres`);
 
-      // ---- 4 ter. sous « Réduire les animations », (…) ne les coupe pas net (#17700) :
+      // ---- 4 ter. sous « Réduire les animations », une option de (…) ne les coupe pas net (#17700, #24206) :
       // la règle générale de la feuille éteint leur fondu CSS, le moteur le rejoue court.
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.click('[data-call-control-pill] [data-call-more]');
+      await openActions(page);
+      await page.click('[data-call-control="react"]');
       const reducedOut = await page
         .waitForFunction(
           () => {
@@ -377,12 +384,13 @@ try {
           { timeout: 2000 },
         )
         .then((handle) => handle.jsonValue(), () => null);
-      check(reducedOut !== null && reducedOut.opacity.join() === '1,0' && !reducedOut.moves && Number(reducedOut.duration) > 0 && Number(reducedOut.duration) <= 200, `${label} : sous « Réduire les animations », (…) range les sous-titres en fondu COURT, opacité seule (${JSON.stringify(reducedOut)})`);
+      check(reducedOut !== null && reducedOut.opacity.join() === '1,0' && !reducedOut.moves && Number(reducedOut.duration) > 0 && Number(reducedOut.duration) <= 200, `${label} : sous « Réduire les animations », Réagir remplace les sous-titres en fondu COURT, opacité seule (${JSON.stringify(reducedOut)})`);
       check(await vanishes(page, '[data-call-captions-panel]'), `${label} : puis ils ne laissent rien`);
-      await page.click('[data-call-control-pill] [data-call-more]');
-      check(await appears(page, '[data-call-control-pill] [data-call-captions-panel]'), `${label} : refermer les actions les rend`);
+      await page.click('[data-call-control-pill] [data-panel-back]');
+      check(await appears(page, '[data-call-control-pill] [data-call-captions-panel]'), `${label} : revenir aux actions les rend, (…) ouvert (#24206)`);
       const reducedIn = await page.$eval('[data-call-control-pill] [data-call-pill-text^="captions"]', (element) => `${getComputedStyle(element).animationName} ${getComputedStyle(element).animationDuration}`).catch(() => null);
       check(reducedIn === 'call-pill-text-in 0.16s', `${label} : et ils reviennent en fondu court de 160 ms, que la règle générale ne coupe plus (loi 17.10, ${reducedIn})`);
+      await closeActions(page);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
 
       await openActions(page);
@@ -403,8 +411,8 @@ try {
       check((await page.$('[data-call-screen="connected"]')) !== null, `${label} : sans réduire l'appel`);
 
       await page.click('[data-call-screen] button[aria-label="Réduire"]');
-      check(await appears(page, '[data-call-pill-bar]'), `${label} : l'appel se réduit`);
-      await page.click('[data-call-pill-bar] button >> nth=0');
+      check(await appears(page, '[data-call-bubble]'), `${label} : l'appel vidéo se réduit en vignette (#24161)`);
+      await page.click('[data-call-bubble-body]');
       check(await appears(page, '[data-call-screen="connected"]'), `${label} : l'appel revient`);
       check(await openJournal(), `${label} : le journal s'ouvre, l'appel revenu`);
       check(JSON.stringify(await journalEntries()) === JSON.stringify(expected), `${label} : il a gardé tout l'appel, réduit puis rouvert (${JSON.stringify(await journalEntries())})`);

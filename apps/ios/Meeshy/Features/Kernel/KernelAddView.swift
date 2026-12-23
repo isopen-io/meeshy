@@ -37,12 +37,31 @@ nonisolated enum KernelIncomingName {
         calendar.timeZone = timeZone
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         let stamp = String(format: "%04d-%02d-%02d %02d.%02d.%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
+        return free("\(word) \(stamp)", extension: fileExtension, taken: taken)
+    }
+
+    /// Le même nom, numéroté avant son extension s'il est déjà pris (#26139). Une extension porte une lettre : les
+    /// secondes d'un nom horodaté n'en sont pas une.
+    static func free(_ name: String, taken: Set<String>) -> String {
+        let ext = (name as NSString).pathExtension
+        guard ext.contains(where: \.isLetter) else { return free(name, extension: "", taken: taken) }
+        return free((name as NSString).deletingPathExtension, extension: ext, taken: taken)
+    }
+
+    /// Un lot rangé ensemble ne répète aucun nom, dans l'ordre du choix ; chaque élément garde son identité.
+    static func distinct(_ items: [KernelIncoming]) -> [KernelIncoming] {
+        items.reduce(into: (named: [KernelIncoming](), taken: Set<String>())) { batch, item in
+            var item = item
+            item.name = free(item.name, taken: batch.taken)
+            batch.taken.insert(item.name)
+            batch.named.append(item)
+        }.named
+    }
+
+    private static func free(_ base: String, extension fileExtension: String, taken: Set<String>) -> String {
         let ext = fileExtension.isEmpty ? "" : ".\(fileExtension)"
-        let base = "\(word) \(stamp)"
-        let free = sequence(first: 1) { $0 + 1 }.first { rank in
-            !taken.contains(rank == 1 ? "\(base)\(ext)" : "\(base) (\(rank))\(ext)")
-        } ?? 1
-        return free == 1 ? "\(base)\(ext)" : "\(base) (\(free))\(ext)"
+        let rank = sequence(first: 2) { $0 + 1 }.first { !taken.contains("\(base) (\($0))\(ext)") } ?? 2
+        return taken.contains("\(base)\(ext)") ? "\(base) (\(rank))\(ext)" : "\(base)\(ext)"
     }
 }
 

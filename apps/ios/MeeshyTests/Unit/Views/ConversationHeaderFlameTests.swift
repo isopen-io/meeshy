@@ -15,6 +15,48 @@ import MeeshyUI
 @MainActor
 final class ConversationHeaderFlameTests: XCTestCase {
 
+    // MARK: - La hauteur que l'en-tête déclare (#26152)
+
+    /// Les valeurs relevées pendant le gel : 60 écritures en quatre secondes, sans fin, pour 0,22 pt.
+    func test_headerBottom_oscillatingUnderAPoint_isWrittenOnce() {
+        let measures: [CGFloat] = (0..<60).map { $0.isMultiple(of: 2) ? 71.207472959684978 : 71.429695181907221 }
+        XCTAssertEqual(writes(measures, from: 0), [71.207472959684978])
+        XCTAssertEqual(writes([71.9, 72.1, 71.9, 72.1], from: 71.9), [], "de part et d'autre d'un entier non plus")
+    }
+
+    func test_headerBottom_followsTheFlameThatArrivesAndLeaves() {
+        XCTAssertEqual(writes([71.2, 0, 71.4], from: 0), [71.2, 0, 71.4])
+        XCTAssertEqual(writes([67], from: 66), [67], "un point est un mouvement")
+    }
+
+    func test_headerBottom_slowDrift_endsUpWritten() {
+        XCTAssertEqual(writes([66.4, 66.8, 67.2, 67.6], from: 66), [67.2], "comparé à la valeur écrite, pas à la dernière reçue")
+    }
+
+    /// Le panneau s'arrête où le doigt s'arrête : à toute hauteur, la mesure qui tremble ne s'écrit plus.
+    func test_headerBottom_fingerStoppedAnywhere_writesNothingMore() {
+        for stop in stride(from: CGFloat(12.05), through: 90, by: 3.37) {
+            let slide: [CGFloat] = stride(from: CGFloat(0), through: stop, by: 0.3).map { $0 } + [stop]
+            let trembling: [CGFloat] = (0..<20).map { $0.isMultiple(of: 2) ? stop : stop + 0.2222 }
+            let settled = writes(slide + trembling.prefix(2), from: 0).last ?? 0
+            XCTAssertEqual(writes(trembling, from: settled), [], "arrêt à \(stop)")
+        }
+    }
+
+    func test_headerBottom_bothMeasuresGoThroughTheThreshold() throws {
+        let view = try String(contentsOf: Self.appFile("Meeshy/Features/Main/Views/ConversationView.swift"), encoding: .utf8)
+        for (callback, field) in [("onBandHeightChange", "bandHeight"), ("onHangingBottomChange", "hangingBottom")] {
+            XCTAssertTrue(view.contains("\(callback): { if ConversationHeaderState.hasMoved(from: headerState.\(field), to: $0) { headerState.\(field) = $0 } }"), callback)
+        }
+    }
+
+    private func writes(_ measures: [CGFloat], from start: CGFloat) -> [CGFloat] {
+        measures.reduce(into: (last: start, all: [CGFloat]())) { state, measured in
+            guard ConversationHeaderState.hasMoved(from: state.last, to: measured) else { return }
+            state = (measured, state.all + [measured])
+        }.all
+    }
+
     // MARK: - La disposition
 
     func test_resolve_previewMode_showsTheIdentityAvatars() {

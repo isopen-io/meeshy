@@ -18,6 +18,7 @@ import {
   resolveLastMessagePreviewGroup,
 } from './utils/lastMessagePreviewGroup';
 import { resolvePersonalPreviewOverrides } from './utils/personalPreviewOverride';
+import { loadMaskedReaders } from './maskedReaders';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsForOrFail } from '../services/historyFloor';
 import type { ServerEmitIO } from './serverEmit';
 import { withOrphanedSenderRepair } from '../services/messaging/withOrphanedSenderRepair';
@@ -212,6 +213,8 @@ export interface PreviewUpdateScope {
    * seule qu'ait un invité de lien partagé. Voir `emitViewOnceConsumedPreview`.
    */
   readonly onlyForReaderParticipantId?: string;
+  /** Le message muté : qui l'a masqué ne reçoit rien (#26042), sa ligne n'a pas bougé. `onlyIfLatestIs` à défaut. */
+  readonly about?: string;
 }
 
 /**
@@ -372,8 +375,7 @@ export async function emitConversationPreviewUpdate(
     // Le plancher d'historique de chaque lecteur s'y ajoute : un participant
     // ajouté après coup, ou entré par un lien sans historique, ne doit pas voir
     // dans sa ligne de liste un message d'AVANT son arrivée. Lu ici, pas dans la
-    // sonde : sa lecture est un contrôle d'accès, et son échec ne dégrade pas en
-    // « on sert » comme le masquage personnel.
+    // sonde : sa lecture est un contrôle d'accès, qui échoue par destinataire.
     //
     // Fail-closed PAR DESTINATAIRE, jamais en bloc : la lecture des liens
     // n'apprend rien sur un lecteur dont le plancher se rend sans elle (admin,
@@ -386,6 +388,10 @@ export async function emitConversationPreviewUpdate(
     const served = targets.filter((_, index) => !unreadable.has(index));
     if (served.length === 0) return;
 
+    const about = scope?.about ?? scope?.onlyIfLatestIs;
+    const maskedAbout = about === undefined
+      ? new Set<string>()
+      : await loadMaskedReaders(prisma, about).catch((error: unknown) => { onError?.(error); return null; });
     const storedOverrides = await resolvePersonalPreviewOverrides<PreviewMessage>(prisma, {
       conversationId,
       latest,
@@ -398,7 +404,7 @@ export async function emitConversationPreviewUpdate(
     });
     const overrides = new Map(
       await Promise.all(
-        [...storedOverrides].map(async ([participantId, own]) => [participantId, own ? await revealAtRest(own, keyring) : null] as const),
+        [...(storedOverrides ?? [])].map(async ([participantId, own]) => [participantId, own ? await revealAtRest(own, keyring) : null] as const),
       ),
     );
 
@@ -476,7 +482,7 @@ export async function emitConversationPreviewUpdate(
     );
     const quotedDeaths = new Map(
       await Promise.all(
-        [...quoting].map(async ([messageId, replyToId]) => [messageId, await loadSealedQuoteAudience(prisma, { id: replyToId })] as const),
+        [...quoting].map(async ([messageId, replyToId]) => [messageId, await loadSealedQuoteAudience(prisma, { id: replyToId }, null)] as const),
       ),
     );
 
@@ -496,10 +502,10 @@ export async function emitConversationPreviewUpdate(
       io,
       participantUserRoomTargets(served),
       (participant) => {
-        // La sonde a pu échouer (carte vide, aperçu global pour tous) : sous un
-        // plancher, l'aperçu global est précisément ce que ce lecteur n'a pas le
-        // droit de lire. Rien plutôt que l'interdit — sa ligne garde l'état que
-        // le REST lui a servi sous la même borne.
+        // Masque illisible, ou message muté qu'il a masqué : rien ne part vers ce compte.
+        if (participant.userId !== null && (storedOverrides === null || maskedAbout === null || maskedAbout.has(participant.userId))) return null;
+        // Un invité n'a pas de masque, mais il a un plancher : sonde tombée, l'aperçu global est précisément ce qu'il
+        // n'a pas le droit de lire. Rien plutôt que l'interdit — sa ligne garde l'état que le REST lui a servi.
         const floor = floorByParticipant.get(participant.id) ?? null;
         const latestBelowFloor = floor !== null && latest !== null && latest.createdAt < floor;
         if (latestBelowFloor && !overrides.has(participant.id)) return null;

@@ -14,10 +14,14 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     case videos
     case documents
     case music
+    /// Les messages gardés (#26055) : un dossier à part, sans code propre.
+    case messages
     case settings
 
     /// Ce qui défile : les puces qui filtrent.
     static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
+    /// « Conversations » n'est là que si ce serveur sait en garder, et jamais quand on choisit une pièce à envoyer.
+    static func scrolling(servesMessages: Bool) -> [KernelHomeChip] { servesMessages ? scrolling + [.messages] : scrolling }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
     /// Le Kernel s'ouvre sur ses Récents.
@@ -33,7 +37,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
         case .videos: return .video
         case .documents: return .document
         case .music: return .audio
-        case .recents, .settings: return nil
+        case .recents, .messages, .settings: return nil
         }
     }
 }

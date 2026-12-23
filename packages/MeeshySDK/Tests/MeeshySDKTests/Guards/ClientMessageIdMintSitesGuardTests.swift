@@ -32,8 +32,10 @@ final class ClientMessageIdMintSitesGuardTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+AttachmentHandlers.swift": 1,
         // Un transfert : une clé par destination, mémorisée par `dedupKey`.
         "apps/ios/Meeshy/Features/Main/Services/MessageForwardService.swift": 1,
-        // Une réponse à une humeur, scellée ou en clair : un appel = une réponse composée.
-        "apps/ios/Meeshy/Features/Main/Services/MoodSpotlight/MoodReplySender.swift": 2,
+        // Une réponse directe reçoit sa clé une fois, à sa création, qu'elle parte scellée ou en clair.
+        "apps/ios/Meeshy/Features/Main/Services/MoodSpotlight/MoodReplySender.swift": 1,
+        // Des mots d'un Bring composés hors de la conversation : une reprise renvoie la même valeur, donc la même clé.
+        "apps/ios/Meeshy/Features/Bring/BringWords.swift": 1,
         // La réponse tapée sous une notification : un geste = une ligne de file.
         "apps/ios/Meeshy/Features/Main/Services/NotificationActionHandler+Reply.swift": 1,
         // La réponse rapide d'un appel refusé : un refus = une ligne de file.

@@ -33,7 +33,7 @@ enum ConversationListMuteRow {
         else { return false }
         guard let nature = row.lastMessageNature else { return true }
         return nature.sticker == nil && nature.callSummary == nil && nature.systemEvent == nil
-            && nature.attachmentSummary == nil && !nature.isEncrypted
+            && nature.attachmentSummary == nil && nature.bring == nil && !nature.isEncrypted
     }
 
     /// Les lignes muettes reprennent la facette du message qu'elles NOMMENT, et

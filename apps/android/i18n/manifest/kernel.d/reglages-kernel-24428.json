@@ -21,7 +21,7 @@
         },
         {
           "catalog": "app",
-          "iosKey": "kernel.settings.destroy",
+          "iosKey": "kernel.settings.destroyAll",
           "status": "adopted"
         },
         {

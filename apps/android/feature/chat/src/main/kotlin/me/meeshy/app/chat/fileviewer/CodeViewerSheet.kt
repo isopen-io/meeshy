@@ -47,6 +47,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import kotlinx.coroutines.withContext
+import me.meeshy.app.chat.mediahub.HubCaptureShield
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.fileviewer.CodeLanguage
 import me.meeshy.sdk.model.fileviewer.CodeToken
@@ -91,13 +92,14 @@ internal fun CodeViewerSheet(request: FileViewerRequest, language: CodeLanguage,
         containerColor = MeeshyTheme.tokens.backgroundPrimary,
     ) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            HubCaptureShield(active = request.isProtected)
             ViewerBar(
                 onClose = onDismiss,
                 accent = accent,
                 title = { CodeTitle(request.fileName, language) },
                 actions = {
                     val ready = load as? CodeLoad.Ready
-                    if (ready != null) CopyCodeButton(ready.text, accent)
+                    if (ready != null && !request.isProtected) CopyCodeButton(ready.text, accent)
                 },
             )
             when (val state = load) {

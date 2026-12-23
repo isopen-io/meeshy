@@ -23,7 +23,7 @@ import org.signal.libsignal.protocol.UntrustedIdentityException
 public sealed class E2eeSealException(message: String) : Exception(message) {
     /**
      * Le correspondant n'a JAMAIS chiffré pour cet appareil : l'annuaire ne liste aucun appareil, et cet appareil n'a ni
-     * session ni identité épinglée pour lui. Seul cas où l'envoi se redirige seul vers le tête-à-tête lisible (#20181).
+     * session ni identité épinglée pour lui, ni trace au registre durable ([E2eeSessionCipher.hasKnown]). Seul cas où l'envoi se redirige seul vers le tête-à-tête lisible (#20181).
      */
     public class RecipientHasNoDevice(public val userId: String) : E2eeSealException("recipient has no e2ee device")
 
@@ -91,6 +91,8 @@ public class E2eeMessageSealer(
     internal suspend fun seal(unpadded: ByteArray, peerUserId: String): E2eeSealedMessage {
         if (!E2eeServedIds.isAccount(peerUserId) || local.isMe(peerUserId)) throw E2eeSealException.InvalidPeer()
         val listed = listedDevices(peerUserId)
+        // #20181 — un appareil LISTÉ suffit à connaître ce contact : caché ensuite, il ne vaut plus aucune redirection.
+        if (listed.isNotEmpty()) cipher.rememberKnown(peerUserId)
         val peerTargets = withSessions(peerUserId, listed)
         if (peerTargets.isEmpty()) throw unreachable(peerUserId, listed.isNotEmpty())
         val own = ownTargets()

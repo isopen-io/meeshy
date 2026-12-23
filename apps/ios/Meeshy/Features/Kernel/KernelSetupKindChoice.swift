@@ -3,7 +3,7 @@ import MeeshyUI
 import SwiftUI
 
 /// N1a — le type du code (#26027) : deux grands choix qui se partagent l'écran. Chacun tape son code au même rythme :
-/// on VOIT lequel est le plus court ; ce qui se compare est compté (`KernelCodeKind`), jamais affirmé.
+/// on VOIT lequel est le plus court, et la jauge dit lequel est le plus difficile à trouver.
 struct KernelSetupKindChoice: View {
     let kind: KernelCodeKind
     let choose: (KernelCodeKind) -> Void
@@ -17,15 +17,16 @@ struct KernelSetupKindChoice: View {
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     private static let longest = KernelCodeKind.alphanumeric.minimumLength
-    /// De quoi montrer solidité, nombre de codes et nombre de touches dans chaque carte.
+    /// Sous la première, les deux cartes se resserrent pour se voir ensemble ; au-dessus de la seconde, elles respirent.
+    private static let tightHeight: CGFloat = 540
     private static let roomyHeight: CGFloat = 670
 
     var body: some View {
         KernelSetupPage(heading: KernelSetupCopy.kindTitle, sentence: KernelSetupCopy.kindSentence, fillsHeight: true,
                         primary: KernelSetupCopy.continueLabel, onPrimary: onContinue) { height in
             VStack(spacing: MeeshySpacing.smPlus) {
-                option(.alphanumeric, isRoomy: height >= Self.roomyHeight)
-                option(.digits, isRoomy: height >= Self.roomyHeight)
+                option(.alphanumeric, height: height)
+                option(.digits, height: height)
             }
         }
         .task(id: isPlaying) { await play() }
@@ -46,25 +47,28 @@ struct KernelSetupKindChoice: View {
         }
     }
 
-    private func option(_ value: KernelCodeKind, isRoomy: Bool) -> some View {
+    private func option(_ value: KernelCodeKind, height: CGFloat) -> some View {
         let isChosen = kind == value
         return MeeshyGroupCard(surface: isChosen ? .accent : .raised, tint: MeeshyColors.brandPrimary, isFeatured: isChosen,
                                label: KernelSetupCopy.kindSpoken(value),
                                onPress: { meeshyWithMotion(.morph, reduceMotion: reduceMotion) { choose(value) } },
                                accessory: { EmptyView() }, media: { EmptyView() }, emblem: { EmptyView() },
-                               content: { KernelCodeKindCard(kind: value, isChosen: isChosen, typed: shownKeys, isRoomy: isRoomy) },
+                               content: { KernelCodeKindCard(kind: value, isChosen: isChosen, typed: shownKeys,
+                                                             isTight: height < Self.tightHeight, isRoomy: height >= Self.roomyHeight) },
                                footer: { EmptyView() })
             .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
-/// Le contenu d'un choix : ce que l'on tape, combien de codes il faudrait essayer, sa solidité.
+/// Le contenu d'un choix : ce que l'on tape, ce que ça change, sa solidité.
 private struct KernelCodeKindCard: View {
     let kind: KernelCodeKind
     let isChosen: Bool
     let typed: Int
+    let isTight: Bool
     let isRoomy: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var isDark: Bool { scheme == .dark }
 
@@ -75,32 +79,38 @@ private struct KernelCodeKindCard: View {
                 .font(MeeshyFont.relative(MeeshyFont.labelSize))
                 .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
             Spacer(minLength: 0)
-            KernelCodePreview(kind: kind, typed: typed)
+            KernelCodePreview(kind: kind, typed: typed, keyHeight: isTight ? 32 : 44)
+            if kind == .alphanumeric {
+                Text(KernelSetupCopy.ruleLength)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                    .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
+                    .frame(maxWidth: .infinity)
+            }
             Spacer(minLength: 0)
-            combinations
             MeeshyMeter(value: Double(kind.sampleStrength), total: 4, label: KernelSetupCopy.strength,
                         spokenValue: KernelSetupCopy.strengthLabel(kind.sampleStrength), form: .stepped(count: 4),
                         kind: kind == .alphanumeric ? .ok : .warn, size: .s8,
                         title: KernelSetupCopy.strength, valueText: KernelSetupCopy.strengthLabel(kind.sampleStrength))
-            if isRoomy {
-                Label(KernelSetupCopy.kindSpeed(kind), systemImage: kind == .alphanumeric ? "keyboard" : "circle.grid.3x3.fill")
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                    .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
-            }
         }
-        .padding(isRoomy ? MeeshySpacing.lg : MeeshySpacing.mdPlus)
+        .padding(isRoomy ? MeeshySpacing.lg : (isTight ? MeeshySpacing.md : MeeshySpacing.mdPlus))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    @ViewBuilder
     private var title: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: MeeshySpacing.xsPlus) { name.lineLimit(1); Spacer(minLength: 0); marks }
+        if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) { marks; name }
+        } else {
+            HStack(spacing: MeeshySpacing.xsPlus) {
+                name.lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+                marks.fixedSize()
+            }
         }
     }
 
     private var name: some View {
-        Text(KernelSetupCopy.kindName(kind)).font(MeeshyFont.relative(MeeshyFont.subtitleSize, weight: .bold))
+        Text(KernelSetupCopy.kindName(kind)).font(MeeshyFont.relative(isTight ? MeeshyFont.headlineSize : MeeshyFont.subtitleSize, weight: .bold))
     }
 
     private var marks: some View {
@@ -111,23 +121,13 @@ private struct KernelCodeKindCard: View {
                 .foregroundStyle(isChosen ? MeeshyColors.brandPrimary : MeeshyColors.textMuted(isDark: isDark))
         }
     }
-
-    private var combinations: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(kind.announcedCombinations.formatted())
-                .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .heavy, design: .rounded)).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.5)
-            Text(KernelSetupCopy.kindCombinations(kind))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
-        }
-    }
 }
 
 /// L'aperçu de saisie : une case par caractère, remplie au rythme des frappes. Un code se lit toujours de gauche à droite.
 private struct KernelCodePreview: View {
     let kind: KernelCodeKind
     let typed: Int
+    let keyHeight: CGFloat
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -149,6 +149,6 @@ private struct KernelCodePreview: View {
                 Text(String(character).uppercased()).font(MeeshyFont.relative(20, weight: .bold, design: .rounded)).foregroundStyle(.white)
                     .opacity(isTyped ? 1 : 0).scaleEffect(isTyped ? 1 : 0.4)
             }
-            .frame(maxWidth: 48).frame(height: 40)
+            .frame(maxWidth: 48).frame(height: keyHeight)
     }
 }

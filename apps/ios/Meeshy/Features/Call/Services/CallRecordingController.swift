@@ -86,6 +86,13 @@ final class CallRecordingTusUploader: CallRecordingUploading {
 /// Ce que le contrôleur lit de l'appel en cours.
 protocol CallRecordingHosting: AnyObject {
     var recordingCallId: String? { get }
+    var conversationId: String? { get }
+}
+
+extension CallRecordingRefusal {
+    /// #12963 — le fichier part en clair au serveur : une conversation chiffrée de bout en bout, ou
+    /// au régime illisible, n'en reçoit jamais. Même code que la passerelle (`call-recording.ts`).
+    static let endToEndCode = "E2EE_RECORDING_REFUSED"
 }
 
 final class CallRecordingController: ObservableObject {
@@ -94,6 +101,9 @@ final class CallRecordingController: ObservableObject {
     /// #8437 — le type de la demande en cours (ou de la dernière) : la carte
     /// d'accord le dit, la capture le suit.
     @Published private(set) var kind: CallRecordingKind = .audio
+    /// #12963 — le régime de la conversation, une fois lu, interdit l'enregistrement : le panneau
+    /// dit pourquoi au lieu d'offrir Audio | Vidéo.
+    @Published private(set) var isRegimeRefused = false
 
     weak var host: (any CallRecordingHosting)?
 
@@ -102,15 +112,23 @@ final class CallRecordingController: ObservableObject {
     private let videoRecorder: any CallRecordingServiceProviding
     private let uploader: any CallRecordingUploading
     private let remote: any CallRecordingRemoteServiceProviding
+    private let gateResolver: any CallCaptionsGateResolving
     private let viewerId: () -> String?
     private let wait: @MainActor (UInt64) async -> Void
     private let fileDirectory: URL
-    private var activeCapture: (callId: String, recordingId: String, kind: CallRecordingKind)?
+    private var activeCapture: Capture?
     private var subscription: AnyCancellable?
     private var changeForwarding: AnyCancellable?
     private(set) var pendingSave: Task<Void, Never>?
     private(set) var pendingStopEmission: Task<Void, Never>?
     private let logger = MeeshyLog.logger(.callRecording)
+
+    private struct Capture {
+        let callId: String
+        let recordingId: String
+        let kind: CallRecordingKind
+        let conversationId: String?
+    }
 
     static let linkAttempts = 3
     static let linkRetryDelayNs: UInt64 = 2_000_000_000
@@ -123,6 +141,7 @@ final class CallRecordingController: ObservableObject {
         videoRecorder: (any CallRecordingServiceProviding)? = nil,
         uploader: (any CallRecordingUploading)? = nil,
         remote: (any CallRecordingRemoteServiceProviding)? = nil,
+        gateResolver: (any CallCaptionsGateResolving)? = nil,
         viewerId: (() -> String?)? = nil,
         wait: (@MainActor (UInt64) async -> Void)? = nil,
         fileDirectory: URL? = nil,
@@ -134,6 +153,7 @@ final class CallRecordingController: ObservableObject {
         self.videoRecorder = videoRecorder ?? CallScreenRecordingService(kind: .video)
         self.uploader = uploader ?? CallRecordingTusUploader()
         self.remote = remote ?? CallRecordingRemoteService.shared
+        self.gateResolver = gateResolver ?? CallCaptionsGateResolver()
         self.viewerId = viewerId ?? { AuthManager.shared.currentUser?.id }
         self.wait = wait ?? { _ = await cancellableSleep(for: .nanoseconds($0)) }
         self.fileDirectory = fileDirectory ?? FileManager.default.temporaryDirectory
@@ -175,6 +195,26 @@ final class CallRecordingController: ObservableObject {
         }
     }
 
+    // MARK: - Régime de la conversation (#12963)
+
+    /// Lu à l'ouverture du panneau ; la porte est relue à chaque geste qui ferait partir du clair.
+    @discardableResult
+    func verifyRegime() -> Task<Void, Never>? {
+        guard host?.recordingCallId != nil else { return nil }
+        return Task { [weak self] in _ = await self?.regimeAllowsRecording() }
+    }
+
+    /// Fail-closed : seul un régime LU et lisible par le serveur ouvre l'enregistrement.
+    private func regimeAllowsRecording() async -> Bool {
+        let gate = await gateResolver.gate(conversationId: host?.conversationId)
+        isRegimeRefused = !gate.allowsCaptions
+        return gate.allowsCaptions
+    }
+
+    private func isKnownEndToEnd(_ conversationId: String?) -> Bool {
+        conversationId.map { gateResolver.remembersEndToEnd(conversationId: $0) } ?? false
+    }
+
     // MARK: - Gestes
 
     @discardableResult
@@ -185,6 +225,13 @@ final class CallRecordingController: ObservableObject {
         notice = nil
         return Task { [weak self] in
             guard let self else { return }
+            guard await regimeAllowsRecording() else {
+                guard phase == .asking(callId: callId) else { return }
+                phase = .idle
+                notice = .unavailable(code: CallRecordingRefusal.endToEndCode)
+                return
+            }
+            guard phase == .asking(callId: callId) else { return }
             do {
                 let recordingId = try await socket.requestCallRecording(callId: callId, kind: kind)
                 guard phase == .asking(callId: callId) else { return }
@@ -208,10 +255,18 @@ final class CallRecordingController: ObservableObject {
         guard case .pending(let callId, let recordingId, let requesterId, let mine, true) = phase else { return nil }
         phase = .pending(callId: callId, recordingId: recordingId, requesterId: requesterId, mine: mine, mustAnswer: false)
         return Task { [weak self] in
+            guard let self else { return }
+            let consents: Bool
+            if accepted {
+                consents = await regimeAllowsRecording()
+                if !consents { notice = .unavailable(code: CallRecordingRefusal.endToEndCode) }
+            } else {
+                consents = false
+            }
             do {
-                try await self?.socket.answerCallRecording(callId: callId, recordingId: recordingId, accepted: accepted)
+                try await socket.answerCallRecording(callId: callId, recordingId: recordingId, accepted: consents)
             } catch {
-                self?.logger.error("call recording answer refused: \(String(describing: error))")
+                logger.error("call recording answer refused: \(String(describing: error))")
             }
         }
     }
@@ -242,6 +297,7 @@ final class CallRecordingController: ObservableObject {
     func callEnded() {
         finishCapture()
         phase = .idle
+        isRegimeRefused = false
     }
 
     // MARK: - Capture
@@ -252,17 +308,25 @@ final class CallRecordingController: ObservableObject {
 
     private func beginCapture(callId: String, recordingId: String, kind: CallRecordingKind) {
         guard activeCapture == nil else { return }
+        let conversationId = host?.conversationId
+        guard !isKnownEndToEnd(conversationId) else {
+            return abandonCapture(callId: callId, recordingId: recordingId, notice: .unavailable(code: CallRecordingRefusal.endToEndCode))
+        }
         let fileURL = fileDirectory.appendingPathComponent("appel-\(callId)-\(recordingId).\(kind.fileExtension)")
         do {
             try recorder(for: kind).start(fileURL: fileURL)
-            activeCapture = (callId, recordingId, kind)
+            activeCapture = Capture(callId: callId, recordingId: recordingId, kind: kind, conversationId: conversationId)
         } catch {
             logger.error("call recording capture failed: \(error.localizedDescription)")
-            phase = .idle
-            notice = .saveFailed
-            pendingStopEmission = Task { [weak self] in
-                try? await self?.socket.stopCallRecording(callId: callId, recordingId: recordingId)
-            }
+            abandonCapture(callId: callId, recordingId: recordingId, notice: .saveFailed)
+        }
+    }
+
+    private func abandonCapture(callId: String, recordingId: String, notice: CallRecordingNotice) {
+        phase = .idle
+        self.notice = notice
+        pendingStopEmission = Task { [weak self] in
+            try? await self?.socket.stopCallRecording(callId: callId, recordingId: recordingId)
         }
     }
 
@@ -279,7 +343,7 @@ final class CallRecordingController: ObservableObject {
     private func save(
         capturer: any CallRecordingServiceProviding,
         fileURL: URL,
-        capture: (callId: String, recordingId: String, kind: CallRecordingKind)
+        capture: Capture
     ) async {
         let callId = capture.callId
         let recordingId = capture.recordingId
@@ -290,6 +354,11 @@ final class CallRecordingController: ObservableObject {
         }
         do {
             deposited = try await capturer.finish(fileURL)
+            // La conversation a pu passer au bout en bout pendant l'appel : le fichier reste ici, puis s'efface.
+            guard await gateResolver.gate(conversationId: capture.conversationId).allowsCaptions else {
+                notice = .unavailable(code: CallRecordingRefusal.endToEndCode)
+                return
+            }
             let attachmentId = try await uploader.upload(fileURL: deposited, mimeType: capture.kind.mimeType)
             try await link(callId: callId, recordingId: recordingId, attachmentId: attachmentId, attempt: 1)
             notice = .saved

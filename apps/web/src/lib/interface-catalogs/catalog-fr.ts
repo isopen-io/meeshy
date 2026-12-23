@@ -413,8 +413,6 @@ const fr = {
   'profile.section.contact': 'CONTACT',
   'profile.section.languages': 'LANGUES',
   'profile.language.intro': 'Le contenu est traduit dans la première de ces langues qui est disponible.',
-  'profile.section.stats': 'STATISTIQUES',
-  'profile.section.member_since': 'MEMBRE DEPUIS',
   'profile.first_name': 'Prénom',
   'profile.last_name': 'Nom',
   'profile.username': 'Pseudo',
@@ -450,9 +448,6 @@ const fr = {
   'profile.stats.loading': 'Chargement des statistiques',
   'profile.progression.title': 'Ma Légende',
   'profile.progression.subtitle': 'Badges, niveau et série',
-  'profile.friend_requests': "Demandes d'amis",
-  'profile.friend_requests.count.one': '{count} demande en attente',
-  'profile.friend_requests.count.other': '{count} demandes en attente',
 
   'settings.title': 'Réglages',
   'settings.my_profile': 'Mon profil',

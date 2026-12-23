@@ -81,7 +81,7 @@ class ConversationRepository @Inject constructor(
     syncMetaDao: SyncMetaDao,
     private val outboxRepository: OutboxRepository,
     syncAccountProvider: SyncAccountProvider = SyncAccountProvider.None,
-    endToEndRegimeLedger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
+    private val endToEndRegimeLedger: EndToEndRegimeLedger = EndToEndRegimeLedger.None,
     private val fence: AccountFence? = null,
     presenceSink: ServedPresenceSink = ServedPresenceSink.None,
     syncDelta: SyncDeltaFetching = SyncDeltaFetching.None,
@@ -787,10 +787,14 @@ class ConversationRepository @Inject constructor(
         return true
     }
 
-    /** [declaration] : ce qui a été lu et dans quelle langue, résolu à la composition (jamais à l'envoi de la file). */
+    /**
+     * [declaration] : ce qui a été lu et dans quelle langue, résolu à la composition (jamais à l'envoi de la file). Une
+     * conversation vue chiffrée de bout en bout n'écrit aucune langue dans la file (#26121).
+     */
     private suspend fun queueReadReceipt(id: String, declaration: ReadReceiptPayload? = null) {
-        val stamped = declaration?.takeIf { it.caughtUpToMessageId != null }
-            ?: (declaration ?: ReadReceiptPayload()).copy(readThroughAt = lastMessageInstant(id))
+        val declared = if (endToEndRegimeLedger.isSealed(id)) declaration?.withoutLanguages() else declaration
+        val stamped = declared?.takeIf { it.caughtUpToMessageId != null }
+            ?: (declared ?: ReadReceiptPayload()).copy(readThroughAt = lastMessageInstant(id))
         outboxRepository.enqueue(
             OutboxMutation(
                 kind = OutboxKind.READ_RECEIPT,

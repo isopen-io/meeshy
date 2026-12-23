@@ -64,7 +64,7 @@ const stopped = (reason: string, wasRecording: boolean) => ({ callId: CALL, reco
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function harness(options: { readonly ack?: unknown; readonly outcome?: CallRecordingOutcome } = {}) {
+function harness(options: { readonly ack?: unknown; readonly outcome?: CallRecordingOutcome; readonly sealed?: () => boolean } = {}) {
   const calls = createCallStore();
   calls.setState({ call: activeCall() });
   const store = createCallRecordingStore();
@@ -82,6 +82,7 @@ function harness(options: { readonly ack?: unknown; readonly outcome?: CallRecor
         return options.ack ?? { success: true, recordingId: REC };
       },
     }),
+    serverMayRecord: () => options.sealed?.() !== true,
     loadRecorder: async () => (target) => {
       const entry = { ...target, stops: 0 };
       recorders.push(entry);
@@ -147,6 +148,70 @@ describe('la demande — rien ne s’enregistre sans l’accord de tous', () => 
     h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, { ...started(ME), callId: 'other-call' });
     h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STOPPED, { ...stopped('stopped', true), reason: 'nope' });
     expect(h.view()).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('renoncer avant que la passerelle ait répondu (#24229, « Annuler » sur la plaque d’attente)', () => {
+  test('la demande se retire tout de suite, et s’arrête dès que son identifiant est connu', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    expect(h.view().kind).toBe('idle');
+    await asked;
+    expect(h.sent.map((sent) => sent.event)).toEqual([CLIENT_EVENTS.CALL_RECORDING_REQUEST, CLIENT_EVENTS.CALL_RECORDING_STOP]);
+    expect(h.sent[1]?.payload).toEqual({ callId: CALL, recordingId: REC });
+    expect(h.view().kind).toBe('idle');
+  });
+
+  test('les diffusions de la demande retirée ne la rallument pas, et rien ne s’enregistre', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await asked;
+    await flush();
+    expect(h.view().kind).toBe('idle');
+    expect(h.recorders).toEqual([]);
+  });
+
+  test('une diffusion de la demande retirée qui croise son arrêt, APRÈS l’accusé, ne la rallume pas non plus', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    await asked;
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STOPPED, stopped('stopped', true));
+    await flush();
+    expect(h.view().kind).toBe('idle');
+    expect(h.notice()).toBeNull();
+    expect(h.recorders).toEqual([]);
+  });
+});
+
+describe('renoncer avant l’accusé quand l’accusé se perd (#24229, audit)', () => {
+  test('la diffusion de la demande retirée suffit à l’arrêter : un accusé perdu ne laisse pas la passerelle la mener à son terme', async () => {
+    const h = harness({ ack: { success: false } });
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await asked;
+    await flush();
+    expect(h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP).map((sent) => sent.payload)).toEqual([{ callId: CALL, recordingId: REC }]);
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await flush();
+    expect(h.view().kind).toBe('idle');
+    expect(h.recorders).toEqual([]);
+  });
+
+  test('connue par sa diffusion PUIS par son accusé, la demande retirée ne s’arrête qu’une fois', async () => {
+    const h = harness();
+    const asked = h.recording.request('audio');
+    await h.recording.stop();
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(ME));
+    await asked;
+    await flush();
+    expect(h.sent.filter((sent) => sent.event === CLIENT_EVENTS.CALL_RECORDING_STOP)).toHaveLength(1);
   });
 });
 
@@ -246,5 +311,44 @@ describe('l’enregistrement — seul l’enregistreur capte, tout le monde le v
     await flush();
     await flush();
     expect(h.recorders[0]?.stops).toBe(1);
+  });
+});
+
+describe('conversation chiffrée de bout en bout — rien n’est demandé, accordé ni capté (#12963)', () => {
+  const sealedNotice = { kind: 'unavailable', code: 'E2EE_RECORDING_REFUSED' } as const;
+
+  test('la demande ne part pas, et l’avis dit pourquoi', async () => {
+    const h = harness({ sealed: () => true });
+    await h.recording.request();
+    expect(h.sent).toEqual([]);
+    expect(h.view().kind).toBe('idle');
+    expect(h.notice()).toEqual(sealedNotice);
+    expect(h.recording.allowed()).toBe(false);
+  });
+
+  test('accepter la demande d’un ancien client part en refus', async () => {
+    const h = harness({ sealed: () => true });
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_REQUESTED, requested(PEER));
+    await h.recording.answer(true);
+    expect(h.sent).toEqual([{ event: CLIENT_EVENTS.CALL_RECORDING_CONSENT, payload: { callId: CALL, recordingId: REC, accepted: false } }]);
+    expect(h.notice()).toEqual(sealedNotice);
+  });
+
+  test('un départ accordé après l’activation ne capte rien et s’arrête', async () => {
+    let sealed = false;
+    const h = harness({ sealed: () => sealed });
+    await h.recording.request();
+    sealed = true;
+    h.recording.receive(SERVER_EVENTS.CALL_RECORDING_STARTED, started(ME));
+    await flush();
+    expect(h.recorders).toEqual([]);
+    expect(h.sent.at(-1)?.event).toBe(CLIENT_EVENTS.CALL_RECORDING_STOP);
+    expect(h.notice()).toEqual(sealedNotice);
+  });
+
+  test('un refus de la passerelle garde son motif', async () => {
+    const h = harness({ ack: { success: false, code: 'E2EE_RECORDING_REFUSED' } });
+    await h.recording.request();
+    expect(h.notice()).toEqual(sealedNotice);
   });
 });

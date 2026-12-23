@@ -24,22 +24,11 @@ struct ProfileBringAction: View {
     }
 
     var body: some View {
-        if isShown, let availability = viewModel.availability {
+        if isShown || confirming, let availability = viewModel.availability {
             action(availability)
             .disabled(viewModel.isSending || availability.isExhausted || viewModel.ringing != nil)
             .accessibilityIdentifier("bring.send")
-            .confirmationDialog(
-                ProfileBringWording.confirmTitle(name: displayName),
-                isPresented: $confirming,
-                titleVisibility: .visible
-            ) {
-                Button(ProfileBringWording.confirmSend, role: .destructive) {
-                    Task { await viewModel.send(name: displayName) }
-                }
-                Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
-            } message: {
-                Text(ProfileBringWording.confirmBody(name: displayName))
-            }
+            .modifier(BringSendConfirmation(isPresented: $confirming, bring: viewModel, name: displayName))
         }
     }
 }

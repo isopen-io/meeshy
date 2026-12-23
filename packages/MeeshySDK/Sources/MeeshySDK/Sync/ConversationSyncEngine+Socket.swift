@@ -454,7 +454,7 @@ extension ConversationSyncEngine {
                 // `lastMessageOriginalLanguage` reste : le message n'a pas
                 // changé d'identité, et sans carte le résolveur ne le consulte
                 // plus. Le prochain `conversation:updated` reposera les deux.
-                updated[idx].lastMessageTranslations = nil
+                updated[idx].dropWhatDoubledTheReplacedText()
                 if let systemEvent {
                     updated[idx].lastMessageNature = (updated[idx].lastMessageNature
                         ?? LastMessageNature(messageType: "system")).replacingSystemEvent(systemEvent)

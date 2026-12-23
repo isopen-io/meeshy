@@ -67,6 +67,7 @@ final class SessionTransitionPlanTests: XCTestCase {
             .resetNotifications,
             .clearFriendships,
             .clearComposerRecents,
+            .clearLastScreen,
             .clearStickerReads,
             .clearE2EESessions,
             .stopEndToEnd,

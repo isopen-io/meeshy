@@ -10,12 +10,13 @@ import { IDLE, nextLayer, type CallScreenLayer } from './call-screen-layer';
  * #17343 — ce que la pilule porte de TEXTE au-dessus de sa rangée de base,
  * miroir de `CallPillText` (iOS, #17473) : les sous-titres et le journal vivent
  * DANS son verre, en duo comme en groupe ; le journal s'ouvre à la place des
- * sous-titres ; (…) les range tous deux et refermer les actions les rend ; un
- * toucher qui range la pilule laisse les sous-titres dans un verre sans rangée
- * (loi 11 de `docs/product/appels-vue-finale.md`).
+ * sous-titres ; (…) ouvert les GARDE (#24206, `keepsCaptionsInThePill`), une
+ * option dessinée dans la pilule les remplace ; un toucher qui range la pilule
+ * laisse les sous-titres dans un verre sans rangée (loi 11 de
+ * `docs/product/appels-vue-finale.md`), si quelqu'un a parlé.
  */
 
-const text = (layer: CallScreenLayer = IDLE, { captionsOn = true, chromeShown = true }: { captionsOn?: boolean; chromeShown?: boolean } = {}) => callPillText({ captionsOn, layer, chromeShown });
+const text = (layer: CallScreenLayer = IDLE, { captionsOn = true, chromeShown = true, hasCaptionLines = true }: { captionsOn?: boolean; chromeShown?: boolean; hasCaptionLines?: boolean } = {}) => callPillText({ captionsOn, layer, chromeShown, hasCaptionLines });
 
 const menu: CallScreenLayer = { kind: 'menu' };
 const panel = (name: 'react' | 'record' | 'people' | 'journal'): CallScreenLayer => ({ kind: 'panel', panel: name });
@@ -31,17 +32,22 @@ describe('les sous-titres, dans la pilule', () => {
   });
 });
 
-describe('(…) les range, refermer les rend', () => {
-  test('le menu ouvert range les sous-titres', () => {
-    expect(text(menu)).toBe('none');
-    expect(text(nextLayer(panel('journal'), { type: 'toggle-menu' }))).toBe('none');
+describe('#24206 — (…) ouvert garde les sous-titres (vecteurs de `CallPillText` d’iOS, #24197)', () => {
+  test('le menu ouvert montre les sous-titres, y compris par-dessus un journal rangé', () => {
+    expect(text(menu)).toBe('captions');
+    expect(text(nextLayer(panel('journal'), { type: 'toggle-menu' }))).toBe('captions');
   });
 
-  test('refermer le menu rend les sous-titres', () => {
+  test('menu ouvert, sous-titres éteints : la pilule ne porte rien', () => {
+    expect(text(menu, { captionsOn: false })).toBe('none');
+    expect(text(nextLayer(panel('journal'), { type: 'toggle-menu' }), { captionsOn: false })).toBe('none');
+  });
+
+  test('refermer le menu les garde', () => {
     expect(text(nextLayer(nextLayer(IDLE, { type: 'toggle-menu' }), { type: 'toggle-menu' }))).toBe('captions');
   });
 
-  test('une option ouverte dans la pilule remplace les sous-titres', () => {
+  test('une option ouverte remplace les sous-titres', () => {
     expect(text(panel('react'))).toBe('none');
     expect(text(panel('record'))).toBe('none');
     expect(text(panel('people'))).toBe('none');
@@ -57,9 +63,9 @@ describe('le journal, à la place des sous-titres', () => {
     expect(text(panel('journal'), { captionsOn: false })).toBe('journal');
   });
 
-  test('rangé par (…), il revient quand le menu se referme', () => {
+  test('rangé par (…), il laisse les sous-titres, et revient quand le menu se referme', () => {
     const stowed = nextLayer(panel('journal'), { type: 'toggle-menu' });
-    expect(text(stowed)).toBe('none');
+    expect(text(stowed)).toBe('captions');
     expect(text(nextLayer(stowed, { type: 'toggle-menu' }))).toBe('journal');
   });
 });
@@ -72,6 +78,17 @@ describe('un toucher range la pilule : les sous-titres restent, sans rangée (lo
   test('menu ou journal ouvert, la pilule rangée laisse aussi les sous-titres', () => {
     expect(text(menu, { chromeShown: false })).toBe('captionsAlone');
     expect(text(panel('journal'), { chromeShown: false })).toBe('captionsAlone');
+  });
+
+  test('#24206 — personne n’a encore parlé : barre masquée, aucun verre vide ne reste', () => {
+    expect(text(IDLE, { chromeShown: false, hasCaptionLines: false })).toBe('none');
+    expect(text(menu, { chromeShown: false, hasCaptionLines: false })).toBe('none');
+    expect(text(panel('journal'), { chromeShown: false, hasCaptionLines: false })).toBe('none');
+  });
+
+  test('#24206 — barre visible sans phrase, la zone dit qu’elle attend', () => {
+    expect(text(IDLE, { hasCaptionLines: false })).toBe('captions');
+    expect(text(menu, { hasCaptionLines: false })).toBe('captions');
   });
 
   test('sans sous-titres, il n’y a rien à laisser', () => {
@@ -193,6 +210,7 @@ describe('#17529 — en appel audio, le journal ouvert dans la pilule réduit l�
   test('les sous-titres, (…) ouvert par-dessus le journal et les autres options laissent l’avatar à sa taille', () => {
     expect(pillCompactsAudioStage(text())).toBe(false);
     expect(pillCompactsAudioStage(text(menu))).toBe(false);
+    expect(pillHasBaseRow(text(menu))).toBe(true);
     expect(pillCompactsAudioStage(text(nextLayer(panel('journal'), { type: 'toggle-menu' })))).toBe(false);
     expect(pillCompactsAudioStage(text(panel('react')))).toBe(false);
   });

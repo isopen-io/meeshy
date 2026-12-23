@@ -25,10 +25,9 @@ import { emitConversationActivityUpdate } from '../emitConversationActivityUpdat
  * `GET /conversations` était d'accord, donc aucun rafraîchissement ne réparait.
  *
  * Ce que ces témoins gèlent, dans l'ordre des deux formes de masquage, plus
- * l'arbitrage d'une lecture TOMBÉE — fail-CLOSED ici, à l'inverse de l'aperçu
- * poussé, et la raison est écrite sur place : ce qu'on perd en se taisant est
- * une ligne « Alice a réagi ❤️ », ce qu'on risque est le TEXTE d'un message
- * retiré.
+ * l'arbitrage d'une lecture TOMBÉE — fail-CLOSED, comme l'aperçu poussé depuis
+ * #26042 : ce qu'on perd en se taisant est une ligne « Alice a réagi ❤️ », ce
+ * qu'on risque est le TEXTE d'un message retiré, ou son existence.
  *
  * @jest-environment node
  */
@@ -114,7 +113,8 @@ describe('#20986 — l’extrait de réaction respecte le masquage PERSONNEL de 
   it('se TAIT pour qui a fait « supprimer pour moi » sur le message réagi, et sert les autres', async () => {
     const h = await pushTo({ deletedBy: ['u-bob'] });
 
-    expect(h.forReader('u-bob')?.lastReaction).toBeNull();
+    // #26042 — ni extrait ni rang : l'événement entier ne lui est plus adressé.
+    expect(h.forReader('u-bob')).toBeUndefined();
     // Le masquage est PAR LECTEUR : resserrer pour Bob ne retire rien à Carol.
     expect(h.forReader('u-carol')?.lastReaction).toMatchObject({ emoji: '❤️', excerpt: 'Le code est 4521' });
   });
@@ -126,18 +126,11 @@ describe('#20986 — l’extrait de réaction respecte le masquage PERSONNEL de 
     expect(h.forReader('u-bob')?.lastReaction).toMatchObject({ emoji: '❤️' });
   });
 
-  it('se TAIT pour TOUS quand la sonde tombe — fail-CLOSED, à l’inverse de l’aperçu poussé', async () => {
+  it('n’envoie RIEN à personne quand la sonde tombe : le rang seul dirait déjà une ligne qu’on ne doit pas connaître (#26042)', async () => {
     const h = await pushTo({ probeFails: true });
 
-    // L'aperçu poussé dégrade en OUVERT parce qu'un échec y ferait disparaître
-    // la ligne de liste entière. Ici la ligne reste, seul l'extrait se tait :
-    // les deux plateaux n'ont pas le même poids, donc les deux consommateurs
-    // de la sonde n'arbitrent pas pareil — et c'est pour ça qu'elle rend un
-    // VERDICT au lieu de décider.
-    expect(h.forReader('u-bob')?.lastReaction).toBeNull();
-    expect(h.forReader('u-carol')?.lastReaction).toBeNull();
-    // La remontée de la ligne ne dépend pas du lecteur : elle survit.
-    expect(h.forReader('u-bob')?.listRankAt).toBe(REACTION_AT.toISOString());
+    expect(h.forReader('u-bob')).toBeUndefined();
+    expect(h.forReader('u-carol')).toBeUndefined();
   });
 
   it('ne masque RIEN quand personne n’a rien masqué — le témoin de non-régression', async () => {

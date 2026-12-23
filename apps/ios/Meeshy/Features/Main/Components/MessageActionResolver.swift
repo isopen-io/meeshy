@@ -105,6 +105,8 @@ enum MoreItem: String, Equatable {
     /// **Imager** dans « Plus… » (#8692) — la même porte que l'action
     /// primaire, pour qui la cherche dans le grand menu.
     case imager
+    /// Garder le message entier au Kernel (#26055), quand la liste déborde.
+    case keepInKernel
     case language, views, reactions, transcription, sentiment, history
     case report
 }
@@ -141,6 +143,8 @@ struct MessageMenuContext: Equatable {
     /// (`KernelEntryAvailability.offersKeep`). Sans lui, « Ajouter au Kernel »
     /// n'existe pas.
     var offersKernel: Bool = false
+    /// Le message ENTIER se garde (#26055) : l'entrée ne dépend alors plus du nombre de pièces.
+    var keepsWholeMessage: Bool = false
     /// Le VERDICT de `ComposableAttachment.offers(message:)`, jamais ses
     /// ingrédients.
     ///
@@ -403,7 +407,7 @@ enum MessageActionResolver {
     static func primaryActions(_ ctx: MessageMenuContext) -> [PrimaryAction] {
         let removal: [PrimaryAction] = ctx.canDelete ? [.deleteMessage] : []
         guard !ctx.isViewOnce, !ctx.isGone else { return removal + [.more] }
-        return capped(candidates(ctx)) + removal + [.more]
+        return capped(candidates(ctx), kernelYields: ctx.keepsWholeMessage && !savesOnePiece(ctx)) + removal + [.more]
     }
 
     /// **Ce message s'image-t-il ?** — le verdict de la tuile Imager de la barre de
@@ -421,11 +425,18 @@ enum MessageActionResolver {
     /// type, Sélectionner, Enregistrer, Composer — reste à portée d'un geste.
     private static let overflowOrder: [PrimaryAction] = [.exportQuick, .exportImage, .copy, .translate, .edit]
 
-    private static func capped(_ candidates: [PrimaryAction]) -> [PrimaryAction] {
+    /// Un message porteur d'UNE pièce enregistrable : « Ajouter au Kernel » y suit « Enregistrer », à sa place.
+    private static func savesOnePiece(_ ctx: MessageMenuContext) -> Bool {
+        ctx.saveableAttachmentCount == 1 && !ctx.isSticker && !ctx.isBlurred && ctx.exits.offers(.save)
+    }
+
+    /// `kernelYields` : garder un message entier cède sa place avant tout geste quotidien (« Copier », « Répondre »).
+    private static func capped(_ candidates: [PrimaryAction], kernelYields: Bool) -> [PrimaryAction] {
         let limit = MessageActionPolicy.maxPrimaryActions
         let excess = candidates.count - limit
         guard excess > 0 else { return candidates }
-        let dropped = Set(overflowOrder.filter { candidates.contains($0) }.prefix(excess))
+        let order = kernelYields ? [.keepInKernel] + overflowOrder : overflowOrder
+        let dropped = Set(order.filter { candidates.contains($0) }.prefix(excess))
         return Array(candidates.filter { !dropped.contains($0) }.prefix(limit))
     }
 
@@ -448,9 +459,11 @@ enum MessageActionResolver {
             out.append(.exportImage)
             if ctx.hasDefaultExportFormat { out.append(.exportQuick) }
         }
-        if ctx.saveableAttachmentCount == 1 && !ctx.isSticker && showsContent && ctx.exits.offers(.save) {
+        if savesOnePiece(ctx) {
             out.append(.saveMedia)
             if ctx.offersKernel { out.append(.keepInKernel) }
+        } else if ctx.offersKernel && ctx.keepsWholeMessage && showsContent {
+            out.append(.keepInKernel)
         }
         if ctx.stickerAddable && showsContent && ctx.exits.offers(.save) { out.append(.addSticker) }
         if let favorite = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
@@ -491,6 +504,7 @@ enum MessageActionResolver {
         if ctx.canEdit && ctx.hasText { actions.append(.edit) }
         if (ctx.hasText || ctx.isSticker) && showsContent && ctx.exits.offers(.copy) { actions.append(.copy) }
         if ctx.canImagine && showsContent && ctx.exits.offers(.imagine) { actions.append(.imager) }
+        if ctx.offersKernel && ctx.keepsWholeMessage && showsContent { actions.append(.keepInKernel) }
         if ctx.canPin { actions.append(ctx.isPinned ? .unpin : .pin) }
         if ctx.canStar { actions.append(ctx.isStarred ? .unstar : .star) }
         // **La décoration, juste après le favori du MESSAGE** — c'est le

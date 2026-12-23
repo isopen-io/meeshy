@@ -35,7 +35,8 @@ export function matches(row: Row, where: Row | undefined): boolean {
     if (key === 'NOT') return matchesNegation(row, cond, matches);
     const value = row[key];
     if (cond === null) return value === null;
-    if (cond instanceof Date || typeof cond !== 'object') return cmp(value, cond) === 0;
+    // Sans cette garde, `cmp(null, 'x')` vaut 0 : un champ vide « égalait » toute chaîne.
+    if (cond instanceof Date || typeof cond !== 'object') return value !== null && value !== undefined && cmp(value, cond) === 0;
     return Object.entries(cond as Row).every(([op, arg]) => {
       if (op === 'isSet') return (value !== undefined) === arg;
       if (value === null || value === undefined) return op === 'equals' ? arg === null && value === null : false;
@@ -66,6 +67,7 @@ function pick(row: Row, select?: Row): Row {
   return Object.fromEntries(Object.keys(select).map((k) => [k, row[k] ?? null]));
 }
 
+/** `_id` est toujours unique ; `unique` nomme les index ajoutés par une migration, qu'un témoin peut retirer. */
 function table(defaults: Row = {}, unique: string[][] = []) {
   const rows: Row[] = [];
   const api = {
@@ -82,7 +84,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       return out.map((r) => pick(r, select));
     },
     async create({ data }: any) {
-      for (const keys of unique) {
+      for (const keys of [...unique, ...('id' in data ? [['id']] : [])]) {
         if (rows.some((r) => keys.every((k) => r[k] === data[k]))) throw new Error('Unique constraint');
       }
       const row = { id: objectId(), createdAt: new Date(), updatedAt: new Date(), ...defaults, ...data };
@@ -120,10 +122,10 @@ function table(defaults: Row = {}, unique: string[][] = []) {
   return api;
 }
 
-export function fakeKernelPrisma() {
+export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
   const tables = {
     kernelVault: table({ state: 'ACTIVE', epoch: 1 }, [['userId']]),
-    kernelCategoryKey: table({ mode: 'INHERITED', epoch: 1 }),
+    kernelCategoryKey: table({ mode: 'INHERITED', epoch: 1 }, categoryKeyIndex ? [['vaultId', 'category']] : []),
     kernelItem: table({ state: 'PENDING', partCount: 0 }, [['vaultId', 'clientItemId']]),
     kernelAttemptLedger: table({ consecutiveFailures: 0 }, [['vaultId']]),
     kernelDestroyToken: table({}),

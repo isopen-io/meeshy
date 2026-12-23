@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">كل رسائلك</string>
     <string name="delete_account_warning_preferences">تفضيلاتك وإعداداتك</string>
     <string name="kernel_entry_open">فتح My Kernel</string>
-    <string name="kernel_entry_summary">خزانة مشفّرة من طرف إلى طرف، تُفتح برمزك. لا أحد غيرك، ولا حتى Meeshy، يرى محتواها.</string>
+    <string name="kernel_entry_summary">خزانة مشفّرة على هاتفك، يفتحها رمزك. لا يتلقى Meeshy هذا الرمز.</string>
     <string name="kernel_title">My Kernel</string>
     <string name="legal_language_picker_a11y">لغة المستند</string>
     <string name="licenses_agpl_title">نص ترخيص AGPL-3.0</string>
@@ -273,7 +273,7 @@
     <string name="settings_notif_cat_messages">الرسائل</string>
     <string name="settings_notif_cat_social">اجتماعي</string>
     <string name="settings_notif_cat_system">النظام</string>
-    <string name="settings_notif_group_notifications">إشعارات المجموعات</string>
+    <string name="settings_notif_group_notifications">التجميع حسب المحادثة</string>
     <string name="settings_notif_show_sender_name">اسم المُرسل</string>
     <string name="settings_notif_sounds">الأصوات</string>
     <string name="settings_notif_type_comment_like">إعجابات التعليقات</string>

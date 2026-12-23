@@ -573,6 +573,9 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // L'aperçu d'un site externe (#25968) : écrit pour le navigateur, que CORS empêche de lire une autre origine. iOS lit
+  // aujourd'hui la page depuis l'appareil (`LinkPreviewStore`).
+  'LinkPreviewEndpoint.root': { issue: 25968, reason: 'GET /link-preview — l\'aperçu d\'un site externe lu par la passerelle, dont le web est le premier client' },
   // La liste de ce que le Sang ouvre (#25220) : iOS la montrera avant une demande de Sang, au rituel et dans la
   // fiche du lien (#20362).
   'RelationsEndpoint.bloodBundle': { issue: 20362, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },
@@ -653,6 +656,7 @@ const PENDING_CLIENT_ENTRIES = {
   // `AdminEndpoint` de la référence et que `AdminEndpoint.usersByUserIdSessionsRevoke` ci-dessus.
   'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
   'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
+  // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation

@@ -20,7 +20,7 @@
     <string name="settings_notification_types_search">Benachrichtigungsarten suchen</string>
     <string name="settings_notification_types_empty">Keine Benachrichtigungsart entspricht deiner Suche</string>
     <string name="settings_notif_cat_groups">Gruppen &amp; Kontakte</string>
-    <string name="settings_notif_type_conversation">Konversations-Updates</string>
+    <string name="settings_notif_type_conversation">Hinzugefügt oder entfernt</string>
     <string name="settings_notif_type_voicemail">Mailbox</string>
     <string name="settings_notif_type_friend_content">Aktivität von Freunden</string>
     <string name="settings_notif_type_group_invite">Gruppeneinladungen</string>

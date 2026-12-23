@@ -14,8 +14,8 @@
  *    rendue au demandeur par une notification (`wellbeing_answered`, `call_ask_answered`), la loi
  *    RELUE : une relation qui a baissé, un blocage, une coupure posée entre-temps ne livrent rien.
  *
- * Arrêter un Bring qu'on reçoit répond aussi « Je vais bien » à celui qui l'a sonné
- * ({@link announceFineAfterBringStop}, appelé par `bringService.settle`).
+ * La réponse donnée en arrêtant un Bring emprunte le même type `wellbeing_answered`, mais se compose chez
+ * lui (`../bring/bringPhrases.ts`, #26042) ; un arrêt simple n'annonce rien.
  *
  * Un demandeur refusé en silence reçoit le même accusé, au même instant, qu'une demande servie : le
  * travail de livraison est lancé APRÈS l'accusé (`defer`). La route n'est pas un oracle.
@@ -32,7 +32,6 @@ import {
   relationCheckAskIdSchema,
   type RelationCheckAnswer,
   type RelationCheckAnswerAck,
-  type RelationCheckAnswerVia,
   type RelationCheckAskAck,
   type RelationCheckErrorCode,
   type RelationCheckKind,
@@ -56,7 +55,7 @@ export type RelationCheckNotice =
       readonly recipientId: string;
       readonly answererId: string;
       readonly answer: RelationCheckAnswer;
-      readonly via: RelationCheckAnswerVia;
+      readonly via: 'ask';
     };
 
 export type RelationCheckDeps = {
@@ -196,18 +195,4 @@ export async function answerRelationCheck(
     .notify({ kind: 'answer', check: stored.kind, recipientId: stored.askerId, answererId, answer, via: 'ask' })
     .catch((error: unknown) => deps.report(error));
   return answered;
-}
-
-/**
- * Le destinataire d'un Bring qui a sonné vient de l'arrêter : c'est un « Je vais bien » pour celui qui
- * l'a sonné. Rien de plus que ce que l'arrêt lui apprend déjà (`bring:stopped`, raison `recipient`) —
- * le Bring l'avait JOINT, la loi du Bring était ouverte au moment de sonner.
- */
-export async function announceFineAfterBringStop(
-  deps: Pick<RelationCheckDeps, 'notify' | 'report'>,
-  pair: { readonly fromUserId: string; readonly toUserId: string },
-): Promise<void> {
-  await deps
-    .notify({ kind: 'answer', check: 'wellbeing', recipientId: pair.fromUserId, answererId: pair.toUserId, answer: 'fine', via: 'bring' })
-    .catch((error: unknown) => deps.report(error));
 }

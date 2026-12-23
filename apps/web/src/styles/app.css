@@ -24,9 +24,12 @@
    `backdrop-filter`) y fabriquait un utilitaire que rien n'emploie, avec ses
    `@property` — mesuré à ~0,1 Ko gzip de la feuille servie avant le premier
    pixel. Même arbitrage que `institutional.css` (`source(none)`), borné ici
-   aux deux sources qui ne sont jamais du code d'écran. */
+   aux sources qui ne sont jamais du code d'écran : les gates, la prose et les
+   témoins (25 utilitaires que seuls des tests citaient, 0,19 Ko gzip). */
 @source not '../../scripts';
 @source not '../../**/*.md';
+@source not '../**/*.test.ts';
+@source not '../**/*.test.tsx';
 @import '@meeshy/design-tokens/tokens.css';
 @import './ios.css';
 @import './admin.css';

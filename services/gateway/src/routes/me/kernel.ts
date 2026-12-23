@@ -20,17 +20,19 @@ import {
   KERNEL_MAX_PART_BYTES,
   KernelServiceError,
   KernelVaultService,
-  isKernelCategory,
+  isKernelFolder,
   isKernelTarget,
   kernelOrigin,
   type KernelSideEffects,
 } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
+import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
+import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 import type { MediaObjectStore } from '../../services/storage/objects/MediaObjectStore';
-import { verifyPassword } from '../../utils/password-hash.js';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import { validatePagination } from '../../utils/pagination';
 
 const logger = enhancedLogger.child({ module: 'KernelRoutes' });
@@ -79,6 +81,8 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     ? new KernelVaultService({ prisma: fastify.prisma as never, opaque, effects, destroyAt: options.destroyAt, now: options.now })
     : null;
 
+  const destroyAttempts = createKernelDestroyAttempts(fastify.redis ?? undefined);
+
   // Les parts chiffrées arrivent en octets bruts, 8 Mio au plus chacune.
   fastify.addContentTypeParser(
     'application/octet-stream',
@@ -101,7 +105,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
         const code = error.code === 'SESSION_REQUIRED' ? 'KERNEL_SESSION_REQUIRED' : `KERNEL_${error.code}`;
         return sendError(reply, ERROR_STATUS[error.code] ?? 400, error.code, { code, details: error.details });
       }
-      logger.error('kernel route failed', error);
+      logger.error('kernel route failed', loggablePrismaError(error));
       return sendInternalError(reply, 'Kernel operation failed');
     }
   };
@@ -124,6 +128,10 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       registrationRecord: str(body.registrationRecord),
       wrappedMasterKey: str(body.wrappedMasterKey),
       categories,
+      folders: Array.isArray(body.folders)
+        ? (body.folders as Array<Record<string, unknown>>).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) }))
+        : [],
+      epoch: body.epoch,
       origin: kernelOrigin(body.origin),
     }));
   }));
@@ -132,8 +140,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     const body = (request.body ?? {}) as Record<string, unknown>;
     const target = body.target ?? 'VAULT';
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
-    const context = await kernelAttemptContextFrom(request);
-    return sendSuccess(reply, await service.startUnlock(userId, target, str(body.startLoginRequest), context, session));
+    return sendSuccess(reply, await service.startUnlock(userId, target, str(body.startLoginRequest), session));
   }));
 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -186,6 +193,11 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   // ── Éléments ───────────────────────────────────────────────────────────────
 
+  fastify.post('/kernel/folders', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.createFolder(userId, session, { folder: str(body.folder), wrappedKey: str(body.wrappedKey) }));
+  }));
+
   fastify.post('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const item = await service.createItem(userId, session, {
@@ -196,7 +208,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
       cipherSize: Number(body.cipherSize),
       partCount: Number(body.partCount),
     });
-    return sendSuccess(reply, { id: item.id, state: item.state, partCount: item.partCount });
+    return sendSuccess(reply, { id: item.id, state: item.state, partCount: item.partCount, wrappedDek: item.wrappedDek });
   }));
 
   fastify.put('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -221,12 +233,17 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.get('/kernel/items', auth, handle(async ({ userId, session, service, request, reply }) => {
     const q = (request.query ?? {}) as Record<string, unknown>;
-    if (!isKernelCategory(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
+    if (!isKernelFolder(q.category)) throw new KernelServiceError('INVALID_INPUT', { reason: 'category' });
     // SSOT de la pagination (#21564) : une seule source décode une borne de page.
     const { limit } = validatePagination(undefined, typeof q.limit === 'string' ? q.limit : undefined, { defaultLimit: 50, maxLimit: 100 });
     const cursor = typeof q.cursor === 'string' && /^[a-f0-9]{24}$/.test(q.cursor) ? q.cursor : null;
     const page = await service.listItems(userId, session, q.category, cursor, limit);
     return sendSuccess(reply, page.items, { pagination: { limit, hasMore: page.hasMore, nextCursor: page.nextCursor } });
+  }));
+
+  fastify.get('/kernel/items/:id', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const { id } = request.params as { id: string };
+    return sendSuccess(reply, await service.committedItem(userId, session, id));
   }));
 
   fastify.get('/kernel/items/:id/parts/:n', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -250,10 +267,12 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   // ── Journal (N13) et destruction (N14, W1) ─────────────────────────────────
 
-  fastify.get('/kernel/attempts', auth, handle(async ({ userId, session, service, reply }) => {
+  // `?interrupted=1` : le client sait montrer une ouverture interrompue autrement qu'un échec (#26124).
+  fastify.get('/kernel/attempts', auth, handle(async ({ userId, session, service, request, reply }) => {
     await service.requireSession(userId, session);
+    const { interrupted } = request.query as Record<string, unknown>;
     const rows = await fastify.prisma.securityEvent.findMany({
-      where: { userId, eventType: { in: ['KERNEL_UNLOCKED', 'KERNEL_UNLOCK_FAILED', 'KERNEL_LOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CREATED'] } },
+      where: { userId, eventType: { in: kernelJournalTypes({ interrupted: interrupted === '1' }) } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: { eventType: true, status: true, createdAt: true, userAgent: true, geoLocation: true, ipAddress: true },
@@ -268,19 +287,40 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     })));
   }));
 
-  /** Destruction volontaire (N14) : le mot « SUPPRIMER » côté client, le mot de passe du compte ici. */
-  fastify.post('/kernel/destroy', auth, handle(async ({ userId, service, request, reply }) => {
+  /** Rend `true` quand le mot de passe du compte a été refusé — la réponse est alors partie, rien n'est effacé. */
+  const destroyRefused = async (userId: string, request: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const account = await fastify.prisma.user.findUnique({ where: { id: userId }, select: { password: true } });
-    if (!(await verifyPassword(str(body.password), account?.password))) {
-      return sendError(reply, 400, 'Invalid password', { code: 'INVALID_PASSWORD' });
+    const refusal = await kernelDestroyRefusal(destroyAttempts, { userId, account, password: str(body.password) });
+    if (!refusal) return false;
+    const { status, code, error, retryAfter } = refusal;
+    if (refusal.attemptsExhausted) {
+      await effects.recordSecurityEvent({
+        userId, eventType: 'KERNEL_DESTROY_PASSWORD_BLOCKED', severity: 'HIGH', status: 'BLOCKED',
+        description: `My Kernel: ${KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS} wrong account passwords while erasing`,
+        metadata: { attempts: KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS }, context: await kernelAttemptContextFrom(request),
+      });
     }
-    await service.destroy(userId, 'USER_REQUEST', await kernelAttemptContextFrom(request));
+    if (retryAfter !== undefined) reply.header('Retry-After', String(retryAfter));
+    sendError(reply, status, error, { code, ...(retryAfter === undefined ? {} : { details: { retryAfter } }) });
+    return true;
+  };
+
+  /** Destruction volontaire (N14) : le mot « SUPPRIMER » côté client, le mot de passe du compte ici. */
+  fastify.post('/kernel/destroy', auth, handle(async ({ userId, service, request, reply }) => {
+    // Lue avant toute attente : cette demande vise le Kernel d'aujourd'hui, pas celui qu'on recréerait pendant qu'elle traîne.
+    const epoch = await service.currentEpoch(userId);
+    if (await destroyRefused(userId, request, reply)) return reply;
+    await service.destroy(userId, 'USER_REQUEST', await kernelAttemptContextFrom(request), { epoch });
     return sendSuccess(reply, { destroyed: true });
   }));
 
-  /** Page W1 : jeton du courriel ET session du compte ; le lien seul ne détruit rien. */
+  /**
+   * Page W1 : session du compte, mot de passe, PUIS jeton du courriel. L'état du
+   * lien ne se dit qu'à qui connaît le mot de passe, et un refus ne le consomme pas.
+   */
   fastify.post('/kernel/destroy/confirm', auth, handle(async ({ userId, service, request, reply }) => {
+    if (await destroyRefused(userId, request, reply)) return reply;
     const body = (request.body ?? {}) as Record<string, unknown>;
     await service.destroyWithEmailToken(userId, str(body.token), await kernelAttemptContextFrom(request));
     return sendSuccess(reply, { destroyed: true });

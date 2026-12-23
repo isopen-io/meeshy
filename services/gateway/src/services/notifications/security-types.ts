@@ -21,4 +21,14 @@ export const SECURITY_EMAIL_NOTIFICATION_TYPES: ReadonlySet<string> = new Set<st
   'security_alert',
 ]);
 
+/**
+ * L'inactivité d'un proche (#18738) : « Tout va bien ? » et l'alerte aux Sangs. Aucun e-mail ne les porte (#26119) :
+ * sans la ligne in-app, une alerte tombée dans « Ne pas déranger » disparaissait pour toujours (#26126).
+ */
+const INACTIVITY_SAFETY_TYPES: ReadonlySet<string> = new Set<string>(['wellness_check', 'inactivity_alert']);
+
+/** Une alerte de sécurité s'ÉCRIT même sous « Ne pas déranger » ; seul le push reste soumis à la fenêtre. */
+export const survivesDoNotDisturb = (type: string): boolean =>
+  SECURITY_EMAIL_NOTIFICATION_TYPES.has(type) || INACTIVITY_SAFETY_TYPES.has(type);
+
 export const isSecurityEmailType = (type: string): boolean => SECURITY_EMAIL_NOTIFICATION_TYPES.has(type);

@@ -39,6 +39,7 @@ import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
 import { evictStaleSameUserSockets } from './call-room-eviction';
+import { createCallDeviceHolders, mirrorAnsweredElsewhere } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
@@ -47,6 +48,7 @@ import { registerCallControlEvents } from './call-controls';
 import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
+import { readCallRegime } from '../services/calls/callRegime';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
 import { prismaCallCaptureJournal } from '../services/calls/callCaptureJournal';
@@ -72,7 +74,7 @@ import {
   type CallClientReportDeps,
 } from './call-client-reports';
 import { callErrorMessageOf, parseCallHandlerError } from './utils/call-error-parsing';
-import { buildCallSilentPush, shouldMirrorAnsweredElsewhere } from '../services/call-push-mirroring';
+import { hasUserAlreadyAnswered, shouldMirrorAnsweredElsewhere } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
 import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
@@ -168,6 +170,8 @@ export class CallEventsHandler {
   private messageMeasuresBroadcaster: ((message: unknown, conversationId: string) => Promise<void>) | null = null;
   private readonly refreshLateCallSummary = createLateCallSummaryRefresher({ prisma: () => this.prisma, broadcastEdited: () => this.messageMeasuresBroadcaster, sealed: (message) => this.sealedByObsolescence(message) });
   private rateLimiter = getSocketRateLimiter();
+
+  private readonly callHolders = createCallDeviceHolders();
 
   /**
    * Consecutive degraded quality-report streaks per `${callId}:${participantId}`.
@@ -319,7 +323,7 @@ export class CallEventsHandler {
     this.callService = callService ?? new CallService(prisma);
     this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService });
     this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
-    this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), now: () => new Date() });
+    this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), regime: (callId) => readCallRegime(prisma, callId), now: () => new Date() });
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
     // call ended via a path that skipped clearBufferedOffer (error branches,
     // GC teardown). Complements the inline sweep in bufferOffer which only
@@ -1154,6 +1158,7 @@ export class CallEventsHandler {
       }
     }
     this.signalReplay.clearCall(callId);
+    this.callHolders.forgetCall(callId);
   }
 
   /**
@@ -2148,6 +2153,14 @@ export class CallEventsHandler {
         const calleeStillRinging = !callSession.answeredAt && callSession.initiatorId !== userId;
         const idempotentJoin = joinResult.rejoined === true && (alreadyInRoom || calleeStillRinging);
 
+        // #25742 — l'appareil perdant qui rejoint après le décroché reste hors de la salle.
+        if (await this.callHolders.refusesJoin({ io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, onRing: data.onRing })) {
+          socket.leave(ROOMS.call(data.callId));
+          socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
+          ack?.({ success: true, data: { callSession: callSession as unknown as CallJoinAck['data']['callSession'], iceServers } });
+          return;
+        }
+
         // Join call room
         await socket.join(ROOMS.call(data.callId));
 
@@ -2948,6 +2961,18 @@ export class CallEventsHandler {
           return;
         }
 
+        // #25742 — une seule réponse par compte se relaie, et l'appareil perdant ne signale plus rien au pair (acquitté, pour qu'il ne rejoue pas).
+        const alreadyAnswered = data.signal.type === 'answer' && hasUserAlreadyAnswered(callSession, userId);
+        const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id };
+        if (data.signal.type === 'answer'
+          ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
+          : await this.callHolders.refusesSignal(deviceClaim)) {
+          socket.leave(ROOMS.call(data.callId));
+          socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
+          ack?.({ success: true });
+          return;
+        }
+
         // TARGETED EMIT: Forward signal ONLY to the target participant's sockets
         // Resolves target userId to their socketIds within the call room
         const targetUserId = targetParticipant.participant?.userId || targetParticipant.participantId;
@@ -2990,33 +3015,14 @@ export class CallEventsHandler {
             targetUserId
           });
           await markCallParticipantsAnswered(this.prisma, answering);
-          // Audit 2026-07-11 #3 — le mirror answered-elsewhere doit partir
-          // MÊME quand l'appelant n'a aucun socket à l'instant de l'answer
-          // (churn socket mid-answer) : ce return sautait le bloc push du
-          // chemin relais, et les autres devices du callee sonnaient
-          // jusqu'à leur timeout local alors que l'appel était décroché.
-          // Même prédicat pur que la branche relais ; best-effort.
+          // Audit 2026-07-11 #3 — le mirror answered-elsewhere part MÊME quand
+          // l'appelant n'a aucun socket à l'instant de l'answer (churn) : sans
+          // lui les autres devices du callee sonnaient jusqu'à leur timeout.
           if (shouldMirrorAnsweredElsewhere({
-            signalType: data.signal.type,
-            answererUserId: userId,
-            initiatorId: callSession.initiatorId,
-            alreadyAnswered: !!callSession.answeredAt
+            signalType: data.signal.type, answererUserId: userId,
+            initiatorId: callSession.initiatorId, alreadyAnswered
           })) {
-            // Vague 104 — direct-socket twin of the push mirror just below,
-            // for the answerer's OTHER devices that DO have a live socket
-            // (see the removed call:join emit, above, for the full story).
-            socket.to(ROOMS.user(userId)).emit(CALL_EVENTS.ALREADY_ANSWERED, {
-              callId: data.callId
-            });
-            if (this.pushService) {
-              this.pushService.sendToUser(
-                buildCallSilentPush({ userId, type: 'call_answered_elsewhere', callId: data.callId })
-              ).catch((error) => {
-                logger.error('call_answered_elsewhere push failed (no-socket branch)', {
-                  callId: data.callId, userId, error
-                });
-              });
-            }
+            mirrorAnsweredElsewhere({ socket, pushService: this.pushService, callId: data.callId, userId });
           }
           refuse(CALL_ERROR_CODES.TARGET_NOT_FOUND, 'Target participant has no active connection');
           return;
@@ -3097,53 +3103,22 @@ export class CallEventsHandler {
             targetUserId,
             targetParticipant.participantId
           );
-          // `callSession` was read (line ~2302) BEFORE this update — its
-          // `answeredAt` is the true pre-update value, so this correctly
-          // identifies the FIRST answer (never a later renegotiation answer,
-          // e.g. enabling video mid-call, which would already have it set).
-          const isFirstAnswer = !callSession.answeredAt;
           // #18242 B1 — le décroché se porte par ligne : celui qui répond, et l'offrant dont l'offre est connue.
           await markCallParticipantsAnswered(this.prisma, answering);
           // #11468 — l'appareil qui répond devient la seule socket de son utilisateur dans la room.
           await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId });
           await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on answer)', { callId: data.callId, err }));
 
-          // Audit Vague 27 — relocated from call:join, where this was
-          // permanently dead: it gated on `callSession.status === 'connecting'`,
-          // a status the FSM (Item F) never actually writes (joinCallAttempt
-          // only ever transitions initiated/ringing → ringing). The real
-          // "callee answered" transition happens HERE, on the SDP answer.
-          // Mirror of the call_cancel hardening: a silent background push to
-          // the answerer's OTHER devices, for the multi-device-socketless
-          // case (VoIP push wake whose WebSocket never came up). Never for
-          // the initiator's own answer, never for a later renegotiation
-          // answer. Best-effort: a push failure must never fail the signal
-          // relay.
-          //
-          // Vague 104 — the direct-socket ALREADY_ANSWERED notification for
-          // the answerer's OTHER devices that DO have a live socket used to
-          // live in call:join, firing unconditionally on every join
-          // (including ordinary early-ring-join, see the removed emit
-          // there). It now shares this exact gate with its push twin, so
-          // both fire once, only on a genuine first answer.
+          // Audit Vague 27 / 104 — le « callee answered » réel est ICI, sur la
+          // réponse SDP (le FSM n'écrit jamais `connecting` à call:join) : push
+          // silencieuse et `call:already-answered` partagent la même porte, à la
+          // première réponse de CE compte, jamais à l'initiateur ni à une
+          // renégociation.
           if (shouldMirrorAnsweredElsewhere({
-            signalType: data.signal.type,
-            answererUserId: userId,
-            initiatorId: callSession.initiatorId,
-            alreadyAnswered: !isFirstAnswer
+            signalType: data.signal.type, answererUserId: userId,
+            initiatorId: callSession.initiatorId, alreadyAnswered
           })) {
-            socket.to(ROOMS.user(userId)).emit(CALL_EVENTS.ALREADY_ANSWERED, {
-              callId: data.callId
-            });
-            if (this.pushService) {
-              this.pushService.sendToUser(
-                buildCallSilentPush({ userId, type: 'call_answered_elsewhere', callId: data.callId })
-              ).catch((error) => {
-                logger.error('call_answered_elsewhere push failed (signal unaffected)', {
-                  callId: data.callId, userId, error
-                });
-              });
-            }
+            mirrorAnsweredElsewhere({ socket, pushService: this.pushService, callId: data.callId, userId });
           }
         }
 
@@ -3524,6 +3499,7 @@ export class CallEventsHandler {
         const participantId = await this.resolveActiveCallParticipantId(userId, data.callId);
         if (participantId) {
           this.callService.recordHeartbeat(data.callId, participantId);
+          await this.callHolders.beat({ callId: data.callId, userId, socketId: socket.id });
         }
       } catch (error) {
         logger.error('Error recording heartbeat', { error });

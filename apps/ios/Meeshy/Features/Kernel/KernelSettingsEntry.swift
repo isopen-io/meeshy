@@ -12,7 +12,7 @@ struct KernelSettingsEntry: View {
 
     private static var open: String { String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main) }
     private static var summary: String {
-        String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main)
+        String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré sur ton téléphone, ouvert par ton code. Meeshy ne reçoit pas ce code.", bundle: .main)
     }
 
     /// Le coffre à côté de sa phrase ; au-dessus d'elle quand le texte est très grand.
@@ -23,7 +23,7 @@ struct KernelSettingsEntry: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            SettingsSectionHeader(title: String(localized: "kernel.title", defaultValue: "My Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
+            SettingsSectionHeader(title: String(localized: "kernel.title", defaultValue: "Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
             MeeshyGroupCard(surface: .accent, tint: MeeshyColors.brandPrimary, label: "\(Self.open). \(Self.summary)", onPress: { isPresented = true }) {
                 layout {
                     KernelVaultArt(side: 84).accessibilityHidden(true)

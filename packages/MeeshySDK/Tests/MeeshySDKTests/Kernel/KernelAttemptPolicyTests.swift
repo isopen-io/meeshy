@@ -11,7 +11,8 @@ struct KernelAttemptPolicyTests {
     private struct Before: Decodable { let attempts: Int; let consequence: String; let lockForMs: Double }
     private struct BeforeVector: Decodable { let _label: String; let failures: Int; let destroyAt: Int; let expected: Before }
     private struct MinVector: Decodable { let destroyAt: Int; let expected: Double }
-    private struct Vectors: Decodable { let policy: [PolicyVector]; let before: [BeforeVector]; let minimumTimeToDestroyMs: [MinVector] }
+    private struct OfferVector: Decodable { let _label: String; let failures: Int; let destroyAt: Int; let expected: Bool }
+    private struct Vectors: Decodable { let policy: [PolicyVector]; let before: [BeforeVector]; let offersDestroy: [OfferVector]; let minimumTimeToDestroyMs: [MinVector] }
 
     /// `packages/MeeshySDK/Tests/MeeshySDKTests/Kernel/…` : **5** composants à retirer pour atteindre `packages/`.
     private static func load() throws -> Vectors {
@@ -37,6 +38,14 @@ struct KernelAttemptPolicyTests {
             return r.attempts != v.expected.attempts || r.consequence.rawValue != v.expected.consequence || r.lockFor * 1000 != v.expected.lockForMs
         }.map(\._label)
         #expect(failures.isEmpty, "divergences : \(failures)")
+    }
+
+    @Test func offersDestroy_matchesTheGateway_andNeverWithdraws() throws {
+        let vectors = try Self.load().offersDestroy
+        #expect(vectors.count >= 12)
+        for v in vectors { #expect(KernelAttemptPolicy.offersDestroy(failures: v.failures, destroyAt: v.destroyAt) == v.expected, "\(v._label)") }
+        #expect(!KernelAttemptPolicy.offersDestroy(failures: -1))
+        #expect(KernelAttemptPolicy.offersDestroy(failures: .max))
     }
 
     @Test func minimumTimeToDestroy_is157hAtTen_and109hAtNine() throws {

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "composer.panel.detent.compact",
+          "androidName": "composer_panel_size_compact",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.panel.detent.medium",
+          "androidName": "composer_panel_size_medium",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.panel.detent.large",
+          "androidName": "composer_panel_size_large",
+          "status": "adopted"
+        },
+        {
+          "androidName": "composer_panel_handle_grow",
+          "status": "android-only"
+        },
+        {
+          "androidName": "composer_panel_handle_shrink",
+          "status": "android-only"
+        },
+        {
+          "androidName": "composer_panel_size_whole",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import XCTest
 @testable import Meeshy
@@ -91,6 +92,172 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertFalse(model.isOpen)
         let revoked = await service.lockedSessions
         XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    /// Le code déjà parti se vérifie jusqu'au bout : un essai abandonné compterait comme une ouverture interrompue.
+    func test_unlock_goesToItsEnd_whenTheScreenClosesOrTheAppLeaves() async throws {
+        for inBackground in [false, true] {
+            let scheduler = RecordingBackgroundTasks()
+            let (model, service, _) = try await openedModel(backgroundTasks: scheduler)
+            await service.hold(.unlockStart)
+            let unlocking = Task { await model.unlock(code: "code-du-dossier-1", category: .image) }
+            await service.untilWaiting(at: .unlockStart)
+            XCTAssertEqual(scheduler.begun.filter { $0 == "kernel.unlock" }.count, 2, "l'essai tient sous une tâche d'arrière-plan")
+
+            unlocking.cancel()
+            let left = inBackground ? model.scenePhaseChanged(.background) : Task { await model.leave().value }
+            for _ in 0..<20 { await Task.yield() }
+            let early = await service.lockedSessions
+            XCTAssertEqual(early, [], "la session se révoque après l'essai qui s'en sert")
+            await service.release(.unlockStart)
+            let outcome = await unlocking.value
+            guard case .error = outcome else { return XCTFail("une sortie n'est pas un code faux : \(outcome)") }
+            XCTAssertNil(KernelUnlockView.failure(after: outcome))
+            await left?.value
+
+            let finishes = await service.finishes
+            XCTAssertEqual(finishes.count, 2, "l'ouverture, puis le dossier")
+            XCTAssertEqual(finishes.last?.session, "session-1")
+            XCTAssertEqual(finishes.last?.isCancelled, false)
+            let revoked = await service.lockedSessions
+            XCTAssertEqual(revoked, ["session-1"])
+            XCTAssertFalse(model.isOpen)
+            XCTAssertTrue(model.openedCategories.isEmpty)
+            XCTAssertEqual(scheduler.ended.count, scheduler.begun.count)
+        }
+    }
+
+    /// Quoi qu'il arrive à l'essai, la session du coffre se révoque, et aucune clé ne revient.
+    func test_leave_revokesTheSession_evenWhenTheCheckFails_orNeverAnswers() async throws {
+        for answers in [true, false] {
+            let scheduler = RecordingBackgroundTasks()
+            let (model, service, _) = try await openedModel(backgroundTasks: scheduler)
+            model.verificationPatience = answers ? .seconds(30) : .milliseconds(80)
+            await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+            {"consecutiveFailures":1,"destroyed":false,"attemptsBeforeNextConsequence":2,"nextFailureDestroys":false}
+            """.utf8)))
+            await service.hold(.unlockFinish)
+            let unlocking = Task { await model.unlock(code: "code-du-dossier-1", category: .image) }
+            await service.untilWaiting(at: .unlockFinish)
+
+            let revocation = model.leave()
+            XCTAssertNil(model.masterKeyIfOpen)
+            if answers {
+                await service.release(.unlockFinish)
+            } else {
+                scheduler.expirationHandlers.forEach { $0() }
+            }
+            await revocation.value
+            let revoked = await service.lockedSessions
+            XCTAssertEqual(revoked, ["session-1"])
+
+            await service.release(.unlockFinish)
+            _ = await unlocking.value
+            XCTAssertFalse(model.isOpen)
+            XCTAssertNil(model.masterKeyIfOpen)
+            XCTAssertNil(model.keptKeyIfOpen)
+            XCTAssertTrue(model.openedCategories.isEmpty)
+            XCTAssertThrowsError(try model.session())
+        }
+    }
+
+    /// Un autre appareil verrouille pendant la vérification d'un dossier : la session de l'essai se révoque, code juste ou non.
+    func test_unlock_lockedElsewhereMeanwhile_revokesTheSessionItUsed() async throws {
+        for isRight in [true, false] {
+            let (model, service, _) = try await openedModel()
+            if !isRight {
+                await service.rejectNextUnlock(with: try MeeshyCoders.decoder(.api).decode(KernelUnlockFailure.self, from: Data("""
+                {"consecutiveFailures":1,"destroyed":false,"attemptsBeforeNextConsequence":2,"nextFailureDestroys":false}
+                """.utf8)))
+            }
+            await service.hold(.unlockFinish)
+            let unlocking = Task { await model.unlock(code: "code-du-dossier-1", category: .image) }
+            await service.untilWaiting(at: .unlockFinish)
+
+            _ = model.stateChanged(KernelStateEvent(reason: "locked", epoch: 2, at: Date(), origin: "autre-appareil"))
+            await service.release(.unlockFinish)
+            _ = await unlocking.value
+
+            let revoked = await service.lockedSessions
+            XCTAssertEqual(revoked, ["session-1"], "code juste : \(isRight)")
+            XCTAssertFalse(model.isOpen)
+            XCTAssertTrue(model.openedCategories.isEmpty)
+        }
+    }
+
+    /// Renoncer à un message laisse aussi finir l'essai en vol avant de révoquer sa session.
+    func test_leaveAbandoning_revokesTheSessionAfterTheCheckThatUsesIt() async throws {
+        let (model, service) = try await modelChecking(KernelRevocations())
+
+        let leaving = model.leave(abandoning: try KernelKeptVaultTests.parcel())
+        try await Task.sleep(for: .milliseconds(100))
+        let early = await service.lockedSessions
+        XCTAssertEqual(early, [])
+        await service.release(.unlockFinish)
+        await leaving.value
+
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+    }
+
+    /// Quitter pendant un essai lent, puis se déconnecter : la révocation part avant que le jeton du compte ne s'efface.
+    func test_signOut_afterLeavingDuringASlowCheck_revokesWithoutWaitingForIt() async throws {
+        for abandons in [false, true] {
+            let revocations = KernelRevocations()
+            let (model, service) = try await modelChecking(revocations)
+            let keeper = KernelBackgroundKeep(center: NotificationCenter(), owner: { "compte-a" },
+                                              accounts: Empty(completeImmediately: false).eraseToAnyPublisher(),
+                                              sessionEnding: nil, revocations: revocations)
+            if abandons { model.leave(abandoning: try KernelKeptVaultTests.parcel()) } else { model.leave() }
+            await Task.yield()
+
+            let ending = Task { await keeper.endBeforeSignOut() }
+            for _ in 0..<40 where await service.lockedSessions.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+
+            let revoked = await service.lockedSessions
+            XCTAssertEqual(revoked, ["session-1"], "message abandonné : \(abandons)")
+            await service.release(.unlockFinish)
+            await ending.value
+        }
+    }
+
+    /// Un coffre ouvert dont le code d'un dossier attend encore sa réponse.
+    private func modelChecking(_ revocations: KernelRevocations) async throws -> (KernelVaultModel, MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let service = MockKernelService(status: try Self.status(failures: 0, before: 3),
+                                        grant: try Self.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey()))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
+                                     revocations: revocations, account: { "compte-a" })
+        _ = await model.unlock(code: "code-du-kernel-1")
+        await service.hold(.unlockFinish)
+        Task { _ = await model.unlock(code: "code-du-dossier-1", category: .image) }
+        await service.untilWaiting(at: .unlockFinish)
+        return (model, service)
+    }
+
+    /// Le compte a déjà changé : la révocation n'attend personne.
+    func test_leave_afterAnAccountSwitch_revokesWithoutWaitingForTheCheck() async throws {
+        let owner = AccountBox()
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let service = MockKernelService(status: try Self.status(failures: 0, before: 3),
+                                        grant: try Self.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey()))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(), account: { owner.id })
+        _ = await model.unlock(code: "code-du-kernel-1")
+        await service.hold(.unlockFinish)
+        let unlocking = Task { await model.unlock(code: "code-du-dossier-1", category: .image) }
+        await service.untilWaiting(at: .unlockFinish)
+
+        owner.id = nil
+        await model.leave().value
+
+        let revoked = await service.lockedSessions
+        XCTAssertEqual(revoked, ["session-1"])
+        await service.release(.unlockFinish)
+        _ = await unlocking.value
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(model.masterKeyIfOpen)
     }
 
     func test_leave_duringACreationInFlight_saysTheKernelExists_andRevokesTheLateSession() async throws {
@@ -310,11 +477,11 @@ final class KernelVaultModelTests: XCTestCase {
 
         let revocation = model.leave()
 
-        XCTAssertEqual(scheduler.begun, ["kernel.lock"])
+        XCTAssertEqual(scheduler.begun, ["kernel.unlock", "kernel.lock"])
         await revocation.value
         let revoked = await service.lockedSessions
         XCTAssertEqual(revoked, ["session-1"])
-        XCTAssertEqual(scheduler.ended.count, 1)
+        XCTAssertEqual(scheduler.ended.count, 2)
     }
 
     func test_backgroundTaskExpiry_endsTheTaskBeforeTheHandlerReturns() {
@@ -635,6 +802,12 @@ final class RecordingBackgroundTasks: BackgroundTaskScheduling {
     func endTask(_ identifier: UIBackgroundTaskIdentifier) { ended.append(identifier) }
 }
 
+@MainActor
+private final class AccountBox {
+    nonisolated deinit {}
+    var id: String? = "compte-a"
+}
+
 /// La progression d'une copie pour envoi, dans l'ordre où elle est dite.
 @MainActor
 final class ProgressRecord {
@@ -686,6 +859,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     func status() async throws -> KernelStatus {
+        await pass(.status)
         if statusReadsFail { throw URLError(.notConnectedToInternet) }
         return currentStatus
     }
@@ -695,32 +869,44 @@ actor MockKernelService: KernelServiceProviding {
     func serveStatus(_ status: KernelStatus) { currentStatus = status }
     /// Le prochain `unlockFinish` refuse le code avec cet état d'échec.
     private var unlockRejection: KernelUnlockFailure?
+    /// Les essais menés jusqu'au bout, avec leur session.
+    private(set) var finishes: [(session: String?, isCancelled: Bool)] = []
     func rejectNextUnlock(with failure: KernelUnlockFailure) { unlockRejection = failure }
-    func setupStart(registrationRequest: String) async throws -> String { "reg-response" }
+    /// Une époque par début de création ; `nil` : une passerelle qui ne la dit pas encore.
+    private var setupEpochs: [Int?] = []
+    private(set) var finishedEpochs: [Int?] = []
+    func serveSetupEpochs(_ epochs: [Int?]) { setupEpochs = epochs }
+    func setupStart(registrationRequest: String) async throws -> KernelSetupStarted {
+        KernelSetupStarted(registrationResponse: "reg-response", epoch: setupEpochs.isEmpty ? nil : setupEpochs.removeFirst())
+    }
     /// Les origines jointes aux requêtes qui font diffuser `kernel:state`.
     private(set) var origins: [String?] = []
     private var setupFinishError: Error?
     private var failingCodeTargets: Set<String> = []
     private var categoryGrant: KernelSessionGrant?
 
-    func failSetupFinish(with error: Error) { setupFinishError = error }
+    func failSetupFinish(with error: Error?) { setupFinishError = error }
     func failCodeFinish(for target: String) { failingCodeTargets.insert(target) }
     /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
     func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
 
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?) async throws -> KernelSessionGrant {
+    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
+                     epoch: Int?) async throws -> KernelSessionGrant {
         origins.append(origin)
+        finishedEpochs.append(epoch)
         await pass(.setupFinish)
         if let setupFinishError { throw setupFinishError }
         guard let grant else { throw KernelServiceError.server(status: 500) }
         return grant
     }
     func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted {
-        try MeeshyCoders.decoder(.api).decode(KernelService.UnlockStarted.self, from: Data("""
+        await pass(.unlockStart)
+        return try MeeshyCoders.decoder(.api).decode(KernelService.UnlockStarted.self, from: Data("""
         {"loginId":"login-1","loginResponse":"resp","expiresAt":"2099-01-01T00:00:00.000Z"}
         """.utf8))
     }
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
+        finishes.append((session, Task.isCancelled))
         await pass(.unlockFinish)
         if let rejection = unlockRejection {
             unlockRejection = nil
@@ -732,7 +918,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
+    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -752,6 +938,12 @@ actor MockKernelService: KernelServiceProviding {
     func release(_ step: Step) {
         held.remove(step)
         gates.removeValue(forKey: step)?.forEach { $0.resume() }
+    }
+
+    /// Une seule requête repart, dans l'ordre d'arrivée ; les autres attendent encore.
+    func releaseOne(_ step: Step) {
+        guard !gates[step, default: []].isEmpty else { return }
+        gates[step]?.removeFirst().resume()
     }
 
     private func pass(_ step: Step) async {
@@ -850,5 +1042,14 @@ actor MockKernelService: KernelServiceProviding {
     }
     func deleteItem(itemId: String, session: String) async throws { deleted.append(itemId) }
     func attempts(session: String) async throws -> [KernelAttemptRow] { [] }
-    func destroy(accountPassword: String) async throws {}
+
+    private(set) var erasePasswords: [String] = []
+    private var eraseRefusal: KernelServiceError?
+    /// La passerelle refuse les effacements suivants.
+    func refuseErase(with error: KernelServiceError?) { eraseRefusal = error }
+
+    func destroy(accountPassword: String) async throws {
+        erasePasswords.append(accountPassword)
+        if let eraseRefusal { throw eraseRefusal }
+    }
 }

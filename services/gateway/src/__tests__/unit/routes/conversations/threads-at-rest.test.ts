@@ -82,6 +82,7 @@ async function sealed(id: string, plaintext: string, overrides: Row = {}): Promi
 async function threadApp(parent: Row, replies: Row[]): Promise<FastifyInstance> {
   const prisma = {
     ...keyStore,
+    userMessageDeletion: { findMany: async () => [] },
     message: {
       findFirst: jest.fn(async () => parent),
       findMany: jest.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValueOnce(replies).mockResolvedValue([]),

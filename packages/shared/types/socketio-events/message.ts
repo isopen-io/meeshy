@@ -384,6 +384,9 @@ export interface MessageSendData {
   readonly forwardedAttachmentIds?: readonly string[];
   /** #21177 — origine DÉCLARÉE du texte ; une valeur inconnue est ignorée par la passerelle, jamais refusée. */
   readonly origin?: unknown;
+  /** #26050 — le Bring que ce message porte ou auquel il répond : cf. `BringSendLink` (`bring.ts`). */
+  readonly bringSent?: unknown;
+  readonly bringReplyTo?: unknown;
   /**
    * Diffusion à plusieurs destinataires (PAS un transfert) : la passerelle
    * copie CÔTÉ SERVEUR les pièces jointes du message désigné, si bien que
@@ -487,6 +490,9 @@ export interface MessageSendWithAttachmentsData {
   readonly forwardedAttachmentIds?: readonly string[];
   /** #21177 — origine DÉCLARÉE du texte ; une valeur inconnue est ignorée par la passerelle, jamais refusée. */
   readonly origin?: unknown;
+  /** #26050 — le Bring que ce message porte ou auquel il répond : cf. `BringSendLink` (`bring.ts`). */
+  readonly bringSent?: unknown;
+  readonly bringReplyTo?: unknown;
   readonly isBlurred?: boolean;
   /** Voir `MessageSendData.expiresAt` — chemin HÉRITÉ, la durée fait foi. */
   readonly expiresAt?: string;

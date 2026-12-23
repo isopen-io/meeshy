@@ -20,7 +20,8 @@ import type { SelfTileCorner, TileFootprint, TileSize } from './call-self-tile';
  * Les mesures sont celles de la zone des rails (`call-rails.tsx`) : 3,5 rem
  * sous la zone sûre ({@link RAILS_TOP}), 6,5 rem au-dessus d'elle pour la
  * pilule ({@link RAILS_PILL_CLEARANCE}), jusqu'au pied de l'écran dès 35 rem de
- * large ({@link RAILS_BESIDE_PILL_WIDTH}).
+ * large ({@link RAILS_BESIDE_PILL_WIDTH}) — et au-dessus de la pilule quand elle
+ * monte sous un rail ({@link railsFoot}).
  *
  * Elle n'importe rien à l'exécution : elle vit dans le chunk des rails
  * (`budgets.json` › `call_rails`), à qui l'écran d'appel REMET ma vignette
@@ -50,15 +51,35 @@ export const NO_RAIL_CLEARANCE: RailClearance = { top: 0, bottom: 0, inline: 0 }
 
 const sideOf = (corner: SelfTileCorner, rtl: boolean): RailSide => (corner.endsWith('right') !== rtl ? 'trailing' : 'leading');
 
-function clearanceFor(tile: TileFootprint, viewport: TileSize, inset: number, length: number): RailClearance {
-  const besidePill = viewport.width >= RAILS_BESIDE_PILL_WIDTH;
-  const areaBottom = viewport.height - (besidePill ? 0 : RAILS_PILL_CLEARANCE);
+/** Ce qu'un rail prend depuis son bord : 12 de marge, un bouton de 44 et 8 de verre de chaque côté (`call-rails.tsx`). */
+const RAIL_REACH = 72;
+
+const defaultFoot = (viewport: TileSize): number => (viewport.width >= RAILS_BESIDE_PILL_WIDTH ? 0 : RAILS_PILL_CLEARANCE);
+
+type FootInput = {
+  readonly pill: { readonly left: number; readonly right: number; readonly top: number } | null;
+  readonly stage: { readonly left: number; readonly right: number; readonly bottom: number };
+  readonly viewport: TileSize;
+};
+
+/**
+ * Le pied des rails, mesuré depuis le bas de la scène : celui de la pilule au repos, ou AU-DESSUS d'elle quand
+ * elle monte (les sous-titres qu'elle porte, `(…)` ouvert, #24206) et passe sous un rail.
+ */
+export function railsFoot({ pill, stage, viewport }: FootInput): number {
+  const base = defaultFoot(viewport);
+  if (pill === null || (pill.left >= stage.left + RAIL_REACH && pill.right <= stage.right - RAIL_REACH)) return base;
+  return Math.max(base, Math.round(stage.bottom - pill.top) + RAIL_TILE_GAP);
+}
+
+function clearanceFor(tile: TileFootprint, viewport: TileSize, inset: number, length: number, foot: number): RailClearance {
+  const areaBottom = viewport.height - foot;
   const onTop = tile.corner.startsWith('top');
   const clear = Math.max(0, onTop ? tile.y + tile.height + RAIL_TILE_GAP - RAILS_TOP : areaBottom - tile.y + RAIL_TILE_GAP);
   const band = areaBottom - RAILS_TOP - clear;
   if (band >= Math.min(length, RAIL_MIN_BAND)) return onTop ? { top: clear, bottom: 0, inline: 0 } : { top: 0, bottom: clear, inline: 0 };
   const fromEdge = tile.corner.endsWith('right') ? viewport.width - inset - tile.x : tile.x + tile.width;
-  return { top: 0, bottom: besidePill ? RAILS_PILL_CLEARANCE : 0, inline: fromEdge + RAIL_TILE_GAP };
+  return { top: 0, bottom: foot === 0 ? RAILS_PILL_CLEARANCE : 0, inline: fromEdge + RAIL_TILE_GAP };
 }
 
 type ClearanceInput = {
@@ -69,11 +90,13 @@ type ClearanceInput = {
   readonly rtl: boolean;
   /** La longueur de chaque rail ({@link railLength}). */
   readonly lengths: Readonly<Record<RailSide, number>>;
+  /** Le pied des rails ({@link railsFoot}) ; absent, celui de la pilule au repos. */
+  readonly foot?: number;
 };
 
-export function railsClearance({ tile, viewport, inset = 0, rtl, lengths }: ClearanceInput): RailsClearance {
+export function railsClearance({ tile, viewport, inset = 0, rtl, lengths, foot = defaultFoot(viewport) }: ClearanceInput): RailsClearance {
   const none: RailsClearance = { leading: NO_RAIL_CLEARANCE, trailing: NO_RAIL_CLEARANCE };
   if (tile === null || tile.yields === true) return none;
   const side = sideOf(tile.corner, rtl);
-  return { ...none, [side]: clearanceFor(tile, viewport, inset, lengths[side]) };
+  return { ...none, [side]: clearanceFor(tile, viewport, inset, lengths[side], foot) };
 }

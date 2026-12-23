@@ -9,6 +9,7 @@ import { reproduceEditedMessageNotifications } from './reproduceEditedMessageNot
 import type { ReproducedNotificationAnnouncer } from '../notifications/reproducedNotifications';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { eraseSharedTranslations } from './sharedTranslationErasure';
+import { bornMaskOf } from '../../socketio/maskedReaders';
 
 const log = enhancedLogger.child({ module: 'messageEditEffects' });
 
@@ -98,8 +99,12 @@ export async function applyMessageEditEffects(
     keepSourceVersion: writtenSourceVersion(message.editedAt),
   });
 
+  // #26082 — une ligne née masquée n'est jamais entrée dans les compteurs partagés. Sans savoir si celle-ci l'est, on
+  // recompte les lignes que tous voient : c'est juste dans les deux cas.
+  const bornMask = await bornMaskOf(prisma, message.id);
   try {
-    await conversationMessageStatsService.onMessageEdited(
+    if (bornMask === 'unreadable') await conversationMessageStatsService.recomputeIfTracked(prisma, message.conversationId);
+    if (bornMask === 'clear') await conversationMessageStatsService.onMessageEdited(
       prisma,
       message.conversationId,
       statsAuthorKey(message.senderId, message.senderUserId),

@@ -43,7 +43,7 @@ final class LiveShareDispatcherTests: XCTestCase {
         let dispatcher = LiveShareDispatcher(
             forwardService: forward, api: api, queue: queue, isOnline: { online },
             conversationCreator: creator, postService: MockPostService(),
-            currentUserId: { "me" }, destinationGuard: .isolated()
+            currentUserId: { "me" }, writingAccount: { "me" }, destinationGuard: .isolated()
         )
         return SUT(dispatcher: dispatcher, api: api, queue: queue, creator: creator, forward: forward)
     }
@@ -140,6 +140,18 @@ final class LiveShareDispatcherTests: XCTestCase {
 
     private func served(_ id: String, mode: String?) -> ShareRecipient {
         ShareRecipient(conversation: MeeshyConversation(id: id, identifier: id, type: .group, encryptionMode: mode))
+    }
+
+    /// #26050 — le compte a changé depuis que cet envoi a commencé : la file de l'autre compte ne le reçoit pas.
+    func test_incomingMedia_begunByAnotherAccount_neverLeaves() async {
+        for (author, count) in [("autre", 0), ("me", 1)] {
+            let sut = makeSUT()
+            var request = incomingPhoto()
+            request.author = author
+            _ = await sut.dispatcher.deliver(request, to: served("c-1", mode: nil))
+            let calls = await sut.queue.enqueuedMediaCalls
+            XCTAssertEqual(calls.count, count)
+        }
     }
 
     /// Le serveur reçoit le clair en `server` et en `hybrid`, et le chiffre lui-même :

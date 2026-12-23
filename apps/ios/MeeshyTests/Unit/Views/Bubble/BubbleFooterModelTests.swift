@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -146,5 +147,39 @@ final class BubbleFooterModelTests: XCTestCase {
 
     func test_footerShowsRetry_trueWhenNotFailedOutgoing() {
         XCTAssertTrue(BubbleStandardLayout.footerShowsRetry(isFailedOutgoing: false))
+    }
+
+    // MARK: - #10794 : la coche « lu » se distingue sur ma bulle
+
+    private func readModel(isMe: Bool) -> BubbleFooterModel {
+        BubbleFooterModel.make(
+            timeString: "12:36", deliveryStatus: .read, isMe: isMe, isOnline: true,
+            sender: nil, flags: [], showsTranslate: false
+        )
+    }
+
+    func test_readsOnBadge_sentMessageOnFill_isTrue() {
+        XCTAssertTrue(readModel(isMe: true).readsOnBadge(in: .row))
+        XCTAssertTrue(readModel(isMe: true).readsOnBadge(in: .overlay))
+    }
+
+    func test_readsOnBadge_offBubbleOrReceived_isFalse() {
+        XCTAssertFalse(readModel(isMe: true).readsOnBadge(in: .compact))
+        XCTAssertFalse(readModel(isMe: false).readsOnBadge(in: .row))
+    }
+
+    func test_readBadge_tintOnFill_meetsTextContrast() {
+        func luminance(_ color: Color) -> Double {
+            var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+            UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+            let channels = [r, g, b].map { channel -> Double in
+                let c = Double(channel)
+                return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+        }
+        let fill = luminance(BubbleDeliveryCheck.readBadgeFill)
+        let tint = luminance(BubbleDeliveryCheck.readBadgeTint)
+        XCTAssertGreaterThanOrEqual((max(fill, tint) + 0.05) / (min(fill, tint) + 0.05), 4.5)
     }
 }

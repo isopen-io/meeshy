@@ -45,6 +45,7 @@ import {
   type ColumnPlan,
   type FieldSet,
 } from '../../utils/sparse-fieldset';
+import { loadClocksOfReaders, withOwnClock } from '../../services/conversations/ownClock';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -404,7 +405,7 @@ export function registerConversationDetailRoute(
       }
 
       const sertPreferences = isFieldServed(champs, 'userPreferences') && !authRequest.authContext.isAnonymous;
-      const conversation = await prisma.conversation.findFirst({
+      const row = await prisma.conversation.findFirst({
         where: { id: conversationId },
         select: {
           ...selectForFields(conversationDetailPlan, champs),
@@ -414,9 +415,11 @@ export function registerConversationDetailRoute(
         }
       }) as Record<string, any> | null;
 
-      if (!conversation) {
+      if (!row) {
         return refuserCommeIntrouvable(reply);
       }
+      const ownClocks = await loadClocksOfReaders(prisma, conversationId, authRequest.authContext.isAnonymous ? [] : [userId]);
+      const conversation = withOwnClock(row, ownClocks.get(userId));
 
       // Pour les DMs, pas de titre — le frontend résout le nom de l'interlocuteur.
       // Le plan garantit que `type` et `participants` sont CHARGÉS dès que

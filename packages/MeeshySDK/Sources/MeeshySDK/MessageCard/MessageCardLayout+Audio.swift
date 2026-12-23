@@ -42,7 +42,7 @@ struct MessageCardTranscriptBlock {
 
 /// Ce qu'une représentation de son sait de l'instant : l'extrait, le temps
 /// écoulé, la tête de lecture et les amplitudes de l'extrait.
-private struct MessageCardSoundMoment {
+struct MessageCardSoundMoment {
     let clip: MessageCardClip?
     let length: Double?
     let elapsed: Double?
@@ -143,12 +143,8 @@ extension MessageCardLayoutEngine {
     /// l'échelle `scale`. Animée, elle suit le VRAI temps écoulé de l'extrait :
     /// les barres jouées s'allument, le minuteur dit « 0:12 / 0:45 », le spectre danse.
     func audioOps(_ audio: MessageCardMedia, style: MessageCardAudioStyle, x: Double, y: Double, width: Double, height: Double, scale: Double) -> [MessageCardOp] {
-        let length = input.clip?.duration ?? audio.duration
-        let moment = MessageCardSoundMoment(
-            clip: input.clip, length: length, elapsed: input.time,
-            samples: audio.samples(in: input.clip), seed: audio.id
-        )
-        let clock = clockText(elapsed: input.time, length: length)
+        let moment = soundMoment(audio)
+        let clock = clockText(elapsed: input.time, length: moment.length)
         switch style {
         case .wave: return waveOps(moment, clock: clock, x: x, y: y, width: width, scale: scale)
         case .spectrum: return spectrumOps(moment, clock: clock, x: x, y: y, width: width, scale: scale)
@@ -157,8 +153,13 @@ extension MessageCardLayoutEngine {
         }
     }
 
+    func soundMoment(_ audio: MessageCardMedia) -> MessageCardSoundMoment {
+        MessageCardSoundMoment(clip: input.clip, length: input.clip?.duration ?? audio.duration, elapsed: input.time,
+                               samples: audio.samples(in: input.clip), seed: audio.id)
+    }
+
     /// Le minuteur : « 0:12 / 0:45 » en vidéo, la durée sur une image — rien s'il est masqué.
-    private func clockText(elapsed: Double?, length: Double?) -> String? {
+    func clockText(elapsed: Double?, length: Double?) -> String? {
         guard input.disposition.showsTimer else { return nil }
         guard let elapsed else { return length.map { MediaFormat.duration($0) } }
         let now = MediaFormat.duration(min(elapsed, length ?? elapsed))

@@ -33,9 +33,8 @@ import type { MeeshySocket, MeeshyIOServer } from '../typed-socket';
 import { clientDeclaredProtection } from './messageProtectionInput';
 import { sendProvenanceOf } from '../../validation/send-provenance';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { getCacheStore } from '../../services/CacheStore';
-import { isBlockedBetween } from '../../utils/blocking';
-import { blockCacheKey, BLOCK_CACHE_TTL_SECONDS } from '../../utils/block-cache';
+import { isDirectMessageBlocked } from '../../utils/direct-message-block';
+import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
 import { MessagingService } from '../../services/MessagingService';
 import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
@@ -56,6 +55,7 @@ import { offlineSignedEdit, queueSigningFields } from '../editedOfflineSigning';
 import { emitUnreadCountsToRecipients } from '../emitUnreadCountsToRecipients';
 import { ConversationBridgeService } from '../../services/ConversationBridgeService';
 import { participantUserRoomTargets } from '../emitToConversationParticipants';
+import { maskedReadersOf } from '../maskedReaders';
 import { autoDeliverToOnlineRecipients } from '../autoDeliveryReceipt';
 import { fetchParticipantSuperset } from '../participant-superset';
 import { toIsoOrNull } from '../utils/lastMessagePreviewPrism';
@@ -99,7 +99,8 @@ import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { conversationStatsService } from '../../services/ConversationStatsService';
 import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
-import { mergeTrackingLinksIntoMetadata, type LinkReconciler } from '../../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
+import type { LinkReconciler } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest } from '../../services/messaging/atRestEdit';
 import {
   admitMessageEdit,
@@ -108,6 +109,7 @@ import {
   describeEditRefusalForSocket,
 } from '../../services/messaging/messageEditAdmission';
 import { admitMessageDelete } from '../../services/messaging/messageDeleteAdmission';
+import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { writeGuardedMessageEdit } from '../../services/messaging/messageEditWrite';
 import { completeModeratedMessageRemoval, moderationReasonOf, MODERATION_REASON_MESSAGE, MODERATION_REASON_REQUIRED } from '../../services/moderation/contentRemoval';
 import { applyMessageRemovalEffects } from '../../services/messaging/messageRemovalEffects';
@@ -318,7 +320,8 @@ export class MessageHandler {
       }
 
       if (!isAnonymous && userId) {
-        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId);
+        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId)
+          && !(await bringSentGoesThrough(bringSendDepsOf(this.prisma), { ...validated, userId }));
         if (blocked) {
           this._sendError(
             callback,
@@ -429,7 +432,7 @@ export class MessageHandler {
           { ...corr, messageId: message.id }
         );
 
-        await this._notifyAgent(message);
+        if (maskedReadersOf(message).size === 0) await this._notifyAgent(message);
 
         // Le comptage du message n'est plus fait ici : il vit avec les trois
         // autres obligations post-commit, dans `runMessagePostSaveEffects`, que
@@ -502,7 +505,8 @@ export class MessageHandler {
       }
 
       if (!isAnonymous && userId) {
-        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId);
+        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId)
+          && !(await bringSentGoesThrough(bringSendDepsOf(this.prisma), { ...validated, userId }));
         if (blocked) {
           this._sendError(
             callback,
@@ -598,8 +602,9 @@ export class MessageHandler {
         // Enveloppe de chiffrement — même unité que handleMessageSend. Ce
         // chemin-ci ne la portait pas du tout : une pièce jointe envoyée dans
         // une conversation chiffrée perdait son chiffré sans qu'aucun type ni
-        // schéma ne puisse le dire.
-        encryptedPayload: toEncryptedPayload(validated),
+        // schéma ne puisse le dire. Et la SESSION, comme sur `message:send` :
+        // le relais libsignal n'admet que l'appareil lié à cette session (#10789).
+        encryptedPayload: toEncryptedPayload(validated, { sessionId: (socket.data as { sessionId?: string } | undefined)?.sessionId ?? null }),
         metadata: {
           source: 'websocket',
           socketId: socket.id,
@@ -631,7 +636,7 @@ export class MessageHandler {
           { ...corr, messageId: message.id }
         );
 
-        await this._notifyAgent(message);
+        if (maskedReadersOf(message).size === 0) await this._notifyAgent(message);
 
         // Idem : le comptage — pièces jointes comprises — vit dans
         // `runMessagePostSaveEffects`, qui lit les MIME du message committé au
@@ -725,6 +730,8 @@ export class MessageHandler {
               // #12881 — ce que la LIGNE porte : un message scellé sous e2ee ne
               // s'édite pas en clair après une désactivation.
               isEncrypted: true, encryptionMode: true, encryptedContent: true, encryptionMetadata: true,
+              // #26064 — rendues telles quelles si la conversation passe au bout en bout pendant l'écriture.
+              isEdited: true, editedAt: true, thirdPartyEditorId: true, thirdPartyEditorRole: true, translations: true,
               // Lu pour la réconciliation des mentions : une mention ajoutée en
               // éditant un message éphémère ne doit pas survivre à ce message.
               expiresAt: true,
@@ -811,9 +818,7 @@ export class MessageHandler {
       // Écrit seulement si la réconciliation a ÉTABLI quelque chose — y compris
       // l'ensemble vide, qui dit « ce texte ne porte plus d'URL ». Sur panne, la
       // base garde le mapping qu'elle avait.
-      const nextMetadata = editedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, editedLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(message.metadata, editedLinks);
 
       const { written, editedAt, editedBy } = await writeGuardedMessageEdit({
         prisma: this.prisma,
@@ -982,7 +987,8 @@ export class MessageHandler {
       // only reaches the conversation room. Mirrors broadcastNewMessage.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
-        (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err })
+        (err) => handlerLogger.warn('conversation preview fanout (edit) failed', { error: err }),
+        { about: message.id }
       );
 
       // Skip the EDITOR, not the author. Depuis que `admitMessageEdit` admet un
@@ -1028,6 +1034,7 @@ export class MessageHandler {
       });
       handlerLogger.debug('message:edit processed', { messageId: validated.messageId, userId, conversationId: message.conversationId });
     } catch (error: unknown) {
+      if (isE2eePlaintextRefusal(error)) return void this._sendGenericError(callback, error.message, socket, error.code);
       handlerLogger.error('message:edit failed', { error });
       this._sendGenericError(callback, isServerAtRestUnavailable(error) ? error.message : 'Failed to edit message', socket, isServerAtRestUnavailable(error) ? error.code : undefined);
     }
@@ -1191,7 +1198,8 @@ export class MessageHandler {
       // helper, consistent with the lastMessageAt recompute above.
       await emitConversationPreviewUpdate(
         this.prisma, this.io, message.conversationId, userId,
-        (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err })
+        (err) => handlerLogger.warn('conversation preview fanout (delete) failed', { error: err }),
+        { about: message.id }
       );
 
       // Le badge de non-lus doit ce retrait aux mêmes destinataires.
@@ -1208,7 +1216,7 @@ export class MessageHandler {
       // modérateur qui supprime le message d'un autre est, lui, un destinataire
       // à rafraîchir. C'est exactement le contrat de l'unité partagée avec les
       // trois transports d'envoi.
-      await this._updateUnreadCounts(message.senderId, message.conversationId);
+      await this._updateUnreadCounts(message.senderId, message.conversationId, undefined, message.id);
 
       // Skip the DELETER, not the author. A moderator/admin may delete another
       // user's message (`message.senderId` is the author's participant id, not
@@ -1262,7 +1270,7 @@ export class MessageHandler {
       // DB side-effect (cache warm-up for `conversation:stats`) and must
       // not block the emit. Previously awaited via Promise.allSettled which
       // added the full stats write latency (~10–50ms) to every broadcast.
-      conversationStatsService.updateOnNewMessage(
+      if (maskedReadersOf(message).size === 0) conversationStatsService.updateOnNewMessage(
         this.prisma,
         conversationId,
         message.originalLanguage || 'fr',
@@ -1371,7 +1379,7 @@ export class MessageHandler {
       // la diffusion : la réciprocité des sources de transfert a besoin des
       // lecteurs du salon pour décider qui a droit à la provenance — une
       // liste, un lecteur.
-      const sharedParticipants = await fetchParticipantSuperset(this.prisma, normalizedId, 'socket');
+      const sharedParticipants = await fetchParticipantSuperset(this.prisma, normalizedId, 'socket', { without: maskedReadersOf(message) });
 
       const room = ROOMS.conversation(normalizedId);
 
@@ -1418,7 +1426,7 @@ export class MessageHandler {
           broadcastPayload,
           userRoom: (key) => ROOMS.user(key),
           quoted: message.replyTo,
-          senderKeys: [senderUserId, message.senderId],
+          senderKeys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId],
         });
 
       // L'émission — diffusion de room, masqués, filtre de langue opt-in
@@ -1459,6 +1467,7 @@ export class MessageHandler {
         senderParticipantId: message.senderId,
         senderSocket,
         hiddenKeys,
+        withheldKeys: maskedReadersOf(message),
         payloadForKey,
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
@@ -1962,7 +1971,8 @@ export class MessageHandler {
   private async _updateUnreadCounts(
     senderId: string,
     conversationId: string,
-    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[]
+    preloadedParticipants?: { id: string; userId: string | null; joinedAt: Date }[],
+    about?: string
   ): Promise<void> {
     await emitUnreadCountsToRecipients({
       io: this.io,
@@ -1970,7 +1980,7 @@ export class MessageHandler {
       readStatusService: this.readStatusService,
       bridgeService: this.bridgeService,
       conversationId,
-      senderId,
+      senderId, about,
       participants: preloadedParticipants,
       onError: (error) => handlerLogger.warn('unread count update failed', { error }),
     });
@@ -2053,41 +2063,7 @@ export class MessageHandler {
     conversationId: string,
     userId: string
   ): Promise<boolean> {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { id: conversationId },
-      select: {
-        type: true,
-        participants: {
-          where: { isActive: true },
-          select: { userId: true }
-        }
-      }
-    });
-    if (!conversation || (conversation.type !== 'direct' && conversation.type !== 'dm')) {
-      return false;
-    }
-    const otherMemberIds = conversation.participants
-      .map(p => p.userId)
-      .filter((id): id is string => id !== null && id !== userId);
-    if (otherMemberIds.length === 0) {
-      return false;
-    }
-    const cacheStore = getCacheStore();
-    for (const otherId of otherMemberIds) {
-      const cacheKey = blockCacheKey(userId, otherId);
-      const cached = await cacheStore.get(cacheKey);
-      let blocked: boolean;
-      if (cached !== null) {
-        blocked = cached === '1';
-      } else {
-        blocked = await isBlockedBetween(this.prisma, userId, otherId);
-        await cacheStore.set(cacheKey, blocked ? '1' : '0', BLOCK_CACHE_TTL_SECONDS);
-      }
-      if (blocked) {
-        return true;
-      }
-    }
-    return false;
+    return isDirectMessageBlocked(this.prisma, conversationId, userId);
   }
 
   /**

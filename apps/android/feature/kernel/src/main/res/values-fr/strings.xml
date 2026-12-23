@@ -4,4 +4,14 @@
     <string name="kernel_attempt_failed">Échouée</string>
     <string name="kernel_journal_loading">Lecture du journal des tentatives</string>
     <string name="kernel_keep_device_memory">Ce téléphone manque de mémoire libre pour ajouter ce fichier maintenant.</string>
+    <string name="kernel_error_password_not_set">Ton compte n’a pas encore de mot de passe. Crée-en un pour effacer ton Kernel.</string>
+    <string name="kernel_error_too_many_attempts">Trop d’essais. Réessaie dans une heure.</string>
+    <string name="kernel_destroy_create_password">Créer un mot de passe</string>
+    <string name="kernel_keep_line_preview">Aperçu</string>
+    <string name="kernel_keep_line_remove">Retirer</string>
+    <string name="kernel_keep_line_removeNamed">Retirer %1$s</string>
+    <string name="kernel_attempt_interrupted">Ouverture interrompue</string>
+    <string name="kernel_pause_interrupted">Plusieurs ouvertures ont été interrompues. Tes essais restants ne changent pas.</string>
+    <string name="kernel_error_interrupted">Une ouverture a été interrompue. Réessaie un peu plus tard.</string>
+    <string name="kernel_error_in_progress">Une autre ouverture est déjà en cours. Réessaie un peu plus tard.</string>
 </resources>

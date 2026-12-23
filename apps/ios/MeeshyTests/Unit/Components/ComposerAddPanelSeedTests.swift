@@ -28,11 +28,12 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertTrue(seed.accepts.isSuperset(of: [.publication, .photo, .video, .audio, .document, .poll, .contact, .meeshy, .kernel]))
     }
 
-    func test_seed_conversationEndToEnd_anyAllowance_offersNoTab() {
+    func test_seed_conversationEndToEnd_offersOnlyWhatTheDeviceSeals() {
         let seed = conversation(refusal: .contentUnsealable)
         XCTAssertTrue(seed.isEndToEnd)
-        XCTAssertEqual(seed.offeredTabs, [])
-        XCTAssertNil(seed.openingTab(among: seed.offeredTabs))
+        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location], "pièces chiffrées (#10789), lieu scellé (#12526)")
+        XCTAssertFalse(seed.offer.sources, "l'espace Meeshy partirait en clair")
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
     }
 
     func test_seed_guest_unrestricted_offersNeitherPollNorSpaceNorKernel() {
@@ -52,10 +53,10 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(seed.offeredTabs, [])
     }
 
-    func test_seed_conversationEndToEnd_declaringEverything_stillOffersNoTab() {
+    func test_seed_conversationEndToEnd_declaringEverything_stillOffersOnlyWhatTheDeviceSeals() {
         let seed = ComposerAddPanelSeed(destination: .conversation, accepts: Set(ComposerAddPanelSeed.Kind.allCases),
                                         initialTab: .gallery, selection: .multiple(limit: 10), isEndToEnd: true)
-        XCTAssertEqual(seed.offeredTabs, [])
+        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location])
     }
 
     /// L'offre de la barre EST la projection de la graine (une source de vérité).
@@ -138,7 +139,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         for path in ["Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift",
                      "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift",
                      "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
-                     "Meeshy/Features/Contacts/ProfileQuickComposer.swift"] {
+                     "Meeshy/Features/Contacts/QuickComposerBar.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
             XCTAssertTrue(source.contains("onRecentMediaSelected:"), "\(path) : la Galerie n'est qu'une porte vers la photothèque.")
         }
@@ -197,8 +198,8 @@ final class ComposerAddPanelSeedTests: XCTestCase {
 
     /// Le message rapide d'un profil acceptait la vidéo et n'en montrait aucune (`matching: .images`).
     func test_profileQuick_pickerShowsWhatItsSeedAccepts_andImportsVideosByFile() throws {
-        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift"))
-        XCTAssertTrue(source.contains("matching: .accepting(ComposerAddPanelSeed.profileQuick.libraryKinds)"),
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/QuickComposerBar.swift"))
+        XCTAssertTrue(source.contains("matching: .accepting(seed.libraryKinds)"),
                       "Le sélecteur ne lit pas la graine.")
         XCTAssertFalse(source.contains("matching: .images"), "Le sélecteur cache les vidéos que la graine accepte.")
         XCTAssertTrue(source.contains("PickedMedia.loadVideoFile("), "Une vidéo choisie doit entrer par son fichier.")
@@ -226,7 +227,9 @@ final class ComposerAddPanelSeedTests: XCTestCase {
             "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift": "addPanelSeed: .comment",
             "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift": "addPanelSeed: .storyReply",
             "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift": "addPanelSeed: .mediaReply",
-            "Meeshy/Features/Contacts/ProfileQuickComposer.swift": "addPanelSeed: .profileQuick",
+            "Meeshy/Features/Contacts/ProfileQuickComposer.swift": "seed: .profileQuick",
+            "Meeshy/Features/Contacts/QuickComposerBar.swift": "addPanelSeed: seed",
+            "Meeshy/Features/Bring/BringReplyComposer.swift": "seed: .bringReply",
             "Meeshy/Features/Main/Views/ConversationView+Composer.swift": "ComposerAddPanelSeed.conversation(",
             "Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift": ".scene(governedBy: selectedFormat",
         ]

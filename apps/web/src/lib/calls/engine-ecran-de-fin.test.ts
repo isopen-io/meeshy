@@ -6,7 +6,6 @@ import { DIRECT, harness } from '@/test-support/call-engine-harness';
 import { canRetry } from './call-view';
 import { resetCallTransportForTests } from './call-transport';
 import { ENDED_RETRY_SCREEN_MS, ENDED_SCREEN_MS } from './engine';
-import { voicemailOfferOf } from './voicemail-offer';
 
 /**
  * L'ÉCRAN DE FIN COMME iOS ET ANDROID (#25523) — iOS `CallRetryPolicy` : « Réessayer » seulement
@@ -36,7 +35,7 @@ describe('l’écran de fin', () => {
     const ended = h.call();
     expect(ended?.phase).toMatchObject({ kind: 'ended', reason: 'missed' });
     expect(ended !== null && canRetry(ended)).toBe(false);
-    expect(ended !== null && voicemailOfferOf(ended) !== null).toBe(true);
+    expect(ended?.voicemail ?? null).not.toBeNull();
     h.advance(9_999);
     expect(h.call()?.phase.kind).toBe('ended');
     h.advance(1);
@@ -47,7 +46,7 @@ describe('l’écran de fin', () => {
     const h = await callerThenMissed(true);
     const ended = h.call();
     expect(ended?.phase).toMatchObject({ kind: 'ended', reason: 'missed' });
-    expect(ended !== null && (canRetry(ended) || voicemailOfferOf(ended) !== null)).toBe(false);
+    expect(ended !== null && (canRetry(ended) || ended.voicemail !== null)).toBe(false);
     h.advance(1_499);
     expect(h.call()?.phase.kind).toBe('ended');
     h.advance(1);
@@ -78,5 +77,36 @@ describe('l’écran de fin', () => {
     expect(h.call()?.phase.kind).toBe('ended');
     h.advance(1);
     expect(h.call()).toBeNull();
+  });
+
+  test('manqué vers une conversation chiffrée de bout en bout : aucune offre, fermé à 1,5 s (#26110)', async () => {
+    const h = harness({ servesPlaintext: () => false });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_MISSED, MISSED);
+    expect(h.call()?.voicemail).toBeNull();
+    h.advance(1_499);
+    expect(h.call()?.phase.kind).toBe('ended');
+    h.advance(1);
+    expect(h.call()).toBeNull();
+  });
+
+  test('en échec vers une conversation chiffrée : « Réessayer » seul, l’écran tient ses 12 s', async () => {
+    const h = harness({ servesPlaintext: () => false });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_ENDED, { callId: 'call-1', duration: 0, endedBy: 'peer', reason: 'failed' });
+    expect(h.call()?.voicemail).toBeNull();
+    h.advance(11_999);
+    expect(h.call()?.phase.kind).toBe('ended');
+    h.advance(1);
+    expect(h.call()).toBeNull();
+  });
+
+  test('le régime se demande pour la conversation de l’appel', async () => {
+    const asked: string[] = [];
+    const h = harness({ servesPlaintext: (conversationId) => asked.push(conversationId) > 0 });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_MISSED, MISSED);
+    expect(asked).toEqual(['c-1']);
+    expect(h.call()?.voicemail).toEqual({ callId: 'call-1', conversationId: 'c-1' });
   });
 });

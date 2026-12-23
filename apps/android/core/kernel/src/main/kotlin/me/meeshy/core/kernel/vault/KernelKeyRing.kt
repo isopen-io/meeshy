@@ -10,6 +10,7 @@ import me.meeshy.core.kernel.service.KernelCategory
 internal class KernelKeyRing {
     private var masterKey: ByteArray? = null
     private val categoryKeys = mutableMapOf<KernelCategory, ByteArray>()
+    private var keptKey: ByteArray? = null
     private var token: String? = null
     private var expiresAt: Long? = null
 
@@ -23,23 +24,39 @@ internal class KernelKeyRing {
      * [forget] : une ouverture dont le déchiffrement a été doublé par une sortie n'installe rien (audit #23850).
      */
     @Synchronized
-    fun adopt(at: Int, token: String, expiresAt: Long?, masterKey: ByteArray, categoryKeys: Map<KernelCategory, ByteArray>): KernelAdoption {
+    fun adopt(at: Int, token: String, expiresAt: Long?, masterKey: ByteArray, categoryKeys: Map<KernelCategory, ByteArray>, keptKey: ByteArray? = null): KernelAdoption {
         if (epoch != at) return KernelAdoption.Refused
         val previous = this.token.takeIf { it != token }
         wipe()
         this.masterKey = masterKey.copyOf()
         categoryKeys.forEach { (category, key) -> this.categoryKeys[category] = key.copyOf() }
+        this.keptKey = keptKey?.copyOf()
         this.token = token
         this.expiresAt = expiresAt
         return KernelAdoption.Adopted(previous)
     }
 
-    /** Ajoute la clé d'un dossier SI aucune sortie n'a eu lieu depuis [at] et qu'une session tient encore. */
+    /**
+     * Ajoute la clé d'un dossier SI aucune sortie n'a eu lieu depuis [at] et que la clé maîtresse est encore là : une
+     * ouverture en vol pendant [narrow] ne rend pas une clé que l'on vient de retirer.
+     */
     @Synchronized
     fun addCategory(at: Int, category: KernelCategory, key: ByteArray, expiresAt: Long?): Boolean {
-        if (epoch != at || token == null) return false
+        if (epoch != at || token == null || masterKey == null) return false
         categoryKeys.put(category, key.copyOf())?.fill(0)
         this.expiresAt = expiresAt
+        return true
+    }
+
+    /**
+     * Ajoute la clé des éléments gardés SI aucune sortie n'a eu lieu depuis [at] et que la clé maîtresse est encore là :
+     * une pose en vol pendant [narrow] ne rend pas une clé que l'on vient de retirer.
+     */
+    @Synchronized
+    fun addKept(at: Int, key: ByteArray): Boolean {
+        if (epoch != at || token == null || masterKey == null) return false
+        keptKey?.fill(0)
+        keptKey = key.copyOf()
         return true
     }
 
@@ -61,7 +78,8 @@ internal class KernelKeyRing {
 
     /** Moindre privilège : la clé maîtresse et les autres dossiers s'effacent, la session reste. */
     @Synchronized
-    fun narrow(to: Set<KernelCategory>) {
+    fun narrow(to: Set<KernelCategory>, keepsKept: Boolean = false) {
+        if (!keepsKept) forgetKept()
         masterKey?.fill(0)
         masterKey = null
         (categoryKeys.keys - to).forEach { categoryKeys.remove(it)?.fill(0) }
@@ -83,6 +101,8 @@ internal class KernelKeyRing {
 
     @Synchronized fun categoryKey(category: KernelCategory): ByteArray? = categoryKeys[category]?.copyOf()
 
+    @Synchronized fun keptKey(): ByteArray? = keptKey?.copyOf()
+
     @Synchronized fun masterKey(): ByteArray? = masterKey?.copyOf()
 
     @Synchronized fun touch(expiresAt: Long?) { this.expiresAt = expiresAt }
@@ -92,6 +112,12 @@ internal class KernelKeyRing {
         masterKey = null
         categoryKeys.values.forEach { it.fill(0) }
         categoryKeys.clear()
+        forgetKept()
+    }
+
+    private fun forgetKept() {
+        keptKey?.fill(0)
+        keptKey = null
     }
 }
 

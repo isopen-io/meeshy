@@ -127,6 +127,7 @@ struct iPadStoryAndLifecycleLayer: ViewModifier {
             .adaptiveOnChange(of: navigationStack) { _, stack in
                 navigationHandoff?.record(stack)
             }
+            .modifier(TabletLastScreenLayer(navigationStack: navigationStack, restore: onRestoreNavigation))
             // Parité `RootStoryDoorsLayer` : sans lui, la fenêtre iPad gardait le titre posé en largeur compacte,
             // et deux fenêtres Meeshy sous Stage Manager portaient le même.
             .adaptiveOnChange(of: sceneTitle, initial: true) { _, title in

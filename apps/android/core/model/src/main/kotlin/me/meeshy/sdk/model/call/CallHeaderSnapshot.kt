@@ -28,10 +28,19 @@ data class CallHeaderSnapshot(
         return hosting == conversationId
     }
 
+    /**
+     * #24156 — ce que l'en-tête offre à côté de la recherche : dans la conversation de l'appel, le COMPTEUR seul
+     * (toucher = retour à l'appel) ; ailleurs, Bring, talkie et appel.
+     */
+    fun headerOffer(conversationId: String): CallHeaderOffer =
+        if (hostsCall(conversationId)) CallHeaderOffer.CounterOnly else CallHeaderOffer.AllActions
+
     companion object {
         val IDLE = CallHeaderSnapshot(isActive = false, conversationId = null)
     }
 }
+
+enum class CallHeaderOffer { CounterOnly, AllActions }
 
 /** Ce que la place d'appel de l'en-tête montre (miroir de `CallHeaderPresentation`, iOS). */
 sealed interface CallHeaderPresentation {

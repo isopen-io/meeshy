@@ -588,7 +588,9 @@ export class PostService {
   /// Returns the post if and only if `viewerUserId` is allowed to see it,
   /// according to the post's `visibility` and `visibilityUserIds`. Unauthenticated
   /// callers (`viewerUserId === undefined`) can only see PUBLIC posts. The 404 is
-  /// indistinguishable from "doesn't exist" by design (no enumeration leak).
+  /// indistinguishable from "doesn't exist" by design (no enumeration leak);
+  /// `GET /posts/:postId` alone tells a reader who could still see it that it was
+  /// deleted (#26059, `posts/deletedForReader.ts`).
   ///
   /// View recording is NOT triggered here — callers that want to record a view
   /// must call `recordView()` explicitly (e.g., the dedicated POST /:id/view

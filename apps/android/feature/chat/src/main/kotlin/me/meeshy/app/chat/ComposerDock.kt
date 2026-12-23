@@ -1,9 +1,6 @@
 package me.meeshy.app.chat
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
@@ -14,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -83,10 +79,4 @@ internal fun composerBandCeiling(): Dp {
     val safeTop = with(density) { WindowInsets.statusBars.getTop(this).toDp().value }
     val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp().value }
     return ComposerPanelHeightLaw.bandCeiling(configuration.screenHeightDp.toFloat(), safeTop, keyboard).dp
-}
-
-/** Le emplacement d'un panneau : il occupe AU MOINS la hauteur du clavier, pour que la ligne de saisie ne bouge pas. */
-@Composable
-internal fun ComposerPanelSlot(minHeight: Dp, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().heightIn(min = minHeight)) { content() }
 }

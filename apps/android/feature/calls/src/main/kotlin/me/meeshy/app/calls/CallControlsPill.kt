@@ -63,11 +63,12 @@ private val BASE_ROW_HEIGHT = 96.dp
 /**
  * How tall the unfolded rows may be on this stage. On a group they yield so the grid keeps its 140 dp (P12.7): the
  * stage holds besides the rows its margins (four steps of [MeeshySpacing.xl]), the grid's own two [MeeshySpacing.md]
- * and the base row. Without a grid there is nothing to protect.
+ * and the base row, plus the [captionsHeight] the pill keeps with the (…) open (#24207). Without a grid there is
+ * nothing to protect.
  */
-internal fun callPillRowsMaxHeight(stageHeight: Dp, hasGrid: Boolean): Dp =
+internal fun callPillRowsMaxHeight(stageHeight: Dp, hasGrid: Boolean, captionsHeight: Dp = 0.dp): Dp =
     if (!hasGrid) ROWS_MAX_HEIGHT
-    else CallGroupStageSizing.rowsCeilingDp(stageHeight.value, STAGE_RESERVED_HEIGHT.value).dp
+    else CallGroupStageSizing.rowsCeilingDp(stageHeight.value, (STAGE_RESERVED_HEIGHT + captionsHeight).value).dp
 
 private val STAGE_RESERVED_HEIGHT = MeeshySpacing.xl * 4 + MeeshySpacing.md * 2 + BASE_ROW_HEIGHT
 
@@ -77,7 +78,7 @@ private val STAGE_RESERVED_HEIGHT = MeeshySpacing.xl * 4 + MeeshySpacing.md * 2 
  * rails on the edges instead and the pill does not grow (#17327, [CallControlsDisposition]). A panel drawn in the pill
  * REPLACES the rows, never stacks with them. It is ONE glass block that grows with what it holds, and each button
  * inside is its own glass disc (#17323). The captions live in it too, above the base row, and the journal opens in place
- * of them (#17343, [CallPillText]): (…) stows them, and the base row stays under the journal. When a touch stows the
+ * of them (#17343, [CallPillText]): the open (…) keeps the captions (#24207), and the base row stays under the journal. When a touch stows the
  * chrome and the captions stay, THIS glass stays: its base row folds out by the same morphism that unfolds the rows, the
  * glass tightens around the captions, and the base row comes back the way it left (G1.3, laws 11 and 17). Pure
  * projection: the layer, the rows and every callback come from the caller.
@@ -210,7 +211,7 @@ private fun ColumnScope.CaptionsBand(pillText: CallPillText, millis: Int, follow
  * `CallView+Pill`). Elle naît par un fondu et un agrandissement depuis le bas ; la suivante de la file prend sa place de
  * même, le verre grandissant par morphe ; « Réduire les animations » ne garde que le fondu (loi 17.10). Le conteneur, qui
  * reste, est une région vivante : TalkBack lit la plaque qui paraît sans prendre le focus, en alerte pour l'échec de mon
- * geste.
+ * geste et pour une question qui attend ma réponse.
  */
 @Composable
 private fun ColumnScope.PlaqueBand(plaque: CallPlaque?, millis: Int, scales: Boolean, follow: CallGlassFollow, row: @Composable (CallPlaque) -> Unit) {
@@ -220,7 +221,7 @@ private fun ColumnScope.PlaqueBand(plaque: CallPlaque?, millis: Int, scales: Boo
         targetState = plaque,
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { liveRegion = if (plaque?.urgent == true) LiveRegionMode.Assertive else LiveRegionMode.Polite },
+            .semantics { liveRegion = if (plaque?.urgent == true || plaque?.holdsThePill == true) LiveRegionMode.Assertive else LiveRegionMode.Polite },
         // Loi 17.2 : aucune taille animée ; la mise en page prend sa forme d'un coup et c'est le verre qui morphe.
         transitionSpec = { (fadeIn(tween(millis)) + grow) togetherWith (fadeOut(tween(millis)) + shrink) using null },
         contentKey = { it?.id },

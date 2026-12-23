@@ -13,7 +13,7 @@ import { emitMentionCreated } from '../socketio/emitMentionCreated';
 import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
 import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
-import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../services/messaging/editedMessageMetadata';
 import {
   admitMessageEdit,
   isEditRefused,
@@ -39,7 +39,10 @@ import {
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { loadPrivacyPreferencesCached } from '../services/preferences/privacy-cache';
 import { conversationBloodReaders } from '../services/traces/conversationBloodReaders';
+import { loadSealedQuoteAudience, sealedQuoteVariant } from '../socketio/quotedEphemeralAudience';
 import { broadcastMessageMutation } from '../socketio/broadcastMessageMutation';
+import { assertEditStoodOutsideEndToEnd } from '../services/messaging/writtenRegimeSettlement';
+import { isE2eePlaintextRefusal } from '../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../services/messaging/atRestEdit';
 import { buildMessageEditedCore } from '../socketio/messageEditedPayload';
@@ -295,9 +298,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // Le mapping des URLs BRUTES n'était recomposé par aucun transport
       // d'édition : il n'existait qu'à la création. Écrit seulement s'il a été
       // ÉTABLI — sur panne, la base garde celui qu'elle avait.
-      const nextMetadata = reconciledLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, reconciledLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(message.metadata, reconciledLinks);
 
       // Mettre à jour le message — garde de concurrence optimiste : n'écrire
       // que si le message est toujours non supprimé. Un `DELETE` concurrent
@@ -336,6 +337,9 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       if (editResult.count === 0) {
         return sendNotFound(reply, 'Message not found or you are not authorized to modify it', { code: 'MESSAGE_NOT_FOUND' });
       }
+
+      // #26064 — le régime relu APRÈS l'écriture : passé au bout en bout, le texte d'avant revient et l'édition est refusée.
+      await assertEditStoodOutsideEndToEnd(prisma, { messageId, conversationId: message.conversationId, editedAt, before: message });
 
       // Les effets DURABLES de l'édition — l'écart de mots et de caractères sur
       // les compteurs de la conversation. Ce transport — celui qu'emploie iOS —
@@ -469,9 +473,12 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         )
       };
 
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
       await broadcastMessageMutation({
+        sealedQuoteAudience,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -509,13 +516,14 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
       // mention non résolue.
       return sendSuccess(reply, {
-        ...transformedMessage,
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, transformedMessage),
         ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
 
     } catch (error) {
       // Décision 2026-11-01 — sans clé maîtresse, un texte au repos ne se rescelle pas : refusé, jamais écrit en clair.
+      if (isE2eePlaintextRefusal(error)) return sendBadRequest(reply, error.message, { code: error.code });
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
       }

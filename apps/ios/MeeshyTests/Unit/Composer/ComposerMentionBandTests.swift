@@ -389,7 +389,7 @@ final class ComposerMentionHostsTests: XCTestCase {
     }
 
     func test_hotesSansMentions_nOntPasDeArobase() throws {
-        for path in ["Meeshy/Features/Contacts/ProfileQuickComposer.swift",
+        for path in ["Meeshy/Features/Contacts/ProfileQuickComposer.swift", "Meeshy/Features/Contacts/QuickComposerBar.swift",
                      "Meeshy/Features/Main/Components/ComposerBarPreviewLaunch.swift"] {
             XCTAssertFalse(try source(path).contains("mentionSource"), "\(path) ne sert pas les mentions")
         }

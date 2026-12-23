@@ -42,6 +42,7 @@ const participants = (): MongoDocument[] => [
 
 function prismaOf(rows: MongoDocument[], message: MongoDocument | null = { conversationId: CONV }) {
   return {
+    userMessageDeletion: { findMany: async () => [] },
     participant: liveParticipantTable(rows),
     message: { findUnique: jest.fn(async () => message) },
   };
@@ -186,6 +187,7 @@ describe('broadcastAttachmentDeleted — l’audience vivante, puis la file', ()
     const sink: Emitted[] = [];
     const { manager, enqueue } = managerInto(sink);
     const prisma = {
+      userMessageDeletion: { findMany: async () => [] },
       participant: liveParticipantTable(participants(), {
         onRead: () => {
           throw new Error('participant.findMany down');

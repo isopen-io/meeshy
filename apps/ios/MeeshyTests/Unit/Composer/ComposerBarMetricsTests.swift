@@ -69,7 +69,7 @@ final class ComposerBarMetricsTests: XCTestCase {
 
     /// #25932 — une seule forme : aucun hôte ne règle les lignes du champ.
     func test_fieldLines_areTheSameForEveryHost() throws {
-        let host = try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift")
+        let host = try AppSourceGuard.unit("Meeshy/Features/Contacts/QuickComposerBar.swift")
         XCTAssertFalse(host.contains("textLineRange"))
         let field = try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
         XCTAssertTrue(field.contains(".lineLimit(ComposerBarMetrics.textLines)"))

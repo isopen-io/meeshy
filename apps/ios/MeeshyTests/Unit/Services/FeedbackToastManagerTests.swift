@@ -64,6 +64,49 @@ final class FeedbackToastManagerTests: XCTestCase {
         XCTAssertFalse(sut.isWindowMounted)
     }
 
+    /// Une limite ou un refus qui se corrige se lit en orange, jamais comme une panne (#26115).
+    func test_showNotice_isOrange() {
+        FeedbackToastManager.shared.showNotice("Plus de Bring aujourd’hui")
+        XCTAssertEqual(FeedbackToastManager.shared.currentToast?.type, .warning)
+    }
+
+    /// Un simple rappel n'est pas un avertissement : il garde la couleur de l'information.
+    func test_talkieHoldReminder_staysInformative() {
+        TalkieHoldReminder.show(.live)
+        XCTAssertEqual(FeedbackToastManager.shared.currentToast?.type, .info)
+    }
+
+    // MARK: - Un mot de passe ou un code refusé (#26115)
+
+    /// Quatre chiffres faux sur le pavé d'une conversation : la pilule orange le dit, plus rien ne s'écrit sur le pavé.
+    func test_wrongConversationCode_isSaidByTheOrangePill() async throws {
+        let sheet = ConversationLockSheet(mode: .openConversation, conversationId: "zz-\(UUID().uuidString)",
+                                          conversationName: "Awa", onSuccess: { XCTFail("un code faux n'ouvre rien") })
+        let screen = RenderedScreen(sheet.environmentObject(ThemeManager.shared))
+        defer { screen.dismount() }
+
+        for digit in ["1", "2", "3", "4"] { XCTAssertTrue(screen.activate(labeled: digit), digit) }
+
+        let toast = try XCTUnwrap(FeedbackToastManager.shared.currentToast)
+        XCTAssertEqual(toast.type, .warning)
+        XCTAssertEqual(toast.message, String(localized: "conversation.lock.error.codeIncorrect", defaultValue: "Code incorrect", bundle: .main))
+        XCTAssertFalse(screen.activate(labeled: toast.message, borne: 0.2), "le refus ne s'écrit plus dans la feuille")
+        try await Task.sleep(for: .milliseconds(600))
+    }
+
+    func test_passwordScreens_sayARefusalInThePill_notInThePage() throws {
+        let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Meeshy/Features")
+        for path in ["Auth/Views/LoginView.swift", "Settings/Views/ChangePasswordView.swift",
+                     "Settings/Views/TwoFactorSetupView.swift"] {
+            let source = try String(contentsOf: views.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(source.contains("FeedbackToastManager.shared.showNotice("), path)
+            for inline in ["Text(errorMessage)", "Text(codeError)", "Text(disableError)"] {
+                XCTAssertFalse(source.contains(inline), "\(path) : \(inline)")
+            }
+        }
+    }
+
     // MARK: - Show
 
     func test_show_setsCurrentToast() {

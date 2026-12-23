@@ -4,8 +4,10 @@ import {
   withoutForwardSourceOrItsPath,
 } from '../services/preferences/forward-source-visibility';
 import {
+  commonQuoteVariant,
   loadSealedQuoteAudience,
   quotedDeathFor,
+  sealedQuoteReaders,
   sealedQuoteVariant,
   type QuotedEphemeralSubject,
 } from './quotedEphemeralAudience';
@@ -47,12 +49,12 @@ export async function resolvePeerBroadcastSplit<T extends object>(
 ): Promise<PeerBroadcastSplit<T>> {
   const [forward, sealed] = await Promise.all([
     resolveForwardSourceBroadcastPayload(prisma, params),
-    loadSealedQuoteAudience(prisma, params.quoted),
+    loadSealedQuoteAudience(prisma, params.quoted, { keys: params.senderKeys }),
   ]);
   const hiddenForward = forward.forwardSourceHiddenUserIds;
   const hiddenKeys = new Set([
     ...hiddenForward,
-    ...[...sealed.keys()].filter((key) => !params.senderKeys.includes(key)),
+    ...[...sealedQuoteReaders(sealed)].filter((key) => !params.senderKeys.includes(key)),
   ]);
   const payloadForKey = (key: string): T =>
     sealedQuoteVariant(
@@ -61,7 +63,7 @@ export async function resolvePeerBroadcastSplit<T extends object>(
       hiddenForward.has(key) ? withoutForwardSourceOrItsPath(forward.peerPayload) : forward.peerPayload,
     );
   return {
-    peerPayload: forward.peerPayload,
+    peerPayload: commonQuoteVariant(sealed, forward.peerPayload),
     hiddenRooms: [...hiddenKeys].map(params.userRoom),
     hiddenKeys,
     payloadForKey,

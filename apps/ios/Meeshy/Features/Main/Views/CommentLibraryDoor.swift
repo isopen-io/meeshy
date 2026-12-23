@@ -24,9 +24,11 @@ struct CommentLibraryDoor: ViewModifier {
     @State private var items: [PhotosPickerItem] = []
     /// Vrai pendant que `items` est amorcé par la présélection : l'écho de cet amorçage n'est pas une confirmation.
     @State private var priming = false
+    @State private var inlineLibrary = ComposerInlineLibrary()
 
     func body(content: Content) -> some View {
         content
+            .environment(\.composerInlineLibrary, inlineLibrary.serving(limit: MAX_POST_MEDIA, prepare: preselection, receive: ingest))
             // `photoLibrary: .shared()` est requis pour la présélection : un `PhotosPickerItem(itemIdentifier:)` ne
             // retrouve son asset que sur la photothèque partagée. Le plafond du choix est celui de l'envoi (#6578).
             .photosPicker(isPresented: $isPresented, selection: $items, maxSelectionCount: MAX_POST_MEDIA,
@@ -47,17 +49,22 @@ struct CommentLibraryDoor: ViewModifier {
     /// Ouvre la photothèque, ce qui est joint puis la sélection de la grille cochés. Sans rien à cocher, une
     /// sélection amorcée restée d'un passage annulé est abandonnée.
     private func open(preselecting assetIds: [String]) {
-        let attached = attachedAssetIds
-        let preselection = RecentMediaAttachmentLink.pickerPreselection(
-            attached: attached, selection: assetIds, limit: MAX_POST_MEDIA)
-        library.pickerPreselection = RecentMediaAttachmentLink.preselectedAttached(
-            attached: attached, preselection: preselection)
-        let primed = preselection.map { PhotosPickerItem(itemIdentifier: $0) }
+        let primed = preselection(assetIds).map { PhotosPickerItem(itemIdentifier: $0) }
         // L'écho ne s'arme que si l'amorçage CHANGE la liaison : une liaison inchangée ne déclenche rien, et un écho
         // armé pour rien avalerait la vraie confirmation.
         priming = !primed.isEmpty && primed != items
         items = primed
         isPresented = true
+    }
+
+    /// Ce que la photothèque montre coché : les pièces jointes, puis la sélection de la grille.
+    private func preselection(_ assetIds: [String]) -> [String] {
+        let attached = attachedAssetIds
+        let preselection = RecentMediaAttachmentLink.pickerPreselection(
+            attached: attached, selection: assetIds, limit: MAX_POST_MEDIA)
+        library.pickerPreselection = RecentMediaAttachmentLink.preselectedAttached(
+            attached: attached, preselection: preselection)
+        return preselection
     }
 
     private func receive(_ picked: [PhotosPickerItem]) {
@@ -68,6 +75,11 @@ struct CommentLibraryDoor: ViewModifier {
             priming = false
             return
         }
+        ingest(picked)
+    }
+
+    /// Le choix confirmé, par la feuille ou par la photothèque montée dans le panneau.
+    private func ingest(_ picked: [PhotosPickerItem]) {
         let identifiers = picked.map(\.itemIdentifier)
         let deselected = library.deselected(returned: identifiers, liveAttachmentIds: attachments.map(\.id))
         library.pickerPreselection = []

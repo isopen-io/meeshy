@@ -65,32 +65,13 @@ nonisolated enum KernelSceneClock {
     }
 }
 
-/// Ce que chaque type de code oppose à qui devine : compté, jamais estimé.
+/// Un exemple de chaque type de code, noté par la vraie règle de solidité.
 extension KernelCodeKind {
-    /// Les codes de la longueur minimale : dix chiffres par case, ou des lettres
-    /// et des chiffres mêlés (ni tout en lettres, ni tout en chiffres).
-    nonisolated var combinations: Int {
-        switch self {
-        case .digits: Self.power(10, minimumLength)
-        case .alphanumeric: Self.power(36, minimumLength) - Self.power(26, minimumLength) - Self.power(10, minimumLength)
-        }
-    }
-
-    /// Deux chiffres significatifs, arrondis vers le bas : « plus de » reste vrai.
-    nonisolated var announcedCombinations: Int {
-        let unit = Self.power(10, max(0, String(combinations).count - 2))
-        return combinations / unit * unit
-    }
-
     /// Le code que l'aperçu tape : il respecte les règles qu'il illustre.
     nonisolated var sample: String { self == .digits ? "849273" : "k7m2p9xa" }
 
     nonisolated var sampleStrength: Int {
         KernelCodeChecklist.evaluate(sample, kind: self, personalWords: []).strength
-    }
-
-    private nonisolated static func power(_ base: Int, _ exponent: Int) -> Int {
-        (0..<exponent).reduce(1) { product, _ in product * base }
     }
 }
 
@@ -104,23 +85,26 @@ enum KernelIntroCopy {
         switch page {
         case .purpose: KernelSetupCopy.welcomeTitle
         case .adding: String(localized: "kernel.intro.adding.title", defaultValue: "Ranges-y ce que tu veux garder")
-        case .privacy: String(localized: "kernel.intro.privacy.title", defaultValue: "Toi seul peux le lire")
+        case .privacy: String(localized: "kernel.intro.privacy.title", defaultValue: "Ton code reste à toi")
         case .defense: String(localized: "kernel.intro.defense.title", defaultValue: "Il se détruit si on le force")
         }
     }
 
-    static func body(_ page: KernelIntroPage, alertsByMail: Bool) -> String {
+    static func body(_ page: KernelIntroPage, alertsByMail: Bool,
+                     keepsMessages: Bool = KernelKeptAvailability.shared.verdict() == .served) -> String {
         let attempts = KernelAttemptPolicy.destroyAt
         switch page {
         case .purpose: return KernelSetupCopy.welcomeBody
+        case .adding where keepsMessages:
+            return String(localized: "kernel.intro.adding.body.messages", defaultValue: "Appui long sur un message, un média ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .adding:
-            return String(localized: "kernel.intro.adding.body", defaultValue: "Appuie longuement sur une photo, une vidéo, un son ou un fichier, puis choisis « \(MessageActionVerb.keepInKernel.label) ».")
+            return String(localized: "kernel.intro.adding.body", defaultValue: "Appui long sur une photo, une vidéo, un son ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .privacy:
-            return String(localized: "kernel.intro.privacy.body", defaultValue: "Tout est chiffré sur ton téléphone. Ton code n'est jamais envoyé, et personne ne peut le retrouver, pas même Meeshy.")
+            return String(localized: "kernel.intro.privacy.body", defaultValue: "Tout est chiffré sur ton téléphone. Meeshy ne reçoit ni ne retrouve ton code.")
         case .defense:
             return alertsByMail
-                ? String(localized: "kernel.intro.defense.body.mail", defaultValue: "À chaque palier d'erreurs, il se met en pause et un mail t'alerte. À \(attempts) erreurs de suite, tout est effacé.")
-                : String(localized: "kernel.intro.defense.body", defaultValue: "À chaque palier d'erreurs, il se met en pause. À \(attempts) erreurs de suite, tout est effacé.")
+                ? String(localized: "kernel.intro.defense.body.mail", defaultValue: "Chaque palier d'erreurs : pause et mail d'alerte. À \(attempts) erreurs, tout s'efface.")
+                : String(localized: "kernel.intro.defense.body", defaultValue: "À chaque palier d'erreurs, pause. À \(attempts) erreurs de suite, tout est effacé.")
         }
     }
 

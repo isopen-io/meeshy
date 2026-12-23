@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel
 
 import com.google.common.truth.Truth.assertThat
+import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -85,5 +86,24 @@ class KernelCryptoVectorsTest {
         val v = obj("singleSegmentPart")
         val opened = KernelCrypto.openParts(listOf(KernelBase64Url.decode(v.text("sealed"))!!), v.text("dekHex").hexBytes())
         assertThat(opened.hex()).isEqualTo(v.text("plainHex"))
+    }
+
+    /** La passerelle refuse toute autre forme (`isSealedKey`, `isClientItemId`, `kernel-kept-store.ts`). */
+    @Test
+    fun `chaque cle scellee ici a la forme que la passerelle exige`() {
+        val sealedKey = Regex("[A-Za-z0-9_-]{80}")
+        repeat(200) {
+            val key = KernelCrypto.randomKey()
+            val wrapping = KernelCrypto.randomKey()
+            val own = KernelCrypto.ownCategoryWrappingKey(wrapping, ByteArray(64), "IMAGE")
+            val clientItemId = UUID.randomUUID().toString().uppercase()
+            assertThat(clientItemId).matches("[A-Za-z0-9_-]{1,128}")
+            listOf(
+                KernelCrypto.wrapMasterKey(key, wrapping),
+                KernelCrypto.wrapCategoryKey(key, wrapping, "IMAGE"),
+                KernelCrypto.wrapCategoryKey(key, own, "IMAGE"),
+                KernelCrypto.wrapItemKey(key, wrapping, clientItemId),
+            ).forEach { assertThat(it).matches(sealedKey.pattern) }
+        }
     }
 }

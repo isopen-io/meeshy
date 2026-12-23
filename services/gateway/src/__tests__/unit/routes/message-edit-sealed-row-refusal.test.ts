@@ -147,6 +147,7 @@ async function buildApp(row: { readonly isEncrypted: boolean; readonly encryptio
     user: { findUnique: jest.fn<any>().mockResolvedValue({ role: 'USER' }) },
     messageAttachment: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     conversation: {
+      findUnique: jest.fn<any>().mockResolvedValue({ deletedAt: null, encryptionMode: null }),
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },

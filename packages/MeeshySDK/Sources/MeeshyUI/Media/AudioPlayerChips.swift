@@ -4,7 +4,7 @@ import MeeshySDK
 // MARK: - Speed Chip
 
 /// La puce de vitesse, à droite de l'onde : le verre du kit (K01), teinté à
-/// l'accent hors ×1. Le pourcentage d'avancement se lit sous l'anneau de
+/// l'accent hors ×1. Le pourcentage d'avancement se lit au-dessus du bouton de
 /// la commande (`AudioProgressPercentBadge`, #21526), avec l'affordance plein écran.
 /// La puce se dessine petite ; sa cible prend la hauteur de la rangée, sans
 /// toucher la nappe de frottement voisine. La tenir puis glisser règle la
@@ -40,7 +40,7 @@ struct AudioPlayerSpeedChip: View {
                                    defaultValue: "Vitesse de lecture \(speed.label)",
                                    bundle: .module))
         .playbackHoldAdjust(PlaybackAdjustment(speed: speed, onSpeed: onSpeed), isDark: isDark,
-                            showsReadout: false, onTap: onCycleSpeed)
+                            showsSpeed: false, onTap: onCycleSpeed)
     }
 }
 

@@ -99,7 +99,27 @@ enum MessageExitTransport {
     static func keepInKernel(_ message: Message, piece attachmentId: String? = nil, through coordinator: MediaSaveCoordinator) -> Bool {
         coordinator.exitGate = message.exitGate
         guard let request = saveRequest(for: message, piece: attachmentId) else { return false }
+        HapticFeedback.light()
         Task { await coordinator.keepInKernel(request, source: .conversation) }
+        return true
+    }
+
+    /// « Ajouter au Kernel » depuis le menu d'un MESSAGE (#26055) : le message entier quand ce serveur sait en garder
+    /// un, sinon sa pièce seule, comme avant. Rend `false` quand rien n'est parti.
+    @discardableResult
+    static func keepInKernel(_ message: Message, in viewModel: ConversationViewModel, through coordinator: MediaSaveCoordinator,
+                             availability: KernelKeptAvailability = .shared) -> Bool {
+        let thread = KernelKeptThread(viewModel: viewModel)
+        guard availability.verdict() == .served, thread.offers(message) else { return keepInKernel(message, through: coordinator) }
+        let frozen = KernelKeptSource.reading(message, in: viewModel)
+        HapticFeedback.light()
+        Task {
+            await coordinator.keepInKernel(messageId: message.id) { resolver in
+                var source = frozen
+                source.authorAvatar = await KernelKeptPreparer.portrait(message.senderAvatarURL)
+                return await KernelKeptPreparer.prepare(source, resolver: resolver) { await thread.refusalBeforeCommit(of: message) }
+            }
+        }
         return true
     }
 

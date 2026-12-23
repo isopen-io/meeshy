@@ -20,9 +20,14 @@ public struct E2EESealedMessage: Equatable, Sendable {
 }
 
 public enum E2EESealError: Error, Equatable {
-    /// Le correspondant n'a aucun appareil enrôlé : il n'a pas de version de
-    /// Meeshy qui chiffre. Rien ne part, rien ne part en clair.
+    /// Le correspondant n'a JAMAIS chiffré pour ce compte : l'annuaire ne liste
+    /// aucun appareil, et ni ce coffre ni le registre durable n'en ont connu un.
+    /// Rien ne part d'ici ; l'app peut ouvrir le tête-à-tête lisible.
     case recipientHasNoDevice(userId: String)
+    /// Le correspondant a, ou a eu, un appareil chiffré, et aucune session ne
+    /// s'ouvre (#20181) : un serveur qui cache ses appareils (`listed` faux) ou
+    /// ne sert pas leurs bundles (`listed` vrai) n'obtient jamais le clair.
+    case recipientDevicesUnreachable(userId: String, listed: Bool)
     /// L'annuaire a refusé la liste d'appareils plus de fois que Sesame ne le
     /// justifie : la liste change sous nos pieds, ou le serveur ment.
     case devicesMismatchUnresolved
@@ -103,8 +108,10 @@ public final class E2EEMessageSealer: E2EEMessageSealing, E2EESignalSealing {
 
     private func sealInTurn(plaintext unpadded: Data, to peerUserId: String) async throws -> E2EESealedMessage {
         guard !E2EEAccountId.same(peerUserId, local.userId) else { throw E2EESealError.peerIsSelf }
-        let peerTargets = try await targets(of: peerUserId)
-        guard !peerTargets.isEmpty else { throw E2EESealError.recipientHasNoDevice(userId: peerUserId) }
+        let (peerTargets, listed) = try await targets(of: peerUserId)
+        // Un appareil LISTÉ suffit à connaître ce contact : caché ensuite, il ne vaut plus aucune redirection (#20181).
+        if listed { cipher.rememberKnown(peerUserId) }
+        guard !peerTargets.isEmpty else { throw try unreachable(peerUserId, listed: listed) }
         let own = try await ownTargets()
         let recipients = peerTargets + own.approved
         let plaintext = E2EEPadding.padded(unpadded, recipients: recipients.count)
@@ -116,6 +123,11 @@ public final class E2EEMessageSealer: E2EEMessageSealing, E2EESignalSealing {
             )
         }
         return E2EESealedMessage(senderDeviceId: local.deviceId, envelopes: envelopes, unapprovedOwnDevices: own.unapproved)
+    }
+
+    private func unreachable(_ peerUserId: String, listed: Bool) throws -> E2EESealError {
+        guard try listed || cipher.hasKnown(peerUserId) else { return .recipientHasNoDevice(userId: peerUserId) }
+        return .recipientDevicesUnreachable(userId: peerUserId, listed: listed)
     }
 
     public func sealAndDeliver<T: Sendable>(
@@ -192,10 +204,11 @@ public final class E2EEMessageSealer: E2EEMessageSealing, E2EESignalSealing {
     /// entre la liste et les bundles, l'annuaire sert une autre génération
     /// que celle listée — relance la liste UNE fois (R-4) : sans cela, un
     /// premier envoi disait au correspondant de mettre Meeshy à jour.
-    private func targets(of userId: String) async throws -> [Target] {
+    /// `listed` : l'une des deux listes montrait au moins un appareil.
+    private func targets(of userId: String) async throws -> (targets: [Target], listed: Bool) {
         let first = try await listedWithSessions(of: userId)
-        guard first.targets.count < first.listed else { return first.targets }
-        return try await listedWithSessions(of: userId).targets
+        guard first.targets.count < first.listed else { return (first.targets, first.listed > 0) }
+        return (try await listedWithSessions(of: userId).targets, true)
     }
 
     private func listedWithSessions(of userId: String) async throws -> (targets: [Target], listed: Int) {

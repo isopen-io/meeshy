@@ -3720,6 +3720,25 @@ model UserConversationPreferences {
   @@index([categoryId])
 }
 
+/// L'horloge d'une conversation POUR UNE SEULE personne (#26042) : ce que ses lignes nées masquées à l'autre avancent
+/// chez elle, et chez elle seule. Une telle ligne n'écrit rien sur `Conversation`, que l'autre lit. Jamais servie
+/// telle quelle. `id` = `<userId>:<conversationId>` : unique et cherchée par `_id`, donc sans index à poser.
+model OwnConversationClock {
+  id             String @id @map("_id")
+  userId         String @db.ObjectId
+  conversationId String @db.ObjectId
+
+  /// Sa dernière ligne masquée encore vivante.
+  lineAt     DateTime?
+  /// Sa dernière activité (réaction, épingle) sur une ligne masquée.
+  activityAt DateTime?
+  /// Sa dernière réaction à une ligne masquée ; `reactionId` nul = retirée.
+  reactionAt DateTime?
+  reactionId String?   @db.ObjectId
+
+  updatedAt DateTime @updatedAt
+}
+
 /// User-defined categories for organizing conversations
 model UserConversationCategory {
   id     String @id @default(auto()) @map("_id") @db.ObjectId
@@ -7739,7 +7758,7 @@ model KernelVault {
 model KernelCategoryKey {
   id       String @id @default(auto()) @map("_id") @db.ObjectId
   vaultId  String @db.ObjectId
-  /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO"
+  /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO" | "KEPT" (éléments gardés, #26055, toujours INHERITED)
   category String
   /// "INHERITED" | "OWN_CODE"
   mode     String @default("INHERITED")
@@ -7768,6 +7787,8 @@ model KernelItem {
   partCount         Int      @default(0)
   /// Nom, type, dimensions, durée, vignette — chiffrés sous la DEK (base64url).
   encryptedManifest String
+  /// Octets de `encryptedManifest` : borne le poids d'une page. ABSENT des lignes d'avant #26055.
+  manifestBytes     Int?
   /// DEK de l'élément enveloppée par la clé de catégorie (base64url).
   wrappedDek        String
   /// "PENDING" | "COMMITTED"
@@ -7797,6 +7818,15 @@ model KernelAttemptLedger {
   /// "VAULT" ou la catégorie visée par l'essai en cours.
   pendingTarget       String?
   lastFailureAt       DateTime?
+  /// Ouvertures interrompues de suite, sans lien avec `consecutiveFailures` : une ouverture
+  /// réussie le remet à zéro, il ne détruit jamais rien.
+  interruptedOpenings Int?
+  /// Échéance de la dernière ouverture interrompue : la pause se compte depuis elle.
+  interruptedAt       DateTime?
+  /// Début de la fenêtre de 30 jours.
+  interruptedWindowAt DateTime?
+  /// Interruptions de cette fenêtre : une ouverture réussie ne l'efface pas.
+  interruptedInWindow Int?
   updatedAt           DateTime  @updatedAt
 }
 

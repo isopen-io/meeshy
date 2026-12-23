@@ -62,8 +62,8 @@ class CardHeaderOrientationTest {
     fun `a standing header with nothing to say takes no room`() {
         val card = layout(CardHeaderOrientation.STACKED, title = null, date = null)
 
-        assertThat(card.regions.map { it.part }).containsExactly(CardPartId.REPLY)
-        assertThat(card.regions.single().x).isEqualTo(96.0)
+        assertThat(card.regions.map { it.part }).containsExactly(CardPartId.REPLY, CardPartId.AUTHOR)
+        assertThat(card.regions.map { it.x }.distinct()).containsExactly(96.0)
     }
 
     @Test

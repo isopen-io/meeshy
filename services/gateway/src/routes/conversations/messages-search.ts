@@ -49,6 +49,7 @@ import { readerParticipantIdOf } from './readerParticipant';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
+import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
 
 /**
  * Alias de `GET /conversations/:id/messages?view=search` (#4340). Reste montée
@@ -319,7 +320,7 @@ export function registerMessageSearchRoute(
       // (#8630) disparaît aussi : elle ne se trouve pas plus que lui.
       const outliving = readerPage.alive.filter((msg) => !readerPage.inherited.has(msg.id));
       const hasMore = outliving.length > searchLimit;
-      const results = outliving.slice(0, searchLimit);
+      const results = await withoutBornMaskedQuotes(prisma, authRequest.authContext.type === 'anonymous' ? null : userId, outliving.slice(0, searchLimit));
 
       const lastId = results.length > 0 ? results[results.length - 1].id : null;
 

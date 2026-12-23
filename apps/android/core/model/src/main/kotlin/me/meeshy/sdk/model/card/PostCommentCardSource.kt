@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.card
 
+import me.meeshy.sdk.model.AudioTranscriptCue
+
 /** La nature d'un média qu'une carte peut montrer. */
 public enum class PostCommentCardMediaKind {
     IMAGE,
@@ -20,6 +22,7 @@ public enum class PostCommentCardMediaKind {
 /**
  * Un média PEIGNABLE (l'hôte a déjà écarté les pièces masquées), dans son ordre : [url] son fichier tel que la passerelle
  * le sert (`null` : la carte le nomme sans le peindre), [posterUrl] l'image d'attente d'une vidéo, [width] × [height] ses côtés.
+ * [transcript] et [cues] sont ceux de la piste que [url] joue.
  */
 public data class PostCommentCardMedia(
     val id: String,
@@ -28,6 +31,10 @@ public data class PostCommentCardMedia(
     val posterUrl: String? = null,
     val width: Int? = null,
     val height: Int? = null,
+    val durationSeconds: Double? = null,
+    val name: String? = null,
+    val transcript: String? = null,
+    val cues: List<AudioTranscriptCue> = emptyList(),
 )
 
 public data class PostCommentCardAuthor(val id: String, val displayName: String? = null, val username: String? = null)
@@ -108,8 +115,10 @@ public data class PostCommentCardPlacedMedia(
     val hero: Boolean,
 )
 
-/** Une ligne du bloc « Fil de commentaires » : « Auteur : texte », ou le pli « +N réponses », à son niveau. */
-public data class PostCommentCardThreadLine(val text: String, val level: Int)
+/** Une ligne du bloc « Fil de commentaires » : un commentaire et son [author], ou le pli « +N réponses », à son niveau. */
+public data class PostCommentCardThreadLine(val words: String, val level: Int, val author: String? = null, val handle: String? = null) {
+    val text: String get() = if (author == null) words else "$author : $words"
+}
 
 /**
  * La carte composée (miroir de `MessageCardSubject` produit par `PostCommentCardComposition.subject` iOS) : la citation
@@ -123,7 +132,15 @@ public data class PostCommentCardSubject(
     val sentAtMillis: Long,
     val quotedAtMillis: Long?,
     val media: List<PostCommentCardPlacedMedia>,
+    val content: PostCommentCardContent = PostCommentCardContent(),
 )
+
+/** Ce que la carte montre, dont elle tire son type : le genre du [support], s'il est en tête, et si elle est celle d'un commentaire. */
+public data class PostCommentCardContent(val support: String? = null, val supportPainted: Boolean = false, val comment: Boolean = false) {
+    public companion object {
+        public const val POST: String = "POST"
+    }
+}
 
 /** Les mots que la carte écrit et que seul l'hôte connaît (le catalogue de sa langue). */
 public data class PostCommentCardLabels(val thread: String, val folded: (Int) -> String)

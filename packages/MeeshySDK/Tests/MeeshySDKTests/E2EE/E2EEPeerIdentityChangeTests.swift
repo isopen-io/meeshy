@@ -482,7 +482,7 @@ final class E2EEPeerIdentityChangeTests: XCTestCase {
         let store = MeeshySignalProtocolStore(identity: .generate(), ownUserId: alice)
         let cipher = E2EESessionCipher(
             local: E2EEDeviceAddress(userId: alice, deviceId: 1), store: store, vault: vault,
-            lock: E2EEProcessLock(path: E2EETestDevice.temporaryPath("lock"))
+            lock: E2EEProcessLock(path: E2EETestDevice.temporaryPath("lock")), knownPeers: E2EEInMemoryKnownPeers()
         )
         let first = try ProtocolAddress(name: bob, deviceId: 1)
         let second = try ProtocolAddress(name: bob, deviceId: 2)

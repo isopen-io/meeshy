@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -52,6 +53,8 @@ class KernelKeepSheetHostTest {
 
     private fun shows(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
+    private fun describes(text: String) = compose.onAllNodesWithContentDescription(text).fetchSemanticsNodes().isNotEmpty()
+
     /** Un Kernel déjà créé, fermé : la feuille montre sa porte. */
     private fun lockedKernel(): KeepGateway {
         val gateway = KeepGateway()
@@ -69,7 +72,7 @@ class KernelKeepSheetHostTest {
         val viewModel = parts.viewModel()
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
-                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, viewModel = viewModel) }
+                MeeshyTheme { KernelKeepSheet(onClose = { closes.incrementAndGet() }, onCreatePassword = {}, viewModel = viewModel) }
             }
         }
         return viewModel
@@ -89,8 +92,7 @@ class KernelKeepSheetHostTest {
 
         sheet(parts, AtomicInteger(0))
 
-        settle { shows("Filed in Images.") }
-        assertThat(shows("beach.jpg")).isTrue()
+        settle { describes("beach.jpg. Filed in Images.") }
         assertThat(shows("Add to Kernel")).isTrue()
     }
 
@@ -102,7 +104,8 @@ class KernelKeepSheetHostTest {
         sheet(parts, AtomicInteger(0))
 
         settle { shows("2 media") }
-        assertThat(shows("Each media is filed by its type.")).isTrue()
+        assertThat(describes("a.jpg. Filed in Images.")).isTrue()
+        assertThat(describes("b.mp4. Filed in Videos.")).isTrue()
     }
 
     @Test
@@ -123,6 +126,37 @@ class KernelKeepSheetHostTest {
         assertThat(gateway.created).containsExactly(item.clientItemId)
         settle { gateway.inner.revoked.isNotEmpty() }
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    /** Le lot redemandé porte les MÊMES médias : la feuille les garde une fois (#26070). */
+    private fun keepsTheItem(gateway: KeepGateway, parts: KeepParts, viewModel: KernelKeepViewModel, item: KernelIncoming) {
+        lockedVault(viewModel)
+        runBlocking { viewModel.unlock(KEEP_CODE, null) }
+        settle { parts.announcer.kept.isNotEmpty() }
+        assertThat(gateway.created).containsExactly(item.clientItemId)
+    }
+
+    @Test
+    fun `the same media asked again before the sheet takes them are still kept`() {
+        val gateway = lockedKernel()
+        val parts = KeepParts(gateway, appScope)
+        val item = keptMedia("beach.jpg")
+        parts.coordinator.resumer(listOf(item))
+        parts.coordinator.resumer(listOf(item))
+
+        keepsTheItem(gateway, parts, sheet(parts, AtomicInteger(0)), item)
+    }
+
+    @Test
+    fun `the same media asked again while the sheet shows them are still kept`() {
+        val gateway = lockedKernel()
+        val parts = KeepParts(gateway, appScope)
+        val item = keptMedia("beach.jpg")
+        parts.coordinator.resumer(listOf(item))
+        val viewModel = sheet(parts, AtomicInteger(0))
+        parts.coordinator.resumer(listOf(item))
+
+        keepsTheItem(gateway, parts, viewModel, item)
     }
 
     @Test

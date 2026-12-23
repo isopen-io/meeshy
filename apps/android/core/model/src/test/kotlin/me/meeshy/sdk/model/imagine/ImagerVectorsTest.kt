@@ -18,6 +18,7 @@ class ImagerVectorsTest {
     @Serializable
     private data class Facts(
         val composes: Boolean,
+        val publication: Boolean,
         val quote: Boolean,
         val header: Boolean,
         val names: Boolean,
@@ -34,7 +35,7 @@ class ImagerVectorsTest {
         val linkForm: String,
     ) {
         fun toFacts() = ImagerFacts(
-            composes = composes, quote = quote, header = header, names = names, visuals = visuals,
+            composes = composes, publication = publication, quote = quote, header = header, names = names, visuals = visuals,
             withdrawn = withdrawn, framable = framable, audio = audio, languages = languages, moving = moving, scrolls = scrolls, link = link,
             mediaPlace = named(CardMediaPlace.entries, mediaPlace) { it.id },
             arrangement = named(CardMediaArrangement.entries, arrangement) { it.id },
@@ -103,6 +104,7 @@ class ImagerVectorsTest {
         @SerialName("_label") val label: String,
         val image: Boolean,
         val backdropTaken: Boolean,
+        val content: Boolean,
         val wanted: String,
         val offered: List<String>,
         val painted: String,
@@ -192,13 +194,117 @@ class ImagerVectorsTest {
         val zooms: List<ZoomVector>,
     )
 
+    @Serializable
+    private data class OfferedIdentities(@SerialName("_label") val label: String, val handle: String? = null, val expected: List<String>)
+
+    @Serializable
+    private data class Painted(val text: String, val mask: String? = null)
+
+    @Serializable
+    private data class NameVector(
+        @SerialName("_label") val label: String,
+        val name: String,
+        val handle: String? = null,
+        val identity: String,
+        val painted: Painted? = null,
+        val reveals: Boolean,
+    )
+
+    @Serializable
+    private data class LegacyVector(
+        @SerialName("_label") val label: String,
+        val showAuthors: Boolean,
+        val anonymized: Boolean,
+        val usePseudonyms: Boolean,
+        val expected: String,
+    )
+
+    @Serializable
+    private data class Grains(val width: Double, val height: Double, val count: Int)
+
+    @Serializable
+    private data class GrainVectors(val width: Double, val height: Double, val count: Int, val smallest: Grains, val largest: Grains)
+
+    @Serializable
+    private data class IdentityVectors(
+        val anonymousLabel: String,
+        val offered: List<OfferedIdentities>,
+        val names: List<NameVector>,
+        val legacy: List<LegacyVector>,
+        val particles: GrainVectors,
+    )
+
+    @Serializable
+    private data class KindVector(
+        @SerialName("_label") val label: String,
+        val support: String? = null,
+        val supportPainted: Boolean,
+        val comment: Boolean,
+        val expected: String? = null,
+    )
+
+    @Serializable
+    private data class PaintedBadge(val kind: String, val icon: Boolean, val label: Boolean)
+
+    @Serializable
+    private data class BadgeVector(
+        @SerialName("_label") val label: String,
+        val kind: String? = null,
+        val badge: String,
+        val expected: PaintedBadge? = null,
+    )
+
+    @Serializable
+    private data class KindVectors(val kinds: List<KindVector>, val badges: List<BadgeVector>)
+
+    @Serializable
+    private data class Window(val start: Double, val duration: Double) {
+        fun toWindow() = CardClipWindow(start, duration)
+    }
+
+    @Serializable
+    private data class LengthsVector(
+        @SerialName("_label") val label: String,
+        val output: String,
+        val total: Double? = null,
+        val expected: List<String>,
+        val default: String,
+    )
+
+    @Serializable
+    private data class WindowVector(
+        @SerialName("_label") val label: String,
+        val output: String,
+        val total: Double? = null,
+        val length: String,
+        val start: Double,
+        val expected: Window,
+    )
+
+    @Serializable
+    private data class TrimVector(
+        @SerialName("_label") val label: String,
+        val handle: String,
+        val to: Double,
+        val output: String,
+        val total: Double,
+        val window: Window,
+        val expected: Window,
+    )
+
+    @Serializable
+    private data class ClipVectors(val lengths: List<LengthsVector>, val windows: List<WindowVector>, val trims: List<TrimVector>)
+
+    private val identities = read("identity", IdentityVectors.serializer())
+    private val kinds = read("kind", KindVectors.serializer())
+    private val clips = read("clip", ClipVectors.serializer())
     private val facets = read("facets", FacetVectors.serializer())
     private val parts = read("parts", PartVectors.serializer())
     private val links = read("link", LinkVectors.serializer())
     private val framing = read("framing", FramingVectors.serializer())
 
     @Test
-    fun `the four shared files are read and none is empty`() {
+    fun `the shared files are read and none is empty`() {
         assertThat(facets.sections.size).isAtLeast(5)
         assertThat(facets.touches).isNotEmpty()
         assertThat(facets.settles).isNotEmpty()
@@ -212,6 +318,77 @@ class ImagerVectorsTest {
         assertThat(framing.drawn).isNotEmpty()
         assertThat(framing.pans).isNotEmpty()
         assertThat(framing.zooms).isNotEmpty()
+        assertThat(identities.names.size).isAtLeast(9)
+        assertThat(kinds.kinds.size).isAtLeast(10)
+        assertThat(clips.windows.size).isAtLeast(10)
+    }
+
+    @Test
+    fun `an author is named as the format says and a mask never receives the name`() {
+        identities.offered.forEach { vector ->
+            assertWithMessage(vector.label).that(ImagerIdentity.offered(vector.handle).map(CardIdentity::id)).isEqualTo(vector.expected)
+        }
+        identities.names.forEach { vector ->
+            val identity = named(CardIdentity.entries, vector.identity) { it.id }
+            val painted = ImagerIdentity.painted(vector.name, vector.handle, identity, identities.anonymousLabel)
+            assertWithMessage(vector.label).that(painted?.let { Painted(it.text, it.mask?.id) }).isEqualTo(vector.painted)
+            assertWithMessage(vector.label).that(identity.revealsAuthor).isEqualTo(vector.reveals)
+        }
+    }
+
+    @Test
+    fun `a format saved before the treatments reads back`() {
+        identities.legacy.forEach { vector ->
+            val identity = ImagerIdentity.ofLegacy(vector.showAuthors, vector.anonymized, vector.usePseudonyms)
+            assertWithMessage(vector.label).that(identity.id).isEqualTo(vector.expected)
+        }
+    }
+
+    @Test
+    fun `the grains of a masked name are always the same`() {
+        val vector = identities.particles
+        val grains = ImagerIdentity.maskParticles(vector.width, vector.height)
+        assertThat(grains).hasSize(vector.count)
+        assertThat(ImagerIdentity.maskParticles(vector.smallest.width, vector.smallest.height)).hasSize(vector.smallest.count)
+        assertThat(ImagerIdentity.maskParticles(vector.largest.width, vector.largest.height)).hasSize(vector.largest.count)
+        val first = grains.first()
+        assertThat(first.x).isWithin(GRAIN).of(0.03146911)
+        assertThat(first.y).isWithin(GRAIN).of(23.80908576)
+        assertThat(first.radius).isWithin(GRAIN).of(1.61893647)
+        assertThat(first.alpha).isWithin(GRAIN).of(0.50683131)
+    }
+
+    @Test
+    fun `a card says what it shows`() {
+        kinds.kinds.forEach { vector ->
+            val kind = ImagerKind.of(vector.support, supportPainted = vector.supportPainted, comment = vector.comment)
+            assertWithMessage(vector.label).that(kind?.id).isEqualTo(vector.expected)
+        }
+        kinds.badges.forEach { vector ->
+            val kind = vector.kind?.let { id -> named(CardKind.entries, id) { it.id } }
+            val painted = ImagerKind.painted(kind, named(CardKindBadge.entries, vector.badge) { it.id })
+            assertWithMessage(vector.label).that(painted?.let { PaintedBadge(it.kind.id, it.icon, it.label) }).isEqualTo(vector.expected)
+        }
+    }
+
+    @Test
+    fun `an excerpt stays in its media`() {
+        clips.lengths.forEach { vector ->
+            val output = named(CardClipOutput.entries, vector.output) { it.id }
+            assertWithMessage(vector.label).that(ImagerClipLaw.lengths(output, vector.total).map(CardClipLength::id)).isEqualTo(vector.expected)
+            assertWithMessage(vector.label).that(ImagerClipLaw.defaultLength(output, vector.total).id).isEqualTo(vector.default)
+        }
+        clips.windows.forEach { vector ->
+            val output = named(CardClipOutput.entries, vector.output) { it.id }
+            val length = named(CardClipLength.entries, vector.length) { it.id }
+            assertWithMessage(vector.label).that(ImagerClipLaw.window(output, vector.total, length, vector.start)).isEqualTo(vector.expected.toWindow())
+        }
+        clips.trims.forEach { vector ->
+            val output = named(CardClipOutput.entries, vector.output) { it.id }
+            val handle = named(CardClipHandle.entries, vector.handle) { it.id }
+            assertWithMessage(vector.label)
+                .that(ImagerClipLaw.trimmed(vector.window.toWindow(), handle, vector.to, output, vector.total)).isEqualTo(vector.expected.toWindow())
+        }
     }
 
     @Test
@@ -272,11 +449,11 @@ class ImagerVectorsTest {
     @Test
     fun `the forms of a web link follow its preview`() {
         links.forms.forEach { vector ->
-            val offered = CardLinkForm.offered(hasImage = vector.image, backdropTaken = vector.backdropTaken)
+            val offered = CardLinkForm.offered(hasImage = vector.image, backdropTaken = vector.backdropTaken, isContent = vector.content)
             assertWithMessage(vector.label).that(offered.map(CardLinkForm::id)).isEqualTo(vector.offered)
             val wanted = named(CardLinkForm.entries, vector.wanted) { it.id }
             assertWithMessage(vector.label)
-                .that(wanted.painted(hasImage = vector.image, backdropTaken = vector.backdropTaken).id).isEqualTo(vector.painted)
+                .that(wanted.painted(hasImage = vector.image, backdropTaken = vector.backdropTaken, isContent = vector.content).id).isEqualTo(vector.painted)
         }
     }
 
@@ -337,6 +514,7 @@ class ImagerVectorsTest {
     }
 
     private companion object {
+        const val GRAIN = 1e-6
         val json = Json { ignoreUnknownKeys = true }
 
         fun partsOf(ids: List<String>): List<ImagerPart> = ids.map { id -> named(ImagerPart.entries, id) { it.id } }

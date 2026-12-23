@@ -65,9 +65,9 @@ nonisolated struct ComposerAddPanelSeed: Equatable, Sendable {
     // MARK: - La loi des onglets
 
     /// Les genres qui survivent aux règles de la conversation : chiffrée de bout
-    /// en bout, l'emoji seul ; invité, ni sondage ni espace Meeshy (loi 3).
+    /// en bout, l'emoji, les pièces que l'appareil chiffre (#10789) et le lieu (#12526) ; invité, ni sondage ni espace Meeshy (loi 3).
     var servedKinds: Set<Kind> {
-        if isEndToEnd { return accepts.intersection([.emoji]) }
+        if isEndToEnd { return accepts.intersection([.emoji, .photo, .video, .audio, .document, .location]) }
         if isGuest { return accepts.subtracting([.poll, .meeshy, .kernel, .publication]) }
         return accepts
     }
@@ -125,17 +125,19 @@ nonisolated extension ComposerAddPanelSeed {
 
     /// **La conversation** : ses genres lus des lois de ses pièces. `allowance`
     /// est déjà scellée par le refus de bout en bout ; une conversation chiffrée
-    /// ne garde que l'emoji.
+    /// garde l'emoji, les pièces qui se chiffrent sur l'appareil (#10789) et le lieu (#12526).
     static func conversation(allowance: GuestAttachmentAllowance,
                              endToEndRefusal: EndToEndSendRefusal?,
                              isGuest: Bool) -> ComposerAddPanelSeed {
         var kinds: Set<Kind> = [.emoji]
-        if allowance.offersVisualMedia { kinds.formUnion([.photo, .video, .sticker]) }
+        if allowance.offersVisualMedia { kinds.formUnion([.photo, .video]) }
+        if allowance.offersStickers { kinds.insert(.sticker) }
         if allowance.offersFiles { kinds.formUnion([.document, .audio]) }
         if ConversationFileDoor.offersSources(allowance: allowance, isGuest: isGuest) {
             kinds.formUnion([.meeshy, .kernel, .publication])
         }
-        if allowance.offersContactsAndPlaces { kinds.formUnion([.contact, .location]) }
+        if allowance.offersContacts { kinds.insert(.contact) }
+        if allowance.offersPlaces { kinds.insert(.location) }
         if PollComposeDoor.isOffered(allowance: allowance, endToEndRefusal: endToEndRefusal, isGuest: isGuest) {
             kinds.insert(.poll)
         }
@@ -172,6 +174,11 @@ nonisolated extension ComposerAddPanelSeed {
     /// **Le message rapide d'une fiche** : photos, vidéos, fichiers et emoji.
     static let profileQuick = ComposerAddPanelSeed(
         destination: .conversation, accepts: [.photo, .video, .document, .audio, .emoji], initialTab: .gallery,
+        selection: .multiple(limit: 10))
+
+    /// **La réponse à un Bring** (#26050) : photos, vidéos, sticker et emoji. Le reste se fait dans la conversation.
+    static let bringReply = ComposerAddPanelSeed(
+        destination: .conversation, accepts: [.photo, .video, .sticker, .emoji], initialTab: .gallery,
         selection: .multiple(limit: 10))
 
     /// **Une scène** (story) : la feuille « Ajouter à la scène » (écran C1),

@@ -9,7 +9,7 @@
  * @module @meeshy/shared/types/api-schemas/message
  */
 
-import { attachmentSummarySchema, callSummarySchema, systemEventSchema } from './conversation-preview.js';
+import { attachmentSummarySchema, bringMarkSchema, callSummarySchema, systemEventSchema } from './conversation-preview.js';
 import { messageAttachmentSchema, sharedPlaceResponseSchema } from './message-attachment.js';
 import { MESSAGE_STICKER_ANIMATIONS } from '../message-sticker.js';
 import { participantProfileDecorSchema, userMinimalSchema } from './user.js';
@@ -308,6 +308,7 @@ export const messageSchema = {
           additionalProperties: true,
           description: 'Métadonnée de l’avis cité (appel, arrivée, départ annoncé) — absente pour tout autre message.'
         },
+        bring: bringMarkSchema,
         attachmentReplyTo: {
           type: 'object',
           nullable: true,
@@ -629,6 +630,7 @@ export const messageMinimalSchema = {
     isForwarded: { type: 'boolean', nullable: true, description: 'Message transféré (forwardedFromId posé)' },
     systemEvent: systemEventSchema,
     callSummary: callSummarySchema,
+    bring: bringMarkSchema,
     attachmentSummary: attachmentSummarySchema,
     // Lot 3 (partage de position) — hissé depuis metadata.location. Un
     // message géolocalisé sans légende a un `content` vide ; ce champ est

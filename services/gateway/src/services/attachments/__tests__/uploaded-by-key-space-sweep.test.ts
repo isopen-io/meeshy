@@ -42,6 +42,9 @@ const FROZEN: Readonly<Record<string, readonly KeySpace[]>> = {
   // ── Les écrivains ───────────────────────────────────────────────────────
   'routes/uploads/tus-handler.ts': ['account', 'account'],
   'services/attachments/UploadProcessor.ts': ['account', 'account'],
+  // #10789 — un blob e2ee n'a de déposant qu'un compte : un invité est refusé.
+  // La ligne écrite, puis la réponse rendue au téléverseur.
+  'services/attachments/endToEndBlobUpload.ts': ['account', 'account'],
   // Les deux écrivains de COPIE n'y figurent PLUS depuis #20142 : ils posent le
   // champ par ÉPANDAGE de l'empreinte (`...uploaderStampOf(…)`), pour que
   // `uploadedBy` et `isAnonymous` ne puissent plus se contredire. Le nom du
@@ -58,6 +61,10 @@ const FROZEN: Readonly<Record<string, readonly KeySpace[]>> = {
   'services/attachments/identityImageOwnership.ts': ['account'],
   'services/calls/callRecordingLink.ts': ['account'],
   'routes/admin/user-profile-images.ts': ['account'],
+  // #26064 — un envoi effacé parce que la conversation vient de passer au bout
+  // en bout efface AUSSI les fichiers que son expéditeur avait déposés : son
+  // `User.id`, ou son `Participant.id` s'il est invité (`uploaderIdsOf`).
+  'services/messaging/writtenRegimeSettlement.ts': ['account', 'account', 'account'],
   // #20129 — les DEUX sites dont une ligne héritée manquante se VOIT
   // apparient désormais les deux espaces : l'export RGPD (art. 15) et la purge
   // de fin de période de grâce (art. 17). Aucune migration n'a été nécessaire,

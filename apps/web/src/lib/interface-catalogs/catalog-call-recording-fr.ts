@@ -20,6 +20,7 @@ const fr = {
   'callRecording.stopped.joined': 'Quelqu’un a rejoint l’appel : enregistrement arrêté',
   'callRecording.stopped.other': 'Enregistrement arrêté',
   'callRecording.unavailable': 'Enregistrement impossible pour le moment',
+  'callRecording.sealed': 'Pas d’enregistrement : chiffrement de bout en bout actif ou non vérifié',
   'callRecording.saved': 'L’enregistrement a été ajouté à la conversation',
   'callRecording.saveFailed': 'L’enregistrement n’a pas pu être ajouté',
   'callRecording.close': 'Fermer',

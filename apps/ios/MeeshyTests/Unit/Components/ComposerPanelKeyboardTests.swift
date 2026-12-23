@@ -63,11 +63,13 @@ final class ComposerPanelKeyboardTests: XCTestCase {
             ("Meeshy/Features/Main/Views/MediaReplyComposerBar.swift", ".modifier(ComposerBarHostDeclaration(host: .mediaReply))"),
             ("Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift", ".modifier(ComposerBarHostDeclaration(host: .postDetail))"),
             ("Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift", ".modifier(ComposerBarHostDeclaration(host: .feedComments))"),
-            ("Meeshy/Features/Contacts/ProfileQuickComposer.swift", ".modifier(ComposerBarHostDeclaration(host: .profileQuick))"),
+            ("Meeshy/Features/Contacts/ProfileQuickComposer.swift", "host: .profileQuick"),
+            ("Meeshy/Features/Bring/BringReplyComposer.swift", "host: .bringReply"),
         ]
         for (path, call) in hosts {
             XCTAssertTrue(try source(path).contains(call), "\(path) doit poser \(call)")
         }
+        XCTAssertTrue(try source("Meeshy/Features/Contacts/QuickComposerBar.swift").contains(".modifier(ComposerBarHostDeclaration(host: host))"))
         XCTAssertEqual(hosts.count, ComposerBarHost.allCases.count, "Un hôte ajouté se déclare et reçoit son témoin")
     }
 

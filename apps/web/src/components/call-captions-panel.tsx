@@ -30,15 +30,15 @@ import '@/styles/call-captions.css';
  * referme (#17964, `call-journal-toggle.tsx`). En duo
  * comme en groupe, la même bande : deux phrases, un filet, ce bouton (#17933). Ils vivent DANS la pilule, au-dessus de
  * sa rangée de base, dans le même verre (`surface="inset"` : le verre est celui
- * de la pilule, jamais un verre sur du verre) ; `(…)` les range, refermer les
- * actions les rend. Ils ne prennent un verre à eux (`surface="glass"`) que
+ * de la pilule, jamais un verre sur du verre) ; `(…)` ouvert les garde (#24206),
+ * une option de la pilule ou le journal prennent leur place. Ils ne prennent un verre à eux (`surface="glass"`) que
  * pilule rangée d'un toucher, ou sous un mode (Effets, Montage). Chunk à part :
  * l'écran d'appel n'en paie que l'`import()` ; il le monte dès que l'appel vit
  * (et le précharge de toute façon quand le navigateur souffle).
  *
  * RIEN NE PART D'UN COUP (#17406) : `CallCaptionsSlot` pose les sous-titres à leur
  * place (dans la pilule, ou seuls à sa place) et les y RETIENT le temps d'un fondu
- * vers la rangée de base quand `(…)` les range ou que la pilule revient — inertes,
+ * vers la rangée de base quand une option les remplace ou que la pilule revient — inertes,
  * cachés au lecteur d'écran, à la largeur du verre qui porte du texte. L'écran
  * d'appel ne fait que les garder montés : la sortie vit ici, hors de son chunk.
  *
@@ -209,6 +209,8 @@ type PanelProps = {
   readonly onOpenJournal?: (() => void) | undefined;
   /** L'horloge monotone du contrôleur qui a posé les échéances, et son minuteur ; par défaut celle que le chunk des sous-titres lui remet. */
   readonly timer?: CaptionsTimer;
+  /** Une plaque prend la ligne des informations secondaires : la note et « Journal » s'effacent (#24262, `showsFooter` d'iOS). */
+  readonly showsFooter?: boolean;
 };
 
 /** Où les sous-titres se posent : dans le verre de la pilule (`captions`) ou seuls, à sa place (`captionsAlone`). */
@@ -237,7 +239,7 @@ export function CallCaptionsSlot({ slot, shown, ...panel }: Omit<PanelProps, 'su
   );
 }
 
-export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', onOpenJournal, timer = monotonicTimer }: PanelProps) {
+export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', onOpenJournal, timer = monotonicTimer, showsFooter = true }: PanelProps) {
   /* La colonne du journal est ouverte (W1) quand l'écran lui réserve le bord de fin : « Journal » est alors actif, et le retoucher la referme (#17932). */
   const journalOpen = useStore(callChromeStore, (chrome) => chrome.journalReserve > 0);
   const { revealed, toggle } = useCaptionReveals(call.callId ?? '', 'band');
@@ -271,7 +273,7 @@ export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', 
           )
         )}
       </div>
-      {footerText === null && note === null && onOpenJournal === undefined ? null : (
+      {!showsFooter || (footerText === null && note === null && onOpenJournal === undefined) ? null : (
         <div className="flex items-center justify-between gap-x-3 text-mini" style={{ color: INK_2 }} data-call-captions-footer="">
           <div className="flex min-w-0 flex-col">
             {footerText === null || footer === null ? null : (

@@ -1,7 +1,7 @@
 import os, socket, ssl, struct, hmac, hashlib, sys, time
 USAGE = (
     'usage: TURN_PROBE_USERNAME=… TURN_PROBE_CREDENTIAL=… turn-allocate-probe.py <hote> <port> udp|tcp|tls\n'
-    '         [relais | fuite <ip:port>[,<ip:port>…] | ecoute <ip-du-pair> <secondes>]'
+    '         [relais | fuite <ip:port>[,<ip:port>…] | ecoute <ip-du-pair> <secondes> | refus <ip>[,<ip>…]]'
 )
 if len(sys.argv) < 4:
     sys.exit(USAGE)
@@ -11,6 +11,7 @@ U, P = os.environ.get('TURN_PROBE_USERNAME', ''), os.environ.get('TURN_PROBE_CRE
 if not U or not P:
     sys.exit('TURN_PROBE_USERNAME et TURN_PROBE_CREDENTIAL doivent être posés (jamais en argument).')
 MAGIC = 0x2112A442
+CONTROL_PEER = '192.0.2.1'
 
 def attr(t, v):
     return struct.pack('!HH', t, len(v)) + v + b'\0' * ((4 - len(v) % 4) % 4)
@@ -74,6 +75,7 @@ class Client:
     def permit(self, peer):
         self.send(msg(0x0008, [xor_peer(*peer)] + self.auth(), self.key)); t, a = parse(self.recv())
         print('CreatePermission ->', peer[0], 'OK' if t == 0x0108 else f'ECHEC {code(a)}')
+        return 0 if t == 0x0108 else (code(a) or -1)
     def send_to(self, peer, data):
         self.send(msg(0x0016, [xor_peer(*peer), attr(0x0013, data)]))
     def expect_data(self):
@@ -113,6 +115,13 @@ def fuite(targets):
     a.release()
     return True
 
+def refus(targets):
+    a = Client(); a.allocate()
+    control = a.permit((CONTROL_PEER, 0))
+    verdicts = [a.permit((ip, 0)) for ip in targets.split(',')]
+    a.release()
+    return control == 0 and all(v == 403 for v in verdicts)
+
 def ecoute(peer_ip, seconds):
     a = Client(); a.allocate()
     a.permit((peer_ip, 0))
@@ -134,6 +143,8 @@ if MODE == 'relais':
     sys.exit(0 if relais() else 1)
 if MODE == 'fuite' and len(ARGS) == 1:
     sys.exit(0 if fuite(ARGS[0]) else 1)
+if MODE == 'refus' and len(ARGS) == 1:
+    sys.exit(0 if refus(ARGS[0]) else 1)
 if MODE == 'ecoute' and len(ARGS) == 2:
     sys.exit(0 if ecoute(ARGS[0], int(ARGS[1])) else 1)
 sys.exit(USAGE)

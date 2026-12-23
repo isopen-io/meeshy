@@ -84,7 +84,7 @@ enum KernelViewerCopy {
     }
 }
 
-private struct KernelContentView: View {
+struct KernelContentView: View {
     let data: Data
     let manifest: KernelManifest
 

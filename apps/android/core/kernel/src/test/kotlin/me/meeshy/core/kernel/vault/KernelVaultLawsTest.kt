@@ -10,6 +10,13 @@ class KernelVaultLawsTest {
     private val now = 1_800_000_000_000L
 
     @Test
+    fun `un effacement refuse dit pourquoi (#26091)`() {
+        assertThat(KernelPhases.problem(KernelServiceError.InvalidPassword)).isEqualTo(KernelProblem.PASSWORD)
+        assertThat(KernelPhases.problem(KernelServiceError.PasswordNotSet)).isEqualTo(KernelProblem.PASSWORD_NOT_SET)
+        assertThat(KernelPhases.problem(KernelServiceError.TooManyAttempts)).isEqualTo(KernelProblem.TOO_MANY_ATTEMPTS)
+    }
+
+    @Test
     fun `la phase se lit de l'état servi`() {
         assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.NO_VAULT), isOpen = false, now = now)).isEqualTo(KernelPhase.Intro)
         assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.ACTIVE, ready = false), isOpen = true, now = now)).isEqualTo(KernelPhase.Intro)
@@ -28,6 +35,28 @@ class KernelVaultLawsTest {
 
         val past = paused.copy(lockedUntil = "2020-01-01T00:00:00Z")
         assertThat(KernelPhases.phase(past, isOpen = true, now = now)).isEqualTo(KernelPhase.Open)
+    }
+
+    @Test
+    fun `une pause d'interruption se dit à part, et ne ferme pas un coffre ouvert`() {
+        val interrupted = KernelStatus(KernelStatus.State.ACTIVE, ready = true, unlockRetryAt = "2027-01-15T09:00:00Z", consecutiveFailures = 1)
+        val until = java.time.Instant.parse("2027-01-15T09:00:00Z").toEpochMilli()
+        assertThat(KernelPhases.phase(interrupted, isOpen = false, now = now)).isEqualTo(KernelPhase.PausedUntil(until, 1, interrupted = true))
+        assertThat(KernelPhases.phase(interrupted, isOpen = true, now = now)).isEqualTo(KernelPhase.Open)
+        assertThat(KernelPhases.phase(interrupted, isOpen = false, now = until)).isInstanceOf(KernelPhase.Locked::class.java)
+    }
+
+    @Test
+    fun `une pause pour codes faux prime sur une pause d'interruption`() {
+        val both = KernelStatus(KernelStatus.State.ACTIVE, ready = true, lockedUntil = "2027-01-15T09:00:00Z", unlockRetryAt = "2027-01-15T12:00:00Z", consecutiveFailures = 3)
+        val until = java.time.Instant.parse("2027-01-15T09:00:00Z").toEpochMilli()
+        assertThat(KernelPhases.phase(both, isOpen = false, now = now)).isEqualTo(KernelPhase.PausedUntil(until, 3))
+    }
+
+    @Test
+    fun `une ouverture en cours ailleurs ne se dit pas interrompue`() {
+        assertThat(KernelPhases.problem(KernelServiceError.AttemptInProgress(interrupted = true))).isEqualTo(KernelProblem.INTERRUPTED)
+        assertThat(KernelPhases.problem(KernelServiceError.AttemptInProgress(interrupted = false))).isEqualTo(KernelProblem.OPENING_IN_PROGRESS)
     }
 
     @Test

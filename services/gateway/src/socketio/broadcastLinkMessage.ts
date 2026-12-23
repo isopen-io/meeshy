@@ -136,7 +136,7 @@ export async function broadcastLinkMessage(params: {
    * borné sur `conversationId`, projeté à deux colonnes, qui ne lève pas :
    * absente ou tombée, l'émission replie sur la room du fil seule.
    */
-  prisma?: Pick<PrismaClient, 'participant'> | null;
+  prisma?: Pick<PrismaClient, 'participant' | 'message' | 'userMessageDeletion'> | null;
   conversationId: string;
   senderParticipantId: string | null | undefined;
   messageId: string;
@@ -161,7 +161,7 @@ export async function broadcastLinkMessage(params: {
     const audience = prisma
       ? conversationAudienceRooms(
           conversationId,
-          await loadLiveAudience(prisma, conversationId, { onError, scanLabel: 'link-message-broadcast' }),
+          await loadLiveAudience(prisma, conversationId, { about: null, onError, scanLabel: 'link-message-broadcast' }),
         )
       : ROOMS.conversation(conversationId);
     const room = manager.getIO()?.to(audience);

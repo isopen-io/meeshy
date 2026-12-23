@@ -28,7 +28,8 @@ final class EndToEndReadableRedirectTests: XCTestCase {
         readable: Result<String, Error>? = nil,
         readableStatus: ConversationEncryptionStatus? = nil,
         sendFails: Bool = false,
-        conversationName: String = "Mama Ngono"
+        conversationName: String = "Mama Ngono",
+        sealError: E2EESealError? = nil
     ) async throws -> SUT {
         await CacheCoordinator.shared.messages.invalidate(for: conversationId)
         let auth = MockAuthManager()
@@ -42,7 +43,7 @@ final class EndToEndReadableRedirectTests: XCTestCase {
         try MessageDatabaseMigrations.runAll(on: pool)
         let persistence = MessagePersistenceActor(dbWriter: pool)
         let endToEnd = MockEndToEndMessaging()
-        endToEnd.sealError = E2EESealError.recipientHasNoDevice(userId: peerId)
+        endToEnd.sealError = sealError ?? E2EESealError.recipientHasNoDevice(userId: peerId)
         let socket = MockMessageSocket()
         socket.isConnected = true
         let viewModel = ConversationViewModel(
@@ -140,6 +141,25 @@ final class EndToEndReadableRedirectTests: XCTestCase {
                        "la ligne du fil chiffré n'annonce pas un message parti ailleurs")
     }
 
+    // MARK: - Un pair qui a déjà chiffré : jamais de redirection automatique (#20181)
+
+    /// Un serveur qui cache ses appareils n'obtient pas le clair : rien n'ouvre
+    /// le tête-à-tête lisible, la bulle reste en échec, le bandeau porte le geste.
+    func test_send_peerOnceKnownWithDevice_thenHidden_sendsNothing_andOffersTheGesture() async throws {
+        let sut = try await makeSUT(sealError: .recipientDevicesUnreachable(userId: peerId, listed: false))
+
+        let result = await sut.viewModel.send(outgoingMessage(content: text, conversationId: conversationId))
+
+        guard case .failure(.endToEndUnsealed(.recipientDevicesUnreachable)) = result else {
+            return XCTFail("refus attendu, reçu \(result)")
+        }
+        XCTAssertEqual(sut.encryption.openedReadableDirectWith, [], "le tête-à-tête lisible ne s'ouvre que sur un geste")
+        XCTAssertEqual(sut.messageService.sendCallCount, 0)
+        let bubble = try XCTUnwrap(records(in: sut.pool).first { $0.conversationId == conversationId })
+        XCTAssertEqual(bubble.lastError, EndToEndSendRefusal.recipientDevicesUnreachable.userMessage)
+        XCTAssertTrue(EndToEndPeerDeviceReach.shared.lacksEncryptedDevice(peerId))
+    }
+
     // MARK: - La redirection échoue : le refus lisible d'avant
 
     func test_send_readableDirectServedEndToEnd_staysRefusedAndSendsNothing() async throws {
@@ -223,6 +243,23 @@ final class EndToEndReadableRedirectTests: XCTestCase {
             for: outgoingMessage(content: "  ", conversationId: conversationId), context: context,
             wireEffectFlags: nil, clientMessageId: "fresh"
         ))
+    }
+
+    /// #10789, #12526 — le texte seul partirait, et la pièce ou le lieu
+    /// disparaîtrait avec la bulle retirée : rien ne se redirige.
+    func test_request_withAPlaceOrSealedPieces_isNotRedirected() {
+        let place = OutgoingMessage(conversationId: ConversationID(conversationId), content: text, relation: .none, attachments: .none,
+                                    location: SharedPlace(latitude: 1, longitude: 2))
+        let pointer = E2EEAttachmentPointer(id: "6add000000000000000000b1", key: Data(repeating: 1, count: 64), digest: Data(repeating: 2, count: 32),
+                                            size: 1, contentType: "image/jpeg", fileName: nil, kind: .image)
+        let piece = OutgoingMessage(conversationId: ConversationID(conversationId), content: text, relation: .none,
+                                    attachments: OutgoingAttachments(ids: pointer.blobIds, previews: nil, sealed: [pointer]))
+
+        for outgoing in [place, piece] {
+            XCTAssertNil(EndToEndReadableRedirect.request(
+                for: outgoing, context: redirectContext(), wireEffectFlags: nil, clientMessageId: "fresh"
+            ))
+        }
     }
 
     // MARK: - Le sticker scellé redirigé (#23431)

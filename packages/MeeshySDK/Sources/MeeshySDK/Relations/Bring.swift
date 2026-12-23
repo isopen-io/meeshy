@@ -62,6 +62,14 @@ public struct BringSent: Decodable, Sendable, Equatable {
     }
 }
 
+/// Le message prêt qu'un Bring porte, facultatif (#26042). Seul l'identifiant voyage : la phrase s'écrit dans la langue
+/// de celui qui la lit. Un identifiant qu'un serveur plus récent ajouterait se lit `nil`, et le Bring sonne.
+public enum BringMessage: String, Sendable, Equatable, CaseIterable {
+    case callMe = "call_me"
+    case needHelp = "need_help"
+    case whereAreYou = "where_are_you"
+}
+
 /// `bring:ring` (socket, chez le destinataire seulement) — ou le push `bring`, ramené à la même forme. Aucun nom ne
 /// voyage sur le socket : l'écran l'hydrate par ses caches.
 public struct BringRing: Decodable, Sendable, Equatable {
@@ -70,13 +78,28 @@ public struct BringRing: Decodable, Sendable, Equatable {
     public let toUserId: String
     public let sentAt: String
     public let expiresAt: String
+    public let message: BringMessage?
 
-    public init(bringId: String, fromUserId: String, toUserId: String, sentAt: String, expiresAt: String) {
+    public init(bringId: String, fromUserId: String, toUserId: String, sentAt: String, expiresAt: String, message: BringMessage? = nil) {
         self.bringId = bringId
         self.fromUserId = fromUserId
         self.toUserId = toUserId
         self.sentAt = sentAt
         self.expiresAt = expiresAt
+        self.message = message
+    }
+
+    private enum CodingKeys: String, CodingKey { case bringId, fromUserId, toUserId, sentAt, expiresAt, message }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        bringId = try c.decode(String.self, forKey: .bringId)
+        fromUserId = try c.decode(String.self, forKey: .fromUserId)
+        toUserId = try c.decode(String.self, forKey: .toUserId)
+        sentAt = try c.decode(String.self, forKey: .sentAt)
+        expiresAt = try c.decode(String.self, forKey: .expiresAt)
+        let rawMessage = (try? c.decodeIfPresent(String.self, forKey: .message)) ?? nil
+        message = rawMessage.flatMap(BringMessage.init(rawValue:))
     }
 
     /// Le push `bring` (`BringPushData`) : `data.type == "bring"` et les cinq champs du Bring. Un autre push ⇒ `nil`.
@@ -86,7 +109,10 @@ public struct BringRing: Decodable, Sendable, Equatable {
               let fromUserId = userInfo["fromUserId"] as? String,
               let sentAt = userInfo["sentAt"] as? String,
               let expiresAt = userInfo["expiresAt"] as? String else { return nil }
-        self.init(bringId: bringId, fromUserId: fromUserId, toUserId: "", sentAt: sentAt, expiresAt: expiresAt)
+        self.init(
+            bringId: bringId, fromUserId: fromUserId, toUserId: "", sentAt: sentAt, expiresAt: expiresAt,
+            message: (userInfo["message"] as? String).flatMap(BringMessage.init(rawValue:))
+        )
     }
 
     /// L'échéance servie ; illisible ⇒ la fenêtre du contrat depuis `now`, jamais une sonnerie sans fin.
@@ -102,21 +128,40 @@ public enum BringStopReason: String, Sendable, Equatable {
     case sender
 }
 
+/// Ce que le destinataire répond en arrêtant (#26023, #26042, #26050), dans l'ordre où l'écran le propose. Une réponse qu'un
+/// serveur plus récent ajouterait se lit `nil`, comme son absence.
+public enum BringStopReply: String, Sendable, Equatable, CaseIterable {
+    case ok
+    case available
+    case coming
+    case operational
+    case yoBro = "yo_bro"
+    case yoSis = "yo_sis"
+    case yep
+    case callYouBack = "call_you_back"
+    case fiveMinutes = "five_minutes"
+    case notNow = "not_now"
+    case callMe = "call_me"
+    case whereAreYou = "where_are_you"
+}
+
 /// `bring:stopped` (socket, chez les DEUX) — ou le push `bring_stopped`.
 public struct BringStopped: Decodable, Sendable, Equatable {
     public let bringId: String
     public let fromUserId: String?
     public let toUserId: String?
     public let reason: BringStopReason?
+    public let reply: BringStopReply?
 
-    public init(bringId: String, fromUserId: String?, toUserId: String?, reason: BringStopReason?) {
+    public init(bringId: String, fromUserId: String?, toUserId: String?, reason: BringStopReason?, reply: BringStopReply? = nil) {
         self.bringId = bringId
         self.fromUserId = fromUserId
         self.toUserId = toUserId
         self.reason = reason
+        self.reply = reply
     }
 
-    private enum CodingKeys: String, CodingKey { case bringId, fromUserId, toUserId, reason }
+    private enum CodingKeys: String, CodingKey { case bringId, fromUserId, toUserId, reason, reply }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,6 +170,8 @@ public struct BringStopped: Decodable, Sendable, Equatable {
         toUserId = (try? c.decodeIfPresent(String.self, forKey: .toUserId)) ?? nil
         let raw = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
         reason = raw.flatMap(BringStopReason.init(rawValue:))
+        let rawReply = (try? c.decodeIfPresent(String.self, forKey: .reply)) ?? nil
+        reply = rawReply.flatMap(BringStopReply.init(rawValue:))
     }
 
     /// Le push `bring_stopped`. Un autre push ⇒ `nil`.
@@ -135,7 +182,8 @@ public struct BringStopped: Decodable, Sendable, Equatable {
             bringId: bringId,
             fromUserId: nil,
             toUserId: nil,
-            reason: (userInfo["reason"] as? String).flatMap(BringStopReason.init(rawValue:))
+            reason: (userInfo["reason"] as? String).flatMap(BringStopReason.init(rawValue:)),
+            reply: (userInfo["reply"] as? String).flatMap(BringStopReply.init(rawValue:))
         )
     }
 }

@@ -8,11 +8,17 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     var availabilityResult: Result<BringAvailability, Error> = .failure(NSError(domain: "MockBringService", code: 0))
     var sendOutcome: BringSendOutcome = .failed
     var stopError: Error?
+    /// Ce qui se passe pendant que l'arrêt voyage.
+    var onStop: (@Sendable () async -> Void)?
     var settingsResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
     var setBlockedResult: Result<RelationPersonSettings, Error> = .failure(NSError(domain: "MockBringService", code: 0))
 
     private(set) var sentTo: [String] = []
+    /// Le message joint à chaque envoi : `nil` pour un Bring sans message.
+    private(set) var sentMessages: [BringMessage?] = []
     private(set) var stopped: [String] = []
+    /// Ce que chaque arrêt a dit à la personne qui sonne : `nil` pour « Arrêter ».
+    private(set) var replies: [BringStopReply?] = []
     private(set) var blockedWrites: [Bool] = []
     private(set) var blockedSettings: [RelationReceptionSetting] = []
     private(set) var grantWrites: [Bool] = []
@@ -23,13 +29,16 @@ final class MockBringService: BringProviding, @unchecked Sendable {
         try availabilityResult.get()
     }
 
-    func send(userId: String) async -> BringSendOutcome {
+    func send(userId: String, message: BringMessage?) async -> BringSendOutcome {
+        sentMessages.append(message)
         sentTo.append(userId)
         return sendOutcome
     }
 
-    func stop(bringId: String) async throws {
+    func stop(bringId: String, reply: BringStopReply?) async throws {
         stopped.append(bringId)
+        replies.append(reply)
+        await onStop?()
         if let stopError { throw stopError }
     }
 
@@ -65,6 +74,44 @@ final class FakeBringRinger: BringRinging {
 
     func startRinging() { starts += 1 }
     func stopRinging() { stops += 1 }
+}
+
+/// Le portrait de la personne qui sonne : ce que les caches savent, puis ce que le réseau sert.
+@MainActor
+final class FakeBringPortraits: BringPortraitResolving {
+    private let known: BringPortrait?
+    private let fetched: BringPortrait?
+    private(set) var fetches = 0
+
+    nonisolated deinit {}
+
+    init(known: BringPortrait? = nil, fetched: BringPortrait? = nil) {
+        self.known = known
+        self.fetched = fetched
+    }
+
+    func known(_ userId: String) async -> BringPortrait? { known }
+
+    func fetch(_ userId: String) async -> BringPortrait? {
+        fetches += 1
+        return fetched
+    }
+}
+
+@MainActor
+final class FakeBringNotices: BringNoticing {
+    private(set) var notSent: [String] = []
+    private(set) var retry: (() -> Void)?
+    private(set) var withdrawals = 0
+
+    nonisolated deinit {}
+
+    func retryWithdrawn() { withdrawals += 1 }
+
+    func notSent(_ text: String, retry: @escaping () -> Void) {
+        notSent.append(text)
+        self.retry = retry
+    }
 }
 
 @MainActor

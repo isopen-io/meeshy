@@ -5,6 +5,7 @@
  * l'interface `KernelSideEffects` : les tests la remplacent.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getRequestContext } from '../GeoIPService';
 import type { EmailService } from '../EmailService';
@@ -13,7 +14,9 @@ import { broadcastToUser } from '../../utils/socket-broadcast';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emailSecretLink } from '../../utils/email-secret-link';
-import type { KernelAlertRequest, KernelAttemptContext, KernelSideEffects } from './KernelVaultService';
+import type { KernelAlertRequest, KernelAttemptContext, KernelInterruptedNotice, KernelNotices, KernelSideEffects } from './KernelVaultService';
+
+const INTERRUPTED_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 const logger = enhancedLogger.child({ module: 'KernelEffects' });
 
@@ -56,14 +59,25 @@ export async function kernelAttemptContextFrom(request: FastifyRequest): Promise
   }
 }
 
-export function processKernelEffects(fastify: FastifyInstance, store: MediaObjectStore): KernelSideEffects {
-  const emailService = (fastify as unknown as { emailService?: EmailService }).emailService;
+/** Efface les parts d'un fichier du Kernel ; un fichier déjà absent ou refusé ne retient pas les autres. */
+export async function removeKernelFiles(store: MediaObjectStore, keys: readonly string[]): Promise<void> {
+  for (const key of keys) {
+    try {
+      await store.remove(key);
+    } catch (error) {
+      logger.warn('kernel blob not removed', { key, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+}
+
+/** Le journal de sécurité et les courriels, sans rien de la requête ni du socket. */
+export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user'>, emailService: Pick<EmailService, 'sendKernelAlertEmail' | 'sendKernelInterruptedEmail'> | undefined): KernelNotices {
   const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
 
   return {
     async recordSecurityEvent(event) {
       try {
-        await fastify.prisma.securityEvent.create({
+        await prisma.securityEvent.create({
           data: {
             userId: event.userId,
             eventType: event.eventType,
@@ -85,7 +99,7 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
     async sendAlert(request: KernelAlertRequest) {
       if (!emailService) return;
       try {
-        const user = await fastify.prisma.user.findUnique({
+        const user = await prisma.user.findUnique({
           where: { id: request.userId },
           select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
         });
@@ -114,18 +128,53 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
       }
     },
 
+    async sendInterruptedNotice({ userId, interruptions, retryAt, at }: KernelInterruptedNotice) {
+      if (!emailService) return;
+      let mark: { id: string } | null = null;
+      try {
+        const recent = await prisma.securityEvent.findFirst({
+          where: { userId, eventType: 'KERNEL_INTERRUPTED_NOTICE', createdAt: { gt: new Date(at.getTime() - INTERRUPTED_NOTICE_EVERY_MS) } },
+          select: { id: true },
+        });
+        if (recent) return;
+        const user = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
+        });
+        if (!user?.email) return;
+        const language = user.systemLanguage === 'fr' ? 'fr' : 'en';
+        const tz = safeTimeZone(user.timezone ?? null);
+        // La marque précède l'envoi (deux constats ensemble n'en envoient qu'un) ; un envoi raté la retire.
+        mark = await prisma.securityEvent.create({
+          data: { userId, eventType: 'KERNEL_INTERRUPTED_NOTICE', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel: interrupted openings notice' },
+          select: { id: true },
+        });
+        const { success, error } = await emailService.sendKernelInterruptedEmail({
+          to: user.email,
+          name: user.displayName || user.firstName,
+          language,
+          interruptions,
+          retryAt: retryAt
+            ? `${formatInTimeZone(retryAt, language === 'fr' ? 'fr-FR' : 'en-US', tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`
+            : null,
+        });
+        if (!success) throw new Error(error ?? 'email not sent');
+      } catch (error) {
+        logger.error('kernel interrupted notice failed', error);
+        if (mark) await prisma.securityEvent.deleteMany({ where: { id: mark.id } }).catch((cause) => logger.error('kernel interrupted notice mark not removed', cause));
+      }
+    },
+  };
+}
+
+export function processKernelEffects(fastify: FastifyInstance, store: MediaObjectStore): KernelSideEffects {
+  return {
+    ...kernelNotices(fastify.prisma, (fastify as unknown as { emailService?: EmailService }).emailService),
+
     emitState(userId, reason, epoch, origin) {
       broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString(), ...(origin ? { origin } : {}) });
     },
 
-    async removeBlobs(keys) {
-      for (const key of keys) {
-        try {
-          await store.remove(key);
-        } catch (error) {
-          logger.warn('kernel blob not removed', { key, error: error instanceof Error ? error.message : String(error) });
-        }
-      }
-    },
+    removeBlobs: (keys) => removeKernelFiles(store, keys),
   };
 }

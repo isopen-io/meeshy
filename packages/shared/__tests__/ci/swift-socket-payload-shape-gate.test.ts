@@ -245,7 +245,8 @@ describe('la FORME des charges socket — ce qu\'iOS EXIGE, ce que le contrat D�
     // 55 le 2026-12-06 : BatteryAsked et BatteryAskAnswered (« Tu as la charge ? »), décodeurs TOLÉRANTS sur le modèle de BatteryChanged.
     // 57 le 2026-12-10 : LocationAsked et LocationAskAnswered (« Tu es où ? », #23175), décodeurs TOLÉRANTS sur le modèle de BatteryAsked.
     // 59 le 2026-12-19 : SharedLocationEnded (#24976, raison inconnue tue) et SharedLocationForgotten (#24979, oubli illisible écarté).
-    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(59);
+    // 60 le 2026-12-23 : BringRing (#26042), décodeur TOLÉRANT (message prêt inconnu tu : le Bring sonne).
+    expect(manual.length, `types à init(from:) manuel : ${manual.join(', ')}`).toBe(60);
   });
   /**
    * Le SECOND niveau (#18116). Trois événements de commentaire y rendent la MÊME divergence —

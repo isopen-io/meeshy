@@ -164,7 +164,7 @@ extension UniversalComposerBar {
 
     private var expandedComposer: some View {
         VStack(spacing: 0) {
-            composerChrome.modifier(ComposerWholeGalleryChrome(hidden: ComposerWholeGallery.hidesBar(panelOpen: showAttachOptions, detent: panelDetent)))
+            composerChrome.modifier(ComposerWholeGalleryChrome(stage: panelStage, panelOpen: showAttachOptions, measured: composerChromeHeight))
 
             // Attachment carousel — slides up in the keyboard's place when
             // the (+) toggle is active. Sized to the last known keyboard

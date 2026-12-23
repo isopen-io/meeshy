@@ -54,9 +54,12 @@
 }
 
 /* La piste garde la largeur de sa zone tant que la ligne n'a pas tout
-   découvert, puis s'étire avec l'élastique : aucun vide entre elle et le
-   contenu. La première action est toujours au BORD. */
+   découvert, puis s'étire avec le doigt : aucun vide entre elle et le
+   contenu. La première action est toujours au BORD, et c'est elle SEULE qui
+   prend la largeur en plus (#26085) ; au seuil du balayage complet, son aplat
+   recouvre toute la piste et les autres s'effacent. */
 .row-swipe-track {
+  position: relative;
   display: flex;
   flex: none;
   width: max(var(--row-swipe-zone), var(--row-reveal, 0px));
@@ -70,7 +73,7 @@
 
 .row-swipe-action {
   display: flex;
-  flex: 1 0 0;
+  flex: 0 0 var(--row-swipe-cell);
   min-width: 0;
   flex-direction: column;
   align-items: center;
@@ -80,6 +83,34 @@
   color: var(--color-on-state);
   opacity: min(calc(var(--row-swipe-progress, 1) * 2.5), 1);
   transition: opacity 400ms cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+.row-swipe-action:first-child {
+  flex-grow: 1;
+}
+
+/* L'aplat du bord : il recouvre en OPACITÉ, jamais en largeur animée, et ne
+   prend aucun toucher aux boutons voisins. */
+.row-swipe-action:first-child::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease-out;
+}
+
+.row-swipe-action > * {
+  position: relative;
+}
+
+[data-row-swipe-armed] .row-swipe-action:first-child::before {
+  opacity: 1;
+}
+
+[data-row-swipe-armed] .row-swipe-action:not(:first-child) {
+  opacity: 0;
 }
 
 /* La cellule grandit de 0,4 à 1 et s'opacifie au fil de la révélation
@@ -127,6 +158,14 @@
   transition: none;
 }
 
+/* L'effacement des autres actions au seuil est le SEUL mouvement animé sous le
+   doigt : tout le reste suit la main image par image. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-row-swipe='dragging'] .row-swipe-action:not(:first-child) {
+    transition: opacity 180ms ease-out;
+  }
+}
+
 [data-row-swipe='closing'] > .row-swipe-actions {
   pointer-events: none;
 }
@@ -143,6 +182,7 @@
   .row-swipe-actions,
   .row-swipe-track,
   .row-swipe-action,
+  .row-swipe-action:first-child::before,
   .row-swipe-action > * {
     transition: none;
   }

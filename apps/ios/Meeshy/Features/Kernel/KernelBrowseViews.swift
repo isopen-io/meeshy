@@ -198,13 +198,14 @@ struct KernelHomeChipsBar: View {
     let selected: KernelHomeChip
     let onShow: (KernelHomeChip) -> Void
     let onSettings: () -> Void
+    var servesMessages = false
 
     static let settingsIdentifier = "kernel.home.settings"
 
     var body: some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             MeeshyChipRow(
-                KernelHomeChip.scrolling.map(Self.chip),
+                KernelHomeChip.scrolling(servesMessages: servesMessages).map(Self.chip),
                 selection: [selected],
                 label: KernelHomeCopy.chips,
                 surface: .theme,
@@ -231,6 +232,7 @@ struct KernelHomeChipsBar: View {
     private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
         switch chip {
         case .recents: return MeeshyChip(id: chip, title: KernelHomeCopy.recents)
+        case .messages: return MeeshyChip(id: chip, title: KernelKeptCopy.folder)
         case .settings: return MeeshyChip(id: chip, title: KernelHomeCopy.settings, accessibilityIdentifier: settingsIdentifier)
         case .images, .videos, .documents, .music:
             return MeeshyChip(id: chip, title: chip.folder.map(KernelCategoryLabel.title) ?? "")

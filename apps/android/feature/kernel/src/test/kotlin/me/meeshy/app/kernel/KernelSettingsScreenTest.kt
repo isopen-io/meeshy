@@ -133,6 +133,27 @@ class KernelSettingsScreenTest {
     }
 
     @Test
+    fun `an interrupted opening is neither a success nor a failure`() {
+        val rows = listOf(KernelAttemptRow(kind = "KERNEL_UNLOCK_INTERRUPTED", success = false, at = "2026-12-18T10:00:00Z"))
+        show(KernelSettingsPage.Journal, actions(rows = rows))
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Interrupted opening") and hasStateDescription("Interrupted opening")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(compose.onAllNodes(hasStateDescription("Failed")).fetchSemanticsNodes()).isEmpty()
+    }
+
+    @Test
+    fun `a pause for interrupted openings never speaks of failed attempts`() {
+        compose.setContent {
+            MeeshyTheme { KernelLockout(untilEpochMs = 60_000, failures = 0, now = { 0 }, onElapsed = {}, onDestroyRequest = {}, interrupted = true) }
+        }
+
+        compose.onNodeWithText("Several openings were interrupted. Your remaining attempts have not changed.").assertExists()
+        assertThat(compose.onAllNodes(hasText("failed", substring = true, ignoreCase = true)).fetchSemanticsNodes()).isEmpty()
+    }
+
+    @Test
     fun `a journal that could not be read says why and reads again on Try again`() {
         var calls = 0
         val rows = listOf(KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 9"))
@@ -184,7 +205,7 @@ class KernelSettingsScreenTest {
         var asked = 0
         show(KernelSettingsPage.Main, actions(destroyAsked = { asked += 1 }), pages)
 
-        compose.onNodeWithText("Destroy now").performScrollTo().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
         compose.waitForIdle()
 
         assertThat(asked).isEqualTo(1)
@@ -197,7 +218,7 @@ class KernelSettingsScreenTest {
             MeeshyTheme { KernelSettings(KernelSettingsPage.Main, facts(), actions(), onPage = {}) }
         }
 
-        listOf("Change the Kernel code", "Own code per category", "Attempt log", "Destroy now").forEach {
+        listOf("Change the Kernel code", "Own code per category", "Attempt log", "Destroy my Kernel and everything in it").forEach {
             assertThat(compose.onAllNodesWithText(it, ignoreCase = true).fetchSemanticsNodes()).isNotEmpty()
         }
     }

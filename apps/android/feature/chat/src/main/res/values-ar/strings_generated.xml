@@ -209,6 +209,9 @@
     </plurals>
     <string name="composer_emoji_large">فتح الرموز التعبيرية بالحجم الكبير</string>
     <string name="composer_mention_door">إشارة</string>
+    <string name="composer_panel_size_compact">مضغوط</string>
+    <string name="composer_panel_size_large">كبير</string>
+    <string name="composer_panel_size_medium">متوسط</string>
     <string name="composer_protection_notice_blurred">التمويه مفعّل</string>
     <string name="composer_protection_notice_ephemeral">الوضع المؤقت مفعّل · %1$s</string>
     <string name="composer_protection_notice_view_once">العرض لمرة واحدة مفعّل</string>
@@ -399,7 +402,6 @@
     <string name="encryption_fact_no_offline_sending">دون اتصال، لا تُوضع الرسالة في قائمة الانتظار.</string>
     <string name="encryption_fact_no_search">لا يجد بحث الخادم هذه الرسائل.</string>
     <string name="encryption_fact_no_server_transcription">لا يفرّغ الخادم الرسائل الصوتية نصيًا.</string>
-    <string name="encryption_fact_not_yet_attachments">لا صور ولا فيديوهات ولا ملفات ولا رسائل صوتية ولا مواقع ولا ملصقات بعد.</string>
     <string name="encryption_fact_not_yet_groups">لا تشفير تام بين الطرفين للمجموعات بعد.</string>
     <string name="encryption_fact_not_yet_safety_numbers">التحقق من أرقام الأمان غير متاح بعد.</string>
     <string name="encryption_fact_one_key_per_device">لكل جهاز مفتاحه الخاص، ولا يغادره أبدًا.</string>
@@ -496,11 +498,7 @@
     <string name="export_card_models_combinations">تركيبات</string>
     <string name="export_card_names_above">الأسماء في الأعلى</string>
     <string name="export_card_names_after">الأسماء في النهاية</string>
-    <string name="export_card_option_anonymizeQuoted">إخفاء هوية كاتب الرسالة المقتبسة</string>
-    <string name="export_card_option_anonymizeReply">إخفاء هوية كاتب الرد</string>
-    <string name="export_card_option_authors">أسماء الكتّاب</string>
     <string name="export_card_option_date">التاريخ</string>
-    <string name="export_card_option_handles">اسم المستخدم بدل الاسم</string>
     <string name="export_card_option_times">أوقات الرسائل</string>
     <string name="export_card_option_title">عنوان المحادثة</string>
     <string name="export_card_output_image">صورة</string>

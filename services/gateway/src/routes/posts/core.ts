@@ -5,6 +5,7 @@ import { UnifiedAuthRequest, requirePublishingGrace, createUnifiedAuthMiddleware
 import { PostService } from '../../services/PostService';
 import { NOT_DELETED } from '../../services/posts/softDelete';
 import { decideContentRemoval, MODERATION_REASON_MESSAGE, notifyContentRemoved, removedPostContentType } from '../../services/moderation/contentRemoval';
+import { wasDeletedForReader } from '../../services/posts/deletedForReader';
 import { withViewerPoints } from '../../services/engagement/viewerPostPoints';
 import { PostTranslationService } from '../../services/posts/PostTranslationService';
 import {
@@ -598,7 +599,8 @@ export function registerCoreRoutes(
 
       const post = await postService.getPostById(postId, viewerUserId);
       if (!post) {
-        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
+        const deleted = viewerUserId !== undefined && (await wasDeletedForReader(prisma, postId, viewerUserId));
+        return sendNotFound(reply, 'Post not found', { code: deleted ? 'POST_DELETED' : 'POST_NOT_FOUND' });
       }
 
       reply.header('Cache-Control', 'private, no-cache');

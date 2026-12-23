@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
+import { bubbleHandoffStore } from '@/lib/calls/call-bubble-handoff';
 import { CALL_LAYER_Z } from '@/lib/calls/call-presentation';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { bannerShown, callStore, incomingFormOf, type ActiveCall, type CallStoreState } from '@/lib/calls/call-store';
@@ -38,7 +39,8 @@ const callOverlay = retryableView(() =>
    pas en partager les modules sans l'importer statiquement (budgets.json ›
    dynamic_only). Chargés d'ici, leurs modules communs (éléments média,
    glyphes) forment un chunk partagé. */
-const CallBubbleLayer = lazy(() => import('./call-bubble'));
+/* La vignette arrive avec ses mots : la pilule de bord lit le catalogue des contrôles d'appel (#24348). */
+const CallBubbleLayer = lazy(() => Promise.all([import('./call-bubble'), loadCallControlsCatalog()]).then(([module]) => module));
 const CallPipLayer = lazy(() => import('./call-pip-window'));
 /**
  * **LA GRANDE BANNIÈRE D'UN APPEL ENTRANT AU PREMIER PLAN** (#23184, `CallInAppBannerView.swift`) — elle aussi une SŒUR
@@ -74,12 +76,13 @@ const CallFeedbackLayer = lazy(() =>
   Promise.all([import('./call-feedback-layer'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([module]) => module),
 );
 
-/* L'enregistrement d'un appel (#8064) : la question de consentement,
-   l'indicateur « en cours » et le mot de fin, dans leur chunk, chargé quand
+/* L'enregistrement d'un appel (#8064, #24229) : la question de consentement
+   et le mot de fin dans la plaque, l'indicateur « en cours », dans leur chunk, chargé quand
    une demande existe — il survit à l'écran pour dire que le fichier est
    déposé. */
 const CallRecordingLayer = lazy(() =>
-  Promise.all([import('./call-recording-layer'), import('@/lib/i18n-call-recording-catalog').then((catalog) => catalog.loadCallRecordingCatalog(currentInterfaceLanguage()))]).then(([module]) => module),
+  /* La plaque hors pilule lit le mot « Fermer » des contrôles (#24229). */
+  Promise.all([import('./call-recording-layer'), import('@/lib/i18n-call-recording-catalog').then((catalog) => catalog.loadCallRecordingCatalog(currentInterfaceLanguage())), loadCallControlsCatalog()]).then(([module]) => module),
 );
 
 /**
@@ -146,6 +149,7 @@ export default function CallStageLayer({ screen = callOverlay, incomingBanner = 
   const active = useStore(callStore, (state) => state.call !== null || state.waiting !== null || state.notice !== null);
   const hasCall = useStore(callStore, (state) => state.call !== null);
   const bubble = useStore(callStore, (state) => state.call?.display === 'bubble');
+  const held = useStore(bubbleHandoffStore, (state) => state.held !== null);
   const banner = useStore(callStore, (state) => ringingBanner(state) !== null);
   const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
@@ -168,7 +172,7 @@ export default function CallStageLayer({ screen = callOverlay, incomingBanner = 
       {hasCall ? (
         <OptionalChunk>
           <CallPipLayer />
-          {bubble ? <CallBubbleLayer /> : null}
+          {bubble || held ? <CallBubbleLayer /> : null}
         </OptionalChunk>
       ) : null}
     </CallStage>

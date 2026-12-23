@@ -80,6 +80,7 @@ internal fun KernelUnlockGate(
     onUnlock: suspend (String) -> KernelUnlockOutcome?,
     onCancel: () -> Unit,
     category: KernelCategory? = null,
+    padModifier: Modifier = Modifier.fillMaxSize(),
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -103,7 +104,7 @@ internal fun KernelUnlockGate(
         warning = warning?.let { warningLine(it) },
         isWorking = submitting || isWorking,
         rejection = rejection,
-        modifier = Modifier.fillMaxSize(),
+        modifier = padModifier,
         onSubmit = { code ->
             submitting = true
             scope.launch {
@@ -158,8 +159,12 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.UNAVAILABLE -> R.string.kernel_error_unavailable
     KernelProblem.LOCKED -> R.string.kernel_error_locked
     KernelProblem.PASSWORD -> R.string.kernel_error_password
+    KernelProblem.PASSWORD_NOT_SET -> R.string.kernel_error_password_not_set
+    KernelProblem.TOO_MANY_ATTEMPTS -> R.string.kernel_error_too_many_attempts
     KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
+    KernelProblem.INTERRUPTED -> R.string.kernel_error_interrupted
+    KernelProblem.OPENING_IN_PROGRESS -> R.string.kernel_error_in_progress
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 
@@ -219,10 +224,18 @@ internal fun KernelFinalWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
 
 /**
  * N4 — la pause imposée : un compte à rebours, puis le pavé revient, même hors ligne (#24443). L'échéance se juge sur
- * [now], l'horloge du coffre, celle-là même qui rejuge la phase quand [onElapsed] part.
+ * [now], l'horloge du coffre, celle-là même qui rejuge la phase quand [onElapsed] part. Effacer n'y paraît qu'aux
+ * échecs où le courriel le propose aussi (#26091).
  */
 @Composable
-internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
+internal fun KernelLockout(
+    untilEpochMs: Long,
+    failures: Int,
+    now: () -> Long,
+    onElapsed: () -> Unit,
+    onDestroyRequest: () -> Unit,
+    interrupted: Boolean = false,
+) {
     val clock by rememberUpdatedState(now)
     var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, clock())) }
     LaunchedEffect(untilEpochMs) {
@@ -237,7 +250,7 @@ internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, o
     GateColumn {
         Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_pause_title))
-        GateBody(stringResource(R.string.kernel_pause_body, failures))
+        GateBody(if (interrupted) stringResource(R.string.kernel_pause_interrupted) else stringResource(R.string.kernel_pause_body, failures))
         Text(
             text = KernelDuration.label(left),
             style = MaterialTheme.typography.displaySmall,
@@ -246,12 +259,14 @@ internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, o
             color = MeeshyTheme.tokens.textPrimary,
             modifier = Modifier.semantics { contentDescription = untilLabel },
         )
-        MeeshyButton(
-            title = stringResource(R.string.kernel_pause_notMe),
-            onClick = onDestroyRequest,
-            kind = MeeshyButtonKind.Danger,
-            width = MeeshyButtonWidth.Fill,
-        )
+        if (KernelAttemptPolicy.offersDestroy(failures)) {
+            MeeshyButton(
+                title = stringResource(R.string.kernel_pause_notMe),
+                onClick = onDestroyRequest,
+                kind = MeeshyButtonKind.Danger,
+                width = MeeshyButtonWidth.Fill,
+            )
+        }
     }
 }
 
@@ -277,13 +292,15 @@ internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: 
 
 /**
  * N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. Le retour système referme
- * la confirmation (la feuille d'iOS) ; pendant l'envoi, il est intercepté sans effet.
+ * la confirmation (la feuille d'iOS) ; pendant l'envoi, il est intercepté sans effet. Un compte sans mot de passe est
+ * mené à en créer un (#26091).
  */
 @Composable
 internal fun KernelDestroyConfirm(
     isWorking: Boolean,
     problem: KernelProblem?,
     onDestroy: suspend (String) -> Boolean,
+    onCreatePassword: () -> Unit,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -294,6 +311,15 @@ internal fun KernelDestroyConfirm(
     var submitting by remember { mutableStateOf(false) }
     val mayDestroy = KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)
     BackHandler { if (!submitting && !isWorking) onClose() }
+    if (failed && problem == KernelProblem.PASSWORD_NOT_SET) {
+        GateColumn {
+            GateTitle(stringResource(R.string.kernel_destroy_title))
+            GateBody(problemLine(problem))
+            MeeshyButton(title = stringResource(R.string.kernel_destroy_create_password), onClick = onCreatePassword, width = MeeshyButtonWidth.Fill)
+            MeeshyButton(title = stringResource(R.string.kernel_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
+        }
+        return
+    }
     GateColumn {
         GateTitle(stringResource(R.string.kernel_destroy_title))
         GateBody(stringResource(R.string.kernel_destroy_body))

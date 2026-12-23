@@ -175,6 +175,15 @@ class DndWindowTest {
         assertThat(DndWindow.isActive(p, DayOfWeek.WEDNESDAY, 12 * 60)).isFalse()
     }
 
+    @Test
+    fun isActive_overnightWindow_followsTheDayTheNightStarted() {
+        val p = prefs(start = "22:00", end = "08:00", days = listOf(DndDay.MON))
+        assertThat(DndWindow.isActive(p, DayOfWeek.MONDAY, 23 * 60)).isTrue()
+        assertThat(DndWindow.isActive(p, DayOfWeek.TUESDAY, 2 * 60)).isTrue() // the night that started on Monday
+        assertThat(DndWindow.isActive(p, DayOfWeek.MONDAY, 2 * 60)).isFalse() // the night that started on Sunday
+        assertThat(DndWindow.isActive(p, DayOfWeek.TUESDAY, 23 * 60)).isFalse()
+    }
+
     // ---- isActive: corrupt times -----------------------------------------
 
     @Test

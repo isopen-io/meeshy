@@ -78,10 +78,22 @@ struct KernelVaultArt: View {
     var filled: Int = KernelCategory.allCases.count
     var isClosed = true
     var symbol = "lock.fill"
+    /// La porte à mi-course, de 0 à 1 (#26080) ; `isClosed` seul sinon.
+    var openness: Double?
+    /// La case « Conversations », dès que ce serveur sait garder un message : jamais une case vide.
+    var holdsConversations = false
 
     static func slotOffset(_ index: Int, side: CGFloat) -> CGSize {
         CGSize(width: (index.isMultiple(of: 2) ? -1 : 1) * side * 0.19, height: (index < 2 ? -1 : 1) * side * 0.19)
     }
+
+    static let perspective: CGFloat = 0.45
+    static let corner: CGFloat = 0.26
+
+    /// Ce que la porte qui pivote dépasse, au plus, en haut comme en bas du coffre.
+    static func overhang(side: CGFloat) -> CGFloat { side * 0.28 }
+
+    private var swing: Double { openness ?? (isClosed ? 0 : 1) }
 
     var body: some View {
         ZStack {
@@ -89,14 +101,15 @@ struct KernelVaultArt: View {
             ForEach(Array(KernelCategory.allCases.enumerated()), id: \.offset) { index, category in
                 slot(category, isFilled: index < filled).offset(Self.slotOffset(index, side: side))
             }
-            door.rotation3DEffect(.degrees(isClosed ? 0 : -108), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 0.45)
+            if holdsConversations { conversations }
+            door.rotation3DEffect(.degrees(-108 * swing), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: Self.perspective)
         }
         .frame(width: side, height: side)
     }
 
     private func shell(_ fill: LinearGradient) -> some View {
-        MeeshyRadius.card(side * 0.26).fill(fill)
-            .overlay(MeeshyRadius.card(side * 0.26).strokeBorder(MeeshyColors.indigo300.opacity(0.55), lineWidth: side * 0.014))
+        MeeshyRadius.card(side * Self.corner).fill(fill)
+            .overlay(MeeshyRadius.card(side * Self.corner).strokeBorder(MeeshyColors.indigo300.opacity(0.55), lineWidth: side * 0.014))
     }
 
     private func slot(_ category: KernelCategory, isFilled: Bool) -> some View {
@@ -110,6 +123,14 @@ struct KernelVaultArt: View {
             .frame(width: side * 0.32, height: side * 0.32)
     }
 
+    /// Au croisement des quatre dossiers : un message y range son texte, ses pièces vont dans les leurs.
+    private var conversations: some View {
+        Circle().fill(MeeshyColors.tileSaffron)
+            .overlay(Circle().strokeBorder(MeeshyColors.indigo950, lineWidth: side * 0.02))
+            .overlay(Image(systemName: "bubble.left.fill").font(MeeshyFont.relative(side * 0.11, weight: .semibold)).foregroundStyle(.white))
+            .frame(width: side * 0.27, height: side * 0.27)
+    }
+
     private var door: some View {
         shell(LinearGradient(colors: [MeeshyColors.indigo400.opacity(0.86), MeeshyColors.indigo700.opacity(0.9)],
                              startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -117,7 +138,7 @@ struct KernelVaultArt: View {
                 Circle().fill(.white)
                     .frame(width: side * 0.4, height: side * 0.4)
                     .overlay(Image(systemName: symbol).font(MeeshyFont.relative(side * 0.18, weight: .bold)).foregroundStyle(MeeshyColors.indigo600))
-                    .opacity(isClosed ? 1 : 0)
+                    .opacity(1 - min(1, swing * 1.6))
             }
     }
 }

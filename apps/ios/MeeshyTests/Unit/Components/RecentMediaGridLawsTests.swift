@@ -56,7 +56,7 @@ final class RecentMediaGridLawsTests: XCTestCase {
 
     func test_selectionDetent_climbsToTheWholeGallery_whenTheLargeStaysShort() {
         let detents = barDetents(hostZone: 600)
-        XCTAssertEqual(detents.selectionDetent, .gallery, "un en-tête haut laisse la grande sous 4/5")
+        XCTAssertEqual(detents.selectionDetent, .whole, "un en-tête haut laisse la grande sous 4/5")
     }
 
     func test_selectionDetent_withoutGallery_fallsBackToTheLarge() {
@@ -65,7 +65,7 @@ final class RecentMediaGridLawsTests: XCTestCase {
 
     func test_selectionDetent_onlyRaisesThePanel() {
         let detents = barDetents()
-        XCTAssertEqual(ComposerPanelDetent.gallery.raised(to: detents.selectionDetent), .gallery)
+        XCTAssertEqual(ComposerPanelDetent.whole.raised(to: detents.selectionDetent), .whole)
         XCTAssertEqual(ComposerPanelDetent.medium.raised(to: detents.selectionDetent), .large)
     }
 

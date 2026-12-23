@@ -15,9 +15,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { ThreadHeader } from './thread-header';
 
 /**
- * PENDANT UN APPEL ICI, L'EN-TÊTE NE GARDE QUE LA RECHERCHE (#24155, miroir
- * iOS `CallHeaderSnapshot.hostsCall`) — ni appel, ni Bring, ni talkie : la
- * pastille flottante de l'appel reste le chemin de retour. Un appel tenu
+ * PENDANT UN APPEL ICI, L'EN-TÊTE NE GARDE QUE LE COMPTEUR ET LA RECHERCHE (#24155, miroir
+ * iOS `CallHeaderSnapshot.hostsCall`) — ni appel, ni Bring, ni talkie : le
+ * compteur ramène à l'appel (#24161), le bandeau s'effaçant dans la conversation. Un appel tenu
  * dans une AUTRE conversation ne retire rien.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -166,16 +166,18 @@ describe('l’en-tête d’une conversation qui tient l’appel en cours', () =>
     expect(node.querySelector('[data-thread-search-toggle]')).not.toBeNull();
   });
 
-  test('pendant l’appel ICI, il ne reste que la loupe dans la grappe', async () => {
+  test('pendant l’appel ICI, il ne reste que le compteur et la loupe dans la grappe', async () => {
     sessionStore.setState({ session: ACCOUNT });
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, []);
     liveCallIn('c-direct');
     const node = mount(header(DIRECT));
     await settle();
-    expect(node.querySelector('[data-thread-call]')).toBeNull();
+    expect(node.querySelector('[data-thread-call]')?.getAttribute('data-thread-call')).toBe('return');
+    expect(node.querySelector('[data-thread-call]')?.getAttribute('aria-label')).toBe('Revenir à l’appel');
+    expect(node.querySelector('[data-thread-call-clock]')?.textContent).toMatch(/\d:\d\d/);
     expect(node.querySelector('[data-testid="conversation-header-bring"]')).toBeNull();
     const cluster = actions(node);
-    expect(cluster?.querySelectorAll('button').length).toBe(1);
+    expect(cluster?.querySelectorAll('button').length).toBe(2);
     expect(cluster?.querySelector('[data-thread-search-toggle]')).not.toBeNull();
   });
 

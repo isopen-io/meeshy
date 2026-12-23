@@ -121,6 +121,16 @@ export function shouldOfferPip(call: PipCall, support: PipSupport): boolean {
   return support !== 'none' && call.phase.kind !== 'ended' && call.phase.kind !== 'incoming' && pipSource(call) !== null;
 }
 
+/**
+ * La bascule AUTOMATIQUE à l'arrière-plan (#24161, iOS `CallPiPPolicy.content`) : la vidéo dès qu'elle peut flotter,
+ * et l'AUDIO aussi là où la fenêtre est un document — elle y montre la carte de la personne. Une `<video>` seule
+ * n'a rien à montrer d'un audio.
+ */
+export function shouldArmAutoPip(call: PipCall, support: PipSupport): boolean {
+  if (shouldOfferPip(call, support)) return true;
+  return support === 'document' && call.phase.kind !== 'ended' && call.phase.kind !== 'incoming';
+}
+
 export type AutoPipSession = { readonly setActionHandler: (action: string, handler: (() => void) | null) => void };
 
 /**

@@ -105,4 +105,25 @@ class PushDeliveryGateTest {
         assertThat(PushDeliveryGate.decide(payload(type = "future_type"), context(preferences = UserNotificationPreferences(systemEnabled = false))))
             .isEqualTo(PushDelivery.Passive)
     }
+
+    private val silentNight = UserNotificationPreferences(dndEnabled = true, dndStartTime = "22:00", dndEndTime = "08:00", systemEnabled = false)
+
+    @Test
+    fun `un SOS sonne quoi qu il arrive`() {
+        val prefs = silentNight.copy(pushEnabled = false, soundEnabled = false)
+
+        assertThat(PushDeliveryGate.decide(payload(type = "sos_alert", conversationId = null), context(preferences = prefs, now = quiet)))
+            .isEqualTo(PushDelivery.Alert(playSound = true))
+    }
+
+    @Test
+    fun `une alerte de securite servie par la passerelle n est jamais rabaissee et garde le choix du son`() {
+        for (type in listOf("safety_alert", "circle_signal")) {
+            assertThat(PushDeliveryGate.decide(payload(type = type, conversationId = null), context(preferences = silentNight, now = quiet)))
+                .isEqualTo(PushDelivery.Alert(playSound = true))
+        }
+        val muted = silentNight.copy(soundEnabled = false)
+        assertThat(PushDeliveryGate.decide(payload(type = "safety_alert", conversationId = null), context(preferences = muted, now = quiet)))
+            .isEqualTo(PushDelivery.Alert(playSound = false))
+    }
 }

@@ -115,3 +115,12 @@ export function cacheSendReservations(cacheOf: () => ReservationCache): SendRese
 
 /** La réservation de production, sur le `CacheStore` du processus. */
 export const sharedSendReservations: SendReservationStore = cacheSendReservations(getCacheStore);
+
+/** Deux places retenues avant l'écriture, rendues ensemble si elle n'aboutit pas ; l'échec de l'une ne garde pas l'autre. */
+export const releasingBoth = (first: (() => Promise<void>) | undefined, second: (() => Promise<void>) | undefined): (() => Promise<void>) | undefined => {
+  if (!first || !second) return first ?? second;
+  return async () => {
+    const outcomes = await Promise.allSettled([first(), second()]);
+    outcomes.forEach((outcome) => { if (outcome.status === 'rejected') throw outcome.reason; });
+  };
+};

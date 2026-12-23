@@ -8,7 +8,7 @@ import type { ImagerFacet, ImagerSection, ImagerSectionOffer } from '@/lib/expor
 import { translateExportCard } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
-import { FACET_LABEL, isRegulated, SECTION_LABEL } from './thread-export-labels';
+import { FACET_LABEL, SECTION_LABEL } from './thread-export-labels';
 
 /**
  * **LE PLATEAU DE L'ATELIER** (#25965, `docs/product/imager-vue-finale.md`
@@ -89,9 +89,9 @@ export function ImagerTray({
   /** La ligne de la facette ouverte. */
   readonly children: ReactNode;
 }) {
-  const facets = (offers.find((offer) => offer.section === section)?.facets ?? []).filter(isRegulated);
+  const facets = offers.find((offer) => offer.section === section)?.facets ?? [];
   const several = facets.length > 1;
-  const name = translateExportCard(language, isRegulated(facet) ? FACET_LABEL[facet] : SECTION_LABEL[section]);
+  const name = translateExportCard(language, FACET_LABEL[facet]);
   return (
     <div data-export-tray="" className="flex flex-col">
       <div role="group" aria-label={name} data-export-open-facet={facet} className="flex items-center overflow-hidden" style={{ height: several ? OPTIONS_HEIGHT : OPTIONS_HEIGHT + FACETS_HEIGHT }}>

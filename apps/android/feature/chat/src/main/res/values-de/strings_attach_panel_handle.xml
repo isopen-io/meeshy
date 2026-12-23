@@ -3,4 +3,7 @@
     <string name="composer_panel_handle_label">Griff des Anhangsfelds</string>
     <string name="composer_panel_handle_open_library">Gesamte Fotomediathek öffnen</string>
     <string name="composer_panel_handle_close">Anhänge schließen</string>
+    <string name="composer_panel_handle_grow">%1$s vergrößern</string>
+    <string name="composer_panel_handle_shrink">%1$s verkleinern</string>
+    <string name="composer_panel_size_whole">Vollbild</string>
 </resources>

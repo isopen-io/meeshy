@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import me.meeshy.core.database.entity.OutboxEntity
 import me.meeshy.core.e2ee.content.E2eeContent
+import me.meeshy.core.e2ee.content.E2eeSealedPlace
 import me.meeshy.core.e2ee.seal.E2eeSealException
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
 import me.meeshy.sdk.conversation.MessageRepository
@@ -169,5 +170,21 @@ class EndToEndSendHandlerTest {
             coVerify(exactly = 0) { redirect.deliver(any(), any(), any(), any(), any(), any()) }
             coVerify(exactly = 0) { messages.withdrawLocal(any()) }
         }
+    }
+
+    /** #13047 — un contenu qui porte un lieu ou des pièces ne se redirige pas : seul son texte de repli partirait. */
+    @Test
+    fun aContentCarryingPieces_isNeverRedirectedInClear() = runTest {
+        val runtime = runtimeWithoutPeerDevice()
+        coEvery { runtime.plaintext(alice, "cid_1") } returns E2eePlaintextEntry.Readable(
+            E2eeContent.compose("Position", "fr", null, conversation, "cid_1", 0L).copy(location = E2eeSealedPlace(latitude = 1.0, longitude = 2.0)),
+            alice,
+        )
+        val session = mockk<SessionRepository> { every { currentUserId } returns alice }
+        val redirect = mockk<EndToEndReadableRedirect>()
+        val handler = EndToEndSendHandler(runtime, session, mockk(relaxed = true), Json, reach(), redirect, mockk(relaxed = true))
+
+        assertThat(handler.send(row())).isEqualTo(SendResult.PermanentFailure(EndToEndSendHandler.REASON_NOT_SEALED))
+        coVerify(exactly = 0) { redirect.deliver(any(), any(), any(), any(), any(), any()) }
     }
 }

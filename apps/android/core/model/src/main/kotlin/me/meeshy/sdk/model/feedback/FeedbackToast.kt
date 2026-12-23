@@ -1,7 +1,7 @@
 package me.meeshy.sdk.model.feedback
 
 /** Nature d'un toast de retour : miroir de `FeedbackToastType` (iOS). */
-enum class FeedbackToastKind { SUCCESS, ERROR, INFO }
+enum class FeedbackToastKind { SUCCESS, ERROR, INFO, WARNING }
 
 /** La note d'un toast : la QUESTION qui nomme son (i) et le texte qui y répond, lu par le lecteur d'écran même repliée (#18099). */
 data class FeedbackToastInfo(val question: String, val text: String)

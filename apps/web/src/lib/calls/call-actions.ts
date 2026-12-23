@@ -4,6 +4,7 @@ import { holdIfMaybeDriving } from '@/lib/motion/maybe-driving';
 import { createEngineLoader, gestureRunner } from './call-engine-load';
 import { callEngineFailureStore, forgetCallEngineFailure } from './call-engine-failure-store';
 import { callsAvailable } from './calls-availability';
+import { callStore, reducedDisplay } from './call-store';
 import { warmCallScreen } from './call-screen-warm';
 import { primeTones } from './call-tones';
 import type { CallFeedbackIssue, CallFeedbackRating } from './call-feedback';
@@ -83,7 +84,10 @@ export const callActions = {
   selectCamera: (deviceId: string): void => run((engine) => engine.selectCamera(deviceId)),
   /** Partager l'écran ou arrêter (#8063) — le sélecteur du navigateur s'ouvre dans le geste. */
   toggleScreen: (): void => run((engine) => engine.toggleScreen()),
-  minimize: (): void => run((engine) => engine.setDisplay('pill')),
+  /** Réduire : la forme que porte l'appel (`reducedDisplay`, #24161). */
+  minimize: (): void => run((engine) => engine.setDisplay(reducedDisplay(callStore.getState().call))),
+  /** La vignette poussée contre le bord haut devient le bandeau, vidéo ou non. */
+  dock: (): void => run((engine) => engine.setDisplay('pill')),
   expand: (): void => run((engine) => engine.setDisplay('full')),
   /** La pastille repliée en bulle déplaçable (#8046, `CallBubbleView.swift`). */
   collapse: (): void => run((engine) => engine.setDisplay('bubble')),

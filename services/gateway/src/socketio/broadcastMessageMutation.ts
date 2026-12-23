@@ -20,7 +20,7 @@ import {
   type MessageReadership,
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
+import { commonQuoteVariant, NO_SEALED_QUOTE, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, UNRESOLVED_QUOTE, type SealedQuoteAudience } from './quotedEphemeralAudience';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
 import type { LiveAudienceAddress } from './offlineParticipantQueue';
@@ -36,7 +36,7 @@ import { readershipAudienceRooms } from './readershipAudienceRooms';
  * #9646 — l'édition d'un message protégé relit sa protection et ses
  * destinataires admis (`readerSignedPlanForMessageId`).
  */
-type MutationPrisma = PreviewPrisma & Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>;
+type MutationPrisma = PreviewPrisma & Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion'>;
 
 /**
  * Ce qu'il faut pour NOMMER l'audience d'une mutation — rien de plus.
@@ -52,7 +52,7 @@ type MutationPrisma = PreviewPrisma & Pick<PrismaClient, 'participant' | 'conver
  * « cette mutation doit atteindre qui est SUR la liste » sont deux questions, et
  * elles ne reçoivent pas la même réponse.
  */
-type AudiencePrisma = Pick<PrismaClient, 'participant'>;
+type AudiencePrisma = Pick<PrismaClient, 'participant' | 'message' | 'userMessageDeletion'>;
 
 /**
  * The `MeeshySocketIOManager` surface this helper needs, kept structural so it
@@ -138,6 +138,7 @@ export interface MessageMutationManager {
   emitUnreadCountsToRecipients?(params: {
     conversationId: string;
     senderId: string | null | undefined;
+    about?: string;
   }): Promise<void>;
 }
 
@@ -227,8 +228,9 @@ export type MessageMutationParams =
        * #8562 — les lecteurs pour qui le message CITÉ par ce message est un
        * éphémère déjà échu, avec leur échéance (`loadSealedQuoteAudience`).
        * Ils reçoivent la citation SCELLÉE, et la room ne la leur sert pas.
+       * Absente, la charge part sans citation, `replyToId` compris (#26082).
        */
-      sealedQuoteAudience?: ReadonlyMap<string, Date>;
+      sealedQuoteAudience?: SealedQuoteAudience;
       /** #12822 — le message est chiffré au repos : sa nouvelle version part scellée dans la file hors ligne. */
       atRest: boolean;
     })
@@ -370,13 +372,6 @@ function queuedVariant(
   }
 }
 
-const NO_SEALED_READER: ReadonlyMap<string, Date> = new Map();
-
-const sealedVariant = <T extends object>(payload: T, sealed: ReadonlyMap<string, Date>, key: string): T => {
-  const at = sealed.get(key);
-  return at ? withSealedQuote(payload, at) : payload;
-};
-
 /**
  * #16689 — `clientMessageId` ne franchit pas ce transport, sur AUCUNE de ses
  * sorties.
@@ -424,7 +419,8 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
   const { manager, conversationId, actorUserId, eventType, messageId, onError } = params;
   if (!manager) return;
 
-  const sealed = params.eventType === 'edited' ? params.sealedQuoteAudience ?? NO_SEALED_READER : NO_SEALED_READER;
+  const quote = params.eventType === 'edited' ? params.sealedQuoteAudience ?? UNRESOLVED_QUOTE : NO_SEALED_QUOTE;
+  const sealed = sealedQuoteReaders(quote);
   // Le texte d'une édition ne part qu'à ceux qui ont le droit de LIRE le
   // message — voir `readableByBestEffort`. Résolu AVANT le `try` d'émission, et
   // partagé par les DEUX canaux : le direct et la file. Les autres familles de
@@ -511,13 +507,12 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         io,
         conversationId,
         audienceRooms: editedAudience?.rooms ?? ROOMS.conversation(conversationId),
-        payload: params.payload,
+        payload: commonQuoteVariant(quote, params.payload),
         plan,
         sealed,
         blocked: blockedKeys,
-        sealedVariant: (payload, key) => sealedVariant(payload, sealed, key),
-        sealedForAll: (payload) =>
-          withSealedQuote(payload, new Date(Math.min(...[...sealed.values()].map((at) => at.getTime())))),
+        sealedVariant: (_common, key) => sealedQuoteVariant(quote, key, params.payload),
+        sealedForAll: () => sealedForEveryone(quote, params.payload),
         onError,
       });
     } else {
@@ -541,7 +536,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // émission : `to()` prend le tableau entier. Une lecture qui lève rend
       // `targets: []`, et `conversationAudienceRooms` la room de conversation
       // SEULE — le comportement d'avant #18556, jamais rien.
-      const audience = await loadLiveAudience(params.prisma, conversationId, { onError });
+      const audience = await loadLiveAudience(params.prisma, conversationId, { about: messageId, onError });
       emitToConversationRoom(io?.to(conversationAudienceRooms(conversationId, audience)), params);
     }
   } catch (error) {
@@ -557,7 +552,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'deleted' ||
     params.eventType === 'expired'
   ) {
-    await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError);
+    await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError, { about: messageId });
   }
 
   // (4) La pastille de non-lus, sur une SUPPRESSION ou une EXPIRATION : le
@@ -580,6 +575,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       void manager.emitUnreadCountsToRecipients?.({
         conversationId,
         senderId: params.authorId,
+        about: messageId,
       })?.catch((error: unknown) => onError?.(error));
     } catch (error) {
       onError?.(error);
@@ -621,7 +617,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'edited'
       ? offlineSignedPayload({
           plan,
-          base: (queueKey) => sealedVariant(params.payload, sealed, queueKey) as Record<string, unknown>,
+          base: (queueKey) => sealedQuoteVariant(quote, queueKey, params.payload) as Record<string, unknown>,
           basePerReader: sealed.size > 0,
         })
       : null;
@@ -640,11 +636,9 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         // Le couple part CORRÉLÉ (cycle 106) : le destructurer le rendrait à
         // deux unions indépendantes, et la file cesserait d'être gardée à
         // l'étage même où elle vient de l'être.
-        ...queuedVariant(params),
+        ...queuedVariant(params.eventType === 'edited' ? { ...params, payload: commonQuoteVariant(quote, params.payload) } : params),
         ...(signed === null
-          ? sealed.size > 0
-            ? { resolvePayloadForReader: (queueKey: string) => sealedVariant(params.payload, sealed, queueKey) }
-            : {}
+          ? {}
           : queueSigningFields(signed)),
         // #23892 — les deux branches d'émission de cette unité portent les rooms
         // personnelles : `readershipAudienceRooms` pour `edited`,

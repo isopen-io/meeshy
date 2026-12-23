@@ -45,6 +45,7 @@ export function world() {
       friendRequest: { findFirst: async () => null, findMany: async () => [] },
       relationFeatureSetting: { findUnique: async () => ({ bringBlockedAt: null }) },
       userPreferences: { findUnique: async () => null },
+      conversation: { findFirst: async () => null },
     } as never,
     cache,
     recipients: memoryBringRecipients(() => NOW.getTime()),

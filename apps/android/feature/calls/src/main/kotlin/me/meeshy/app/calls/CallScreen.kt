@@ -87,10 +87,6 @@ fun CallScreen(
     val inPip by pipViewModel.inPip.collectAsStateWithLifecycle()
     val headerConversationId = config.conversationId.ifBlank { viewModel.activeConfig.conversationId }
     val headerNames by rememberCallHeaderNames(headerConversationId)
-    DisposableEffect(pipViewModel) {
-        pipViewModel.callScreenShown(true)
-        onDispose { pipViewModel.callScreenShown(false) }
-    }
     // #24381 — « Transcrire » dans la plaque, ou mon panneau sans micro, passe par la porte unique de cet écran.
     DisposableEffect(captionsViewModel, permissionGate) {
         val takeBack = captionsViewModel.lendMicrophoneDoor { permissionGate.microphone() }
@@ -459,7 +455,7 @@ fun CallScreen(
             }
 
             // La pile des bandeaux du haut (partage, enregistrement, capture, cadre) se compose APRÈS les modes Effets et Montage, comme
-            // iOS : la carte d'accord ne se perd pas sous une scène noire (R2.5).
+            // iOS. La question d'accord, elle, est dans la plaque ou, au-dessus d'un mode, dans l'annonce du haut (#24230).
             CallTopBannerStackHost(extensions.overlays, overlayContext, Modifier.align(Alignment.TopCenter))
 
             // « Ajouter à l'appel » : une feuille, comme iOS ; la fermer rend le menu de la pilule.
@@ -473,9 +469,12 @@ fun CallScreen(
             }
             // #24220 : ce que l'appel annonce ou demande ne vit plus en haut de l'écran : c'est LA PLAQUE, dans la pilule
             // (CallControlsPill). #25690 : avant l'établissement, sans pilule, l'annonce se montre sous l'en-tête, comme iOS.
-            if (showsEarlyAnnouncement(state.status, state.showsConnectedLayout, state.isEnded)) {
+            // #24230 : au-dessus d'un mode, qui n'a pas de pilule, la question d'accord reste visible.
+            val isEarly = showsEarlyAnnouncement(state.status, state.showsConnectedLayout, state.isEnded)
+            if (isEarly || (chromeState.layer.freesTheScreen && !inPip)) {
                 CallEarlyAnnouncement(
                     toasts = extensions.toasts,
+                    onlyQuestions = !isEarly,
                     modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding(),
                 )
             }

@@ -16,9 +16,10 @@ import os
 /// sans texte, comme dans toute conversation en clair (`StickerSendRoute`,
 /// chemin G4) : jamais son texte de repli, qui doublerait le sticker. Une
 /// référence que la passerelle n'admettrait pas en clair ne se redirige pas.
-/// Ce qui ne part pas : la citation (le message cité vit dans le fil chiffré),
-/// les pièces et le lieu, déjà refusés avant tout envoi chiffré
-/// (`EndToEndSendGate`, `pieceRefusal`).
+/// Ce qui ne part pas : la citation (le message cité vit dans le fil chiffré).
+/// Un message à pièces chiffrées (#10789) ou à lieu scellé (#12526) ne se
+/// redirige PAS : son seul texte partirait, et le reste disparaîtrait avec la
+/// bulle. L'appelant garde la bulle en échec et dit pourquoi.
 struct EndToEndReadableRedirect {
     let fromConversationId: String
     let peerUserId: String
@@ -37,6 +38,7 @@ struct EndToEndReadableRedirect {
     static func request(
         for outgoing: OutgoingMessage, context: SendAttemptContext, wireEffectFlags: UInt32?, clientMessageId: String
     ) -> SendMessageRequest? {
+        guard outgoing.location == nil, (outgoing.attachments.ids ?? []).isEmpty, (outgoing.attachments.sealed ?? []).isEmpty else { return nil }
         guard let sticker = outgoing.sticker else {
             return textRequest(for: outgoing, context: context, wireEffectFlags: wireEffectFlags, clientMessageId: clientMessageId)
         }

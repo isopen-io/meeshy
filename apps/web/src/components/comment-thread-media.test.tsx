@@ -210,6 +210,8 @@ describe('le fil envoie un commentaire-sticker (#9318)', () => {
     expect(sent[0]?.content).toBe('Trop bien');
     expect(sent[0]?.sticker).toEqual({ stickerId: 'st-1' });
     expect(field?.value).toBe('');
+    /* Le cache sert le commentaire AVANT que le fil ne le peigne : la ligne s'attend, elle aussi (#22975). */
+    for (let tour = 0; tour < 30 && host.querySelector('[data-comment-sticker]') === null; tour += 1) await settle();
     const row = host.querySelector('[data-comment-sticker]')?.closest('li');
     expect(row?.textContent ?? '').toContain('Trop bien');
   });

@@ -32,9 +32,9 @@ export type ExplanationTopic = 'whoReads' | 'available' | 'absent' | 'notYet' | 
 
 export type ExplanationFact =
   | 'transitProtected' | 'storedWithoutEncryption' | 'encryptedOnServerServerReads' | 'hybridIsServerToday'
-  | 'onlyParticipantsRead' | 'everyServerFeature' | 'translatedOnDevice'
+  | 'onlyParticipantsRead' | 'everyServerFeature' | 'translatedOnDevice' | 'attachmentsEncryptedOnDevice'
   | 'noServerTranscription' | 'noNotificationPreview' | 'noSearch' | 'noEdit' | 'noForward' | 'noOfflineSending'
-  | 'webCannotReadYet' | 'notYetAttachments' | 'notYetDecryptedNotifications' | 'notYetGroups' | 'groupSendingUnavailable' | 'notYetSafetyNumbers'
+  | 'webCannotReadYet' | 'notYetDecryptedNotifications' | 'notYetGroups' | 'groupSendingUnavailable' | 'notYetSafetyNumbers'
   | 'oneKeyPerDevice' | 'deviceLimit' | 'restoredDeviceIsNew'
   | 'whoMayToggle' | 'switchKeepsHistory' | 'switchIsShownInThread' | 'endToEndIsFinal'
   | 'endToEndNeverTurnedOff' | 'endToEndNeverTurnedOffDirect' | 'serverCannotTurnItOff';
@@ -71,11 +71,11 @@ const readable = (whoReads: readonly ExplanationFact[]): readonly ExplanationSec
 
 const endToEnd = (isDirect: boolean): readonly ExplanationSection[] => [
   { topic: 'whoReads', facts: ['onlyParticipantsRead'] },
-  { topic: 'available', facts: ['translatedOnDevice'] },
+  { topic: 'available', facts: ['translatedOnDevice', 'attachmentsEncryptedOnDevice'] },
   { topic: 'absent', facts: ['noServerTranscription', 'noNotificationPreview', 'noSearch', 'noEdit', 'noForward', 'noOfflineSending'] },
   {
     topic: 'notYet',
-    facts: ['webCannotReadYet', 'notYetAttachments', 'notYetDecryptedNotifications', 'notYetGroups', ...(isDirect ? [] : ['groupSendingUnavailable' as const]), 'notYetSafetyNumbers'],
+    facts: ['webCannotReadYet', 'notYetDecryptedNotifications', 'notYetGroups', ...(isDirect ? [] : ['groupSendingUnavailable' as const]), 'notYetSafetyNumbers'],
   },
   { topic: 'devices', facts: ['oneKeyPerDevice', 'deviceLimit', 'restoredDeviceIsNew'] },
   { topic: 'permanence', facts: ['serverCannotTurnItOff'] },
@@ -126,7 +126,7 @@ export const FACT_KEY = {
   noForward: 'conversationEncryption.fact.noForward',
   noOfflineSending: 'conversationEncryption.fact.noOfflineSending',
   webCannotReadYet: 'conversationEncryption.fact.webCannotReadYet',
-  notYetAttachments: 'conversationEncryption.fact.notYetAttachments',
+  attachmentsEncryptedOnDevice: 'conversationEncryption.fact.attachmentsEncryptedOnDevice',
   notYetDecryptedNotifications: 'conversationEncryption.fact.notYetDecryptedNotifications',
   notYetGroups: 'conversationEncryption.fact.notYetGroups',
   groupSendingUnavailable: 'conversationEncryption.fact.groupSendingUnavailable',

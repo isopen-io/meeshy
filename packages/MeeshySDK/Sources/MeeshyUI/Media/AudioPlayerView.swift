@@ -506,22 +506,22 @@ public struct AudioPlayerView: View {
                 if showsProgressText, kindPresentation.ornaments.showsRemainingClock {
                     AudioRemainingClock(total: estimatedDuration, elapsed: displayedProgress.counterElapsed,
                                         isCompact: context.isCompact, isDark: isDark)
-                        .equatable()
+                        .equatable().revealedMediaDuration(isPlaying: durationIsInUse)
                 }
                 if chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed) {
                     speedChip
                 }
                 if showsProgressText, chromePlan.showsOnlyProgress, !kindPresentation.ornaments.showsRemainingClock {
                     AudioWaveformTotalDuration(total: estimatedDuration, isCompact: context.isCompact, isDark: isDark)
-                        .equatable()
+                        .equatable().revealedMediaDuration(isPlaying: durationIsInUse)
                 }
                 if !showsProgressText, kindPresentation.track != .progressCapsule, let onFullscreen {
                     AudioExpandButton(isDark: isDark, action: onFullscreen)
                 }
                 contextActions
             }
-            .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
-            .padding(.vertical, chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : AudioWaveformStripLayout.flatRowPadding)
+            .padding(.horizontal, chromePlan.rowInset(isCompact: context.isCompact))
+            .padding(.vertical, chromePlan.rowPadding(isCompact: context.isCompact))
 
             if !chromePlan.rendersTranscription {
                 EmptyView()
@@ -564,8 +564,8 @@ public struct AudioPlayerView: View {
 
     // MARK: - Play Button
     /// La commande du kit (K02 + K09, `AudioPlayerPlayControl`, #18421) : le
-    /// bouton, l'anneau d'avancement autour de lui et son pourcentage à six heures
-    /// (#21526). L'ancre de l'aperçu d'appui long reste le cadre du disque seul
+    /// bouton, l'anneau d'avancement autour de lui et son pourcentage au-dessus
+    /// (#21526, #26102). L'ancre de l'aperçu d'appui long reste le cadre du disque seul
     /// (#11339) : l'anneau et le pourcentage en débordent sans l'agrandir.
     private var playButton: some View {
         AudioPlayerPlayControl(
@@ -587,9 +587,14 @@ public struct AudioPlayerView: View {
             },
             onOpenFullscreen: openFullscreen,
             belowClearance: belowClearance,
-            adjustment: player.playbackAdjustment(for: attachment.id, onSpeed: changeSpeed)
+            aboveClearance: chromePlan.rowPadding(isCompact: context.isCompact),
+            adjustment: player.playbackAdjustment(for: attachment.id, onSpeed: changeSpeed),
+            showsHeldSpeed: !chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed)
         )
     }
+
+    /// Dans un fil, la durée sert pendant la lecture et pendant qu'on cherche un passage.
+    private var durationIsInUse: Bool { player.isPlaying || isUserScrubbing }
 
     /// Le pourcentage de l'anneau, tu là où l'anneau suffit (`showsProgressText`).
     private var ringPercent: Int? {
@@ -608,20 +613,16 @@ public struct AudioPlayerView: View {
             hasFullscreen: onFullscreen != nil, inFullscreen: false)
     }
 
-    /// L'ouverture du plein écran, une seule fermeture pour ses deux portes : le pourcentage sous l'anneau et le titre
+    /// L'ouverture du plein écran, une seule fermeture pour ses deux portes : le pourcentage au-dessus du bouton et le titre
     /// d'un fichier son (#21694).
-    private var openFullscreen: (() -> Void)? {
-        onFullscreen.map { open in
-            { open() }
-        }
-    }
+    private var openFullscreen: (() -> Void)? { onFullscreen }
 
     /// La marge déjà laissée sous le disque avant le bloc suivant : celle de la
     /// rangée, puis le haut du bloc de transcription qui suit (#21889, rangée
     /// compacte). Sans transcription, le trait du pied suit la rangée : seule
     /// la marge de la rangée compte.
     private var belowClearance: CGFloat {
-        let row = chromePlan.showsCardBackground ? (context.isCompact ? 8 : 12) : AudioWaveformStripLayout.flatRowPadding
+        let row = chromePlan.rowPadding(isCompact: context.isCompact)
         guard chromePlan.rendersTranscription else { return row }
         let next = chromePlan.showsCardBackground ? MeeshySpacing.xsPlus : MeeshySpacing.xxs
         return row + next
@@ -795,7 +796,7 @@ public struct AudioPlayerView: View {
             isDark: isDark,
             countsDownOnly: chromePlan.showsOnlyProgress
         )
-        .equatable()
+        .equatable().revealedMediaDuration(isPlaying: durationIsInUse)
     }
 
     // MARK: - Language Selector

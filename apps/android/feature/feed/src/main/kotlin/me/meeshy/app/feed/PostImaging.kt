@@ -52,7 +52,8 @@ object PostImaging {
         val key = "post:$postId"
         if (scenes == null) return PostCardImaging.cardOf(support, ephemeral)?.let { PostImagerRequest(key, it) }
         if (ephemeral) return null
-        return PostImagerRequest(key, PostCardImaging.sceneCardOf(support.author, support.text, support.createdAtMillis), scenes)
+        val card = PostCardImaging.sceneCardOf(support.author, support.text, support.createdAtMillis, support.type ?: "POST")
+        return PostImagerRequest(key, card, scenes)
     }
 }
 

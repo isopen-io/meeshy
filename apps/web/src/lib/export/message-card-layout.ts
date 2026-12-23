@@ -1,6 +1,6 @@
 import type { CardFraming } from './message-card-framing';
 import { LINK_BLOCK_GAP, LINK_CHIP_HEIGHT, layoutCardLink, type CardLinkBlock, type CardLinkInput } from './message-card-link-block';
-import { CARD_ASPECT_SIZE, CARD_TILT_RADIANS, DEFAULT_CARD_FRAME, metaLine, sideHeaderOps, type CardAspect, type CardFrame } from './message-card-frame';
+import { CARD_ASPECT_SIZE, CARD_TILT_RADIANS, DEFAULT_CARD_FRAME, metaLine, metaMasks, sideHeaderOps, type CardAspect, type CardFrame } from './message-card-frame';
 import {
   DEFAULT_MEDIA_ARRANGEMENT,
   DEFAULT_MEDIA_LAYOUT,
@@ -11,9 +11,12 @@ import {
   type CardMediaLayout,
 } from './message-card-arrangement';
 import { DEFAULT_AUDIO_STYLE, heroMediaOps, layoutCardMedia, type CardAudioStyle, type CardMedia, type CardMediaBlock } from './message-card-media';
+import { KIND_GAP, KIND_HEIGHT, layoutKind, type CardKindInput } from './message-card-kind';
+import { soundBackdropOps } from './message-card-sound-backdrop';
+import type { CardNameMask } from './imager-identity';
 import { decorateCard } from './message-card-decor';
 import type { CardDecor } from './message-card-models';
-import type { CardOp } from './message-card-ops';
+import { movedMasks, type CardOp, type CardTextMask } from './message-card-ops';
 import { HERO_GAP, heroHeight, heroSpan } from './message-card-hero';
 import { SCROLL_MAX_HEIGHT } from './message-card-scroll';
 import { THREAD_SEPARATOR_ROW, threadLevel, threadRoom, threadSeparatorOps, threadShift } from './message-card-thread';
@@ -57,8 +60,10 @@ export type { CardBarOp, CardChainOp, CardDotOp, CardMediaOp, CardOp, CardPanelO
  */
 
 export type MessageCardPart = {
-  /** Le nom peint au-dessus du bloc — déjà anonymisé par l'appelant s'il l'a voulu. */
+  /** Le nom peint au-dessus du bloc, tel que l'appelant veut qu'il se lise — vide : aucun. */
   readonly author: string;
+  /** Ce nom se masque — `author` dit alors « Anonyme », jamais qui c'est. */
+  readonly mask?: CardNameMask | null;
   readonly text: string;
   /** L'heure du message, déjà rédigée — peinte à côté du nom quand le cadre la montre. */
   readonly time?: string | null;
@@ -71,7 +76,8 @@ export type MessageCardPart = {
   readonly thread?: readonly MessageCardThreadLine[];
 };
 
-export type MessageCardThreadLine = { readonly text: string; readonly level: number };
+/** `mask` : le nom qui ouvre la ligne se masque, sur ses `length` premiers caractères. */
+export type MessageCardThreadLine = { readonly text: string; readonly level: number; readonly mask?: { readonly kind: CardNameMask; readonly length: number } };
 
 export type MessageCardInput = {
   /** Le message auquel on répond — `null` pour un message isolé. */
@@ -83,8 +89,8 @@ export type MessageCardInput = {
   /** L'en-tête optionnel : le titre de la conversation et/ou la date, déjà rédigés. */
   readonly title?: string | null;
   readonly date?: string | null;
-  /** Les noms des auteurs au-dessus de chaque bloc — `true` par défaut. */
-  readonly showAuthors?: boolean;
+  /** Le type du contenu, en tête de carte — absent : la carte ne le dit pas. */
+  readonly kind?: CardKindInput | null;
   /** Le format de l'image — « ajusté » par défaut. */
   readonly aspect?: CardAspect;
   /** Les dispositions de l'onglet Frame. */
@@ -132,11 +138,12 @@ export const BACKDROP_VEIL_MAX = 0.9;
 
 /**
  * Les PARTIES d'une carte qu'un geste peut désigner sur l'aperçu : l'en-tête,
- * la citation, la liaison, la réponse, ses médias, son lien — et le fond,
+ * la citation, la liaison, la réponse, ses médias, son lien, le type du contenu,
+ * les noms de la réponse et de la citation — et le fond,
  * partout ailleurs. Le filigrane n'en est pas une : il signe toujours la carte, rien ne
  * le règle.
  */
-export type CardPart = 'header' | 'quote' | 'link' | 'reply' | 'media' | 'webLink' | 'replies' | 'background';
+export type CardPart = 'header' | 'quote' | 'link' | 'reply' | 'media' | 'webLink' | 'replies' | 'kind' | 'author' | 'quotedAuthor' | 'background';
 
 /** La zone d'une partie, en pixels de la carte. */
 export type CardRegion = {
@@ -161,6 +168,8 @@ export type CardLayout = {
   readonly tilt: number;
   /** Le visuel peint EN FOND (#9236) — droit comme le fond, sous un voile de la palette ; `null` : aucun. */
   readonly backdrop: CardBackdrop | null;
+  /** Un son EN FOND : son lecteur couvre la carte, sous ce voile, par-dessus un éventuel visuel de fond — absent : aucun. */
+  readonly soundBackdrop?: { readonly ops: readonly CardOp[]; readonly veil: string } | null;
   /** Ce qui reste DROIT et FIXE au-dessus du fond : le cadre d'une maquette (#18673). */
   readonly fixed?: readonly CardOp[];
   /** La hauteur de la fenêtre d'une carte qui défile — absente : la carte entière est l'image. */
@@ -241,13 +250,18 @@ type Sized = {
   readonly replyRows: readonly ThreadRow[];
 };
 
-type ThreadRow = { readonly level: number; readonly separator: boolean };
+type ThreadRow = { readonly level: number; readonly separator: boolean; readonly masks?: readonly CardTextMask[] };
 
 /** Les lignes d'un fil : chaque entrée coupée dans la largeur que son niveau laisse, précédée d'une ligne de séparation dès le niveau 1 (miroir de `MessageCardThread.rows`). */
 function threadRows(lines: readonly MessageCardThreadLine[], width: number, font: string, measure: Measure): readonly (ThreadRow & { readonly text: string })[] {
   return lines.flatMap((line) => {
     const level = threadLevel(line.level);
-    const body = wrapText(line.text, threadRoom(width, level), font, measure).map((text) => ({ text, level, separator: false }));
+    const body = wrapText(line.text, threadRoom(width, level), font, measure).map((text, row) => ({
+      text,
+      level,
+      separator: false,
+      ...(row > 0 || line.mask === undefined ? {} : { masks: movedMasks([{ kind: line.mask.kind, from: 0, to: line.mask.length }], 0, text.length) }),
+    }));
     return level > 0 ? [{ text: '', level, separator: true }, ...body] : body;
   });
 }
@@ -256,6 +270,8 @@ const replyLineHeight = (size: number) => Math.round(size * REPLY_LEADING);
 const quoteLineHeight = (size: number) => Math.round(size * QUOTE_LEADING);
 
 type Chrome = {
+  /** La pastille du type, son écart compris. */
+  readonly kind: number;
   readonly header: number;
   /** Le héros du support, son écart compris. */
   readonly hero: number;
@@ -277,7 +293,7 @@ function contentHeight(sized: Sized, hasQuote: boolean, chrome: Chrome): number 
   const words = joined(sized.replyLines.length * replyLineHeight(sized.replySize), chrome.webLink, LINK_BLOCK_GAP);
   const text = chrome.replyMeta + words;
   const reply = chrome.beside > 0 ? Math.max(text, chrome.beside) : chrome.replyMeta + joined(chrome.media, words, MEDIA_GAP);
-  return chrome.header + chrome.hero + quote + reply + chrome.bubble;
+  return chrome.kind + chrome.header + chrome.hero + quote + reply + chrome.bubble;
 }
 
 /** Le voile d'un visuel de fond : la première teinte du fond, assez opaque pour que le texte se lise et que la carte garde sa couleur. */
@@ -318,9 +334,9 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
   const replyWidth = geometry.bubbles ? bubbleWidth - 2 * BUBBLE_PAD_X : textWidth;
   const title = nonBlank(input.title);
   const date = nonBlank(input.date);
-  const showAuthors = input.showAuthors !== false;
   const sideHeader = frame.header === 'horizontal' || (title === null && date === null) ? null : frame.header;
-  const metaOf = (part: MessageCardPart) => metaLine(showAuthors ? part.author : null, nonBlank(part.time), frame.authors);
+  const metaOf = (part: MessageCardPart) => metaLine(nonBlank(part.author), nonBlank(part.time), frame.authors);
+  const masksOf = (part: MessageCardPart) => metaMasks(nonBlank(part.author), part.mask ?? null, frame.authors);
   const replyMeta = metaOf(input.reply);
   const replyHasText = input.reply.text.trim() !== '';
   const replyThread = replyHasText ? (input.reply.thread ?? []) : [];
@@ -350,6 +366,7 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
   const besideWidth = beside ? Math.round(replyWidth * BESIDE_SHARE) : 0;
   const replyTextWidth = beside ? replyWidth - besideWidth - BESIDE_GAP : replyWidth;
   const backdropIndex = placement === 'backdrop' ? (painted[0] ?? null) : null;
+  const soundBehind = input.mediaLayout === 'backdrop' && painted.length === 0 ? (media.find((item) => item.kind === 'audio') ?? null) : null;
   const backdropMedia = backdropIndex === null ? undefined : media[backdropIndex];
   const webLink = input.webLink ?? null;
   /* Sans texte, le lien donne son sens de lecture à la réponse. */
@@ -362,9 +379,11 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     const quote = hasQuote ? around.quoteMeta + (quotedText === '' ? 0 : 2 * quoteLineHeight(QUOTE_FLOOR)) + around.bubble + around.link : 0;
     const words = replyHasText ? replyLineHeight(REPLY_FLOOR * typeface.replyScale) + LINK_BLOCK_GAP : 0;
     const follows = followMetas.reduce((sum, line) => sum + FOLLOW_GAP + metaHeight(line) + quoteLineHeight(QUOTE_FLOOR) + around.bubble, 0);
-    return budget - around.header - around.hero - quote - around.replyMeta - words - (around.media > 0 ? around.media + MEDIA_GAP : 0) - around.bubble - follows;
+    return budget - around.kind - around.header - around.hero - quote - around.replyMeta - words - (around.media > 0 ? around.media + MEDIA_GAP : 0) - around.bubble - follows;
   };
+  const kind = input.kind == null ? null : layoutKind({ kind: input.kind, palette, rtl: replyRtl, measure });
   const bareChrome = {
+    kind: kind === null ? 0 : KIND_HEIGHT + KIND_GAP,
     hero: hasHero ? heroBlock.height + HERO_GAP : 0,
     header: sideHeader !== null || (title === null && date === null) ? 0 : (title === null ? 0 : TITLE_LINE) + (date === null ? 0 : DATE_LINE) + HEADER_GAP,
     quoteMeta: metaHeight(quoteMeta),
@@ -384,6 +403,7 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     width: beside ? besideWidth : replyWidth,
     maxHeight: webLink === null || beside ? mediaShare : Math.min(mediaShare, Math.max(MEDIA_FLOOR, roomAround(bareChrome) - LINK_CHIP_HEIGHT - MEDIA_GAP)),
     column: beside,
+    withoutSound: soundBehind !== null,
     creditAt: placement === 'backdrop' ? null : frame.authors,
     measure,
     palette,
@@ -406,7 +426,7 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       replyFont,
       quoteFont,
       replyLines: rows.length > 0 ? rows.map((row) => row.text) : replyHasText ? wrapText(input.reply.text, replyTextWidth, replyFont, measure) : [],
-      replyRows: rows.map(({ level, separator }) => ({ level, separator })),
+      replyRows: rows.map(({ text: _text, ...row }) => row),
       quoteLines: hasQuote && quotedText !== '' ? wrapText(input.quoted?.text ?? '', quoteWidth, quoteFont, measure) : [],
       followLines: followUps.map((part) => truncateLines(wrapText(part.text, quoteWidth, quoteFont, measure), FOLLOW_MAX_LINES, quoteWidth, quoteFont, measure)),
     };
@@ -468,6 +488,12 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
 
   const regions: CardRegion[] = [];
   const region = (part: CardRegion['part'], top: number, bottom: number) => regions.push({ part, x: PAD_X, y: top, width: textWidth, height: bottom - top });
+  if (kind !== null) {
+    const x = input.decor?.alignment === 'center' ? (width - kind.width) / 2 : replyRtl ? width - PAD_X - kind.width : PAD_X;
+    ops.push(...kind.place(x, y));
+    regions.push({ part: 'kind', x, y, width: kind.width, height: KIND_HEIGHT });
+    y += KIND_HEIGHT + KIND_GAP;
+  }
   const headerTop = y;
 
   if (sideHeader !== null) {
@@ -503,9 +529,9 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     y += HEADER_GAP;
   }
 
-  const meta = (line: string | null, x: number, rtl: boolean) => {
+  const meta = (line: string | null, x: number, rtl: boolean, masks: readonly CardTextMask[]) => {
     if (line === null) return;
-    ops.push({ kind: 'text', text: line, x, y: y + AUTHOR_SIZE, font: authorFont, color: palette.authorInk, align: align(rtl), direction: textDirection(line) });
+    ops.push({ kind: 'text', text: line, x, y: y + AUTHOR_SIZE, font: authorFont, color: palette.authorInk, align: align(rtl), direction: textDirection(line), ...(masks.length === 0 ? {} : { masks }) });
     y += AUTHOR_LINE + AUTHOR_GAP;
   };
 
@@ -554,7 +580,8 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       mediaTop = rowTop;
       ops.push(...media.block.place(columnX, rowTop));
     }
-    if (frame.authors === 'top') meta(options.meta, textStart, rtl);
+    const nameTop = frame.authors === 'top' ? y : null;
+    if (frame.authors === 'top') meta(options.meta, textStart, rtl, masksOf(part));
     if (media?.at === 'above') {
       mediaTop = y;
       ops.push(...media.block.place(boxLeft, y));
@@ -571,7 +598,7 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       if (row?.separator === true) {
         ops.push(...threadSeparatorOps(template.link, { x, y: y + Math.round((options.lineHeight - THREAD_SEPARATOR_ROW) / 2), rtl, level: row.level, accent: palette.accent }));
       } else {
-        ops.push({ kind: 'text', text: line, x, y: y + Math.round(options.size), font: options.font, color: options.ink, align: align(rtl), direction });
+        ops.push({ kind: 'text', text: line, x, y: y + Math.round(options.size), font: options.font, color: options.ink, align: align(rtl), direction, ...(row?.masks === undefined || row.masks.length === 0 ? {} : { masks: row.masks }) });
       }
       y += options.lineHeight;
     });
@@ -582,7 +609,8 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
       ops.push(...media.block.place(boxLeft, y));
       y += media.block.height;
     }
-    if (frame.authors === 'end') meta(options.meta, textStart, rtl);
+    const signedAt = nameTop ?? y;
+    if (frame.authors === 'end') meta(options.meta, textStart, rtl, masksOf(part));
     if (mediaTop !== null && (media?.at === 'left' || media?.at === 'right')) y = Math.max(y, rowTop + media.block.height);
     if (options.bubble !== null) {
       y += BUBBLE_PAD_Y;
@@ -592,6 +620,8 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     return {
       top,
       rtl,
+      /* Le nom, ou l'heure seule : ce qu'on touche pour régler comment l'auteur se nomme. */
+      name: options.meta === null ? null : signedAt,
       mediaTop,
       mediaX: media?.at === 'left' || media?.at === 'right' ? columnX : null,
       webLink: link === null || linkTop === null ? null : { x: linkX, y: linkTop, width: link.block.width, height: link.block.height },
@@ -617,6 +647,7 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     });
     if (geometry.quoteBar) ops.push({ kind: 'bar', x: quote.rtl ? width - PAD_X - BAR_WIDTH : PAD_X, y: quote.top, width: BAR_WIDTH, height: y - quote.top, color: palette.accent });
     region('quote', quote.top, y);
+    if (quote.name !== null) region('quotedAuthor', quote.name, quote.name + AUTHOR_LINE);
     ops.push(...linkOps(template.link, { y, rtl: quote.rtl, accent: palette.accent, width }));
     region('link', y, y + geometry.block);
     y += geometry.block;
@@ -637,6 +668,7 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     webLink: linkBlock === null || webLink === null ? null : { block: linkBlock, at: webLink.place },
   });
   region('reply', reply.top, y);
+  if (reply.name !== null) region('author', reply.name, reply.name + AUTHOR_LINE);
   /* Les médias vivent DANS la réponse : leur zone vient après pour se poser au-dessus d'elle. */
   if (reply.mediaTop !== null && reply.mediaX !== null) regions.push({ part: 'media', x: reply.mediaX, y: reply.mediaTop, width: besideWidth, height: mediaBlock.height });
   if (reply.mediaTop !== null && reply.mediaX === null) region('media', reply.mediaTop, reply.mediaTop + mediaBlock.height);
@@ -683,6 +715,9 @@ export function layoutMessageCard(input: MessageCardInput, measure: Measure): Ca
     truncated,
     tilt: CARD_TILT_RADIANS[frame.tilt],
     backdrop,
+    ...(soundBehind === null || soundBehind.kind !== 'audio'
+      ? {}
+      : { soundBackdrop: { ops: soundBackdropOps(soundBehind, input.audioStyle ?? DEFAULT_AUDIO_STYLE, { width, height: viewport, palette, rtl: replyRtl, measure }), veil: veilOf(palette, chosen?.veil) } }),
     ...(unbounded ? { viewportHeight: height > viewport ? viewport : null } : {}),
   };
   return input.decor === undefined ? laid : decorateCard(laid, input.decor, palette);

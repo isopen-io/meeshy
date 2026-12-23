@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.ConversationPreferencesUpdate
 import me.meeshy.sdk.outbox.ConversationPrefsPayload
@@ -48,6 +49,18 @@ class ConversationSendersTest {
 
         assertThat(handler.send(row)).isEqualTo(SendResult.Success)
         coVerify(exactly = 0) { conversationApi.markRead(any()) }
+    }
+
+    // #26121 — une ligne restée en file avec ses langues ne les dit pas d'une conversation chiffrée de bout en bout.
+    @Test
+    fun `a read receipt of an end to end conversation leaves without its languages`() = runTest {
+        val regime = InMemoryEndToEndRegimeLedger().apply { learn("c1") }
+        val handler = ReadReceiptHandler(conversationApi, senderJson, regime)
+        val payload = """{"messageIds":["a","b"],"language":"fr","messageLanguages":{"b":"en"},"caughtUpToMessageId":"b"}"""
+        val expected = me.meeshy.sdk.net.api.MarkReadBody(messageIds = listOf("a", "b"), caughtUpToMessageId = "b")
+        coEvery { conversationApi.markReadDeclaring("c1", expected) } returns accepted(Unit)
+
+        assertThat(handler.send(outboxRow(OutboxKind.READ_RECEIPT, targetId = "c1", payload = payload))).isEqualTo(SendResult.Success)
     }
 
     @Test

@@ -177,8 +177,10 @@ final class BringNotificationCategoryTests: XCTestCase {
         AppDelegate.registerNotificationCategories(bundle: .main) { registered = $0 }
 
         let bring = try XCTUnwrap(registered.first { $0.identifier == "BRING" })
-        XCTAssertEqual(bring.actions.map(\.identifier), [MeeshyNotificationAction.stopBring.rawValue])
-        XCTAssertFalse(bring.actions[0].options.contains(.foreground))
+        XCTAssertEqual(bring.actions.map(\.identifier),
+                       [MeeshyNotificationAction.stopBring.rawValue] + BringPhrases.quickReplies.map(BringNotificationReply.identifier))
+        XCTAssertEqual(bring.actions.prefix(2).map(\.title), [BringRingWording.stop, BringPhrases.text(.ok)])
+        XCTAssertTrue(bring.actions.allSatisfy { !$0.options.contains(.foreground) }, "aucune n'ouvre l'app")
     }
 }
 
@@ -196,13 +198,14 @@ final class BringStopActionTests: XCTestCase {
 
     func test_stopAction_stopsTheBringOfThePayload_withoutOpeningTheApp() async {
         var stopped: [String] = []
+        var replies: [BringStopReply?] = []
         var opened = 0
         let sut = NotificationActionHandler(
             backgroundTasks: InertBackgroundTasks(),
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
             openNotification: { _ in opened += 1 },
-            stopBring: { stopped.append($0) }
+            stopBring: { stopped.append($0.bringId); replies.append($0.reply) }
         )
 
         await sut.handle(
@@ -212,21 +215,56 @@ final class BringStopActionTests: XCTestCase {
         )
 
         XCTAssertEqual(stopped, ["b1"])
+        XCTAssertEqual(replies, [nil], "« Arrêter » ne répond rien")
         XCTAssertEqual(opened, 0)
+
+        for reply in BringPhrases.quickReplies {
+            await sut.handle(actionIdentifier: BringNotificationReply.identifier(reply),
+                             userInfo: ["type": "bring", "bringId": "b1"], replyText: nil)
+        }
+        XCTAssertEqual(replies, [nil] + BringPhrases.quickReplies, "chaque réponse envoie la sienne")
+        XCTAssertEqual(opened, 0)
+    }
+
+    /// Deux comptes sur le téléphone : la bannière du compte B, touchée pendant que A est actif.
+    func test_everyAction_onAnotherAccountsBring_opensIt_andStopsNothing() async {
+        for action in [MeeshyNotificationAction.stopBring.rawValue] + BringPhrases.quickReplies.map(BringNotificationReply.identifier) {
+            for (active, opens) in [("compte-a", 1), ("compte-b", 0)] {
+                var answers: [BringBannerAnswer] = []
+                var opened = 0
+                let sut = NotificationActionHandler(
+                    backgroundTasks: InertBackgroundTasks(),
+                    authTokenProvider: { "jwt" },
+                    applyAuthToken: { _ in },
+                    currentUserId: { active },
+                    openNotification: { _ in opened += 1 },
+                    stopBring: { answers.append($0) }
+                )
+
+                await sut.handle(actionIdentifier: action,
+                                 userInfo: ["type": "bring", "bringId": "b1", "fromUserId": "alice", "recipientUserId": "compte-b"],
+                                 replyText: nil)
+
+                XCTAssertEqual(opened, opens)
+                XCTAssertEqual(answers.map(\.toUserId), opens == 1 ? [] : ["compte-b"])
+            }
+        }
     }
 
     func test_stopAction_withoutABringId_doesNothing() async {
         var stopped: [String] = []
+        var replies: [BringStopReply?] = []
         let sut = NotificationActionHandler(
             backgroundTasks: InertBackgroundTasks(),
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
-            stopBring: { stopped.append($0) }
+            stopBring: { stopped.append($0.bringId); replies.append($0.reply) }
         )
 
         await sut.handle(actionIdentifier: MeeshyNotificationAction.stopBring.rawValue, userInfo: ["type": "bring"], replyText: nil)
 
         XCTAssertTrue(stopped.isEmpty)
+        XCTAssertTrue(replies.isEmpty)
     }
 
     /// #17475 — l'extension est suspendue dès qu'elle livre la bannière : une alarme lancée sans être attendue n'est

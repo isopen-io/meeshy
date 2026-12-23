@@ -1,7 +1,7 @@
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { bridgeCallEvents } from '@/lib/calls/call-socket-bridge';
-import { callEngineFailureStore, forgetCallEngineFailure } from '@/lib/calls/call-engine-failure-store';
+import { callEngineFailureStore, forgetCallEngineFailure, withdrawCallEngineFailure } from '@/lib/calls/call-engine-failure-store';
 import { createIncomingWake } from '@/lib/calls/call-incoming-wake';
 import { forgetPendingRings, pendingCallMayRing, setCallEngineWake } from '@/lib/calls/call-transport';
 import { callsAvailable } from '@/lib/calls/calls-availability';
@@ -328,6 +328,7 @@ setCallEngineWake(
     mayRing: pendingCallMayRing,
     fail: (retry) => callEngineFailureStore.setState({ retry }),
     recovered: forgetCallEngineFailure,
+    withdraw: withdrawCallEngineFailure,
     expire: forgetPendingRings,
     now: Date.now,
     later: (run, ms) => void setTimeout(run, ms),

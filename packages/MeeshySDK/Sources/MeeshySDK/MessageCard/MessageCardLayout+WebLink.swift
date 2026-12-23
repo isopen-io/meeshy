@@ -7,6 +7,8 @@ import Foundation
 public struct MessageCardWebLink: Equatable, Sendable {
     /// L'identifiant sous lequel l'application remet les pixels de l'aperçu (`MessageCardPictures`).
     public static let mediaID = "meeshy.link"
+    /// Celui de l'avatar d'un contenu Meeshy.
+    public static let avatarID = "meeshy.link.avatar"
 
     public let form: ImagerLinkForm
     public let place: ImagerLinkPlace
@@ -14,8 +16,12 @@ public struct MessageCardWebLink: Equatable, Sendable {
     /// Ce que la pastille écrit : le titre de l'aperçu, sinon l'adresse.
     public let label: String
     public let image: MessageCardMedia?
+    /// Le contenu Meeshy que l'adresse désigne — `nil` : un site, ou un contenu qu'on n'a pas pu lire.
+    public let content: ImagerContentFace?
+    public let hasAvatar: Bool
 
-    public init?(_ link: ImagerLink, preview: ImagerLinkPreview?, form: ImagerLinkForm, place: ImagerLinkPlace, image: MessageCardMedia?) {
+    public init?(_ link: ImagerLink, preview: ImagerLinkPreview?, form: ImagerLinkForm, place: ImagerLinkPlace, image: MessageCardMedia?,
+                 content: ImagerContentFace? = nil, hasAvatar: Bool = false) {
         guard form != .text else { return nil }
         let face = link.face(preview)
         self.form = form
@@ -23,6 +29,8 @@ public struct MessageCardWebLink: Equatable, Sendable {
         self.face = face
         self.label = MessageCardText.nonBlank(preview?.title) == nil ? link.address : face.title
         self.image = image
+        self.content = content
+        self.hasAvatar = hasAvatar && content?.author != nil
     }
 
     /// L'image qui couvre la carte — le lien « en fond ».
@@ -86,16 +94,16 @@ struct MessageCardWebLinkTypesetter {
     let framing: MessageCardFraming
     let measure: MessageCardMeasure
 
-    private typealias Metrics = MessageCardWebLinkMetrics
+    typealias Metrics = MessageCardWebLinkMetrics
 
-    private struct Line {
+    struct Line {
         let text: String
         let font: MessageCardFont
         let height: Double
         let color: MessageCardColor
     }
 
-    private struct Style {
+    struct Style {
         let weight: Int
         let size: Double
         let height: Double
@@ -104,8 +112,9 @@ struct MessageCardWebLinkTypesetter {
     }
 
     func block() -> MessageCardWebLinkBlock {
+        if link.form == .content, let content = contentCard() { return content }
         if link.form == .banner, let banner = banner() { return banner }
-        let isPanel = link.form == .card || link.form == .banner
+        let isPanel = link.form != .chip && link.form != .backdrop
         return isPanel && room >= Metrics.cardHeight ? card() : chip()
     }
 
@@ -179,7 +188,7 @@ struct MessageCardWebLinkTypesetter {
 
     // MARK: - Les lignes
 
-    private func lines(_ text: String?, _ style: Style, width: Double) -> [Line] {
+    func lines(_ text: String?, _ style: Style, width: Double) -> [Line] {
         guard let text else { return [] }
         let font = MessageCardFont(face: .system(style.weight), size: style.size)
         let wrapped = MessageCardText.wrap(text, maxWidth: width, font: font, measure: measure)
@@ -187,9 +196,9 @@ struct MessageCardWebLinkTypesetter {
             .map { Line(text: $0, font: font, height: style.height, color: style.color) }
     }
 
-    private static func height(_ lines: [Line]) -> Double { lines.reduce(0) { $0 + $1.height } }
+    static func height(_ lines: [Line]) -> Double { lines.reduce(0) { $0 + $1.height } }
 
-    private func paint(_ lines: [Line], x: Double, y: Double) -> [MessageCardOp] {
+    func paint(_ lines: [Line], x: Double, y: Double) -> [MessageCardOp] {
         var top = y
         return lines.map { line in
             let baseline = top + messageCardRound((line.height + line.font.size * 0.72) / 2)
@@ -199,7 +208,7 @@ struct MessageCardWebLinkTypesetter {
         }
     }
 
-    private func panel(x: Double, y: Double, width: Double, height: Double, radius: Double, color: MessageCardColor) -> MessageCardOp {
+    func panel(x: Double, y: Double, width: Double, height: Double, radius: Double, color: MessageCardColor) -> MessageCardOp {
         .panel(MessageCardRectOp(x: x, y: y, width: width, height: height, radius: radius, color: color))
     }
 }

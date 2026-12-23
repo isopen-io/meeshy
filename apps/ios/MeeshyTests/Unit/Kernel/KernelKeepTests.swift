@@ -274,13 +274,6 @@ final class KernelKeepTests: XCTestCase {
                        "conversation", "une scène composée gardée depuis une conversation reste une pièce de conversation")
     }
 
-    func test_footer_saysWhereTheOriginalStays_forEachSource() {
-        XCTAssertNotEqual(KernelKeepSource.conversation.footer, KernelKeepSource.publication.footer)
-        XCTAssertEqual(KernelKeepSource(incomingSource: "publication"), .publication)
-        XCTAssertEqual(KernelKeepSource(incomingSource: "conversation"), .conversation)
-        XCTAssertEqual(KernelKeepSource(incomingSource: nil), .conversation)
-    }
-
     // MARK: - Le coordinateur : même portillon, même résolveur qu'« Enregistrer »
 
     func test_keepInKernel_sealedGate_preparesNothing() async {
@@ -558,7 +551,7 @@ final class KernelKeepTests: XCTestCase {
     // MARK: - G5 : une image de la Galerie du panneau
 
     /// La photo de la photothèque part en octets d'origine, rangée par son
-    /// type, et la feuille dit que l'original reste dans la photothèque.
+    /// type, sous la source « photothèque ».
     func test_galleryKeep_photoBytes_areFiledInImages_andTheOriginalStaysInThePhotoLibrary() async throws {
         let coordinator = MediaSaveCoordinator(exitGate: .open)
         let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10])
@@ -567,9 +560,7 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertEqual(incoming.category, .image)
         XCTAssertEqual(incoming.mimeType, "image/jpeg")
         XCTAssertEqual(incoming.data, jpeg)
-        XCTAssertEqual(KernelKeepSource(incomingSource: incoming.source), .gallery)
-        let others = [KernelKeepSource.conversation, .publication, .files].map(\.footer)
-        XCTAssertFalse(others.contains(KernelKeepSource.gallery.footer), "la Galerie a son propre pied : l'original reste dans la photothèque, pas dans une conversation")
+        XCTAssertEqual(incoming.source, KernelKeepSource.gallery.rawValue)
     }
 
     /// Une vidéo de la Galerie se range dans Vidéos, et la copie temporaire que
@@ -777,7 +768,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
             let incoming = KernelIncoming.fromLocalFile(Data([0, 1, 2]), file: file, at: at)
             XCTAssertEqual(incoming.category, category, name)
             XCTAssertEqual(incoming.name, name, "le nom d'origine est gardé")
-            XCTAssertEqual(KernelKeepSource(incomingSource: incoming.source), .files)
+            XCTAssertEqual(incoming.source, KernelKeepSource.files.rawValue)
         }
     }
 
@@ -826,11 +817,6 @@ final class KernelKeepEverywhereTests: XCTestCase {
                                             viewerIsRegistered: false, kernelAvailable: true))
         XCTAssertNil(KernelPendingKeep.file(type: .location, at: url, originalName: "a.jpg", mimeType: nil,
                                             viewerIsRegistered: true, kernelAvailable: true))
-    }
-
-    func test_filesSource_footerSaysTheOriginalStaysWhereItWasTaken() {
-        XCTAssertFalse(KernelKeepSource.files.footer.isEmpty)
-        XCTAssertNotEqual(KernelKeepSource.files.footer, KernelKeepSource.gallery.footer)
     }
 
     func test_coordinator_keepsPendingPieces_inOneSheet_filedByType() async throws {

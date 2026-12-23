@@ -71,6 +71,7 @@ const attachmentWorld = (regime: (() => Promise<unknown>)) => {
     run: () => emitAttachmentUpdated({
       io: { to: () => room } as never,
       prisma: {
+        userMessageDeletion: { findMany: jest.fn(async () => []) },
         participant: { findMany: async () => [{ id: 'p-off', userId: 'u-off' }] },
         message: { findUnique: regime },
         conversationShareLink: { findMany: async () => [] },
@@ -119,6 +120,7 @@ describe('une édition REST relaie sa déclaration jusqu’à la file', () => {
     const room = { emit: () => undefined };
     await broadcastMessageMutation({
       prisma: {
+        userMessageDeletion: { findMany: async () => [] },
         participant: { findMany: async () => [] },
         message: { findFirst: async () => null },
       } as never,

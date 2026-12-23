@@ -6,7 +6,6 @@
       "entries": [
         { "catalog": "app", "iosKey": "kernel.keep.action", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.filedIn", "status": "adopted" },
-        { "catalog": "app", "iosKey": "kernel.keep.filedByType", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.mediaCount", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.done", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.keep.done.many", "status": "adopted" },
@@ -21,7 +20,10 @@
         { "catalog": "app", "iosKey": "kernel.add.name.document", "status": "adopted" },
         { "catalog": "app", "iosKey": "media.save.preparing", "androidName": "kernel_keep_preparing", "status": "adopted" },
         { "catalog": "app", "iosKey": "contacts.discover.invite.error.offline", "androidName": "kernel_keep_offline", "status": "adopted" },
-        { "androidName": "kernel_keep_device_memory", "status": "android-only" }
+        { "androidName": "kernel_keep_device_memory", "status": "android-only" },
+        { "androidName": "kernel_keep_line_preview", "status": "android-only" },
+        { "androidName": "kernel_keep_line_remove", "status": "android-only" },
+        { "androidName": "kernel_keep_line_removeNamed", "status": "android-only" }
       ]
     }
   }

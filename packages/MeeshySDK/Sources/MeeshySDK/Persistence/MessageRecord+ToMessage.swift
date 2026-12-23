@@ -162,7 +162,7 @@ extension MessageRecord {
             captureNotice: systemNotice.capture,
             arrivalsNotice: systemNotice.arrivals, encryptionSwitchNotice: systemNotice.encryptionSwitch, callActionNotice: systemNotice.callAction,
             location: uiLocation,
-            sticker: uiSticker
+            sticker: uiSticker, bringMark: systemNotice.bring
         )
         // #7579 — l'état « déjà ouvert » d'une vue unique vit dans la colonne ;
         // le fil, qui ne lit que GRDB, le reçoit d'ici.

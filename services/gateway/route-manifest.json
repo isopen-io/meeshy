@@ -22,7 +22,7 @@
       "authenticated-only": "Authentifié (onRequest/preHandler référence fastify.authenticate) sans requirePermission/requireHierarchy/requireSovereign détecté, donc S2 ou S3. Les deux ne se distinguent pas mécaniquement : l'appartenance à la ressource (S3) peut être vérifiée à l'intérieur du corps du handler, invisible depuis le serveur assemblé."
     }
   },
-  "routeCount": 997,
+  "routeCount": 1000,
   "routes": [
     {
       "method": "DELETE",
@@ -4151,6 +4151,20 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/link-preview",
+      "module": "linkPreviewRoutes",
+      "mountPrefix": "/api/v1",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/links",
       "module": "linksRoutes",
       "mountPrefix": "/api/v1",
@@ -4690,6 +4704,20 @@
     {
       "method": "GET",
       "path": "/api/v1/me/kernel/items",
+      "module": "kernelMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/me/kernel/items/:id",
       "module": "kernelMeRoutes",
       "mountPrefix": "/api/v1/me",
       "securityLevel": "inconnu",
@@ -11223,6 +11251,20 @@
     {
       "method": "POST",
       "path": "/api/v1/me/kernel/destroy/confirm",
+      "module": "kernelMeRoutes",
+      "mountPrefix": "/api/v1/me",
+      "securityLevel": "inconnu",
+      "securityLevelCandidates": [
+        "S2",
+        "S3"
+      ],
+      "securityBasisKey": "authenticated-only",
+      "hierarchyGated": false,
+      "adminPrefixed": false
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/kernel/folders",
       "module": "kernelMeRoutes",
       "mountPrefix": "/api/v1/me",
       "securityLevel": "inconnu",

@@ -93,7 +93,7 @@ struct NotificationSettingsView: View {
                 notifToggle(icon: "bell.and.waves.left.and.right.fill", title: String(localized: "settings.notifications.bring", defaultValue: "Bring", bundle: .main), color: MeeshyColors.warningHex,
                             keyPath: \.receivesBrings)
                 MeeshyInfoNoted(note: SettingsInfoNotes.bringOff, openNoteID: $openNoteID, tint: theme.textSecondary) {
-                    SettingsSentence(text: String(localized: "settings.notifications.bring.summary", defaultValue: "Un son forcé pour l’urgence extrême, même en silencieux.", bundle: .main))
+                    SettingsSentence(text: String(localized: "settings.notifications.bring.summary", defaultValue: "Un son forcé, même en silencieux.", bundle: .main))
                 }
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.bottom, MeeshySpacing.sm + 2)
@@ -118,7 +118,7 @@ struct NotificationSettingsView: View {
             notifToggle(icon: "phone.arrow.down.left", title: String(localized: "settings.notifications.missed_calls", defaultValue: "Appels manqués", bundle: .main), color: MeeshyColors.errorHex,
                         keyPath: \.missedCallEnabled)
 
-            notifToggle(icon: "recordingtape", title: String(localized: "settings.notifications.voicemail", defaultValue: "Messagerie", bundle: .main), color: MeeshyColors.successHex,
+            notifToggle(icon: "recordingtape", title: String(localized: "settings.notifications.voicemail", defaultValue: "Messagerie vocale", bundle: .main), color: MeeshyColors.successHex,
                         keyPath: \.voicemailEnabled)
 
             notifToggle(icon: "gear", title: String(localized: "settings.notifications.system", defaultValue: "Système", bundle: .main), color: MeeshyColors.infoHex,
@@ -130,7 +130,7 @@ struct NotificationSettingsView: View {
 
     private var conversationsSection: some View {
         settingsSection(title: String(localized: "settings.notifications.conversations", defaultValue: "Conversations", bundle: .main), icon: "bubble.left.and.bubble.right.fill", color: MeeshyColors.trackingAccentHex) {
-            notifToggle(icon: "text.bubble.fill", title: String(localized: "settings.notifications.conversations", defaultValue: "Conversations", bundle: .main), color: MeeshyColors.trackingAccentHex,
+            notifToggle(icon: "text.bubble.fill", title: String(localized: "settings.notifications.conversation_changes", defaultValue: "Ajouts et retraits", bundle: .main), color: MeeshyColors.trackingAccentHex,
                         keyPath: \.conversationEnabled)
 
             notifToggle(icon: "arrowshape.turn.up.left.fill", title: String(localized: "settings.notifications.replies", defaultValue: "Réponses", bundle: .main), color: MeeshyColors.brandPrimaryHex,
@@ -204,7 +204,7 @@ struct NotificationSettingsView: View {
             notifToggle(icon: "person.2.fill", title: String(localized: "settings.notifications.friend_content", defaultValue: "Contenus des amis", bundle: .main), color: MeeshyColors.successHex,
                         keyPath: \.friendContentEnabled)
 
-            notifToggle(icon: "trophy.fill", title: String(localized: "settings.notifications.game", defaultValue: "Jeu : duo, joute, voyage", bundle: .main), color: MeeshyColors.warningHex,
+            notifToggle(icon: "trophy.fill", title: String(localized: "settings.notifications.game", defaultValue: "Jeu : Alliance, joute, voyage", bundle: .main), color: MeeshyColors.warningHex,
                         keyPath: \.gameEnabled)
         }
     }
@@ -228,7 +228,7 @@ struct NotificationSettingsView: View {
             notifToggle(icon: "person.text.rectangle", title: String(localized: "settings.notifications.sender_name", defaultValue: "Nom de l'expéditeur", bundle: .main), color: MeeshyColors.trackingAccentHex,
                         keyPath: \.showSenderName)
 
-            notifToggle(icon: "rectangle.stack.fill", title: String(localized: "settings.notifications.group_notifications", defaultValue: "Notifications de groupe", bundle: .main), color: MeeshyColors.brandPrimaryHex,
+            notifToggle(icon: "rectangle.stack.fill", title: String(localized: "settings.notifications.group_notifications", defaultValue: "Regrouper par conversation", bundle: .main), color: MeeshyColors.brandPrimaryHex,
                         keyPath: \.groupNotifications)
         }
     }

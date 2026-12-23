@@ -44,6 +44,7 @@ enum QuotedReferenceFactory {
             attachmentFacts: representative.map { facts(of: $0, mediaMayTravel: mediaMayTravel) }
         )
         reference.quotedExitNature = quoted.contentExitLaw.nature
+        reference.quotedBring = messageIsProtected ? nil : quoted.bringMark
         if mediaMayTravel, representative?.type == .audio {
             reference.quotedAudioKindWire = representative?.audioKind?.rawValue
         }

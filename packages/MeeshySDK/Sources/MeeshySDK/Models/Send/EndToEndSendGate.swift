@@ -9,8 +9,9 @@ public enum EndToEndSendRefusal: String, Error, Equatable, Sendable, CaseIterabl
     /// Pas une directe avec un pair connu : l'appareil ne sait pas encore
     /// chiffrer pour un groupe (Sender Keys, MLS).
     case recipientUnsealable
-    /// Pièce jointe, lieu, sticker, citation de pièce ou transfert : le serveur
-    /// les lirait en clair, l'appareil ne sait pas encore les chiffrer (#10789, #12526).
+    /// Pièce jointe en clair, position en direct, sticker, citation de pièce ou
+    /// transfert : le serveur les lirait en clair. Une pièce chiffrée sur l'appareil
+    /// (#10789) n'en est pas une.
     case contentUnsealable
     /// La file hors ligne ne garde que du clair : rien de chiffré ne s'y dépose.
     case outboxUnsealable
@@ -27,6 +28,11 @@ public enum EndToEndSendRefusal: String, Error, Equatable, Sendable, CaseIterabl
     /// Le correspondant n'a aucun appareil qui chiffre (#3707) : sa version de
     /// Meeshy ne parle pas libsignal. Rien ne part, rien ne part en clair.
     case recipientWithoutEncryptedDevice
+    /// Le correspondant a, ou a eu, un appareil chiffré, et aucun ne se joint
+    /// (#20181) : un serveur qui cache ses appareils n'obtient jamais le clair.
+    /// Aucune redirection automatique : seul le geste « Écrire sans
+    /// chiffrement » de l'utilisateur ouvre le tête-à-tête lisible.
+    case recipientDevicesUnreachable
     /// Le régime de la conversation a changé depuis la rédaction
     /// (`E2EE_REGIME_CHANGED`, #12522) : le fil relit le régime, et le geste
     /// de l'utilisateur renvoie scellé sous l'époque relue — jamais en clair,
@@ -49,6 +55,9 @@ public enum EndToEndSendRefusal: String, Error, Equatable, Sendable, CaseIterabl
     /// trousseau verrouillé) : rien n'est écrit, ni ligne ni file (#13067). Le
     /// texte n'existe plus nulle part ; il se réécrit depuis le fil.
     case unkeptOutsideConversation
+    /// Une pièce chiffrée sur l'appareil n'a pas pu partir (#10789) : chiffrement
+    /// ou téléversement du blob en échec. Rien n'est parti en clair.
+    case pieceUploadFailed
 }
 
 /// La loi PURE de l'envoi sous chiffrement de bout en bout (#11379, directives
@@ -115,17 +124,24 @@ public enum EndToEndSendGate {
     }
 
     /// Tout ce qui partirait À CÔTÉ du texte chiffré et que le serveur lirait :
-    /// les pièces, le lieu, un sticker qui ne voyage pas scellé, l'ancre d'une
+    /// les pièces en clair, une position EN DIRECT, un sticker qui ne voyage pas scellé, l'ancre d'une
     /// pièce citée, la source d'un transfert — et un texte vide, qui ne
     /// laisserait rien à sceller (un sticker scellé porte son texte de repli).
+    ///
+    /// Une pièce chiffrée sur l'appareil (#10789) se scelle : son pointeur part
+    /// dans les enveloppes, et seul son blob opaque est rattaché. Un message qui
+    /// ne porte qu'elle n'a pas besoin de texte. Un lieu FIXE voyage dans le
+    /// contenu scellé (#12526), sans jamais toucher la requête.
     public static func carriesUnsealableContent(_ outgoing: OutgoingMessage) -> Bool {
-        !(outgoing.attachments.ids ?? []).isEmpty
-            || !(outgoing.attachments.previews ?? []).isEmpty
-            || outgoing.location != nil
+        let sealedPieces = outgoing.attachments.isFullySealed
+        let carriesPieces = !(outgoing.attachments.ids ?? []).isEmpty || !(outgoing.attachments.previews ?? []).isEmpty
+            || !(outgoing.attachments.sealed ?? []).isEmpty
+        return (carriesPieces && !sealedPieces)
+            || outgoing.location?.live != nil
             || !carriesSealableStickerOrNone(outgoing)
             || outgoing.relation.attachmentReplyTo != nil
             || outgoing.relation.forwardedFromId != nil
-            || outgoing.text.isEmpty
+            || (outgoing.text.isEmpty && !sealedPieces && outgoing.location == nil)
     }
 
     /// **Le sticker qui voyage SCELLÉ (#23431, décision #23141 § 6)** : une

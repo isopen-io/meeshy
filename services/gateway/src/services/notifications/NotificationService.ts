@@ -36,7 +36,7 @@ import {
   NOTIFICATION_PREFERENCE_DEFAULTS,
   type NotificationPreference as NotifPrefs,
 } from '@meeshy/shared/types/preferences';
-import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
+import { isInDndNow } from './dndClock';
 import { isNotificationTypeEnabledByPreference } from './type-preference';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from './notificationFanOutBudget';
@@ -54,6 +54,7 @@ import { sanitizeNotificationInputs, persistedNotificationTitle } from './saniti
 import { SecuritySanitizer } from '../../utils/sanitize';
 import { truncateByCodePoints } from '../../utils/truncate-text';
 import { isReachableAccount } from './departedRecipients';
+import { withoutCommunitySilence } from './communityNotificationLevel';
 import { filterMutedRecipients } from './mutedRecipients';
 import { conversationUnreadOf } from './conversationUnreadBadge';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
@@ -148,7 +149,8 @@ import { sliceCodePoints } from '@meeshy/shared/utils/text-truncate';
 import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './pair-notification-budget';
 import { refusesActorContent } from './blocked-actor-content';
 import { blockerContentMatch } from './blockerContentMatch';
-import { isSecurityEmailType } from './security-types';
+import { isPushOnlyNotificationType } from './push-only-types';
+import { isSecurityEmailType, survivesDoNotDisturb } from './security-types';
 import { bannerTextsWithoutActorName, pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
 
 /** Budget APNs — au-delà, la charge est dégradée par étages (cf. `createNotification`). */
@@ -802,7 +804,7 @@ export class NotificationService {
     // même implémentation que PushNotificationService.isPushAllowed.
     // Une alerte de sécurité y échappe : le silence du téléphone est le
     // travail de `isPushAllowed`, pas un effacement de ce qui s'est passé.
-    if (!isSecurityEmailType(type) && isWithinDnd(prefs)) {
+    if (!survivesDoNotDisturb(type) && (await isInDndNow(this.prisma, userId, prefs))) {
       notificationLogger.info('Notification bloquée par DND', { userId, type });
       return false;
     }
@@ -1259,8 +1261,8 @@ export class NotificationService {
       // Send immediate email for high-priority notifications to offline users.
       // #21220 — `login_new_device` n'en envoie aucun : l'e-mail « Nouvelle
       // connexion » part de la porte de connexion, à chaque session
-      // (`announceNewSession`), sous son propre seuil.
-      if (this.emailService && params.priority === 'high' && params.type !== 'login_new_device') {
+      // (`announceNewSession`), sous son propre seuil. #26119 — l'absence d'un proche non plus : le push suffit.
+      if (this.emailService && params.priority === 'high' && params.type !== 'login_new_device' && !isPushOnlyNotificationType(params.type)) {
         try {
           // Presence check MUST target the room every registered socket joins
           // (`ROOMS.user(id)` === `user:${id}`, cf. AuthHandler). The room named
@@ -1853,9 +1855,11 @@ export class NotificationService {
     // deux critères qui n'interrogent RIEN restent devant : on ne pose au seau
     // que les paires qui ont encore une chance, et chacune n'est demandée
     // qu'une fois (l'ensemble est déjà dédoublonné).
-    const candidats = [...new Set(mentionedUserIds)].filter(
+    const nommes = [...new Set(mentionedUserIds)].filter(
       userId => userId !== commonData.senderId && memberIds.includes(userId)
     );
+    // #26132 — avant le budget de la paire : une mention tue par la communauté ne l'entame pas.
+    const candidats = await withoutCommunitySilence(this.prisma, { conversationId: commonData.conversationId, userIds: nommes, kind: 'mention' });
     const verdicts = await Promise.all(
       candidats.map(userId => this.mentionBudgetAllows(commonData.senderId, userId))
     );

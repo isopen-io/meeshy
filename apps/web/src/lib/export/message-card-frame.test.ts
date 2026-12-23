@@ -50,7 +50,7 @@ describe('l’onglet FRAME — les dispositions', () => {
   });
 
   test('les heures restent quand les noms sont masqués', () => {
-    const lines = texts(layoutMessageCard(input({ showAuthors: false }), measure).ops).map((op) => op.text);
+    const lines = texts(layoutMessageCard(input({ quoted: { author: '', text: 'On se retrouve où ce soir ?', time: '19:02' }, reply: { author: '', text: 'Chez Lina, à 20 h !', time: '19:04' } }), measure).ops).map((op) => op.text);
     expect(lines).toContain('19:04');
     expect(lines.some((line) => line.includes('Jacques'))).toBe(false);
   });

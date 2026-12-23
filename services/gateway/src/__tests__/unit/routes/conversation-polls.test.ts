@@ -32,6 +32,10 @@ import { registerPollRoutes } from '../../../routes/conversations/polls';
 type Emitted = { room: string; event: string; payload: unknown };
 
 function buildApp(options: {
+  /** #26064 — le bout en bout s'active PENDANT l'écriture du sondage. */
+  readonly turnsEndToEnd?: boolean;
+  /** #26064 — le régime ne se relit plus une fois le sondage écrit. */
+  readonly regimeUnreadable?: boolean;
   readonly encryptionMode?: string | null;
   readonly sendFails?: boolean;
   readonly replayOf?: string;
@@ -57,11 +61,12 @@ function buildApp(options: {
     conversation: {
       findUnique: async (args: { select?: { participants?: { take?: number } } }) => {
         conversationSelects.push(args.select);
+        if (options.regimeUnreadable && store.polls.length > 0) throw new Error('primary stepped down');
         const members = (options.directMembers ?? []).map((userId) => ({ userId }));
         const take = args.select?.participants?.take;
         return {
           type: options.conversationType ?? 'group',
-          encryptionMode: options.encryptionMode ?? null,
+          encryptionMode: options.turnsEndToEnd && store.polls.length > 0 ? 'e2ee' : options.encryptionMode ?? null,
           participants: take === undefined ? members : members.slice(0, take),
         };
       },
@@ -70,9 +75,12 @@ function buildApp(options: {
       ...store.prisma.message,
       findUnique: async () => ({ deletedAt: options.replayedMessageWithdrawn ? new Date('2026-11-30T10:00:00Z') : null }),
       update: jest.fn(async (_args: unknown) => ({})),
+      updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),
+      delete: jest.fn(async (_args: unknown) => ({})),
     },
     poll: {
       ...store.prisma.poll,
+      deleteMany: jest.fn(async () => { store.polls.splice(0); return { count: 1 }; }),
       create: async (args: Parameters<typeof store.prisma.poll.create>[0]) => {
         if (options.pollCreateFails) throw new Error('mongo blip');
         if (!options.concurrentPollCreate) return store.prisma.poll.create(args);
@@ -163,6 +171,28 @@ describe('POST /conversations/:id/polls', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().code).toBe('POLL_E2EE_UNSUPPORTED');
     expect(handleMessage).not.toHaveBeenCalled();
+  });
+
+  it('le bout en bout activé pendant l’écriture : le sondage est effacé, son message aussi, rien n’est diffusé (#26064)', async () => {
+    const { app, store, prisma, socketIOHandler } = track(buildApp({ turnsEndToEnd: true }));
+    const res = await create(app, QUESTION);
+    await flush();
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('POLL_E2EE_UNSUPPORTED');
+    expect(store.polls).toHaveLength(0);
+    expect(prisma.message.delete).toHaveBeenCalledWith({ where: { id: MESSAGE_ID } });
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
+  });
+
+  it('régime illisible après l’écriture : question et sondage effacés, et l’envoi est REJOUABLE (#26064)', async () => {
+    const { app, store, prisma, socketIOHandler } = track(buildApp({ regimeUnreadable: true }));
+    const res = await create(app, { ...QUESTION, clientMessageId: 'cmid-panne' });
+    await flush();
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('MESSAGE_SEND_RETRYABLE');
+    expect(store.polls).toHaveLength(0);
+    expect(prisma.message.delete).toHaveBeenCalledWith({ where: { id: MESSAGE_ID } });
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
   });
 
   it("refuse une échéance passée AVANT d'envoyer le message : rien n'est écrit, rien n'est retiré", async () => {

@@ -15,6 +15,8 @@ nonisolated enum ProfileQuickRoute: Equatable, Sendable {
     case direct
     /// En dessous : sa boîte de demandes, texte seul — la passerelle refuse tout média à l'expéditeur d'une demande.
     case request
+    /// Une conversation chiffrée, ou dont on ne sait pas encore le régime : texte seul, il part chiffré s'il le faut.
+    case sealed
 }
 
 /// Ce que la pilule du haut dit après l'envoi (#25932).
@@ -52,17 +54,34 @@ final class ProfileQuickComposerModel: ObservableObject {
     @Published private(set) var isSending = false
 
     let userId: String
-    private let writesARequest: @MainActor (String) async -> Bool?
-    private let dispatcher: () -> ShareDispatching
+    private let readsRoute: @MainActor (String) async -> ProfileQuickRoute
+    private let dispatcher: () -> ShareDelivering
+    /// Un envoi à la fois : un double toucher n'envoie qu'un message.
+    private let sendsOnce: Bool
     /// L'issue d'un envoi, remise même si la fiche s'est fermée entre-temps (#25932).
     private let onOutcome: @MainActor (ProfileQuickNotice) -> Void
 
+    convenience init(userId: String,
+                     writesARequest: @escaping @MainActor (String) async -> Bool? = { await LiveProfileAcquaintance().writesARequest(to: $0) },
+                     dispatcher: @escaping () -> ShareDelivering = { LiveShareDispatcher() },
+                     onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void = { _ in }) {
+        self.init(userId: userId, readsRoute: { userId in
+            switch await writesARequest(userId) {
+            case true?: .request
+            case false?: .direct
+            case nil: .unknown
+            }
+        }, dispatcher: dispatcher, sendsOnce: false, onOutcome: onOutcome)
+    }
+
     init(userId: String,
-         writesARequest: @escaping @MainActor (String) async -> Bool? = { await LiveProfileAcquaintance().writesARequest(to: $0) },
-         dispatcher: @escaping () -> ShareDispatching = { LiveShareDispatcher() },
-         onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void = { _ in }) {
+         readsRoute: @escaping @MainActor (String) async -> ProfileQuickRoute,
+         dispatcher: @escaping () -> ShareDelivering,
+         sendsOnce: Bool,
+         onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void) {
         self.userId = userId
-        self.writesARequest = writesARequest
+        self.readsRoute = readsRoute
+        self.sendsOnce = sendsOnce
         self.dispatcher = dispatcher
         self.onOutcome = onOutcome
     }
@@ -76,11 +95,7 @@ final class ProfileQuickComposerModel: ObservableObject {
     var maxLength: Int? { route == .request ? Self.requestLimit : nil }
 
     func resolveRoute() async {
-        switch await writesARequest(userId) {
-        case true?: route = .request
-        case false?: route = .direct
-        case nil: route = .unknown
-        }
+        route = await readsRoute(userId)
         if !offersAttachments { pieces = [] }
     }
 
@@ -112,6 +127,7 @@ final class ProfileQuickComposerModel: ObservableObject {
 
     /// Optimiste : la barre se vide aussitôt ; un refus rend le texte et les pièces, la file hors ligne n'en est pas un.
     func send(text typed: String) async {
+        guard !sendsOnce || !isSending else { return }
         let message = String(typed.prefix(maxLength ?? typed.count)).trimmingCharacters(in: .whitespacesAndNewlines)
         let sentPieces = offersAttachments ? pieces : []
         guard !message.isEmpty || !sentPieces.isEmpty else { return }
@@ -120,7 +136,7 @@ final class ProfileQuickComposerModel: ObservableObject {
         pieces = []
         notice = nil
         isSending = true
-        let outcome = await dispatcher().deliver(Self.request(message: message, pieces: sentPieces), to: recipient)
+        let outcome = await dispatcher().deliver(Self.request(message: message, pieces: sentPieces), to: Self.recipient(userId))
         isSending = false
         settle(outcome, message: message, pieces: sentPieces, wasRequest: wasRequest)
     }
@@ -138,7 +154,7 @@ final class ProfileQuickComposerModel: ObservableObject {
         if let notice { onOutcome(notice) }
     }
 
-    private var recipient: ShareRecipient {
+    static func recipient(_ userId: String) -> ShareRecipient {
         ShareRecipient(id: "user:\(userId)", kind: .person, conversationId: nil, userId: userId,
                        title: "", detail: .direct, avatarURL: nil)
     }

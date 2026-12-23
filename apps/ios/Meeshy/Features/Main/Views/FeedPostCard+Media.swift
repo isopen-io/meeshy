@@ -195,7 +195,6 @@ extension FeedPostCard {
                 )
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.smPlus))
     }
 

@@ -3,6 +3,8 @@ package me.meeshy.sdk.model.appearance
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.nullable
 import kotlinx.serialization.encoding.Decoder
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.model.pack.PackAssetRef
 
 /*
@@ -132,3 +135,24 @@ open class LossyNullableSerializer<T : Any>(
 
 /** La couche animée facultative d'un dessin : illisible ⇒ ignorée. */
 object LossyPackAssetRefSerializer : KSerializer<PackAssetRef?> by LossyNullableSerializer(PackAssetRef.serializer())
+
+/**
+ * Les fichiers adressés d'un pack, par langue (`strings`, #26048) : une entrée illisible tombe SEULE ; tout autre JSON
+ * qu'un objet se lit vide.
+ */
+object LossyPackAssetRefMapSerializer : KSerializer<Map<String, PackAssetRef>> {
+
+    override val descriptor: SerialDescriptor = JsonElement.serializer().descriptor
+
+    override fun deserialize(decoder: Decoder): Map<String, PackAssetRef> {
+        val input = decoder as? JsonDecoder ?: throw SerializationException("lecture JSON uniquement")
+        val entries = input.decodeJsonElement() as? JsonObject ?: return emptyMap()
+        return entries.mapNotNull { (language, raw) ->
+            readOrNull { input.json.decodeFromJsonElement(PackAssetRef.serializer(), raw) }?.let { language to it }
+        }.toMap()
+    }
+
+    override fun serialize(encoder: Encoder, value: Map<String, PackAssetRef>) {
+        encoder.encodeSerializableValue(MapSerializer(String.serializer(), PackAssetRef.serializer()), value)
+    }
+}

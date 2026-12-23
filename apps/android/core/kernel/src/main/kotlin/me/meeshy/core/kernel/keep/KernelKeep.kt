@@ -162,7 +162,8 @@ public object KernelKeepIncoming {
 
     /**
      * [untitled] : le mot du genre dans la langue de l'utilisateur (« Image », « Vidéo »…) ; [stamp] : l'instant, déjà
-     * formaté par l'hôte. La vignette est celle que l'hôte a su tirer des octets, ou rien.
+     * formaté par l'hôte. La vignette est celle que l'hôte a su tirer des octets, ou rien. [taken] : les noms déjà pris par
+     * le lot, qu'aucun élément ne répète (#26139).
      */
     public fun of(
         bytes: ByteArray,
@@ -170,7 +171,8 @@ public object KernelKeepIncoming {
         stamp: String,
         untitled: (KernelCategory) -> String,
         thumbnail: ByteArray? = null,
-    ): KernelIncoming = of(KernelPlainSource.of(bytes), request, stamp, untitled, thumbnail)
+        taken: Set<String> = emptySet(),
+    ): KernelIncoming = of(KernelPlainSource.of(bytes), request, stamp, untitled, thumbnail, taken)
 
     /** Depuis un média déjà lu par blocs : seule sa tête est relue pour en dire le type, rien n'est recopié. */
     public fun of(
@@ -179,13 +181,14 @@ public object KernelKeepIncoming {
         stamp: String,
         untitled: (KernelCategory) -> String,
         thumbnail: ByteArray? = null,
+        taken: Set<String> = emptySet(),
     ): KernelIncoming {
         val mime = mimeType(source.read(0, minOf(source.size, KernelMimeSniffer.HEAD.toLong()).toInt()), request)
         val category = KernelCategory.inferred(mime)
         val name = request.name?.trim()?.takeIf { it.isNotEmpty() } ?: untitledName(untitled(category), stamp, mime)
         return KernelIncoming(
             source = source,
-            name = name,
+            name = free(name, taken),
             mimeType = mime,
             category = category,
             width = request.width,
@@ -198,6 +201,14 @@ public object KernelKeepIncoming {
 
     private fun untitledName(word: String, stamp: String, mime: String): String =
         MimeTypeResolver.preferredExtensionForMime(mime)?.let { "$word $stamp.$it" } ?: "$word $stamp"
+
+    /** Le même nom, numéroté avant son extension s'il est pris. Une extension porte une lettre : des secondes n'en sont pas une. */
+    private fun free(name: String, taken: Set<String>): String {
+        if (name !in taken) return name
+        val extension = name.substringAfterLast('.', "").takeIf { it.any(Char::isLetter) }?.let { ".$it" }.orEmpty()
+        val base = name.removeSuffix(extension)
+        return generateSequence(2) { it + 1 }.map { "$base ($it)$extension" }.first { it !in taken }
+    }
 
     private fun telling(mime: String?): String? = mime?.trim()?.takeIf { it.isNotEmpty() && '*' !in it && !it.equals(OCTET_STREAM, ignoreCase = true) }
 

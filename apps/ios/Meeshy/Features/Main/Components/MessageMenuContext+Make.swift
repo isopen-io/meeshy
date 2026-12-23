@@ -105,6 +105,8 @@ struct MessageMenuFacts: Equatable {
     var hasDefaultExportFormat = false
     /// Le Kernel est disponible sur ce serveur et dans ce build (#22453).
     var offersKernel = false
+    /// Ce message entier peut entrer au Kernel (#26055) : serveur qui sait le garder, et portillon ouvert.
+    var keepsWholeMessage = false
     /// L'appareil sait-il traduire lui-même ? En E2EE, « Traduire » n'est offert que si oui (#12628).
     var deviceTranslation: DeviceTranslationCapability = .unavailable
 }
@@ -144,6 +146,7 @@ extension MessageMenuContext {
             stickerAddable: ReceivedSticker.offersAdd(for: message, known: ReceivedStickerLedger.shared.ids),
             hasDefaultExportFormat: MessageCardExportMenu.hasDefaultFormat,
             offersKernel: KernelEntryAvailability.isAvailable(),
+            keepsWholeMessage: KernelKeptAvailability.shared.verdict() == .served && KernelKeptThread(viewModel: viewModel).offers(message, now: now),
             // Sans coordinateur engagé, ou pour un message qu'il ne traduirait pas (le mien,
             // pas encore déchiffré, paire inconnue du moteur), le geste n'aurait aucun effet.
             deviceTranslation: DeviceTranslationRequesters.shared.requester(for: viewModel.conversationId)?.offersOnDemand(messageId: message.id) == true
@@ -200,6 +203,7 @@ extension MessageMenuContext {
             saveableAttachmentCount: message.attachments.filter { $0.type != .location }.count,
             offersKernel: KernelEntryAvailability.offersKeep(kernelAvailable: facts.offersKernel,
                                                              isRegistered: authority.viewer.isRegistered),
+            keepsWholeMessage: facts.keepsWholeMessage,
             canComposeMedia: ComposableAttachment.offers(message: message),
             stickerFavorite: facts.stickerFavorite,
             isSticker: message.sticker != nil,

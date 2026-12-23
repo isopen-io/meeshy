@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { loadMaskedReaders, wasBornMasked } from './maskedReaders';
 import { participantUserRooms, type ParticipantRoomTarget } from './emitToConversationParticipants';
 import {
   LINKED_READER_SELECT,
@@ -49,6 +50,11 @@ export const LIVE_AUDIENCE_SCAN_CAP = 50_000;
 export type LiveAudience = {
   readonly targets: ReadonlyArray<ParticipantRoomTarget>;
   readonly complete: boolean;
+  /**
+   * Quelqu'un a MASQUÉ le message dont on parle (#26042) : il est déjà retiré des
+   * cibles, et la room du fil — où il est peut-être — ne s'adresse plus.
+   */
+  readonly someoneMasked?: true;
 };
 
 export type ParticipantScanOptions = {
@@ -278,17 +284,49 @@ const ROOM_TARGET_SELECT = { id: true, userId: true } as const;
  * et l'appelant replie sur la room de conversation — jamais sur rien.
  */
 export async function loadLiveAudience(
-  prisma: Pick<PrismaClient, 'participant'>,
+  prisma: Pick<PrismaClient, 'participant' | 'userMessageDeletion'>,
   conversationId: string,
-  options?: LoadLiveAudienceOptions,
+  options: LoadLiveAudienceOptions & AboutMessage,
 ): Promise<LiveAudience> {
-  const scan = await scanLiveParticipants<ParticipantRoomTarget>(
-    prisma,
-    conversationId,
-    ROOM_TARGET_SELECT,
-    options,
-  );
-  return { targets: scan.rows, complete: scan.complete };
+  const [scan, masked] = await Promise.all([
+    scanLiveParticipants<ParticipantRoomTarget>(prisma, conversationId, ROOM_TARGET_SELECT, options),
+    options.about === null ? null : maskedOrNobody(prisma, conversationId, options.about, options.onError),
+  ]);
+  if (masked === null || masked.size === 0) return { targets: scan.rows, complete: scan.complete };
+  // Participants illisibles : sans ligne NÉE masquée, la room du fil reste juste — un « supprimer pour moi » connaissait
+  // déjà ce message —, et personne d'autre ne perd l'événement.
+  const unreadable = !scan.complete && scan.rows.length === 0;
+  if (unreadable && !(await wasBornMasked(prisma, options.about))) return { targets: [], complete: false };
+  return {
+    targets: scan.rows.filter((target) => target.userId === null || !masked.has(target.userId)),
+    complete: scan.complete,
+    someoneMasked: true,
+  };
+}
+
+/**
+ * Le message dont l'événement parle, ou `null` quand il ne parle d'aucun message existant. OBLIGATOIRE : un émetteur
+ * neuf qui l'oublie ne compile pas (#26042).
+ */
+export type AboutMessage = { readonly about: string | null };
+
+/**
+ * Un masque illisible n'écarte personne ICI, et se journalise : ces charges ne portent que des ids, et les retenir
+ * laisserait affiché chez tous un message retiré. Le CONTENU, lui, se retient (`messageReadership`).
+ */
+async function maskedOrNobody(
+  prisma: Pick<PrismaClient, 'userMessageDeletion'>,
+  conversationId: string,
+  messageId: string,
+  onError?: (error: unknown) => void,
+): Promise<ReadonlySet<string>> {
+  try {
+    return await loadMaskedReaders(prisma, messageId);
+  } catch (error) {
+    logger.warn('masked readers unreadable — ids go to the whole live audience', { conversationId, messageId, error });
+    onError?.(error);
+    return new Set();
+  }
 }
 
 /**
@@ -413,7 +451,7 @@ export function filterLiveAudience(
   audience: LiveAudience,
   keep: (target: ParticipantRoomTarget) => boolean,
 ): LiveAudience {
-  return { targets: audience.targets.filter(keep), complete: audience.complete };
+  return { ...audience, targets: audience.targets.filter(keep) };
 }
 
 /**
@@ -431,6 +469,18 @@ export function conversationAudienceRooms(
   conversationId: string,
   audience: LiveAudience,
 ): string | string[] {
+  if (audience.someoneMasked) return namedRoomsOnly(audience);
   const rooms = participantUserRooms(audience.targets, [ROOMS.conversation(conversationId)]);
   return rooms.length === 1 ? rooms[0] : rooms;
+}
+
+/**
+ * Une room que personne ne rejoint. `io.to([])` diffuserait à TOUT le serveur : une audience masquée dont la lecture
+ * est tombée doit donc nommer une adresse, et une adresse vide.
+ */
+const NOBODY_ROOM = 'audience:nobody';
+
+function namedRoomsOnly(audience: LiveAudience): string | string[] {
+  const rooms = participantUserRooms(audience.targets, []);
+  return rooms.length === 0 ? NOBODY_ROOM : rooms;
 }

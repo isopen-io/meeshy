@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.sdk.model.call.CallHeaderOffer
 import me.meeshy.sdk.model.ConversationEngagementSnapshot
 import me.meeshy.sdk.model.engagement.HeaderFlameLaw
 import me.meeshy.sdk.model.profile.ProfileSheetUser
@@ -141,8 +142,8 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
         )
     }
 
-    // Pendant un appel ICI, l'en-tête ne garde que retour, recherche et avatar (#24155) : ni appel, ni Bring, ni talkie.
-    val hostsCall = navigation.localCall.snapshot.hostsCall(state.conversationId)
+    // Pendant un appel ICI, l'en-tête ne garde que le compteur de retour à l'appel (#24155, #24156) : ni appel à lancer, ni Bring, ni talkie.
+    val hostsCall = navigation.localCall.snapshot.headerOffer(state.conversationId) == CallHeaderOffer.CounterOnly
     // Le talkie d'un direct (#17315) : dès Proche, jamais chiffré, jamais pour un invité, jamais pendant l'appel d'ici.
     val talkiePeer = state.directPeerUserId?.takeIf {
         !state.isGroup && !isGuest && !hostsCall && TalkieOfferRule.mayShowInHeader(state.encryptionMode)
@@ -261,7 +262,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             )
                         }
                         talkie?.button?.invoke()
-                        if (!hostsCall) ChatHeaderCallSlot(
+                        ChatHeaderCallSlot(
                             conversationId = state.conversationId,
                             entry = navigation.callEntry.takeIf { !isGuest },
                             serverActiveCall = state.activeCall,

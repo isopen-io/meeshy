@@ -129,7 +129,8 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
   // `fichier#rang-de-la-requête`, **un lot qui DÉPLACE une requête reclasse
   // l'inventaire exactement comme un lot qui change le discriminant** — ce que
   // le `CLAUDE.md` dit du second vaut du premier.
-  'socketio/handlers/MessageHandler.ts#0':
+  // #26050 — la même lecture, sortie de `MessageHandler.ts` avec la porte qu'elle sert.
+  'utils/direct-message-block.ts#0':
     '`_isDirectMessageBlocked` est le JUMEAU socket du précédent, au mot près, et prend la même ' +
     'réponse pour la même raison. Les deux transports du même geste portent la même décision — un ' +
     "commentaire ne documente que l'exemplaire qu'il touche (cycle 85).",

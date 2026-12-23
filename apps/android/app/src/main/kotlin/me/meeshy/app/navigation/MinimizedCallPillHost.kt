@@ -2,6 +2,8 @@ package me.meeshy.app.navigation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -13,6 +15,13 @@ import androidx.navigation.NavHostController
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.meeshy.app.calls.CallPillPresenter
+import me.meeshy.app.calls.CallPillPull
+import me.meeshy.app.calls.CallPulledFace
+import me.meeshy.app.calls.CallVignette
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import me.meeshy.sdk.model.call.CallReducedForm
+import me.meeshy.sdk.model.call.CallReducedShape
 import me.meeshy.app.calls.CallScreenShareViewModel
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.CallHeaderNamesViewModel
@@ -22,15 +31,6 @@ import me.meeshy.app.calls.VideoRenderer
 import me.meeshy.app.calls.rememberCallHeaderNames
 import androidx.hilt.navigation.compose.hiltViewModel
 import me.meeshy.ui.theme.MeeshySpacing
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.launch
-import me.meeshy.sdk.model.call.CallVignetteGlide
 import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
 
@@ -47,68 +47,91 @@ import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
  * #18218 — l'hôte dit aussi à la navigation si un appel vivant a sa capsule ([CallCapsuleTransitions.capsuleLive]) :
  * l'écran d'appel s'y contracte et s'en redéploie. Seul le statut est lu (distinct), jamais le chrono : l'hôte ne se
  * recompose pas chaque seconde.
+ *
+ * #24160 — tiré vers le bas, le bandeau redevient la vignette sous le doigt ([CallPillPull]) ; de côté, il s'y replie.
  */
 @Composable
 internal fun AnimatedMinimizedCallPill(
     visible: Boolean,
     callViewModel: CallViewModel,
     navController: NavHostController,
-    onCollapse: () -> Unit = {},
+    reducedCall: ReducedCall,
+    sizeTier: CallVignetteTier,
     onRingingTap: (() -> Unit)? = null,
+    screenShare: CallScreenShareViewModel = hiltViewModel(),
 ) {
     val reduceMotion = FeedOverlayTransition.reduceMotion
     val capsuleLive by remember(callViewModel) {
         callViewModel.state.map { CallPillPresenter.isMinimizable(it.status) }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = CallPillPresenter.isMinimizable(callViewModel.state.value.status))
+    // P18.10 — pendant mon partage, le bandeau ne se replie pas en vignette (iOS `mayCollapseToBubble`).
+    val sharing by remember(screenShare) {
+        screenShare.state.map { it.phase == CallScreenSharePhase.Sharing }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = screenShare.state.value.phase == CallScreenSharePhase.Sharing)
     SideEffect { CallCapsuleTransitions.capsuleLive = capsuleLive }
+    val undockable = capsuleLive && !sharing
     AnimatedVisibility(
         visible = visible,
+        // La vignette tirée du bandeau descend PAR-DESSUS la destination.
+        modifier = Modifier.zIndex(1f),
         enter = CallCapsuleTransitions.enter(reduceMotion),
         exit = CallCapsuleTransitions.exit(reduceMotion),
     ) {
         // #23185 — un appel qui sonne encore (bannière rangée) n'est pas « vivant » : il ne se replie pas en vignette.
-        MinimizedCallPill(
-            callViewModel = callViewModel,
-            navController = navController,
-            onCollapse = onCollapse.takeIf { capsuleLive },
-            onRingingTap = onRingingTap,
-            modifier = Modifier
-                .statusBarsPadding()
-                .padding(vertical = MeeshySpacing.xs)
-                .then(if (capsuleLive) Modifier.collapsesIntoVignette(reduceMotion, onCollapse) else Modifier),
-        )
+        val fold = { reducedCall.choose(CallReducedShape.Vignette) }
+        CallPillPull(
+            enabled = undockable,
+            reduceMotion = reduceMotion,
+            onFold = fold,
+            onUndock = {
+                reducedCall.place(reducedCall.placement.copy(verticalFraction = CallReducedForm.UNDOCKED_VERTICAL_FRACTION))
+                fold()
+            },
+            placement = reducedCall.placement,
+            sizeTier = sizeTier,
+            modifier = Modifier.statusBarsPadding().padding(vertical = MeeshySpacing.xs),
+            pulledFace = { face -> PulledCallFace(face, callViewModel, navController) },
+        ) {
+            MinimizedCallPill(
+                callViewModel = callViewModel,
+                navController = navController,
+                onCollapse = fold.takeIf { undockable },
+                onRingingTap = onRingingTap,
+            )
+        }
     }
 }
 
 /**
- * #19701 — la capsule se REPLIE en vignette d'un glissé horizontal, progressif et annulable (directive du 2026-08-30) :
- * elle suit le doigt, et revient en place si on la relâche avant [CallVignetteGlide.COLLAPSE_DISTANCE_DP]. TalkBack
- * offre la même chose en action sur la capsule (`CallPill.onCollapse`).
+ * Le visage du bandeau posé sur la forme qui passe de l'une à l'autre : le vrai bandeau, à la largeur de l'écran pour que
+ * sa carte (marges comprises) tombe exactement sur la forme visée.
  */
-private fun Modifier.collapsesIntoVignette(reduceMotion: Boolean, onCollapse: () -> Unit): Modifier = composed {
-    val shift = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    this
-        .graphicsLayer { translationX = shift.value }
-        .pointerInput(reduceMotion) {
-            detectHorizontalDragGestures(
-                onHorizontalDrag = { change, amount ->
-                    change.consume()
-                    scope.launch { shift.snapTo(shift.value + amount) }
-                },
-                onDragEnd = {
-                    val travelledDp = with(density) { shift.value.toDp().value }
-                    if (CallVignetteGlide.collapses(travelledDp)) {
-                        onCollapse()
-                        scope.launch { shift.snapTo(0f) }
-                    } else {
-                        scope.launch { if (reduceMotion) shift.snapTo(0f) else shift.animateTo(0f) }
-                    }
-                },
-                onDragCancel = { scope.launch { shift.snapTo(0f) } },
-            )
-        }
+@Composable
+private fun PillBandFace(callViewModel: CallViewModel, navController: NavHostController, modifier: Modifier) {
+    MinimizedCallPill(callViewModel, navController, modifier.requiredWidth(LocalConfiguration.current.screenWidthDp.dp))
+}
+
+/** La forme que prend le bandeau tiré : l'image de l'autre, sur laquelle le bandeau s'efface (iOS `CallDockMorphFace`). */
+@Composable
+private fun PulledCallFace(face: CallPulledFace, callViewModel: CallViewModel, navController: NavHostController) {
+    val state by callViewModel.state.collectAsStateWithLifecycle()
+    val peer by callViewModel.peerVisual.collectAsStateWithLifecycle()
+    val remote by callViewModel.remoteVideoTracks.collectAsStateWithLifecycle(initialValue = null)
+    val track = remote
+    CallVignette(
+        state = state,
+        onClick = {},
+        peerAvatarUrl = peer.avatarUrl,
+        peerUserId = callViewModel.activeConfig.peerId,
+        video = track?.let { live ->
+            { modifier -> VideoRenderer(track = live, eglContext = callViewModel.eglBaseContext, modifier = modifier, overlay = true) }
+        },
+        width = face.width.dp,
+        height = face.height.dp,
+        cornerRadius = face.cornerRadius.dp,
+        dockProgress = face.dockProgress,
+        bandFace = { modifier -> PillBandFace(callViewModel, navController, modifier) },
+    )
 }
 
 /**
@@ -124,6 +147,7 @@ internal fun MinimizedCallVignette(
     navController: NavHostController,
     sizeTier: CallVignetteTier,
     onTierChange: (CallVignetteTier) -> Unit,
+    reducedCall: ReducedCall,
     farewell: CallFarewell? = null,
     namesSource: CallHeaderNamesViewModel = hiltViewModel(),
     screenShare: CallScreenShareViewModel = hiltViewModel(),
@@ -163,5 +187,10 @@ internal fun MinimizedCallVignette(
         isSharingScreen = share.phase == CallScreenSharePhase.Sharing,
         onStopScreenShare = screenShare::stop,
         farewell = farewell?.let { CallVignetteFarewell(callState.endReason, callState.durationLabel, it.leaving) },
+        placement = reducedCall.placement,
+        onPlaced = reducedCall.place,
+        // #24160 — poussée contre le bord haut, la vignette devient le bandeau.
+        onDock = { reducedCall.choose(CallReducedShape.Pill) },
+        bandFace = { modifier -> PillBandFace(callViewModel, navController, modifier) },
     )
 }

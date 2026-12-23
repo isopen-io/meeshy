@@ -23,7 +23,9 @@ import {
   describeConversationWriteRefusal,
   writeRefusalHttpResponse
 } from '../../services/messaging/conversationWriteAdmission.js';
-import { sealMessageIfConversationObsoleted } from '../../services/conversations/obsoleteMessageSeal';
+import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
+import { isRetryableMessageWrite } from '../../services/messaging/retryableWrite';
+import { settleWrittenMessage } from '../../services/messaging/writtenRegimeSettlement';
 import type { ConversationWriteRefused } from '../../services/messaging/conversationWriteAdmission.js';
 import { sharedSendReservations } from '../../services/messaging/newcomerSendReservations.js';
 import { resolveParticipantRights } from '../../services/participantRights.js';
@@ -465,7 +467,13 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
       });
       const stored = written.row;
       // #14643 — admis quand la conversation était ouverte, écrit pendant son obsolescence : né effacé, diffusé à personne.
-      if (await sealMessageIfConversationObsoleted(fastify.prisma, { conversationId: participantShareLink.conversationId, messageId: stored.id })) {
+      // #26064 — la MÊME relecture voit un passage au bout en bout survenu entre l'admission et l'écriture : la ligne est
+      // effacée, l'envoi refusé, rien ne part.
+      const settlement = await settleWrittenMessage(fastify.prisma, {
+        conversationId: participantShareLink.conversationId, messageId: stored.id, sealedByDevice: false, replayed: written.isDuplicate,
+      });
+      if (settlement === 'end-to-end') return sendBadRequest(reply, E2EE_PLAINTEXT_REFUSAL_MESSAGE, { code: E2EE_PLAINTEXT_REFUSED });
+      if (settlement === 'obsoleted') {
         return sendWriteRefusal(reply, { admitted: false, reason: 'conversation-closed' });
       }
 
@@ -619,6 +627,10 @@ export async function registerMessageRoutes(fastify: FastifyInstance) {
       // #11381 — sans clé maîtresse, un message server/hybrid est refusé, jamais écrit en clair.
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
+      }
+      // #26064 — régime illisible après l'écriture : la ligne est effacée, le même envoi rejoué aboutira.
+      if (isRetryableMessageWrite(error)) {
+        return sendError(reply, 503, ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, { code: ErrorCode.MESSAGE_SEND_RETRYABLE });
       }
       // #19960 — la clé d'idempotence est tenue par un AUTRE expéditeur :
       // `409`, et le motif NOMMÉ. Un `503` serait faux — renvoyer sous la même

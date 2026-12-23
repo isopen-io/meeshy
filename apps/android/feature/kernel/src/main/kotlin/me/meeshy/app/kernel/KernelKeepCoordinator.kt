@@ -76,12 +76,12 @@ object KernelKeepPreparation {
     suspend fun prepare(
         requests: List<KernelKeepRequest>,
         fetch: suspend (KernelKeepRequest) -> KernelKeepFetch,
-        build: (KernelPlainSource, KernelKeepRequest) -> KernelIncoming,
+        build: (KernelPlainSource, KernelKeepRequest, Set<String>) -> KernelIncoming,
     ): Outcome {
         val items = mutableListOf<KernelIncoming>()
         for (request in requests) {
             when (val fetched = fetch(request)) {
-                is KernelKeepFetch.Read -> items += build(fetched.source, request)
+                is KernelKeepFetch.Read -> items += build(fetched.source, request, items.map { it.name }.toSet())
                 is KernelKeepFetch.Refused -> {
                     KernelKeepRun.discard(items)
                     return Outcome.Refused(fetched.reason)
@@ -118,6 +118,9 @@ class KernelKeepCoordinator @Inject constructor(
     private var showing = false
     private var pending: KernelKeepBatch? = null
 
+    /** Les médias que la feuille à l'écran tient, jusqu'à ce qu'elle les remette à la garde. */
+    private var shown: List<KernelIncoming> = emptyList()
+
     override val isAvailable: StateFlow<Boolean> =
         combine(account.owners, served, hasClient) { owner, verdict, client -> KernelKeepOffer.isAvailable(verdict, client, owner != null) }
             .stateIn(appScope, SharingStarted.Eagerly, false)
@@ -137,7 +140,7 @@ class KernelKeepCoordinator @Inject constructor(
             var known = first
             account.owners.collectLatest { owner ->
                 served.value = KernelServed.UNKNOWN
-                if (owner != known) synchronized(lock) { pending }?.let(::drop)
+                if (owner != known) drop()
                 known = owner
                 if (owner != null) probe()
             }
@@ -191,34 +194,50 @@ class KernelKeepCoordinator @Inject constructor(
 
     /**
      * « Réessayer » d'une garde arrêtée, ou un lot neuf : la feuille revient sur CES éléments, mêmes identifiants client.
-     * Une feuille déjà à l'écran ne s'en voit pas empiler une seconde (miroir du présentateur d'iOS) : le lot est oublié.
+     * Une feuille déjà à l'écran ne s'en voit pas empiler une seconde : le lot attend qu'elle parte, puis se présente. Un
+     * lot en attente en accueille un autre ; aucun média ne se perd, et un média que la feuille tient ne se redemande pas.
      */
     fun present(batch: KernelKeepBatch) {
-        if (batch.items.isEmpty()) return
-        val replaced = synchronized(lock) {
-            if (showing) return KernelKeepRun.discard(batch.items)
-            pending.also { pending = batch }
+        val presents = synchronized(lock) {
+            val waiting = pending?.items.orEmpty()
+            val added = batch.items.filter { item -> (waiting + shown).none { it === item } }
+            if (added.isEmpty()) return
+            pending = KernelKeepBatch(waiting + added)
+            !showing
         }
-        replaced?.takeIf { it !== batch }?.let(::drop)
-        navigator.sheet()
+        if (presents) navigator.sheet()
     }
 
     /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas. */
     fun take(): KernelKeepBatch? = synchronized(lock) {
         showing = true
-        pending.also { pending = null }
+        pending.also { batch ->
+            pending = null
+            if (batch != null) shown = batch.items
+        }
     }
 
-    /** La feuille est partie : la suivante peut se présenter. */
+    /** La feuille a remis ses médias à la garde : une garde arrêtée peut les redemander, même avant qu'elle ne parte. */
+    fun sheetHandedOff() {
+        synchronized(lock) { shown = emptyList() }
+    }
+
+    /** La feuille est partie : le lot qui l'attendait se présente. */
     fun sheetClosed() {
-        synchronized(lock) { showing = false }
+        val waits = synchronized(lock) {
+            showing = false
+            shown = emptyList()
+            pending != null
+        }
+        if (waits) navigator.sheet()
     }
 
-    private fun drop(batch: KernelKeepBatch) {
-        synchronized(lock) { if (pending === batch) pending = null }
-        KernelKeepRun.discard(batch.items)
+    /** Oublie le lot en attente ; celui que la feuille a pris est à elle. */
+    private fun drop() {
+        val dropped = synchronized(lock) { pending.also { pending = null } }
+        KernelKeepRun.discard(dropped?.items.orEmpty())
     }
 
-    private fun incoming(source: KernelPlainSource, request: KernelKeepRequest): KernelIncoming =
-        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled)
+    private fun incoming(source: KernelPlainSource, request: KernelKeepRequest, taken: Set<String>): KernelIncoming =
+        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled, taken = taken)
 }

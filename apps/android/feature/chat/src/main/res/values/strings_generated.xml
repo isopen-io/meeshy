@@ -185,6 +185,9 @@
     </plurals>
     <string name="composer_emoji_large">Open emojis full size</string>
     <string name="composer_mention_door">Mention</string>
+    <string name="composer_panel_size_compact">Compact</string>
+    <string name="composer_panel_size_large">Large</string>
+    <string name="composer_panel_size_medium">Medium</string>
     <string name="composer_protection_notice_blurred">Blur on</string>
     <string name="composer_protection_notice_ephemeral">Ephemeral on · %1$s</string>
     <string name="composer_protection_notice_view_once">View once on</string>
@@ -371,7 +374,6 @@
     <string name="encryption_fact_no_offline_sending">Offline, a message isn’t queued.</string>
     <string name="encryption_fact_no_search">Server search doesn’t find these messages.</string>
     <string name="encryption_fact_no_server_transcription">The server doesn’t transcribe voice messages.</string>
-    <string name="encryption_fact_not_yet_attachments">No photos, videos, files, voice messages, locations or stickers yet.</string>
     <string name="encryption_fact_not_yet_groups">No end-to-end encryption for groups yet.</string>
     <string name="encryption_fact_not_yet_safety_numbers">Verifying safety numbers isn’t available yet.</string>
     <string name="encryption_fact_one_key_per_device">Each device has its own key, which never leaves it.</string>
@@ -468,11 +470,7 @@
     <string name="export_card_models_combinations">Combinations</string>
     <string name="export_card_names_above">Names above</string>
     <string name="export_card_names_after">Names at the end</string>
-    <string name="export_card_option_anonymizeQuoted">Anonymize quoted message</string>
-    <string name="export_card_option_anonymizeReply">Anonymize reply</string>
-    <string name="export_card_option_authors">Author names</string>
     <string name="export_card_option_date">Date</string>
-    <string name="export_card_option_handles">Username instead of name</string>
     <string name="export_card_option_times">Message times</string>
     <string name="export_card_option_title">Conversation title</string>
     <string name="export_card_output_image">Image</string>

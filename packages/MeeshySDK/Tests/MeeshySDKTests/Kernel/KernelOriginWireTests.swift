@@ -16,7 +16,7 @@ struct KernelOriginWireTests {
 
     @Test func setupFinish_sendsTheOriginUnderTheKeyTheGatewayReads() throws {
         let body = KernelService.SetupFinishBody(registrationRecord: "r", wrappedMasterKey: "m",
-                                                 categories: [.init(category: .image, wrappedKey: "k")], origin: "Qm9uam91ci1vcmlnaW5lMQ")
+                                                 categories: [.init(category: .image, wrappedKey: "k")], origin: "Qm9uam91ci1vcmlnaW5lMQ", epoch: 4)
         #expect(try Self.json(body)["origin"] as? String == "Qm9uam91ci1vcmlnaW5lMQ")
     }
 

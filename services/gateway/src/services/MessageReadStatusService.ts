@@ -68,7 +68,7 @@ import {
   parsePlaybackTrace,
   traceCoverage,
 } from '../utils/playback-trace';
-import { languageBreakdown } from '../utils/viewed-languages';
+import { ACCOUNTABLE_REGIME_SELECT, languageBreakdown, languagesAdmittedIn } from '../utils/viewed-languages';
 import { coveredDurationMs } from '../utils/playback-segments';
 import { guardedInterval } from '../utils/guarded-timer';
 
@@ -1351,11 +1351,8 @@ export class MessageReadStatusService {
 
     void (async () => {
       try {
-        const participant = await this.prisma.participant.findUnique({
-          where: { id: participantId },
-          select: { userId: true },
-        });
-        if (!participant?.userId) return;
+        const userId = await this._accountOf(participantId);
+        if (!userId) return;
 
         const { getSharedNotificationService } = await import(
           "./notifications/notification-service-registry"
@@ -1368,7 +1365,7 @@ export class MessageReadStatusService {
           notificationService = new NotificationService(this.prisma);
         }
         await notificationService.markConversationNotificationsAsRead(
-          participant.userId,
+          userId,
           conversationId
         );
       } catch (notifError) {
@@ -1409,6 +1406,28 @@ export class MessageReadStatusService {
   ): Promise<T[]> {
     const optedOut = await nominativeTraceOptOuts(this.prisma, participants, options.viewerUserId, 'read');
     return participants.filter((p) => !optedOut.has(p.id));
+  }
+
+  /** Le compte derrière un participant ; un invité de lien n'en a pas. */
+  private async _accountOf(participantId: string): Promise<string | null> {
+    const participant = await this.prisma.participant.findUnique({ where: { id: participantId }, select: { userId: true } });
+    return participant?.userId ?? null;
+  }
+
+  /**
+   * Les lignes que ce lecteur a masquées (#26042) : elles ne s'affichent plus chez lui, aucune entrée n'en dira jamais
+   * la lecture ni la remise, et elles fermeraient donc le curseur pour toujours. Illisibles, elles valent aucune : le
+   * curseur s'arrête au plus tôt, il ne se fige pas pour autant (#26082).
+   */
+  private async _maskedByReader(participantId: string, messageIds: string[]): Promise<{ messageId: string }[]> {
+    try {
+      const userId = await this._accountOf(participantId);
+      if (!userId) return [];
+      return await this.prisma.userMessageDeletion.findMany({ where: { userId, messageId: { in: messageIds } }, select: { messageId: true } });
+    } catch (error) {
+      logger.warn("lines masked by the reader unreadable — cursor stops at the first of them", { participantId, error });
+      return [];
+    }
   }
 
   /**
@@ -1455,7 +1474,7 @@ export class MessageReadStatusService {
 
       return computeContiguousPrefix(
         orderedIds,
-        new Set(readEntries.map((e) => e.messageId))
+        new Set([...readEntries, ...(await this._maskedByReader(participantId, orderedIds))].map((e) => e.messageId))
       );
     } catch (error) {
       logger.error(
@@ -1541,7 +1560,7 @@ export class MessageReadStatusService {
 
       return computeContiguousPrefix(
         orderedIds,
-        new Set(deliveredEntries.map((e) => e.messageId))
+        new Set([...deliveredEntries, ...(await this._maskedByReader(participantId, orderedIds))].map((e) => e.messageId))
       );
     } catch (error) {
       logger.error(
@@ -1988,10 +2007,11 @@ export class MessageReadStatusService {
       // orphelin (`messageId` nul) n'a pas d'historique à ouvrir : refusé.
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: attachmentId },
-        select: { message: { select: { createdAt: true } } },
+        select: { message: { select: { createdAt: true, ...ACCOUNTABLE_REGIME_SELECT } } },
       });
 
       if (!attachment?.message) throw new Error("Attachment not found");
+      const servesLanguage = languagesAdmittedIn(attachment.message);
       if (historyFloor && attachment.message.createdAt < historyFloor) {
         throw new Error("Attachment not found");
       }
@@ -2093,7 +2113,7 @@ export class MessageReadStatusService {
             coveredListenMs: coveredDurationMs(listenCoverage),
             coveredWatchMs: coveredDurationMs(watchCoverage),
             viewCount: s.viewCount ?? 0,
-            viewedLanguages: s.viewedLanguages ?? [],
+            viewedLanguages: servesLanguage ? s.viewedLanguages ?? [] : [],
           };
         })
         .filter((s): s is NonNullable<typeof s> => s !== null);

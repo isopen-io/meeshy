@@ -280,11 +280,8 @@ struct LoginView: View {
             }
         }
         .adaptiveOnChange(of: authManager.errorMessage) { _, newValue in
-            if newValue != nil {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showError = true
-                }
-            }
+            // #26115 — un mot de passe ou un code refusé se dit dans la pilule du haut.
+            if let newValue { FeedbackToastManager.shared.showNotice(newValue) }
         }
         .onTapGesture { focusedField = nil }
     }
@@ -494,9 +491,10 @@ struct LoginView: View {
 
     // MARK: - Reusable subviews
 
+    /// Le refus qui GUIDE (compte sans mot de passe, compte fermé) reste sous les champs, le temps d'être suivi.
     var errorRow: some View {
         Group {
-            if showError, let error = loginRefusal.map({ LoginRefusalText.message(for: $0) }) ?? authManager.errorMessage {
+            if showError, let error = loginRefusal.map({ LoginRefusalText.message(for: $0) }) {
                 Text(error)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                     .foregroundStyle(MeeshyColors.error)

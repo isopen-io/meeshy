@@ -540,7 +540,10 @@ public data class ReadReceiptPayload(
      * zéro sur une ligne servie tant que ce reçu est dû.
      */
     val readThroughAt: Long? = null,
-)
+) {
+    /** #26121 — ce qu'un accusé d'une conversation chiffrée de bout en bout a le droit de dire : quoi, jamais en quelle langue. */
+    public fun withoutLanguages(): ReadReceiptPayload = copy(language = null, messageLanguages = null)
+}
 
 /**
  * Payload of an `UPDATE_CONVERSATION_PREFS` outbox row — the full desired

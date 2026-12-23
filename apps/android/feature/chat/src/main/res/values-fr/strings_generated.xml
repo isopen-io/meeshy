@@ -191,6 +191,9 @@
     </plurals>
     <string name="composer_emoji_large">Ouvrir les emojis en grand</string>
     <string name="composer_mention_door">Mentionner</string>
+    <string name="composer_panel_size_compact">Compact</string>
+    <string name="composer_panel_size_large">Grand</string>
+    <string name="composer_panel_size_medium">Moyen</string>
     <string name="composer_protection_notice_blurred">Flou armé</string>
     <string name="composer_protection_notice_ephemeral">Éphémère armé · %1$s</string>
     <string name="composer_protection_notice_view_once">Vue unique armée</string>
@@ -378,7 +381,6 @@
     <string name="encryption_fact_no_offline_sending">Hors connexion, un message n’est pas mis en attente.</string>
     <string name="encryption_fact_no_search">La recherche du serveur ne trouve pas ces messages.</string>
     <string name="encryption_fact_no_server_transcription">Le serveur ne transcrit pas les messages vocaux.</string>
-    <string name="encryption_fact_not_yet_attachments">Pas encore de photos, vidéos, fichiers, vocaux, lieux ni stickers.</string>
     <string name="encryption_fact_not_yet_groups">Pas encore de chiffrement de bout en bout pour les groupes.</string>
     <string name="encryption_fact_not_yet_safety_numbers">La vérification des numéros de sécurité n’est pas encore disponible.</string>
     <string name="encryption_fact_one_key_per_device">Chaque appareil a sa propre clé, qui ne le quitte jamais.</string>
@@ -475,11 +477,7 @@
     <string name="export_card_models_combinations">Combinaisons</string>
     <string name="export_card_names_above">Noms au-dessus</string>
     <string name="export_card_names_after">Noms à la fin</string>
-    <string name="export_card_option_anonymizeQuoted">Anonymiser le message cité</string>
-    <string name="export_card_option_anonymizeReply">Anonymiser la réponse</string>
-    <string name="export_card_option_authors">Noms des auteurs</string>
     <string name="export_card_option_date">Date</string>
-    <string name="export_card_option_handles">Pseudo au lieu du nom</string>
     <string name="export_card_option_times">Heures des messages</string>
     <string name="export_card_option_title">Titre de la conversation</string>
     <string name="export_card_output_image">Image</string>

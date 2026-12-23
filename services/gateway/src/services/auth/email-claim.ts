@@ -146,7 +146,7 @@ export async function sweepAbandonedEmailClaims(prisma: Pick<PrismaClient, 'user
 
 export type EmailClaimStore = Pick<
   PrismaClient,
-  'user' | '$transaction' | 'emailVerificationWatch' | 'conversation' | 'participant' | 'message'
+  'user' | '$transaction' | 'emailVerificationWatch' | 'conversation' | 'participant' | 'ownConversationClock' | 'message'
 >;
 
 export type EmailClaimProof = {

@@ -88,6 +88,8 @@ struct PeopleDiscoveryView: View {
             hasLoaded = true
             settleRail(RailInputs(filled: self.sections.filled, isSearching: discoverVM.isQueryActive))
         }
+        // Ce que la vue montre n'est plus nouveau : la pastille du bouton Amis le retire (#26118).
+        .onReceive(suggestionsVM.$suggestions) { FriendSuggestionsSeen().mark($0) }
         .adaptiveOnChange(of: discoverVM.searchQuery) { _, _ in
             Task { await discoverVM.performSearch() }
         }

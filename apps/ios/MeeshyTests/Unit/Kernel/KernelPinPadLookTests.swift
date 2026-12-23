@@ -39,6 +39,8 @@ final class KernelPinPadLookTests: XCTestCase {
     /// Entre les deux, la hauteur décide : plus de place, plus grande touche.
     func test_keySide_grows_withTheHeightItIsGiven() {
         let half = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 520))
+        XCTAssertEqual(half, (520 - 236) / 4.6, accuracy: 0.01, "un hôte qui ne mesure rien garde la réserve d'avant")
+        XCTAssertEqual(KernelPinPadLook.keySide(in: CGSize(width: 390, height: 520), chrome: 300), (520 - 300) / 4.6, accuracy: 0.01)
         let more = KernelPinPadLook.keySide(in: CGSize(width: 390, height: 600))
         XCTAssertGreaterThan(half, KernelPinPadLook.smallestKey)
         XCTAssertGreaterThan(more, half)
@@ -67,6 +69,24 @@ final class KernelPinPadLookTests: XCTestCase {
 
     func test_keyScale_reduceMotion_neverMoves() {
         XCTAssertEqual(KernelPinPadLook.keyScale(pressed: true, reduceMotion: true), 1)
+    }
+
+    /// Un toucher bref ne dure qu'une image : la touche reste enfoncée assez pour se voir, sans traîner entre deux chiffres.
+    func test_tapHold_letsABriefTapBeSeen_withoutLaggingBehindTheTyping() {
+        XCTAssertGreaterThanOrEqual(KernelPinPadLook.tapHold, .milliseconds(80))
+        XCTAssertLessThanOrEqual(KernelPinPadLook.tapHold, .milliseconds(150))
+    }
+
+    /// La touche frappée s'allume, même sans mouvement ; au repos, rien.
+    func test_keyGlow_onlyWhileTheKeyIsDown() {
+        XCTAssertGreaterThan(KernelPinPadLook.keyGlow(pressed: true), 0.2)
+        XCTAssertEqual(KernelPinPadLook.keyGlow(pressed: false), 0)
+    }
+
+    func test_halo_followsATap_neverUnderReducedMotion() {
+        XCTAssertFalse(KernelPinPadLook.showsHalo(taps: 0, reduceMotion: false))
+        XCTAssertTrue(KernelPinPadLook.showsHalo(taps: 1, reduceMotion: false))
+        XCTAssertFalse(KernelPinPadLook.showsHalo(taps: 1, reduceMotion: true))
     }
 
     // MARK: - Les points grossissent au remplissage

@@ -365,3 +365,16 @@ describe('conversation en clair — les pipelines serveur restent intacts (non-r
     expect(mockCollectContentTrackingLinks).toHaveBeenCalled();
   });
 });
+
+describe('conversation e2ee — réponse à une story (#26120)', () => {
+  it('ne lit ni ne range l’instantané du post cité', async () => {
+    const { prisma, processor } = harness(E2EE);
+    prisma.post.findUnique.mockResolvedValue({ id: SOURCE_ID, type: 'STORY', content: 'mon texte de story', author: { displayName: 'Alice' } });
+
+    await processor.saveMessage({ ...send, ...sealed, storyReplyToId: SOURCE_ID });
+
+    expect(prisma.post.findUnique).not.toHaveBeenCalled();
+    const { data } = prisma.message.create.mock.calls[0][0] as { data: { metadata?: Record<string, unknown> } };
+    expect(data.metadata?.postReplyTo).toBeUndefined();
+  });
+});

@@ -385,15 +385,8 @@ struct RootSheetsLayer: ViewModifier {
             // une conversation chiffrée) rouvre ICI l'écran de partage unique.
             .shareRelayPresenter(consumer: ShareRelayConsumer.shared, router: router)
             .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel, zoomNamespace: storyZoomNamespace))
-            .adaptiveOnChange(of: router.path) { _, newPath in
-                if !newPath.isEmpty && showFeed {
-                    feedWasVisibleBeforeNav = true
-                    setFeed(false)
-                } else if newPath.isEmpty && feedWasVisibleBeforeNav {
-                    feedWasVisibleBeforeNav = false
-                    setFeed(true)
-                }
-            }
+            .adaptiveOnChange(of: router.path) { _, newPath in yieldFeed(to: newPath) }
+            .modifier(PhoneLastScreenLayer(router: router, showFeed: $showFeed, feedWasVisibleBeforeNav: $feedWasVisibleBeforeNav))
             // Accès rapide « Publier un post » (liste de conversations): le flux se montre, et `ThemedFeedOverlay` consomme le drapeau en ouvrant son composeur.
             .adaptiveOnChange(of: router.pendingOpenFeedComposer) { _, pending in
                 guard pending, !showFeed else { return }
@@ -443,6 +436,17 @@ struct RootSheetsLayer: ViewModifier {
 }
 
 extension RootSheetsLayer {
+    /// Le fil s'efface devant une page poussée, et revient quand la pile se vide.
+    private func yieldFeed(to path: [Route]) {
+        if !path.isEmpty && showFeed {
+            feedWasVisibleBeforeNav = true
+            setFeed(false)
+        } else if path.isEmpty && feedWasVisibleBeforeNav {
+            feedWasVisibleBeforeNav = false
+            setFeed(true)
+        }
+    }
+
     /// #21306 — la carte d'un post ouvre le Feed POSITIONNÉ ; il se place
     /// lui-même. Il se pose PAR-DESSUS la conversation d'où vient la carte, sans
     /// la dépiler : elle reste vivante dessous, à sa position, et le glissé du

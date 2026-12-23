@@ -444,12 +444,14 @@
     "GET /api/v1/me/kernel",
     "GET /api/v1/me/kernel/attempts",
     "GET /api/v1/me/kernel/items",
+    "GET /api/v1/me/kernel/items/:id",
     "GET /api/v1/me/kernel/items/:id/parts/:n",
     "GET /api/v1/me/media-library",
     "POST /api/v1/me/kernel/code/finish",
     "POST /api/v1/me/kernel/code/start",
     "POST /api/v1/me/kernel/destroy",
     "POST /api/v1/me/kernel/destroy/confirm",
+    "POST /api/v1/me/kernel/folders",
     "POST /api/v1/me/kernel/items",
     "POST /api/v1/me/kernel/items/:id/commit",
     "POST /api/v1/me/kernel/lock",
@@ -466,6 +468,13 @@
     "POST /api/v1/me/sos/position",
     "POST /api/v1/relations/:userId/sos/ack",
     "PUT /api/v1/me/sos/settings"
+   ]
+  },
+  {
+   "status": "hors-perimetre-mobile",
+   "reason": "L'aperçu Open Graph d'un site externe lu par la passerelle (#25968) : écrit pour le navigateur, que CORS empêche de lire une page d'une autre origine. Une application native lit la page elle-même.",
+   "routes": [
+    "GET /api/v1/link-preview"
    ]
   },
   {

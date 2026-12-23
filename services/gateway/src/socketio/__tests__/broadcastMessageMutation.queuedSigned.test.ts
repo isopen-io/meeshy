@@ -27,6 +27,7 @@ import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals
 import { broadcastMessageMutation } from '../broadcastMessageMutation';
 import { checkReaderFileToken, readSigningKeys } from '../../services/attachments/readerFileSignature';
 import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
+import { NO_SEALED_QUOTE } from '../quotedEphemeralAudience';
 
 const KEY = '2026/10/68f2a81417a557e8ce4ddfc1/photo_8b1f0c1e.jpg';
 const A = { id: 'cccccccccccccccccccccc01', userId: 'bbbbbbbbbbbbbbbbbbbbbb01' };
@@ -91,6 +92,7 @@ function setup(options: { readonly planReadThrows?: boolean } = {}) {
     { ...B, conversationId: 'conv-1', isActive: true, role: 'member', joinedAt: AVANT, shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: { role: 'USER' } },
   ];
   const prisma = {
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: { readonly where?: Record<string, unknown>; readonly select?: Record<string, unknown>; readonly take?: number }) => {
         if (options.planReadThrows === true && isPlanTargetsQuery(args ?? {})) throw new Error('mongo down (destinataires du plan)');
@@ -199,7 +201,7 @@ describe('#20305 — la charge ENFILÉE du transport REST de message:edited', ()
       actorUserId: A.userId,
       messageId: 'msg-1',
       eventType: 'edited',
-      sealedQuoteAudience: new Map([[B.userId, new Date()]]),
+      sealedQuoteAudience: { ...NO_SEALED_QUOTE, deaths: new Map([[B.userId, new Date()]]) },
       payload: { id: 'msg-1', content: 'corrigé', attachments: [piece], replyTo: { id: 'q', content: 'secret' } } as never,
     });
 

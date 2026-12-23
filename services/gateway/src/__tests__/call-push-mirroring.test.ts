@@ -16,6 +16,7 @@
 
 import {
   buildCallSilentPush,
+  hasUserAlreadyAnswered,
   shouldMirrorAnsweredElsewhere,
 } from '../services/call-push-mirroring';
 
@@ -77,5 +78,36 @@ describe('shouldMirrorAnsweredElsewhere', () => {
     expect(
       shouldMirrorAnsweredElsewhere({ ...base, alreadyAnswered: true })
     ).toBe(false);
+  });
+});
+
+describe('hasUserAlreadyAnswered (#25742)', () => {
+  const line = (userId: string, answeredAt: Date | null) => ({
+    participantId: `row-${userId}`, answeredAt, participant: { userId },
+  });
+  const session = (over: Partial<{ type: string; invitedUserIds: string[]; answeredAt: Date | null; mine: Date | null }>) => ({
+    answeredAt: over.answeredAt ?? null,
+    invitedUserIds: over.invitedUserIds ?? [],
+    conversation: { type: over.type ?? 'direct' },
+    participants: [line('caller-1', null), line('callee-1', over.mine ?? null), line('callee-2', null)],
+  });
+  const at = new Date('2026-12-22T10:00:00.000Z');
+
+  it("en duo, la date de l'appel le dit", () => {
+    expect(hasUserAlreadyAnswered(session({ answeredAt: at }), 'callee-1')).toBe(true);
+    expect(hasUserAlreadyAnswered(session({}), 'callee-1')).toBe(false);
+  });
+
+  it("en groupe, la première réponse d'un AUTRE ne date pas ma ligne", () => {
+    expect(hasUserAlreadyAnswered(session({ type: 'group', answeredAt: at }), 'callee-2')).toBe(false);
+    expect(hasUserAlreadyAnswered(session({ type: 'group', answeredAt: at, mine: at }), 'callee-1')).toBe(true);
+  });
+
+  it('un duo devenu groupe par invitation se lit par lignes', () => {
+    expect(hasUserAlreadyAnswered(session({ invitedUserIds: ['callee-2'], answeredAt: at }), 'callee-2')).toBe(false);
+  });
+
+  it("sans conversation connue, l'appel se lit par lignes, comme isDuoCall le dit", () => {
+    expect(hasUserAlreadyAnswered({ ...session({ answeredAt: at }), conversation: null }, 'callee-2')).toBe(false);
   });
 });

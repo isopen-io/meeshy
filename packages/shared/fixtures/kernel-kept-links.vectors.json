@@ -1,0 +1,187 @@
+{
+  "_doc": "My Kernel — signets de publications et de communautés (#26059). `json` : le manifeste DÉCHIFFRÉ ; `partCount` : celui que sert la passerelle ; `expected` = ok | newer | unreadable ; `body` = ce que rend le lecteur : le lien et la date de garde, rien d'autre. Écrit à la main, jamais calculé par un lecteur. Rejoué par Swift et Kotlin.",
+  "read": [
+    {
+      "label": "publication POST",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "post",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "postId": "64f0c0ffee0000000000b001",
+          "type": "POST"
+        }
+      }
+    },
+    {
+      "label": "publication REEL",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"REEL\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "post",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "postId": "64f0c0ffee0000000000b001",
+          "type": "REEL"
+        }
+      }
+    },
+    {
+      "label": "publication STORY",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"STORY\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "post",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "postId": "64f0c0ffee0000000000b001",
+          "type": "STORY"
+        }
+      }
+    },
+    {
+      "label": "publication STATUS",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"STATUS\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "post",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "postId": "64f0c0ffee0000000000b001",
+          "type": "STATUS"
+        }
+      }
+    },
+    {
+      "label": "type de publication inconnu : lu brut",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"HOLOGRAM\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "post",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "postId": "64f0c0ffee0000000000b001",
+          "type": "HOLOGRAM"
+        }
+      }
+    },
+    {
+      "label": "communauté",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"community\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"communityId\":\"64f0c0ffee0000000000d001\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "community",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "communityId": "64f0c0ffee0000000000d001"
+        }
+      }
+    },
+    {
+      "label": "publication : tout contenu glissé dans le corps se jette",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\",\"url\":\"https://exemple.test/p\"},\"text\":{\"content\":\"Bonjour\",\"language\":\"fr\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":3,\"mimeType\":\"image/jpeg\",\"preview\":\"/9j/\"}],\"scene\":{\"a\":1}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "post",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "postId": "64f0c0ffee0000000000b001",
+          "type": "POST"
+        }
+      }
+    },
+    {
+      "label": "communauté : tout contenu glissé dans le corps se jette",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"community\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"communityId\":\"64f0c0ffee0000000000d001\"},\"name\":\"Lecteurs\",\"description\":\"x\",\"avatar\":\"/9j/\"}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "ok",
+      "kind": "community",
+      "body": {
+        "keptAt": "2026-12-23T10:00:00.000Z",
+        "ref": {
+          "communityId": "64f0c0ffee0000000000d001"
+        }
+      }
+    },
+    {
+      "label": "publication v: 2",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":2,\"kind\":\"post\",\"body\":{\"autre\":1}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "newer"
+    },
+    {
+      "label": "communauté v: 2",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":2,\"kind\":\"community\",\"body\":{\"autre\":1}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "newer"
+    },
+    {
+      "label": "publication sans lien",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\"}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "publication sans identifiant",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "publication à identifiant vide",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "publication sans genre",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "publication sans date de garde",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "date de garde qui ne se lit pas",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"hier\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "communauté sans identifiant",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"community\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "communauté qui désigne une publication",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"community\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    },
+    {
+      "label": "partCount incohérent",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 2,
+      "expected": "unreadable"
+    },
+    {
+      "label": "plainSize nul",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":0,\"addedAt\":787000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-23T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"POST\"}}},\"pad\":\"\"}",
+      "partCount": 1,
+      "expected": "unreadable"
+    }
+  ]
+}

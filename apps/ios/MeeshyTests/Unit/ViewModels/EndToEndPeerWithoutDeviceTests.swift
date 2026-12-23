@@ -1,5 +1,6 @@
 import XCTest
 @testable import Meeshy
+import MeeshyE2EE
 import MeeshySDK
 
 /// **Un pair sans appareil chiffré se SAIT, et se dit** (#20074, #20073) : la
@@ -17,7 +18,7 @@ final class EndToEndPeerWithoutDeviceTests: XCTestCase {
 
     private func makeReach(_ result: Result<Int, Error>) -> (EndToEndPeerDeviceReach, StubCounter) {
         let counter = StubCounter(result)
-        return (EndToEndPeerDeviceReach(counter: counter), counter)
+        return (EndToEndPeerDeviceReach(counter: counter, knownPeers: E2EEInMemoryKnownPeers(), account: { "me" }), counter)
     }
 
     // MARK: - Ce que l'app sait du pair
@@ -54,6 +55,38 @@ final class EndToEndPeerWithoutDeviceTests: XCTestCase {
         reach.confirmWithoutDevice("peer")
 
         XCTAssertTrue(reach.lacksEncryptedDevice("peer"))
+    }
+
+    // MARK: - Un pair déjà connu chiffré (#20181)
+
+    func test_refresh_listedDevice_isRememberedForThisAccount() async {
+        let registry = E2EEInMemoryKnownPeers()
+        let reach = EndToEndPeerDeviceReach(counter: StubCounter(.success(1)), knownPeers: registry, account: { "me" })
+
+        await reach.refresh("peer")
+
+        XCTAssertTrue(registry.knows("peer", for: "me"))
+        XCTAssertFalse(registry.knows("peer", for: "someone-else"))
+    }
+
+    func test_refresh_noDevice_remembersNothing() async {
+        let registry = E2EEInMemoryKnownPeers()
+        let reach = EndToEndPeerDeviceReach(counter: StubCounter(.success(0)), knownPeers: registry, account: { "me" })
+
+        await reach.refresh("peer")
+
+        XCTAssertFalse(registry.knows("peer", for: "me"))
+    }
+
+    func test_confirmUnreachable_holdsUntilASealedSendLeaves() async {
+        let (reach, _) = makeReach(.success(1))
+        reach.confirmUnreachable("peer")
+
+        await reach.refresh("peer")
+        XCTAssertTrue(reach.lacksEncryptedDevice("peer"), "une liste qui n'ouvre rien ne retire pas le geste")
+
+        reach.confirmReachable("peer")
+        XCTAssertFalse(reach.lacksEncryptedDevice("peer"))
     }
 
     // MARK: - Le bandeau

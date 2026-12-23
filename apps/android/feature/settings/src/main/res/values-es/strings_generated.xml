@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">Todos tus mensajes</string>
     <string name="delete_account_warning_preferences">Tus preferencias y ajustes</string>
     <string name="kernel_entry_open">Abrir My Kernel</string>
-    <string name="kernel_entry_summary">Una caja fuerte cifrada de extremo a extremo, abierta con tu código. Nadie más, ni siquiera Meeshy, ve su contenido.</string>
+    <string name="kernel_entry_summary">Una caja fuerte cifrada en tu teléfono, abierta con tu código. Meeshy no recibe ese código.</string>
     <string name="kernel_title">My Kernel</string>
     <string name="legal_language_picker_a11y">Idioma del documento</string>
     <string name="licenses_agpl_title">Texto de la licencia AGPL-3.0</string>
@@ -273,7 +273,7 @@
     <string name="settings_notif_cat_messages">Mensajes</string>
     <string name="settings_notif_cat_social">Social</string>
     <string name="settings_notif_cat_system">Sistema</string>
-    <string name="settings_notif_group_notifications">Notificaciones de grupo</string>
+    <string name="settings_notif_group_notifications">Agrupar por conversación</string>
     <string name="settings_notif_show_sender_name">Nombre del remitente</string>
     <string name="settings_notif_sounds">Sonidos</string>
     <string name="settings_notif_type_comment_like">Me gusta en comentarios</string>

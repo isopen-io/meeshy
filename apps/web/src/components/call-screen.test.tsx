@@ -898,7 +898,7 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
   });
 
   /* L1.8 (#17965) : le témoin se pose DEBOUT — couchée, ma vignette garde désormais son coin à côté de la pile (`call-screen-top-of-screen.test.tsx`) ; la fenêtre par défaut de happy-dom, 1024 × 768, est couchée. */
-  test('duo vidéo, debout : ma vignette descend sous la capsule d’enregistrement, puis sous la carte d’accord à sa hauteur mesurée, et remonte quand tout est dit (R3.10)', () => {
+  test('duo vidéo, debout : ma vignette descend sous la capsule d’enregistrement, et pas sous la question, qui est dans la plaque (R3.10, #24229)', () => {
     const window0 = { width: window.innerWidth, height: window.innerHeight };
     const windowOf = (width: number, height: number) => {
       Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width });
@@ -910,15 +910,9 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     const rest = top();
     act(() => callRecordingStore.setState({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null }));
     expect(top() - rest).toBe(60);
-    act(() => {
-      callRecordingStore.setState({ view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-2', requesterId: 'u-peer', mine: false, mustAnswer: true }, notice: null });
-      callChromeStore.setState({ recordingCard: 132 });
-    });
-    expect(top() - rest).toBe(140);
-    act(() => {
-      callRecordingStore.setState({ view: { kind: 'idle' }, notice: null });
-      callChromeStore.setState({ recordingCard: 0 });
-    });
+    act(() => callRecordingStore.setState({ view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-2', requesterId: 'u-peer', mine: false, mustAnswer: true }, notice: null }));
+    expect(top()).toBe(rest);
+    act(() => callRecordingStore.setState({ view: { kind: 'idle' }, notice: null }));
     expect(top()).toBe(rest);
     view.done();
     windowOf(window0.width, window0.height);
@@ -982,8 +976,8 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
 
   const tapStage = (view: ReturnType<typeof mount>) => act(() => (view.find('[data-call-stage-surface]') as HTMLElement | null)?.click());
 
-  test('les sous-titres vivent DANS la pilule, (…) les range, et ils ne s’effacent pas avec les commandes : la pilule rangée les garde dans son verre, qui se resserre (#17343, loi 11, G1.3)', async () => {
-    const view = mount({ isGroup: true, cameraOn: true, members: peers, captionsMode: 'translated' });
+  test('les sous-titres vivent DANS la pilule, (…) ouvert les garde (#24206), et ils ne s’effacent pas avec les commandes : la pilule rangée les garde dans son verre, qui se resserre (#17343, loi 11, G1.3)', async () => {
+    const view = mount({ isGroup: true, cameraOn: true, members: peers, captionsMode: 'translated', captions: [{ id: 'w-1', speakerId: 'u-peer', speakerName: 'Amina', original: 'Line 1', translated: 'Ligne 1', pair: { from: 'en', to: 'fr' }, isFinal: true, at: 1, mine: false }] });
     await act(async () => {
       await import('./call-captions-panel');
     });
@@ -991,7 +985,7 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     expect(panel()?.getAttribute('data-call-captions-surface')).toBe('inset');
     expect(panel()?.closest('[data-call-control-pill]')).not.toBeNull();
     view.press('[data-call-more]');
-    expect(panel()?.closest('[data-leaving]')).not.toBeNull();
+    expect(panel()?.closest('[data-leaving]')).toBeNull();
     view.press('[data-call-more]');
     expect(panel()?.getAttribute('data-call-captions-surface')).toBe('inset');
     expect(panel()?.closest('[data-leaving]')).toBeNull();

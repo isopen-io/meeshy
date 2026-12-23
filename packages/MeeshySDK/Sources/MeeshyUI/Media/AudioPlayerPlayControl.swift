@@ -6,21 +6,19 @@ import MeeshySDK
 /// La commande de lecture d'un vocal (#18421), composée des atomes du kit : le
 /// bouton rond de verre (K02) pour lire, mettre en pause ou télécharger, et UN
 /// anneau (K09) autour de lui. Prêt, l'anneau dit l'avancement de la lecture,
-/// depuis six heures dans le sens horaire (#25948) ; pendant un chargement ou un
+/// depuis midi dans le sens horaire (#26102) ; pendant un chargement ou un
 /// téléchargement, il dit le transfert, et la lecture se tait
-/// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit juste sous
-/// le bouton, sur le trait de l'anneau (`percentTop`, #25948) : il dit ce que
-/// dit l'anneau et ouvre le plein écran, dans tous les états. Dans les états de
-/// transfert, la taille du fichier vient sous le pourcentage, sur sa propre
-/// ligne, comme la vignette d'une vidéo (`DownloadBadgeView`) : deux lignes
-/// courtes plutôt qu'une longue, la colonne garde la largeur du disque.
+/// (`AudioProgressRingRecipe.voice`). Le pourcentage s'écrit en petit juste
+/// AU-DESSUS du bouton, sur le trait de l'anneau (`percentEdge`, #26102), dès que
+/// la lecture part et tant qu'elle est vive : il dit ce que dit l'anneau et ouvre
+/// le plein écran. Un volume qu'on règle prend sa place le temps du geste. Dans
+/// les états de transfert, la taille du fichier s'écrit sous le bouton.
 ///
 /// L'anneau déborde du cadre du disque sans le changer, et le disque reste
-/// centré sur l'onde. Ce qui est dessous se POSE sous le disque sans entrer
+/// centré sur l'onde. Ce qui est au-dessus et dessous se POSE sans entrer
 /// dans la mise en page (#21889) : il occupe la marge que l'hôte laisse déjà
-/// sous la rangée (`belowClearance`), et la colonne ne s'allonge que de ce qui
-/// manque (`rowBottomReserve`) — plus de vide entre l'onde et la
-/// transcription. L'ancre de l'aperçu d'appui long (#11339) est le disque seul.
+/// autour de la rangée (`aboveClearance`, `belowClearance`), et la colonne ne
+/// s'allonge que de ce qui manque (`rowReserve`). L'ancre de l'aperçu d'appui long (#11339) est le disque seul.
 ///
 /// L'haptique est jouée par l'hôte, qui connaît l'effet réel du toucher
 /// (relais au coordinateur, lecture locale, téléchargement) : le bouton n'en
@@ -57,6 +55,8 @@ public struct AudioPlayerPlayControl: View {
     let onOpenFullscreen: (() -> Void)?
     /// La marge que l'hôte laisse déjà sous le disque avant le bloc suivant.
     let belowClearance: CGFloat
+    /// Celle qu'il laisse au-dessus du disque, où s'écrit le pourcentage.
+    let aboveClearance: CGFloat
     /// Une taille imposée par l'hôte ; sinon `.s36` compact, `.s40` sinon.
     let sizeOverride: MeeshyGlassButtonSize?
     /// Le contrôle est posé DANS la vue plein écran : le pourcentage n'y ouvre rien.
@@ -66,6 +66,12 @@ public struct AudioPlayerPlayControl: View {
     let onRetry: (() -> Void)?
     /// Ce que tenir puis glisser sur le bouton règle (#25948) ; `nil` : rien.
     let adjustment: PlaybackAdjustment?
+    /// Écrire la vitesse réglée au-dessus du bouton ; faux quand l'hôte la montre
+    /// déjà sur sa puce (#26102).
+    let showsHeldSpeed: Bool
+
+    /// La valeur que le geste règle : elle remplace le pourcentage le temps du geste.
+    @State private var heldReadout: PlaybackReadout?
 
     public init(
         availability: AudioAvailability,
@@ -84,11 +90,13 @@ public struct AudioPlayerPlayControl: View {
         onDownload: (() -> Void)?,
         onOpenFullscreen: (() -> Void)?,
         belowClearance: CGFloat = 0,
+        aboveClearance: CGFloat = 0,
         size: MeeshyGlassButtonSize? = nil,
         inFullscreen: Bool = false,
         hasFailed: Bool = false,
         onRetry: (() -> Void)? = nil,
-        adjustment: PlaybackAdjustment? = nil
+        adjustment: PlaybackAdjustment? = nil,
+        showsHeldSpeed: Bool = true
     ) {
         self.availability = availability
         self.isCompact = isCompact
@@ -106,11 +114,13 @@ public struct AudioPlayerPlayControl: View {
         self.onDownload = onDownload
         self.onOpenFullscreen = onOpenFullscreen
         self.belowClearance = belowClearance
+        self.aboveClearance = aboveClearance
         self.sizeOverride = size
         self.inFullscreen = inFullscreen
         self.hasFailed = hasFailed
         self.onRetry = onRetry
         self.adjustment = adjustment
+        self.showsHeldSpeed = showsHeldSpeed
     }
 
     private var size: MeeshyGlassButtonSize { sizeOverride ?? (isCompact ? .s36 : .s40) }
@@ -125,33 +135,44 @@ public struct AudioPlayerPlayControl: View {
 
     public var body: some View {
         let discCenter = CGFloat(recipe.discDiameter) / 2
+        let topReserve = CGFloat(recipe.rowReserve(lines: reservedPercentLines, clearance: Double(aboveClearance)))
         disc
             .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)
             .overlay { if AudioProgressRingRecipe.showsRing(voice: voice, showsPlaybackRing: showsPlaybackRing) { playbackRing } }
+            .overlay(alignment: .top) { overRing }
             .overlay(alignment: .top) { underRing }
-            .padding(.bottom, CGFloat(recipe.rowBottomReserve(lines: reservedUnderRingLines, clearance: Double(belowClearance))))
-            .alignmentGuide(VerticalAlignment.center) { $0[.top] + discCenter }
+            .padding(.top, topReserve)
+            .padding(.bottom, CGFloat(recipe.rowReserve(lines: face.showsSize ? 1 : 0, clearance: Double(belowClearance))))
+            .alignmentGuide(VerticalAlignment.center) { $0[.top] + topReserve + discCenter }
     }
 
-    /// Le pourcentage, puis la taille dans un transfert : sous le cadre du
-    /// disque, hors de la mise en page.
-    private var underRing: some View {
-        VStack(spacing: 0) {
-            percentBadge
-            sizeLabel(below: percentIsShown)
+    /// Le pourcentage, posé sur le haut du disque, hors de la mise en page.
+    private var overRing: some View {
+        ZStack(alignment: .bottom) {
+            if let heldReadout {
+                PlaybackReadoutLabel(readout: heldReadout, size: AudioProgressRingRecipe.percentFontSize, isDark: isDark)
+                    .padding(.bottom, CGFloat(recipe.percentTouchReach))
+            } else {
+                percentBadge
+            }
         }
         .fixedSize()
-        .offset(y: CGFloat(recipe.discDiameter))
+        .alignmentGuide(VerticalAlignment.top) { $0[.bottom] }
     }
 
-    /// La place réservée sous l'anneau : celle du pourcentage dès que la durée est
-    /// connue, même quand il se tait au repos, pour que la rangée ne saute pas
-    /// quand la lecture démarre. Sans anneau de lecture, la place n'est réservée
-    /// que pendant un transfert, seul à l'écrire.
-    private var reservedUnderRingLines: Int {
-        let sizeLine = face.showsSize ? 1 : 0
-        let percentLine = percent != nil && (showsPlaybackRing || sizeLine == 1) ? 1 : 0
-        return percentLine + sizeLine
+    /// La taille du fichier dans un transfert : sous le cadre du disque.
+    private var underRing: some View {
+        sizeLabel
+            .fixedSize()
+            .offset(y: CGFloat(recipe.discDiameter))
+    }
+
+    /// La place réservée au-dessus de l'anneau : celle du pourcentage dès que la
+    /// durée est connue, même quand il se tait au repos, pour que la rangée ne
+    /// saute pas quand la lecture démarre. Sans anneau de lecture, elle n'est
+    /// réservée que pendant un transfert, seul à l'écrire.
+    private var reservedPercentLines: Int {
+        percent != nil && (showsPlaybackRing || face.showsSize) ? 1 : 0
     }
 
     /// L'anneau de la lecture, frère du bouton : décoratif (le bouton parle),
@@ -178,16 +199,14 @@ public struct AudioPlayerPlayControl: View {
             transferFraction: transferFraction)
     }
 
-    private var percentIsShown: Bool { shownPercent != nil }
-
-    /// Le pourcentage, sous l'anneau : ses glyphes commencent à `percentTop` du
-    /// centre du disque, sa cible remonte jusqu'au cadre du disque sans y
+    /// Le pourcentage, au-dessus du bouton : ses glyphes finissent à `percentEdge`
+    /// du centre du disque, sa cible descend jusqu'au cadre du disque sans y
     /// entrer. Sa cible large déborde la colonne sans l'élargir.
     @ViewBuilder
     private var percentBadge: some View {
         if let percent, let shownPercent {
             AudioProgressPercentBadge(percent: shownPercent, playbackPercent: percent, isDark: isDark,
-                                      topInset: CGFloat(recipe.percentTouchTopInset),
+                                      bottomInset: CGFloat(recipe.percentTouchReach),
                                       inFullscreen: inFullscreen,
                                       onOpenFullscreen: onOpenFullscreen)
                 .equatable()
@@ -222,7 +241,8 @@ public struct AudioPlayerPlayControl: View {
                 haptic: .none,
                 action: onPlay
             )
-            .playbackHoldAdjust(adjustment, isDark: isDark, onTap: onPlay)
+            .playbackHoldAdjust(adjustment, isDark: isDark, showsSpeed: showsHeldSpeed,
+                                onReadout: { heldReadout = $0 }, onTap: onPlay)
         case .download:
             MeeshyGlassButton(
                 systemImage: "arrow.down.to.line",
@@ -266,11 +286,10 @@ public struct AudioPlayerPlayControl: View {
     }
 
     /// Le libellé de taille, dans les seuls états de transfert : prêt, la bulle
-    /// porte déjà sa durée sur l'onde. Sous le pourcentage quand il est écrit ;
-    /// sinon à sa place, hors du cercle de l'anneau.
+    /// porte déjà sa durée sur l'onde. Hors du cercle de l'anneau.
     @ViewBuilder
-    private func sizeLabel(below percentIsShown: Bool) -> some View {
-        let top = percentIsShown ? 0 : CGFloat(recipe.percentTouchTopInset)
+    private var sizeLabel: some View {
+        let top = CGFloat(recipe.percentTouchReach)
         if face.showsSize {
             switch availability {
             case .ready, .needsDownload:

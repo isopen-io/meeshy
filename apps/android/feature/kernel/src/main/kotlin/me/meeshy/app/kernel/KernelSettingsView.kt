@@ -293,7 +293,7 @@ private fun SettingsMain(
         }
         SettingsCard(tint = MeeshyPalette.Error) {
             MeeshyToggleRow(
-                title = stringResource(R.string.kernel_settings_destroy),
+                title = stringResource(R.string.kernel_settings_destroyAll),
                 onClick = actions.requestDestroy,
                 kind = MeeshyToggleRowKind.Destructive,
                 tone = MeeshyGlassTone.Theme,
@@ -411,7 +411,13 @@ private fun JournalSkeleton(label: String) {
 private fun AttemptLine(row: KernelAttemptRow, format: DateFormat) {
     val at = KernelPhases.epochMs(row.at)?.let { format.format(Date(it)) } ?: row.at
     val detail = KernelSettingsLaw.attemptDetail(row)
-    val outcome = stringResource(if (row.success) R.string.kernel_attempt_succeeded else R.string.kernel_attempt_failed)
+    val outcome = stringResource(
+        when {
+            row.success -> R.string.kernel_attempt_succeeded
+            row.isInterrupted -> R.string.kernel_attempt_interrupted
+            else -> R.string.kernel_attempt_failed
+        },
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
@@ -421,12 +427,23 @@ private fun AttemptLine(row: KernelAttemptRow, format: DateFormat) {
             .semantics(mergeDescendants = true) { stateDescription = outcome },
     ) {
         Icon(
-            imageVector = if (row.success) MeeshyIcons.CheckCircleFilled else MeeshyIcons.ErrorFilled,
+            imageVector = when {
+                row.success -> MeeshyIcons.CheckCircleFilled
+                row.isInterrupted -> MeeshyIcons.Hourglass
+                else -> MeeshyIcons.ErrorFilled
+            },
             contentDescription = null,
-            tint = if (row.success) MeeshyPalette.Success else MeeshyPalette.Error,
+            tint = when {
+                row.success -> MeeshyPalette.Success
+                row.isInterrupted -> MeeshyTheme.tokens.textSecondary
+                else -> MeeshyPalette.Error
+            },
         )
         Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
             Text(text = at, style = MaterialTheme.typography.bodyMedium, color = MeeshyTheme.tokens.textPrimary)
+            if (row.isInterrupted) {
+                Text(text = outcome, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary)
+            }
             if (detail.isNotEmpty()) {
                 Text(
                     text = detail,

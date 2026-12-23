@@ -1,3 +1,4 @@
+import { messageRowSealedFromServer } from './e2eePlaintextAdmission';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidMongoId } from '@meeshy/shared/utils/conversation-helpers';
 import {
@@ -157,9 +158,38 @@ function withNestedServed<T extends Record<string, unknown>>(row: T, withdrawn: 
   }, row);
 }
 
-export function servePostReplyCitation<T>(row: T, withdrawn: WithdrawnCitations): T {
-  if (!isRecord(row) || withdrawn.size === 0) return row;
+/** La ligne porte-t-elle un message que le serveur ne lit pas ? Les colonnes absentes d'une projection ne scellent rien. */
+export const citationIsSealed = (row: { readonly isEncrypted?: unknown; readonly encryptionMode?: unknown }): boolean =>
+  messageRowSealedFromServer({
+    isEncrypted: row.isEncrypted === true,
+    encryptionMode: typeof row.encryptionMode === 'string' ? row.encryptionMode : null,
+  });
+
+/**
+ * #26120 — un message chiffré de bout en bout ne sert AUCUN instantané du post
+ * cité, y compris celui qu'une ligne d'avant cette règle a gardé : le lecteur
+ * tient la citation du chiffré, ou ouvre la story par son identifiant.
+ */
+function withoutSealedCitation<T extends Record<string, unknown>>(row: T): T {
+  const nested = NESTED_MESSAGE_KEYS.reduce<T>((acc, key) => {
+    const child = acc[key];
+    return isRecord(child) ? { ...acc, [key]: withoutSealedCitation(child) } : acc;
+  }, row);
+  if (!citationIsSealed(nested)) return nested;
+  const { postReplyTo: _served, ...bare } = nested;
+  const metadata = bare['metadata'];
+  if (!isRecord(metadata) || !('postReplyTo' in metadata)) return bare as unknown as T;
+  const { postReplyTo: _stored, ...kept } = metadata;
+  return { ...bare, metadata: Object.keys(kept).length > 0 ? kept : null } as unknown as T;
+}
+
+export function servePostReplyCitation<T>(source: T, withdrawn: WithdrawnCitations): T {
+  if (!isRecord(source)) return source;
+  const row = withoutSealedCitation(source) as T & Record<string, unknown>;
+  if (withdrawn.size === 0) return row;
+  // Le message chiffré ne sert aucune citation ; celui qu'il CITE peut être d'avant le bout en bout.
   const served = withNestedServed(row, withdrawn);
+  if (citationIsSealed(row)) return served;
   const id = citedPostIdOf(served);
   const withdrawal = id ? withdrawn.get(id) : undefined;
   if (!id || !withdrawal) return served as T;
@@ -190,10 +220,10 @@ export async function servePostReplyCitations<T>(prisma: CitedPostPrisma, rows: 
  */
 export async function serveNewMessagePostReply(
   prisma: CitedPostPrisma,
-  message: { readonly storyReplyToId?: string | null; readonly metadata?: unknown },
+  message: { readonly storyReplyToId?: string | null; readonly metadata?: unknown; readonly isEncrypted?: boolean | null; readonly encryptionMode?: string | null },
 ): Promise<{ postReplyTo?: ServedPostReplyTo }> {
   const storyReplyToId = message.storyReplyToId;
-  if (!storyReplyToId) return {};
+  if (!storyReplyToId || citationIsSealed(message)) return {};
   const fromSnapshot = postReplyToFromMetadata(message.metadata);
   if (fromSnapshot) return { postReplyTo: fromSnapshot };
   const post = await prisma.post.findUnique({

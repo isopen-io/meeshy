@@ -144,4 +144,11 @@ class CallPillModelTest {
         assertThat(callPillRowsMaxHeight(stageHeight = 600.dp, hasGrid = true)).isLessThan(340.dp)
         assertThat(callPillRowsMaxHeight(stageHeight = 600.dp, hasGrid = false)).isEqualTo(340.dp)
     }
+
+    @Test
+    fun `#24207 the captions kept with the open menu take their height from the group rows, never from the grid`() {
+        val alone = callPillRowsMaxHeight(stageHeight = 600.dp, hasGrid = true)
+        assertThat(callPillRowsMaxHeight(stageHeight = 600.dp, hasGrid = true, captionsHeight = 120.dp)).isEqualTo(alone - 120.dp)
+        assertThat(callPillRowsMaxHeight(stageHeight = 600.dp, hasGrid = false, captionsHeight = 120.dp)).isEqualTo(340.dp)
+    }
 }

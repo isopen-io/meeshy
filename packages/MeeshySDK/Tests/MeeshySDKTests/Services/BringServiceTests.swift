@@ -46,6 +46,69 @@ final class BringServiceTests: XCTestCase {
         XCTAssertEqual(outcome, .sent(sent(0)))
     }
 
+    // MARK: - Messages prêts et réponses (#26042)
+
+    func test_theWireIdentifiersAreTheServerOnes() {
+        XCTAssertEqual(BringMessage.allCases.map(\.rawValue), ["call_me", "need_help", "where_are_you"])
+        XCTAssertEqual(BringStopReply.allCases.map(\.rawValue),
+                       ["ok", "available", "coming", "operational", "yo_bro", "yo_sis", "yep",
+                        "call_you_back", "five_minutes", "not_now", "call_me", "where_are_you"])
+    }
+
+    func test_send_withoutAMessage_sendsTheSameEmptyBody() async {
+        let (service, api) = makeSUT()
+        api.stub("/bring/u1", result: APIResponse<BringSent>(success: true, data: sent(0), error: nil))
+
+        _ = await service.send(userId: "u1")
+        _ = await service.send(userId: "u1", message: nil)
+
+        XCTAssertEqual(api.requestCount, 2)
+        for request in api.requests {
+            XCTAssertEqual(request.method, "POST")
+            XCTAssertEqual(request.bodyJSON?.count, 0)
+        }
+    }
+
+    func test_send_withAMessage_sendsOnlyItsIdentifier() async {
+        for message in BringMessage.allCases {
+            let (service, api) = makeSUT()
+            api.stub("/bring/u1", result: APIResponse<BringSent>(success: true, data: sent(0), error: nil))
+
+            let outcome = await service.send(userId: "u1", message: message)
+
+            XCTAssertEqual(outcome, .sent(sent(0)))
+            XCTAssertEqual(api.lastRequest?.bodyJSON as? [String: String], ["message": message.rawValue])
+            XCTAssertEqual(api.lastRequest?.rejectionPolicy, .structured)
+        }
+    }
+
+    func test_stop_sendsEachReply() async throws {
+        for reply in BringStopReply.allCases {
+            let (service, api) = stoppable()
+            try await service.stop(bringId: "b1", reply: reply)
+            XCTAssertEqual(api.lastRequest?.bodyJSON as? [String: String], ["reply": reply.rawValue])
+        }
+    }
+
+    func test_pushes_readEveryIdentifier_andStillRingOnAnUnknownOne() {
+        let ring: [AnyHashable: Any] = [
+            "type": "bring", "bringId": "b1", "fromUserId": "u2",
+            "sentAt": "2026-11-07T10:00:00.000Z", "expiresAt": "2026-11-07T10:02:00.000Z",
+        ]
+        for message in BringMessage.allCases {
+            XCTAssertEqual(BringRing(push: ring.merging(["message": message.rawValue]) { $1 })?.message, message)
+        }
+        let unreadable: [[AnyHashable: Any]] = [[:], ["message": "dance"], ["message": 3], ["message": ["id": "call_me"]], ["message": NSNull()]]
+        for extra in unreadable {
+            let read = BringRing(push: ring.merging(extra) { $1 })
+            XCTAssertEqual(read?.bringId, "b1")
+            XCTAssertNil(read?.message)
+        }
+        for reply in BringStopReply.allCases {
+            XCTAssertEqual(BringStopped(push: ["type": "bring_stopped", "bringId": "b1", "reply": reply.rawValue])?.reply, reply)
+        }
+    }
+
     func test_send_forbiddenMakesTheButtonDisappearWithoutAReason() async {
         let (service, api) = makeSUT()
         api.stubError("/bring/u1", error: MeeshyError.forbidden(reason: "Bring indisponible", body: nil))
@@ -94,6 +157,49 @@ final class BringServiceTests: XCTestCase {
 
         XCTAssertEqual(api.lastRequest?.endpoint, "/bring/b1")
         XCTAssertEqual(api.lastRequest?.method, "DELETE")
+    }
+
+    // MARK: - « Je vais bien » (#26023, serveur #26024)
+
+    private func stoppable() -> (service: BringService, api: MockAPIClient) {
+        let (service, api) = makeSUT()
+        api.stub("/bring/b1", result: APIResponse<BringService.StopAck>(
+            success: true, data: BringService.StopAck(bringId: "b1", stopped: true), error: nil))
+        return (service, api)
+    }
+
+    func test_stop_withoutAReply_sendsNoBody() async throws {
+        let (service, api) = stoppable()
+
+        try await service.stop(bringId: "b1", reply: nil)
+        XCTAssertEqual(api.lastRequest?.method, "DELETE")
+        XCTAssertNil(api.lastRequest?.bodyJSON)
+
+        try await service.stop(bringId: "b1")
+        XCTAssertEqual(api.requestCount, 2)
+        XCTAssertNil(api.lastRequest?.bodyJSON)
+    }
+
+    func test_stop_sayingIAmFine_sendsOnlyTheReply() async throws {
+        let (service, api) = stoppable()
+
+        try await service.stop(bringId: "b1", reply: .ok)
+
+        XCTAssertEqual(api.lastRequest?.endpoint, "/bring/b1")
+        XCTAssertEqual(api.lastRequest?.method, "DELETE")
+        XCTAssertEqual(api.lastRequest?.bodyJSON as? [String: String], ["reply": "ok"])
+    }
+
+    func test_stoppedPush_readsTheReply_andToleratesAnUnknownOrAbsentOne() {
+        let push: [AnyHashable: Any] = ["type": "bring_stopped", "bringId": "b1", "reason": "recipient"]
+        let fine = BringStopped(push: push.merging(["reply": "ok"]) { $1 })
+        XCTAssertEqual(fine?.reply, .ok)
+        XCTAssertEqual(fine?.reason, .recipient)
+        XCTAssertNotNil(BringStopped(push: push))
+        XCTAssertNil(BringStopped(push: push)?.reply)
+        let unknown = BringStopped(push: push.merging(["reply": "later"]) { $1 })
+        XCTAssertEqual(unknown?.bringId, "b1")
+        XCTAssertNil(unknown?.reply)
     }
 
     func test_setBringBlocked_putsTheStrictBody() async throws {

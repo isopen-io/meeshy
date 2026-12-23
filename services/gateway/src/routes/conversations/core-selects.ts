@@ -362,6 +362,7 @@ export const conversationListQuerySelect = (viewerId: string) => ({
   // #7545 — ce qui s'est passé DEPUIS le dernier message, résolu en une
   // lecture batchée par page (`loadConversationListActivity`).
   lastReactionId: true,
+  lastReactionAt: true,
   activeCallId: true,
   // #9026 — le rang de la ligne (`listRankAt`, `utils/list-rank.ts`).
   lastActivityAt: true,

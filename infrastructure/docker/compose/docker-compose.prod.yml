@@ -288,6 +288,9 @@ services:
       # PRODUCTION : la première passe efface l'arriéré — feu vert du porteur et
       # sauvegarde vérifiée AVANT de poser RETENTION_PURGE_ENABLED=true sur l'hôte.
       - RETENTION_PURGE_ENABLED=${RETENTION_PURGE_ENABLED:-false}
+      # #26132 — la purge quotidienne des jetons push retirés depuis 90 jours. Désarmée : elle
+      # compte et journalise. Feu vert du porteur et sauvegarde vérifiée avant de poser true.
+      - PUSH_TOKEN_PURGE_ENABLED=${PUSH_TOKEN_PURGE_ENABLED:-false}
       # #10175 (L19) — le push d'une étape du jeu franchie app fermée : détection, ligne de
       # base et UNE notification groupée par jour au plus. ARMÉ par la seule valeur exacte on ;
       # toute autre valeur, absence comprise, le laisse éteint (relu à chaque passage du job).
@@ -517,6 +520,14 @@ services:
       - "traefik.http.routers.gateway-signed-files.middlewares=rate-limit@file,compress@file"
       - "traefik.http.routers.gateway-signed-files.service=gateway"
       - "traefik.http.routers.gateway-signed-files.observability.accessLogs=false"
+      # #25968 — l'aperçu d'un site externe porte l'adresse lue par quelqu'un dans sa
+      # chaîne de requête : son routeur propre ne l'écrit pas au journal d'accès.
+      - "traefik.http.routers.gateway-link-preview.rule=Host(`gate.${DOMAIN:-localhost}`) && PathPrefix(`/api/v1/link-preview`)"
+      - "traefik.http.routers.gateway-link-preview.entrypoints=websecure"
+      - "traefik.http.routers.gateway-link-preview.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.gateway-link-preview.middlewares=rate-limit@file,compress@file"
+      - "traefik.http.routers.gateway-link-preview.service=gateway"
+      - "traefik.http.routers.gateway-link-preview.observability.accessLogs=false"
       # #9712 — les ROBOTS d'aperçu (WhatsApp, iMessage, Telegram, Messenger, Slack,
       # X…) qui déplient /chat/<lien> reçoivent la page d'aperçu de la passerelle
       # (GET /api/v1/links/<lien>/og) : la coquille de l'application ne porte aucune

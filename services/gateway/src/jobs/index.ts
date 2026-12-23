@@ -13,6 +13,7 @@ import { BanExpirySweepJob } from './ban-expiry-sweep';
 import { sweepExpiredSessions } from './session-expiry-sweep';
 import { retentionPurgeArmed, sweepRetention } from './retention-sweep';
 import { OBSOLETE_PURGE_EVERY_MS, obsoletePurgeArmed, purgeObsoleteConversations } from './obsolete-conversation-purge';
+import { PUSH_TOKEN_PURGE_EVERY_MS, purgeInactivePushTokens, pushTokenPurgeArmed } from './push-token-purge';
 import { AttachmentService } from '../services/attachments/AttachmentService';
 import { GameLeagueJob } from './game-league';
 import { GameNightlyJob } from './game-nightly';
@@ -22,6 +23,8 @@ import { GamePhotoMomentsJob } from './game-photo-moments';
 import { BackupStatusCheckJob } from './backup-status-check';
 import { MediaMirrorFollowJob, processMediaMirrorFollowJob } from './media-mirror-follow';
 import { RelationWeeklyJob } from './relation-weekly';
+import { KernelEraseResumeJob } from './kernel-erase-resume';
+import { kernelNotices } from '../services/kernel/kernel-effects';
 import type { RelationIo } from '../socketio/relationEvents';
 import { createE2EEEnvelopeRelay } from '../services/e2ee/E2EEEnvelopeRelay';
 import { sweepDevicesOfEndedSessions } from '../services/e2ee/device-retirement';
@@ -61,6 +64,8 @@ export class BackgroundJobsManager {
   /** Le miroir continu des médias vers le seau S3 (#11267) : éteint sans MEDIA_S3_MIRROR_FOLLOW=on. */
   private mediaMirrorFollowJob: MediaMirrorFollowJob;
   private relationWeeklyJob: RelationWeeklyJob;
+  /** Finit les effacements du Kernel qu'un arrêt a interrompus (#26093). */
+  private kernelEraseResumeJob: KernelEraseResumeJob;
   /**
    * Le balayage des sessions expirées n'a pas de classe à lui : c'est UNE
    * requête, sans état ni dépendance. Une classe n'ajouterait qu'un emballage
@@ -78,6 +83,8 @@ export class BackgroundJobsManager {
   private retentionInterval: NodeJS.Timeout | null = null;
   /** #14643 — la purge des conversations obsolètes, toutes les heures ; désarmée sans OBSOLETE_CONVERSATION_PURGE_ENABLED=true. */
   private obsoletePurgeInterval: NodeJS.Timeout | null = null;
+  /** #26132 — la purge quotidienne des jetons push retirés ; désarmée sans PUSH_TOKEN_PURGE_ENABLED=true. */
+  private pushTokenPurgeInterval: NodeJS.Timeout | null = null;
   /** Les enveloppes E2EE jamais accusées s'effacent à 30 jours (#3706) : une requête, sans état. */
   private envelopeSweepInterval: NodeJS.Timeout | null = null;
   /** Les messages de comparaison (#19156) vivent dix minutes : une requête toutes les dix minutes, sans état. */
@@ -118,6 +125,7 @@ export class BackgroundJobsManager {
     this.backupStatusCheckJob = new BackupStatusCheckJob({ prisma, emailService });
     this.mediaMirrorFollowJob = processMediaMirrorFollowJob(prisma, logger);
     this.relationWeeklyJob = new RelationWeeklyJob(prisma, { resolveIO: options.resolveIO });
+    this.kernelEraseResumeJob = new KernelEraseResumeJob(prisma, { notices: kernelNotices(prisma, emailService) });
   }
 
   /**
@@ -145,6 +153,7 @@ export class BackgroundJobsManager {
     this.backupStatusCheckJob.start();
     this.mediaMirrorFollowJob.start();
     this.relationWeeklyJob.start();
+    this.kernelEraseResumeJob.start();
 
     // Toutes les six heures : une session dont l'échéance est passée cesse de
     // se déclarer valide. Sans ce balayage, `isValid` ment à tout ce qui le lit
@@ -280,6 +289,16 @@ export class BackgroundJobsManager {
     this.obsoletePurgeInterval = guardedInterval({ name: 'obsolete-conversation-purge', everyMs: OBSOLETE_PURGE_EVERY_MS, logger, run: purgerLesConversationsObsoletes });
     this.obsoletePurgeInterval.unref();
 
+    const purgerLesJetonsPush = () => {
+      const apply = pushTokenPurgeArmed();
+      purgeInactivePushTokens(this.prismaClient, { apply })
+        .then((report) => logger.info(apply ? 'Push token purge applied' : 'Push token purge (dry run — PUSH_TOKEN_PURGE_ENABLED is not true): would purge', report))
+        .catch((err) => logger.error('Push token purge failed', err));
+    };
+    purgerLesJetonsPush();
+    this.pushTokenPurgeInterval = guardedInterval({ name: 'push-token-purge', everyMs: PUSH_TOKEN_PURGE_EVERY_MS, logger, run: purgerLesJetonsPush });
+    this.pushTokenPurgeInterval.unref();
+
     this.isRunning = true;
     logger.info('All background jobs started successfully');
   }
@@ -309,6 +328,7 @@ export class BackgroundJobsManager {
     this.backupStatusCheckJob.stop();
     this.mediaMirrorFollowJob.stop();
     this.relationWeeklyJob.stop();
+    this.kernelEraseResumeJob.stop();
 
     if (this.sessionSweepInterval) {
       clearInterval(this.sessionSweepInterval);
@@ -345,6 +365,11 @@ export class BackgroundJobsManager {
     if (this.obsoletePurgeInterval) {
       clearInterval(this.obsoletePurgeInterval);
       this.obsoletePurgeInterval = null;
+    }
+
+    if (this.pushTokenPurgeInterval) {
+      clearInterval(this.pushTokenPurgeInterval);
+      this.pushTokenPurgeInterval = null;
     }
 
     this.isRunning = false;

@@ -1,11 +1,13 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelRootLaw
@@ -21,6 +23,7 @@ internal class KernelFlowActions(
     val create: suspend (String) -> KernelCreateOutcome,
     val unlock: suspend (String) -> KernelUnlockOutcome?,
     val destroy: suspend (String) -> Boolean,
+    val createPassword: () -> Unit,
     val pauseElapsed: suspend () -> Unit,
     val retry: () -> Unit,
     val leave: () -> Unit,
@@ -41,6 +44,7 @@ internal fun KernelVaultFlow(
     settingUp: Boolean,
     onSettingUp: (Boolean) -> Unit,
     actions: KernelFlowActions,
+    padModifier: Modifier = Modifier.fillMaxSize(),
     open: @Composable (requestDestroy: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -51,6 +55,7 @@ internal fun KernelVaultFlow(
             isWorking = state.isWorking,
             problem = state.lastError,
             onDestroy = actions.destroy,
+            onCreatePassword = actions.createPassword,
             onClose = { destroying = false },
         )
         return
@@ -74,6 +79,7 @@ internal fun KernelVaultFlow(
             creationUnconfirmed = state.creationUnconfirmed,
             onUnlock = actions.unlock,
             onCancel = actions.leave,
+            padModifier = padModifier,
         )
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,
@@ -81,6 +87,7 @@ internal fun KernelVaultFlow(
             now = vault::now,
             onElapsed = { scope.launch { actions.pauseElapsed() } },
             onDestroyRequest = requestDestroy,
+            interrupted = phase.interrupted,
         )
         is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { onSettingUp(true) })
         KernelPhase.Open -> open(requestDestroy)

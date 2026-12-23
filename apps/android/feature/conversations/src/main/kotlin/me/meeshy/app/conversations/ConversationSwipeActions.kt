@@ -33,7 +33,12 @@ internal fun ConversationSwipeActions(
     val revealed = remember(swipe, labels, actions) {
         swipe.leading.map { it.toAction(labels, actions) } to swipe.trailing.map { it.toAction(labels, actions) }
     }
-    SwipeableRow(leadingActions = revealed.first, trailingActions = revealed.second, content = content)
+    SwipeableRow(
+        leadingActions = revealed.first,
+        trailingActions = revealed.second,
+        allowsFullSwipe = true,
+        content = content,
+    )
 }
 
 private data class SwipeLabels(

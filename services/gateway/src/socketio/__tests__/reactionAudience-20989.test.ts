@@ -33,8 +33,10 @@ import { reactionAudienceTarget } from '../reactionAudience';
  */
 
 const CONV = 'conv-20989';
+const MSG = 'msg-20989';
 
 const prismaWith = (rows: unknown, options: { readonly throws?: boolean } = {}) => ({
+  userMessageDeletion: { findMany: jest.fn(async () => []) },
   participant: {
     findMany: jest.fn(async (_args: unknown) => {
       if (options.throws) throw new Error('mongo down');
@@ -53,7 +55,7 @@ describe('#20989 — l’adresse d’une diffusion de réaction', () => {
       { id: 'p-bob', userId: 'u-bob' },
     ]);
 
-    const rooms = roomsOf(await reactionAudienceTarget(prisma as never, CONV));
+    const rooms = roomsOf(await reactionAudienceTarget(prisma as never, CONV, { about: MSG }));
 
     // C'est `user:u-bob` qui atteint Bob quand il a fermé le fil : sa socket
     // rejoint cette room à l'authentification et ne la quitte jamais pour un
@@ -66,13 +68,13 @@ describe('#20989 — l’adresse d’une diffusion de réaction', () => {
 
     // `userId ?? id` : un invité de lien a bien une room personnelle, et
     // l'adresser par `userId` seul sauterait une room qui existe.
-    expect(roomsOf(await reactionAudienceTarget(prisma as never, CONV))).toContain('user:p-invite');
+    expect(roomsOf(await reactionAudienceTarget(prisma as never, CONV, { about: MSG }))).toContain('user:p-invite');
   });
 
   it('lit sous la loi d’audience — `PARTICIPATION_VIVANTE`, et bornée', async () => {
     const prisma = prismaWith([]);
 
-    await reactionAudienceTarget(prisma as never, CONV);
+    await reactionAudienceTarget(prisma as never, CONV, { about: MSG });
 
     const args = prisma.participant.findMany.mock.calls[0]?.[0] as {
       where: Record<string, unknown>;
@@ -92,7 +94,7 @@ describe('#20989 — l’adresse d’une diffusion de réaction', () => {
     const onError = jest.fn();
     const prisma = prismaWith([], { throws: true });
 
-    const target = await reactionAudienceTarget(prisma as never, CONV, { onError });
+    const target = await reactionAudienceTarget(prisma as never, CONV, { about: MSG, onError });
 
     // Le comportement d'AVANT le lot, exactement. Élargir une adresse ne doit
     // jamais pouvoir la rétrécir : une panne de lecture rend ce qu'on avait,
@@ -106,7 +108,7 @@ describe('#20989 — l’adresse d’une diffusion de réaction', () => {
     // rend la même adresse qu'une panne — la distinction ne change rien ICI,
     // et c'est pour cela que `loadLiveAudience` la porte pour ses autres
     // consommateurs, pas pour celui-ci.
-    expect(await reactionAudienceTarget(prismaWith([]) as never, CONV)).toBe(`conversation:${CONV}`);
+    expect(await reactionAudienceTarget(prismaWith([]) as never, CONV, { about: MSG })).toBe(`conversation:${CONV}`);
   });
 });
 

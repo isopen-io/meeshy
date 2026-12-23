@@ -142,6 +142,8 @@ public struct APIRepostOf: Codable, Sendable {
     /// La publication SOURCE est elle-même la copie d'une source éphémère
     /// (`APIPost.copiesEphemeralSource`). `nil` d'un serveur antérieur : non.
     public var copiesEphemeralSource: Bool? = nil
+    /// L'audience de la publication SOURCE, quand la passerelle la dit.
+    public var visibility: String? = nil
 }
 
 public struct APIPostComment: Decodable, Sendable {

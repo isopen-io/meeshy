@@ -157,6 +157,7 @@
       "_label": "sans image d’aperçu : trois formes",
       "image": false,
       "backdropTaken": false,
+      "content": false,
       "wanted": "card",
       "offered": [
         "text",
@@ -169,6 +170,7 @@
       "_label": "avec image : cinq formes",
       "image": true,
       "backdropTaken": false,
+      "content": false,
       "wanted": "banner",
       "offered": [
         "text",
@@ -183,6 +185,7 @@
       "_label": "la bannière sans image devient une carte",
       "image": false,
       "backdropTaken": false,
+      "content": false,
       "wanted": "banner",
       "offered": [
         "text",
@@ -195,6 +198,7 @@
       "_label": "le fond sans image devient une carte",
       "image": false,
       "backdropTaken": false,
+      "content": false,
       "wanted": "backdrop",
       "offered": [
         "text",
@@ -207,6 +211,7 @@
       "_label": "un fond déjà pris : le lien ne le reprend pas",
       "image": true,
       "backdropTaken": true,
+      "content": false,
       "wanted": "backdrop",
       "offered": [
         "text",
@@ -220,6 +225,7 @@
       "_label": "la pastille ne demande rien",
       "image": false,
       "backdropTaken": true,
+      "content": false,
       "wanted": "chip",
       "offered": [
         "text",
@@ -232,6 +238,7 @@
       "_label": "le lien laissé dans le texte",
       "image": true,
       "backdropTaken": false,
+      "content": false,
       "wanted": "text",
       "offered": [
         "text",
@@ -241,6 +248,51 @@
         "backdrop"
       ],
       "painted": "text"
+    },
+    {
+      "_label": "un contenu Meeshy s’offre d’abord comme dans une conversation",
+      "image": true,
+      "backdropTaken": false,
+      "content": true,
+      "wanted": "content",
+      "offered": [
+        "content",
+        "text",
+        "chip",
+        "card",
+        "banner",
+        "backdrop"
+      ],
+      "painted": "content"
+    },
+    {
+      "_label": "un contenu Meeshy sans image",
+      "image": false,
+      "backdropTaken": false,
+      "content": true,
+      "wanted": "content",
+      "offered": [
+        "content",
+        "text",
+        "chip",
+        "card"
+      ],
+      "painted": "content"
+    },
+    {
+      "_label": "un site externe n’a pas de carte de contenu : la carte",
+      "image": true,
+      "backdropTaken": false,
+      "content": false,
+      "wanted": "content",
+      "offered": [
+        "text",
+        "chip",
+        "card",
+        "banner",
+        "backdrop"
+      ],
+      "painted": "card"
     }
   ],
   "texts": [

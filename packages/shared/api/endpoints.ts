@@ -57,6 +57,7 @@ import * as invitationsGroup from './endpoints/invitations.js';
 import * as lGroup from './endpoints/l.js';
 import * as languagesGroup from './endpoints/languages.js';
 import * as lensGroup from './endpoints/lens.js';
+import * as linkPreviewGroup from './endpoints/link-preview.js';
 import * as linksGroup from './endpoints/links.js';
 import * as meGroup from './endpoints/me.js';
 import * as mentionsGroup from './endpoints/mentions.js';
@@ -129,6 +130,7 @@ export const API_ENDPOINTS = {
   l: lGroup,
   languages: languagesGroup,
   lens: lensGroup,
+  linkPreview: linkPreviewGroup,
   links: linksGroup,
   me: meGroup,
   mentions: mentionsGroup,
@@ -537,6 +539,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/lens/partners/me',
   '/api/v1/lens/partners/pending',
   '/api/v1/lens/usage/:slug',
+  '/api/v1/link-preview',
   '/api/v1/links',
   '/api/v1/links/:identifier',
   '/api/v1/links/:identifier/card',
@@ -620,6 +623,7 @@ export const API_PATH_TEMPLATES = [
   '/api/v1/me/kernel/code/start',
   '/api/v1/me/kernel/destroy',
   '/api/v1/me/kernel/destroy/confirm',
+  '/api/v1/me/kernel/folders',
   '/api/v1/me/kernel/items',
   '/api/v1/me/kernel/items/:id',
   '/api/v1/me/kernel/items/:id/commit',
@@ -1345,6 +1349,7 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/lens/partners/me': ['GET', 'PUT'],
   '/api/v1/lens/partners/pending': ['GET'],
   '/api/v1/lens/usage/:slug': ['GET', 'POST'],
+  '/api/v1/link-preview': ['GET'],
   '/api/v1/links': ['GET', 'POST'],
   '/api/v1/links/:identifier': ['GET'],
   '/api/v1/links/:identifier/card': ['GET'],
@@ -1428,8 +1433,9 @@ export const API_PATH_METHODS: Readonly<Record<ApiPath, readonly HttpMethod[]>> 
   '/api/v1/me/kernel/code/start': ['POST'],
   '/api/v1/me/kernel/destroy': ['POST'],
   '/api/v1/me/kernel/destroy/confirm': ['POST'],
+  '/api/v1/me/kernel/folders': ['POST'],
   '/api/v1/me/kernel/items': ['GET', 'POST'],
-  '/api/v1/me/kernel/items/:id': ['DELETE'],
+  '/api/v1/me/kernel/items/:id': ['GET', 'DELETE'],
   '/api/v1/me/kernel/items/:id/commit': ['POST'],
   '/api/v1/me/kernel/items/:id/parts/:n': ['GET', 'PUT'],
   '/api/v1/me/kernel/lock': ['POST'],

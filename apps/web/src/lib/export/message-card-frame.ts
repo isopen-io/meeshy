@@ -1,4 +1,5 @@
-import type { CardTextOp } from './message-card-ops';
+import type { CardNameMask } from './imager-identity';
+import type { CardTextMask, CardTextOp } from './message-card-ops';
 import { textDirection, truncateLines, type Measure } from './message-card-text';
 
 /**
@@ -56,6 +57,13 @@ export function metaLine(author: string | null, time: string | null, placement: 
   if (parts.length === 0) return null;
   const line = parts.join(' · ');
   return placement === 'end' && author !== null && author.trim() !== '' ? `— ${line}` : line;
+}
+
+/** Le masque du nom dans la ligne d'identité — le nom y vient en premier, après le tiret d'une signature. */
+export function metaMasks(author: string | null, mask: CardNameMask | null, placement: CardAuthorPlacement): readonly CardTextMask[] {
+  if (author === null || mask === null || author.trim() === '') return [];
+  const from = placement === 'end' ? '— '.length : 0;
+  return [{ kind: mask, from, to: from + author.length }];
 }
 
 const SIDE_SIZE = 30;

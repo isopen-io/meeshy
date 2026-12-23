@@ -17,6 +17,7 @@ import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupStarted
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnlockStarted
 import me.meeshy.core.kernel.service.KernelWrappedCategory
@@ -48,6 +49,8 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var nextFailureDestroys = false
     /** L'échéance ISO d'une pause imposée (N4), servie telle quelle. */
     @Volatile var lockedUntil: String? = null
+    /** L'échéance ISO d'une pause due à des ouvertures interrompues (#26124). */
+    @Volatile var unlockRetryAt: String? = null
     /** Posée, chaque relecture d'état lève cette erreur, comme un appareil hors ligne. */
     @Volatile var statusFailure: Exception? = null
     /** Les sessions que l'écran a révoquées en sortant. */
@@ -75,7 +78,7 @@ internal class HostGateway : KernelServiceProviding {
         statusFailure?.let { throw it }
         return when {
             hasVault -> KernelStatus(
-                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil,
+                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil, unlockRetryAt = unlockRetryAt,
                 attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
             )
@@ -84,9 +87,9 @@ internal class HostGateway : KernelServiceProviding {
         }
     }
 
-    override suspend fun setupStart(registrationRequest: String) = "setup-response"
+    override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response")
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?): KernelSessionGrant {
+    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
         hasVault = true
         record = registrationRecord
         this.wrappedMasterKey = wrappedMasterKey

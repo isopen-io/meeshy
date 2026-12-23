@@ -54,7 +54,7 @@ export interface MentionTargetMessage {
  */
 export type MentionPrisma = Pick<
   PrismaClient,
-  'participant' | 'user' | 'message' | 'mention' | 'conversationShareLink'
+  'participant' | 'user' | 'message' | 'mention' | 'conversationShareLink' | 'userMessageDeletion'
 >;
 
 /**

@@ -28,19 +28,21 @@ import {
 } from './forwardAdmission';
 import { admitAttachmentReply } from './attachmentReplySnapshot';
 import { admitStoryReply } from './storyReplyAdmission';
+import { advanceOwnClock } from '../conversations/ownClock';
+import { admitBringSend, bringSendDepsOf, type AdmittedBringLink } from '../bring/bringSendLink';
 import {
   admitConversationWrite,
   isConversationWriteRefused,
   describeConversationWriteRefusal,
   writeRefusalCode
 } from './conversationWriteAdmission';
-import { sharedSendReservations, type SendReservationStore } from './newcomerSendReservations';
+import { releasingBoth, sharedSendReservations, type SendReservationStore } from './newcomerSendReservations';
 import { resolveParticipantRights, NEW_MEMBER_PERMISSIONS } from '../participantRights';
 import { servedMessageSender } from '@meeshy/shared/utils/participant-helpers';
 import { ANONYMOUS_SENDER_NAME_SELECT } from './anonymousSenderNameSelect';
 import {
   attachmentSendRefusal,
-  carriesAttachments,
+  carriesAttachments, closesSomeMedia,
   loadCarriedAttachmentMimeTypes,
   loadGuestAttachmentKinds,
   proveCatalogSticker
@@ -61,23 +63,15 @@ import { isE2eeRelayRefusal } from '../e2ee/e2ee-relay-errors';
 import { persistableEncryption } from './e2eeRelayPayload';
 import { bodyOnlyFromSource, bringsOwnPieces } from './forwardBody';
 import { admitSendSticker, productionStickerRefAdmissionDeps, recordMessageStickerCitation } from './messageStickerRefSend';
-import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
 import { planSalonReturn } from '../conversations/communityMembershipSync';
 import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
 import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../conversations/endToEndReturnTalkieCut';
+import { settleReplayedRow } from './writtenRegimeSettlement';
 import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
 const logger = enhancedLogger.child({ module: 'MessagingService' });
-
-/**
- * #14107 (audit B5) — un compte dont un droit de média est explicitement FERMÉ
- * (l'expéditeur d'une demande non acceptée, à tout âge) voit ses transferts et diffusions
- * gardés comme ses rattachements : sinon un transfert recopie l'image fermée.
- */
-const closesSomeMedia = (rights: { readonly [K: string]: boolean | null | undefined } | null): boolean =>
-  rights !== null && ['canSendFiles', 'canSendImages', 'canSendVideos', 'canSendAudios'].some((right) => rights[right] === false);
 
 export class MessagingService {
   private validator: MessageValidator;
@@ -251,6 +245,7 @@ export class MessagingService {
           corr
         );
         if (earlyHit) {
+          const settled = await settleReplayedRow(this.prisma, earlyHit); // #26064 — avant d'acquitter, avant de retraduire
           // #11381 — la ligne relue est servie (et retraduite) en CLAIR, comme les deux autres chemins de dédup.
           const openedHit = await this.processor.revealStored(earlyHit);
           // Flag the in-process dedup marker so the caller (MessageHandler)
@@ -259,8 +254,7 @@ export class MessagingService {
           // clientMessageId re-broadcasts the bubble to every recipient. This
           // mirrors the P2002 concurrent-retry path in MessageProcessor.saveMessage.
           (openedHit as { isDuplicate?: boolean }).isDuplicate = true;
-          const translations = (openedHit as { translations?: unknown }).translations;
-          if (this.isTranslationsEmpty(translations)) {
+          if (settled === 'stands' && this.isTranslationsEmpty((openedHit as { translations?: unknown }).translations)) {
             void this.queueTranslation(openedHit, openedHit.originalLanguage ?? 'fr').catch((err) =>
               logger.error('background re-translation failed on early dedup', err as Error)
             );
@@ -516,6 +510,11 @@ export class MessagingService {
         return this.createErrorResponse(describeForwardRefusal(forwardAdmission), forwardAdmission.reason);
       }
 
+      // 4.6. #26050 — le Bring que ce message porte ; sans concordance, il part sans indicateur.
+      const bring = await admitBringSend(bringSendDepsOf(this.prisma), { request, conversationId, participantId: participant.id });
+      if (bring.kind === 'blocked') return this.createErrorResponse(ErrorMessages[ErrorCode.USER_BLOCKED].en, ErrorCode.USER_BLOCKED);
+      releaseReservation = releasingBoth(bring.release, releaseReservation);
+
       // 5. Sauvegarde du message en base. Phase 4 §6.2 — `clientMessageId`
       //    est propagé pour permettre le pattern catch-P2002 atomique au
       //    niveau Prisma (cf MessageProcessor.saveMessage). Si l'INSERT
@@ -542,7 +541,7 @@ export class MessagingService {
             onWithheld: ({ count, named }) => logger.warn('e2ee metadata keys withheld from the message row', { ...corr, conversationId, withheldCount: count, withheldNamed: named })
           }),
           deviceLayerRelay: request.deviceLayer,
-          clientMessageId: request.clientMessageId
+          clientMessageId: request.clientMessageId, bringLink: bring.link
         }),
         { ...corr, conversationId }
       );
@@ -582,8 +581,8 @@ export class MessagingService {
 
       // 5 bis. #14643 — admis quand la conversation était ouverte, écrit
       //        pendant son obsolescence : le message naît effacé et ne part
-      //        nulle part (cf. `obsoleteConversation`, second verrou).
-      if (await sealMessageIfConversationObsoleted(this.prisma, { conversationId, messageId: message.id })) {
+      //        nulle part. `saveMessage` l'a relu avec le régime (#26064).
+      if (message.conversationObsoleted) {
         logger.info('message sealed: conversation obsoleted while writing', { ...corr, conversationId, messageId: message.id });
         return this.createErrorResponse(
           describeConversationWriteRefusal({ admitted: false, reason: 'conversation-closed' })
@@ -602,7 +601,7 @@ export class MessagingService {
         message,
         conversationId,
         senderParticipantId: participant!.id,
-        originalLanguage: message.originalLanguage
+        originalLanguage: message.originalLanguage, bringLink: bring.link
       });
 
       logger.info('perf:messaging.handleMessage', {
@@ -690,8 +689,9 @@ export class MessagingService {
     conversationId: string;
     senderParticipantId: string;
     originalLanguage: string;
+    bringLink?: AdmittedBringLink;
   }): void {
-    const { message, conversationId, senderParticipantId, originalLanguage } = args;
+    const { message, conversationId, senderParticipantId, originalLanguage, bringLink } = args;
 
     // `sender` et `attachments` viennent de l'`include` de `saveMessage` — les
     // seconds RAFRAÎCHIS après `handleAttachments` (ÉTAPE 4 bis), sans quoi le
@@ -702,10 +702,12 @@ export class MessagingService {
       replyTo?: { sender?: { userId?: string | null } | null } | null;
     };
 
+    // #26050 — masquée à l'autre, la ligne n'avance que l'horloge de son auteur (`ownClock.ts`).
+    if (bringLink?.hiddenFrom) return void advanceOwnClock(this.prisma, { userId: bringLink.fromUserId, conversationId, lineAt: message.createdAt });
     runMessagePostSaveEffects({
       prisma: this.prisma,
       translationService: this.translationService,
-      engagementService: this.engagementService,
+      engagementService: bringLink?.direction === 'sent' ? null : this.engagementService,
       startedGroupAnnouncer: this.startedGroups,
       message: {
         id: message.id,

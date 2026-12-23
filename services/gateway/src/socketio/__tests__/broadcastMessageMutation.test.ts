@@ -3,6 +3,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { broadcastMessageMutation } from '../broadcastMessageMutation';
 
 import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
+import { NO_SEALED_QUOTE } from '../quotedEphemeralAudience';
 type Emitted = { room: string | string[]; event: string; payload: any; excepted?: string[] };
 
 /**
@@ -78,6 +79,8 @@ function makePrisma() {
     user: { role: 'USER' },
   };
   return {
+    userMessageDeletion: { findMany: async () => [] },
+    userConversationPreferences: { findMany: async () => [] },
     participant: {
       findMany: jest.fn(async (args: any) =>
         [participant].filter((row) => matchesMongoWhere(row, args?.where ?? {})),
@@ -335,6 +338,7 @@ describe('broadcastMessageMutation — la pastille de non-lus d\'une suppression
     expect(emitUnread).toHaveBeenCalledWith({
       conversationId: 'conv-1',
       senderId: 'participant-author',
+      about: 'msg-1',
     });
   });
 
@@ -433,7 +437,7 @@ describe('broadcastMessageMutation — message:edited d’une réponse dont la c
       ...base,
       eventType: 'edited',
       payload: payload as any,
-      sealedQuoteAudience: sealed,
+      sealedQuoteAudience: { ...NO_SEALED_QUOTE, deaths: sealed },
     });
 
     const edited = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
@@ -453,6 +457,34 @@ describe('broadcastMessageMutation — message:edited d’une réponse dont la c
     expect(resolve('user-C').replyTo.content).toBe('le code du coffre est 4271');
   });
 
+  it('#26082 — citation réservée à l’auteur : ni la room, ni la file ; un éphémère échu garde aussi son échéance', async () => {
+    const emitted: Array<Emitted & { excepted: string[] }> = [];
+    const enqueue = jest.fn(async (_params: any) => {});
+
+    await broadcastMessageMutation({
+      prisma: makePrisma(),
+      manager: exceptingManager(emitted, enqueue),
+      ...base,
+      eventType: 'edited',
+      payload: payload as any,
+      sealedQuoteAudience: { deaths: sealed, masked: new Set(), authorOnly: new Set(['user-A']) },
+    });
+
+    const edited = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);
+    const toRoom = edited.find((e) => reaches(e, 'conversation:conv-1'));
+    expect(toRoom?.payload.content).toBe('réponse éditée');
+    expect(toRoom?.payload.replyTo).toBeUndefined();
+    const only = (room: string) => edited.filter((e) => e !== toRoom && reaches(e, room)).map((e) => e.payload);
+    expect(only('user:user-A')[0].replyTo.content).toBe('le code du coffre est 4271');
+    expect(only('user:user-B')[0]).toMatchObject({ content: '', expiresAt: CONSUMED });
+    expect(only('user:user-B')[0].replyTo).toBeUndefined();
+
+    const resolve = (enqueue.mock.calls[0][0] as any).resolvePayloadForReader;
+    expect(resolve('user-C')).toMatchObject({ content: 'réponse éditée' });
+    expect(resolve('user-C').replyTo).toBeUndefined();
+    expect(resolve('user-B')).toMatchObject({ content: '', expiresAt: CONSUMED });
+  });
+
   it('une cible qui ne sait pas exclure scelle pour TOUS — jamais le texte au lecteur échu', async () => {
     const emitted: Emitted[] = [];
 
@@ -462,7 +494,7 @@ describe('broadcastMessageMutation — message:edited d’une réponse dont la c
       ...base,
       eventType: 'edited',
       payload: payload as any,
-      sealedQuoteAudience: sealed,
+      sealedQuoteAudience: { ...NO_SEALED_QUOTE, deaths: sealed },
     });
 
     const edited = emitted.filter((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED);

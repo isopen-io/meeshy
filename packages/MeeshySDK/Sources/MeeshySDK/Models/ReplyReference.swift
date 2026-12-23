@@ -191,6 +191,9 @@ public struct ReplyReference: Codable, Equatable, Sendable {
     /// **Optionnel, et il doit le rester** : un blob `replyToJson` gravé avant
     /// ce champ doit toujours se décoder.
     public var quotedPieceCount: Int?
+    /// L'indicateur Bring du message cité (#26042) : l'app écrit sa phrase dans la langue du lecteur, `previewText` en
+    /// reste le repli. Optionnel pour les blobs `replyToJson` gravés avant ce champ.
+    public var quotedBring: BringMark?
 
     /// L'auteur cité n'a pas de compte : ses adresses se citent en
     /// texte brut, jamais cliquables. Optionnel pour les blobs `replyToJson`
@@ -239,6 +242,12 @@ public struct ReplyReference: Codable, Equatable, Sendable {
     /// catalogue, et non un texte figé dans la donnée.
     public static func unavailableStory(storyId: String) -> ReplyReference {
         ReplyReference(messageId: storyId, authorName: "Story", previewText: "", isStoryReply: true, storyUnavailable: true)
+    }
+
+    /// La citation d'une story dont la cible n'a voyagé que SCELLÉE (#26120) : le
+    /// serveur n'en sert aucun aperçu, mais elle s'ouvre par son identifiant.
+    public static func sealedStory(storyId: String) -> ReplyReference {
+        ReplyReference(messageId: storyId, authorName: "Story", previewText: "\u{1F4F7} Story", isStoryReply: true)
     }
 
     /// ZONE 1 de la LOI DES ZONES, cote DONNEE : cette citation designe-t-elle

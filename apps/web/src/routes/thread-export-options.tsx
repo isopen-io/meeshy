@@ -6,6 +6,9 @@ import type { MeeshyChip } from '@/components/kit/meeshy-chip-row';
 import { MeeshyColorDots } from '@/components/kit/meeshy-color-dots';
 import { MeeshyLabeledSlider } from '@/components/kit/meeshy-labeled-slider';
 import { BACKDROP_VISUAL, LINK_VISUAL, type ImagerCard } from '@/lib/export/imager-card';
+import type { ImagerFacet } from '@/lib/export/imager-facets';
+import { offeredIdentities, type CardIdentity } from '@/lib/export/imager-identity';
+import { CARD_KIND_BADGES } from '@/lib/export/imager-kind';
 import { CARD_LINK_PLACES } from '@/lib/export/imager-link';
 import { offeredParts, togglePart, type ImagerPart } from '@/lib/export/imager-parts';
 import { CARD_MEDIA_ARRANGEMENTS, CARD_MEDIA_LAYOUTS } from '@/lib/export/message-card-arrangement';
@@ -23,6 +26,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { spokenLanguageName } from '@/lib/view/language-name';
 
 import type { ChosenBackdropHandle } from './thread-export-backdrop';
+import { ClipOptions, type ClipDesk } from './thread-export-clip';
 import type { FramingWay } from './thread-export-framing';
 import {
   ASPECT_LABEL,
@@ -34,13 +38,14 @@ import {
   ELEMENT_LABEL,
   FACET_LABEL,
   HEADER_LABEL,
+  IDENTITY_LABEL,
+  KIND_BADGE_LABEL,
   LINK_FORM_LABEL,
   MEDIA_ARRANGEMENT_LABEL,
   MEDIA_LAYOUT_LABEL,
   OPTION_LABEL,
   TILT_LABEL,
   TYPEFACE_LABEL,
-  type RegulatedFacet,
 } from './thread-export-labels';
 import { ModelRow } from './thread-export-models';
 import { chipsItem, OptionStrip, OptionTiles, type OptionGroup } from './thread-export-strip';
@@ -53,7 +58,7 @@ import { cssFontOf, LinkGlyph, type ThumbSource } from './thread-export-thumb';
  * n'écrit que les choix qui ont un effet sur la carte montrée.
  */
 export type FormatChoice = Partial<
-  Pick<MessageCardFormat, 'aspect' | 'header' | 'authorsAt' | 'tilt' | 'decor' | 'mediaLayout' | 'mediaArrangement' | 'audioStyle' | 'linkForm' | 'linkPlace'>
+  Pick<MessageCardFormat, 'aspect' | 'header' | 'authorsAt' | 'tilt' | 'decor' | 'mediaLayout' | 'mediaArrangement' | 'audioStyle' | 'linkForm' | 'linkPlace' | 'replyIdentity' | 'quotedIdentity' | 'kindBadge'>
 >;
 
 /** Le bureau du cadrage : le visuel cadré, et ce que ses boutons peuvent encore faire. */
@@ -70,7 +75,7 @@ export type FramingDesk = {
 
 export type ImagerOptionsProps = {
   readonly language: InterfaceLanguage;
-  readonly facet: RegulatedFacet;
+  readonly facet: ImagerFacet;
   readonly format: MessageCardFormat;
   readonly card: ImagerCard;
   /** Les éléments masqués. */
@@ -87,6 +92,8 @@ export type ImagerOptionsProps = {
   readonly compose: ReactNode;
   readonly backdrop: ChosenBackdropHandle;
   readonly framing: FramingDesk;
+  /** L'extrait du son ou de la vidéo que la sortie choisie joue, et son onde. */
+  readonly clip: { readonly desk: ClipDesk; readonly peaks: readonly number[] };
   readonly speed: ScrollSpeed;
   readonly durationS: number | null;
   readonly onModel: (model: CardModel) => void;
@@ -130,6 +137,11 @@ export function ImagerOptions(props: ImagerOptionsProps) {
       if (option !== undefined) props.onToggle(option);
     },
   });
+  /** Comment un bloc nomme son auteur. Sans pseudo connu, le choix « Pseudo » ne s'offre pas : le nom en tient lieu. */
+  const identities = (id: string, handle: string | null, current: CardIdentity, pick: (identity: CardIdentity) => void): OptionGroup => {
+    const offered = offeredIdentities(handle);
+    return oneOf(id, 'identity', offered, IDENTITY_LABEL, offered.includes(current) ? current : 'name', pick);
+  };
   const strip = (...groups: readonly OptionGroup[]) => <OptionStrip name={facet} items={groups.filter((group) => group.chips.length > 0).map(chipsItem)} />;
   const reframe = (id: string): OptionGroup => ({
     id: 'reframe',
@@ -260,10 +272,18 @@ export function ImagerOptions(props: ImagerOptionsProps) {
       };
       return strip(elements, switches('details', [...(props.title === null ? [] : (['showConversationTitle'] as const)), 'showDate', 'showTimes'], t('export.card.options')));
     }
+    case 'kind':
+      return strip(oneOf('kindBadge', 'kind-badge', CARD_KIND_BADGES, KIND_BADGE_LABEL, format.kindBadge, (kindBadge) => props.onChoice({ kindBadge })));
+    case 'quotedName': {
+      const quoted = card.subject.quoted ?? card.subject.followUps?.[0] ?? null;
+      return strip(identities('quotedIdentity', quoted?.handle ?? null, format.quotedIdentity, (quotedIdentity) => props.onChoice({ quotedIdentity })));
+    }
     case 'names': {
-      const masks: readonly MessageCardToggle[] = format.showAuthors ? ['usePseudonyms', ...(card.subject.quoted === null ? [] : (['anonymizeQuoted'] as const)), 'anonymizeReply'] : [];
       const signed: readonly MessageCardToggle[] = props.hasMediaAuthors && format.mediaLayout !== 'backdrop' ? ['showsMediaAuthor'] : [];
-      return strip(switches('names', ['showAuthors', ...signed]), switches('anonymity', masks, t('export.card.anonymity')));
+      return strip(
+        identities('replyIdentity', card.subject.reply.handle, format.replyIdentity, (replyIdentity) => props.onChoice({ replyIdentity })),
+        switches('names', signed, t('export.card.options')),
+      );
     }
     case 'signature':
       return strip(oneOf('authorsAt', 'authors-at', CARD_AUTHOR_PLACEMENTS, AUTHORS_LABEL, format.authorsAt, (authorsAt) => props.onChoice({ authorsAt })));
@@ -280,7 +300,7 @@ export function ImagerOptions(props: ImagerOptionsProps) {
         onTap: (tapped) => props.onLanguage(tapped === AS_READ ? null : tapped),
       });
     case 'mediaPlace':
-      return strip(oneOf('mediaLayout', 'media-layout', CARD_MEDIA_LAYOUTS, MEDIA_LAYOUT_LABEL, format.mediaLayout, (mediaLayout) => props.onChoice({ mediaLayout }), t('export.card.media.layout')));
+      return strip(oneOf('mediaLayout', 'media-layout', card.visuals.some((visual) => visual.kept) ? CARD_MEDIA_LAYOUTS : SOUND_LAYOUTS, MEDIA_LAYOUT_LABEL, format.mediaLayout, (mediaLayout) => props.onChoice({ mediaLayout }), t('export.card.media.layout')));
     case 'arrangement':
       return strip(oneOf('mediaArrangement', 'media-arrangement', CARD_MEDIA_ARRANGEMENTS, MEDIA_ARRANGEMENT_LABEL, format.mediaArrangement, (mediaArrangement) => props.onChoice({ mediaArrangement })));
     case 'pick':
@@ -312,6 +332,8 @@ export function ImagerOptions(props: ImagerOptionsProps) {
       return <FramingOptions language={language} desk={props.framing} sourceOf={props.sourceOf} />;
     case 'sound':
       return strip(oneOf('audioStyle', 'audio-style', CARD_AUDIO_STYLES, AUDIO_STYLE_LABEL, format.audioStyle, (audioStyle) => props.onChoice({ audioStyle }), t('export.card.audio.style')));
+    case 'clip':
+      return <ClipOptions language={language} desk={props.clip.desk} peaks={props.clip.peaks} />;
     case 'linkForm':
       return card.link === null ? null : strip(oneOf('linkForm', 'link-form', card.link.forms, LINK_FORM_LABEL, card.link.form, (linkForm) => props.onChoice({ linkForm })), reframe(LINK_VISUAL));
     case 'linkPlace':
@@ -327,6 +349,8 @@ export function ImagerOptions(props: ImagerOptionsProps) {
   }
 }
 
+/** Un son seul n'a pas de côté : il se pose au-dessus, en dessous, ou emplit la carte. */
+const SOUND_LAYOUTS = ['above', 'below', 'backdrop'] as const;
 const AS_READ = 'as-read';
 const REST_FILL = 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)';
 

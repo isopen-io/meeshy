@@ -53,6 +53,7 @@ class CallJournalGuardTest {
         assertThat(chip).contains("MeeshyPalette.Indigo950")
         assertThat(chip).contains("toggleableState = ToggleableState(isOpen)")
         assertThat(chip).contains("minHeight = CAPTION_TARGET")
+        assertThat(chip).contains(".height(JOURNAL_DISC_HEIGHT)")
     }
 
     @Test

@@ -6,16 +6,22 @@
  */
 const frKernelDestroy = {
   'kernelDestroy.title': 'Détruire My Kernel ?',
-  'kernelDestroy.body': 'Tout ce que contient votre coffre — images, vidéos, documents, musiques — sera effacé, sur tous vos appareils. C’est irréversible : personne, pas même Meeshy, ne pourra rien récupérer.',
+  'kernelDestroy.body': 'Toutes les copies gardées dans ton coffre — images, vidéos, documents, musiques, messages — seront effacées, sur tous tes appareils. C’est définitif. Les originaux ne sont pas touchés. Si tu en as supprimé un, tu perdras aussi sa copie.',
   'kernelDestroy.confirm': 'Détruire mon Kernel',
   'kernelDestroy.keep': 'Garder mon Kernel',
+  'kernelDestroy.password': 'Mot de passe du compte',
+  'kernelDestroy.wrongPassword': 'Mot de passe incorrect. Rien n’a été effacé.',
+  'kernelDestroy.noPassword.title': 'Crée d’abord un mot de passe',
+  'kernelDestroy.noPassword.body': 'Pour effacer ton Kernel, il faut le mot de passe de ton compte, et tu n’en as pas encore.',
+  'kernelDestroy.noPassword.action': 'Recevoir le lien par e-mail',
+  'kernelDestroy.noPassword.sent': 'Crée ton mot de passe avec le lien reçu, puis rouvre le courriel d’alerte.',
   'kernelDestroy.done.title': 'My Kernel est détruit',
-  'kernelDestroy.done.body': 'Votre coffre et son contenu sont effacés. Vous pourrez en créer un nouveau depuis l’app.',
+  'kernelDestroy.done.body': 'Ton coffre et son contenu sont effacés. Tu pourras en créer un nouveau depuis l’app.',
   'kernelDestroy.home': 'Retour à l’accueil',
   'kernelDestroy.failed.title': 'Kernel non détruit',
-  'kernelDestroy.missing': 'Ce lien ne porte pas de code. Ouvrez celui du courriel le plus récent.',
+  'kernelDestroy.missing': 'Ce lien ne porte pas de code. Ouvre celui du courriel le plus récent.',
   'kernelDestroy.invalid': 'Ce lien a expiré, a déjà servi ou ne correspond pas à ce compte.',
-  'kernelDestroy.gone': 'Votre Kernel n’existe déjà plus.',
+  'kernelDestroy.gone': 'Ton Kernel n’existe déjà plus.',
 } as const;
 
 export default frKernelDestroy;

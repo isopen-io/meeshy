@@ -93,6 +93,14 @@ public struct SendMessageRequest: Encodable, Sendable {
     public var envelopes: [E2EEOutgoingEnvelope]?
     public var unapprovedOwnDevices: [UInt32]?
     public var origin: String?
+    /// Le Bring que ce message porte (#26050) — clé JSON `bringSent` ou `bringReplyTo`, jamais les deux, omises sinon.
+    /// La passerelle peut ne pas poser l'indicateur, sans refuser l'envoi ; une plus ancienne ignore la clé.
+    public private(set) var bringSent: String?
+    public private(set) var bringReplyTo: String?
+    public var bringLink: BringLink? {
+        get { BringLink(sent: bringSent, replyTo: bringReplyTo) }
+        set { (bringSent, bringReplyTo) = (newValue?.sent, newValue?.replyTo) }
+    }
 
     public init(content: String?, originalLanguage: String? = nil, replyToId: String? = nil, storyReplyToId: String? = nil, forwardedFromId: String? = nil, forwardedFromConversationId: String? = nil, attachmentIds: [String]? = nil, expiresAt: Date? = nil, ephemeralDuration: Int? = nil, isViewOnce: Bool? = nil, maxViewOnceCount: Int? = nil, isBlurred: Bool? = nil, effectFlags: UInt32? = nil, isEncrypted: Bool? = nil, encryptionMode: String? = nil, clientMessageId: String, location: SharedPlace? = nil, copyAttachmentsFromMessageId: String? = nil, sticker: MessageSticker? = nil, attachmentReplyTo: QuotedAttachmentSend? = nil, forwardedAttachmentIds: [String]? = nil) {
         self.clientMessageId = clientMessageId
@@ -115,18 +123,20 @@ public struct SendMessageRequest: Encodable, Sendable {
 
 public extension SendMessageRequest {
     /// Le corps d'un envoi libsignal (#3707, spec § 4.3) : aucun `content`,
-    /// aucune langue — le texte ne voyage que dans les enveloppes.
+    /// aucune langue — le texte ne voyage que dans les enveloppes. La story citée voyage
+    /// scellée (#26120) ET en clair, le temps que tous les lecteurs lisent la forme scellée (#9223).
     static func libsignal(
         clientMessageId: String,
         replyToId: String? = nil,
         storyReplyToId: String? = nil,
+        attachmentIds: [String]? = nil,
         senderDeviceId: UInt32,
         envelopes: [E2EEOutgoingEnvelope],
         unapprovedOwnDevices: [UInt32],
         regimeEpoch: Int? = nil
     ) -> SendMessageRequest {
         var request = SendMessageRequest(
-            content: nil, replyToId: replyToId, storyReplyToId: storyReplyToId,
+            content: nil, replyToId: replyToId, storyReplyToId: storyReplyToId, attachmentIds: attachmentIds,
             isEncrypted: true, encryptionMode: E2EEWire.mode, clientMessageId: clientMessageId
         )
         request.encryptionProtocol = E2EEWire.libsignalProtocol

@@ -9,6 +9,7 @@ import { blockedReaderKeys } from './editedAudience';
 import { readershipAudienceRooms } from './readershipAudienceRooms';
 import type { OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { safeBroadcast, type ServerEmitTarget } from './serverEmit';
+import { MASKED_READERS_SELECT, maskedReadersOf } from './maskedReaders';
 import { translationReaders, type TranslationReaders } from './translationReaders';
 import type { MeeshyIOServer } from './typed-socket';
 
@@ -192,6 +193,8 @@ export async function deliverTextTranslation(
     // rafraîchissement — `conversationIdForBroadcast` sort du MÊME `msg`.
     let senderIdForPreview = '';
     let messageCreatedAt: Date | null = null;
+    // #26042 — qui a masqué ce message n'en reçoit pas la traduction.
+    let maskedReaders: ReadonlySet<string> = new Set();
     // #12822 — une traduction d'une conversation chiffrée au repos ne se range
     // pas en clair dans la file hors ligne (Redis) : elle y part scellée.
     let atRest = false;
@@ -210,10 +213,12 @@ export async function deliverTextTranslation(
           // conclure qu'une garde coûterait une requête, regarder ce que le
           // site lit déjà » (§ Une garde d'admission se pose sur CHAQUE chemin).
           isViewOnce: true, isBlurred: true, expiresAt: true,
+          ...MASKED_READERS_SELECT,
         }
       });
       conversationIdForBroadcast = msg?.conversationId || null;
       messageCreatedAt = msg?.createdAt ?? null;
+      maskedReaders = maskedReadersOf(msg);
       senderIdForPreview = msg?.senderId ?? '';
       atRest = isServerAtRestMode(msg?.encryptionMode);
       protection = msg
@@ -275,7 +280,7 @@ export async function deliverTextTranslation(
       //
       // La durabilité, dans ce fichier, c'est le `try` autour de l'émission
       // vivante ci-dessous — pas celui-ci.
-      const readers = await translationReadersOrUnknown(deps, conversationIdForBroadcast, messageCreatedAt, result.messageId);
+      const readers = await translationReadersOrUnknown(deps, conversationIdForBroadcast, messageCreatedAt, maskedReaders, result.messageId);
       if (readers.kind === 'unknown') return;
 
       // #20846 — L'AUDIENCE DE LA BRANCHE NOMINALE, et c'est le cas ORDINAIRE.
@@ -533,10 +538,11 @@ async function translationReadersOrUnknown(
   deps: Pick<TextTranslationDeliveryDeps, 'prisma'>,
   conversationId: string,
   messageCreatedAt: Date | null | undefined,
+  maskedReaders: ReadonlySet<string>,
   messageId: string,
 ): Promise<TranslationReaders | { readonly kind: 'unknown' }> {
   try {
-    return await translationReaders(deps.prisma, conversationId, messageCreatedAt);
+    return await translationReaders(deps.prisma, conversationId, messageCreatedAt, new Date(), { maskedReaders });
   } catch (error) {
     logger.warn('translation audience unresolvable — translation withheld on both channels', {
       conversationId,

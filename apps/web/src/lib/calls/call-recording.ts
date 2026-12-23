@@ -1,6 +1,7 @@
 import {
   CALL_RECORDING_ERROR_CODES,
   CALL_RECORDING_STOP_REASONS,
+  E2EE_RECORDING_REFUSED,
   callRecordingKindOf,
   type CallRecordingErrorCode,
   type CallRecordingKind,
@@ -68,6 +69,12 @@ export type CallRecordingDeps = {
   readonly viewerId: () => string;
   readonly transport: () => CallTransport | null;
   readonly loadRecorder: () => Promise<CallRecorderStart>;
+  /**
+   * #12963 — le fichier part en clair au serveur : `true` seulement si le régime
+   * de la conversation est CONNU et lisible par lui. Chiffrée de bout en bout,
+   * ou de régime inconnu ⇒ `false` : ni demande, ni accord, ni capture.
+   */
+  readonly serverMayRecord: (conversationId: string) => boolean;
 };
 
 export const CALL_RECORDING_SERVER_EVENT_NAMES: readonly string[] = Object.values(CALL_RECORDING_SERVER_EVENTS);
@@ -105,11 +112,17 @@ export function createCallRecording(deps: CallRecordingDeps) {
     return call === null || call.phase.kind === 'ended' ? null : call.callId;
   };
 
+  const allowed = (): boolean => {
+    const call = deps.calls.getState().call;
+    return call !== null && deps.serverMayRecord(call.conversationId);
+  };
+  const SEALED: CallRecordingNotice = { kind: 'unavailable', code: E2EE_RECORDING_REFUSED };
+
   const onRequested = (payload: Payload): void => {
     const recordingId = text(payload, 'recordingId');
     const requesterId = text(payload, 'requesterId');
     const required = payload.requiredUserIds;
-    if (recordingId === null || requesterId === null || !Array.isArray(required)) return;
+    if (recordingId === null || requesterId === null || !Array.isArray(required) || retracted(recordingId, requesterId)) return;
     const viewer = deps.viewerId();
     set({
       view: {
@@ -128,7 +141,7 @@ export function createCallRecording(deps: CallRecordingDeps) {
   const onStarted = (payload: Payload): void => {
     const recordingId = text(payload, 'recordingId');
     const recorderId = text(payload, 'recorderId');
-    if (recordingId === null || recorderId === null) return;
+    if (recordingId === null || recorderId === null || retracted(recordingId, recorderId)) return;
     set({
       view: { kind: 'recording', callId: String(payload.callId), recordingKind: callRecordingKindOf(text(payload, 'kind')), recordingId, recorderId, mine: recorderId === deps.viewerId() },
       notice: null,
@@ -149,12 +162,25 @@ export function createCallRecording(deps: CallRecordingDeps) {
     else if (event === CALL_RECORDING_SERVER_EVENTS.CALL_RECORDING_STOPPED) onStopped(payload);
   };
 
+  /** La demande partie et pas encore acquittée : annulée avant l'accusé, elle s'arrête dès qu'on connaît son identifiant. */
+  let asking: { cancelled: boolean } | null = null;
+  /** La dernière demande retirée avant son accusé : ses diffusions, qui peuvent croiser son arrêt, ne la rallument pas. */
+  let withdrawn: string | null = null;
+
   const request = async (recordingKind: CallRecordingKind = 'audio'): Promise<void> => {
     const callId = liveCallId();
     const transport = deps.transport();
     if (callId === null || transport === null || store.getState().view.kind !== 'idle') return;
+    if (!allowed()) return set({ notice: SEALED });
     set({ view: { kind: 'asking', callId, recordingKind }, notice: null });
+    const flight = { cancelled: false };
+    asking = flight;
     const ack = ackOf(await transport.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_REQUEST, { callId, kind: recordingKind }, ACK_TIMEOUT_MS).catch(() => null));
+    if (asking === flight) asking = null;
+    if (flight.cancelled) {
+      if (ack.ok) await withdraw(callId, ack.recordingId);
+      return;
+    }
     const view = store.getState().view;
     if (ack.ok) {
       if (view.kind === 'asking') {
@@ -169,20 +195,45 @@ export function createCallRecording(deps: CallRecordingDeps) {
     const view = store.getState().view;
     const transport = deps.transport();
     if (view.kind !== 'pending' || !view.mustAnswer || transport === null) return;
-    set({ view: { ...view, mustAnswer: false } });
+    const consents = accepted && allowed();
+    set({ view: { ...view, mustAnswer: false }, ...(accepted && !consents ? { notice: SEALED } : {}) });
     await transport
-      .request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_CONSENT, { callId: view.callId, recordingId: view.recordingId, accepted }, ACK_TIMEOUT_MS)
+      .request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_CONSENT, { callId: view.callId, recordingId: view.recordingId, accepted: consents }, ACK_TIMEOUT_MS)
       .catch(() => null);
+  };
+
+  const emitStop = async (callId: string, recordingId: string): Promise<void> => {
+    await deps
+      .transport()
+      ?.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_STOP, { callId, recordingId }, ACK_TIMEOUT_MS)
+      .catch(() => null);
+  };
+
+  /** Retirer une demande UNE fois, dès que son identifiant est connu — par l'accusé ou par sa diffusion, qui suffit quand l'accusé se perd. */
+  const withdraw = async (callId: string, recordingId: string): Promise<void> => {
+    if (withdrawn === recordingId) return;
+    withdrawn = recordingId;
+    await emitStop(callId, recordingId);
+  };
+
+  const retracted = (recordingId: string, requesterId: string): boolean => {
+    if (recordingId === withdrawn) return true;
+    if (asking?.cancelled !== true || requesterId !== deps.viewerId()) return false;
+    const callId = liveCallId();
+    if (callId !== null) void withdraw(callId, recordingId);
+    return true;
   };
 
   const stop = async (): Promise<void> => {
     const view = store.getState().view;
+    if (view.kind === 'asking') {
+      if (asking !== null) asking.cancelled = true;
+      set({ view: { kind: 'idle' } });
+      return;
+    }
     if (view.kind !== 'pending' && view.kind !== 'recording') return;
     set({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'stopped', wasRecording: view.kind === 'recording' } });
-    await deps
-      .transport()
-      ?.request(CALL_RECORDING_CLIENT_EVENTS.CALL_RECORDING_STOP, { callId: view.callId, recordingId: view.recordingId }, ACK_TIMEOUT_MS)
-      .catch(() => null);
+    await emitStop(view.callId, view.recordingId);
   };
 
   let running: { readonly recordingId: string; readonly handle: Promise<CallRecorderHandle> } | null = null;
@@ -206,6 +257,10 @@ export function createCallRecording(deps: CallRecordingDeps) {
       finish(active);
     }
     if (wanted === null || running !== null || view.kind !== 'recording') return;
+    if (!allowed()) {
+      void stop().catch(() => undefined);
+      return set({ notice: SEALED });
+    }
     const target = { callId: view.callId, recordingId: wanted, kind: view.recordingKind };
     running = { recordingId: wanted, handle: deps.loadRecorder().then((start) => start(target)) };
   };
@@ -222,6 +277,8 @@ export function createCallRecording(deps: CallRecordingDeps) {
   const detachCalls = deps.calls.subscribe(followCall);
 
   return {
+    /** L'appel en cours peut-il s'enregistrer ? Lu par le panneau AVANT de proposer Audio | Vidéo. */
+    allowed,
     receive,
     request,
     answer,

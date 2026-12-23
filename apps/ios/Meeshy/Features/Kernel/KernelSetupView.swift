@@ -113,7 +113,7 @@ struct KernelSetupView: View {
 
     private var title: String {
         switch flow.step {
-        case .welcome, .ready, .creating, .ownCodesPending: return String(localized: "kernel.title", defaultValue: "My Kernel")
+        case .welcome, .ready, .creating, .ownCodesPending: return String(localized: "kernel.title", defaultValue: "Kernel")
         default: return KernelSetupCopy.createTitle
         }
     }

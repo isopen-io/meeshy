@@ -2,6 +2,7 @@ package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.imagine.CardMediaPlace
+import me.meeshy.ui.component.bubble.BubbleAudio
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.bubble.BubbleImage
@@ -36,9 +37,23 @@ class CardMediaTest {
 
         assertThat(subject.reply.text).isEmpty()
         assertThat(subject.media).containsExactly(
-            CardMedia("a1", CardMediaKind.IMAGE, "https://cdn.test/a1.jpg", aspect = 800.0 / 600),
-            CardMedia("v1", CardMediaKind.VIDEO, "https://cdn.test/v1.mp4", posterUrl = "https://cdn.test/v1.jpg", aspect = 1080.0 / 1920),
+            CardMedia("a1", CardMediaKind.IMAGE, "https://cdn.test/a1.jpg", aspect = 800.0 / 600, author = CardMediaAuthor("Awa", null)),
+            CardMedia("v1", CardMediaKind.VIDEO, "https://cdn.test/v1.mp4", posterUrl = "https://cdn.test/v1.jpg", aspect = 1080.0 / 1920, author = CardMediaAuthor("Awa", null)),
         ).inOrder()
+    }
+
+    @Test
+    fun `the first playable sound comes with the transcript of the track it plays, a protected one refuses the message`() {
+        fun audio(id: String, url: String? = "https://cdn.test/$id.m4a", sealed: Boolean = false) = BubbleAudio(
+            attachmentId = id, url = url.orEmpty(), durationSeconds = 9, transcriptionText = "Bonjour à tous", isProtected = sealed, fileName = "note.m4a",
+        )
+        val subject = requireNotNull(CardSubjects.of(bubble().copy(audios = listOf(audio("s1"), audio("s2"))), viewer, now))
+
+        assertThat(subject.sound?.id).isEqualTo("s1")
+        assertThat(subject.sound?.durationSeconds).isEqualTo(9.0)
+        assertThat(subject.sound?.transcript?.cues?.map { it.text }).containsExactly("Bonjour à tous")
+        assertThat(CardSubjects.refusal(bubble().copy(audios = listOf(audio("s1"))), now)).isNull()
+        assertThat(CardSubjects.refusal(bubble("Écoute").copy(audios = listOf(audio("s1", sealed = true))), now)).isEqualTo(CardRefusal.PROTECTED)
     }
 
     @Test

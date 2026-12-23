@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -21,6 +22,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelKeptServiceProviding
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
@@ -53,6 +55,7 @@ public class KernelVault(
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
     private val crypto: CoroutineDispatcher = Dispatchers.Default,
+    keptService: KernelKeptServiceProviding? = service as? KernelKeptServiceProviding,
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -67,6 +70,9 @@ public class KernelVault(
     private var isAway = false
 
     public val library: KernelLibrary = KernelLibrary(this, service, crypto)
+
+    /** Les messages gardés (#26055). */
+    public val kept: KernelKeptShelf = KernelKeptShelf(this, service, keptService, crypto)
 
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
@@ -133,8 +139,8 @@ public class KernelVault(
             val keys = KernelCategory.entries.associateWith { KernelCrypto.randomKey() }
             try {
                 val registration = opaque.startRegistration(code)
-                val response = service.setupStart(registration.request)
-                val finished = opaque.finishRegistration(code, registration.state, response)
+                val started = service.setupStart(registration.request)
+                val finished = opaque.finishRegistration(code, registration.state, started.registrationResponse)
                 val exportKey = KernelBase64Url.decode(finished.exportKey) ?: return@working KernelCreateOutcome.FAILED
                 val (wrappedMasterKey, wrapped) = exportKey.use { export ->
                     withContext(crypto) {
@@ -145,7 +151,7 @@ public class KernelVault(
                 }
                 origin = expectOwnEcho("created")
                 finishSent = true
-                val granted = service.setupFinish(finished.record, wrappedMasterKey, wrapped, origin).also { grant = it }
+                val granted = service.setupFinish(finished.record, wrappedMasterKey, wrapped, origin, started.epoch).also { grant = it }
                 adopted = adopt(startedAt, granted, masterKey, keys)
                 if (!adopted) {
                     revoke(granted.sessionToken).join()
@@ -263,8 +269,8 @@ public class KernelVault(
         if (category != null) {
             val wrapped = grant.categories?.firstOrNull { it.category == category }?.wrappedKey ?: return false
             val masterKey = ring.masterKey() ?: return false
-            val key = withContext(crypto) {
-                masterKey.use { mk ->
+            val key = masterKey.use { mk ->
+                handOver<ByteArray>(crypto, { it.fill(0) }) {
                     KernelCrypto.ownCategoryWrappingKey(mk, exportKey, category.name).use { KernelCrypto.unwrapCategoryKey(wrapped, it, category.name) }
                 }
             }
@@ -273,8 +279,17 @@ public class KernelVault(
             return added
         }
         val wrappedMasterKey = grant.wrappedMasterKey ?: return false
-        val (masterKey, keys) = withContext(crypto) { unwrapAll(exportKey, wrappedMasterKey, grant) }
-        return adopt(startedAt, grant, masterKey, keys, announces)
+        val (opened, keptKey) = handOver<Pair<Pair<ByteArray, Map<KernelCategory, ByteArray>>, ByteArray?>>(
+            crypto, { (keys, kept) -> erase(keys); kept?.fill(0) },
+        ) {
+            unwrapAll(exportKey, wrappedMasterKey, grant).let { it to KernelKeptKeys.opened(grant, it.first) }
+        }
+        return adopt(startedAt, grant, opened.first, opened.second, announces, keptKey)
+    }
+
+    private fun erase(opened: Pair<ByteArray, Map<KernelCategory, ByteArray>>) {
+        opened.first.fill(0)
+        opened.second.values.forEach { it.fill(0) }
     }
 
     /** La clé maîtresse puis chaque dossier qui hérite ; un échec efface ce qui a déjà été déchiffré. */
@@ -297,12 +312,13 @@ public class KernelVault(
      * Adopte la session et ses clés si l'époque n'a pas bougé ; efface les clés reçues dans tous les cas.
      * `announces = false` garde la phase : l'appelant dit le coffre ouvert une fois son préchargement fait.
      */
-    private fun adopt(startedAt: Int, grant: KernelSessionGrant, masterKey: ByteArray, keys: Map<KernelCategory, ByteArray>, announces: Boolean = true): Boolean {
+    private fun adopt(startedAt: Int, grant: KernelSessionGrant, masterKey: ByteArray, keys: Map<KernelCategory, ByteArray>, announces: Boolean = true, keptKey: ByteArray? = null): Boolean {
         val adoption = try {
-            ring.adopt(startedAt, grant.sessionToken, KernelPhases.epochMs(grant.expiresAt), masterKey, keys)
+            ring.adopt(startedAt, grant.sessionToken, KernelPhases.epochMs(grant.expiresAt), masterKey, keys, keptKey)
         } finally {
             masterKey.fill(0)
             keys.values.forEach { it.fill(0) }
+            keptKey?.fill(0)
         }
         if (adoption !is KernelAdoption.Adopted) return false
         adoption.previous?.let(::revoke)
@@ -334,7 +350,7 @@ public class KernelVault(
 
     /** Efface toute clé et tout manifeste déchiffré de la mémoire ; rend le jeton à révoquer. */
     public fun forgetKeys(): String? {
-        val token = synchronized(ring) { ring.forget().also { library.forget() } }
+        val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget() } }
         grace.reset()
         mutable.update {
             it.copy(
@@ -404,11 +420,15 @@ public class KernelVault(
         mutable.update { it.copy(openedCategories = ring.openedCategories()) }
     }
 
-    /** Moindre privilège : une garde sans écran ne tient que les clés des dossiers qu'elle remplit. */
-    public fun narrowKeys(to: Set<KernelCategory>) {
+    /**
+     * Moindre privilège : une garde sans écran ne tient que les clés des dossiers qu'elle remplit. [keepsKept] garde celle
+     * des messages gardés ; elle doit déjà exister ([KernelKeptShelf.prepare]), la clé maîtresse s'efface ici.
+     */
+    public fun narrowKeys(to: Set<KernelCategory>, keepsKept: Boolean = false) {
         synchronized(ring) {
-            ring.narrow(to)
+            ring.narrow(to, keepsKept)
             library.drop(KernelCategory.entries.toSet() - to)
+            if (!keepsKept) kept.forget()
         }
         mutable.update { it.copy(openedCategories = ring.openedCategories()) }
     }
@@ -594,6 +614,8 @@ public class KernelVault(
     }
 
     internal fun launch(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
+
+    internal fun <T> async(block: suspend CoroutineScope.() -> T): Deferred<T> = scope.async(block = block)
 
     internal suspend fun <T> working(block: suspend () -> T): T {
         mutable.update { it.copy(isWorking = working.incrementAndGet() > 0) }

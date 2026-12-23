@@ -110,7 +110,9 @@ extension APIMessageUpsert {
         var next = record
         next.messageSource = api.messageSource ?? next.messageSource
         next.messageType = api.messageType ?? next.messageType
-        next.joinNoticeJson = columns.joinNoticeJson ?? next.joinNoticeJson
+        let contentReplaced = api.isEdited == true || api.deletedAt != nil
+        next.joinNoticeJson = columns.joinNoticeJson
+            ?? (contentReplaced ? SystemNoticeColumn.withoutBring(next.joinNoticeJson) : next.joinNoticeJson)
         next.callSummaryJson = guards.staleLiveCall
             ? next.callSummaryJson
             : (columns.callSummaryJson ?? next.callSummaryJson)

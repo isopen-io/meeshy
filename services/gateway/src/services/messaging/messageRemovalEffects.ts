@@ -30,6 +30,8 @@ import { eraseSharedTranslations } from './sharedTranslationErasure';
 import { purgeTranslationCacheFor } from '../message-translation/translationCacheRegistry';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import { togetherMediaOf } from '../together/togetherGate';
+import { BORN_MASKED_SELECT, bornMaskOf, isBornMasked } from '../../socketio/maskedReaders';
+import { rewindOwnLine } from '../conversations/ownClock';
 
 const log = enhancedLogger.child({ module: 'messageRemovalEffects' });
 
@@ -254,7 +256,9 @@ async function deactivateOrphanedTrackingLinks(
  */
 export async function recomputeConversationLastMessageAt(
   prisma: PrismaClient,
-  conversationId: string
+  conversationId: string,
+  /** Ne réécrit pas un rang déjà juste : l'écriture seule avancerait `updatedAt`, que l'autre lit (#26082). */
+  options: { readonly onlyIfMoved?: boolean } = {},
 ): Promise<void> {
   const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
@@ -262,17 +266,40 @@ export async function recomputeConversationLastMessageAt(
   });
   if (!conversation) return;
 
-  // #9630 — l'horloge du fil ne se pose jamais sur un avis de capture.
-  const lastAlive = await prisma.message.findFirst({
-    where: withoutCaptureNotices({ conversationId, deletedAt: null }),
-    orderBy: { createdAt: 'desc' },
-    select: { createdAt: true },
-  });
+  const { shared } = await latestLines(prisma, conversationId);
+  const latest = shared ?? conversation.createdAt;
+  if (options.onlyIfMoved && latest.getTime() === conversation.lastMessageAt?.getTime()) return;
 
   await prisma.conversation.updateMany({
     where: { id: conversationId, lastMessageAt: conversation.lastMessageAt },
-    data: { lastMessageAt: lastAlive?.createdAt ?? conversation.createdAt },
+    data: { lastMessageAt: latest },
   });
+}
+
+/**
+ * La dernière ligne vivante que tous voient, et la dernière que `authorId` a au-dessus d'elle, née masquée (#26042). Le masque se lit
+ * ligne à ligne, jamais dans le `where` : un filtre par relation lirait la conversation entière.
+ * #9630 — l'horloge du fil ne se pose jamais sur un avis de capture.
+ */
+async function latestLines(prisma: PrismaClient, conversationId: string, { authorId, skip = 0 }: { readonly authorId?: string; readonly skip?: number } = {}): Promise<{ readonly shared?: Date; readonly masked?: Date }> {
+  const line = await prisma.message.findFirst({
+    where: withoutCaptureNotices({ conversationId, deletedAt: null }),
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true, senderId: true, ...BORN_MASKED_SELECT },
+    ...(skip > 0 ? { skip } : {}),
+  });
+  if (!line || !isBornMasked(line)) return { shared: line?.createdAt };
+  const below = await latestLines(prisma, conversationId, { authorId, skip: skip + 1 });
+  return line.senderId === authorId ? { ...below, masked: line.createdAt } : below;
+}
+
+/**
+ * Le retrait d'une ligne née masquée ne touche rien que l'autre lise : seule l'horloge de son auteur recule. Jamais
+ * créée ici : sans horloge, il n'y a rien à reculer.
+ */
+async function rewindOwnClock(prisma: PrismaClient, { conversationId, senderId, senderUserId }: RemovedMessageRecord): Promise<void> {
+  const { masked } = await latestLines(prisma, conversationId, { authorId: senderId });
+  await rewindOwnLine(prisma, { userId: senderUserId, conversationId, lineAt: masked ?? null });
 }
 
 /**
@@ -348,8 +375,12 @@ export async function applyMessageRemovalEffects(
   // Aucune des deux moitiés ne couvrait l'autre. Il passe EN PREMIER parce
   // qu'il est le seul des quatre effets à lire des champs que le message porte
   // déjà en mémoire : il ne peut être invalidé par rien de ce qui suit.
+  const bornMask = await bornMaskOf(prisma, message.id);
   try {
-    await conversationMessageStatsService.onMessageDeleted(
+    // #26042 — une ligne née masquée n'est jamais entrée dans les compteurs partagés. #26082 — sans savoir si celle-ci
+    // l'était, on ne soustrait pas : on recompte les lignes qui restent, ce qui est juste dans les deux cas.
+    if (bornMask === 'unreadable') await conversationMessageStatsService.recomputeIfTracked(prisma, message.conversationId);
+    if (bornMask === 'clear') await conversationMessageStatsService.onMessageDeleted(
       prisma,
       message.conversationId,
       statsAuthorKey(message.senderId, message.senderUserId),
@@ -380,7 +411,8 @@ export async function applyMessageRemovalEffects(
   }
 
   try {
-    await recomputeConversationLastMessageAt(prisma, message.conversationId);
+    if (bornMask !== 'masked') await recomputeConversationLastMessageAt(prisma, message.conversationId, { onlyIfMoved: bornMask === 'unreadable' });
+    if (bornMask !== 'clear') await rewindOwnClock(prisma, message);
   } catch (err) {
     log.warn('message removal: lastMessageAt recompute failed', {
       messageId: message.id,

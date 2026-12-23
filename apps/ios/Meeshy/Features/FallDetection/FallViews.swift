@@ -166,43 +166,57 @@ struct OwnFallBanner: View {
 
     /// L'échec s'écrit en ENCRE (#25800) : le rouge vif ne tient pas 4,5:1 sur le verre clair.
     private var failureInk: Color { colorScheme == .dark ? MeeshyColors.error : MeeshyColors.errorInk }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: MeeshySpacing.md) {
-            Image(systemName: FallDetectionWording.stateIconName)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(MeeshyColors.error)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                Text(FallDetectionWording.ownBannerTitle)
-                    .font(.subheadline.weight(.semibold))
-                Text(hasFailed ? FallDetectionWording.imOkFailed : FallDetectionWording.ownBannerSubtitle)
-                    .font(.footnote)
-                    .foregroundStyle(hasFailed ? AnyShapeStyle(failureInk) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
-                    .meeshyMotion(.morph, value: hasFailed)
-                    .accessibilityIdentifier("fall.own.subtitle")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            MeeshyButton(FallDetectionWording.imOk, kind: .accent, size: .s44,
-                         tint: MeeshyColors.successInk, isPending: isAnswering) {
-                isAnswering = true
-                Task {
-                    let sent = await answer()
-                    isAnswering = false
-                    hasFailed = !sent
-                    if !sent {
-                        UIAccessibility.post(notification: .announcement, argument: FallDetectionWording.imOkFailed)
-                    }
+        VStack(spacing: MeeshySpacing.lg) {
+            announcementLayout {
+                Image(systemName: FallDetectionWording.stateIconName)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(MeeshyColors.onMedia)
+                    .padding(MeeshySpacing.md)
+                    .background(Circle().fill(MeeshyColors.errorInk))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                    Text(FallDetectionWording.ownBannerTitle)
+                        .font(.title3.weight(.bold))
+                    Text(hasFailed ? FallDetectionWording.imOkFailed : FallDetectionWording.ownBannerSubtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(hasFailed ? failureInk : MeeshyColors.textSecondary(isDark: colorScheme == .dark))
+                        .meeshyMotion(.morph, value: hasFailed)
+                        .accessibilityIdentifier("fall.own.subtitle")
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .disabled(isAnswering)
-            .accessibilityIdentifier("fall.own.ok")
+            MeeshyButton(FallDetectionWording.imOk, kind: .accent, size: .s56, width: .fill,
+                         tint: MeeshyColors.successInk, isPending: isAnswering, action: respond)
+                .disabled(isAnswering)
+                .accessibilityIdentifier("fall.own.ok")
         }
-        .padding(MeeshySpacing.md)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme)
-        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(MeeshySpacing.lg)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus), tone: .theme)
+        .padding(.horizontal, MeeshySpacing.md)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("fall.own.banner")
+    }
+
+    /// Aux très grandes tailles, le pictogramme passe au-dessus : les mots gardent toute la largeur.
+    private var announcementLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.md))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: MeeshySpacing.md))
+    }
+
+    private func respond() {
+        isAnswering = true
+        Task {
+            let sent = await answer()
+            isAnswering = false
+            hasFailed = !sent
+            if !sent {
+                UIAccessibility.post(notification: .announcement, argument: FallDetectionWording.imOkFailed)
+            }
+        }
     }
 }
 

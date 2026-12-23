@@ -70,8 +70,8 @@ data class CallRecordingState(
     val notice: CallRecordingNotice? = null,
     val capturingRecordingId: String? = null,
 ) {
-    /** R1.5 — un bandeau d'enregistrement est dans la pile (carte d'accord, capsule d'attente ou d'enregistrement, avis) : ma vignette lui fait place. */
-    val isBannerShown: Boolean get() = phase != CallRecordingPhase.Idle || notice != null
+    /** R1.5 · #24255 — la seule capsule de la pile est « Enregistrement en cours » (la question et l'attente sont dans la plaque) : ma vignette lui fait place. */
+    val isBannerShown: Boolean get() = phase.isRecording
 }
 
 enum class CallRecordingAdmission { Allowed, NotEstablished, EndToEnd }

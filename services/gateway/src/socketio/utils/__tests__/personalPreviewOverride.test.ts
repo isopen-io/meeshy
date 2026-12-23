@@ -132,7 +132,7 @@ describe('resolvePersonalPreviewOverrides', () => {
     expect(where).toMatchObject({ conversationId: 'conv-1', deletedAt: null });
   });
 
-  it('sert l aperçu global — et ne lève pas — quand la sonde échoue', async () => {
+  it('rend `null` — et ne lève pas — quand la sonde échoue : l’appelant retient l’aperçu', async () => {
     const prisma = {
       message: { findFirst: jest.fn() },
       userMessageDeletion: {
@@ -145,7 +145,7 @@ describe('resolvePersonalPreviewOverrides', () => {
 
     const out = await call(prisma, ['user-A']);
 
-    expect(out.size).toBe(0);
+    expect(out).toBeNull();
     expect(prisma.message.findFirst).not.toHaveBeenCalled();
   });
 });

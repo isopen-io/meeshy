@@ -45,7 +45,6 @@
     <string name="kernel_keep_action">Adicionar ao Kernel</string>
     <string name="kernel_keep_done">Guardado em %1$s</string>
     <string name="kernel_keep_done_many">%1$d mídias guardadas no Kernel</string>
-    <string name="kernel_keep_filedByType">Cada mídia é guardada conforme o tipo.</string>
     <string name="kernel_keep_filedIn">Fica em %1$s.</string>
     <string name="kernel_keep_interrupted">Guarda interrompida: você saiu do Kernel.</string>
     <string name="kernel_keep_mediaCount">%1$d mídias</string>
@@ -84,7 +83,7 @@
     <string name="kernel_settings">Configurações do Kernel</string>
     <string name="kernel_settings_categoryCode">Código de %1$s</string>
     <string name="kernel_settings_changeCode">Alterar o código do Kernel</string>
-    <string name="kernel_settings_destroy">Destruir agora</string>
+    <string name="kernel_settings_destroyAll">Destruir meu Kernel e todo o seu conteúdo</string>
     <string name="kernel_settings_journal">Registro de tentativas</string>
     <string name="kernel_settings_newCode">Novo código</string>
     <string name="kernel_settings_ownCodes">Código próprio por categoria</string>
@@ -111,7 +110,7 @@
     <string name="kernel_setup_promise_attempts">Protegido contra tentativas</string>
     <string name="kernel_setup_promise_attempts_detail">Pausas após 3, 5 e 7 erros, destruição no 10º.</string>
     <string name="kernel_setup_promise_device">Criptografado no seu telefone</string>
-    <string name="kernel_setup_promise_device_detail">O Meeshy guarda arquivos ilegíveis, nunca o conteúdo.</string>
+    <string name="kernel_setup_promise_device_detail">O Meeshy não pode ler a cópia guardada aqui. O original não muda.</string>
     <string name="kernel_setup_promise_key">Seu código é a chave</string>
     <string name="kernel_setup_promise_key_detail">Ninguém pode recuperá-lo, nem o Meeshy.</string>
     <string name="kernel_setup_restart">Recomeçar do início</string>

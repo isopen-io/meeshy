@@ -60,7 +60,8 @@ import { SocketTranslationRequestSchema } from '../validation/socket-event-schem
 import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './reactionOfflineQueue';
 import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
-import { loadSealedQuoteAudience, sealedQuoteVariant } from './quotedEphemeralAudience';
+import { maskedReadersOf } from './maskedReaders';
+import { commonQuoteVariant, loadSealedQuoteAudience, sealedQuoteReaders, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
@@ -1108,6 +1109,7 @@ export class MeeshySocketIOManager {
   async emitUnreadCountsToRecipients(params: {
     conversationId: string;
     senderId: string | null | undefined;
+    about?: string;
   }): Promise<void> {
     await emitUnreadCountsToRecipients({
       io: this.io,
@@ -1116,6 +1118,7 @@ export class MeeshySocketIOManager {
       bridgeService: this.bridgeService,
       conversationId: params.conversationId,
       senderId: params.senderId,
+      about: params.about,
       onError: (error) => logger.warn('unread count update failed (link message)', { error }),
     });
   }
@@ -2880,7 +2883,7 @@ export class MeeshySocketIOManager {
       // Fire stats update as true fire-and-forget — it is a non-critical DB side-effect
       // (cache warm-up for `conversation:stats`). Previously awaited via Promise.allSettled,
       // which blocked the broadcast by the full duration of the MongoDB write (~10–50ms).
-      conversationStatsService.updateOnNewMessage(
+      if (maskedReadersOf(message).size === 0) conversationStatsService.updateOnNewMessage(
         this.prisma,
         conversationId,
         message.originalLanguage || 'fr',
@@ -3019,8 +3022,8 @@ export class MeeshySocketIOManager {
       // de la room : une diffusion commune ne peut pas porter leur échéance.
       // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
       // de room utilisateur (même règle que le chemin WS).
-      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo);
-      const sealedKeys = [...sealedQuote.keys()].filter((key) => key !== senderUserId && key !== message.senderId);
+      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId] });
+      const sealedKeys = [...sealedQuoteReaders(sealedQuote)].filter((key) => key !== senderUserId && key !== message.senderId && !sealedQuote.authorOnly?.has(key));
       // L'émission — la même cascade que le chemin socket, et la remise par
       // destinataire avec adresses signées pour un message dont une pièce se
       // lit par lecteur (#9646) : `messageNewEmission.ts`. Aucun socket
@@ -3055,11 +3058,12 @@ export class MeeshySocketIOManager {
         io: this.io,
         room,
         senderPayload,
-        peerPayload: broadcastPayload,
+        peerPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket: null,
         hiddenKeys: sealedKeys,
+        withheldKeys: maskedReadersOf(message),
         payloadForKey: (key) => sealedQuoteVariant(sealedQuote, key, broadcastPayload),
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
@@ -3131,7 +3135,7 @@ export class MeeshySocketIOManager {
           {
             normalizedId,
             message,
-            broadcastPayload,
+            broadcastPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
             resolvedSenderId, quotedDeaths: sealedQuote,
             // UN seul hook par lecteur : la décision a composé le scellement et
             // la signature, dans l'ordre qui les rend justes (#18619).

@@ -1,12 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { BRING_RING_WINDOW_MS } from '@meeshy/shared/types/bring';
+import { BRING_MESSAGES, BRING_RING_WINDOW_MS, BRING_STOP_REPLIES, bringSendBodySchema, bringStopBodySchema } from '@meeshy/shared/types/bring';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { getCacheStore } from '../../services/CacheStore';
 import { getPushNotificationService } from '../../services/PushNotificationService';
-import { announceFineAfterBringStop } from '../../services/relationCheck/relationCheck';
-import { relationCheckDepsOf } from '../../services/relationCheck/relationCheckDeps';
 import { bringAvailability, sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut, type BringDeps, type BringOutcome, type BringQuota } from '../../services/bring/bringService';
+import { recordBringPhrase } from '../../services/bring/bringPhrases';
+import { bringPhraseDepsOf } from '../../services/bring/bringPhrasesDeps';
 import { bringRecipientsOf } from '../../services/bring/bringRecipients';
 import { bringServiceEnabled, criticalAlertsGranted } from '../../services/bring/bringPush';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
@@ -68,10 +68,8 @@ export function bringDepsOf(fastify: FastifyInstance, quota: BringQuota): BringD
     criticalAlerts: criticalAlertsGranted(),
     enabled: bringServiceEnabled(),
     report: (message, error) => logError(fastify.log, message, error),
-    onRecipientStop: (pair) => {
-      void announceFineAfterBringStop(relationCheckDepsOf({ prisma: fastify.prisma }), pair).catch((error: unknown) =>
-        logError(fastify.log, 'Bring fine answer error:', error),
-      );
+    onPhrase: (spoken) => {
+      setImmediate(() => void recordBringPhrase(bringPhraseDepsOf(fastify), spoken));
     },
   };
 }
@@ -99,6 +97,7 @@ const sentSchema = {
     expiresAt: { type: 'string' },
     perDay: { type: 'number', nullable: true },
     remainingToday: { type: 'number', nullable: true },
+    message: { type: 'string', description: 'The ready-made message this Bring carries, absent when none was kept.' },
   },
 } as const;
 
@@ -108,6 +107,17 @@ const bringIdParams = {
   type: 'object',
   required: ['bringId'],
   properties: { bringId: { type: 'string', maxLength: 64 } },
+} as const;
+
+/**
+ * Les corps ne se REFUSENT pas (#26042) : ces schémas décrivent sans contraindre (ni `type`, ni `enum`), et la lecture
+ * tolérante de `@meeshy/shared/types/bring` ignore ce qu'elle ne connaît pas. Absent, Fastify les présente `null`.
+ */
+const sendBody = {
+  description: `Optional: { "message": ${BRING_MESSAGES.map((id) => `"${id}"`).join(' | ')} }. An unknown value rings without a message.`,
+} as const;
+const stopBody = {
+  description: `Optional: { "reply": ${BRING_STOP_REPLIES.map((id) => `"${id}"`).join(' | ')} }, told to the sender. No effect from the sender; an unknown value stops without a reply.`,
 } as const;
 
 /**
@@ -156,7 +166,7 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
     }
   });
 
-  fastify.post<{ Params: { userId: string } }>('/:userId', {
+  fastify.post<{ Params: { userId: string }; Body: unknown }>('/:userId', {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, sends.middleware()],
     schema: {
@@ -164,38 +174,40 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
       tags: ['bring'],
       summary: 'Send a Bring',
       params: userIdParams,
+      body: sendBody,
       response: { 200: envelope(sentSchema), 201: envelope(sentSchema), 403: errorResponseSchema, 503: errorResponseSchema, ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
-  }, async (request: FastifyRequest<{ Params: { userId: string } }>, reply: FastifyReply) => {
+  }, async (request: FastifyRequest<{ Params: { userId: string }; Body: unknown }>, reply: FastifyReply) => {
     try {
       const otherId = otherUserOf(request, reply);
       if (otherId === null) return reply;
-      return reply$(reply, await sendBring(deps(), request.user!.userId, otherId.toLowerCase()));
+      return reply$(reply, await sendBring(deps(), request.user!.userId, otherId.toLowerCase(), bringSendBodySchema.parse(request.body).message));
     } catch (error) {
       logError(fastify.log, 'Send Bring error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });
 
-  fastify.delete<{ Params: { bringId: string } }>('/:bringId', {
+  fastify.delete<{ Params: { bringId: string }; Body: unknown }>('/:bringId', {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, stops.middleware()],
     schema: {
-      description: 'Stop a Bring: the recipient (one gesture) or the sender (cancel). Stops every device of the recipient.',
+      description: 'Stop a Bring: the recipient (one gesture) or the sender (cancel). Stops every device of the recipient. An optional reply from the recipient is told to the sender.',
       tags: ['bring'],
       summary: 'Stop a Bring',
       params: bringIdParams,
+      body: stopBody,
       response: {
-        200: envelope({ type: 'object', properties: { bringId: { type: 'string' }, stopped: { type: 'boolean' } } }),
+        200: envelope({ type: 'object', properties: { bringId: { type: 'string' }, stopped: { type: 'boolean' }, reply: { type: 'string', description: 'The reply that was kept and told to the sender, absent otherwise.' } } }),
         403: errorResponseSchema,
         ...errorResponses,
       },
       security: [{ bearerAuth: [] }],
     },
-  }, async (request: FastifyRequest<{ Params: { bringId: string } }>, reply: FastifyReply) => {
+  }, async (request: FastifyRequest<{ Params: { bringId: string }; Body: unknown }>, reply: FastifyReply) => {
     try {
-      return reply$(reply, await stopBring(deps(), request.user!.userId, request.params.bringId.toLowerCase()));
+      return reply$(reply, await stopBring(deps(), request.user!.userId, request.params.bringId.toLowerCase(), bringStopBodySchema.parse(request.body).reply));
     } catch (error) {
       logError(fastify.log, 'Stop Bring error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

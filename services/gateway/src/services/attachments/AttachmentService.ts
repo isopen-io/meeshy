@@ -5,6 +5,7 @@
 
 import { forgetAtTranslator } from '../translatorForget';
 import { forgetSealing, processAtRestFileAccess, type AtRestFileRecord } from './atRest/atRestFiles';
+import { differsOrUnset } from '../../utils/prisma-unset';
 import { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
 import { promises as fs } from 'fs';
 import path from 'path';
@@ -678,6 +679,12 @@ export class AttachmentService {
         conversationId: conversationId,
         ...carrierMessageStillServesWhere(options.now ?? new Date()),
       },
+      // #10789 — un blob chiffré de bout en bout ne s'ouvre que par le pointeur
+      // du message déchiffré sur l'appareil : la galerie du serveur l'ignore.
+      // `differsOrUnset`, jamais un `NOT` nu : une pièce ordinaire n'a PAS de
+      // champ `encryptionMode`, et un `NOT` Mongo l'écarterait aussi (#8309,
+      // mesuré sur mongod 8.0.4 par l'audit du 2026-10-25).
+      ...differsOrUnset('encryptionMode', 'e2ee'),
     };
 
     if (options.type) {

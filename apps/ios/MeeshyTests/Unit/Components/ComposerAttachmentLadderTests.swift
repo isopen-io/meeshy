@@ -80,11 +80,11 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertFalse(tabs(everything).contains(.emoji))
     }
 
-    /// Conversation chiffrée de bout en bout : aucune pièce, aucun lieu, aucun
-    /// sticker ne se chiffre encore, et le sondage y est refusé. Reste l'emoji,
-    /// qui écrit dans le champ.
-    func test_tabs_endToEndConversation_servesNothing() {
-        XCTAssertEqual(tabs(conversation(refusal: .contentUnsealable)), [])
+    /// Conversation chiffrée de bout en bout : les pièces se chiffrent sur
+    /// l'appareil (#10789) et un lieu fixe voyage scellé (#12526) ; ni sticker,
+    /// ni fiche, ni sondage, ni espace Meeshy.
+    func test_tabs_endToEndConversation_servesWhatTheDeviceSeals() {
+        XCTAssertEqual(tabs(conversation(refusal: .contentUnsealable)), [.gallery, .meeshy, .location])
     }
 
     /// Invité d'un lien qui ne laisse passer que du texte et du son : le
@@ -246,7 +246,7 @@ final class ComposerAttachmentLadderTests: XCTestCase {
     func test_tabs_carryNoFilesTabBesideMeeshy() {
         XCTAssertFalse(ComposerDrawerTab.allCases.map(\.rawValue).contains("files"))
         XCTAssertEqual(ComposerDrawerTab.kernel.label,
-                       String(localized: "composer.drawer.tab.myKernel", defaultValue: "My Kernel", bundle: .main))
+                       String(localized: "composer.drawer.tab.myKernel", defaultValue: "Kernel", bundle: .main))
         XCTAssertEqual(ComposerDrawerTab.meeshy.label,
                        String(localized: "about.app_name", defaultValue: "Meeshy", bundle: .main))
     }

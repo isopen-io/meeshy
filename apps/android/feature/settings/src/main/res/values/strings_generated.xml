@@ -94,7 +94,7 @@
     <string name="delete_account_warning_messages">All your messages</string>
     <string name="delete_account_warning_preferences">Your preferences and settings</string>
     <string name="kernel_entry_open">Open My Kernel</string>
-    <string name="kernel_entry_summary">An end-to-end encrypted vault, opened by your code. No one else, not even Meeshy, sees its content.</string>
+    <string name="kernel_entry_summary">A vault encrypted on your phone, opened by your code. Meeshy does not receive that code.</string>
     <string name="kernel_title">My Kernel</string>
     <string name="legal_language_picker_a11y">Document language</string>
     <string name="licenses_agpl_title">AGPL-3.0 license text</string>
@@ -273,7 +273,7 @@
     <string name="settings_notif_cat_messages">Messages</string>
     <string name="settings_notif_cat_social">Social</string>
     <string name="settings_notif_cat_system">System</string>
-    <string name="settings_notif_group_notifications">Group notifications</string>
+    <string name="settings_notif_group_notifications">Group by conversation</string>
     <string name="settings_notif_show_sender_name">Sender name</string>
     <string name="settings_notif_sounds">Sounds</string>
     <string name="settings_notif_type_comment_like">Comment likes</string>

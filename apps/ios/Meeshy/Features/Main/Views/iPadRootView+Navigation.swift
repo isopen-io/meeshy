@@ -379,8 +379,15 @@ extension iPadRootView {
         }
     }
 
+    /// La réponse à mon Bring (#26042) : la conversation où elle s'est inscrite.
+    private func openBringReply(_ ctx: RootView.NotificationNavContext) -> Bool {
+        guard let conversationId = ctx.bringReplyConversationId else { return false }
+        navigateToConversationById(conversationId)
+        return true
+    }
+
     func navigateFromNotification(_ ctx: RootView.NotificationNavContext) {
-        if openPositionRequest(ctx) { return }
+        if openPositionRequest(ctx) || openBringReply(ctx) { return }
         switch ctx.type {
         case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,

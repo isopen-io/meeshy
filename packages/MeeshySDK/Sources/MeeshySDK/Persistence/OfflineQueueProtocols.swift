@@ -252,7 +252,9 @@ public protocol OfflineMessageQueueing: Sendable {
         /// La provenance de chaque fichier, alignée par index (#21179) — sur
         /// l'EXIGENCE : un partage ou une copie de talkie rejoués doivent
         /// redéclarer leur origine et la nature de leur audio.
-        provenances: [UploadProvenance]?
+        provenances: [UploadProvenance]?,
+        /// Le Bring que la photo ou le sticker porte (#26050) — sur l'EXIGENCE, pour la même raison.
+        bringLink: BringLink?
     ) async throws -> OfflineQueue.EnqueueMediaResult
 }
 

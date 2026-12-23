@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.export
 
+import kotlin.math.abs
 import me.meeshy.sdk.model.imagine.CardLinkPlace
 
 /** Une colonne de texte : celle de la carte, ou celle qu'une colonne de médias laisse à la réponse. */
@@ -28,7 +29,12 @@ internal class BlockStyle(
 )
 
 /** Les lignes coupées d'un bloc ; pour un fil, le niveau de chacune et celles qui portent la séparation ([CardThread]). */
-internal class BlockLines(val lines: List<String>, val levels: List<Int> = emptyList(), val separators: List<Boolean> = emptyList())
+internal class BlockLines(
+    val lines: List<String>,
+    val levels: List<Int> = emptyList(),
+    val separators: List<Boolean> = emptyList(),
+    val masks: List<List<CardTextMask>> = emptyList(),
+)
 
 /** Le bloc d'un lien et sa place contre le texte ; [spacing] est nul quand le lien est seul dans la réponse. */
 internal class BlockLink(val block: CardWebLinkBlock, val place: CardLinkPlace, val spacing: Double)
@@ -36,13 +42,14 @@ internal class BlockLink(val block: CardWebLinkBlock, val place: CardLinkPlace, 
 /** Le curseur vertical et les opérations accumulées. */
 internal class CardPainter(var y: Double, private val input: CardInput, private val palette: CardPalette) {
 
-    /** Un bloc posé : son sommet, son sens de lecture, et le cadre du lien qu'il porte. */
-    class Placed(val top: Double, val rtl: Boolean, val link: CardRegion?)
+    /** Un bloc posé : son sommet, son sens de lecture, le cadre du lien qu'il porte et celui de son nom. */
+    class Placed(val top: Double, val rtl: Boolean, val link: CardRegion?, val name: CardRegion?)
 
     val ops = mutableListOf<CardOp>()
 
-    fun text(text: String, x: Double, baseline: Double, font: CardFont, color: CardColor, direction: CardTextDirection) {
-        ops.add(CardOp.Text(text, x, baseline, font, color, if (direction == CardTextDirection.RTL) CardAlignment.RIGHT else CardAlignment.LEFT, direction))
+    fun text(text: String, x: Double, baseline: Double, font: CardFont, color: CardColor, direction: CardTextDirection, masks: List<CardTextMask> = emptyList()) {
+        val align = if (direction == CardTextDirection.RTL) CardAlignment.RIGHT else CardAlignment.LEFT
+        ops.add(CardOp.Text(text, x, baseline, font, color, align, direction, masks = masks))
     }
 
     /** Un bloc : son nom, ses lignes, le lien contre elles — et, pour la liaison « bulles », la bulle qui les porte. */
@@ -55,18 +62,18 @@ internal class CardPainter(var y: Double, private val input: CardInput, private 
             else -> style.column.start(rtl, bubble.offset + style.column.bubbleWidth - CardMetrics.BUBBLE_PAD_X)
         }
         if (style.bubble != null) y += CardMetrics.BUBBLE_PAD_Y
-        if (input.authorPlacement == CardAuthorPlacement.ABOVE) nameLine(part.author, time, startX, endX, rtl)
+        val nameAbove = if (input.authorPlacement == CardAuthorPlacement.ABOVE) nameLine(part, time, startX, endX, rtl) else null
         val above = link?.takeIf { it.place == CardLinkPlace.ABOVE }?.let { linkBlock(it, startX, endX, rtl, style.column) }
         lines(content, style, startX, rtl)
         val below = link?.takeIf { it.place == CardLinkPlace.BELOW }?.let { linkBlock(it, startX, endX, rtl, style.column) }
-        if (input.authorPlacement == CardAuthorPlacement.AFTER) nameLine(part.author, time, startX, endX, rtl)
+        val nameAfter = if (input.authorPlacement == CardAuthorPlacement.AFTER) nameLine(part, time, startX, endX, rtl) else null
         style.bubble?.let { bubble ->
             y += CardMetrics.BUBBLE_PAD_Y
             val width = style.column.bubbleWidth
             val x = if (rtl) style.column.right - bubble.offset - width else style.column.left + bubble.offset
             ops.add(panelIndex, CardOp.Panel(x, top, width, y - top, CardMetrics.BUBBLE_RADIUS, bubble.color))
         }
-        return Placed(top, rtl, above ?: below)
+        return Placed(top, rtl, above ?: below, nameAbove ?: nameAfter)
     }
 
     private fun lines(content: BlockLines, style: BlockStyle, startX: Double, rtl: Boolean) {
@@ -78,7 +85,7 @@ internal class CardPainter(var y: Double, private val input: CardInput, private 
             if (content.separators.getOrElse(index) { false }) {
                 style.threadSeparator?.let { ops.addAll(it(x, y + style.lineHeight / 2, rtl, level)) }
             } else {
-                text(line, x, y + cardRound(style.size), style.font, style.ink, direction)
+                text(line, x, y + cardRound(style.size), style.font, style.ink, direction, content.masks.getOrElse(index) { emptyList() })
             }
             y += style.lineHeight
         }
@@ -102,10 +109,11 @@ internal class CardPainter(var y: Double, private val input: CardInput, private 
         return region
     }
 
-    /** La ligne du nom (et de l'heure) : au-dessus du texte, ou en signature « — Nom · 14:32 » à la fin. */
-    private fun nameLine(name: String, time: String?, from: Double, to: Double, rtl: Boolean) {
-        val named = if (input.showAuthors) name else null
-        if (named == null && time == null) return
+    /** La ligne du nom (et de l'heure) : au-dessus du texte, ou en signature « — Nom · 14:32 » à la fin. Rend son cadre si un nom y est. */
+    private fun nameLine(part: CardPart, time: String?, from: Double, to: Double, rtl: Boolean): CardRegion? {
+        val named = CardText.nonBlank(part.author)
+        if (named == null && time == null) return null
+        fun masks(from: Int) = listOfNotNull(part.mask?.takeIf { named != null }?.let { CardTextMask(it, from, from + named.orEmpty().length) })
         val authorFont = CardFont(CardFace.system(600), CardMetrics.AUTHOR_SIZE)
         val timeFont = CardFont(CardFace.system(500), CardMetrics.TIME_SIZE)
         val baseline = y + authorFont.size
@@ -113,14 +121,16 @@ internal class CardPainter(var y: Double, private val input: CardInput, private 
         val atEnd = if (rtl) CardAlignment.LEFT else CardAlignment.RIGHT
         when (input.authorPlacement) {
             CardAuthorPlacement.ABOVE -> {
-                if (named != null) ops.add(CardOp.Text(named, from, baseline, authorFont, palette.authorInk, atStart, CardText.direction(named)))
+                if (named != null) ops.add(CardOp.Text(named, from, baseline, authorFont, palette.authorInk, atStart, CardText.direction(named), masks = masks(0)))
                 if (time != null) ops.add(CardOp.Text(time, to, baseline, timeFont, palette.quoteInk, atEnd, CardTextDirection.LTR))
             }
             CardAuthorPlacement.AFTER -> {
                 val signature = listOfNotNull(named?.let { "— $it" }, time).joinToString(" · ")
-                ops.add(CardOp.Text(signature, to, baseline, authorFont, palette.authorInk, atEnd, CardText.direction(signature)))
+                ops.add(CardOp.Text(signature, to, baseline, authorFont, palette.authorInk, atEnd, CardText.direction(signature), masks = masks(2)))
             }
         }
+        val region = named?.let { CardRegion(CardPartId.AUTHOR, minOf(from, to), y, abs(to - from), CardMetrics.AUTHOR_LINE) }
         y += CardMetrics.AUTHOR_LINE + CardMetrics.AUTHOR_GAP
+        return region
     }
 }

@@ -33,7 +33,8 @@ import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color
 import { autoSharer, resolveSpotlight, type FullScreenLevel } from '@/lib/calls/call-spotlight';
 import type { CallCaption } from '@/lib/calls/call-captions';
 import { formatCallClock, type ActiveCall, type CallPhase } from '@/lib/calls/call-store';
-import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
+import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_SLOT_HEIGHT, recordingBannerPresent, selfTileClearance, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
+import { callPlaqueStore } from '@/lib/calls/call-plaque-store';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
 import { audioAvatarSize, audioStageCompact, callLayout, callStatusHintKey, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
@@ -42,7 +43,7 @@ import { useStageFlip } from '@/lib/calls/use-stage-flip';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
 import { swipeDownAllowed } from '@/lib/calls/call-swipe-down';
 import { useCallChrome } from '@/lib/calls/use-call-chrome';
-import { callChromeStore, usePublishChrome } from '@/lib/calls/call-chrome-store';
+import { usePublishChrome } from '@/lib/calls/call-chrome-store';
 import { HeldSwap, LEAVING, useBannersClose, useFollowInline, useModeHold, useStageMorph, useStowFade, useViewMotion, type ViewMotion } from '@/lib/calls/use-pill-motion';
 import { useCallSwipeDown } from '@/lib/calls/use-call-swipe-down';
 import { useSpotlightChoice } from '@/lib/calls/use-spotlight-choice';
@@ -99,8 +100,8 @@ import '@/styles/call-motion.css';
  *
  * LE TEXTE VIT DANS LA PILULE (#17343, `call-pill-text.ts`) : les sous-titres
  * au repos dans son verre, au-dessus de sa rangée de base, avec « Journal » à
- * leur pied (#17346) ; le journal s'ouvre à leur place ; `(…)` les range tous
- * deux et refermer les actions les rend ; la pilule rangée d'un toucher laisse
+ * leur pied (#17346) ; le journal s'ouvre à leur place ; `(…)` ouvert les garde
+ * (#24206) et range le journal ; la pilule rangée d'un toucher laisse
  * les sous-titres dans un verre à eux. Sur grand écran, la colonne du journal
  * (W1) reste ouverte quand `(…)` s'ouvre (porteur, 2026-11-10).
  */
@@ -374,19 +375,18 @@ function usePresentBanners(call: ActiveCall, live: boolean, liveFrame: CallLiveF
 }
 
 /**
- * P16.7 : UNE pile sous l'en-tête, dans l'ordre fixe d'iOS (`CallTopBannerStack.ordered`) — partage, enregistrement, capture, pastilles de service (E3 · E4), cadre —, dont les bannières se rangent au premier toucher (loi 11, R1.6) et que le paysage borne à 560, centrée (`maxWidth`, L1.8). Le bandeau de partage et la capsule de capture se retiennent eux-mêmes le temps de repartir par le haut (`HeldSwap`) ; la carte d'accord, la capsule et l'avis d'enregistrement flottent (`call-recording-layer.tsx`) et ne laissent ici que leur case, dont la hauteur est celle de la carte quand elle y est (R2.1). La colonne du journal ouverte, la pile se pose dans la place de la scène (`reserveEnd`, W1.4, W1.21) et la rejoint en glissant (W1.20).
+ * P16.7 : UNE pile sous l'en-tête, dans l'ordre fixe d'iOS (`CallTopBannerStack.ordered`) — partage, enregistrement, capture, pastilles de service (E3 · E4), cadre —, dont les bannières se rangent au premier toucher (loi 11, R1.6) et que le paysage borne à 560, centrée (`maxWidth`, L1.8). Le bandeau de partage et la capsule de capture se retiennent eux-mêmes le temps de repartir par le haut (`HeldSwap`) ; l'indicateur « Enregistrement en cours » flotte (`call-recording-layer.tsx`) et ne laisse ici que sa case (R2.1) ; la question, l'attente et les avis sont dans la plaque de la barre du bas (#24229). La colonne du journal ouverte, la pile se pose dans la place de la scène (`reserveEnd`, W1.4, W1.21) et la rejoint en glissant (W1.20).
  */
 export function CallTopBannerStack({ call, present, language, hidden, liveFrame, reserveEnd, reserve, maxWidth = null }: { readonly reserveEnd?: { readonly paddingInlineEnd?: number }; readonly reserve?: Readonly<Record<`data-${string}`, string>>; readonly call: ActiveCall; readonly present: PresentBanners; readonly language: InterfaceLanguage; readonly hidden: boolean; readonly liveFrame: CallLiveFrameState; readonly maxWidth?: number | null }) {
   const sharedOnce = useRef(false);
   if (present['screen-share'] === true) sharedOnce.current = true;
-  /* La pile se referme (ou s'ouvre) en mouvement (S2.6, #17774) : le bandeau qui repart quitte la mise en page (`call-motion.css`), les suivants rejoignent leur place par une translation. La hauteur de la case de l'enregistrement en fait partie : la carte d'accord qui arrive ou repart repousse la capture et le cadre en glissant. */
+  /* La pile se referme (ou s'ouvre) en mouvement (S2.6, #17774) : le bandeau qui repart quitte la mise en page (`call-motion.css`), les suivants rejoignent leur place par une translation. */
   const stack = useRef<HTMLDivElement>(null);
-  const card = useStore(callChromeStore, (chrome) => chrome.recordingCard);
-  useBannersClose(stack, `${orderedTopBanners(present).join()}:${card}`);
+  useBannersClose(stack, orderedTopBanners(present).join());
   useFollowInline(stack, reserveEnd?.paddingInlineEnd ?? 0);
   const item: Readonly<Partial<Record<TopBanner, ReactNode>>> = {
     'screen-share': null,
-    recording: <div key="recording" aria-hidden style={{ height: recordingSlotHeight(card) }} data-call-banner-slot="recording" />,
+    recording: <div key="recording" aria-hidden style={{ height: RECORDING_SLOT_HEIGHT }} data-call-banner-slot="recording" />,
     /* La capsule de capture, puis les pastilles de service : toujours montées à leur place d'ordre, elles entrent par le haut et y repartent comme le bandeau de partage (R1.6), et se retiennent le temps de repartir. Voisines dans l'ordre, un seul maillon du chunk les pose ; « Vidéo réduite » se range avec les commandes, la capture non (R1) ; « En attente » (le micro repris par le système, #18397) se range de même. */
     capture: (
       <OptionalChunk key="capture">
@@ -529,13 +529,13 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
 
   const hidden = visibility !== 'shown' || immersive;
   /* LES SOUS-TITRES VIVENT DANS LA PILULE (#17343, `call-pill-text.ts`) : au repos
-     dans son verre, au-dessus de sa rangée de base ; (…) les range, refermer les
-     actions les rend ; le journal s'ouvre à leur place. Ils ne s'effacent JAMAIS
+     dans son verre, au-dessus de sa rangée de base ; (…) ouvert les garde
+     (#24206), une option de la pilule ou le journal prennent leur place. Ils ne s'effacent JAMAIS
      avec les commandes, et UN SEUL verre les porte (G1.3, #17536) : la pilule
      rangée d'un toucher les garde dans son verre, qui perd sa rangée de base et se
      resserre autour d'eux. Seul un mode, qui n'a pas de pilule, les pose dans un
      verre à eux. */
-  const text: CallPillText = live ? callPillText({ captionsOn: call.captionsMode !== 'off', layer: shown, chromeShown: !hidden }) : 'none';
+  const text: CallPillText = live ? callPillText({ captionsOn: call.captionsMode !== 'off', layer: shown, chromeShown: !hidden, hasCaptionLines: call.captions.length > 0 }) : 'none';
   /* P9b (#17529) : le journal ouvert dans la pilule réduit l'avatar du duo audio en en-tête compact, nom et durée à côté ; rangé d'un toucher sur le fond (#17945), il lui rend ses 120 (P9). */
   /* #18488 : la HAUTEUR qui manque la compacte aussi — la pilule entière, (…) compris, doit tenir dans la fenêtre (`CallDuoAudioFit`, Android ; `CallAudioStageLayout.form`, iOS). La sonnerie, sans pilule, garde sa forme pleine. */
   const compactStage = audioStageCompact({ journalOpen: pillCompactsAudioStage(text), height: live ? viewport.height : 0 });
@@ -614,14 +614,14 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     </>
   ) : null;
 
+  const hasPlaque = useStore(callPlaqueStore, (state) => state.queue.length > 0);
   const present = usePresentBanners(call, live, liveFrame);
-  const recordingCard = useStore(callChromeStore, (chrome) => chrome.recordingCard);
   const railsShown = rails.length > 0 && !hidden;
   /* L1.8 (#17965) : couchée, la pile se borne à 560 et se centre ; ma vignette du duo garde son coin à côté d'elle tant qu'elle y tient. */
   const tileAtRest = layout === 'video-duo' ? selfTileFootprint({ layout, cameraOn: selfCameraShown(call), swapped: selfFull, framed, immersive, corner: tileCorner, scale: tileScale, viewport, topInset: 0, bleed: bleedEnd, railsOpen: railsShown }) : null;
-  const span = topBannerSpan({ window: viewport, safeHorizontal: 0, selfTile: topBannerNeighborOf(tileAtRest, viewport.width), minimumWidth: recordingCard > 0 ? RECORDING_CARD_MAX_WIDTH : TOP_BANNER_LANDSCAPE_MIN });
+  const span = topBannerSpan({ window: viewport, safeHorizontal: 0, selfTile: topBannerNeighborOf(tileAtRest, viewport.width) });
   const bannerStack = live ? <CallTopBannerStack call={call} present={present} language={language} hidden={hidden} liveFrame={liveFrame} reserveEnd={reserveEnd} reserve={reserve} maxWidth={topBannerStackMaxWidth(span)} /> : null;
-  const selfTopInset = span.keepsSelfTileBeside ? 0 : selfTileClearance(present, recordingCard);
+  const selfTopInset = span.keepsSelfTileBeside ? 0 : selfTileClearance(present);
   /* P11.1 : sur la grille d'un groupe, l'en-tête flotte sur les vignettes du haut ; à la une, en hauteur compacte ou sous un bandeau, la scène reste sous lui (L4, P14, L4.11). Les vignettes rejoignent leur nouvelle place en glissant ; l'en-tête flottant ne prend le doigt que sur ses boutons, et le menu de modération d'une vignette descend sous lui. */
   const groupTop = layout === 'grid' ? groupStageTop({ headerFloats: headerFloatsOverGroupStage({ isGrid: spotlight === null, isCompactHeight: isCompactHeight(viewport.height) }), hasBanners: orderedTopBanners(present).length > 0, isStageFullScreen: immersive }) : null;
   const headerFloats = groupTop === 'safe-area';
@@ -670,8 +670,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const overlayVideo = layout === 'video-duo' || layout === 'screen';
   const stowedWithCaptions = hidden && pillStaysWhenChromeStowed(text);
   /* Toujours montés : c'est `CallCaptionsSlot`, dans son chunk, qui les pose quand
-     `visible` et les fait repartir en fondu sinon (#17406) — rangés par (…),
-     éteints, ou laissés seuls quand un mode a pris l'écran. Seuls, ils n'ont pas
+     `visible` et les fait repartir en fondu sinon (#17406) — remplacés par une
+     option, éteints, ou laissés seuls quand un mode a pris l'écran. Seuls, ils n'ont pas
      de « Journal » : sans pilule, il n'aurait nulle part où s'ouvrir (#17946,
      `opensJournal: false` d'iOS) ; leur pied garde la paire et le geste. */
   /* G1 (#18357) : « Journal » touché dans le verre d'une pilule rangée rend les contrôles, et le journal avec eux (`togglePanel` d'iOS : `opening(.journal)`, puis `showControls`). */
@@ -681,7 +681,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   };
   const captionsOf = (slot: 'captions' | 'captionsAlone', visible: boolean): ReactNode => (
     <OptionalChunk>
-      <CallCaptionsSlot slot={slot} shown={visible} call={call} language={language} colorOf={colorOf} onOpenJournal={joined && slot === 'captions' ? openJournalFromCaptions : undefined} />
+      <CallCaptionsSlot slot={slot} shown={visible} call={call} language={language} colorOf={colorOf} onOpenJournal={joined && slot === 'captions' ? openJournalFromCaptions : undefined} showsFooter={slot !== 'captions' || !hasPlaque} />
     </OptionalChunk>
   );
   const standaloneCaptions = (): ReactNode => (

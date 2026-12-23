@@ -21,7 +21,7 @@ import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { editedMessageResponseSchema, patchedMessageResponseSchema } from './messages-advanced-shared';
 import { mentionsResolutionField } from '../../services/messaging/mentionsResolutionField';
 import { reconcileEditedMentions } from '../../services/messaging/messageMentions';
-import { mergeTrackingLinksIntoMetadata } from '../../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../../services/messaging/atRestEdit';
 import {
   admitMessageEdit,
@@ -46,6 +46,8 @@ import { emitMentionCreated } from '../../socketio/emitMentionCreated';
 import { messageReadership } from '../../socketio/editedAudience';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { broadcastMessageMutation } from '../../socketio/broadcastMessageMutation';
+import { assertEditStoodOutsideEndToEnd } from '../../services/messaging/writtenRegimeSettlement';
+import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { buildMessageEditedCore } from '../../socketio/messageEditedPayload';
 import type {
@@ -55,8 +57,8 @@ import type {
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendBadRequest, sendForbidden, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
-import { servedQuotedMessage, withSealedQuote } from '../../services/messaging/servedQuotedMessage';
-import { loadSealedQuoteAudience } from '../../socketio/quotedEphemeralAudience';
+import { servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
+import { loadSealedQuoteAudience, sealedQuoteVariant } from '../../socketio/quotedEphemeralAudience';
 import { z } from 'zod';
 import { CommonSchemas } from '@meeshy/shared/utils/validation';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
@@ -312,9 +314,7 @@ export function registerEditMessagePutRoute(
       // affectation. Et il n'est réécrit que si la réconciliation a établi
       // quelque chose — y compris l'ensemble vide, qui dit « ce texte ne porte
       // plus d'URL ». Sur panne, la base garde le mapping qu'elle avait.
-      const nextMetadata = editedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(existingMessage.metadata, editedLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(existingMessage.metadata, editedLinks);
 
       // Mettre à jour le message avec le contenu traité.
       // Garde de concurrence optimiste, jumelle de celle que portent déjà les
@@ -397,6 +397,8 @@ export function registerEditMessagePutRoute(
           }
         }
       });
+      // #26064 — le régime relu APRÈS l'écriture : passé au bout en bout, le texte d'avant revient et l'édition est refusée.
+      await assertEditStoodOutsideEndToEnd(prisma, { messageId, conversationId: conversationId, editedAt, before: existingMessage });
       // La ligne écrite porte le chiffré au repos : elle part avec le texte
       // modifié en clair, citation ouverte, sans chiffré sur le fil.
       const updatedMessage = await servedEditedRow(writtenMessage, { prepared: preparedText, text: processedContent }, editCrypto);
@@ -553,8 +555,7 @@ export function registerEditMessagePutRoute(
 
       // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
       // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo);
-      const editorSealedAt = sealedQuoteAudience.get(userId);
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
 
       // Diffuser la mise à jour via Socket.IO (room + aperçu de liste + file
       // de livraison hors ligne — voir broadcastMessageMutation)
@@ -591,7 +592,7 @@ export function registerEditMessagePutRoute(
       // ne le porte pas — un lecteur tiers n'a rien à faire d'une mention non
       // résolue, et la diffuser la lui apprendrait.
       return sendSuccess(reply, {
-        ...(editorSealedAt ? withSealedQuote(messageResponse, editorSealedAt) : messageResponse),
+        ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse),
         ...mentionsResolutionField(editedMentions),
       });
 
@@ -604,6 +605,7 @@ export function registerEditMessagePutRoute(
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
       // Décision 2026-11-01 — sans clé maîtresse, un texte au repos ne se rescelle pas : refusé, jamais écrit en clair.
+      if (isE2eePlaintextRefusal(error)) return sendBadRequest(reply, error.message, { code: error.code });
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
       }
@@ -799,9 +801,7 @@ export function registerEditMessagePatchRoute(
       // Décision 2026-11-01 — le texte modifié au repos se scelle AVANT l'écriture (`atRestEdit`).
       const editCrypto = gatewayEditCrypto(prisma);
       const preparedText = await prepareEditedText({ crypto: editCrypto, row: message, text: processedContent });
-      const patchedMetadata = patchedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, patchedLinks.trackingLinks) }
-        : {};
+      const patchedMetadata = editedMessageMetadata(message.metadata, patchedLinks);
 
       // Mettre à jour le contenu du message (invalide aussi les traductions existantes :
       // la retraduction ci-dessous les recalcule, parité avec PUT /conversations/:id/messages/:messageId)
@@ -835,6 +835,8 @@ export function registerEditMessagePatchRoute(
           }
         }
       });
+      // #26064 — le régime relu APRÈS l'écriture : passé au bout en bout, le texte d'avant revient et l'édition est refusée.
+      await assertEditStoodOutsideEndToEnd(prisma, { messageId, conversationId: message.conversationId, editedAt, before: message });
       const updatedMessage = await servedEditedRow(writtenMessage, { prepared: preparedText, text: processedContent }, editCrypto);
 
       // Les effets DURABLES de l'édition — l'écart de mots et de caractères sur
@@ -931,9 +933,12 @@ export function registerEditMessagePatchRoute(
         )
       };
 
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+
       // Diffuser la mise à jour via Socket.IO (parité avec le sibling PUT :
       // room + aperçu de liste + file de livraison hors ligne)
       await broadcastMessageMutation({
+        sealedQuoteAudience,
         prisma,
         manager: socketIOHandler?.getManager(),
         conversationId: message.conversationId,
@@ -960,7 +965,7 @@ export function registerEditMessagePatchRoute(
       // C'est le transport qu'ANDROID emprunte (`@PATCH("messages/{id}")`) :
       // sans cette ligne, l'éditeur Android resterait le seul des trois à ne
       // jamais savoir que son `@Alice` n'a atteint personne.
-      return sendSuccess(reply, { ...messageResponse, ...mentionsResolutionField(editedMentions) });
+      return sendSuccess(reply, { ...sealedQuoteVariant(sealedQuoteAudience, userId, messageResponse), ...mentionsResolutionField(editedMentions) });
 
     } catch (error) {
       // P2025 = la garde `deletedAt: null` de l'écriture a mordu : le message a
@@ -969,6 +974,7 @@ export function registerEditMessagePatchRoute(
       if ((error as { code?: string })?.code === 'P2025') {
         return sendNotFound(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
       }
+      if (isE2eePlaintextRefusal(error)) return sendBadRequest(reply, error.message, { code: error.code });
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
       }

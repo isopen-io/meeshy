@@ -67,7 +67,7 @@ public enum KernelCrypto {
     // MARK: - Scellement de clés
 
     public static func wrapMasterKey(_ mk: SymmetricKey, kek: SymmetricKey) throws -> String {
-        try seal(mk.withUnsafeBytes { Data($0) }, key: kek, aad: "mk:v\(version)").base64URLEncodedKernel()
+        try seal(live(mk).withUnsafeBytes { Data($0) }, key: kek, aad: "mk:v\(version)").base64URLEncodedKernel()
     }
 
     public static func unwrapMasterKey(_ wrapped: String, kek: SymmetricKey) throws -> SymmetricKey {
@@ -75,7 +75,7 @@ public enum KernelCrypto {
     }
 
     public static func wrapCategoryKey(_ ck: SymmetricKey, with key: SymmetricKey, category: String) throws -> String {
-        try seal(ck.withUnsafeBytes { Data($0) }, key: key, aad: "ck:\(category):v\(version)").base64URLEncodedKernel()
+        try seal(live(ck).withUnsafeBytes { Data($0) }, key: key, aad: "ck:\(category):v\(version)").base64URLEncodedKernel()
     }
 
     public static func unwrapCategoryKey(_ wrapped: String, with key: SymmetricKey, category: String) throws -> SymmetricKey {
@@ -83,7 +83,7 @@ public enum KernelCrypto {
     }
 
     public static func wrapItemKey(_ dek: SymmetricKey, categoryKey: SymmetricKey, clientItemId: String) throws -> String {
-        try seal(dek.withUnsafeBytes { Data($0) }, key: categoryKey, aad: "dek:\(clientItemId):v\(version)").base64URLEncodedKernel()
+        try seal(live(dek).withUnsafeBytes { Data($0) }, key: categoryKey, aad: "dek:\(clientItemId):v\(version)").base64URLEncodedKernel()
     }
 
     public static func unwrapItemKey(_ wrapped: String, categoryKey: SymmetricKey, clientItemId: String) throws -> SymmetricKey {
@@ -93,13 +93,20 @@ public enum KernelCrypto {
     // MARK: - Manifeste
 
     public static func sealManifest(_ manifest: KernelManifest, dek: SymmetricKey) throws -> String {
-        let json = try JSONEncoder().encode(manifest)
-        return try seal(json, key: dek, aad: "manifest:v\(version)").base64URLEncodedKernel()
+        try sealManifestJSON(try JSONEncoder().encode(manifest), dek: dek)
     }
 
     public static func openManifest(_ sealed: String, dek: SymmetricKey) throws -> KernelManifest {
-        let json = try open(try decode(sealed), key: dek, aad: "manifest:v\(version)")
-        return try JSONDecoder().decode(KernelManifest.self, from: json)
+        try JSONDecoder().decode(KernelManifest.self, from: try openManifestJSON(sealed, dek: dek))
+    }
+
+    /// Le manifeste d'un élément gardé (`KEPT`) : mêmes octets associés, un JSON que l'appelant compose et lit.
+    static func sealManifestJSON(_ json: Data, dek: SymmetricKey) throws -> String {
+        try seal(json, key: dek, aad: "manifest:v\(version)").base64URLEncodedKernel()
+    }
+
+    static func openManifestJSON(_ sealed: String, dek: SymmetricKey) throws -> Data {
+        try open(try decode(sealed), key: dek, aad: "manifest:v\(version)")
     }
 
     // MARK: - Contenu en segments
@@ -146,6 +153,20 @@ public enum KernelCrypto {
             let start = plain.startIndex + index * segmentSize
             let end = min(start + segmentSize, plain.endIndex)
             sealed.append(try sealSegment(plain[start..<end], index: index, isLast: index == count - 1, dek: dek))
+        }
+        return sealed
+    }
+
+    /// Scelle la part `part` d'un contenu lu par fenêtres : la mémoire reste bornée à une part, quelle que soit la source.
+    static func sealPart(from source: some KernelPlainSource, part: Int, dek: SymmetricKey) throws -> Data {
+        let count = segmentCount(plainSize: source.size)
+        let first = part * segmentsPerPart
+        guard part >= 0, first < count else { throw Failure.malformed }
+        var sealed = Data()
+        for index in first..<min(first + segmentsPerPart, count) {
+            let start = index * segmentSize
+            let plain = try source.read(offset: start, length: min(segmentSize, source.size - start))
+            sealed.append(try sealSegment(plain, index: index, isLast: index == count - 1, dek: dek))
         }
         return sealed
     }
@@ -202,9 +223,15 @@ public enum KernelCrypto {
     // MARK: - Primitives
 
     static func seal(_ plain: Data, key: SymmetricKey, aad: String) throws -> Data {
-        let box = try AES.GCM.seal(plain, using: key, authenticating: Data(aad.utf8))
+        let box = try AES.GCM.seal(plain, using: live(key), authenticating: Data(aad.utf8))
         guard let combined = box.combined else { throw Failure.malformed }
         return combined
+    }
+
+    /// Une clé déjà effacée ne scelle rien et ne s'enveloppe pas.
+    private static func live(_ key: SymmetricKey) throws -> SymmetricKey {
+        guard key.withUnsafeBytes({ $0.contains { $0 != 0 } }) else { throw Failure.malformed }
+        return key
     }
 
     static func open(_ sealed: Data, key: SymmetricKey, aad: String) throws -> Data {

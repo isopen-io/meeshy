@@ -396,7 +396,7 @@ function LensRowImpl({
      « Rendre obsolète » y vient sur le verdict du rôle (#14645). */
   const swipeSides = () =>
     conversationRowSwipeSides({ flags, unread, language: currentInterfaceLanguage(), canDelete: account, actions: actionsOf() });
-  const swipe = useConversationRowSwipe(swipeSides);
+  const swipe = useConversationRowSwipe(swipeSides, onAction);
   /* ARCHIVÉE OU SUPPRIMÉE, LA LIGNE SE REPLIE AVANT DE PARTIR (#11574) — quand
      l'`ExitPresence` de la liste la déclare sortante. */
   useExitMotion(swipe.rowProps.ref);

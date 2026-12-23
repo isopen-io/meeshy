@@ -123,12 +123,13 @@ describe('la bulle', () => {
 
   test('#24394 — une fin qui propose « Réessayer » ou « Laisser un message » reprend l’écran de fin : la vignette s’efface sans la taire', () => {
     const lost = call({ display: 'bubble', phase: { kind: 'ended', reason: 'connectionLost', detail: null } });
-    const unanswered = call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null } });
+    const unanswered = call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null }, voicemail: { callId: 'call-1', conversationId: 'c-1' } });
     for (const offered of [lost, unanswered]) {
       expect(overlay(offered)).toContain('data-call-screen="ended"');
       expect(bubbleShows(offered)).toBe(false);
     }
     expect(bubbleShows(call({ display: 'bubble', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(true);
+    expect(bubbleShows(call({ display: 'bubble', connectedAt: null, phase: { kind: 'ended', reason: 'missed', detail: null }, voicemail: null }))).toBe(true);
     expect(bubbleShows(call({ display: 'bubble' }))).toBe(true);
     expect(bubbleShows(call({ display: 'bubble', phase: { kind: 'incoming' }, direction: 'incoming' }))).toBe(false);
     expect(bubbleShows(call({ display: 'pill', phase: { kind: 'ended', reason: 'remote', detail: null } }))).toBe(false);
@@ -295,7 +296,7 @@ describe('l’appel réduit ne montre ni nom ni durée (#24128)', () => {
     knowConversation('Awa');
     try {
       const html = renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', connectedAt: Date.now() - 252_000, members: { 'u-a': peer({ cameraOn: true }) }, remoteStreams: { 'u-a': liveVideo } })} />);
-      const visible = html.replace(/<[^>]+>/g, '').replace(/Les flèches déplacent la bulle\. \+ et − changent sa taille, comme Ctrl \+ molette ou le pincement/, '');
+      const visible = html.replace(/<[^>]+>/g, '').replace(/Les flèches déplacent la bulle\. \+ et − changent sa taille, comme Ctrl \+ molette ou le pincement\. Vers leur bord, les flèches la rangent en pilule/, '');
       expect(visible).toBe('');
       expect(html).not.toMatch(/\d+:\d{2}/);
       expect(html).toContain('aria-label="Awa · Appel en cours"');
@@ -306,27 +307,32 @@ describe('l’appel réduit ne montre ni nom ni durée (#24128)', () => {
   });
 });
 
-describe('les états anormaux se disent par UNE icône nommée (#24128)', () => {
+/* Témoin qui ÉVOLUE (#24334, iOS #24308) : la bulle disait aussi l'état du lien et mon micro coupé ; elle ne dit plus que le micro coupé de l'autre. */
+describe('une seule icône d’état : le micro coupé de l’autre (#24334)', () => {
   const icons = (html: string) => [...html.matchAll(/<span[^>]*data-call-bubble-state="([^"]+)"[^>]*>/g)].map((match) => match[0]);
+  const poor = { level: 'poor', packetLoss: 12, rtt: 600, jitter: 80, audioKbps: 20, videoKbps: 0, survival: 'sending' } as const;
 
   test('tout va bien : aucune icône', () => {
     expect(icons(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', members: { 'u-a': peer() } })} />))).toEqual([]);
   });
 
-  test('chaque état a son nom accessible et sa bulle d’aide, et un seul se montre à la fois', () => {
-    const cases = [
-      [call({ display: 'bubble', phase: { kind: 'reconnecting' }, micMuted: true }), 'reconnecting', 'Reconnexion…'],
-      [call({ display: 'bubble', quality: { level: 'poor', packetLoss: 12, rtt: 600, jitter: 80, audioKbps: 20, videoKbps: 0, survival: 'sending' } }), 'weak-network', 'Connexion instable'],
-      [call({ display: 'bubble', members: { 'u-a': peer({ micMuted: true }) } }), 'peer-muted', 'Contact en sourdine'],
-      [call({ display: 'bubble', micMuted: true, members: { 'u-a': peer() } }), 'mic-muted', 'Micro coupé'],
-    ] as const;
-    for (const [active, state, label] of cases) {
-      const shown = icons(renderToStaticMarkup(<CallBubble call={active} />));
-      expect({ state, count: shown.length }).toEqual({ state, count: 1 });
-      expect(shown[0]).toContain(`data-call-bubble-state="${state}"`);
-      expect(shown[0]).toContain('role="img"');
-      expect(shown[0]).toContain(`aria-label="${label}"`);
-      expect(shown[0]).toContain(`title="${label}"`);
+  test('l’autre a coupé son micro : une icône, son nom accessible et sa bulle d’aide', () => {
+    const shown = icons(renderToStaticMarkup(<CallBubble call={call({ display: 'bubble', members: { 'u-a': peer({ micMuted: true }) } })} />));
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toContain('data-call-bubble-state="peer-muted"');
+    expect(shown[0]).toContain('role="img"');
+    expect(shown[0]).toContain('aria-label="Contact en sourdine"');
+    expect(shown[0]).toContain('title="Contact en sourdine"');
+  });
+
+  test('reconnexion, réseau faible, mon micro coupé : la vignette n’en dit rien', () => {
+    for (const active of [
+      call({ display: 'bubble', phase: { kind: 'reconnecting' } }),
+      call({ display: 'bubble', quality: poor }),
+      call({ display: 'bubble', members: { 'u-a': peer({ weakNetwork: true }) } }),
+      call({ display: 'bubble', micMuted: true, members: { 'u-a': peer() } }),
+    ]) {
+      expect(icons(renderToStaticMarkup(<CallBubble call={active} />))).toEqual([]);
     }
   });
 });

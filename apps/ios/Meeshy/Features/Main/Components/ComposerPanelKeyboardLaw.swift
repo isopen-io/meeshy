@@ -23,11 +23,11 @@ nonisolated enum ComposerKeyboardMargin: Equatable, Sendable {
 
 /// Les hôtes de `UniversalComposerBar` ; chacun se déclare par `.composerBarHost(_:)`.
 nonisolated enum ComposerBarHost: CaseIterable, Sendable {
-    case conversation, preview, storyViewer, mediaReply, postDetail, feedComments, profileQuick
+    case conversation, preview, storyViewer, mediaReply, postDetail, feedComments, profileQuick, bringReply
 
     var keyboardMargin: ComposerKeyboardMargin {
         switch self {
-        case .conversation, .preview: .system
+        case .conversation, .preview, .bringReply: .system
         case .storyViewer, .mediaReply, .postDetail, .feedComments, .profileQuick: .host
         }
     }

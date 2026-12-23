@@ -1,48 +1,66 @@
 import CoreGraphics
 import Foundation
 
-/// Seuils et plancher de la poignée du panneau d'ajout. La DÉCISION du
-/// relâcher appartient aux détentes (`ComposerPanelDetents.settle`, #22694) :
-/// tirer vers le haut fait grandir le panneau de détente en détente, tirer
-/// vers le bas le replie puis le referme. La photothèque complète ne s'ouvre
-/// plus par la poignée, seulement par « Toute la photothèque » (#22694). `nonisolated` : la cible infère `@MainActor` par défaut.
+/// Seuils et plancher de la poignée du panneau d'ajout. `nonisolated` : la cible infère `@MainActor` par défaut.
 nonisolated enum ComposerPanelHandleLaw {
     /// 44 pt : au-delà du bruit d'un tap, et c'est la cible tactile minimale des
     /// HIG — une distance que la main connaît déjà.
     static let closeThreshold: CGFloat = 44
-    /// Le tiroir replié sous le doigt garde une rangée de vignettes : c'est
-    /// aussi le plancher du panneau qui cède à son hôte (`ComposerPanelFrame`).
+    /// Le plancher du panneau qui cède à son hôte (`ComposerPanelFrame`) : une rangée de vignettes.
     static let minimumHeight: CGFloat = 96
 }
 
-/// **La poignée suit le doigt** (#21963, #22694) : pendant le geste, le panneau
-/// grandit ou se replie sous le doigt, 1 pour 1, image par image ; au
-/// relâcher, les détentes décident et le ressort du kit pose la hauteur.
-/// Machine pure, comme `RecordingGestureTrack` pour le micro.
+/// **La poignée suit le doigt, et le panneau reste où il s'arrête** (#21963, #26142) : 1 pour 1 pendant le geste,
+/// sans palier, ressort ni élan au relâcher. Machine pure, comme `RecordingGestureTrack` pour le micro.
 nonisolated struct ComposerPanelHandleTrack: Equatable, Sendable {
+    /// La hauteur laissée par le doigt, tant que la détente dont elle tient lieu n'est pas changée d'ailleurs.
+    private struct Rest: Equatable, Sendable {
+        let height: CGFloat
+        let band: ComposerPanelDetent
+    }
+
     private(set) var translation: CGFloat = 0
+    private var rest: Rest?
+
+    var isDragging: Bool { translation != 0 }
 
     mutating func drag(_ translation: CGFloat) {
         self.translation = translation
     }
 
-    /// La hauteur sous le doigt : entre une rangée de vignettes et la plus haute que le doigt
-    /// porte (`ComposerPanelDetents.reach`) — la grande, ou la fenêtre quand la galerie est offerte.
+    /// La hauteur où le panneau repose : celle du doigt, sinon celle de sa détente.
+    func restingHeight(for detent: ComposerPanelDetent, in detents: ComposerPanelDetents) -> CGFloat {
+        guard let rest, rest.band == detent else { return detents.height(detent) }
+        return min(rest.height, detents.ceiling)
+    }
+
+    /// La hauteur vivante. Sous le doigt, le panneau descend jusqu'à la poignée : rien ne le retient avant.
     func height(from detent: ComposerPanelDetent, in detents: ComposerPanelDetents) -> CGFloat {
-        let floor = min(ComposerPanelHandleLaw.minimumHeight, detents.compact)
-        return min(max(detents.height(detent) - translation, floor), detents.reach(from: detent))
+        let resting = restingHeight(for: detent, in: detents)
+        guard isDragging else { return resting }
+        return min(max(resting - translation, ComposerPanelHandleLaw.closeThreshold), detents.ceiling)
     }
 
-    /// Décide, puis rend la poignée à zéro : la détente choisie prend le relais.
-    mutating func release(from detent: ComposerPanelDetent, translation: CGFloat, predicted: CGFloat,
-                          in detents: ComposerPanelDetents) -> ComposerPanelSettle {
+    /// Le relâcher garde la hauteur du doigt et rend la détente dont elle tient lieu ; `nil`, le panneau se ferme.
+    mutating func release(from detent: ComposerPanelDetent, translation: CGFloat,
+                          in detents: ComposerPanelDetents) -> ComposerPanelDetent? {
+        self.translation = translation
+        let outcome = detents.release(at: height(from: detent, in: detents))
+        guard case .rest(let height) = outcome else { return nil }
+        let band = detents.band(at: height)
         self.translation = 0
-        return detents.settle(from: detent, translation: translation, predicted: predicted)
+        rest = Rest(height: height, band: band)
+        return band
     }
 
-    /// Le système a repris le doigt : le panneau reprend sa détente.
+    /// Le système a repris le doigt : le panneau reprend sa hauteur d'avant le geste.
     mutating func interrupt() {
         translation = 0
+    }
+
+    /// Une hauteur posée sans doigt (ouverture, clavier, VoiceOver) efface celle du doigt.
+    mutating func forget() {
+        self = Self()
     }
 }
 
@@ -53,8 +71,8 @@ nonisolated struct ComposerPanelHandleTrack: Equatable, Sendable {
 nonisolated enum ComposerPanelKeyboardHandoff {
     /// Le temps du repli avant de rendre le clavier : nul depuis la compacte,
     /// la durée du ressort `.rise` sinon.
-    static func foldDelay(from detent: ComposerPanelDetent, riseMilliseconds: Int) -> TimeInterval {
-        detent == .compact ? 0 : TimeInterval(max(0, riseMilliseconds)) / 1000
+    static func foldDelay(folded: Bool, riseMilliseconds: Int) -> TimeInterval {
+        folded ? 0 : TimeInterval(max(0, riseMilliseconds)) / 1000
     }
 }
 
