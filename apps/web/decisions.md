@@ -6689,3 +6689,15 @@ Les témoins de la table (`routes/admin-screens-served-under-adm.test.ts`, `lib/
 **Fail-closed gardé.** Fermer la notification ne répond rien ; sans réponse rien ne s'enregistre. Aucun événement socket ni champ ne change (#9223) : la réponse part par `call:recording-consent`, inchangé. Sans service worker ni permission de notifier, la carte reste seule — dégradation silencieuse.
 
 **Écart assumé.** Hors onglet (navigateur fermé), la page ne vit plus et la demande n'a plus personne pour la porter : pas de push serveur dans ce lot.
+
+## D-276 — « Imager » est un seul atelier, rangé en sections et facettes : on ne voit que le réglage qu'on a ouvert (2026-12-23, #25964, #25965)
+
+**Décision.** Un message, un commentaire et une publication ouvrent le même composant (`routes/thread-export-sheet.tsx`). Ce qu'il montre ne dépend que de ce que la carte porte : `lib/export/imager-facets.ts` en tire les sections (Style, Contenu, Médias, Lien, Format) et leurs facettes, et une seule ligne de réglages est rendue à la fois. Les vecteurs `packages/shared/fixtures/imager/*.vectors.json` disent la même loi aux trois plateformes ; la vue est décrite par `docs/product/imager-vue-finale.md`.
+
+**Pourquoi.** L'ancien plateau à onglets additionnait ses réglages : chaque ajout alourdissait tous les écrans. Une facette qui n'a pas d'effet n'existe pas (loi 4), et rouvrir une section rend la dernière facette ouverte.
+
+**Le lancement.** `lib/export/imager-door.ts` fait taire ce qui joue au geste, avant le chargement ; rien ne repart seul, sauf une story ou un réel que l'atelier recouvrait. L'atelier se précharge au doigt posé (`preloadImager`, `components/imager-wand.tsx`), et un message ne l'embarque plus dans le chunk du fil. Un envoi demandé avant que la carte soit prête est retenu, puis part.
+
+**Le cadrage.** Il se fait dans l'aperçu (glisser, pincer, double toucher, molette, clavier). La carte se peint en direct pendant le geste ; l'image à livrer ne se repeint qu'une fois le doigt posé.
+
+**Limites assumées.** L'aperçu d'un lien ne lit que les publications publiques de Meeshy : un site externe refuse la lecture depuis un navigateur, et la voie serveur est une décision produit ouverte (#25968). La transcription, le minuteur et l'extrait d'un son ne sont pas offerts sur le web.
