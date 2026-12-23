@@ -734,7 +734,7 @@ struct RootView: View {
         return RootConversationOpener(router: router, knownConversations: { list.conversations })
     }
 
-    private var notificationNavigator: RootNotificationNavigator {
+    var notificationNavigator: RootNotificationNavigator {
         RootNotificationNavigator(router: router, conversationOpener: conversationOpener)
     }
 
