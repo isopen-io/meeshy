@@ -64,6 +64,7 @@ final class ProfileBringViewModel: ObservableObject {
         switch outcome {
         case .sent(let sent):
             center.didSend(sent)
+            if let message { center.inscribe(message, of: sent) }
             ringing = sent
             availability = current.counted(perDay: sent.perDay, remainingToday: sent.remainingToday)
             HapticFeedback.success()

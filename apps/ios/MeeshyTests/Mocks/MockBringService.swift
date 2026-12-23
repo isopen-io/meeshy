@@ -97,13 +97,13 @@ final class FakeBringPortraits: BringPortraitResolving {
 
 @MainActor
 final class FakeBringNotices: BringNoticing {
-    private(set) var notSent: [BringStopReply] = []
+    private(set) var notSent: [String] = []
     private(set) var retry: (() -> Void)?
 
     nonisolated deinit {}
 
-    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void) {
-        notSent.append(reply)
+    func notSent(_ text: String, retry: @escaping () -> Void) {
+        notSent.append(text)
         self.retry = retry
     }
 }

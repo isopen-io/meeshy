@@ -54,6 +54,10 @@ struct ShareSendRequest {
     let chosenDurationSeconds: Int?
     /// Source chiffrée : la copie se refait sur l'appareil (D7).
     let copyOnDevice: Bool
+    /// Le sticker que la pièce représente (#26050) : sans lui, elle arriverait comme une image.
+    var sticker: MessageSticker?
+    /// Le Bring auquel cet envoi répond (#26050).
+    var bringLink: BringLink?
 }
 
 /// L'issue d'un envoi vers UN destinataire, telle que sa ligne la dit (V6).
@@ -70,11 +74,16 @@ enum ShareDeliveryOutcome: Equatable {
     }
 }
 
+/// Envoyer, et rien d'autre : tout ce qu'une zone d'écriture hors de la conversation demande.
+@MainActor
+protocol ShareDelivering: AnyObject {
+    func deliver(_ request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome
+}
+
 /// **Qui envoie** — injecté dans l'écran, pour que l'extension de partage puisse
 /// fournir le sien (relais vers l'app, D7) sans singleton de l'app.
 @MainActor
-protocol ShareDispatching: AnyObject {
-    func deliver(_ request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome
+protocol ShareDispatching: ShareDelivering {
     /// « Créer un groupe avec… » (D12) : la conversation créée, ou `nil`.
     func createGroup(with people: [ShareRecipient]) async -> ShareRecipient?
     /// Publier la pièce désignée en story, post ou réel (D2).

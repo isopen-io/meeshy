@@ -178,7 +178,7 @@ final class BringNotificationCategoryTests: XCTestCase {
 
         let bring = try XCTUnwrap(registered.first { $0.identifier == "BRING" })
         XCTAssertEqual(bring.actions.map(\.identifier),
-                       [MeeshyNotificationAction.stopBring.rawValue] + BringStopReply.allCases.map(BringNotificationReply.identifier))
+                       [MeeshyNotificationAction.stopBring.rawValue] + BringPhrases.quickReplies.map(BringNotificationReply.identifier))
         XCTAssertEqual(bring.actions.prefix(2).map(\.title), [BringRingWording.stop, BringPhrases.text(.ok)])
         XCTAssertTrue(bring.actions.allSatisfy { !$0.options.contains(.foreground) }, "aucune n'ouvre l'app")
     }
@@ -205,7 +205,7 @@ final class BringStopActionTests: XCTestCase {
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
             openNotification: { _ in opened += 1 },
-            stopBring: { id, reply in stopped.append(id); replies.append(reply) }
+            stopBring: { id, reply, _ in stopped.append(id); replies.append(reply) }
         )
 
         await sut.handle(
@@ -218,11 +218,11 @@ final class BringStopActionTests: XCTestCase {
         XCTAssertEqual(replies, [nil], "« Arrêter » ne répond rien")
         XCTAssertEqual(opened, 0)
 
-        for reply in BringStopReply.allCases {
+        for reply in BringPhrases.quickReplies {
             await sut.handle(actionIdentifier: BringNotificationReply.identifier(reply),
                              userInfo: ["type": "bring", "bringId": "b1"], replyText: nil)
         }
-        XCTAssertEqual(replies, [nil] + BringStopReply.allCases, "chaque réponse envoie la sienne")
+        XCTAssertEqual(replies, [nil] + BringPhrases.quickReplies, "chaque réponse envoie la sienne")
         XCTAssertEqual(opened, 0)
     }
 
@@ -233,7 +233,7 @@ final class BringStopActionTests: XCTestCase {
             backgroundTasks: InertBackgroundTasks(),
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
-            stopBring: { id, reply in stopped.append(id); replies.append(reply) }
+            stopBring: { id, reply, _ in stopped.append(id); replies.append(reply) }
         )
 
         await sut.handle(actionIdentifier: MeeshyNotificationAction.stopBring.rawValue, userInfo: ["type": "bring"], replyText: nil)

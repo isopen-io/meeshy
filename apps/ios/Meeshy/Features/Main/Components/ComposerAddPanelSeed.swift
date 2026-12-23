@@ -174,6 +174,11 @@ nonisolated extension ComposerAddPanelSeed {
         destination: .conversation, accepts: [.photo, .video, .document, .audio, .emoji], initialTab: .gallery,
         selection: .multiple(limit: 10))
 
+    /// **La réponse à un Bring** (#26050) : photos, vidéos, sticker et emoji. Le reste se fait dans la conversation.
+    static let bringReply = ComposerAddPanelSeed(
+        destination: .conversation, accepts: [.photo, .video, .sticker, .emoji], initialTab: .gallery,
+        selection: .multiple(limit: 10))
+
     /// **Une scène** (story) : la feuille « Ajouter à la scène » (écran C1),
     /// ouverte sur l'onglet que la porte demande.
     static func scene(opening tab: ComposerDrawerTab = .gallery) -> ComposerAddPanelSeed {

@@ -924,6 +924,8 @@
 		27E2537B8F7A8B4537910BBA /* ComposerFormatDenialReasonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 298ACE429235453C2DDF16A3 /* ComposerFormatDenialReasonTests.swift */; };
 		280D446CBE13CE3881A47A65 /* NSESignedOutBannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAD0C4F067F8CD0B97A72850 /* NSESignedOutBannerTests.swift */; };
 		281CE1314E65C5C3B107C073 /* BringCenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CBFB222FA89C803351A56AB /* BringCenterTests.swift */; };
+		D39CE507F902E26591C85C28 /* BringReplyPhotoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856F70718E98B7AA5A889FEC /* BringReplyPhotoTests.swift */; };
+		50DAF890FFF80A599CC507CE /* BringReplyModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F06A92AB6270810C9686C28E /* BringReplyModelTests.swift */; };
 		ACCDC4DDB1CCFEC2A555A09A /* BringMarkIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BC7F0A0DA7CFD5E7DADE3EC /* BringMarkIndicatorTests.swift */; };
 		3BD062340F31588D5AD519A6 /* BringReplyOpeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DC1EE92269FD10D1454961A /* BringReplyOpeningTests.swift */; };
 		282CBB2CFAC07A04A0B2CC3E /* ContentOpenTrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B608782D0727262C9642EF /* ContentOpenTrace.swift */; };
@@ -3247,6 +3249,10 @@
 		59B7EBF357B9E5E034D4BA33 /* BringStopControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B193BD42DDB8C23BB601AB /* BringStopControl.swift */; };
 		426D9209ED62E09AEFF219BF /* BringSendSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBA8799B14B8E30D0902C84E /* BringSendSheet.swift */; };
 		1EAC4C8A8339BF9B2F50A086 /* BringReplyPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D2A147672A8AB96F3EF56B /* BringReplyPanel.swift */; };
+		27FEC3D1CB84A6821DA26B9D /* BringRingHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45BC5083B89E2012BC50B06 /* BringRingHost.swift */; };
+		F5891B00B88906AE652D9B89 /* BringReplyComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F174492793F96ED1664EDBA /* BringReplyComposer.swift */; };
+		E636E92A49673250B4FCAFDD /* BringReplyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451AD2AC7CF30BB66B5618AF /* BringReplyModel.swift */; };
+		99026272CBFCD718E14B2EA3 /* BringWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DCEDF04BFF5B6E47CABEF11 /* BringWords.swift */; };
 		6C9D39B2793B5A923DC5853E /* BringMarkIndicator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5010B5E7017DB66C179ED651 /* BringMarkIndicator.swift */; };
 		039B4798F709C2436C798261 /* BringReplyCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4C95F72D6439379346C5ED /* BringReplyCarousel.swift */; };
 		B6A43FE475486E3D880D6DA6 /* BringPhrases.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E4047C34DF210F25E12988 /* BringPhrases.swift */; };
@@ -4489,6 +4495,7 @@
 		C4689CB21BAD67F55A63379C /* FeedCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51CBD9D4595D55D4084DA759 /* FeedCache.swift */; };
 		C489379ED06EEDDED9BD15CF /* ConversationVideoPoster.swift in Sources */ = {isa = PBXBuildFile; fileRef = 535FCD1928EE3612A7BC5E8B /* ConversationVideoPoster.swift */; };
 		C48BE13E69A8F0E9852EE31C /* ProfileQuickComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC58D2B870438661283AC212 /* ProfileQuickComposer.swift */; };
+		566A1C66342253F19B832A3E /* QuickComposerBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D29CC931462E5A8E3391F84 /* QuickComposerBar.swift */; };
 		C48DD789B0F69E7F5E0D4BED /* ConversationCommandHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 365DD99F60F37D510CF56375 /* ConversationCommandHandler.swift */; };
 		C49A766E81E4F7415CDC0676 /* ScrollTimePillLaw.swift in Sources */ = {isa = PBXBuildFile; fileRef = E89B64F78618016FFD4C520A /* ScrollTimePillLaw.swift */; };
 		C4A3C834B8693BA787CA3F79 /* BatteryAskCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57CBCAE4A82AD722FC910F0F /* BatteryAskCenter.swift */; };
@@ -6710,6 +6717,10 @@
 		13B193BD42DDB8C23BB601AB /* BringStopControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringStopControl.swift; sourceTree = "<group>"; };
 		DBA8799B14B8E30D0902C84E /* BringSendSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringSendSheet.swift; sourceTree = "<group>"; };
 		16D2A147672A8AB96F3EF56B /* BringReplyPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyPanel.swift; sourceTree = "<group>"; };
+		C45BC5083B89E2012BC50B06 /* BringRingHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringRingHost.swift; sourceTree = "<group>"; };
+		4F174492793F96ED1664EDBA /* BringReplyComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyComposer.swift; sourceTree = "<group>"; };
+		451AD2AC7CF30BB66B5618AF /* BringReplyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyModel.swift; sourceTree = "<group>"; };
+		8DCEDF04BFF5B6E47CABEF11 /* BringWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringWords.swift; sourceTree = "<group>"; };
 		5010B5E7017DB66C179ED651 /* BringMarkIndicator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringMarkIndicator.swift; sourceTree = "<group>"; };
 		1F4C95F72D6439379346C5ED /* BringReplyCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyCarousel.swift; sourceTree = "<group>"; };
 		A5E4047C34DF210F25E12988 /* BringPhrases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringPhrases.swift; sourceTree = "<group>"; };
@@ -9505,6 +9516,8 @@
 		9CB3A5A7680E782586F66C30 /* VoIPDedupRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoIPDedupRing.swift; sourceTree = "<group>"; };
 		9CBB0B649819C59112039A17 /* MessageDayGroupingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageDayGroupingTests.swift; sourceTree = "<group>"; };
 		9CBFB222FA89C803351A56AB /* BringCenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringCenterTests.swift; sourceTree = "<group>"; };
+		856F70718E98B7AA5A889FEC /* BringReplyPhotoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyPhotoTests.swift; sourceTree = "<group>"; };
+		F06A92AB6270810C9686C28E /* BringReplyModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyModelTests.swift; sourceTree = "<group>"; };
 		7BC7F0A0DA7CFD5E7DADE3EC /* BringMarkIndicatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringMarkIndicatorTests.swift; sourceTree = "<group>"; };
 		0DC1EE92269FD10D1454961A /* BringReplyOpeningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyOpeningTests.swift; sourceTree = "<group>"; };
 		9CC1D6AC8129FB55909A3395 /* StoryViewerRequestOriginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryViewerRequestOriginTests.swift; sourceTree = "<group>"; };
@@ -10493,6 +10506,7 @@
 		CC24FC30326F7124BACBB7EC /* ConversationChipAutoScrollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationChipAutoScrollTests.swift; sourceTree = "<group>"; };
 		CC3A8B00A453CE869B99BB52 /* CallPipMorph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPipMorph.swift; sourceTree = "<group>"; };
 		CC58D2B870438661283AC212 /* ProfileQuickComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileQuickComposer.swift; sourceTree = "<group>"; };
+		8D29CC931462E5A8E3391F84 /* QuickComposerBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickComposerBar.swift; sourceTree = "<group>"; };
 		CC60BD852E82EA051BE85738 /* StatsTimelineChartAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsTimelineChartAccessibilityTests.swift; sourceTree = "<group>"; };
 		CC730DC0CE5B5067CD4379DF /* PostDetailRefusalLooksLikeReelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostDetailRefusalLooksLikeReelTests.swift; sourceTree = "<group>"; };
 		CCA220E05F4AC00811BC3612 /* ListingViewabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListingViewabilityTests.swift; sourceTree = "<group>"; };
@@ -16946,6 +16960,10 @@
 				13B193BD42DDB8C23BB601AB /* BringStopControl.swift */,
 				DBA8799B14B8E30D0902C84E /* BringSendSheet.swift */,
 				16D2A147672A8AB96F3EF56B /* BringReplyPanel.swift */,
+				C45BC5083B89E2012BC50B06 /* BringRingHost.swift */,
+				4F174492793F96ED1664EDBA /* BringReplyComposer.swift */,
+				451AD2AC7CF30BB66B5618AF /* BringReplyModel.swift */,
+				8DCEDF04BFF5B6E47CABEF11 /* BringWords.swift */,
 				5010B5E7017DB66C179ED651 /* BringMarkIndicator.swift */,
 				1F4C95F72D6439379346C5ED /* BringReplyCarousel.swift */,
 				A5E4047C34DF210F25E12988 /* BringPhrases.swift */,
@@ -17304,6 +17322,7 @@
 				02F7F568421179A511FE95E1 /* ProfileCircleViewModel.swift */,
 				47D59A66AB3884EA4CAAD1F6 /* ProfileLiveSource.swift */,
 				CC58D2B870438661283AC212 /* ProfileQuickComposer.swift */,
+				8D29CC931462E5A8E3391F84 /* QuickComposerBar.swift */,
 				B41BFA321C2ABF82257C6B1D /* ProfileQuickComposerModel.swift */,
 				6B84B2D89B8A1CB4FC846BFD /* RequestsTab.swift */,
 				1186A67AF3496D57A908C9C9 /* RequestsViewModel.swift */,
@@ -17761,6 +17780,8 @@
 			children = (
 				BCD98448C6F2532706FB4F87 /* BringAlarmPlanTests.swift */,
 				9CBFB222FA89C803351A56AB /* BringCenterTests.swift */,
+				856F70718E98B7AA5A889FEC /* BringReplyPhotoTests.swift */,
+				F06A92AB6270810C9686C28E /* BringReplyModelTests.swift */,
 				7BC7F0A0DA7CFD5E7DADE3EC /* BringMarkIndicatorTests.swift */,
 				0DC1EE92269FD10D1454961A /* BringReplyOpeningTests.swift */,
 				6276F75C9BA270E9F62D0ABC /* BringRemainingBadgeTests.swift */,
@@ -20039,6 +20060,10 @@
 				59B7EBF357B9E5E034D4BA33 /* BringStopControl.swift in Sources */,
 				426D9209ED62E09AEFF219BF /* BringSendSheet.swift in Sources */,
 				1EAC4C8A8339BF9B2F50A086 /* BringReplyPanel.swift in Sources */,
+				27FEC3D1CB84A6821DA26B9D /* BringRingHost.swift in Sources */,
+				F5891B00B88906AE652D9B89 /* BringReplyComposer.swift in Sources */,
+				E636E92A49673250B4FCAFDD /* BringReplyModel.swift in Sources */,
+				99026272CBFCD718E14B2EA3 /* BringWords.swift in Sources */,
 				6C9D39B2793B5A923DC5853E /* BringMarkIndicator.swift in Sources */,
 				039B4798F709C2436C798261 /* BringReplyCarousel.swift in Sources */,
 				B6A43FE475486E3D880D6DA6 /* BringPhrases.swift in Sources */,
@@ -22313,6 +22338,7 @@
 				56F3126667BB07F3D04A29EC /* ProfilePublicationsSection.swift in Sources */,
 				93A8622D84A1F6F564AFBF5B /* ProfileQRScannerSheet.swift in Sources */,
 				C48BE13E69A8F0E9852EE31C /* ProfileQuickComposer.swift in Sources */,
+				566A1C66342253F19B832A3E /* QuickComposerBar.swift in Sources */,
 				6D490E0B8025DD27B8DEC399 /* ProfileQuickComposerModel.swift in Sources */,
 				30D4480B1BBCBE9435A45232 /* ProfileSaveTransport.swift in Sources */,
 				4F7B1345C1312E34C24BAA1E /* ProfileSavedContentRows.swift in Sources */,
@@ -23229,6 +23255,8 @@
 				E71BBEF16307495584E40EDA /* BridgeFormatterVectorTests.swift in Sources */,
 				CD797BEA3931B9D63E714752 /* BringAlarmPlanTests.swift in Sources */,
 				281CE1314E65C5C3B107C073 /* BringCenterTests.swift in Sources */,
+				D39CE507F902E26591C85C28 /* BringReplyPhotoTests.swift in Sources */,
+				50DAF890FFF80A599CC507CE /* BringReplyModelTests.swift in Sources */,
 				ACCDC4DDB1CCFEC2A555A09A /* BringMarkIndicatorTests.swift in Sources */,
 				3BD062340F31588D5AD519A6 /* BringReplyOpeningTests.swift in Sources */,
 				B568679A1C7227A85E2E0BA4 /* BringRemainingBadgeTests.swift in Sources */,

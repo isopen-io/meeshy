@@ -41,8 +41,8 @@ protocol BringPortraitResolving {
 /// la dit déjà à la personne qui a fait sonner, app ouverte ou fermée, une seule fois.
 @MainActor
 protocol BringNoticing {
-    /// Ma réponse n'est pas partie ; `retry` la renvoie.
-    func replyNotSent(_ reply: BringStopReply, retry: @escaping () -> Void)
+    /// Ces mots, une réponse ou le message d'un Bring, ne sont pas partis ; `retry` les renvoie.
+    func notSent(_ text: String, retry: @escaping () -> Void)
 }
 
 /// LE BRING SUR iOS (#13936, sous-lot `proche-bring@ios`, iso du web #16589) — l'état des Brings en vol, des deux
@@ -62,12 +62,17 @@ final class BringCenter: ObservableObject {
     private static let seenCap = 64
 
     @Published private(set) var incoming: BringIncoming?
+    /// Les réponses sont ouvertes : la sonnerie est coupée sur ce téléphone, et l'écran reste même si le Bring se termine.
+    @Published private(set) var isReplying = false
+    /// Le Bring affiché est terminé : ce qui s'écrit encore part comme un message.
+    @Published private(set) var isOver = false
     @Published private(set) var outgoing: [String: BringSent] = [:]
 
     private let service: BringProviding
     private let people: CirclePeopleResolving
     private let portraits: BringPortraitResolving?
     private let notices: BringNoticing?
+    let words: BringWordsSending?
     private let ringer: BringRinging
     private let now: () -> Date
     private let alarms: BringAlarmCoordinator
@@ -83,6 +88,7 @@ final class BringCenter: ObservableObject {
         people: CirclePeopleResolving,
         portraits: BringPortraitResolving? = nil,
         notices: BringNoticing? = nil,
+        words: BringWordsSending? = nil,
         ringer: BringRinging,
         ringEvents: AnyPublisher<BringRing, Never> = BringEvents.ring,
         stoppedEvents: AnyPublisher<BringStopped, Never> = BringEvents.stopped,
@@ -94,6 +100,7 @@ final class BringCenter: ObservableObject {
         self.people = people
         self.portraits = portraits
         self.notices = notices
+        self.words = words
         self.ringer = ringer
         self.now = now
         self.alarms = alarms
@@ -117,6 +124,7 @@ final class BringCenter: ObservableObject {
         let deadline = ring.deadline(now: now())
         guard deadline > now() else { return remember(ring.bringId) }
         if let previous = incoming { remember(previous.id) }
+        (isReplying, isOver) = (false, false)
         incoming = BringIncoming(ring: ring, name: name.flatMap { $0.isEmpty ? nil : $0 }, avatarURL: avatarURL, deadline: deadline)
         ringer.startRinging()
         HapticFeedback.warning()
@@ -129,6 +137,8 @@ final class BringCenter: ObservableObject {
     /// « Arrêter », sur l'écran comme sur l'alarme système : le son cesse avant que le réseau réponde, l'arrêt se propage
     /// à mes autres appareils, et rien n'est répondu.
     func stop(bringId: String) {
+        isReplying = false
+        guard !isOver else { return dismiss() }
         end(bringId)
         let service = self.service
         Task { try? await service.stop(bringId: bringId) }
@@ -138,32 +148,93 @@ final class BringCenter: ObservableObject {
     /// avec de quoi le reprendre ; il ne refait rien sonner. Un Bring déjà terminé ne se répond plus : ni un second
     /// toucher, ni un menu resté ouvert après l'échéance n'envoient rien.
     func answer(_ reply: BringStopReply, to bringId: String) {
-        guard incoming?.id == bringId else { return }
+        guard let ring = incoming?.ring, ring.bringId == bringId else { return }
+        let wasOver = isOver
+        isReplying = false
         end(bringId)
-        send(reply, bringId: bringId)
+        dismiss()
+        Task { await self.deliver(reply, bringId: bringId, to: ring.fromUserId, isOver: wasOver) }
+    }
+
+    // MARK: - Les réponses ouvertes
+
+    /// Ouvrir les réponses coupe le son ici, sans rien annoncer : le Bring sonne encore pour la personne qui l'a envoyé.
+    func openReplies(to bringId: String) {
+        guard incoming?.id == bringId, !isReplying else { return }
+        isReplying = true
+        ringer.stopRinging()
+        let alarms = self.alarms
+        Task { await alarms.cancel(bringId: bringId) }
+    }
+
+    /// Fermer sans envoyer revient à l'écran, silencieux ; un Bring terminé entre-temps le quitte.
+    func closeReplies() {
+        isReplying = false
+        if isOver { dismiss() }
+    }
+
+    /// Un message écrit part : la sonnerie s'arrête partout, sans réponse, et l'écran attend que le message soit parti.
+    func stopToWrite(to bringId: String) {
+        guard incoming?.id == bringId, isReplying, !isOver else { return }
+        end(bringId)
+        let service = self.service
+        Task { try? await service.stop(bringId: bringId) }
+    }
+
+    private func dismiss() {
+        (incoming, isOver) = (nil, false)
     }
 
     /// Les mêmes gestes sur la bannière, attendus : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
     /// que le temps de sa réponse. `nil` : « Arrêter ».
-    func stopAndWait(bringId: String, reply: BringStopReply?) async {
+    func stopAndWait(bringId: String, reply: BringStopReply?, from userId: String?) async {
+        isReplying = false
         end(bringId)
-        await deliver(reply, bringId: bringId)
+        guard let reply else { return _ = try? await service.stop(bringId: bringId) }
+        await deliver(reply, bringId: bringId, to: userId, isOver: false)
     }
 
-    private func send(_ reply: BringStopReply, bringId: String) {
-        Task { await self.deliver(reply, bringId: bringId) }
+    /// Une conversation en clair : la réponse part avec l'arrêt, et le serveur l'inscrit. Chiffrée, ou pas encore connue :
+    /// l'arrêt part seul, sans attendre, puis la phrase suit comme un message, sous le régime de la conversation.
+    private func deliver(_ reply: BringStopReply, bringId: String, to userId: String?, isOver: Bool) async {
+        let text = BringPhrases.text(reply)
+        let known = isOver ? nil : await sealed(with: userId)
+        guard let words, let userId, known != false else {
+            do {
+                try await service.stop(bringId: bringId, reply: reply)
+            } catch {
+                notices?.notSent(text) { [weak self] in
+                    Task { await self?.deliver(reply, bringId: bringId, to: userId, isOver: isOver) }
+                }
+            }
+            return
+        }
+        if !isOver { try? await service.stop(bringId: bringId) }
+        await send(.phrase(text, link: .reply(to: bringId))) { try await words.send($0, to: userId) }
     }
 
-    private func deliver(_ reply: BringStopReply?, bringId: String) async {
+    private func sealed(with userId: String?) async -> Bool? {
+        guard let words, let userId else { return nil }
+        return await words.isSealed(with: userId)
+    }
+
+    /// La reprise renvoie les MÊMES mots : un message déjà arrivé ne se double pas.
+    private func send(_ outgoing: BringWords, by send: @escaping @MainActor (BringWords) async throws -> Void) async {
         do {
-            try await service.stop(bringId: bringId, reply: reply)
+            try await send(outgoing)
         } catch {
-            guard let reply else { return }
-            notices?.replyNotSent(reply) { [weak self] in self?.send(reply, bringId: bringId) }
+            notices?.notSent(outgoing.text) { [weak self] in Task { await self?.send(outgoing, by: send) } }
         }
     }
 
     // MARK: - Envoyer
+
+    /// Le message qui accompagne la sonnerie, inscrit chiffré par l'app quand le serveur ne peut pas le lire.
+    func inscribe(_ message: BringMessage, of sent: BringSent) {
+        guard let words else { return }
+        let outgoing = BringWords.phrase(BringPhrases.text(message), link: .sent(sent.bringId))
+        Task { await self.send(outgoing) { try await words.sendIfSealed($0, to: sent.toUserId) } }
+    }
 
     func didSend(_ sent: BringSent) {
         outgoing[sent.toUserId] = sent
@@ -201,8 +272,8 @@ final class BringCenter: ObservableObject {
         Task { await alarms.cancel(bringId: bringId) }
         timers.removeValue(forKey: bringId)?.cancel()
         if incoming?.id == bringId {
-            incoming = nil
             ringer.stopRinging()
+            if isReplying { isOver = true } else { incoming = nil }
         }
         outgoing = outgoing.filter { $0.value.bringId != bringId }
     }

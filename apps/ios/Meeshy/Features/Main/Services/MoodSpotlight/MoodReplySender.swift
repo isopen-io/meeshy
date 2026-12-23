@@ -16,6 +16,16 @@ protocol StoryReplySending: Sendable {
     func sendReply(_ text: String, postId: String, authorId: String) async throws -> String
 }
 
+/// Des mots envoyés depuis un autre écran que la conversation, et ce à quoi ils répondent : une publication, ou un Bring.
+nonisolated struct DirectReply: Sendable {
+    let text: String
+    /// `nil` : la langue se lit dans le texte.
+    var language: String?
+    var storyId: String?
+    var bringLink: BringLink?
+    var clientMessageId = ClientMessageId.generate()
+}
+
 @MainActor
 final class MoodReplySender: MoodReplySending, StoryReplySending {
     nonisolated deinit {}
@@ -73,14 +83,20 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     }
 
     func sendReply(_ text: String, postId: String, authorId: String) async throws -> String {
+        try await send(DirectReply(text: text, storyId: postId), to: authorId)
+    }
+
+    /// `onlyIfSealed` : rien ne part vers une conversation en clair, où le serveur a déjà inscrit ces mots.
+    func send(_ reply: DirectReply, to authorId: String, onlyIfSealed: Bool = false) async throws -> String {
         let conversation = try await DirectConversationResolver.resolve(with: authorId, conversations: conversations,
                                                                         ledger: destinationGuard.ledger)
-        let language = ConversationViewModel.composeLanguage(for: text, preferred: await composingLanguages())
+        let detected = ConversationViewModel.composeLanguage(for: reply.text, preferred: await composingLanguages())
+        let language = reply.language ?? detected
         guard await destinationGuard.seals(conversation.id, served: [conversation.encryptionMode]) else {
-            try await sendThroughOutbox(text, language: language, storyId: postId, conversationId: conversation.id)
+            if !onlyIfSealed { try await sendThroughOutbox(reply, language: language, conversationId: conversation.id) }
             return conversation.id
         }
-        try await sendSealed(text, language: language, storyId: postId, to: authorId, conversationId: conversation.id)
+        try await sendSealed(reply, language: language, to: authorId, conversationId: conversation.id)
         return conversation.id
     }
 
@@ -89,11 +105,11 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     /// chiffrée, la réponse part sous libsignal, pour chaque appareil, et
     /// n'entre jamais dans la file (qui rejoue en clair). Ailleurs elle part en
     /// clair, même vers un pair qui a des clés : la passerelle y refuse un chiffré.
-    private func sendSealed(_ text: String, language: String, storyId: String, to peerUserId: String, conversationId: String) async throws {
+    private func sendSealed(_ reply: DirectReply, language: String, to peerUserId: String, conversationId: String) async throws {
         guard let senderUserId = currentUserId(), !senderUserId.isEmpty else { throw EndToEndSendRefusal.recipientUnsealable }
-        let clientMessageId = ClientMessageId.generate()
+        let clientMessageId = reply.clientMessageId
         let content = E2EEContent(
-            text: text, language: language, replyTo: nil,
+            text: reply.text, language: language, replyTo: nil,
             conversationId: conversationId, clientMessageId: clientMessageId, sentAt: Date()
         )
         guard await endToEnd.remember(content, from: senderUserId, as: [clientMessageId]) else {
@@ -102,10 +118,12 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         let messages = messages
         let sent = try await endToEnd.deliver(content, from: senderUserId, to: peerUserId) { sealed in
             do {
-                return try await messages.send(conversationId: conversationId, request: .libsignal(
-                    clientMessageId: clientMessageId, storyReplyToId: storyId, senderDeviceId: sealed.senderDeviceId,
+                var request = SendMessageRequest.libsignal(
+                    clientMessageId: clientMessageId, storyReplyToId: reply.storyId, senderDeviceId: sealed.senderDeviceId,
                     envelopes: sealed.envelopes, unapprovedOwnDevices: sealed.unapprovedOwnDevices
-                ))
+                )
+                request.bringLink = reply.bringLink
+                return try await messages.send(conversationId: conversationId, request: request)
             } catch let error as MeeshyError {
                 if case .rejected(let rejection) = error, let mismatch = rejection.e2eeMismatch { throw mismatch }
                 throw error
@@ -120,14 +138,15 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     /// citation, puis l'envoi direct tente sa chance. Hors ligne, la file la
     /// rejoue au retour du réseau ; le serveur déduplique par `clientMessageId`.
     /// Une réponse CHIFFRÉE n'entre jamais dans la file, qui rejoue en clair.
-    private func sendThroughOutbox(_ text: String, language: String, storyId: String, conversationId: String) async throws {
-        let item = OfflineQueueItem(
+    private func sendThroughOutbox(_ reply: DirectReply, language: String, conversationId: String) async throws {
+        var item = OfflineQueueItem(
             conversationId: conversationId,
-            content: text,
-            clientMessageId: ClientMessageId.generate(),
+            content: reply.text,
+            clientMessageId: reply.clientMessageId,
             originalLanguage: language,
-            storyReplyToId: storyId
+            storyReplyToId: reply.storyId
         )
+        item.bringLink = reply.bringLink
         if let userId = currentUserId() {
             try? await messagePersistence.insertOptimistic(
                 MessageRecord.optimisticText(item: item, senderId: userId, replyToId: nil)
@@ -136,12 +155,14 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         await prepareReplyQueue()
         let queued = (try? await replyQueue.enqueue(item)) != nil
         do {
-            _ = try await messages.send(conversationId: conversationId, request: SendMessageRequest(
-                content: text,
+            var request = SendMessageRequest(
+                content: reply.text,
                 originalLanguage: language,
-                storyReplyToId: storyId,
+                storyReplyToId: reply.storyId,
                 clientMessageId: item.clientMessageId
-            ))
+            )
+            request.bringLink = reply.bringLink
+            _ = try await messages.send(conversationId: conversationId, request: request)
         } catch {
             guard !queued else { return }
             try? await messagePersistence.markOptimisticFailed(localId: item.clientMessageId, reason: error.localizedDescription)

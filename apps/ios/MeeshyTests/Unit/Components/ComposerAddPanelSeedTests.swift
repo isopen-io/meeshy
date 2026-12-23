@@ -138,7 +138,7 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         for path in ["Meeshy/Features/Main/Views/FeedCommentsSheet+Composer.swift",
                      "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift",
                      "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
-                     "Meeshy/Features/Contacts/ProfileQuickComposer.swift"] {
+                     "Meeshy/Features/Contacts/QuickComposerBar.swift"] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
             XCTAssertTrue(source.contains("onRecentMediaSelected:"), "\(path) : la Galerie n'est qu'une porte vers la photothèque.")
         }
@@ -197,8 +197,8 @@ final class ComposerAddPanelSeedTests: XCTestCase {
 
     /// Le message rapide d'un profil acceptait la vidéo et n'en montrait aucune (`matching: .images`).
     func test_profileQuick_pickerShowsWhatItsSeedAccepts_andImportsVideosByFile() throws {
-        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift"))
-        XCTAssertTrue(source.contains("matching: .accepting(ComposerAddPanelSeed.profileQuick.libraryKinds)"),
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Contacts/QuickComposerBar.swift"))
+        XCTAssertTrue(source.contains("matching: .accepting(seed.libraryKinds)"),
                       "Le sélecteur ne lit pas la graine.")
         XCTAssertFalse(source.contains("matching: .images"), "Le sélecteur cache les vidéos que la graine accepte.")
         XCTAssertTrue(source.contains("PickedMedia.loadVideoFile("), "Une vidéo choisie doit entrer par son fichier.")
@@ -226,7 +226,9 @@ final class ComposerAddPanelSeedTests: XCTestCase {
             "Meeshy/Features/Main/Views/PostDetailView+CommentComposer.swift": "addPanelSeed: .comment",
             "Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift": "addPanelSeed: .storyReply",
             "Meeshy/Features/Main/Views/MediaReplyComposerBar.swift": "addPanelSeed: .mediaReply",
-            "Meeshy/Features/Contacts/ProfileQuickComposer.swift": "addPanelSeed: .profileQuick",
+            "Meeshy/Features/Contacts/ProfileQuickComposer.swift": "seed: .profileQuick",
+            "Meeshy/Features/Contacts/QuickComposerBar.swift": "addPanelSeed: seed",
+            "Meeshy/Features/Bring/BringReplyComposer.swift": "seed: .bringReply",
             "Meeshy/Features/Main/Views/ConversationView+Composer.swift": "ComposerAddPanelSeed.conversation(",
             "Meeshy/Features/Composer/MeeshyComposerHost+Pickers.swift": ".scene(governedBy: selectedFormat",
         ]

@@ -11,6 +11,9 @@ struct BringRingView: View {
     let incoming: BringIncoming
     let onStop: () -> Void
     let onReply: (BringStopReply) -> Void
+    /// La zone libre du panneau ; `nil` : les phrases prêtes seules.
+    private let reply: BringReplyModel?
+    private let onChoosing: (Bool) -> Void
     private let loadImage: @MainActor (String) async -> UIImage?
     private let design: AppearanceDesign?
 
@@ -20,16 +23,23 @@ struct BringRingView: View {
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var shown: BringBackdropShown?
     @State private var isChoosing: Bool
+    @State private var isWriting: Bool
 
     /// `isChoosing` fige le panneau ouvert, pour une photo.
     init(incoming: BringIncoming,
          isChoosing: Bool = false,
+         isWriting: Bool = false,
+         reply: BringReplyModel? = nil,
+         onChoosing: @escaping (Bool) -> Void = { _ in },
          onStop: @escaping () -> Void,
          onReply: @escaping (BringStopReply) -> Void,
          loadImage: @escaping @MainActor (String) async -> UIImage? = BringBackdrop.load) {
         self.incoming = incoming
         self.onStop = onStop
         self.onReply = onReply
+        _isWriting = State(initialValue: isWriting)
+        self.reply = reply
+        self.onChoosing = onChoosing
         _isChoosing = State(initialValue: isChoosing)
         self.loadImage = loadImage
         design = BringBackdrop.signature(for: incoming.id)
@@ -58,30 +68,31 @@ struct BringRingView: View {
     var body: some View {
         GeometryReader { geo in
             VStack(spacing: isChoosing ? MeeshySpacing.md : MeeshySpacing.lg) {
-                if !(isChoosing && typeSize.isAccessibilitySize) {
+                if isChoosing {
+                    if !isWriting, !typeSize.isAccessibilitySize {
+                        announcement(.choosing(height: geo.size.height))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    replies
+                } else {
                     ViewThatFits(in: .vertical) {
-                        ForEach(BringRingLayout.ladder(isChoosing: isChoosing, height: geo.size.height), id: \.self) { step in
+                        ForEach(BringRingLayout.ladder(height: geo.size.height), id: \.self) { step in
                             announcement(step)
                         }
-                        ScrollView { announcement(.wordsOnly(isChoosing: isChoosing)) }
+                        ForEach(BringRingLayout.words, id: \.self) { step in
+                            announcement(step)
+                        }
+                        ScrollView { announcement(.wordsOnly) }
                     }
                     .frame(maxHeight: .infinity)
-                }
-                if isChoosing {
-                    BringReplyPanel(name: name, isDark: isDark,
-                                    onReply: onReply, onClose: { choose(false) })
-                        .padding(.horizontal, -MeeshySpacing.sm)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                if !isChoosing {
                     BringReplyCarousel(isDark: isDark, width: geo.size.width, onReply: onReply)
                         .padding(.horizontal, -MeeshySpacing.xxl)
                 }
-                gestures(height: geo.size.height)
+                if !isWriting { gestures(height: geo.size.height) }
             }
             .padding(.horizontal, MeeshySpacing.xxl)
             .padding(.bottom, MeeshySpacing.xl)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isChoosing ? .bottom : .center)
         }
         .background {
             BringBackdropView(design: design, shown: shown, isDark: isDark, isDenseEverywhere: typeSize.isAccessibilitySize)
@@ -108,6 +119,7 @@ struct BringRingView: View {
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .dynamicTypeSize(...step.titleLimit)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: step.spacing)
         }
@@ -155,7 +167,23 @@ struct BringRingView: View {
     private func choose(_ opens: Bool) {
         guard isChoosing != opens else { return }
         if opens { HapticFeedback.medium() }
+        isWriting = false
+        onChoosing(opens)
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isChoosing = opens }
+    }
+
+    /// Le panneau prend la place que l'annonce lui laisse ; pendant qu'on écrit, il ne garde que la barre.
+    private var replies: some View {
+        BringReplyPanel(name: name, isDark: isDark, showsPhrases: !isWriting, onReply: onReply, onClose: { choose(false) }) {
+            if let reply {
+                BringReplyComposer(model: reply, accentHex: DynamicColorGenerator.colorForName(name), isDark: isDark,
+                                   onWriting: { writing in
+                                       meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isWriting = writing }
+                                   })
+            }
+        }
+        .padding(.horizontal, -MeeshySpacing.sm)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     /// L'appui long remplace le bouton par un autre, à la même place : le doigt qui se relève ne l'a pas touché, donc il
@@ -183,6 +211,9 @@ nonisolated struct BringRingLayout: Hashable {
     let avatar: CGFloat?
     let titleSize: CGFloat
     let spacing: CGFloat
+    /// La plus grande taille de texte que le titre suit : `MeeshyFont.relative` range toute taille sous un style, donc un
+    /// titre plus petit ne rétrécit presque plus en très grand texte ; sa limite, si.
+    var titleLimit: DynamicTypeSize = .accessibility5
 
     /// La place des ondes sous le portrait : elles débordent d'autant plus qu'il est grand.
     var waveRoom: CGFloat {
@@ -198,15 +229,22 @@ nonisolated struct BringRingLayout: Hashable {
     }
 
     /// Le repli sans portrait, qui défile : très grand texte seulement.
-    static func wordsOnly(isChoosing: Bool) -> BringRingLayout {
-        BringRingLayout(avatar: nil, titleSize: isChoosing ? 17 : 42, spacing: isChoosing ? 4 : 16)
+    static let wordsOnly = BringRingLayout(avatar: nil, titleSize: 42, spacing: 16)
+
+    /// Très grand texte sur petit écran : la phrase rétrécit pour se lire entière, avant de se résoudre à défiler.
+    static let words: [BringRingLayout] = [.accessibility5, .accessibility4, .accessibility3, .accessibility2, .accessibility1, .xxxLarge]
+        .map { BringRingLayout(avatar: nil, titleSize: 42, spacing: MeeshySpacing.sm, titleLimit: $0) }
+        + [BringRingLayout(avatar: nil, titleSize: 24, spacing: MeeshySpacing.xs, titleLimit: .xxxLarge)]
+
+    /// Réponses ouvertes : une seule taille, serrée ; le panneau prend le reste.
+    static func choosing(height: CGFloat) -> BringRingLayout {
+        if height < 700 { return BringRingLayout(avatar: 44, titleSize: 17, spacing: 2) }
+        return height < 800 ? BringRingLayout(avatar: 56, titleSize: 20, spacing: 6) : BringRingLayout(avatar: 72, titleSize: 24, spacing: 8)
     }
 
-    static func ladder(isChoosing: Bool, height: CGFloat) -> [BringRingLayout] {
-        let steps: [(CGFloat, CGFloat, CGFloat)] = isChoosing
-            ? [(96, 28, 12), (72, 24, 8), (56, 20, 6), (44, 17, 4), (44, 17, 2)]
-            : [(min(height * 0.28, 240), 42, 16), (160, 42, 12), (120, 36, 12), (96, 30, 8), (72, 24, 8), (56, 20, 6)]
-        return steps.map { BringRingLayout(avatar: $0.0, titleSize: $0.1, spacing: $0.2) }
+    static func ladder(height: CGFloat) -> [BringRingLayout] {
+        [(min(height * 0.28, 240), 42, 16), (160, 42, 12), (120, 36, 12), (96, 30, 8), (72, 24, 8), (56, 20, 6)]
+            .map { BringRingLayout(avatar: $0.0, titleSize: $0.1, spacing: $0.2) }
     }
 
     /// 120 points ; 96 sur un petit écran ; moins quand les sept réponses sont ouvertes.
@@ -298,8 +336,12 @@ nonisolated enum BringRingWording {
         String(localized: "common.close", defaultValue: "Fermer", bundle: .main)
     }
 
-    static func notSent(_ reply: BringStopReply) -> String {
-        String(format: String(localized: "bring.reply.failed", defaultValue: "« %@ » n’est pas parti", bundle: .main), BringPhrases.text(reply))
+    static func notSent(_ text: String) -> String {
+        String(format: String(localized: "bring.reply.failed", defaultValue: "« %@ » n’est pas parti", bundle: .main), text)
+    }
+
+    static var writeInConversation: String {
+        String(localized: "bring.incoming.openConversation", defaultValue: "Écrire dans la conversation", bundle: .main)
     }
 
     static var retry: String {
@@ -315,8 +357,7 @@ private struct BringRingOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay {
             if let incoming = center.incoming {
-                BringRingView(incoming: incoming, onStop: { center.stop(bringId: incoming.id) },
-                              onReply: { center.answer($0, to: incoming.id) })
+                BringRingHost(center: center, incoming: incoming)
                     .transition(.opacity)
                     .id(incoming.id)
             }

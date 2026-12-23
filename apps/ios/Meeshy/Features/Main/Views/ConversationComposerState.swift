@@ -193,6 +193,7 @@ extension ConversationComposerState {
         switch door {
         case .camera: showCamera = true
         case .attachments: attachmentsRequested = true
+        case .keyboard: focusRequested = true
         }
     }
 

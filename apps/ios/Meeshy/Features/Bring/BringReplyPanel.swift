@@ -85,17 +85,20 @@ struct BringPhraseStyle: ButtonStyle {
     }
 }
 
-/// Le panneau des sept réponses, ouvert par un appui long sur « Arrêter ». La sonnerie continue tant que rien n'est
-/// choisi ; le refermer n'arrête rien et ne répond rien.
-struct BringReplyPanel: View {
+/// Le panneau des réponses, ouvert par un appui long sur « Arrêter » : les phrases prêtes, puis la zone libre (#26050).
+/// Le refermer n'arrête rien et ne répond rien.
+struct BringReplyPanel<Composer: View>: View {
     let name: String
     let isDark: Bool
+    /// Pendant qu'on écrit, les phrases prêtes laissent leur place à la barre.
+    var showsPhrases = true
     let onReply: (BringStopReply) -> Void
     let onClose: () -> Void
+    @ViewBuilder let composer: () -> Composer
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var items: [BringPhraseItem] {
-        BringStopReply.allCases.map { BringPhrases.item($0, spansRow: $0 == .yep) }
+        BringStopReply.allCases.map { BringPhrases.item($0) }
     }
 
     /// En très grand texte, le panneau remplace l'annonce : il redit alors à qui l'on répond.
@@ -117,11 +120,13 @@ struct BringReplyPanel: View {
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("bring.incoming.replies.close")
             }
-            if typeSize.isAccessibilitySize {
-                ScrollView { grid }
-            } else {
-                grid
+            if showsPhrases {
+                ViewThatFits(in: .vertical) {
+                    grid
+                    ScrollView { grid }
+                }
             }
+            composer()
         }
         .padding(MeeshySpacing.lg)
         .background {

@@ -25,7 +25,7 @@ final class BringCenterTests: XCTestCase {
     }
 
     private func makeRig(people: [CirclePerson] = [], appIsActive: Bool = true, alarmsOn: Bool = false,
-                         portraits: FakeBringPortraits = FakeBringPortraits()) -> Rig {
+                         portraits: FakeBringPortraits = FakeBringPortraits(), words: BringWordsSending? = nil) -> Rig {
         let service = MockBringService()
         let ringer = FakeBringRinger()
         let clock = Clock()
@@ -38,6 +38,7 @@ final class BringCenterTests: XCTestCase {
             people: FakeCirclePeople(people),
             portraits: portraits,
             notices: notices,
+            words: words,
             ringer: ringer,
             ringEvents: rings.eraseToAnyPublisher(),
             stoppedEvents: stops.eraseToAnyPublisher(),
@@ -338,7 +339,7 @@ final class BringCenterTests: XCTestCase {
             let rig = makeRig()
             rig.sut.receive(ring(clock: rig.clock), name: "Alice")
 
-            await rig.sut.stopAndWait(bringId: "b1", reply: reply)
+            await rig.sut.stopAndWait(bringId: "b1", reply: reply, from: "alice")
 
             XCTAssertNil(rig.sut.incoming)
             XCTAssertFalse(rig.ringer.isRinging)
@@ -374,7 +375,7 @@ final class BringCenterTests: XCTestCase {
         rig.sut.answer(.coming, to: "b1")
         await settle()
 
-        XCTAssertEqual(rig.notices.notSent, [.coming])
+        XCTAssertEqual(rig.notices.notSent, [BringPhrases.text(.coming)])
         XCTAssertNil(rig.sut.incoming)
         XCTAssertFalse(rig.ringer.isRinging)
         rig.sut.receive(bring, name: "Alice")
@@ -393,7 +394,7 @@ final class BringCenterTests: XCTestCase {
         await settle()
 
         XCTAssertEqual(rig.service.replies, [.coming, .coming])
-        XCTAssertEqual(rig.notices.notSent, [.coming], "la reprise est partie : rien de plus à dire")
+        XCTAssertEqual(rig.notices.notSent, [BringPhrases.text(.coming)], "la reprise est partie : rien de plus à dire")
     }
 
     func test_stop_whenItDoesNotLeave_staysSilent() async {
@@ -480,5 +481,125 @@ final class BringCenterTests: XCTestCase {
 
         let scheduled = await rig.alarm.scheduled
         XCTAssertEqual(scheduled.map(\.title), [BringAlarmWording.title(name: nil)])
+    }
+
+    // MARK: - Répondre sans quitter l'écran (#26050)
+
+    /// Ouvrir les réponses coupe le son ici, sans rien annoncer ; les fermer ne le rallume pas et n'arrête rien.
+    func test_openingTheReplies_silencesThisPhoneOnly() async {
+        let rig = makeRig()
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+        rig.sut.openReplies(to: "b1")
+        XCTAssertFalse(rig.ringer.isRinging)
+        rig.sut.closeReplies()
+        await settle()
+
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+        XCTAssertFalse(rig.ringer.isRinging)
+        XCTAssertTrue(rig.service.stopped.isEmpty)
+    }
+
+    /// L'échéance passe pendant que j'écris : le panneau reste ; le fermer quitte l'écran.
+    func test_expiryWhileReplying_keepsTheScreen_untilItIsClosed() {
+        let rig = makeRig()
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.sut.openReplies(to: "b1")
+        rig.clock.now = rig.clock.now.addingTimeInterval(3600)
+
+        rig.sut.expireDue()
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+        XCTAssertTrue(rig.sut.isOver)
+
+        rig.sut.closeReplies()
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertFalse(rig.sut.isOver)
+    }
+
+    func test_writing_stopsTheBringOnce_withoutAReply_andKeepsTheScreen() async {
+        let rig = makeRig()
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.sut.openReplies(to: "b1")
+
+        rig.sut.stopToWrite(to: "b1")
+        rig.sut.stopToWrite(to: "b1")
+        await settle()
+
+        XCTAssertEqual(rig.service.replies, [nil])
+        XCTAssertEqual(rig.sut.incoming?.id, "b1")
+    }
+
+    func test_reply_inAClearConversation_leavesWithTheStop() async {
+        let words = FakeBringWords(sealed: false)
+        let rig = makeRig(words: words)
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+        rig.sut.answer(.coming, to: "b1")
+        await settle()
+
+        XCTAssertEqual(rig.service.replies, [.coming])
+        XCTAssertTrue(words.sent.isEmpty, "le serveur l'inscrit lui-même : jamais deux fois")
+    }
+
+    /// Chiffrée, ou pas encore connue : le serveur n'apprend pas la phrase, elle suit comme un message.
+    func test_reply_inASealedOrUnknownConversation_stopsWithoutIt_thenSendsIt() async {
+        for sealed in [true, nil] as [Bool?] {
+            let words = FakeBringWords(sealed: sealed)
+            let rig = makeRig(words: words)
+            rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+            rig.sut.answer(.coming, to: "b1")
+            await settle()
+
+            XCTAssertEqual(rig.service.replies, [nil])
+            XCTAssertEqual(words.sent.map(\.text), [BringPhrases.text(.coming)])
+            XCTAssertEqual(words.sent.first?.link, .reply(to: "b1"))
+        }
+    }
+
+    func test_reply_thatCannotBeSealed_stillStops_andIsOfferedAgain() async {
+        let words = FakeBringWords(sealed: true)
+        words.error = EndToEndSendRefusal.sessionUnavailable
+        let rig = makeRig(words: words)
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+
+        rig.sut.answer(.coming, to: "b1")
+        await settle()
+        XCTAssertEqual(rig.service.replies, [nil], "la phrase n'est jamais dite au serveur")
+        XCTAssertEqual(rig.notices.notSent, [BringPhrases.text(.coming)])
+
+        words.error = nil
+        rig.notices.retry?()
+        await settle()
+        XCTAssertEqual(Set(words.sent.map(\.clientMessageId)).count, 1)
+        XCTAssertEqual(rig.service.replies, [nil], "la reprise n'arrête pas une seconde fois")
+    }
+
+    /// La sonnerie a expiré, le panneau était encore ouvert : la phrase part comme un message.
+    func test_reply_chosenOnceOver_leavesAsAMessage() async {
+        let words = FakeBringWords(sealed: false)
+        let rig = makeRig(words: words)
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.sut.openReplies(to: "b1")
+        rig.clock.now = rig.clock.now.addingTimeInterval(3600)
+        rig.sut.expireDue()
+
+        rig.sut.answer(.ok, to: "b1")
+        await settle()
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertTrue(rig.service.stopped.isEmpty)
+        XCTAssertEqual(words.sent.map(\.text), [BringPhrases.text(.ok)])
+    }
+
+    func test_theMessageOfMyBring_isInscribedByTheApp_whenTheServerCannotReadIt() async {
+        let words = FakeBringWords(sealed: true)
+        let rig = makeRig(words: words)
+        rig.sut.inscribe(.callMe, of: BringSent(bringId: "b9", toUserId: "bob", sentAt: "", expiresAt: "", perDay: 1, remainingToday: 0))
+        await settle()
+
+        XCTAssertEqual(words.sentIfSealed.map(\.text), [BringPhrases.text(BringMessage.callMe)])
+        XCTAssertEqual(words.sentIfSealed.first?.link, .sent("b9"))
+        XCTAssertTrue(words.sent.isEmpty)
     }
 }

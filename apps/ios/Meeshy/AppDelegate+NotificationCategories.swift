@@ -171,7 +171,7 @@ extension AppDelegate {
             title: BringRingWording.stop(bundle: bundle),
             options: []
         )
-        let replies = BringStopReply.allCases.map {
+        let replies = BringPhrases.quickReplies.map {
             UNNotificationAction(identifier: BringNotificationReply.identifier($0), title: BringPhrases.text($0, bundle: bundle), options: [])
         }
         return UNNotificationCategory(

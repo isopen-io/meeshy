@@ -518,6 +518,12 @@ struct RootIntentRoutingLayer: ViewModifier {
         storyViewModel.openComposer(resumingDraftId: draftId)
     }
 
+    private func openConversation(_ notification: Notification) {
+        guard let conversation = notification.object as? Conversation else { return }
+        router.pendingComposerDoor = notification.composerDoor(for: conversation.id)
+        onNavigateToConversation(conversation)
+    }
+
     func body(content: Content) -> some View {
         content
             // La porte du verrou PIN (#11386) : toute ouverture retenue par le
@@ -533,11 +539,7 @@ struct RootIntentRoutingLayer: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .storyComposerTornDown)) { _ in
                 DispatchQueue.main.async { reopenTornDownComposer() }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .navigateToConversation)) { notification in
-                if let conversation = notification.object as? Conversation {
-                    onNavigateToConversation(conversation)
-                }
-            }
+            .onReceive(NotificationCenter.default.publisher(for: .navigateToConversation)) { openConversation($0) }
             // Drive push-tap navigation straight off the published intent instead
             // of a NotificationCenter post. `@Published` replays its current value
             // to late subscribers, so a cold launch (tap from a terminated app)
