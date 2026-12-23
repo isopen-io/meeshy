@@ -179,6 +179,10 @@ on:
         description: 'Suites MeeshyTests à exécuter seules (ex. ReelSceneRoutingTests,MediaSaveCoordinatorTests) — vide = tout'
         required: false
         default: ''
+      ipad:
+        description: 'Rejouer aussi la sélection only_testing sur un simulateur iPad (#26156)'
+        type: boolean
+        default: false
 
 # A hung xctest must never sit for GitHub's 6h default. A new push on the same
 # ref cancels stale in-progress runs so we never accumulate multi-hour zombies.
@@ -1018,6 +1022,8 @@ jobs:
           SHARD: ${{ matrix.shard }}
           XCTESTRUN: ${{ steps.products.outputs.xctestrun }}
           SIM_ID: ${{ steps.sim.outputs.sim_id }}
+          # `TEST_RUNNER_` : xcodebuild le remet, sans préfixe, au processus de test.
+          TEST_RUNNER_MEESHY_ROOT_PHOTOS: ${{ contains(inputs.only_testing, 'RootPhotoTests') }}
         run: |
           set -euo pipefail
           START=$(date +%s)
@@ -1070,6 +1076,32 @@ jobs:
             -quiet
           rc=$?
           echo "seconds=$(( $(date +%s) - START ))" >> "$GITHUB_OUTPUT"
+          exit "$rc"
+
+      # La racine de l'iPad n'est pas celle de l'iPhone (`iPadRootView`) : un lot qui la touche se rejoue sur les deux.
+      # Seulement sur une sélection : la suite entière doublerait le temps de Mac.
+      - name: Rejouer la sélection sur iPad
+        if: ${{ !cancelled() && inputs.ipad && inputs.only_testing != '' && steps.sim.outcome == 'success' }}
+        env:
+          XCTESTRUN: ${{ steps.products.outputs.xctestrun }}
+          TEST_RUNNER_MEESHY_ROOT_PHOTOS: ${{ contains(inputs.only_testing, 'RootPhotoTests') }}
+        run: |
+          set -euo pipefail
+          TYPE=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPad Pro 11-inch"))][-1].identifier')
+          IPAD=$(xcrun simctl create "iPad-CI" "$TYPE" "com.apple.CoreSimulator.SimRuntime.iOS-${IOS_TEST_RUNTIME//./-}")
+          xcrun simctl shutdown "${{ steps.sim.outputs.sim_id }}" || true
+          xcrun simctl boot "$IPAD"
+          xcrun simctl bootstatus "$IPAD" -b >/dev/null
+          SELECTION=()
+          while IFS= read -r arg; do SELECTION+=("$arg"); done < "$RUNNER_TEMP/selection.txt"
+          set +e
+          xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+            -destination "platform=iOS Simulator,id=${IPAD},arch=arm64" "${SELECTION[@]}" \
+            -resultBundlePath TestResults-iPad.xcresult \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 -quiet
+          rc=$?
+          xcrun xcresulttool get test-results summary --path TestResults-iPad.xcresult \
+            | jq '{ipad: .result, total: .totalTestCount, passed: .passedTests, failed: .failedTests, skipped: .skippedTests, echecs: .testFailures}'
           exit "$rc"
 
       - name: Surface test failures
@@ -1152,6 +1184,9 @@ jobs:
           mkdir -p shard-summary/photos
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shard-summary/photos || true
           ls -l shard-summary/photos || true
+          [ -d TestResults-iPad.xcresult ] || exit 0
+          mkdir -p shard-summary/photos-ipad
+          xcrun xcresulttool export attachments --path TestResults-iPad.xcresult --output-path shard-summary/photos-ipad || true
 
       # Un conteneur de session ne peut pas télécharger un artefact : il ne lit que le JOURNAL du job. Chaque
       # capture y est imprimée en base64 (lignes de 1 000 caractères) entre `PHOTO-BEGIN <fichier>` et
@@ -1159,38 +1194,39 @@ jobs:
       - name: Imprimer les captures dans le journal
         if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
         run: |
-          dir=shard-summary/photos
-          [ -d "$dir" ] || exit 0
-          list="$RUNNER_TEMP/photos.tsv"
-          jq -r '.[] | .attachments[]? | [.exportedFileName, (.suggestedHumanReadableName // .exportedFileName)] | @tsv' \
-            "$dir/manifest.json" > "$list" 2> /dev/null || true
-          if [ ! -s "$list" ]; then
-            for f in "$dir"/*.png "$dir"/*.jpg "$dir"/*.jpeg "$dir"/*.heic; do
-              [ -f "$f" ] && printf '%s\t%s\n' "$(basename "$f")" "$(basename "$f")"
-            done > "$list" || true
-          fi
-          index=0
-          while IFS="$(printf '\t')" read -r file label; do
-            src="$dir/$file"
-            [ -f "$src" ] || continue
-            case "$file" in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
-            index=$((index + 1))
-            stem="$(printf '%s' "$label" | sed -E 's/\.[A-Za-z]+$//; s/_[0-9]+_[0-9A-Fa-f-]{36}$//; s/[^A-Za-z0-9._-]/-/g')"
-            [ -n "$stem" ] || stem="photo-$index"
-            out="$RUNNER_TEMP/$stem.jpg"
-            if sips -Z 1300 -s format jpeg -s formatOptions 80 "$src" --out "$out" > /dev/null 2>&1 && [ -s "$out" ]; then
-              name="$stem.jpg"
-            else
-              out="$src"
-              name="$stem.${file##*.}"
+          for dir in shard-summary/photos shard-summary/photos-ipad; do
+            [ -d "$dir" ] || continue
+            list="$RUNNER_TEMP/photos.tsv"
+            jq -r '.[] | .attachments[]? | [.exportedFileName, (.suggestedHumanReadableName // .exportedFileName)] | @tsv' \
+              "$dir/manifest.json" > "$list" 2> /dev/null || true
+            if [ ! -s "$list" ]; then
+              for f in "$dir"/*.png "$dir"/*.jpg "$dir"/*.jpeg "$dir"/*.heic; do
+                [ -f "$f" ] && printf '%s\t%s\n' "$(basename "$f")" "$(basename "$f")"
+              done > "$list" || true
             fi
-            echo "::group::photo $name ($(wc -c < "$out" | tr -d ' ') octets)"
-            echo "PHOTO-BEGIN $name"
-            base64 -b 1000 -i "$out"
-            echo "PHOTO-END $name"
-            echo "::endgroup::"
-          done < "$list"
-          [ "$index" -gt 0 ] || echo "::warning::aucune capture exportée dans $dir"
+            index=0
+            while IFS="$(printf '\t')" read -r file label; do
+              src="$dir/$file"
+              [ -f "$src" ] || continue
+              case "$file" in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
+              index=$((index + 1))
+              stem="$(printf '%s' "$label" | sed -E 's/\.[A-Za-z]+$//; s/_[0-9]+_[0-9A-Fa-f-]{36}$//; s/[^A-Za-z0-9._-]/-/g')"
+              [ -n "$stem" ] || stem="photo-$index"
+              out="$RUNNER_TEMP/$stem.jpg"
+              if sips -Z 1300 -s format jpeg -s formatOptions 80 "$src" --out "$out" > /dev/null 2>&1 && [ -s "$out" ]; then
+                name="$stem.jpg"
+              else
+                out="$src"
+                name="$stem.${file##*.}"
+              fi
+              echo "::group::photo $name ($(wc -c < "$out" | tr -d ' ') octets)"
+              echo "PHOTO-BEGIN $name"
+              base64 -b 1000 -i "$out"
+              echo "PHOTO-END $name"
+              echo "::endgroup::"
+            done < "$list"
+            [ "$index" -gt 0 ] || echo "::warning::aucune capture exportée dans $dir"
+          done
 
       - name: Publish shard summary
         if: always()

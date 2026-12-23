@@ -98,6 +98,13 @@ extension ConversationListVMOwner {
         await launch.load.value
     }
 
+    /// La liste du lancement est PEINTE, ou dit qu'elle charge (cache vide) : le splash peut se lever sans qu'elle
+    /// apparaisse après lui (#26156). Lire le cache ne suffit pas, les avatars se décodent encore ensuite.
+    static func launchListIsPainted() async {
+        guard let list = launch?.viewModel else { return }
+        for await state in list.$loadState.values where state != .idle { return }
+    }
+
     /// La racine a fini de démarrer : les chargements suivants relisent la liste normalement.
     static func endLaunch() {
         launch = nil
