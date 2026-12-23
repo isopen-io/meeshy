@@ -28,6 +28,8 @@ export type CallDeviceClaim = {
 export type CallDeviceHolders = {
   /** Vrai quand cette réponse SDP vient d'un appareil perdant : elle ne se relaie pas. */
   readonly refusesAnswer: (claim: CallDeviceClaim & { readonly alreadyAnswered: boolean }) => Promise<boolean>;
+  /** Vrai quand un autre signal (ICE, offre) vient d'un appareil perdant : il n'atteint pas le pair. Ne déplace jamais la désignation. */
+  readonly refusesSignal: (claim: CallDeviceClaim) => Promise<boolean>;
   /** Vrai quand ce `call:join` vient d'un appareil perdant : il n'entre pas dans la salle. */
   readonly refusesJoin: (claim: CallDeviceClaim) => Promise<boolean>;
   /** L'appel s'est terminé pour tous : sa désignation ne retient plus rien. */
@@ -98,6 +100,10 @@ export function createCallDeviceHolders(now: () => number = Date.now): CallDevic
       if (hold) return !(await admits(claim, hold, ROOMS.user(claim.userId)));
       if (!claim.alreadyAnswered) await claimFirst(claim);
       return false;
+    },
+    refusesSignal: async (claim) => {
+      const hold = holds.get(keyOf(claim));
+      return !!hold && (await losesTo(claim, hold, ROOMS.user(claim.userId)));
     },
     refusesJoin: async (claim) => {
       const hold = holds.get(keyOf(claim));

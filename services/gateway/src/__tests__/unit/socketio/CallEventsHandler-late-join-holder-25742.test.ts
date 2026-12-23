@@ -364,3 +364,50 @@ describe('CallEventsHandler — en groupe, le miroir « décroché ailleurs » s
     expect(alreadyAnsweredCalls(a.toEmit)).toHaveLength(0);
   });
 });
+
+describe("CallEventsHandler — l'appareil perdant ne signale plus rien au pair (#25742, audit)", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const getUserId = (sid: string) => (sid === 'caller-socket' ? CALLER_ID : CALLEE_ID);
+  const candidateFrom = (from: string, to: string) => ({
+    callId: CALL_ID,
+    signal: { type: 'ice-candidate' as const, from, to, candidate: 'candidate:1 1 udp 2122260223 192.0.2.7 54321 typ host ufrag loser' },
+  });
+
+  it('A tient l\'appel : un candidat ICE de B (perdant) n\'atteint pas l\'appelant', async () => {
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue([
+      { id: 'socket-A', leave: jest.fn() },
+      { id: 'socket-B', leave: jest.fn() },
+      { id: 'caller-socket', leave: jest.fn() },
+    ]);
+    await answerFrom(handler, makeSocket('socket-A'), io, getUserId);
+    roomEmit.mockClear();
+
+    const b = makeSocket('socket-B');
+    handler.setupCallEvents(b.socket as never, io as never, getUserId);
+    const ack = jest.fn();
+    await b.handlers[CALL_EVENTS.SIGNAL](candidateFrom(CALLEE_ID, CALLER_ID), ack);
+
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(0);
+    expect(ack).toHaveBeenCalledWith({ success: true });
+  });
+
+  it('les candidats ICE de A, qui tient l\'appel, restent relayés', async () => {
+    const handler = new CallEventsHandler(makePrisma());
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue([
+      { id: 'socket-A', leave: jest.fn() },
+      { id: 'socket-B', leave: jest.fn() },
+      { id: 'caller-socket', leave: jest.fn() },
+    ]);
+    const a = makeSocket('socket-A');
+    await answerFrom(handler, a, io, getUserId);
+    roomEmit.mockClear();
+
+    await a.handlers[CALL_EVENTS.SIGNAL](candidateFrom(CALLEE_ID, CALLER_ID), jest.fn());
+
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(1);
+  });
+});

@@ -2960,11 +2960,12 @@ export class CallEventsHandler {
           return;
         }
 
-        // #25742 — une seule réponse par compte se relaie ; l'appareil perdant cède (acquitté, pour qu'il ne rejoue pas).
+        // #25742 — une seule réponse par compte se relaie, et l'appareil perdant ne signale plus rien au pair (acquitté, pour qu'il ne rejoue pas).
         const alreadyAnswered = data.signal.type === 'answer' && hasUserAlreadyAnswered(callSession, userId);
-        if (data.signal.type === 'answer' && await this.callHolders.refusesAnswer({
-          io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, getUserId, alreadyAnswered
-        })) {
+        const deviceClaim = { io, callId: data.callId, userId, initiatorId: callSession.initiatorId, socketId: socket.id, getUserId };
+        if (data.signal.type === 'answer'
+          ? await this.callHolders.refusesAnswer({ ...deviceClaim, alreadyAnswered })
+          : await this.callHolders.refusesSignal(deviceClaim)) {
           socket.leave(ROOMS.call(data.callId));
           socket.emit(CALL_EVENTS.ALREADY_ANSWERED, { callId: data.callId });
           ack?.({ success: true });
