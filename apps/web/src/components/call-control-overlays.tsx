@@ -2,10 +2,9 @@ import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { controlNoticeText, noticeRole } from '@/lib/calls/call-control-text';
-import { callNoticeStore, callReactionStore, dismissNotice, REACTION_LIFETIME_MS, type CallNoticeState, type CallReactionBurst } from '@/lib/calls/call-control-state';
+import { callNoticeStore, callReactionStore, callTranscriptionAskStore, dismissNotice, REACTION_LIFETIME_MS, takeTranscriptionAsk, type CallNoticeState, type CallReactionBurst } from '@/lib/calls/call-control-state';
 import type { PostPlaque } from '@/lib/calls/call-plaque-store';
-import { callTranscriptionAskStore, takeTranscriptionAsk } from '@/lib/calls/call-transcription-ask';
-import { TRANSCRIPTION_PERMISSION_PLAQUE_ID, TRANSCRIPTION_PERMISSION_SYMBOL } from '@/lib/calls/call-transcription-plaque';
+import { TRANSCRIPTION_PERMISSION_PLAQUE_ID, TRANSCRIPTION_PERMISSION_SYMBOL } from '@/lib/calls/call-transcription-permission';
 import { callLiveFrameStore, type LiveFramePeerRelease } from '@/lib/calls/call-live-frame-store';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -89,7 +88,7 @@ export function CallControlToast({ language, nameOf, live, post }: { readonly la
 
 /**
  * La demande de transcrire MA voix (#24380) passe par LA PLAQUE quand seul l'autre lit les sous-titres : le
- * contrôleur des sous-titres la dépose (`call-transcription-ask.ts`), ce composant la pose dans la langue du lecteur
+ * contrôleur des sous-titres la dépose (`call-control-state.ts`), ce composant la pose dans la langue du lecteur
  * (« Transcrire » · « Pas maintenant ») et lui rend la réponse. Il ne dessine rien.
  */
 export function CallTranscriptionAsk({ language, live, post }: { readonly language: InterfaceLanguage; readonly live: boolean; readonly post: PostPlaque }) {
