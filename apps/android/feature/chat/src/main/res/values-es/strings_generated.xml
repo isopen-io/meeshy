@@ -191,6 +191,9 @@
     </plurals>
     <string name="composer_emoji_large">Abrir los emojis en grande</string>
     <string name="composer_mention_door">Mencionar</string>
+    <string name="composer_panel_size_compact">Compacto</string>
+    <string name="composer_panel_size_large">Grande</string>
+    <string name="composer_panel_size_medium">Mediano</string>
     <string name="composer_protection_notice_blurred">Desenfoque activado</string>
     <string name="composer_protection_notice_ephemeral">Efímero activado · %1$s</string>
     <string name="composer_protection_notice_view_once">Ver una vez activado</string>

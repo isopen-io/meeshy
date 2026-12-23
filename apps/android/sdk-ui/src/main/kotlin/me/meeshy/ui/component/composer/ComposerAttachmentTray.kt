@@ -63,6 +63,9 @@ import me.meeshy.ui.theme.hexColor
  * (G5) ; Récents et Emoji ne viennent que DEMANDÉS ([ComposerDrawerTabs.withheld]). Pure colle : les onglets viennent de
  * [ComposerDrawerTabs], l'offre de [ComposerAttachmentOffer], la loi de K56.
  *
+ * [isWhole] : l'onglet ouvert prend toute la fenêtre (#26142) — ni rangée d'onglets, ni puce de la Galerie ; aucune page
+ * n'est refaite. [handle] reçoit le nom de l'onglet ouvert, celui que la poignée agrandit.
+ *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
 @Composable
@@ -75,7 +78,8 @@ public fun ComposerAttachmentTray(
     recentMedia: (@Composable () -> Unit)? = null,
     emoji: (@Composable () -> Unit)? = null,
     kernel: (@Composable () -> Unit)? = null,
-    handle: (@Composable () -> Unit)? = null,
+    isWhole: Boolean = false,
+    handle: (@Composable (tabTitle: String) -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
     var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
@@ -101,16 +105,19 @@ public fun ComposerAttachmentTray(
     val panelTabs = tabs.map { tab ->
         MeeshyAddPanelTab(id = tab, title = stringResource(tab.labelRes()), icon = tab.icon(), defersMount = tab.defersMount)
     }
+    val shown = ComposerDrawerTabs.selected(remembered, tabs)
+    val shownTitle = shown?.let { stringResource(it.labelRes()) }.orEmpty()
     MeeshyAddPanel(
         label = stringResource(R.string.composer_add_panel_label),
         tabsLabel = stringResource(R.string.composer_drawer_tabs),
         tabs = panelTabs,
         modifier = modifier,
-        initialTab = ComposerDrawerTabs.selected(remembered, tabs),
+        initialTab = shown,
+        showsTabs = !isWhole,
         tint = tint,
-        filters = filters,
+        filters = if (isWhole) filters - ComposerDrawerTab.Gallery else filters,
         onSelectionChange = { remembered = it },
-        header = handle,
+        header = handle?.let { grip -> { grip(shownTitle) } },
     ) { tab ->
         when (tab) {
             ComposerDrawerTab.Recents -> recentMedia?.invoke()

@@ -3,11 +3,11 @@ package me.meeshy.app.chat
 import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.media.MediaIntake
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +53,7 @@ import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
 import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
+import me.meeshy.sdk.model.composer.ComposerPanelDetent
 import me.meeshy.sdk.model.composer.ComposerPlateLaw
 import me.meeshy.sdk.model.composer.ComposerTextEmojis
 import me.meeshy.sdk.model.composer.ComposerTextReadingMemo
@@ -164,6 +165,8 @@ internal fun ChatComposer(
     onMinimizedChange: (Boolean) -> Unit = {},
     /** #14661 — un panneau du verre ou un vocal est ouvert (iOS `attachmentPanelOpen`) ; remonté à chaque bascule. */
     onPanelOpenChange: (Boolean) -> Unit = {},
+    /** #26142 — l'écran qui cède toute sa fenêtre à l'onglet ouvert ; `null` : le panneau s'arrête sous la barre. */
+    panelLink: ComposerPanelHostLink? = null,
 ) {
     val context = LocalContext.current
     var guestSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -211,6 +214,13 @@ internal fun ChatComposer(
     val dock = rememberComposerDock(rememberComposerKeyboardState())
     val attachmentTrayOpen = dock.attachmentPanelOpen
     val emojiPickerOpen = dock.emojiPanelOpen
+    val panelSize = rememberComposerPanelSize()
+    val panelSpring = composerPanelSpring()
+    if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink)
+    LaunchedEffect(attachmentTrayOpen) { if (!attachmentTrayOpen) panelSize.reset() }
+    BackHandler(enabled = attachmentTrayOpen && panelSize.detent == ComposerPanelDetent.WHOLE) {
+        ioScope.launch { panelSize.step(up = false, spec = panelSpring) }
+    }
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     var imeWasVisible by remember { mutableStateOf(false) }
@@ -597,7 +607,62 @@ internal fun ChatComposer(
                     notice = !composerOpen || slowed,
                 ),
             )
+            val trayOffered = attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly
+            val attachmentPanel: @Composable () -> Unit = {
+                val recentStrip: @Composable () -> Unit = {
+                    ComposerRecentMedia(
+                        canCapture = canCapture,
+                        accentColor = accentColor,
+                        onPickFile = onPickFile,
+                        onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
+                        onEdit = { picked ->
+                            dock.closePanels()
+                            ioScope.launch {
+                                val now = System.currentTimeMillis()
+                                val opened = when {
+                                    picked.mimeType?.startsWith("video") == true ->
+                                        ChatVideoRetouchPending.of(context, picked.file, now)?.also { videoRetouch = it }
+                                    else -> withContext(Dispatchers.Default) { ChatRetouchPending.of(picked.bytes, picked.fileName, picked.mimeType) }
+                                        ?.also { retouch = it }
+                                }
+                                if (opened == null) onPickFile(picked.file, picked.fileName, picked.mimeType) else picked.file.delete()
+                            }
+                        },
+                    )
+                }
+                // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
+                // seuls la poignée tirée vers le bas et le clavier le referment.
+                ComposerAttachmentTray(
+                    tabs = drawerTabs,
+                    offer = attachmentOffer,
+                    modifier = Modifier.fillMaxWidth(),
+                    tint = accentColor,
+                    recentMedia = recentStrip,
+                    emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
+                    isWhole = panelSize.detent == ComposerPanelDetent.WHOLE,
+                    handle = { tabTitle -> ComposerPanelHandle(size = panelSize, tabTitle = tabTitle, onClose = { dock.closePanels() }) },
+                    onDoor = { kind ->
+                        interact()
+                        when (kind) {
+                            AttachmentTileKind.Photo -> openPhotos()
+                            AttachmentTileKind.File ->
+                                if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
+                            AttachmentTileKind.Location -> onLocationRequest?.invoke()
+                            AttachmentTileKind.Contact -> pickContactCard()
+                            AttachmentTileKind.Poll -> onPollRequest?.invoke()
+                            AttachmentTileKind.Sticker -> openStickers?.invoke()
+                            AttachmentTileKind.Camera -> openCamera?.invoke()
+                        }
+                    },
+                )
+            }
             ComposerGlassPlate(foldSlot = foldSlot, protectionTint = protectionTint, shown = plateShown) {
+                ComposerPanelStack(
+                    size = panelSize,
+                    resting = dock.attachmentPanelHeight(),
+                    offersWhole = panelLink != null,
+                    panel = if (trayOffered) attachmentPanel else null,
+                ) {
                 if (cameraChooserOpen) {
                     ComposerViewfinderHost(
                         canSendImages = affordances.canSendImages,
@@ -788,63 +853,9 @@ internal fun ChatComposer(
                         )
                     }
                 }
-                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly) {
-                    val recentStrip: @Composable () -> Unit = {
-                        ComposerRecentMedia(
-                            canCapture = canCapture,
-                            accentColor = accentColor,
-                            onPickFile = onPickFile,
-                            onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
-                            onEdit = { picked ->
-                                dock.closePanels()
-                                ioScope.launch {
-                                    val now = System.currentTimeMillis()
-                                    val opened = when {
-                                        picked.mimeType?.startsWith("video") == true ->
-                                            ChatVideoRetouchPending.of(context, picked.file, now)?.also { videoRetouch = it }
-                                        else -> withContext(Dispatchers.Default) { ChatRetouchPending.of(picked.bytes, picked.fileName, picked.mimeType) }
-                                            ?.also { retouch = it }
-                                    }
-                                    if (opened == null) onPickFile(picked.file, picked.fileName, picked.mimeType) else picked.file.delete()
-                                }
-                            },
-                        )
-                    }
-                    val panelHeight = dock.attachmentPanelHeight()
-                    ComposerPanelSlot(minHeight = panelHeight) {
-                    // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
-                    // la poignée aussi ; seuls la poignée tirée vers le bas et le clavier le referment.
-                    ComposerAttachmentTray(
-                        tabs = drawerTabs,
-                        offer = attachmentOffer,
-                        modifier = Modifier.fillMaxWidth().height(panelHeight),
-                        tint = accentColor,
-                        recentMedia = recentStrip,
-                        emoji = { ComposerEmojiPanel(accentColor = accentColor, onSelect = { interact(); insertEmoji(it) }) },
-                        handle = {
-                            ComposerPanelHandle(
-                                onOpenFullLibrary = { openPhotos() },
-                                onClose = { dock.closePanels() },
-                            )
-                        },
-                        onDoor = { kind ->
-                            interact()
-                            when (kind) {
-                                AttachmentTileKind.Photo -> openPhotos()
-                                AttachmentTileKind.File ->
-                                    if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
-                                AttachmentTileKind.Location -> onLocationRequest?.invoke()
-                                AttachmentTileKind.Contact -> pickContactCard()
-                                AttachmentTileKind.Poll -> onPollRequest?.invoke()
-                                AttachmentTileKind.Sticker -> openStickers?.invoke()
-                                AttachmentTileKind.Camera -> openCamera?.invoke()
-                            }
-                        },
-                    )
-                    }
-                }
                 if (emojiPickerOpen && !voice.isRecording && !affordances.isReadOnly) {
                     ComposerEmojiPanel(accentColor = accentColor, onSelect = ::insertEmoji)
+                }
                 }
             }
         },

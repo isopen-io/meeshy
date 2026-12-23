@@ -3,4 +3,7 @@
     <string name="composer_panel_handle_label">Poignée du panneau de pièces</string>
     <string name="composer_panel_handle_open_library">Ouvrir toute la photothèque</string>
     <string name="composer_panel_handle_close">Fermer les pièces jointes</string>
+    <string name="composer_panel_handle_grow">Agrandir %1$s</string>
+    <string name="composer_panel_handle_shrink">Réduire %1$s</string>
+    <string name="composer_panel_size_whole">Plein écran</string>
 </resources>

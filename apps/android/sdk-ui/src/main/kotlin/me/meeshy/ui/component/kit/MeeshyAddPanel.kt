@@ -53,6 +53,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * page lourde attend sa première visite, ou d'être la voisine d'un panneau posé ([MeeshyAddPanelRule]). Chaque changement
  * d'onglet, au toucher comme au balayage, est dit à l'hôte par [onSelectionChange].
  *
+ * [showsTabs] faux : la rangée se retire, les pages restent montées (l'onglet en entier, #26142).
+ *
  * Pendant iOS : `MeeshyAddPanel`.
  */
 @Composable
@@ -64,6 +66,7 @@ public fun <T> MeeshyAddPanel(
     presentation: MeeshyAddPanelPresentation = MeeshyAddPanelPresentation.Embedded,
     initialTab: T? = null,
     title: String? = null,
+    showsTabs: Boolean = true,
     verb: MeeshyAddPanelVerb? = null,
     surface: MeeshyChipRowSurface = MeeshyChipRowSurface.Theme,
     tint: Color = MeeshyPalette.Indigo500,
@@ -136,7 +139,7 @@ public fun <T> MeeshyAddPanel(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         }
-        if (MeeshyAddPanelRule.showsTabRow(tabs.size) && current != null) {
+        if (showsTabs && MeeshyAddPanelRule.showsTabRow(tabs.size) && current != null) {
             MeeshyChipRow(
                 chips = tabs.map { it.chip },
                 selection = setOf(current),

@@ -241,6 +241,12 @@ fun ChatScreen(
         // sa hauteur mesurée, clavier compris, devient la réserve basse du fil, et les bulles
         // défilent sous le verre.
         var composerHeightPx by remember { mutableIntStateOf(0) }
+        // Le panneau d'ajout que le doigt porte ne refait pas le fil à chaque image (#26142) : la réserve suit une fois posé, et
+        // l'onglet qui couvre toute la fenêtre la laisse telle quelle.
+        var composerMeasuredPx by remember { mutableIntStateOf(0) }
+        val composerPanel = host.chrome.composerPanel
+        val threadWaits = composerPanel.moving || composerPanel.whole
+        LaunchedEffect(threadWaits) { if (!threadWaits) composerHeightPx = composerMeasuredPx }
         val composerHeight = with(LocalDensity.current) { composerHeightPx.toDp() }
         val listBottomInset = rememberKeyboardFollowingInset(composerHeight + MeeshySpacing.sm, rememberComposerKeyboardState())
         Scaffold(containerColor = Color.Transparent) { _ ->
@@ -257,7 +263,7 @@ fun ChatScreen(
                 Box(
                     Modifier
                         .onSizeChanged { headerHeightPx = it.height }
-                        .hiddenTowardsEdge(chromeHidden, ChromeEdge.Top),
+                        .hiddenTowardsEdge(chromeHidden || composerPanel.whole, ChromeEdge.Top),
                 ) {
                     ChatHeaderHost(host, remember(viewModel) { viewModel.controllers.find<ChatServerSearch>() })
                 }
@@ -278,7 +284,10 @@ fun ChatScreen(
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .onSizeChanged { composerHeightPx = it.height }
+                        .onSizeChanged {
+                            composerMeasuredPx = it.height
+                            if (!composerPanel.moving && !composerPanel.whole) composerHeightPx = it.height
+                        }
                         .hiddenTowardsEdge(chromeHidden, ChromeEdge.Bottom),
                 ) {
                     ChatBottomBarHost(host)
