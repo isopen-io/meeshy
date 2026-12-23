@@ -252,7 +252,7 @@ public struct SwipeableRow<Content: View>: View {
             }
         }
         .frame(width: width)
-        .clipped()
+        .clipShape(SwipeableRowClip())
         .opacity(width > 0 ? min(progress * 2.5, 1.0) : 0)
         .buttonStyle(.plain)
         .accessibilityLabel(action.label)
