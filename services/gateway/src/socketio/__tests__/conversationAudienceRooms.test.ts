@@ -23,7 +23,8 @@ import {
   LIVE_AUDIENCE_SCAN_CAP,
 } from '../conversationAudienceRooms';
 import { liveParticipantTable } from '../../__tests__/helpers/live-audience-double';
-import type { MongoDocument } from '../../__tests__/helpers/mongo-where';
+import { BORN_MASKED_AT } from '../maskedReaders';
+import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
 const CONV = '507f1f77bcf86cd799439011';
 const BANNED_AT = new Date('2026-11-01T00:00:00.000Z');
@@ -153,5 +154,24 @@ describe('filterLiveAudience — retirer une personne sans mentir sur la lecture
     const without = filterLiveAudience(audience, (target) => (target.userId ?? target.id) !== 'u-2');
 
     expect(without).toEqual({ targets: [{ id: 'p-1', userId: 'u-1' }], complete: false });
+  });
+});
+
+describe('participants illisibles, message masqué par quelqu’un (#26042)', () => {
+  const rooms = async (deletedAt: Date) => {
+    const masks = [{ userId: 'u-masked', messageId: 'm1', deletedAt }];
+    const prisma = {
+      participant: { findMany: async () => { throw new Error('db'); } },
+      userMessageDeletion: { findMany: async ({ where }: { where: MongoDocument }) => masks.filter((row) => matchesMongoWhere(row, where)) },
+    } as never;
+    return conversationAudienceRooms(CONV, await loadLiveAudience(prisma, CONV, { about: 'm1' }));
+  };
+
+  it('« supprimer pour moi » ne prive personne : la room du fil reste adressée', async () => {
+    expect(await rooms(new Date('2026-12-01T00:00:00.000Z'))).toBe(`conversation:${CONV}`);
+  });
+
+  it('une ligne NÉE masquée ne part à personne', async () => {
+    expect(await rooms(BORN_MASKED_AT)).not.toContain(CONV);
   });
 });
