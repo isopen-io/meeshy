@@ -3,5 +3,5 @@
 <resources>
     <string name="login_error_locked">Ce compte est temporairement verrouillé. Contactez le support.</string>
     <string name="login_error_locked_until">Ce compte est temporairement verrouillé. Réessayez à partir de %1$s.</string>
-    <string name="login_error_password_not_set">Ce compte n’a pas encore de mot de passe. Recevez un lien de connexion par e-mail.</string>
+    <string name="login_error_password_not_set">Ce compte n’a pas encore de mot de passe. Recevez un lien par e-mail.</string>
 </resources>
