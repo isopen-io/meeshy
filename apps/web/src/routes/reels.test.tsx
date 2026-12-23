@@ -849,7 +849,9 @@ describe('Réels — le menu « … » de la barre haute (#11156)', () => {
     const entries = await open(view.container);
     const ids = entries.map((entry) => entry.dataset.feedPostAction);
     expect(ids).toContain('open');
-    expect(ids).toContain('share');
+    /* Le rail porte « Partager » et le signet : le « … » ne les redit pas (#25982). */
+    expect(ids).not.toContain('share');
+    expect(ids).not.toContain('save');
     expect(ids.slice(-2)).toEqual(['remove', 'report']);
     view.unmount();
   });
