@@ -361,7 +361,7 @@
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 220,
+      "total": 240,
       "firstScreen": 50
     },
     "settings-packs": {
@@ -899,15 +899,15 @@
     },
     "settings-notifications-volet": {
       "de": {
-        "total": 188,
-        "firstScreen": 50
-      },
-      "a": {
         "total": 220,
         "firstScreen": 50
       },
-      "motif": "La section « Pastille de synchronisation » (#25339, miroir de SyncPillSettingsSection iOS, #25336) ajoute sept bascules nommées et un titre de section, sous le pli : 32 mots, aucune phrase d'explication — ce qui reste toujours affiché est replié derrière le (i) du titre. Le premier écran ne bouge pas (45 mesurés, budget 50). Relèvement précédent (#22180) : Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
-      "issue": 25339
+      "a": {
+        "total": 240,
+        "firstScreen": 50
+      },
+      "motif": "Le volet web rattrape NotificationSettingsView d'iOS : appels entrants, système, la section « Affichage » (aperçu, nom de l'expéditeur, regrouper par conversation) et « Ne pas déranger ». Vingt mots de noms de bascules et de titres, sous le pli, aucune phrase d'explication ; les heures et les jours ne paraissent qu'une fois allumé. Relèvement précédent (#25339, 188 → 220) : La section « Pastille de synchronisation » (#25339, miroir de SyncPillSettingsSection iOS, #25336) ajoute sept bascules nommées et un titre de section, sous le pli : 32 mots, aucune phrase d'explication — ce qui reste toujours affiché est replié derrière le (i) du titre. Le premier écran ne bouge pas (45 mesurés, budget 50). Relèvement précédent (#22180) : Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 6722
     },
     "settings-confidentialite": {
       "de": {
