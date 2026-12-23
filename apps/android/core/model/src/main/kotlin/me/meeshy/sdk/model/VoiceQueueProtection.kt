@@ -32,5 +32,6 @@ public object VoiceQueueProtection {
             piece.isViewOnce == true ||
             piece.isBlurred == true ||
             PieceSealing.isSealed(piece) ||
+            piece.openedOnDevice ||
             ((piece.effectFlags ?: 0L) and AttachmentProtection.MASKING_FLAGS) != 0L
 }

@@ -45,6 +45,12 @@ sealed interface CallEvent {
     /** The peer ended the call (`call:ended` reason local/remote). */
     data object RemoteHangUp : CallEvent
 
+    /**
+     * The peer declined (`call:ended` reason rejected/declined). Only an outgoing call still ringing or offering
+     * ends as « refused » ; anywhere else it is a plain remote hang-up.
+     */
+    data object RemoteReject : CallEvent
+
     /** Ringing timed out with no answer (`call:missed`). */
     data object RingTimeout : CallEvent
 

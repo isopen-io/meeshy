@@ -253,6 +253,24 @@ antérieur affiche (« 📍 Position en direct · 1 h »).
 
 Rejeu : `packages/shared/__tests__/e2ee-live-location.test.ts` (TS) ; le SDK, le web et Android suivent (#24660, lots 3 et 5).
 
+## Les pièces jointes et le lieu fixe (`attachments.vectors.json`, #10789 ; `location.vectors.json`, #12526)
+
+Un contenu peut porter des pièces chiffrées sur l'appareil (`attachments`, des pointeurs vers des blobs `client-v1` :
+`../e2ee-attachment/`) et un lieu fixe (`location`). Le contenu reste en VERSION 1 : un appareil déjà publié acquitte puis
+perd une version qu'il ne lit pas (#13048), alors qu'il ignore une clé inconnue. `text` est donc OBLIGATOIRE à l'envoi et dit
+à un lecteur antérieur ce qu'il ne montre pas ; `caption` porte ce que l'auteur a écrit, absent s'il n'a rien écrit. Un
+lecteur qui montre les pièces ou le lieu affiche `caption`, jamais `text`.
+
+- `cases[]` : même forme que le sticker ; `legacyExpected` est le contenu sans `attachments`, `location` ni `caption`.
+- `readings[]` : la lecture TOLÉRANTE — un pointeur hors contrat fait tomber TOUTES les pièces (jamais une liste amputée en
+  silence), un lieu hors bornes tombe, et le message se lit par son `text` ; une nature inconnue se lit `file`, une clé
+  étrangère (une URL, une fenêtre en direct) n'est jamais recopiée.
+- `refusals[]` : ce que l'encodeur refuse d'écrire, dont des pièces ou un lieu sans texte de repli.
+
+Rejeu : `packages/shared/__tests__/e2ee-content-pieces.test.ts` (TS) et
+`packages/MeeshySDK/Tests/MeeshySDKTests/E2EE/E2EEPiecesVectorTests.swift` (iOS), `:core:e2ee`
+`E2eePiecesVectorsTest` (Android).
+
 ## Faire évoluer le contrat
 
 - Ajouter un cas ne coûte rien et ne change aucun client.

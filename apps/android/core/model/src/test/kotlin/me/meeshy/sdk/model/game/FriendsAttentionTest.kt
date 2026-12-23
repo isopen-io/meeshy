@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.game
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.friend.FriendSuggestion
 import me.meeshy.sdk.model.relation.CircleSignal
 import me.meeshy.sdk.model.relation.CircleSignalCause
 import me.meeshy.sdk.model.relation.RelationLevel
@@ -102,5 +103,31 @@ class FriendsAttentionTest {
         assertThat(law(2).circles).isEmpty()
         assertThat(law(2).copy(circles = signals).count).isEqualTo(2)
         assertThat(FriendsAttention.None.copy(circles = signals).count).isEqualTo(0)
+    }
+
+    // ── Les nouveaux amis suggérés (#26118) ──────────────────────────────────
+
+    private fun proposed(vararg days: String?): List<FriendSuggestion> =
+        days.mapIndexed { index, day -> FriendSuggestion(id = "u$index", suggestedOn = day) }
+
+    private val queue = proposed("2026-12-23", "2026-12-23", "2026-12-22", "2026-12-20", null)
+
+    @Test
+    fun `ce qui a ete propose apres le jour vu est nouveau`() {
+        assertThat(FriendsAttention.newSuggestionCount(queue, "2026-12-20")).isEqualTo(3)
+        assertThat(FriendsAttention.newSuggestionCount(queue, "2026-12-22")).isEqualTo(2)
+        assertThat(FriendsAttention.newSuggestionCount(queue, "2026-12-23")).isEqualTo(0)
+    }
+
+    @Test
+    fun `vue jamais ouverte, seules les plus recentes s'annoncent, et un ancien serveur n'annonce rien`() {
+        assertThat(FriendsAttention.newSuggestionCount(queue, null)).isEqualTo(2)
+        assertThat(FriendsAttention.newestSuggestionDay(queue)).isEqualTo("2026-12-23")
+        assertThat(FriendsAttention.newSuggestionCount(proposed(null, null), null)).isEqualTo(0)
+    }
+
+    @Test
+    fun `les nouveaux amis suggeres entrent dans le chiffre`() {
+        assertThat(FriendsAttention(requests = 1, duoInvitation = true, play = false, newSuggestions = 4).count).isEqualTo(6)
     }
 }

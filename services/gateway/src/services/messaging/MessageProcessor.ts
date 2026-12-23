@@ -16,6 +16,7 @@ import { assertPlaintextAdmitted, E2EE_CONTENT_PLACEHOLDER, E2eePlaintextRefused
 import { admitSendUnderRegime } from './e2eeSendAdmission';
 import { settleReplayedRow, settleWrittenMessage, uploaderIdsOf, type SavedMessage } from './writtenRegimeSettlement';
 import { createMessageWithEnvelopes } from './e2eeEnvelopePersistence';
+import { reserveSealedPieces } from './e2eeSealedPieceReservation';
 import { E2EE_ROW_ORIGINAL_LANGUAGE } from './e2eeRelayPayload';
 import { atRestModeOf, sealsAtRest, sealTextAtRest } from './atRestWrite';
 import { isSealedAtRest, isServerAtRestMode, revealAtRestWithQuote, servedClearAtRest, ServerAtRestUnavailableError } from './serverAtRest';
@@ -538,10 +539,17 @@ export class MessageProcessor {
             }
           }
         });
+    // #10789 — les blobs scellés se rattachent dans la MÊME transaction, donc avant toute enveloppe remise.
+    const sealedPieceIds = endToEnd ? data.attachmentIds ?? [] : [];
+    const writeRelayedRow = async (tx: Prisma.TransactionClient) => {
+      const written = await writeMessageRow(tx);
+      await reserveSealedPieces(tx, { attachmentIds: sealedPieceIds, message: written });
+      return written;
+    };
     try {
       message = await performanceLogger.withTiming(
         'messaging.prismaMessageCreate',
-        () => (relay ? createMessageWithEnvelopes(this.prisma, { writeMessage: writeMessageRow, relay: envelopesFor(relay, request.bringLink) }) : writeMessageRow(this.prisma)),
+        () => (relay ? createMessageWithEnvelopes(this.prisma, { writeMessage: writeRelayedRow, relay: envelopesFor(relay, request.bringLink) }) : writeMessageRow(this.prisma)),
         corr
       );
     } catch (e) {
@@ -598,8 +606,9 @@ export class MessageProcessor {
 
     const corrWithMsg = { ...corr, messageId: message.id };
 
-    // ÉTAPE 4: Gérer les attachments (Lier ou Copier pour forward)
-    await performanceLogger.withTiming(
+    // ÉTAPE 4: Gérer les attachments (Lier ou Copier pour forward). En e2ee, les
+    // seules pièces admises sont des blobs, déjà rattachés avec la ligne (#10789).
+    if (!endToEnd) await performanceLogger.withTiming(
       'messaging.handleAttachments',
       () => this.handleAttachments(data, message, { serverReads: !endToEnd && !request.bringLink?.hiddenFrom, sealsAtRest: sealedAtRest }),
       corrWithMsg

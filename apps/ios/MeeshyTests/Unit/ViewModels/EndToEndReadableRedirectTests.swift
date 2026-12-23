@@ -245,6 +245,23 @@ final class EndToEndReadableRedirectTests: XCTestCase {
         ))
     }
 
+    /// #10789, #12526 — le texte seul partirait, et la pièce ou le lieu
+    /// disparaîtrait avec la bulle retirée : rien ne se redirige.
+    func test_request_withAPlaceOrSealedPieces_isNotRedirected() {
+        let place = OutgoingMessage(conversationId: ConversationID(conversationId), content: text, relation: .none, attachments: .none,
+                                    location: SharedPlace(latitude: 1, longitude: 2))
+        let pointer = E2EEAttachmentPointer(id: "6add000000000000000000b1", key: Data(repeating: 1, count: 64), digest: Data(repeating: 2, count: 32),
+                                            size: 1, contentType: "image/jpeg", fileName: nil, kind: .image)
+        let piece = OutgoingMessage(conversationId: ConversationID(conversationId), content: text, relation: .none,
+                                    attachments: OutgoingAttachments(ids: pointer.blobIds, previews: nil, sealed: [pointer]))
+
+        for outgoing in [place, piece] {
+            XCTAssertNil(EndToEndReadableRedirect.request(
+                for: outgoing, context: redirectContext(), wireEffectFlags: nil, clientMessageId: "fresh"
+            ))
+        }
+    }
+
     // MARK: - Le sticker scellé redirigé (#23431)
 
     private func redirectContext() -> SendAttemptContext {

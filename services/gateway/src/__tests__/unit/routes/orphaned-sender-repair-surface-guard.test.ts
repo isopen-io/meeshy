@@ -338,6 +338,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'MessageMediaConsumptionService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageReadStatusService.ts': { kind: 'exempt', reads: 8, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageReadStatusSheet.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #10789 — le renvoi d'une pièce chiffrée relit son message porteur : trois identifiants, jamais l'expéditeur.
+  'messaging/e2eeSendAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/readStatusSummaries.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'messaging/anonymizeDeletedAccountMessages.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #12638 — `loadPoll` sonde l'existence du message du sondage (`select: { id: true }`).

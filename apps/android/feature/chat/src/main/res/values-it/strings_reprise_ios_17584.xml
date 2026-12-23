@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="conversation_options_section_actions">Azioni</string>
+    <string name="encryption_fact_not_yet_attachments">Foto, video, file e vocali ricevuti si aprono qui; l’invio non è ancora disponibile.</string>
     <string name="encryption_fact_not_yet_decrypted_notifications">La decrittografia delle notifiche sul dispositivo, per mostrarne il testo, non è ancora disponibile.</string>
     <string name="participant_profile_allowed_can_send_audios">Inviare audio</string>
     <string name="participant_profile_allowed_can_send_files">Inviare file</string>

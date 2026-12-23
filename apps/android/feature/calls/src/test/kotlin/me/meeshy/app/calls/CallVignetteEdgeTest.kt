@@ -1,10 +1,13 @@
 package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import me.meeshy.sdk.model.call.CallEdgePill
 import me.meeshy.sdk.model.call.CallEdgePill.Edge
 import me.meeshy.sdk.model.call.CallVignettePlacement
 import me.meeshy.sdk.model.call.DockRect
+import me.meeshy.ui.theme.MeeshyMotion
 import org.junit.Test
 
 /** #24349 — l'état de la pilule de bord porté par la vignette : poussée, jet, retrait et forme du moment, en dp. */
@@ -114,6 +117,15 @@ class CallVignetteEdgeTest {
         assertThat(dragged.y).isEqualTo(0f)
         val low = edge.pose(DockRect(210f, 5_000f, vignette, 160f), width, height)
         assertThat(low.y + low.height).isEqualTo(height)
+    }
+
+    @Test
+    fun `with reduced motion, the morph is set where it lands without a spring`() {
+        val edge = resting()
+
+        edge.morphTo(CoroutineScope(Dispatchers.Unconfined), 1f, MeeshyMotion.callDock(), reduceMotion = true)
+
+        assertThat(edge.progress).isEqualTo(1f)
     }
 
     @Test

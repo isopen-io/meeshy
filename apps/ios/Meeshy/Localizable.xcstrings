@@ -140795,43 +140795,137 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مشفّرة: لا مرفقات ولا مواقع ولا ملصقات بعد."
+            "value": "مشفّرة: لا جهات اتصال ولا ملصقات بعد."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verschlüsselt: noch keine Anhänge, Orte oder Sticker."
+            "value": "Verschlüsselt: noch keine Kontakte oder Sticker."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Encrypted: no attachments, places or stickers yet."
+            "value": "Encrypted: no contacts or stickers yet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cifrada: aún sin adjuntos, ubicaciones ni stickers."
+            "value": "Cifrada: aún sin contactos ni stickers."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chiffrée : pas encore de pièces jointes, lieux ni stickers."
+            "value": "Chiffrée : pas encore de contacts ni de stickers."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crittografata: ancora niente allegati, luoghi né sticker."
+            "value": "Crittografata: ancora niente contatti né sticker."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Criptografada: ainda sem anexos, locais nem figurinhas."
+            "value": "Criptografada: ainda sem contatos nem figurinhas."
+          }
+        }
+      }
+    },
+    "conversation.e2ee.attachmentFallback": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مرفق مشفّر: افتحه في تطبيق Meeshy المحدَّث."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselter Anhang: in der aktuellen Meeshy-App öffnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted attachment: open it in the up-to-date Meeshy app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjunto cifrado: ábrelo en la aplicación Meeshy actualizada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pièce jointe chiffrée : ouvrez-la dans l’application Meeshy à jour."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allegato cifrato: aprilo nell’app Meeshy aggiornata."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anexo criptografado: abra-o no app Meeshy atualizado."
+          }
+        }
+      }
+    },
+    "conversation.send.e2ee.pieceUploadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُرسَل المرفق المشفّر ولا شيء غير مشفّر: أرفقه من جديد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anhang nicht gesendet, nichts unverschlüsselt: bitte erneut anhängen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted attachment not sent, nothing in clear: attach it again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjunto cifrado no enviado, nada sin cifrar: adjúntalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pièce chiffrée non partie, rien en clair : joignez-la de nouveau."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allegato cifrato non inviato, nulla in chiaro: allegalo di nuovo."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anexo criptografado não enviado, nada às claras: anexe de novo."
           }
         }
       }
@@ -208203,6 +208297,53 @@
         }
       }
     },
+    "settings.notifications.conversation_changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الإضافة والإزالة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzugefügt oder entfernt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added or removed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Altas y bajas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouts et retraits"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunte e rimozioni"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entradas e saídas"
+          }
+        }
+      }
+    },
     "settings.notifications.display": {
       "extractionState": "manual",
       "localizations": {
@@ -208726,43 +208867,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إشعارات المجموعات"
+            "value": "التجميع حسب المحادثة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gruppenmitteilungen"
+            "value": "Nach Unterhaltung gruppieren"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Group notifications"
+            "value": "Group by conversation"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notificaciones de grupo"
+            "value": "Agrupar por conversación"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notifications de groupe"
+            "value": "Regrouper par conversation"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notifiche di gruppo"
+            "value": "Raggruppa per conversazione"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notificações de grupo"
+            "value": "Agrupar por conversa"
           }
         }
       }
@@ -209737,7 +209878,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Messagerie"
+            "value": "Messagerie vocale"
           }
         },
         "it": {
@@ -324063,43 +324204,43 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jeu : duo, joute, voyage"
+            "value": "Jeu : Alliance, joute, voyage"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Game: duo, joust, journey"
+            "value": "Game: alliance, joust, journey"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Juego: dúo, justa, viaje"
+            "value": "Juego: alianza, justa, viaje"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spiel: Duo, Turnier, Reise"
+            "value": "Spiel: Bündnis, Turnier, Reise"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gioco: duo, torneo, viaggio"
+            "value": "Gioco: alleanza, torneo, viaggio"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jogo: duo, torneio, viagem"
+            "value": "Jogo: aliança, torneio, viagem"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اللعبة: ثنائي، مبارزة، رحلة"
+            "value": "اللعبة: تحالف، مبارزة، رحلة"
           }
         }
       }
@@ -355762,49 +355903,331 @@
         }
       }
     },
-    "conversation.encryption.fact.notYetAttachments": {
+    "conversation.encryption.fact.attachmentsEncryptedOnDevice": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا صور ولا فيديوهات ولا ملفات ولا رسائل صوتية ولا مواقع ولا ملصقات بعد."
+            "value": "تُشفَّر الصور والفيديوهات والملفات والرسائل الصوتية والمواقع على جهازك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Fotos, Videos, Dateien, Sprachnachrichten, Standorte oder Sticker."
+            "value": "Fotos, Videos, Dateien, Sprachnachrichten und Standorte verschlüsselt Ihr Gerät."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No photos, videos, files, voice messages, locations or stickers yet."
+            "value": "Photos, videos, files, voice messages and locations are encrypted on your device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aún sin fotos, vídeos, archivos, audios, ubicaciones ni stickers."
+            "value": "Fotos, vídeos, archivos, audios y ubicaciones se cifran en tu dispositivo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pas encore de photos, vidéos, fichiers, vocaux, lieux ni stickers."
+            "value": "Photos, vidéos, fichiers, vocaux et lieux sont chiffrés sur votre appareil."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ancora niente foto, video, file, vocali, posizioni né sticker."
+            "value": "Foto, video, file, vocali e posizioni vengono crittografati sul tuo dispositivo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ainda sem fotos, vídeos, arquivos, áudios, locais nem figurinhas."
+            "value": "Fotos, vídeos, arquivos, áudios e locais são criptografados no seu aparelho."
+          }
+        }
+      }
+    },
+    "conversation.encryption.fact.notYetContactsAndStickers": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا بطاقات اتصال ولا ملصقات بعد."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Kontaktkarten oder Sticker."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No contact cards or stickers yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin fichas de contacto ni stickers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore de fiches de contact ni de stickers."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ancora niente schede contatto né sticker."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda sem cartões de contato nem figurinhas."
+          }
+        }
+      }
+    },
+    "conversation.encryption.fact.voiceTranslatedAsTextOnDevice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُترجم الرسالة الصوتية نصًا على الجهاز، دون صوت مستنسخ."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprachnachrichten werden auf dem Gerät als Text übersetzt, ohne Stimmklon."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A voice message is translated to text on the device, without a cloned voice."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un audio se traduce a texto en el dispositivo, sin voz clonada."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un vocal se traduit en texte sur l’appareil, sans voix clonée."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un vocale si traduce in testo sul dispositivo, senza voce clonata."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um áudio é traduzido em texto no aparelho, sem voz clonada."
+          }
+        }
+      }
+    },
+    "conversation.encryption.fact.noLockScreenMediaPreview": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شاشة القفل: لا صورة ولا فيديو ولا مقطع صوتي."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sperrbildschirm: weder Foto noch Video noch Sprachausschnitt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock screen: no photo, video or voice excerpt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pantalla bloqueada: ni foto, ni vídeo, ni fragmento de audio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écran verrouillé : ni photo, ni vidéo, ni extrait de vocal."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schermata di blocco: né foto, né video, né estratto vocale."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tela bloqueada: nem foto, nem vídeo, nem trecho de áudio."
+          }
+        }
+      }
+    },
+    "conversation.encryption.fact.noWebPlayback": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "على الويب، يُفتح المرفق في التطبيق."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Web öffnet sich ein Anhang in der App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the web, an attachment opens in the app."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En la web, un adjunto se abre en la aplicación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sur le web, une pièce jointe s’ouvre dans l’application."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sul web, un allegato si apre nell’app."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na web, um anexo abre no aplicativo."
+          }
+        }
+      }
+    },
+    "conversation.encryption.fact.noServerModeration": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا يشرف الخادم على المحتوى هنا: أبلغ عن الرسالة بنفسك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server moderiert hier nicht: Melden Sie Nachrichten selbst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server doesn’t moderate here: report a message yourself."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no modera aquí: denuncia tú un mensaje."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le serveur ne modère pas ici : signalez un message vous-même."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qui il server non modera: segnala tu un messaggio."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O servidor não modera aqui: denuncie você uma mensagem."
+          }
+        }
+      }
+    },
+    "conversation.encryption.detail.activationTradeOffsHeader": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ما يُزيله التشفير التام بين الطرفين من المرفقات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was die Ende-zu-Ende-Verschlüsselung bei Anhängen wegnimmt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What end-to-end encryption removes from attachments"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo que el cifrado de extremo a extremo quita a los archivos adjuntos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce que le bout en bout retire aux pièces jointes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cosa toglie la crittografia end-to-end agli allegati"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que a criptografia de ponta a ponta tira dos anexos"
           }
         }
       }
@@ -407372,6 +407795,161 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld pedidos pendentes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "friends.header.suggestions.a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "variations": {
+            "plural": {
+              "zero": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld اقتراح صداقة جديد"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld اقتراح صداقة جديد"
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld اقتراحا صداقة جديدان"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld اقتراحات صداقة جديدة"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld اقتراح صداقة جديدًا"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld اقتراح صداقة جديد"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neuer Freundesvorschlag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Freundesvorschläge"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new friend suggestion"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new friend suggestions"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nueva sugerencia de amistad"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nuevas sugerencias de amistad"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nouvel ami suggéré"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nouveaux amis suggérés"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nuovo amico suggerito"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nuovi amici suggeriti"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld nova sugestão de amizade"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld novas sugestões de amizade"
                 }
               }
             }

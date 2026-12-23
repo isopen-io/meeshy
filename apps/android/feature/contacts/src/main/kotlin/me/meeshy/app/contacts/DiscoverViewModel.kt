@@ -199,6 +199,7 @@ class DiscoverViewModel @Inject constructor(
                         isShowingSuggestions = true,
                     )
                 }
+                suggestionsRepository.markSeen(snapshot.users)
             }
         }
     }

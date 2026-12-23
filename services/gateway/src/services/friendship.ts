@@ -253,6 +253,19 @@ export async function niveauxParmi(
   return new Map(autres.map((id) => [id, servedLevel(lues.get(id) ?? null, sujet, id, acceptations.get(id))]));
 }
 
+/**
+ * Ceux des `candidats` que `sujet` connaît déjà : un lien effectif d'au moins Connaissance (#26118). Les suggestions
+ * d'amis ne les proposent plus.
+ */
+export async function dejaLiesParmi(
+  prisma: RelationLevelDb,
+  sujet: string,
+  candidats: ReadonlyArray<string>
+): Promise<string[]> {
+  const niveaux = await niveauxParmi(prisma, sujet, candidats);
+  return [...niveaux].filter(([, niveau]) => compareRelationLevel(niveau, 'ACQUAINTANCE') >= 0).map(([id]) => id);
+}
+
 /** La PLUS ANCIENNE des acceptations d'une paire : la date depuis laquelle on est amis. */
 const earliestAcceptance = (current: Date | undefined, next: Date | null): Date | undefined => {
   if (!next) return current;

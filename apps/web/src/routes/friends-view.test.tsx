@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { VIEWER_ID } from '@/lib/api/fixtures-base';
+import { suggestionsSeen } from '@/lib/view/suggestions-seen';
 import { resetFixtureFriendSuggestionsForTests } from '@/lib/api/fixtures-friend-suggestions';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
 import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey, type FriendRequestsData } from '@/lib/api/friend-requests';
@@ -87,6 +89,12 @@ async function toutVoir(): Promise<void> {
 }
 
 describe('la vue Amis est une liste, sans onglets', () => {
+  test('l’ouvrir retient le jour servi : ses suggestions ne sont plus nouvelles (#26118)', async () => {
+    await ouvrir('/discover');
+    await attendre(() => suggestionsSeen.dayOf(VIEWER_ID) !== null);
+    expect(suggestionsSeen.dayOf(VIEWER_ID)).toBe('2026-12-02');
+  });
+
   test('elle s’ouvre sur la puce « Amis » : les amis, puis « En attente » dessous (#22495, G1)', async () => {
     await ouvrir('/discover');
     await attendre(() => sections().length === 2);

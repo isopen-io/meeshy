@@ -371,7 +371,6 @@
     <string name="encryption_fact_no_offline_sending">Offline wird eine Nachricht nicht vorgemerkt.</string>
     <string name="encryption_fact_no_search">Die Serversuche findet diese Nachrichten nicht.</string>
     <string name="encryption_fact_no_server_transcription">Der Server transkribiert keine Sprachnachrichten.</string>
-    <string name="encryption_fact_not_yet_attachments">Noch keine Fotos, Videos, Dateien, Sprachnachrichten, Standorte oder Sticker.</string>
     <string name="encryption_fact_not_yet_groups">Noch keine Ende-zu-Ende-Verschlüsselung für Gruppen.</string>
     <string name="encryption_fact_not_yet_safety_numbers">Das Überprüfen der Sicherheitsnummern ist noch nicht verfügbar.</string>
     <string name="encryption_fact_one_key_per_device">Jedes Gerät hat seinen eigenen Schlüssel, der es nie verlässt.</string>

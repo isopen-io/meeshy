@@ -59,7 +59,7 @@ export type LinkCallRecordingSuccess = {
 
 export type LinkCallRecordingResult = LinkCallRecordingSuccess | LinkCallRecordingFailure;
 
-type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message'>;
+type LinkPrisma = Pick<PrismaClient, 'callRecording' | 'messageAttachment' | 'callSession' | 'message' | 'conversation'>;
 
 const fail = (status: LinkCallRecordingFailure['status'], code: LinkCallRecordingFailure['code']): LinkCallRecordingFailure => ({
   kind: 'refused',

@@ -66,7 +66,7 @@ const world = (overrides: { recording?: Row; attachment?: Row; bubble?: boolean;
     { id: ALICE, username: 'alice', displayName: 'Alice', avatar: null, systemLanguage: 'fr' },
     { id: BOB, username: 'bob', displayName: 'Bob', avatar: null, systemLanguage: 'en' },
   ]),
-  conversation: table([{ id: CONV, title: null, type: 'direct' }]),
+  conversation: table([{ id: CONV, title: null, type: 'direct', encryptionMode: null, ...overrides.conversation }]),
 });
 
 const harness = (prisma: ReturnType<typeof world>) => {
@@ -122,6 +122,17 @@ describe('POST /calls/:callId/recordings/:recordingId/attachment — le fichier 
       type: 'call_recording_ready',
       content: '🎙️ The call recording is ready to play',
     });
+  });
+
+  it('une conversation passée au bout en bout ne reçoit pas le fichier en clair dans sa bulle (#10789)', async () => {
+    const prisma = world({ conversation: { encryptionMode: 'e2ee' } });
+    const h = harness(prisma);
+    const reply = await h.call(ALICE);
+    expect(reply.statusCode).toBe(403);
+    expect(reply.body).toMatchObject({ success: false, code: 'E2EE_RECORDING_REFUSED' });
+    expect(prisma.messageAttachment.state.rows[0]).toMatchObject({ messageId: null });
+    expect(prisma.callRecording.state.rows[0]).toMatchObject({ attachmentId: null });
+    expect(h.broadcastEdited).not.toHaveBeenCalled();
   });
 
   it('un autre participant ne peut pas lier de fichier', async () => {

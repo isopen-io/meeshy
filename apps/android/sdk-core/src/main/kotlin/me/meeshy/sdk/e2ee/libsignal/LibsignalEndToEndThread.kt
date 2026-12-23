@@ -27,6 +27,7 @@ import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.e2ee.piece.EndToEndPieceStore
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
@@ -53,6 +54,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
     private val clock: CacheClock,
     private val erasures: PlaintextErasureLedger,
     private val gestures: EndToEndGestures,
+    private val pieces: EndToEndPieceStore,
 ) : EndToEndThreadAccess {
 
     override suspend fun sendText(
@@ -129,6 +131,6 @@ internal class LibsignalEndToEndThread @Inject constructor(
         val keys = candidates.flatMap { EndToEndPlaintextOverlay.keysOf(it.message, userId) }.distinct()
         if (keys.isEmpty()) return messages
         val entries = runtime.plaintexts(userId, keys)
-        return messages.map { local -> local.copy(message = EndToEndPlaintextOverlay.apply(local.message, entries, conversationId, userId)) }
+        return messages.map { local -> local.copy(message = EndToEndPlaintextOverlay.apply(local.message, entries, conversationId, userId, pieces)) }
     }
 }

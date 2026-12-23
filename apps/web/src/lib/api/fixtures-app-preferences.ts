@@ -49,7 +49,17 @@ const INITIAL: AppPreferences = {
   commentReplyEnabled: true,
   commentLikeEnabled: true,
   friendContentEnabled: true,
+  callsEnabled: true,
+  systemEnabled: true,
+  showPreview: true,
+  showSenderName: true,
+  groupNotifications: true,
   saveMediaToGallery: false,
+  dndEnabled: false,
+  dndStartTime: '22:00',
+  dndEndTime: '08:00',
+  dndDays: [],
+  dndUtcOffsetMinutes: 0,
 };
 
 const state: { preferences: AppPreferences } = { preferences: INITIAL };

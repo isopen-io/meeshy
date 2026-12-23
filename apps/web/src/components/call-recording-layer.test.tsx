@@ -1,25 +1,25 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { CallRecordingState } from '@/lib/calls/call-recording';
 import { callChromeStore } from '@/lib/calls/call-chrome-store';
+import { answerPlaque, callPlaqueStore, clearPlaques, dismissPlaque, holdPlaqueSeat, shownPlaque } from '@/lib/calls/call-plaque-store';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import { callStore, type ActiveCall, type CallMember } from '@/lib/calls/call-store';
 import { loadPillMotion } from '@/lib/calls/use-pill-motion';
+import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallRecordingCatalog } from '@/lib/i18n-call-recording-catalog';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import { patchPrototype } from '@/test-support/prototype-patch';
 
 import CallRecordingLayer, { CallRecordingPanel } from './call-recording-layer';
 
 /**
- * CE QUE CHACUN VOIT PENDANT UN ENREGISTREMENT D'APPEL (#8064) — la question
- * posée à ceux qui doivent consentir, l'attente, l'indicateur PERSISTANT
- * « Enregistrement en cours » (chez tous, pas seulement chez l'enregistreur),
- * et le mot de la fin. Cibles de 44 px, libellés lisibles au lecteur d'écran.
+ * CE QUE CHACUN VOIT PENDANT UN ENREGISTREMENT D'APPEL (#8064 ; #24229) — la question, l'attente et les
+ * avis passent par la plaque de la barre du bas (ou, sans pilule, par une feuille au bas de l'écran) ; seul
+ * l'indicateur PERSISTANT « Enregistrement en cours » reste en haut.
  */
 
 const noop = () => undefined;
@@ -38,108 +38,200 @@ function recordAnimations() {
 }
 
 beforeAll(async () => {
-  await loadCallRecordingCatalog('fr');
+  await Promise.all([loadCallRecordingCatalog('fr'), loadCallControlsCatalog('fr')]);
 });
 
-const render = (state: CallRecordingState, requesterName = 'Nadia', stowed = false) =>
-  renderToStaticMarkup(
-    <CallRecordingPanel state={state} requesterName={requesterName} language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} stowed={stowed} />,
-  );
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-const pending = (mine: boolean, mustAnswer: boolean): CallRecordingState => ({
-  view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', requesterId: mine ? 'u-me' : 'u-peer', mine, mustAnswer },
+const idle: CallRecordingState = { view: { kind: 'idle' }, notice: null };
+
+const recording: CallRecordingState = { view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null };
+
+const pending = (mine: boolean, mustAnswer: boolean, recordingId = 'rec-1'): CallRecordingState => ({
+  view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId, requesterId: mine ? 'u-me' : 'u-peer', mine, mustAnswer },
   notice: null,
 });
 
-describe('colonne du journal ouverte (W1.4, W1.21)', () => {
-  const placed = (reserveEnd: number, state: CallRecordingState) =>
-    renderToStaticMarkup(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} reserveEnd={reserveEnd} />);
+const saved: CallRecordingState = { view: { kind: 'idle' }, notice: { kind: 'saved' } };
 
-  test('la carte d’accord et la capsule se centrent sur la scène que la colonne laisse, pas sur la fenêtre', () => {
-    const column = 380;
-    expect(placed(column, pending(false, true))).toContain(`inset-inline-end:calc(0.75rem + ${column}px)`);
-    expect(placed(column, { view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null })).toContain(`inset-inline-end:${column}px`);
+const render = (state: CallRecordingState, stowed = false) =>
+  renderToStaticMarkup(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} stowed={stowed} />);
+
+describe('l’indicateur « Enregistrement en cours », seul en haut', () => {
+  test('posé chez TOUS, avec « Arrêter »', () => {
+    const html = render(recording);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Enregistrement en cours');
+    expect(html).toContain('aria-label="Arrêter l’enregistrement"');
+    expect(html).toMatch(/data-call-recording-stop=""[^>]*>Arrêter<\/button>/);
   });
 
-  test('sans colonne, rien ne change', () => {
-    expect(placed(0, pending(false, true))).not.toContain('inset-inline-end');
-  });
-});
-
-describe('le panneau d’enregistrement d’appel (#8064)', () => {
-  test('celui qui doit consentir voit qui demande, et deux réponses de 44 px', () => {
-    const html = render(pending(false, true));
-    expect(html).toContain('role="alertdialog"');
-    expect(html).toContain('Nadia veut enregistrer l’appel');
-    expect(html).toContain('data-call-recording-answer="accept"');
-    expect(html).toContain('data-call-recording-answer="refuse"');
-    expect(html.match(/min-h-11/g)?.length).toBeGreaterThanOrEqual(2);
+  test('plus de bandeau du haut pour la question, l’attente ni les avis (#24229)', () => {
+    for (const state of [pending(false, true), pending(true, false), saved]) {
+      const html = render(state);
+      expect(html).not.toContain('data-call-recording-indicator');
+      expect(html).not.toContain('data-call-recording-layer="status"');
+      expect(html).not.toContain('data-call-recording-layer="ask"');
+    }
   });
 
-  test('pendant l’enregistrement le bouton dit « Arrêter » ; pendant l’attente, « Annuler » (R3.3)', () => {
-    const recording = render({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null });
-    expect(recording).toMatch(/data-call-recording-stop=""[^>]*>Arrêter<\/button>/);
-    expect(recording).toContain('aria-label="Arrêter l’enregistrement"');
-    expect(render(pending(true, false))).toMatch(/data-call-recording-stop=""[^>]*>Annuler<\/button>/);
+  test('en verre partagé, rangé avec l’en-tête quand un toucher range tout (G1.1)', () => {
+    const html = render(recording);
+    expect(html).toContain('data-glass-tone="deep"');
+    expect(html).toContain('data-call-stow="top"');
+    expect(html).not.toContain('data-call-stowed');
+    expect(render(recording, true)).toContain('data-call-stowed=""');
   });
 
-  test('une demande VIDÉO le dit dans la question : chacun consent en le sachant (#8437)', () => {
-    const state = pending(false, true);
-    const html = render({ ...state, view: { ...state.view, recordingKind: 'video' } as CallRecordingState['view'] });
-    expect(html).toContain('Nadia veut enregistrer l’appel en vidéo');
-  });
-
-  test('le demandeur attend l’accord, et peut renoncer', () => {
-    const html = render(pending(true, false));
-    expect(html).toContain('En attente de l’accord de tous…');
-    expect(html).toContain('data-call-recording-stop');
-    expect(html).not.toContain('role="alertdialog"');
-  });
-
-  test('pendant l’enregistrement, l’indicateur est posé chez TOUS, avec « Arrêter »', () => {
-    const theirs = render({ view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null });
-    expect(theirs).toContain('role="status"');
-    expect(theirs).toContain('Enregistrement en cours');
-    expect(theirs).toContain('aria-label="Arrêter l’enregistrement"');
-  });
-
-  test('le mot de la fin dit pourquoi l’enregistrement s’est arrêté', () => {
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'refused', wasRecording: false } })).toContain('Enregistrement refusé');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'stopped', reason: 'participant-joined', wasRecording: true } })).toContain('Quelqu’un a rejoint l’appel');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'saved' } })).toContain('ajouté à la conversation');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'unavailable', code: 'NO_PEER_TO_CONSENT' } })).toContain('impossible');
-    expect(render({ view: { kind: 'idle' }, notice: { kind: 'unavailable', code: 'E2EE_RECORDING_REFUSED' } })).toContain('chiffrement de bout en bout');
-  });
-
-  test('au repos et sans mot, rien n’est rendu', () => {
-    expect(render({ view: { kind: 'idle' }, notice: null })).toBe('');
+  test('colonne du journal ouverte, la capsule se centre sur la scène qu’elle laisse (W1.4)', () => {
+    const html = renderToStaticMarkup(<CallRecordingPanel state={recording} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} reserveEnd={380} />);
+    expect(html).toContain('inset-inline-end:380px');
   });
 });
 
 /**
- * G1.1 (#17536) — le premier toucher range tout l'appel, enregistrement compris : l'indicateur
- * « Enregistrement en cours » et son bouton Arrêter repartent vers le haut avec l'en-tête, et
- * reviennent avec lui. Seule la carte d'accord, qui attend une réponse, ne se cache jamais (G1.6).
+ * LE PONT DE LA PLAQUE (`CallRecordingPlaqueBridge` d'iOS) — ce que la file porte selon la phase, la réponse
+ * câblée, le retrait à la fin, et la feuille quand aucune barre du bas ne montre la file.
  */
-describe('un toucher qui range tout range aussi l’indicateur d’enregistrement (G1.1)', () => {
-  const recording: CallRecordingState = { view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null };
-
-  test('commandes visibles, l’indicateur est là, à sa place, atteignable', () => {
-    const html = render(recording);
-    expect(html).toContain('data-call-recording-indicator="recording"');
-    expect(html).toContain('data-call-stow="top"');
-    expect(html).not.toContain('data-call-stowed');
+describe('la question, l’attente et les avis passent par la plaque de la barre du bas (#24229)', () => {
+  beforeAll(async () => {
+    ensureHappyDomRegistered();
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
   });
 
-  test('commandes rangées, l’indicateur est rangé vers le haut — c’est la même règle que l’en-tête', () => {
-    expect(render(recording, 'Nadia', true)).toContain('data-call-stowed=""');
-    expect(render(pending(true, false), 'Nadia', true)).toContain('data-call-stowed=""');
+  afterAll(async () => {
+    delete globals.IS_REACT_ACT_ENVIRONMENT;
+    await releaseHappyDomIfRegistered();
   });
 
-  test('la carte d’accord ne se range JAMAIS : elle attend une réponse (G1.6)', () => {
-    const html = render(pending(false, true), 'Nadia', true);
-    expect(html).toContain('role="alertdialog"');
-    expect(html).not.toContain('data-call-stowed');
+  afterEach(() => {
+    clearPlaques();
+    callChromeStore.setState({ stowed: false, journalReserve: 0 });
+    callStore.setState({ call: null });
+  });
+
+  const fullCall = { callId: 'call-1', display: 'full', phase: { kind: 'connected' }, members: {} } as unknown as ActiveCall;
+
+  const mount = async (first: CallRecordingState) => {
+    const said: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const renderState = (state: CallRecordingState) =>
+      act(async () => {
+        root.render(
+          <CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={(yes) => void said.push(yes ? 'oui' : 'non')} onStop={() => void said.push('stop')} onDismiss={() => void said.push('oublie')} />,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+    await renderState(first);
+    return {
+      host,
+      said,
+      renderState,
+      dock: () => host.querySelector<HTMLElement>('[data-call-recording-layer="dock"] [data-call-plaque]'),
+      done: async () => {
+        await act(async () => root.unmount());
+        host.remove();
+      },
+    };
+  };
+
+  const queued = () => callPlaqueStore.getState().queue.map((plaque) => plaque.id);
+
+  test('les cinq phases posent au plus UNE plaque, sous les identifiants d’iOS', async () => {
+    const view = await mount(idle);
+    expect(queued()).toEqual([]);
+    await view.renderState({ view: { kind: 'asking', callId: 'call-1', recordingKind: 'audio' }, notice: null });
+    expect(queued()).toEqual(['recording.waiting']);
+    await view.renderState(pending(true, false));
+    expect(queued()).toEqual(['recording.waiting']);
+    await view.renderState(pending(false, true));
+    expect(queued()).toEqual(['recording.consent']);
+    await view.renderState(recording);
+    expect(queued()).toEqual([]);
+    await view.done();
+  });
+
+  test('Accepter et Refuser répondent, et la plaque se ferme ; « Annuler » renonce', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const view = await mount(pending(false, true));
+    act(() => answerPlaque('recording.consent', true));
+    expect(queued()).toEqual([]);
+    await view.renderState(pending(false, true, 'rec-2'));
+    act(() => answerPlaque('recording.consent', false));
+    await view.renderState(pending(true, false));
+    act(() => answerPlaque('recording.waiting', false));
+    expect(view.said).toEqual(['oui', 'non', 'stop']);
+    expect(cues).toEqual(['medium', 'medium', 'medium']);
+    installHapticsDriver(null);
+    await view.done();
+  });
+
+  test('la fin de l’appel retire la question : rien n’est répondu, rien ne s’enregistre', async () => {
+    const view = await mount(pending(false, true));
+    await view.renderState(idle);
+    expect(queued()).toEqual([]);
+    expect(view.said).toEqual([]);
+    await view.done();
+  });
+
+  test('la couche qui part vide ses plaques de la file, écran monté ou non', async () => {
+    const view = await mount(pending(true, false));
+    await view.done();
+    expect(queued()).toEqual([]);
+  });
+
+  test('un avis est gardé tant que sa plaque est là ; partie, il s’oublie', async () => {
+    const view = await mount(saved);
+    expect(queued()).toEqual(['recording.notice']);
+    expect(shownPlaque(callPlaqueStore.getState())?.text).toContain('ajouté à la conversation');
+    expect(view.said).toEqual([]);
+    act(() => dismissPlaque('recording.notice'));
+    expect(view.said).toEqual(['oublie']);
+    await view.done();
+  });
+
+  test('pilule présente : la feuille se tait, la barre du bas porte la question', async () => {
+    const release = holdPlaqueSeat();
+    callStore.setState({ call: fullCall });
+    const view = await mount(pending(false, true));
+    expect(view.dock()).toBeNull();
+    expect(queued()).toEqual(['recording.consent']);
+    act(() => release());
+    await view.done();
+  });
+
+  test('appel réduit en bulle, la question arrive quand même, au bas de l’écran, avec ses deux réponses (#24264)', async () => {
+    callStore.setState({ call: { ...fullCall, display: 'bubble' } });
+    const view = await mount(pending(false, true));
+    expect(view.dock()?.getAttribute('data-call-plaque')).toBe('recording.consent');
+    const sheet = view.host.querySelector<HTMLElement>('[role="alertdialog"]');
+    expect(sheet?.getAttribute('aria-label')).toBe('Nadia veut enregistrer l’appel');
+    await act(async () => view.host.querySelector<HTMLElement>('[data-call-plaque-action="accept"]')?.click());
+    expect(view.said).toEqual(['oui']);
+    await view.done();
+  });
+
+  test('en plein écran, chrome rangé : la question reste (G1.6), l’attente se range avec le reste', async () => {
+    const release = holdPlaqueSeat();
+    callStore.setState({ call: fullCall });
+    callChromeStore.setState({ stowed: true });
+    const view = await mount(pending(false, true));
+    expect(view.dock()?.getAttribute('data-call-plaque')).toBe('recording.consent');
+    await view.renderState(pending(true, false));
+    expect(view.dock()?.closest('[data-leaving]') ?? view.dock()).not.toBeNull();
+    expect(view.host.querySelector('[data-call-plaque="recording.waiting"]')).toBeNull();
+    act(() => release());
+    await view.done();
+  });
+
+  test('après la fin de l’appel, l’avis « ajouté à la conversation » paraît sans pilule', async () => {
+    const view = await mount(saved);
+    expect(view.dock()?.getAttribute('data-call-plaque')).toBe('recording.notice');
+    expect(view.host.querySelector('[data-call-recording-layer="dock"] [role="status"]')?.textContent).toContain('ajouté à la conversation');
+    await view.done();
   });
 });
 
@@ -150,8 +242,6 @@ describe('un toucher qui range tout range aussi l’indicateur d’enregistremen
  */
 describe('l’indicateur d’enregistrement suit sa case quand la pile se referme (S2.6)', () => {
   const recording: CallRecordingState = { view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null };
-  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
   beforeAll(async () => {
     await loadPillMotion();
     ensureHappyDomRegistered();
@@ -223,149 +313,50 @@ describe('l’indicateur d’enregistrement suit sa case quand la pile se referm
 });
 
 /**
- * LA CARTE D'ACCORD ET LA CAPSULE, EN VERRE, EN MOUVEMENT (R2.2, R2.10, R2.11, R3.11, R3.12) — la planche :
- * la question sur une rangée avec le point rouge, deux moitiés égales (Refuser en verre au début, Accepter
- * en blanc plein à la fin), rien d'autre ; les trois bandeaux prennent le verre partagé, entrent par le haut
- * et repartent vers le haut.
+ * LA CAPSULE EN MOUVEMENT (R3.11) : elle entre par le haut et repart vers le haut.
  */
-describe('la carte d’accord et la capsule de l’enregistrement', () => {
-  const recording: CallRecordingState = { view: { kind: 'recording', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', recorderId: 'u-peer', mine: false }, notice: null };
-  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
-  test('la carte : le point rouge et la question sur une rangée, puis Refuser et Accepter en deux moitiés égales, sans 3e ligne (R2.2)', () => {
-    const html = render(pending(false, true));
-    expect(html).not.toContain('seulement si tout le monde accepte');
-    expect(html.match(/<p /g)).toHaveLength(1);
-    expect(html.indexOf('style="background:var(--ios-error-strong)')).toBeLessThan(html.indexOf('<p '));
-    expect(html.indexOf('data-call-recording-answer="refuse"')).toBeLessThan(html.indexOf('data-call-recording-answer="accept"'));
-    const buttons = html.match(/<button[^>]*data-call-recording-answer[^>]*>/g) ?? [];
-    expect(buttons).toHaveLength(2);
-    for (const button of buttons) expect(button).toContain('flex-1');
-    expect(html).not.toContain('justify-end');
+describe('la capsule entre et repart par le haut', () => {
+  beforeAll(async () => {
+    await loadPillMotion();
+    ensureHappyDomRegistered();
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
   });
 
-  test('Refuser est un verre, Accepter un blanc plein à l’encre sombre — pas le vert du succès (R2.2)', () => {
-    const html = render(pending(false, true));
-    expect(html).toMatch(/class="glass-call-disc [^"]*"[^>]*data-call-recording-answer="refuse"/);
-    expect(html).toMatch(/data-call-recording-answer="accept"/);
-    const accept = /<button[^>]*data-call-recording-answer="accept"[^>]*>/.exec(html)?.[0] ?? '';
-    expect(accept).toContain('background:var(--color-on-media)');
-    expect(accept).not.toContain('--ios-success');
+  afterAll(async () => {
+    delete globals.IS_REACT_ACT_ENVIRONMENT;
+    await releaseHappyDomIfRegistered();
   });
 
-  test('les trois bandeaux prennent le verre partagé du kit : aucun aplat peint à la main (R2.11, R3.12)', () => {
-    const bands = [render(pending(false, true)), render(recording), render({ view: { kind: 'idle' }, notice: { kind: 'saved' } })];
-    for (const html of bands) {
-      expect(html).toContain('data-glass-tone="deep"');
-      expect(html).toContain('data-glass-density="dense"');
-      expect(html).not.toContain('color-mix');
-      expect(html).not.toContain('shadow-lg');
-    }
-  });
-
-  test('la capsule porte le même élément de l’attente à l’enregistrement : seuls les mots changent', () => {
-    const waiting = render(pending(true, false));
-    const live = render(recording);
-    expect(waiting).toContain('data-call-recording-indicator="waiting"');
-    expect(live).toContain('data-call-recording-indicator="recording"');
-    expect(waiting.replace(/waiting|En attente de l’accord de tous…|Annuler|aria-label="Annuler"/g, '')).toContain('data-call-stow="top"');
-  });
-
-  describe('en mouvement', () => {
-    beforeAll(async () => {
-      await loadPillMotion();
-      ensureHappyDomRegistered();
-      globals.IS_REACT_ACT_ENVIRONMENT = true;
-    });
-
-    afterAll(async () => {
-      delete globals.IS_REACT_ACT_ENVIRONMENT;
-      await releaseHappyDomIfRegistered();
-    });
-
-    const mount = async (first: CallRecordingState) => {
-      const host = document.createElement('div');
-      document.body.appendChild(host);
-      const root = createRoot(host);
-      const renderState = (state: CallRecordingState, stowed = false) =>
-        act(async () => {
-          root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} stowed={stowed} />);
-          await new Promise((resolve) => setTimeout(resolve, 30));
-        });
-      await renderState(first);
-      return {
-        host,
-        renderState,
-        layer: (name: string) => host.querySelector<HTMLElement>(`[data-call-recording-layer="${name}"]`),
-        done: async () => {
-          await act(async () => root.unmount());
-          host.remove();
-        },
-      };
-    };
-
-    const idle: CallRecordingState = { view: { kind: 'idle' }, notice: null };
-
-    test('la carte arrive du haut en fondu ; la réponse donnée, elle repart vers le haut pendant que la capsule arrive (R2.10, R3.11)', async () => {
-      const motion = recordAnimations();
-      const view = await mount(idle);
-      motion.played.length = 0;
-      await view.renderState(pending(false, true));
-      const card = view.layer('ask');
-      expect(motion.played.find((move) => move.element === card)?.frames).toEqual([
-        { opacity: 0, transform: 'translateY(-100%)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ]);
-      motion.played.length = 0;
-      await view.renderState(recording);
-      expect(card?.hasAttribute('data-leaving')).toBe(true);
-      expect(card?.hasAttribute('inert')).toBe(false);
-      expect(motion.played.find((move) => move.element === card)?.frames).toEqual([
-        { opacity: 1, transform: 'translateY(0)' },
-        { opacity: 0, transform: 'translateY(-100%)' },
-      ]);
-      expect(motion.played.find((move) => move.element === view.layer('status'))?.frames).toEqual([
-        { opacity: 0, transform: 'translateY(-100%)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ]);
-      await view.done();
-      motion.restore();
-    });
-
-    test('l’avis arrive et repart par le haut lui aussi ; le premier rendu ne joue rien', async () => {
-      const motion = recordAnimations();
-      const view = await mount({ view: { kind: 'idle' }, notice: { kind: 'saved' } });
-      expect(motion.played).toEqual([]);
-      await view.renderState(idle);
-      expect(view.layer('notice')?.hasAttribute('data-leaving')).toBe(true);
-      expect(motion.played.find((move) => move.element === view.layer('notice'))?.frames).toEqual([
-        { opacity: 1, transform: 'translateY(0)' },
-        { opacity: 0, transform: 'translateY(-100%)' },
-      ]);
-      await view.done();
-      motion.restore();
-    });
-
-    test('la carte publie sa hauteur mesurée à la pile (R2.1) et la rend quand elle repart', async () => {
-      const rendre = patchPrototype(HTMLElement.prototype, 'offsetHeight', { get: () => 132 });
-      try {
-        const view = await mount(pending(false, true));
-        expect(callChromeStore.getState().recordingCard).toBe(132);
-        await view.renderState(recording);
-        expect(callChromeStore.getState().recordingCard).toBe(0);
-        await view.done();
-      } finally {
-        rendre();
-      }
-    });
+  test('elle arrive du haut en fondu', async () => {
+    const motion = recordAnimations();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const renderState = (state: CallRecordingState) =>
+      act(async () => {
+        root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={noop} onStop={noop} onDismiss={noop} />);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      });
+    await renderState(idle);
+    motion.played.length = 0;
+    await renderState(recording);
+    const status = host.querySelector('[data-call-recording-layer="status"]');
+    expect(motion.played.find((move) => move.element === status)?.frames).toEqual([
+      { opacity: 0, transform: 'translateY(-100%)' },
+      { opacity: 1, transform: 'translateY(0)' },
+    ]);
+    await act(async () => root.unmount());
+    host.remove();
+    clearPlaques();
+    motion.restore();
   });
 });
 
 /**
- * EN GROUPE, LA CARTE NOMME CELUI QUI DEMANDE (#8064, R2.2) — la question porte le nom du membre dont
+ * EN GROUPE, LA QUESTION NOMME CELUI QUI DEMANDE (#8064, R2.2) — la question porte le nom du membre dont
  * l'identifiant est `requesterId`, jamais celui du premier membre de l'appel ni du titre de la conversation.
  */
-describe('la carte d’accord nomme le demandeur, en groupe', () => {
+describe('la question nomme le demandeur, en groupe', () => {
   const member = (userId: string, name: string): CallMember => ({ userId, name, avatar: null, micMuted: false, cameraOn: false, screenSharing: false, weakNetwork: false, capturing: false, link: 'connected' });
   const group: ActiveCall = {
     callId: 'call-1',
@@ -398,8 +389,6 @@ describe('la carte d’accord nomme le demandeur, en groupe', () => {
     quality: null,
   };
 
-  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
   beforeAll(() => {
     ensureHappyDomRegistered();
     globals.IS_REACT_ACT_ENVIRONMENT = true;
@@ -419,7 +408,7 @@ describe('la carte d’accord nomme le demandeur, en groupe', () => {
       callRecordingStore.setState({ view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', requesterId, mine: false, mustAnswer: true }, notice: null });
       root.render(<CallRecordingLayer />);
     });
-    const question = host.querySelector('[data-call-recording-ask]')?.getAttribute('aria-label') ?? '';
+    const question = callPlaqueStore.getState().queue.find((plaque) => plaque.id === 'recording.consent')?.text ?? '';
     act(() => {
       root.unmount();
       callRecordingStore.setState({ view: { kind: 'idle' }, notice: null });
@@ -429,54 +418,13 @@ describe('la carte d’accord nomme le demandeur, en groupe', () => {
     return question;
   };
 
-  test('Bintou demande : la carte dit « Bintou veut enregistrer l’appel » ; un inconnu de l’appel reste « Un participant »', () => {
+  test('Bintou demande : la plaque dit « Bintou veut enregistrer l’appel » ; un inconnu de l’appel reste « Un participant »', () => {
     expect(asks('u-b')).toBe('Bintou veut enregistrer l’appel');
     expect(asks('u-gone')).toBe('Un participant veut enregistrer l’appel');
   });
 
-  test('l’appel réduit en bulle, la carte d’accord se pose quand même : hors plein écran, la question arrive (#24264)', () => {
+  test('l’appel réduit en bulle, la question se pose quand même (#24264)', () => {
     expect(asks('u-b', 'bubble')).toBe('Bintou veut enregistrer l’appel');
   });
 });
 
-describe('les boutons de l’enregistrement répondent au doigt (#21935)', () => {
-  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
-  beforeAll(() => {
-    ensureHappyDomRegistered();
-    globals.IS_REACT_ACT_ENVIRONMENT = true;
-  });
-
-  afterAll(async () => {
-    await act(async () => {});
-    delete globals.IS_REACT_ACT_ENVIRONMENT;
-    await releaseHappyDomIfRegistered();
-  });
-
-  test('Refuser, Accepter et Arrêter s’enfoncent sur le ressort de la pilule et vibrent franchement avant d’agir', () => {
-    const cues: HapticCue[] = [];
-    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
-    const said: string[] = [];
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const root = createRoot(host);
-    const show = (state: CallRecordingState) =>
-      act(() => root.render(<CallRecordingPanel state={state} requesterName="Nadia" language="fr" onAnswer={(yes) => void said.push(yes ? 'oui' : 'non')} onStop={() => void said.push('stop')} onDismiss={noop} />));
-    show(pending(false, true));
-    for (const selector of ['[data-call-recording-answer="refuse"]', '[data-call-recording-answer="accept"]']) {
-      const button = host.querySelector<HTMLElement>(selector);
-      expect(button?.className.split(' ')).toContain('call-button-press');
-      expect(button?.className).not.toContain('active:opacity');
-      act(() => button?.click());
-    }
-    show(pending(true, false));
-    const stop = host.querySelector<HTMLElement>('[data-call-recording-stop]');
-    expect(stop?.className.split(' ')).toContain('call-button-press');
-    act(() => stop?.click());
-    expect(said).toEqual(['non', 'oui', 'stop']);
-    expect(cues).toEqual(['medium', 'medium', 'medium']);
-    installHapticsDriver(null);
-    act(() => root.unmount());
-    host.remove();
-  });
-});

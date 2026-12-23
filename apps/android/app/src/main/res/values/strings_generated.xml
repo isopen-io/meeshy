@@ -56,6 +56,7 @@
     <string name="menu_notifications">Notifications</string>
     <string name="menu_settings">Settings</string>
     <string name="mini_player_next">Next</string>
+    <string name="push_action_call_back">Call back</string>
     <string name="push_action_comment">Comment</string>
     <string name="push_action_comment_hint">Comment…</string>
     <string name="relation_check_answer_available">Yes, I’m free</string>

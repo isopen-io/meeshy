@@ -113,6 +113,13 @@ describe('CallRecordingService — l’enregistrement ne démarre qu’avec l’
     expect((await serviceFor(gone).request('alice', { callId: 'call' })).ack).toEqual({ success: false, code: 'NOT_A_PARTICIPANT' });
   });
 
+  it('un appel d’une conversation chiffrée de bout en bout ne s’enregistre pas : le fichier monterait en clair (#10789)', async () => {
+    const world = makeWorld({ regime: 'e2ee' });
+    const outcome = await serviceFor(world).request('alice', { callId: 'call' });
+    expect(outcome).toEqual({ ack: { success: false, code: 'E2EE_RECORDING_REFUSED' }, broadcasts: [] });
+    expect(world.rows).toEqual([]);
+  });
+
   it('une seule demande ouverte par appel', async () => {
     const world = makeWorld();
     await requestAsAlice(world);

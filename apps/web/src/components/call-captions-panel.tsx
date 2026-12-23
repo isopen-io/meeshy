@@ -209,6 +209,8 @@ type PanelProps = {
   readonly onOpenJournal?: (() => void) | undefined;
   /** L'horloge monotone du contrôleur qui a posé les échéances, et son minuteur ; par défaut celle que le chunk des sous-titres lui remet. */
   readonly timer?: CaptionsTimer;
+  /** Une plaque prend la ligne des informations secondaires : la note et « Journal » s'effacent (#24262, `showsFooter` d'iOS). */
+  readonly showsFooter?: boolean;
 };
 
 /** Où les sous-titres se posent : dans le verre de la pilule (`captions`) ou seuls, à sa place (`captionsAlone`). */
@@ -237,7 +239,7 @@ export function CallCaptionsSlot({ slot, shown, ...panel }: Omit<PanelProps, 'su
   );
 }
 
-export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', onOpenJournal, timer = monotonicTimer }: PanelProps) {
+export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', onOpenJournal, timer = monotonicTimer, showsFooter = true }: PanelProps) {
   /* La colonne du journal est ouverte (W1) quand l'écran lui réserve le bord de fin : « Journal » est alors actif, et le retoucher la referme (#17932). */
   const journalOpen = useStore(callChromeStore, (chrome) => chrome.journalReserve > 0);
   const { revealed, toggle } = useCaptionReveals(call.callId ?? '', 'band');
@@ -271,7 +273,7 @@ export function CallCaptionsPanel({ call, language, colorOf, surface = 'glass', 
           )
         )}
       </div>
-      {footerText === null && note === null && onOpenJournal === undefined ? null : (
+      {!showsFooter || (footerText === null && note === null && onOpenJournal === undefined) ? null : (
         <div className="flex items-center justify-between gap-x-3 text-mini" style={{ color: INK_2 }} data-call-captions-footer="">
           <div className="flex min-w-0 flex-col">
             {footerText === null || footer === null ? null : (

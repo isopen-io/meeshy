@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import me.meeshy.core.e2ee.attachment.E2eeAttachmentSecret
 import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.content.E2eeSignal
 import me.meeshy.core.e2ee.content.E2eeSignalAction
@@ -52,6 +53,7 @@ import me.meeshy.core.e2ee.wire.E2eeServedEnvelope
 import me.meeshy.core.e2ee.wire.E2eeSignalReceipt
 import me.meeshy.core.e2ee.wire.E2eeSignalRequest
 import me.meeshy.core.e2ee.wire.LibsignalSendRequest
+import me.meeshy.sdk.e2ee.piece.EndToEndPieceStore
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.e2ee.SafetyNumber
 import me.meeshy.sdk.model.e2ee.SafetyNumberScan
@@ -71,6 +73,7 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
     @ApplicationContext private val context: Context,
     private val directory: RetrofitE2eeDirectoryClient,
     private val knownPeers: E2eeKnownPeers,
+    private val pieces: EndToEndPieceStore,
 ) : EndToEndSignaling, EndToEndDeletionJournal {
     private class Ready(
         val device: E2eeLocalDevice,
@@ -188,7 +191,12 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
     public suspend fun erase(userId: String, messageIds: Collection<String>): Boolean {
         if (messageIds.isEmpty() || !holdsVault()) return true
         return runCatching {
-            withContext(Dispatchers.IO) { E2eePlaintextVault(vault, owner = userId).remove(messageIds) }
+            withContext(Dispatchers.IO) {
+                val plaintexts = E2eePlaintextVault(vault, owner = userId)
+                val held = secretsOf(plaintexts.entries(messageIds).values)
+                plaintexts.remove(messageIds)
+                pieces.forget(held)
+            }
             _plaintextVersion.update { it + 1 }
         }.onFailure { Timber.w("e2ee plaintexts not erased: %s", it.javaClass.simpleName) }.isSuccess
     }
@@ -200,10 +208,18 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
     public suspend fun eraseConversation(userId: String, conversationId: String, composedUpTo: Long): Boolean {
         if (!holdsVault()) return true
         return runCatching {
-            withContext(Dispatchers.IO) { E2eePlaintextVault(vault, owner = userId).removeConversation(conversationId, composedUpTo) }
+            withContext(Dispatchers.IO) {
+                E2eePlaintextVault(vault, owner = userId).removeConversation(conversationId, composedUpTo)
+                pieces.forgetAll()
+            }
             _plaintextVersion.update { it + 1 }
         }.onFailure { Timber.w("e2ee conversation plaintexts not erased: %s", it.javaClass.simpleName) }.isSuccess
     }
+
+    /** Les clés des pièces que ces clairs décrivent, affiches comprises : elles partent avec le message (#13047). */
+    private fun secretsOf(entries: Collection<E2eePlaintextEntry>): List<E2eeAttachmentSecret> =
+        entries.filterIsInstance<E2eePlaintextEntry.Readable>().flatMap { it.content.attachments.orEmpty() }
+            .flatMap { listOfNotNull(it.secret, it.thumbnail?.secret) }
 
     private fun holdsVault(): Boolean = vaultOpened || File(File(context.noBackupFilesDir, VAULT_DIRECTORY), VAULT_KEY_FILE).isFile
 
@@ -365,14 +381,24 @@ public class EndToEndMessagingRuntime @Inject internal constructor(
     }
 
     override suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal): Boolean {
-        val erased = withContext(Dispatchers.IO) { E2eeSignalInbox(vault, owner = userId).eraseDeleted(signal, System.currentTimeMillis()) }
+        val erased = withContext(Dispatchers.IO) {
+            val target = (signal.signal.action as? E2eeSignalAction.DeleteForEveryone)?.target
+            val vaultOfMine = E2eePlaintextVault(vault, owner = userId)
+            val held = target?.let { secretsOf(vaultOfMine.entries(listOf(it)).values) }.orEmpty()
+            E2eeSignalInbox(vault, owner = userId).eraseDeleted(signal, System.currentTimeMillis()).also {
+                if (target != null && vaultOfMine.entries(listOf(target)).values.none { entry -> entry is E2eePlaintextEntry.Readable }) pieces.forget(held)
+            }
+        }
         _plaintextVersion.update { it + 1 }
         return erased
     }
 
     override suspend fun rememberDeleted(userId: String, conversationId: String, messageId: String) {
         withContext(Dispatchers.IO) {
-            E2eePlaintextVault(vault, owner = userId).save(E2eePlaintextEntry.DeletedForEveryone(conversationId), listOf(messageId))
+            val plaintexts = E2eePlaintextVault(vault, owner = userId)
+            val held = secretsOf(plaintexts.entries(listOf(messageId)).values)
+            plaintexts.save(E2eePlaintextEntry.DeletedForEveryone(conversationId), listOf(messageId))
+            pieces.forget(held)
         }
         _plaintextVersion.update { it + 1 }
     }

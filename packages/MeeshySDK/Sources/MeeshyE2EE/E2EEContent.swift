@@ -5,7 +5,7 @@ import MeeshySDK
 /// § 4.2). Tout ce qui part À CÔTÉ du corps et qui dit quelque chose du
 /// contenu — la langue détectée, le message cité — voyage DEDANS, jamais en
 /// champ libre du message (#12526). Les champs que cette version ne connaît pas
-/// encore (mentions, pièces, lieu) sont ignorés à la lecture : une version
+/// encore (mentions) sont ignorés à la lecture : une version
 /// suivante peut les ajouter sans casser celle-ci.
 ///
 /// Le sticker (#23431) voyage DEDANS : `sticker` (une référence `pack`, `emoji`
@@ -23,11 +23,20 @@ import MeeshySDK
 ///
 /// La cible d'une réponse à une story ou à une humeur (#26120) voyage DEDANS : `storyReplyTo`. Lue tolérante : un
 /// client antérieur l'ignore, et une valeur d'un autre type tombe sans emporter le `text`.
+///
+/// Les pièces jointes (#10789) et le lieu fixe (#12526) aussi : `attachments`, `location`. Le contenu reste en
+/// VERSION 1, parce qu'un appareil déjà publié acquitte puis perd une version qu'il ne lit pas (#13048). Le `text`
+/// ÉCRIT est alors un repli qui dit à un lecteur antérieur ce qu'il ne montre pas (`fallbackText`), et le texte de
+/// l'auteur voyage sous `caption`. En mémoire, `text` est TOUJOURS ce qui s'affiche. Vecteurs
+/// `attachments.vectors.json` et `location.vectors.json`.
 public struct E2EEContent: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
     public let v: Int
+    /// Le texte à AFFICHER : ce que l'auteur a écrit, ou le repli quand un contenu n'a pas pu se lire en entier.
     public let text: String?
+    /// Ce qu'un lecteur antérieur affiche d'un message à pièces ou à lieu ; `nil` pour tout autre contenu.
+    public let fallbackText: String?
     public let language: String?
     public let replyTo: String?
     /// La conversation et l'identifiant client du message, DANS le chiffré :
@@ -52,6 +61,11 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public let liveLocation: E2EELiveLocationCard?
     /// La story ou l'humeur à laquelle ce message répond (vecteur `story-reply`).
     public let storyReplyTo: String?
+    /// Les pièces jointes chiffrées sur l'appareil (#10789) : leur pointeur,
+    /// clé et condensat compris. Absent d'un contenu sans pièce.
+    public let attachments: [E2EEAttachmentPointer]?
+    /// Le lieu fixe, scellé (#12526).
+    public let location: E2EESealedPlace?
 
     public init(
         text: String?,
@@ -65,9 +79,15 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         sticker: StickerReference? = nil,
         stickerRevision: String? = nil,
         liveLocation: E2EELiveLocationCard? = nil,
-        storyReplyTo: String? = nil
+        storyReplyTo: String? = nil,
+        attachments: [E2EEAttachmentPointer]? = nil,
+        location: E2EESealedPlace? = nil,
+        fallbackText: String? = nil
     ) {
         self.v = Self.currentVersion
+        self.attachments = attachments.flatMap { $0.isEmpty ? nil : $0 }
+        self.location = location
+        self.fallbackText = self.attachments == nil && location == nil ? nil : fallbackText
         self.text = text
         self.language = language
         self.replyTo = replyTo
@@ -97,6 +117,9 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.stickerRevision = content.stickerRevision
         self.liveLocation = content.liveLocation
         self.storyReplyTo = content.storyReplyTo
+        self.attachments = content.attachments
+        self.location = content.location
+        self.fallbackText = content.fallbackText
     }
 
     /// Le même contenu, signé de son auteur avant d'être chiffré.
@@ -119,7 +142,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
 
     /// JSON canonique : clés triées, aucun champ absent écrit. C'est le chemin de l'ENVOI : un sticker scellé ou une
     /// carte de position en direct y exigent leur `text` de repli, sans quoi un lecteur antérieur, qui les ignore,
-    /// n'afficherait qu'une bulle vide (#9223) ; une carte qu'un lecteur ferait tomber n'est jamais écrite.
+    /// n'afficherait qu'une bulle vide (#9223), et des pièces ou un lieu leur `fallbackText`. Une carte ou un lieu qu'un
+    /// lecteur ferait tomber n'est jamais écrit.
     public func encoded() throws -> Data {
         let blank = (text ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty
         if sticker != nil, blank {
@@ -128,6 +152,12 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         if let liveLocation {
             guard liveLocation.fits(sentAt: sentAt) else { throw E2EEContentError.liveLocationOutsideContract }
             guard !blank else { throw E2EEContentError.liveLocationWithoutFallbackText }
+        }
+        if attachments != nil || location != nil {
+            guard location?.fits ?? true else { throw E2EEContentError.placeOutsideContract }
+            guard !(fallbackText ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty else {
+                throw E2EEContentError.piecesWithoutFallbackText
+            }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -188,13 +218,13 @@ public struct E2EEContent: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case v, text, language, replyTo, conversationId, clientMessageId, sentAt, authorUserId, authorDeviceId
-        case sticker, stickerRevision, liveLocation, storyReplyTo
+        case sticker, stickerRevision, liveLocation, storyReplyTo, attachments, location, caption
     }
 
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         self.v = try fields.decode(Int.self, forKey: .v)
-        self.text = try fields.decodeIfPresent(String.self, forKey: .text)
+        let written = try fields.decodeIfPresent(String.self, forKey: .text)
         self.language = try fields.decodeIfPresent(String.self, forKey: .language)
         self.replyTo = try fields.decodeIfPresent(String.self, forKey: .replyTo)
         self.conversationId = try fields.decodeIfPresent(String.self, forKey: .conversationId)
@@ -212,6 +242,14 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         let card = try? fields.decodeIfPresent(E2EELiveLocationCard.self, forKey: .liveLocation)
         self.liveLocation = card.flatMap { $0.fits(sentAt: sentAt) ? $0 : nil }
         self.storyReplyTo = try? fields.decodeIfPresent(String.self, forKey: .storyReplyTo)
+        let pointers = (try? fields.decodeIfPresent([E2EEAttachmentPointer].self, forKey: .attachments)) ?? []
+        let place = try? fields.decodeIfPresent(E2EESealedPlace.self, forKey: .location)
+        let sealedPlace = place.flatMap { $0.fits ? $0 : nil }
+        self.attachments = pointers.isEmpty ? nil : pointers
+        self.location = sealedPlace
+        let carriesPieces = !pointers.isEmpty || sealedPlace != nil
+        self.text = carriesPieces ? (try? fields.decodeIfPresent(String.self, forKey: .caption)) : written
+        self.fallbackText = carriesPieces ? written : nil
     }
 
     /// N'a rien à refuser : c'est aussi l'encodeur du COFFRE des clairs reçus (`E2EEPlaintextRecords`), et un
@@ -220,7 +258,9 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws {
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(v, forKey: .v)
-        try fields.encodeIfPresent(text, forKey: .text)
+        let carriesPieces = attachments != nil || location != nil
+        try fields.encodeIfPresent(carriesPieces ? fallbackText : text, forKey: .text)
+        try fields.encodeIfPresent(carriesPieces ? text : nil, forKey: .caption)
         try fields.encodeIfPresent(language, forKey: .language)
         try fields.encodeIfPresent(replyTo, forKey: .replyTo)
         try fields.encodeIfPresent(conversationId, forKey: .conversationId)
@@ -232,6 +272,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         try fields.encodeIfPresent(stickerRevision, forKey: .stickerRevision)
         try fields.encodeIfPresent(liveLocation, forKey: .liveLocation)
         try fields.encodeIfPresent(storyReplyTo, forKey: .storyReplyTo)
+        try fields.encodeIfPresent(attachments, forKey: .attachments)
+        try fields.encodeIfPresent(location, forKey: .location)
     }
 }
 
@@ -250,6 +292,10 @@ public enum E2EEContentError: Error, Equatable {
     case liveLocationWithoutFallbackText
     /// Une carte qu'un lecteur ferait tomber (identifiant, durée, fin qui ne tient pas sa durée) : jamais écrite.
     case liveLocationOutsideContract
+    /// Des pièces jointes ou un lieu sans texte de repli : refusés à l'ENVOI seulement.
+    case piecesWithoutFallbackText
+    /// Un lieu qu'un lecteur ferait tomber (coordonnées hors bornes, texte trop long) : jamais écrit.
+    case placeOutsideContract
 }
 
 extension E2EEContentError {

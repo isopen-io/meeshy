@@ -4,14 +4,14 @@ import type { CallRecordingState, CallRecordingStoreApi, CallRecordingView } fro
  * **LA DEMANDE D'ACCORD D'ENREGISTREMENT, QUAND L'ONGLET EST MASQUÉ** (#24264, jumelle web de
  * `CallRecordingConsentAway.swift` d'iOS et de `CallRecordingConsentAway` d'Android, #24265).
  *
- * La carte d'accord (`components/call-recording-layer.tsx`) se pose déjà au-dessus de l'écran d'appel comme de sa
+ * La question d'accord (plaque de la pilule, ou feuille de `components/call-recording-layer.tsx`) se pose déjà au-dessus de l'écran d'appel comme de sa
  * pastille : tant que l'onglet se VOIT, elle suffit, et aucune seconde question n'est posée (D-11). Quand l'onglet est
  * masqué, rien ne la porte : la notification à deux actions, « Refuser » et « Accepter », la remplace.
  *
  * **Fail-closed, comme la plaque d'iOS.** Fermer la notification ne répond RIEN, et sans réponse rien ne
  * s'enregistre. Une même demande (`recordingId`) n'est annoncée qu'UNE fois ; une nouvelle demande revient. La
  * notification est retirée dès que la demande n'attend plus la réponse de ce viewer (réponse, expiration, arrêt, ou une
- * nouvelle demande qui la remplace) ou que l'onglet redevient visible (la carte reprend la question). Le clic d'une action n'est honoré que s'il vise la
+ * nouvelle demande qui la remplace) ou que l'onglet redevient visible (la plaque reprend la question). Le clic d'une action n'est honoré que s'il vise la
  * demande COURANTE : une notification périmée ne répond à rien.
  *
  * Le worker (`public/sw-push-call-recording.js`) ne répond jamais lui-même : il remet l'intention à la page, qui

@@ -73,6 +73,11 @@ const preferences: AppPreferences = {
   commentReplyEnabled: true,
   commentLikeEnabled: true,
   friendContentEnabled: true,
+  callsEnabled: true,
+  systemEnabled: true,
+  showPreview: true,
+  showSenderName: true,
+  groupNotifications: true,
   saveMediaToGallery: false,
 };
 
@@ -98,9 +103,9 @@ describe('le volet Notifications range ses bascules comme iOS', () => {
   test('Général, Messages, Conversations, Contacts et groupes, Fil social : les réceptions d’iOS, dans son ordre', () => {
     const host = dom(<NotificationsSection language="fr" view={ready} email={email} disabled={false} onToggle={noop} onRetry={noop} />);
     const sections = [...host.querySelectorAll('section')];
-    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['GÉNÉRAL', 'MESSAGES', 'CONVERSATIONS', 'CONTACTS ET GROUPES', 'FIL SOCIAL']);
+    expect(sections.map((section) => section.querySelector('h2')?.textContent)).toEqual(['GÉNÉRAL', 'MESSAGES', 'CONVERSATIONS', 'CONTACTS ET GROUPES', 'FIL SOCIAL', 'AFFICHAGE']);
     expect(settingsIn(sections[0])).toEqual(['pushEnabled', 'emailEnabled', 'soundEnabled']);
-    expect(settingsIn(sections[1])).toEqual(['newMessageEnabled', 'missedCallEnabled', 'bringEnabled', 'voicemailEnabled', 'togetherEnabled', 'talkieEnabled']);
+    expect(settingsIn(sections[1])).toEqual(['newMessageEnabled', 'callsEnabled', 'missedCallEnabled', 'bringEnabled', 'voicemailEnabled', 'togetherEnabled', 'talkieEnabled', 'systemEnabled']);
     expect(settingsIn(sections[2])).toEqual(['conversationEnabled', 'replyEnabled', 'mentionEnabled', 'reactionEnabled']);
     expect(settingsIn(sections[3])).toEqual([
       'contactRequestEnabled',
@@ -133,6 +138,7 @@ describe('le volet Notifications range ses bascules comme iOS', () => {
       'settings-notifications-conversations',
       'settings-notifications-contacts',
       'settings-notifications-feed',
+      'settings-notifications-display',
     ]);
   });
 

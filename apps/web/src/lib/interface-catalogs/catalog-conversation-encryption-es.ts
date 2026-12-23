@@ -27,7 +27,7 @@ const es = {
   'conversationEncryption.fact.noEdit': 'Un mensaje enviado no se puede editar.',
   'conversationEncryption.fact.noForward': 'Un mensaje no se puede reenviar.',
   'conversationEncryption.fact.noOfflineSending': 'Sin conexión, el mensaje no queda en espera: reenvíalo cuando tengas conexión.',
-  'conversationEncryption.fact.notYetAttachments': 'Aún no se pueden enviar fotos, vídeos, archivos, audios, ubicaciones ni stickers.',
+  'conversationEncryption.fact.attachmentsEncryptedOnDevice': 'Las fotos, los vídeos, los archivos, los audios y las ubicaciones se cifran en el dispositivo que los envía.',
   'conversationEncryption.fact.notYetDecryptedNotifications': 'Aún no está disponible descifrar las notificaciones en el dispositivo para mostrar su texto.',
   'conversationEncryption.fact.notYetGroups': 'El cifrado de extremo a extremo de los grupos aún no está disponible en la app.',
   'conversationEncryption.fact.groupSendingUnavailable': 'En este grupo, la app aún no puede enviar mensajes cifrados.',

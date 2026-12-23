@@ -42,7 +42,7 @@ const fr = {
   'settings.notif.feed': 'Fil social',
   'settings.notif.new_message': 'Nouveaux messages',
   'settings.notif.missed_call': 'Appels manqués',
-  'settings.notif.conversation': 'Conversations',
+  'settings.notif.conversation': 'Ajouts et retraits',
   'settings.notif.reply': 'Réponses',
   'settings.notif.mention': 'Mentions',
   'settings.notif.reaction': 'Réactions',
@@ -86,6 +86,17 @@ const fr = {
   'settings.sync_pill.outbox': 'Envois en cours',
   'settings.sync_pill.close_ones': 'Annonces de mes proches',
   'settings.sync_pill.game': 'Acte du Jeu',
+  'settings.notif.incoming_calls': 'Appels entrants',
+  'settings.notif.system': 'Système',
+  'settings.notif.display': 'Affichage',
+  'settings.notif.preview': 'Aperçu',
+  'settings.notif.sender_name': 'Nom de l’expéditeur',
+  'settings.notif.group_by_conversation': 'Regrouper par conversation',
+  'settings.notif.dnd': 'Ne pas déranger',
+  'settings.notif.dnd.start': 'Début',
+  'settings.notif.dnd.end': 'Fin',
+  'settings.notif.dnd.days': 'Jours',
+  'settings.notif.dnd.every_day': 'Tous les jours',
 } as const;
 
 export default fr;

@@ -266,7 +266,7 @@ private fun BannerSection(ui: ProfileDecorUiState, catalog: AppearanceCatalog, u
             ) {
                 ImageTile(choice.imagePreview, stringResource(R.string.profile_decor_image), choice.imageSelected, uploading, Modifier.weight(1f), onPickImage)
                 entries.forEach { entry ->
-                    val label = catalog.designName(entry.design.key, language) ?: entry.design.key
+                    val label = catalog.designName(entry.design.key, language, pack = entry.ref.pack) ?: entry.design.key
                     BannerTile(entry.design, label, choice.isSelected(entry.ref), accent, Modifier.weight(1f)) { onChoose(entry.ref) }
                 }
             }

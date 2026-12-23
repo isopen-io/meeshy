@@ -42,6 +42,9 @@ const FROZEN: Readonly<Record<string, readonly KeySpace[]>> = {
   // ── Les écrivains ───────────────────────────────────────────────────────
   'routes/uploads/tus-handler.ts': ['account', 'account'],
   'services/attachments/UploadProcessor.ts': ['account', 'account'],
+  // #10789 — un blob e2ee n'a de déposant qu'un compte : un invité est refusé.
+  // La ligne écrite, puis la réponse rendue au téléverseur.
+  'services/attachments/endToEndBlobUpload.ts': ['account', 'account'],
   // Les deux écrivains de COPIE n'y figurent PLUS depuis #20142 : ils posent le
   // champ par ÉPANDAGE de l'empreinte (`...uploaderStampOf(…)`), pour que
   // `uploadedBy` et `isAnonymous` ne puissent plus se contredire. Le nom du

@@ -420,8 +420,6 @@ const en = {
   'profile.section.contact': 'CONTACT',
   'profile.section.languages': 'LANGUAGES',
   'profile.language.intro': 'Content is translated into the first of these languages that is available.',
-  'profile.section.stats': 'STATISTICS',
-  'profile.section.member_since': 'MEMBER SINCE',
   'profile.first_name': 'First name',
   'profile.last_name': 'Last name',
   'profile.username': 'Username',
@@ -452,9 +450,6 @@ const en = {
   'profile.stats.loading': 'Loading statistics',
   'profile.progression.title': 'My Legend',
   'profile.progression.subtitle': 'Badges, level and streak',
-  'profile.friend_requests': 'Friend requests',
-  'profile.friend_requests.count.one': '{count} pending request',
-  'profile.friend_requests.count.other': '{count} pending requests',
 
   'settings.title': 'Settings',
   'settings.my_profile': 'My profile',

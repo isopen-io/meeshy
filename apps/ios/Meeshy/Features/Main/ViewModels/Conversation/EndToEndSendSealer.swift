@@ -62,14 +62,22 @@ struct EndToEndSendSealer {
         return editRefusal
     }
 
-    /// Une pièce se téléverse EN CLAIR avant même que le message parte : en
-    /// E2EE, elle ne se téléverse pas.
+    /// Une pièce EN CLAIR se téléverse avant même que le message parte : en
+    /// E2EE, elle ne se téléverse pas — seule la voie chiffrée sur l'appareil
+    /// (`AttachmentSendRunner.runSealed`, #10789) y fait partir des pièces.
     var pieceRefusal: EndToEndSendRefusal? { requiresSeal ? .contentUnsealable : nil }
 
     /// Hors ligne, rien de chiffré ne peut attendre dans l'outbox.
     func offlineRefusal(for outgoing: OutgoingMessage) -> EndToEndSendRefusal? {
         guard requiresSeal else { return nil }
         return sealRefusal(for: outgoing) ?? .outboxUnsealable
+    }
+
+    /// Ce qui interdit de sceller QUOI QUE CE SOIT ici (groupe, pair inconnu), jugé avant de chiffrer une pièce.
+    var recipientRefusal: EndToEndSendRefusal? {
+        sealRefusal(for: OutgoingMessage(
+            conversationId: ConversationID(conversationId), content: "·", relation: .none, attachments: .none
+        ))
     }
 
     /// Ce qui interdit de sceller cet envoi avant toute tentative.
@@ -79,6 +87,7 @@ struct EndToEndSendSealer {
         if let ref = outgoing.sticker?.ref, !E2EEContent.isSealable(ref, revision: outgoing.stickerRevision) {
             return .contentUnsealable
         }
+        if let place = outgoing.location, E2EESealedPlace(place) == nil { return .contentUnsealable }
         return senderUserId.isEmpty ? .recipientUnsealable : nil
     }
 
@@ -92,16 +101,26 @@ struct EndToEndSendSealer {
         return SealedOutgoingPayload(request: request, content: content, isEncrypted: false)
     }
 
-    /// Ce que libsignal chiffre : le texte, sa langue, le message cité, et la
+    /// Ce que libsignal chiffre : le texte, sa langue, le message cité, les
+    /// pointeurs des pièces chiffrées sur l'appareil (#10789), et la
     /// conversation et l'identifiant client qui lient le chiffré à sa place.
     /// Un sticker scellé (#23431) y met sa référence et, pour un pack,
-    /// l'empreinte du manifeste cité ; le texte est alors son repli.
+    /// l'empreinte du manifeste cité ; le texte est alors son repli. Des pièces
+    /// ou un lieu y mettent aussi ce qu'un lecteur antérieur affiche à leur place.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
-        E2EEContent(
-            text: outgoing.text, language: context.language, replyTo: outgoing.relation.replyToId,
+        let place = outgoing.location.flatMap(E2EESealedPlace.init)
+        let written = outgoing.text.isEmpty ? nil : outgoing.text
+        let notice = (outgoing.attachments.sealed ?? []).isEmpty ? nil : String(
+            localized: "conversation.e2ee.attachmentFallback",
+            defaultValue: "Pièce jointe chiffrée : ouvrez-la dans l’application Meeshy à jour.", bundle: .main
+        )
+        return E2EEContent(
+            text: written, language: context.language, replyTo: outgoing.relation.replyToId,
             conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
             sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision,
-            storyReplyTo: outgoing.relation.storyReplyToId
+            storyReplyTo: outgoing.relation.storyReplyToId,
+            attachments: outgoing.attachments.sealed, location: place,
+            fallbackText: [written, notice, place?.fallbackText].compactMap { $0 }.joined(separator: "\n")
         )
     }
 
@@ -113,6 +132,29 @@ struct EndToEndSendSealer {
     /// faute de quoi le message partirait sans clair que cet appareil relise.
     func keep(_ outgoing: OutgoingMessage, context: SendAttemptContext) async -> Bool {
         await endToEnd.remember(content(of: outgoing, context: context), from: senderUserId, as: [context.clientMessageId.rawValue])
+    }
+
+    /// La légende (ou le texte, ou le lieu) d'une bulle POSÉE avant que ses
+    /// pièces ne soient scellées : l'envoi réécrira ce clair avec ses pointeurs.
+    func keep(_ draft: OptimisticMediaDraft) async -> Bool {
+        let outgoing = OutgoingMessage(
+            conversationId: ConversationID(conversationId), content: draft.content,
+            relation: .legacy(
+                replyToId: draft.replyToId, storyReplyToId: draft.storyReplyToId, storyReference: nil,
+                forwardedFromId: nil, forwardedFromConversationId: nil, attachmentReplyTo: nil
+            ),
+            attachments: .none, protection: draft.protection, originalLanguage: draft.originalLanguage, location: draft.location
+        )
+        return await keep(outgoing, context: SendAttemptContext(
+            clientMessageId: MessageID(draft.tempId), startedAt: Date(), intent: draft.protection,
+            language: draft.originalLanguage, reusesExistingRow: false
+        ))
+    }
+
+    /// Les pointeurs que le coffre garde pour cet envoi ; `[]` s'il n'a pas scellé ses pièces.
+    func keptPointers(of messageId: String) async -> [E2EEAttachmentPointer] {
+        guard case .readable(let kept, _)? = await endToEnd.plaintexts(for: [messageId], as: senderUserId)[messageId] else { return [] }
+        return kept.attachments ?? []
     }
 
     /// Avant la ligne optimiste d'une conversation chiffrée : le clair au coffre,
@@ -248,6 +290,9 @@ struct EndToEndSendSealer {
             switch meeshy.e2eeCode {
             case E2EEErrorCode.deviceNotBound: return .refused(.sessionUnavailable)
             case E2EEErrorCode.regimeChanged: return .refused(.regimeChanged)
+            // La passerelle ne reconnaît pas un blob joint (jamais arrivé, balayé, d'un autre) :
+            // le même envoi serait refusé à chaque fois.
+            case E2EEErrorCode.attachmentInvalid: return .refused(.pieceUploadFailed)
             case E2EEErrorCode.clientOutdated, E2EEErrorCode.envelopesInvalid:
                 return .refused(.envelopeRefusedByServer)
             default: return .transportFailed(meeshy)
@@ -535,7 +580,7 @@ nonisolated extension EndToEndSendRefusal {
                    defaultValue: "Cette conversation chiffrée n’accepte pas encore d’envoi depuis cet appareil.", bundle: .main)
         case .contentUnsealable:
             String(localized: "conversation.send.e2ee.contentUnsealable",
-                   defaultValue: "Chiffrée : pas encore de pièces jointes, lieux ni stickers.", bundle: .main)
+                   defaultValue: "Chiffrée : pas encore de contacts ni de stickers.", bundle: .main)
         case .outboxUnsealable:
             String(localized: "conversation.send.e2ee.outboxUnsealable",
                    defaultValue: "Message chiffré non envoyé : réessayez une fois connecté.", bundle: .main)
@@ -560,6 +605,9 @@ nonisolated extension EndToEndSendRefusal {
         case .regimeChanged:
             String(localized: "conversation.send.e2ee.regimeChanged",
                    defaultValue: "Le chiffrement a changé : message non parti. Touchez pour le renvoyer.", bundle: .main)
+        case .pieceUploadFailed:
+            String(localized: "conversation.send.e2ee.pieceUploadFailed",
+                   defaultValue: "Pièce chiffrée non partie, rien en clair : joignez-la de nouveau.", bundle: .main)
         case .deviceLimitReached:
             String(localized: "conversation.send.e2ee.deviceLimitReached",
                    defaultValue: "Trop d’appareils chiffrés : retirez-en un pour écrire d’ici.", bundle: .main)

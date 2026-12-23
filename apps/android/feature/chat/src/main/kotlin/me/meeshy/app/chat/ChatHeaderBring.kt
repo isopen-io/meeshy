@@ -1,5 +1,8 @@
 package me.meeshy.app.chat
 
+import me.meeshy.ui.component.feedback.LocalFeedbackToastCenter
+import me.meeshy.ui.component.bring.bringNoticeSaidByToast
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.BoxScope
@@ -51,7 +54,8 @@ internal const val CHAT_HEADER_BRING_TAG = "conversation.header.bring"
  * la MÊME confirmation que la fiche (« Faire sonner »), un second envoie — deux gestes. Tant que ça sonne, le même bouton
  * annule, sans confirmation ; quota épuisé, il reste et le dit. Il n'en reste qu'UN : une pastille « 1 » sur la cloche
  * (#24076) ; plusieurs ou sans limite, rien ; la voix dit toujours le compte. Rien tant que la passerelle ne l'ouvre pas. Ce qu'il a à
- * dire (quota, hors ligne, échec) part vers [onNotice] : l'écran le pose dans la capsule de statut sous l'en-tête.
+ * dire (parti, quota, hors ligne, échec) descend du haut dans la pastille (#26116) ; sans pile de toasts, [onNotice] le pose
+ * dans la capsule de statut sous l'en-tête.
  */
 @Composable
 internal fun ChatHeaderBringButton(
@@ -69,13 +73,19 @@ internal fun ChatHeaderBringButton(
     val quota = stringResource(UiR.string.bring_quota, peerName)
     val offline = stringResource(UiR.string.bring_offline)
     val failed = stringResource(UiR.string.bring_failed)
-    val notify: (BringNotice) -> Unit = { notice ->
+    val toasts = LocalFeedbackToastCenter.current
+    val notify: (BringNotice) -> Unit = notify@{ notice ->
+        if (toasts != null && notice == BringNotice.QUOTA) {
+            toasts.show(quota, FeedbackToastKind.WARNING)
+            return@notify
+        }
+        if (notice == BringNotice.SENT) return@notify
         occurrence += 1
         onNotice(
             MeeshyStatusCapsuleItem(
                 id = "bring-${notice.name.lowercase()}",
                 message = when (notice) {
-                    BringNotice.QUOTA -> quota
+                    BringNotice.SENT, BringNotice.QUOTA -> quota
                     BringNotice.OFFLINE -> offline
                     BringNotice.FAILED -> failed
                 },
@@ -84,8 +94,9 @@ internal fun ChatHeaderBringButton(
             ),
         )
     }
+    val said = bringNoticeSaidByToast(state.notice, peerUserId, peerName, inConversation = true, onSaid = viewModel::consumeNotice)
     LaunchedEffect(state.notice) {
-        val notice = state.notice ?: return@LaunchedEffect
+        val notice = state.notice?.takeUnless { said } ?: return@LaunchedEffect
         notify(notice)
         viewModel.consumeNotice()
     }
