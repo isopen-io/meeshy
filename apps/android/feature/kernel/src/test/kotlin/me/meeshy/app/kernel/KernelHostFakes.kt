@@ -49,6 +49,8 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var nextFailureDestroys = false
     /** L'échéance ISO d'une pause imposée (N4), servie telle quelle. */
     @Volatile var lockedUntil: String? = null
+    /** L'échéance ISO d'une pause due à des ouvertures interrompues (#26124). */
+    @Volatile var unlockRetryAt: String? = null
     /** Posée, chaque relecture d'état lève cette erreur, comme un appareil hors ligne. */
     @Volatile var statusFailure: Exception? = null
     /** Les sessions que l'écran a révoquées en sortant. */
@@ -76,7 +78,7 @@ internal class HostGateway : KernelServiceProviding {
         statusFailure?.let { throw it }
         return when {
             hasVault -> KernelStatus(
-                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil,
+                state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil, unlockRetryAt = unlockRetryAt,
                 attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
             )

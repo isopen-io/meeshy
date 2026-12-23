@@ -116,6 +116,25 @@ class KernelVaultHostTest {
         }
     }
 
+    @Test
+    fun `a pause for interrupted openings says so on the Kernel screen, and never speaks of failed attempts`() {
+        val gateway = HostGateway().apply {
+            hasVault = true
+            unlockRetryAt = java.time.Instant.now().plusSeconds(3_600).toString()
+        }
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock())
+        compose.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
+            }
+        }
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Several openings were interrupted. Your remaining attempts have not changed.").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(compose.onAllNodesWithText("failed attempts", substring = true).fetchSemanticsNodes()).isEmpty()
+    }
+
     private companion object {
         const val WRONG_PASSWORD = "Incorrect account password."
     }
