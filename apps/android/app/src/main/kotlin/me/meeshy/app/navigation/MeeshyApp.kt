@@ -349,9 +349,6 @@ fun MeeshyApp(
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
         CallReducedVignetteHost(reducedCall, callStatus, callViewModel, navController, callVignetteTier) { callVignetteTier = it }
 
-        // #24156 — en fenêtre flottante système, l'appel (audio compris) couvre l'app.
-        CallSystemPipHost(callViewModel, onCallScreen)
-
         // #24265 — la demande d'enregistrement quand l'appel n'est pas en grand : feuille ici, notification en arrière-plan.
         val callParticipantNames by remember(callViewModel) { callViewModel.state.map { it.participantNames }.distinctUntilChanged() }
             .collectAsStateWithLifecycle(initialValue = callViewModel.state.value.participantNames)
@@ -386,6 +383,9 @@ fun MeeshyApp(
         OverlayHost()
 
         LoggingOutVeil(visible = authState.isLoggingOut)
+
+        // #24156 — en fenêtre flottante système, l'appel (audio compris) couvre l'app, au-dessus de tous ses calques.
+        CallSystemPipHost(callViewModel, onCallScreen)
 
         SplashOverlay()
     }

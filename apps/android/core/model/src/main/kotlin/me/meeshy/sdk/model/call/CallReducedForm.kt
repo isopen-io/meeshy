@@ -69,7 +69,8 @@ object CallDockMorph {
     /** La sur-course qu'un jet franc vers le haut promet au lâcher. */
     const val FLICK_COURSE_DP = 160f
 
-    fun progress(topEdge: Float): Float = (-topEdge / DOCK_COURSE_DP).coerceIn(0f, 1f)
+    /** `maxOf` et non `coerceIn` : le bord touché (0) rend +0, jamais -0, que l'égalité des flottants distingue. */
+    fun progress(topEdge: Float): Float = minOf(maxOf(-topEdge / DOCK_COURSE_DP, 0f), 1f)
 
     fun frame(vignette: DockRect, band: DockRect, progress: Float): DockRect {
         val p = progress.coerceIn(0f, 1f)

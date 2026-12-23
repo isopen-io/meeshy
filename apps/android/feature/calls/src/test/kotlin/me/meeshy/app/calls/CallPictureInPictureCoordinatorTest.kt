@@ -37,6 +37,16 @@ class CallPictureInPictureCoordinatorTest {
     }
 
     @Test
+    fun `un appel qui se reconnecte reste vivant, il garde sa fenetre (#24156)`() {
+        val reconnecting = coordinator().apply {
+            connected(audio)
+            onTransition(CallState.Connected, CallState.Reconnecting(attempt = 1), audio)
+        }
+        assertThat(reconnecting.onUserLeaveHint()).isTrue()
+        assertThat(entered).isEqualTo(1)
+    }
+
+    @Test
     fun `un appel qui sonne n'entre pas`() {
         val ringing = coordinator().apply { onTransition(CallState.Idle, CallState.Ringing(true), video) }
         assertThat(ringing.onUserLeaveHint()).isFalse()

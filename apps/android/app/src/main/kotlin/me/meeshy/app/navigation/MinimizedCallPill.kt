@@ -13,6 +13,7 @@ import me.meeshy.app.calls.CallStatus
 import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.VideoRenderer
 import me.meeshy.app.calls.rememberCallHeaderNames
+import me.meeshy.sdk.model.call.CallReducedFrame
 import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
 
 /**
@@ -35,7 +36,9 @@ internal fun MinimizedCallPill(
     val share by screenShare.state.collectAsStateWithLifecycle()
     val remote by callViewModel.remoteVideoTracks.collectAsStateWithLifecycle(initialValue = null)
     // #24160 — la vidéo de l'autre à la place de son avatar, sous la même loi que la vignette (#24128).
-    val track = remote?.takeIf { callState.isVideoCall && (!callState.isPeerCameraOff || callState.isPeerScreenSharing) }
+    val track = remote?.takeIf {
+        CallReducedFrame.showsPeerVideo(callState.isVideoCall, callState.isPeerCameraOff, callState.isPeerScreenSharing)
+    }
     CallPill(
         state = callState,
         peerAvatarUrl = callPeerVisual.avatarUrl,

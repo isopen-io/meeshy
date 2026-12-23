@@ -37,7 +37,12 @@ class CallVignetteWiringTest {
 
     @Test
     fun `the system picture in picture covers the app outside the video call screen (#24156)`() {
-        assertThat(app).contains("CallSystemPipHost(callViewModel, onCallScreen)")
+        val pipAt = app.indexOf("CallSystemPipHost(callViewModel, onCallScreen)")
+        assertThat(pipAt).isGreaterThan(-1)
+        // La fenêtre flottante ne montre que l'appel : aucun calque de l'app ne se pose par-dessus sa carte.
+        listOf("OnboardingHost(", "VisitorContentHost(", "OverlayHost()", "LoggingOutVeil(").forEach { layer ->
+            assertWithMessage("après $layer").that(pipAt).isGreaterThan(app.indexOf(layer))
+        }
     }
 
     @Test

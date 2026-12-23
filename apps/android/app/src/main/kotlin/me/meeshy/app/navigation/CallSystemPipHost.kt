@@ -9,6 +9,7 @@ import me.meeshy.app.calls.CallViewModel
 import me.meeshy.app.calls.VideoRenderer
 import me.meeshy.sdk.model.call.CallPictureInPictureContent
 import me.meeshy.sdk.model.call.CallPictureInPicturePolicy
+import me.meeshy.sdk.model.call.CallReducedFrame
 
 /**
  * #24156 — la fenêtre flottante système montre l'activité entière : hors de l'écran d'appel vidéo (qui la compose déjà),
@@ -26,7 +27,11 @@ internal fun CallSystemPipHost(callViewModel: CallViewModel, onCallScreen: Boole
     val track = remote
     val content = CallPictureInPicturePolicy.content(
         hasRemoteVideoTrack = track != null,
-        isRemoteVideoEnabled = !state.isPeerCameraOff || state.isPeerScreenSharing,
+        isRemoteVideoEnabled = CallReducedFrame.showsPeerVideo(
+            isVideoCall = state.isVideoCall,
+            isPeerCameraOff = state.isPeerCameraOff,
+            isPeerScreenSharing = state.isPeerScreenSharing,
+        ),
     )
     CallSystemPipSurface(
         state = state,

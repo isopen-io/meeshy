@@ -55,12 +55,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import me.meeshy.sdk.model.call.CallDockMorph
-import me.meeshy.sdk.model.call.CallReducedForm
 import me.meeshy.sdk.model.call.CallVignettePlacement
-import me.meeshy.sdk.model.call.CallVignetteRelease
 import me.meeshy.sdk.model.call.DockRect
 import me.meeshy.ui.theme.MeeshyRadius
-import me.meeshy.ui.theme.MeeshySpacing
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.meeshy.feature.calls.R
@@ -166,19 +163,11 @@ fun CallVignetteLayer(
         }
         val drag by rememberUpdatedState<(Offset) -> Unit> { amount ->
             finger += amount
-            val topEdge = with(density) { finger.y.toDp().value }
-            val shownY = if (dockAllowed) {
-                val room = with(density) { startY.toDp().value }
-                val translation = with(density) { (finger.y - startY).toDp().value }
-                startY + with(density) { CallReducedForm.elasticVerticalTranslation(translation, room).dp.toPx() }
-            } else {
-                finger.y
-            }
-            val progress = if (dockAllowed) CallReducedForm.dockProgress(topEdge) else 0f
-            if ((progress >= 1f) != (dock.value >= 1f)) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            val shown = Offset(finger.x, shownY)
+            val push = with(density) { CallVignetteDocking.push(finger.y.toDp().value, startY.toDp().value, dockAllowed) }
+            if ((push.dockProgress >= 1f) != (dock.value >= 1f)) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val shown = Offset(finger.x, with(density) { push.shownTopDp.dp.toPx() })
             scope.launch {
-                dock.snapTo(progress)
+                dock.snapTo(push.dockProgress)
                 position.snapTo(shown)
             }
         }
@@ -187,9 +176,8 @@ fun CallVignetteLayer(
                 onSizeTierChange(CallVignetteSize.nextTier(pinchProgress ?: sizeTier.ordinal.toFloat(), pinchVelocity))
                 pinchProgress = null
             }
-            val topEdge = with(density) { finger.y.toDp().value }
-            val predicted = topEdge + with(density) { velocity.y.toDp().value } * CallInAppBannerRule.FLICK_HORIZON_SECONDS
-            if (dockAllowed && !pinched && CallReducedForm.vignetteRelease(topEdge, predicted) == CallVignetteRelease.Dock) {
+            val docks = with(density) { CallVignetteDocking.docks(finger.y.toDp().value, velocity.y.toDp().value, dockAllowed, pinched) }
+            if (docks) {
                 scope.launch {
                     if (!reduceMotion) dock.animateTo(1f, MeeshyMotion.callDock())
                     onDock?.invoke()
@@ -203,18 +191,11 @@ fun CallVignetteLayer(
         val onTrailingSide = farewell != null &&
             position.value.x + with(density) { dims.width.dp.toPx() } / 2f > constraints.maxWidth / 2f
         val docking = dock.value.coerceIn(0f, 1f)
+        // La place n'est lue que pendant la poussée vers le bandeau : un glissé ordinaire ne recompose pas à chaque image.
         val frame = if (docking > 0f) {
             with(density) {
-                CallDockMorph.frame(
-                    vignette = DockRect(position.value.x.toDp().value, position.value.y.toDp().value, dims.width, dims.height),
-                    band = DockRect(
-                        x = MeeshySpacing.md.value,
-                        y = MeeshySpacing.xs.value,
-                        width = maxWidth.value - MeeshySpacing.md.value * 2,
-                        height = CallBandGeometry.heightDp ?: CallBandGeometry.FALLBACK_HEIGHT_DP,
-                    ),
-                    progress = docking,
-                )
+                val vignette = DockRect(position.value.x.toDp().value, position.value.y.toDp().value, dims.width, dims.height)
+                CallVignetteDocking.morphFrame(vignette, maxWidth.value, CallBandGeometry.heightDp, docking)
             }
         } else {
             null
