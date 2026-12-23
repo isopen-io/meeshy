@@ -47,7 +47,7 @@ struct BringPhraseGrid: View {
 }
 
 /// La tuile d'une phrase : une petite icône, puis les mots, sur la même ligne. L'icône ne grandit pas avec le texte.
-private struct BringPhraseStyle: ButtonStyle {
+struct BringPhraseStyle: ButtonStyle {
     let item: BringPhraseItem
     let tint: Color
     @Environment(\.colorScheme) private var colorScheme
@@ -93,10 +93,7 @@ struct BringReplyPanel: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var items: [BringPhraseItem] {
-        BringStopReply.allCases.map { reply in
-            BringPhraseItem(id: reply.rawValue, title: BringPhrases.text(reply), spoken: BringPhrases.spoken(reply),
-                            symbol: BringPhrases.symbol(reply), spansRow: reply == .yep)
-        }
+        BringStopReply.allCases.map { BringPhrases.item($0, spansRow: $0 == .yep) }
     }
 
     /// En très grand texte, le panneau remplace l'annonce : il redit alors à qui l'on répond.

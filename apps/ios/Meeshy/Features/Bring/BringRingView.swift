@@ -57,7 +57,7 @@ struct BringRingView: View {
 
     var body: some View {
         GeometryReader { geo in
-            VStack(spacing: isChoosing ? MeeshySpacing.md : MeeshySpacing.xl) {
+            VStack(spacing: isChoosing ? MeeshySpacing.md : MeeshySpacing.lg) {
                 if !(isChoosing && typeSize.isAccessibilitySize) {
                     ViewThatFits(in: .vertical) {
                         ForEach(BringRingLayout.ladder(isChoosing: isChoosing, height: geo.size.height), id: \.self) { step in
@@ -72,6 +72,10 @@ struct BringRingView: View {
                                     onReply: onReply, onClose: { choose(false) })
                         .padding(.horizontal, -MeeshySpacing.sm)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if !isChoosing {
+                    BringReplyCarousel(isDark: isDark, width: geo.size.width, onReply: onReply)
+                        .padding(.horizontal, -MeeshySpacing.xxl)
                 }
                 gestures(height: geo.size.height)
             }
@@ -148,7 +152,6 @@ struct BringRingView: View {
 
     // MARK: - Un toucher, ou un appui long
 
-
     private func choose(_ opens: Bool) {
         guard isChoosing != opens else { return }
         if opens { HapticFeedback.medium() }
@@ -165,7 +168,7 @@ struct BringRingView: View {
                 .id(isChoosing)
                 .transition(.identity)
             if !isChoosing {
-                MeeshyButton(BringRingWording.holdToReply, kind: .text, size: .s36, tint: ink) { choose(true) }
+                MeeshyButton(BringRingWording.holdToReply, kind: .text, size: .s36, width: .fill, tint: ink) { choose(true) }
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .keyboardShortcut(.downArrow, modifiers: [])
                     .accessibilityHidden(true)
@@ -201,15 +204,15 @@ nonisolated struct BringRingLayout: Hashable {
 
     static func ladder(isChoosing: Bool, height: CGFloat) -> [BringRingLayout] {
         let steps: [(CGFloat, CGFloat, CGFloat)] = isChoosing
-            ? [(96, 28, 12), (72, 24, 8), (56, 20, 6), (44, 17, 4)]
+            ? [(96, 28, 12), (72, 24, 8), (56, 20, 6), (44, 17, 4), (44, 17, 2)]
             : [(min(height * 0.28, 240), 42, 16), (160, 42, 12), (120, 36, 12), (96, 30, 8), (72, 24, 8), (56, 20, 6)]
         return steps.map { BringRingLayout(avatar: $0.0, titleSize: $0.1, spacing: $0.2) }
     }
 
-    /// 96 points ; 80 sur un petit écran ; moins quand les sept réponses sont ouvertes.
+    /// 120 points ; 96 sur un petit écran ; moins quand les sept réponses sont ouvertes.
     static func stopDiameter(isChoosing: Bool, height: CGFloat) -> CGFloat {
         guard !isChoosing else { return 56 }
-        return height < 700 ? 80 : 96
+        return height < 700 ? 96 : 120
     }
 }
 
@@ -272,11 +275,11 @@ nonisolated enum BringRingWording {
     }
 
     static var stopHint: String {
-        String(localized: "bring.incoming.stop.hint", defaultValue: "Coupe la sonnerie sans répondre", bundle: .main)
+        String(localized: "bring.a11y.stopHint", defaultValue: "Coupe la sonnerie sans répondre", bundle: .main)
     }
 
     static var holdToReply: String {
-        String(localized: "bring.incoming.hold", defaultValue: "Maintiens pour répondre", bundle: .main)
+        String(localized: "bring.incoming.hold", defaultValue: "Maintiens pour plus de réponses", bundle: .main)
     }
 
     static var reply: String {

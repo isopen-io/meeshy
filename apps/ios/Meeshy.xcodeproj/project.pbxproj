@@ -3246,6 +3246,7 @@
 		59B7EBF357B9E5E034D4BA33 /* BringStopControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13B193BD42DDB8C23BB601AB /* BringStopControl.swift */; };
 		426D9209ED62E09AEFF219BF /* BringSendSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBA8799B14B8E30D0902C84E /* BringSendSheet.swift */; };
 		1EAC4C8A8339BF9B2F50A086 /* BringReplyPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16D2A147672A8AB96F3EF56B /* BringReplyPanel.swift */; };
+		039B4798F709C2436C798261 /* BringReplyCarousel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4C95F72D6439379346C5ED /* BringReplyCarousel.swift */; };
 		B6A43FE475486E3D880D6DA6 /* BringPhrases.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E4047C34DF210F25E12988 /* BringPhrases.swift */; };
 		8D3C51DA43DFD723E30B93EB /* ComposerGestureTipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E147E7DC6ED049A01A829F20 /* ComposerGestureTipTests.swift */; };
 		8D4CF31F441BADC25AF4AB92 /* PostDetailView+Header.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAD271A035B89E36FC993F6 /* PostDetailView+Header.swift */; };
@@ -6707,6 +6708,7 @@
 		13B193BD42DDB8C23BB601AB /* BringStopControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringStopControl.swift; sourceTree = "<group>"; };
 		DBA8799B14B8E30D0902C84E /* BringSendSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringSendSheet.swift; sourceTree = "<group>"; };
 		16D2A147672A8AB96F3EF56B /* BringReplyPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyPanel.swift; sourceTree = "<group>"; };
+		1F4C95F72D6439379346C5ED /* BringReplyCarousel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringReplyCarousel.swift; sourceTree = "<group>"; };
 		A5E4047C34DF210F25E12988 /* BringPhrases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BringPhrases.swift; sourceTree = "<group>"; };
 		20FF9695C0C2F706C08F5425 /* morbide_memento_back.webp */ = {isa = PBXFileReference; path = morbide_memento_back.webp; sourceTree = "<group>"; };
 		2107900075492A122AC739A5 /* ComposerCameraFlash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerCameraFlash.swift; sourceTree = "<group>"; };
@@ -16940,6 +16942,7 @@
 				13B193BD42DDB8C23BB601AB /* BringStopControl.swift */,
 				DBA8799B14B8E30D0902C84E /* BringSendSheet.swift */,
 				16D2A147672A8AB96F3EF56B /* BringReplyPanel.swift */,
+				1F4C95F72D6439379346C5ED /* BringReplyCarousel.swift */,
 				A5E4047C34DF210F25E12988 /* BringPhrases.swift */,
 				0BF1636086653708ADA7B9CE /* BringRingView.swift */,
 				02C624AF9D4BC6B6B29A7BA7 /* ProfileBringRow.swift */,
@@ -20030,6 +20033,7 @@
 				59B7EBF357B9E5E034D4BA33 /* BringStopControl.swift in Sources */,
 				426D9209ED62E09AEFF219BF /* BringSendSheet.swift in Sources */,
 				1EAC4C8A8339BF9B2F50A086 /* BringReplyPanel.swift in Sources */,
+				039B4798F709C2436C798261 /* BringReplyCarousel.swift in Sources */,
 				B6A43FE475486E3D880D6DA6 /* BringPhrases.swift in Sources */,
 				F0BBCF6FB0870EFA22FC7D13 /* BringRingView.swift in Sources */,
 				0C39EA5E730AB254F497F64F /* BubbleAccessibilityActions.swift in Sources */,

@@ -37,7 +37,7 @@ final class EpureProfilBringPositionTests: XCTestCase {
     private static let otherLanguages = ["en", "es", "pt-BR", "de", "it", "ar"]
 
     private static let french: [String: String] = [
-        "bring.explain": "Pour une urgence extrême : son téléphone sonne, même verrouillé.",
+        "bring.explain": "Son téléphone sonne, même verrouillé.",
         "bring.silent.question": "Et si son iPhone est en silencieux ?",
         "bring.silent.note": "Selon ses réglages, un iPhone en silencieux peut n’afficher qu’une alerte prioritaire.",
         "sharedLocation.share.explain": "%@ voit ta position jusqu'à l'échéance ; tu peux l'arrêter depuis sa fiche.",
@@ -77,7 +77,7 @@ final class EpureProfilBringPositionTests: XCTestCase {
     func test_bring_explain_keepsTheOrientationSentence_andNotTheSilentModeDetail() throws {
         XCTAssertEqual(ProfileBringWording.explain, served("bring.explain"))
         let sentence = try XCTUnwrap(try app()["bring.explain"]?["fr"])
-        XCTAssertEqual(sentence, "Pour une urgence extrême : son téléphone sonne, même verrouillé.")
+        XCTAssertEqual(sentence, "Son téléphone sonne, même verrouillé.")
         XCTAssertFalse(sentence.contains("silencieux"))
     }
 
