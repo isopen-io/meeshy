@@ -463,6 +463,31 @@ describe('`message:edited` — le `senderId` du fil est un `User.id`, sur les TR
         await app.close();
       });
 
+      it.each([['un lecteur', 'peer-user'], ['l’éditeur', USER_ID]] as const)('#26215 — le cité est avant le plancher d’historique pour %s : la modification lui part sans citation', async (_who, reader) => {
+        const quoted = {
+          id: QUOTED_ID, conversationId: CONV_ID, senderId: 'another-participant', replyToId: null, content: 'le texte cité', effectFlags: 0,
+          messageType: 'text', createdAt: new Date('2025-12-01T00:00:00Z'), attachments: [], sender: null,
+        };
+        const app = await buildApp(REGISTERED_SENDER, { replyToId: QUOTED_ID, ...(transport.loadsQuote ? { replyTo: quoted } : {}) });
+        lastPrisma.message.findUnique = jest.fn<any>(async (args: any) => (args?.where?.id === QUOTED_ID ? quoted : null));
+        lastPrisma.message.findMany.mockImplementation(async (args: any) => (args?.where?.id?.in?.includes(QUOTED_ID) ? [quoted] : []));
+        lastPrisma.participant.findMany.mockImplementation(async (args: any) => (args?.where?.AND && args.where.conversationId === CONV_ID
+          ? [{ id: 'p-late', userId: reader, role: 'member', joinedAt: new Date('2025-12-15T00:00:00Z'), permissions: { canViewHistory: false } }]
+          : [{ id: PART_ID, userId: USER_ID }]));
+
+        const res = await transport.inject(app);
+
+        const { sealedQuoteAudience, payload, editedQuote } = mockBroadcastMessageMutation.mock.calls.map((call) => call[0] as any).find((p) => p.eventType === 'edited');
+        const whole = { ...payload, ...(editedQuote ? { replyTo: editedQuote.replyTo } : {}) };
+        const servedTo = (key: string) => JSON.stringify(sealedQuoteVariant(sealedQuoteAudience, key, whole));
+        expect(servedTo(reader)).toContain('le texte APRÈS');
+        expect(servedTo(reader)).not.toMatch(new RegExp(`${QUOTED_ID}|le texte cité`));
+        expect(servedTo('someone-else')).toContain('le texte cité');
+        expect(res.body).toContain('le texte APRÈS');
+        expect(res.body.includes('le texte cité')).toBe(reader !== USER_ID);
+        await app.close();
+      });
+
       if (!transport.loadsQuote) {
         it.each([['l’auteur présent : adresse signée', true], ['l’auteur parti ou banni : aucune citation', false]] as const)('#26098 — une pièce citée scellée, en réponse à %s', async (_who, served) => {
           process.env.ATTACHMENT_URL_SIGNING_KEY = Buffer.alloc(32, 9).toString('base64');

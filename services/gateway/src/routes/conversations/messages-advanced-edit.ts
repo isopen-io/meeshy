@@ -421,7 +421,7 @@ export function registerEditMessagePutRoute(
       // #8562 — la citation d'un éphémère déjà échu pour un lecteur lui part
       // scellée ; l'éditeur, lecteur du message cité comme les autres, aussi.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, updatedMessage.replyTo, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId], conversationId: updatedMessage.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma,
         quote: sealedQuoteAudience,
@@ -860,7 +860,7 @@ export function registerEditMessagePatchRoute(
       // éditer « salut @alice » en « salut @bob » depuis le web laissait Alice
       // mentionnée et ne nommait jamais Bob.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId] });
+      const sealedQuoteAudience = await loadSealedQuoteAudience(prisma, { id: updatedMessage.replyToId }, { keys: [updatedMessage.senderId, updatedMessage.sender?.userId], conversationId: updatedMessage.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma,
         quote: sealedQuoteAudience,

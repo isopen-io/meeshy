@@ -850,7 +850,7 @@ export class MessageHandler {
       // conditions : la réconciliation ne détruit rien qu'elle n'ait pu lire,
       // et seuls les ENTRANTS sont notifiés.
       // #26183 — chargée AVANT la bannière et la mention des nouveaux nommés, qui portent le texte modifié ; `message:edited` la réutilise.
-      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId] });
+      const quote = await loadSealedQuoteAudience(this.prisma, { id: message.replyToId }, { keys: [message.senderId, message.sender?.userId], conversationId: message.conversationId });
       const editedMentions = await reconcileEditedMentions({
         prisma: this.prisma, quote,
         mentionService: this.mentionService,

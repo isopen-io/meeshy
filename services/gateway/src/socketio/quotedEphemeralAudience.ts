@@ -23,7 +23,7 @@ export type QuotedEphemeralSubject = {
  */
 export type QuotingAuthor = {
   readonly keys: ReadonlyArray<string | null | undefined>;
-  readonly conversationId?: string;
+  readonly conversationId: string;
   /** Les participants que l'appelant tient DÉJÀ : personne arrivé après le cité, et la règle du plancher ne lit rien. */
   readonly participants?: ReadonlyArray<{ readonly joinedAt: Date; readonly historyVisibleFrom: Date | null | undefined }>;
 };
@@ -95,7 +95,7 @@ export async function loadSealedQuoteAudience(
   const [cascade, masks, floored] = await Promise.all([
     reading,
     bornMasks(prisma, quoted.id, [quoted.senderId, quoted.sender?.userId], quoting),
-    quoting.conversationId === undefined ? NOBODY_FLOORED : flooredReaders(prisma, { ...quoting, conversationId: quoting.conversationId }, quoted.createdAt instanceof Date ? quoted.createdAt : reading.then(({ quotedAt }) => quotedAt), now),
+    flooredReaders(prisma, quoting, quoted.createdAt instanceof Date ? quoted.createdAt : reading.then(({ quotedAt }) => quotedAt), now),
   ]);
   return {
     deaths: cascade.deaths,
@@ -113,7 +113,7 @@ const keyOf = ({ userId, id }: { readonly userId: string | null; readonly id: st
 /** Qui a le cité sous son plancher. `null` : on ne sait pas le dire, la citation ne part à personne. */
 async function flooredReaders(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
-  { conversationId, participants }: QuotingAuthor & { readonly conversationId: string },
+  { conversationId, participants }: QuotingAuthor,
   quotedAt: Date | null | Promise<Date | null>,
   now: Date,
 ): Promise<FlooredReaders | null> {
