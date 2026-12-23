@@ -22,7 +22,7 @@ public enum KernelKept {
 
     private static let textOnlyContentBytes = 4_096
     private static let smallestPiecesBytes = 65_536
-    private static let smallestManifestBytes = 4_096
+    private static let smallestManifestBytes = 8_192
 
     /// 4 Kio sans pièce, sinon le plus petit 2^n × (4, 5, 6 ou 7) / 4 dès 64 Kio ; `nil` au-delà du plafond.
     public static func paddedContentSize(_ contentBytes: Int) -> Int? {

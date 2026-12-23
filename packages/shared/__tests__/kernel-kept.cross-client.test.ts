@@ -35,11 +35,16 @@ const open = (key: Buffer, sealed: string, aad: string): Buffer => {
 
 /** Écrits par les clients eux-mêmes (`KernelKeptCrossClientTests.swift`, `KernelKeptCrossClientTest.kt`), jamais à la main. */
 describe('un message gardé scellé par un client s’ouvre selon le contrat partagé (#26055)', () => {
-  it.each(['swift', 'kotlin'])('%s', (client) => {
+  /** `-4kib` : écrits avant que le plancher du manifeste passe de 4 à 8 Kio. Un élément déjà gardé se lit toujours. */
+  it.each([
+    ['swift', 8192], ['kotlin', 8192], ['swift-4kib', 4096], ['kotlin-4kib', 4096],
+  ] as const)('%s', (client, manifestBytes) => {
     const sealed: Sealed = JSON.parse(readFileSync(new URL(`../fixtures/kernel-kept-sealed/${client}.json`, import.meta.url), 'utf8'));
     const folderKey = open(Buffer.from(sealed.masterKeyHex, 'hex'), sealed.wrappedFolderKey, 'ck:KEPT:v1');
     const dek = open(folderKey, sealed.wrappedDek, `dek:${sealed.clientItemId}:v1`);
-    const reading = readKernelKept(open(dek, sealed.encryptedManifest, 'manifest:v1').toString('utf8'), sealed.partCount);
+    const manifest = open(dek, sealed.encryptedManifest, 'manifest:v1');
+    expect(manifest.length).toBe(manifestBytes);
+    const reading = readKernelKept(manifest.toString('utf8'), sealed.partCount);
     if (reading.state !== 'ok') throw new Error(reading.state);
 
     const content = open(dek, sealed.parts[0]!, 'seg:0:1:v1');

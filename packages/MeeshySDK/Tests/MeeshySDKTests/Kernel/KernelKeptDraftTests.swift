@@ -42,7 +42,7 @@ struct KernelKeptDraftTests {
     func textOnly() throws {
         let message = KeptSample.message("Rendez-vous à 8 h / « demain » 👋🏽")
         let draft = try KeptSample.draft(message)
-        #expect(draft.body?.manifestJSON.count == 4_096)
+        #expect(draft.body?.manifestJSON.count == 8_192)
         #expect(draft.body?.content.size == 4_096)
         #expect(try KeptSample.reread(draft) == message)
     }

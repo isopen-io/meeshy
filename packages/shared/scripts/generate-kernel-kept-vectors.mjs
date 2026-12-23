@@ -136,7 +136,7 @@ const paddedContent = [
   [3221225473, 3758096384], [3758096383, 3758096384], [3758096384, 3758096384], [3758096385, null],
 ].map(([contentBytes, plainSize]) => ({ contentBytes, plainSize }));
 const partCounts = [[4096, 1], [7340032, 1], [7340033, 2], [8388608, 2], [14680064, 2], [14680065, 3], [3758096384, 512]].map(([plainSize, partCount]) => ({ plainSize, partCount }));
-const paddedManifest = [[1, 4096], [4095, 4096], [4096, 4096], [4097, 8192], [8193, 16384], [524289, 1048576], [1048576, 1048576], [1048577, null]].map(([jsonBytes, paddedBytes]) => ({ jsonBytes, paddedBytes }));
+const paddedManifest = [[1, 8192], [4096, 8192], [4097, 8192], [8191, 8192], [8192, 8192], [8193, 16384], [524289, 1048576], [1048576, 1048576], [1048577, null]].map(([jsonBytes, paddedBytes]) => ({ jsonBytes, paddedBytes }));
 
 // ── Scellés ────────────────────────────────────────────────────────────
 const masterKey = filled(0x11, 32);
@@ -144,7 +144,7 @@ const folderKey = filled(0x44, 32);
 const dek = filled(0x55, 32);
 const clientItemId = 'kept-item-1';
 const unpadded = JSON.stringify(manifest({ ...base, text }));
-const paddedJson = unpadded.replace('"pad":""', `"pad":"${' '.repeat(4096 - Buffer.byteLength(unpadded))}"`);
+const paddedJson = unpadded.replace('"pad":""', `"pad":"${' '.repeat(8192 - Buffer.byteLength(unpadded))}"`);
 const pieces = [filled(0xa1, 10), filled(0xa2, 20), filled(0xa3, 5), filled(0xa4, 7)];
 const composed = Buffer.concat([...pieces, Buffer.alloc(65536 - 42)]);
 
@@ -162,7 +162,7 @@ const vectors = {
     clientItemId,
     wrappedFolderKey: { aad: 'ck:KEPT:v1', sealed: b64url(seal(masterKey, folderKey, 'ck:KEPT:v1', filled(6, 12))) },
     wrappedItemKey: { aad: `dek:${clientItemId}:v1`, sealed: b64url(seal(folderKey, dek, `dek:${clientItemId}:v1`, filled(7, 12))) },
-    manifest: { aad: 'manifest:v1', jsonBytes: 4096, sealed: b64url(seal(dek, Buffer.from(paddedJson), 'manifest:v1', filled(8, 12))) },
+    manifest: { aad: 'manifest:v1', jsonBytes: 8192, sealed: b64url(seal(dek, Buffer.from(paddedJson), 'manifest:v1', filled(8, 12))) },
     content: { aad: 'seg:0:1:v1', plainSize: 4096, sealed: b64url(seal(dek, Buffer.alloc(4096), 'seg:0:1:v1', filled(9, 12))), alteredByteIndex: 100 },
   },
   composition: { piecesHex: pieces.map(hex), plainSize: 65536, sha256Hex: createHash('sha256').update(composed).digest('hex') },

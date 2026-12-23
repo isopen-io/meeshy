@@ -38,7 +38,7 @@ public object KernelKept {
 
     private const val TEXT_ONLY_CONTENT_BYTES = 4_096L
     private const val SMALLEST_PIECES_BYTES = 65_536L
-    private const val SMALLEST_MANIFEST_BYTES = 4_096L
+    private const val SMALLEST_MANIFEST_BYTES = 8_192L
 
     /** 4 Kio sans pièce, sinon le plus petit 2^n × (4, 5, 6 ou 7) / 4 dès 64 Kio ; `null` au-delà du plafond. */
     public fun paddedContentSize(contentBytes: Long): Long? {

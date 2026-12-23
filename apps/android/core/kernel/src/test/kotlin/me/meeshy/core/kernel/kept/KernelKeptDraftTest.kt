@@ -18,7 +18,7 @@ class KernelKeptDraftTest {
         val message = keptMessage(content = "Rendez-vous à 8 h 👋🏽 « demain »")
         val draft = ready(message)
 
-        assertThat(draft.body!!.manifestJson.encodeToByteArray().size).isEqualTo(4_096)
+        assertThat(draft.body!!.manifestJson.encodeToByteArray().size).isEqualTo(8_192)
         assertThat(draft.body!!.content.size).isEqualTo(4_096L)
         assertThat(reread(draft).message).isEqualTo(message)
     }

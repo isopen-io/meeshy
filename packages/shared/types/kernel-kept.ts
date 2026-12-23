@@ -60,7 +60,7 @@ export const KERNEL_LIMITS = {
 
 const TEXT_ONLY_CONTENT_BYTES = 4 * KIB;
 const SMALLEST_PIECES_BYTES = 64 * KIB;
-const SMALLEST_MANIFEST_BYTES = 4 * KIB;
+const SMALLEST_MANIFEST_BYTES = 8 * KIB;
 
 const powerOfTwoFrom = (smallest: number, bytes: number): number => {
   const doublings = Math.max(0, Math.ceil(Math.log2(bytes / smallest)));

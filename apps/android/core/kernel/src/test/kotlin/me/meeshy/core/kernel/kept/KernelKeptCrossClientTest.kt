@@ -71,7 +71,7 @@ class KernelKeptCrossClientTest {
     @Test
     fun `ce que chaque client a scelle s'ouvre ici`() {
         System.getenv("KERNEL_KEPT_SEALED_OUT")?.let { File(it, "kotlin.json").writeText(Json { prettyPrint = true }.encodeToString(Sealed.serializer(), seal())) }
-        listOf("swift", "kotlin").forEach { assertOpens(Json.decodeFromString(Sealed.serializer(), sharedFixture("kernel-kept-sealed/$it.json")), it) }
+        listOf("swift", "kotlin", "swift-4kib", "kotlin-4kib").forEach { assertOpens(Json.decodeFromString(Sealed.serializer(), sharedFixture("kernel-kept-sealed/$it.json")), it) }
     }
 
     /**
