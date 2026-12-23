@@ -464,3 +464,46 @@ describe("CallEventsHandler — la tenue est partagée entre gestionnaires (#261
     expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(0);
   });
 });
+
+describe('CallEventsHandler — ce que la tenue coûte et quand elle s’efface (#26191)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const getUserId = (sid: string) => (sid === 'caller-socket' ? CALLER_ID : CALLEE_ID);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('les candidats ICE d’un compte sans tenue ne lisent le magasin qu’une fois', async () => {
+    const getStrict = jest.spyOn(getCacheStore(), 'getStrict');
+    const { io, roomEmit } = makeIo();
+    mockGetCallSession.mockResolvedValue(makeSignalSession({ initiatorId: CALLER_ID }));
+    const handler = new CallEventsHandler(makePrisma());
+    const a = makeSocket('socket-A');
+    handler.setupCallEvents(a.socket as never, { ...io, in: () => ({ fetchSockets: async () => [{ id: 'caller-socket' }] }) } as never, getUserId);
+    const signal = { callId: CALL_ID, signal: { type: 'ice-candidate' as const, from: CALLEE_ID, to: CALLER_ID, candidate: 'candidate:1 1 udp 1 192.0.2.7 9 typ host' } };
+
+    await a.handlers[CALL_EVENTS.SIGNAL](signal, jest.fn());
+    await a.handlers[CALL_EVENTS.SIGNAL](signal, jest.fn());
+
+    expect(getStrict).toHaveBeenCalledTimes(1);
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(2);
+    getStrict.mockRestore();
+  });
+
+  it('toute fin diffusée, même par un gestionnaire qui n’a rien servi, efface la tenue', async () => {
+    const { io, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue([{ id: 'socket-A', leave: jest.fn() }, { id: 'caller-socket', leave: jest.fn() }]);
+    await answerFrom(new CallEventsHandler(makePrisma()), makeSocket('socket-A'), io, getUserId);
+    const key = `call:device-holder:${CALL_ID}:${CALLEE_ID}`;
+    expect(await getCacheStore().getStrict(key)).not.toBeNull();
+    const prisma = {
+      ...makePrisma(),
+      callParticipant: { findMany: jest.fn<AsyncFn>().mockResolvedValue([{ participantId: CALLEE_PARTICIPANT_ROW_ID, participant: { userId: CALLEE_ID } }]) },
+    } as unknown as PrismaClient;
+
+    await new CallEventsHandler(prisma)
+      .broadcastCallEndedForTerminatedCall(io as never, CALL_ID, CONV_ID, { callId: CALL_ID, duration: 0, reason: 'completed' } as never)
+      .catch(() => undefined);
+    await settle();
+
+    expect(await getCacheStore().getStrict(key)).toBeNull();
+  });
+});

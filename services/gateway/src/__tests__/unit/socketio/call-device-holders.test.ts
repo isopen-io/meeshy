@@ -10,7 +10,13 @@ jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
 }));
 
-import { createCallDeviceHolders, LOSING_DEVICE_WINDOW_MS, mirrorAnsweredElsewhere } from '../../../socketio/call-device-holders';
+import {
+  createCallDeviceHolders,
+  participantUserIds,
+  ABSENT_HOLD_KEPT_MS,
+  LOSING_DEVICE_WINDOW_MS,
+  mirrorAnsweredElsewhere,
+} from '../../../socketio/call-device-holders';
 import { RedisCacheStore } from '../../../services/CacheStore';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 
@@ -110,12 +116,13 @@ describe('createCallDeviceHolders (#25742)', () => {
 /** Un magasin partagé qu'on coupe et rallume : rallumé, il ne connaît rien de ce qui s'est décidé pendant la coupure. */
 const flakyStore = () => {
   const values = new Map<string, string>();
-  const state = { down: false };
+  const state = { down: false, writesDown: false };
   const guard = () => { if (state.down) throw new Error('redis down'); };
+  const writeGuard = () => { guard(); if (state.writesDown) throw new Error('redis read-only'); };
   const store = {
     getStrict: async (key: string) => { guard(); return values.get(key) ?? null; },
-    setnxStrict: async (key: string, value: string) => { guard(); if (values.has(key)) return false; values.set(key, value); return true; },
-    advanceStrict: async (key: string, from: string, to: string) => { guard(); if (values.get(key) !== from) return false; values.set(key, to); return true; },
+    setnxStrict: async (key: string, value: string) => { writeGuard(); if (values.has(key)) return false; values.set(key, value); return true; },
+    advanceStrict: async (key: string, from: string, to: string) => { writeGuard(); if (values.get(key) !== from) return false; values.set(key, to); return true; },
     expire: async () => true,
     del: async (key: string) => { values.delete(key); },
   };
@@ -148,6 +155,173 @@ describe('createCallDeviceHolders — retour du magasin après une coupure (#261
 
     expect(await nodeA.refusesJoin(claim('socket-A'))).toBe(true);
     expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(false);
+  });
+});
+
+const candidate = (socketId: string) => ({ ...claim(socketId), candidate: true });
+const holderIn = (values: Map<string, string>) => JSON.parse(values.get(`call:device-holder:${CALL_ID}:${USER_ID}`)!).holder;
+
+describe('createCallDeviceHolders — un compte sans tenue ne relit pas le magasin à chaque candidat (#26191)', () => {
+  const watched = () => {
+    const shared = flakyStore();
+    const time = clock(0);
+    const getStrict = jest.spyOn(shared.store, 'getStrict');
+    const node = () => createCallDeviceHolders({ store: shared.store, now: time.now });
+    return { shared, time, getStrict, node };
+  };
+
+  it('N candidats à la suite ⇒ une lecture', async () => {
+    const { node, getStrict } = watched();
+    const holders = node();
+
+    for (let i = 0; i < 5; i += 1) expect(await holders.refusesSignal(candidate('socket-B'))).toBe(false);
+
+    expect(getStrict).toHaveBeenCalledTimes(1);
+  });
+
+  it('une rafale de candidats arrivés ensemble ⇒ une lecture', async () => {
+    const { node, getStrict } = watched();
+    const holders = node();
+
+    await Promise.all(Array.from({ length: 5 }, () => holders.refusesSignal(candidate('socket-B'))));
+
+    expect(getStrict).toHaveBeenCalledTimes(1);
+  });
+
+  it("la première réponse du compte sur ce nœud l'invalide : le perdant est refusé aussitôt", async () => {
+    const { node } = watched();
+    const holders = node();
+    await holders.refusesSignal(candidate('socket-B'));
+
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    expect(await holders.refusesSignal(candidate('socket-B'))).toBe(true);
+  });
+
+  it("une réponse prise par un AUTRE nœud se voit une fois l'absence périmée", async () => {
+    const { node, time } = watched();
+    const holders = node();
+    await holders.refusesSignal(candidate('socket-B'));
+    await node().refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    expect(await holders.refusesSignal(candidate('socket-B'))).toBe(false);
+    time.advance(ABSENT_HOLD_KEPT_MS);
+    expect(await holders.refusesSignal(candidate('socket-B'))).toBe(true);
+  });
+
+  it("une offre ne se fie pas à l'absence retenue : elle relit", async () => {
+    const { node } = watched();
+    const holders = node();
+    await holders.refusesSignal(candidate('socket-B'));
+    await node().refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    expect(await holders.refusesSignal(claim('socket-B'))).toBe(true);
+  });
+});
+
+describe("createCallDeviceHolders — la fin d'un appel efface ses tenues quel que soit le nœud (#26191)", () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  it("un nœud qui n'a rien servi efface la tenue des participants", async () => {
+    const shared = flakyStore();
+    await createCallDeviceHolders({ store: shared.store }).refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    const elsewhere = createCallDeviceHolders({ store: shared.store, participantsOf: async () => [CALLER_ID, USER_ID] });
+
+    elsewhere.forgetCall(CALL_ID);
+    await settle();
+
+    expect([...shared.values.keys()]).toEqual([]);
+  });
+
+  it('participants illisibles : ce que ce nœud connaît est effacé, le reste expire', async () => {
+    const shared = flakyStore();
+    const holders = createCallDeviceHolders({ store: shared.store, participantsOf: async () => { throw new Error('mongo down'); } });
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    holders.forgetCall(CALL_ID);
+    await settle();
+
+    expect([...shared.values.keys()]).toEqual([]);
+  });
+
+  it("lit l'identifiant de compte de chaque ligne, ou celui du participant anonyme", async () => {
+    const findMany = jest.fn<(query: unknown) => Promise<unknown>>().mockResolvedValue([
+      { participantId: 'p-1', participant: { userId: USER_ID } },
+      { participantId: 'p-2', participant: { userId: null } },
+    ]);
+
+    expect(await participantUserIds({ callParticipant: { findMany } } as never, CALL_ID)).toEqual([USER_ID, 'p-2']);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { callSessionId: CALL_ID } }));
+  });
+});
+
+describe("createCallDeviceHolders — une tenue déplacée en mémoire après un échec d'écriture est recopiée (#26191)", () => {
+  const answeredOnA = async () => {
+    const shared = flakyStore();
+    const time = clock(0);
+    const node = () => createCallDeviceHolders({ store: shared.store, now: time.now });
+    const nodeA = node();
+    await nodeA.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    time.advance(LOSING_DEVICE_WINDOW_MS + 1);
+    return { shared, node, nodeA };
+  };
+
+  it("le déplacement refusé par le magasin lui est recopié à son retour", async () => {
+    const { shared, nodeA } = await answeredOnA();
+    shared.state.writesDown = true;
+    expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(false);
+    shared.state.writesDown = false;
+
+    await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
+
+    expect(holderIn(shared.values)).toBe('socket-B');
+  });
+
+  it('le déplacement pris pendant une coupure complète est recopié aussi', async () => {
+    const { shared, nodeA } = await answeredOnA();
+    shared.state.down = true;
+    expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(false);
+    shared.state.down = false;
+
+    await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
+
+    expect(holderIn(shared.values)).toBe('socket-B');
+  });
+
+  it('la liste des perdantes refusée par le magasin à la désignation lui est recopiée', async () => {
+    const shared = flakyStore();
+    const holders = createCallDeviceHolders({ store: shared.store });
+    const advance = jest.spyOn(shared.store, 'advanceStrict').mockRejectedValueOnce(new Error('redis timeout'));
+    await holders.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+
+    await holders.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-A' });
+
+    expect(advance).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(shared.values.get(`call:device-holder:${CALL_ID}:${USER_ID}`)!).losers).toEqual(['socket-B']);
+  });
+
+  it('une recopie qui échoue reste à faire', async () => {
+    const { shared, nodeA } = await answeredOnA();
+    shared.state.writesDown = true;
+    await nodeA.refusesJoin(claim('socket-B'));
+    await nodeA.refusesSignal(claim('socket-B'));
+    shared.state.writesDown = false;
+
+    await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
+
+    expect(holderIn(shared.values)).toBe('socket-B');
+  });
+
+  it("un autre nœud a écrit depuis : sa désignation fait foi", async () => {
+    const { shared, node, nodeA } = await answeredOnA();
+    shared.state.writesDown = true;
+    await nodeA.refusesJoin(claim('socket-B'));
+    shared.state.writesDown = false;
+    await node().refusesJoin(claim('socket-C', { io: ioListing(present('socket-A', 'socket-C')) }));
+
+    await nodeA.beat({ callId: CALL_ID, userId: USER_ID, socketId: 'socket-B' });
+
+    expect(holderIn(shared.values)).toBe('socket-C');
   });
 });
 
