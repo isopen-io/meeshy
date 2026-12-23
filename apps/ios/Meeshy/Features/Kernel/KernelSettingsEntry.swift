@@ -11,7 +11,7 @@ struct KernelSettingsEntry: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             SettingsSectionHeader(title: String(localized: "kernel.title", defaultValue: "My Kernel", bundle: .main), icon: "lock.square.stack.fill", color: MeeshyColors.indigo400Hex)
-            SettingsSentence(text: String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par votre code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main))
+            SettingsSentence(text: String(localized: "kernel.entry.summary", defaultValue: "Un coffre chiffré de bout en bout, ouvert par ton code. Personne d'autre, pas même Meeshy, ne voit son contenu.", bundle: .main))
             SettingsNavigationRow(icon: "lock.open",
                                   title: String(localized: "kernel.entry.open", defaultValue: "Ouvrir My Kernel", bundle: .main),
                                   color: MeeshyColors.indigo400Hex) {
