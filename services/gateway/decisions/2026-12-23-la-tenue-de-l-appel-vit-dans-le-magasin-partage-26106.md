@@ -10,4 +10,6 @@
 
 **Rétrocompatibilité.** Aucun événement ni champ ajouté ou retiré ; `call:already-answered` reste le seul message.
 
-**Limites.** Une désignation prise en mémoire pendant une coupure n'est pas recopiée dans Redis à son retour. Le reste de la signalisation n'est pas encore multi-nœud : `resolveTargetSockets` et `evictStaleSameUserSockets` lisent la table socket → compte du seul processus.
+**Retour de Redis.** Une désignation prise en mémoire pendant la coupure est recopiée dans Redis (`SET NX`) à la première lecture qui le trouve vide, battement de cœur compris ; si un autre nœud a écrit la sienne entre-temps, c'est elle qui fait foi. Sans cette recopie, la première lecture effaçait la mémoire du nœud et l'appareil perdant entrait.
+
+**Limites.** Le reste de la signalisation n'est pas encore multi-nœud : `resolveTargetSockets` et `evictStaleSameUserSockets` lisent la table socket → compte du seul processus.

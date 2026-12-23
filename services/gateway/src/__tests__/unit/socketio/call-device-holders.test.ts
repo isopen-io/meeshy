@@ -107,6 +107,50 @@ describe('createCallDeviceHolders (#25742)', () => {
   });
 });
 
+/** Un magasin partagé qu'on coupe et rallume : rallumé, il ne connaît rien de ce qui s'est décidé pendant la coupure. */
+const flakyStore = () => {
+  const values = new Map<string, string>();
+  const state = { down: false };
+  const guard = () => { if (state.down) throw new Error('redis down'); };
+  const store = {
+    getStrict: async (key: string) => { guard(); return values.get(key) ?? null; },
+    setnxStrict: async (key: string, value: string) => { guard(); if (values.has(key)) return false; values.set(key, value); return true; },
+    advanceStrict: async (key: string, from: string, to: string) => { guard(); if (values.get(key) !== from) return false; values.set(key, to); return true; },
+    expire: async () => true,
+    del: async (key: string) => { values.delete(key); },
+  };
+  return { store, values, state };
+};
+
+describe('createCallDeviceHolders — retour du magasin après une coupure (#26106)', () => {
+  it("la désignation prise en mémoire pendant la coupure survit au retour du magasin : l'appareil perdant reste dehors, sur ce nœud comme sur un autre", async () => {
+    const shared = flakyStore();
+    const nodeA = createCallDeviceHolders({ store: shared.store });
+    const nodeB = createCallDeviceHolders({ store: shared.store });
+    shared.state.down = true;
+    expect(await nodeA.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false })).toBe(false);
+
+    shared.state.down = false;
+
+    expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(true);
+    expect(await nodeA.refusesAnswer({ ...claim('socket-B'), alreadyAnswered: true })).toBe(true);
+    expect(await nodeB.refusesAnswer({ ...claim('socket-B'), alreadyAnswered: true })).toBe(true);
+  });
+
+  it("au retour du magasin, une désignation déjà écrite par un autre nœud l'emporte sur celle de la mémoire", async () => {
+    const shared = flakyStore();
+    const nodeA = createCallDeviceHolders({ store: shared.store });
+    shared.state.down = true;
+    await nodeA.refusesAnswer({ ...claim('socket-A'), alreadyAnswered: false });
+    shared.state.down = false;
+    const nodeB = createCallDeviceHolders({ store: shared.store });
+    await nodeB.refusesAnswer({ ...claim('socket-B'), alreadyAnswered: false });
+
+    expect(await nodeA.refusesJoin(claim('socket-A'))).toBe(true);
+    expect(await nodeA.refusesJoin(claim('socket-B'))).toBe(false);
+  });
+});
+
 describe('mirrorAnsweredElsewhere (#25742)', () => {
   it("dit « décroché ailleurs » aux autres sockets du compte et pousse le silencieux, sans échouer sur la push", async () => {
     const emit = jest.fn();
