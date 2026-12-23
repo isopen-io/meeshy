@@ -257,7 +257,6 @@ describe('#19701 — la vignette glisse avec élan', () => {
   });
 });
 
-
 /**
  * #24298 — la vignette au repos laisse libre la bande du haut (`CallReducedForm.dockZone` = 56 d'iOS) sous la zone
  * sûre : l'en-tête de l'écran et ses boutons. Les témoins lisent les VRAIES marges (`BUBBLE_INSETS`), celles que la
