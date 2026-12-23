@@ -84,7 +84,7 @@ async function probeAgainst(refused: (peer: string) => boolean, targets: string)
         'python3',
         ['-I', PROBE, '127.0.0.1', String(relay.address().port), 'udp', 'refus', targets],
         { env: { PATH: process.env.PATH, TURN_PROBE_USERNAME: 'u', TURN_PROBE_CREDENTIAL: 'c' }, timeout: 20000 },
-        (error, stdout) => resolve({ status: error ? Number(error.code ?? 1) : 0, stdout }),
+        (error, stdout) => resolve({ status: error === null ? 0 : typeof error.code === 'number' ? error.code : -1, stdout }),
       );
     });
   } finally {
@@ -105,11 +105,14 @@ describe('turn-allocate-probe.py en mode refus (#24258)', () => {
   it('sort en 1 dès qu’une seule adresse est admise', async () => {
     const run = await probeAgainst((peer) => peer !== CONTROL_PEER && peer !== '198.18.0.1', targets);
     expect(run.stdout).toContain('CreatePermission -> 198.18.0.1 OK');
+    expect(run.stdout).toContain('Refresh(0) -> 0x104');
     expect(run.status).toBe(1);
   });
 
   it('sort en 1 quand le relais refuse aussi le pair témoin : un refus général ne prouve rien', async () => {
     const run = await probeAgainst(() => true, targets);
+    expect(run.stdout).toContain(`CreatePermission -> ${CONTROL_PEER} ECHEC 403`);
+    expect(run.stdout).toContain('Refresh(0) -> 0x104');
     expect(run.status).toBe(1);
   });
 });
