@@ -3,6 +3,7 @@ import { textSynthesis } from '../notifications/content-synthesis';
 import { protectedPreview } from '../notifications/notification-preview';
 import { editedMessageBody, editedReactionBody } from '../notifications/edited-synthesis';
 import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../../utils/recipient-language';
+import { readQuoteCascadeAudience, type QuoteCascadePrisma } from './quoteCascade';
 import type {
   ReproducedNotification,
   ReproducedNotificationAnnouncer,
@@ -103,6 +104,7 @@ export interface EditedMessageNotificationPrisma {
         effectFlags: true;
         expiresAt: true;
         createdAt: true;
+        replyToId: true;
       };
     }): Promise<ProtectionFlagsRow | null>;
   };
@@ -142,33 +144,34 @@ export interface ProtectionFlagsRow {
   readonly effectFlags: number | null;
   readonly expiresAt: Date | null;
   readonly createdAt: Date | null;
+  /** Ce que le message cite (#26199). */
+  readonly replyToId?: string | null;
 }
 
 /**
- * Le message édité est-il PROTÉGÉ ?
+ * Le message édité, ou `null` s'il est PROTÉGÉ.
  *
  * Fail-CLOSED, à l'inverse du reste de cette unité (best-effort) : une lecture
- * qui ne conclut pas répond OUI, et l'édition laisse alors les copies telles
+ * qui ne conclut pas répond `null`, et l'édition laisse alors les copies telles
  * quelles. Le pire cas est une ligne qui garde un texte périmé d'un cycle ;
  * l'autre sens démasquerait un secret, et personne ne le rattraperait.
  */
-async function isProtectedMessage(
+async function readUnprotectedMessage(
   prisma: EditedMessageNotificationPrisma,
   messageId: string
-): Promise<boolean> {
+): Promise<ProtectionFlagsRow | null> {
   try {
     const row = await prisma.message.findUnique({
       where: { id: messageId },
       select: {
         messageType: true, isEncrypted: true, isViewOnce: true,
-        isBlurred: true, effectFlags: true, expiresAt: true, createdAt: true,
+        isBlurred: true, effectFlags: true, expiresAt: true, createdAt: true, replyToId: true,
       },
     });
-    if (!row) return true;
-    return protectedPreview(row) !== null;
+    return row && protectedPreview(row) === null ? row : null;
   } catch (error) {
     log.warn('message edit: protection re-read failed — copies left untouched', { messageId, error });
-    return true;
+    return null;
   }
 }
 
@@ -199,8 +202,28 @@ async function framingLanguages(
   }
 }
 
-export async function reproduceEditedMessageNotifications(
+/** Les copies du texte d'AVANT que le contexte embarque : l'original, sa traduction, et leurs étiquettes de langue. */
+const FORMER_TEXT_KEYS = ['translatedContent', 'translatedLanguage', 'messageContent', 'messageOriginalLanguage'] as const;
+
+/** #26199 — retire le texte d'avant de ces lignes, sans toucher à leur corps ni les annoncer. */
+async function purgeFormerText(
   prisma: EditedMessageNotificationPrisma,
+  rows: readonly NotificationRow[]
+): Promise<void> {
+  for (const row of rows) {
+    const context = asBlob(row.context);
+    if (!FORMER_TEXT_KEYS.some((key) => key in context)) continue;
+    for (const key of FORMER_TEXT_KEYS) delete context[key];
+    try {
+      await prisma.notification.update({ where: { id: row.id }, data: { context } });
+    } catch (err) {
+      log.warn('message edit: former text purge failed for one row', { notificationId: row.id, err });
+    }
+  }
+}
+
+export async function reproduceEditedMessageNotifications(
+  prisma: EditedMessageNotificationPrisma & QuoteCascadePrisma,
   edited: { readonly messageId: string; readonly content: string | null },
   announcer: ReproducedNotificationAnnouncer | undefined
 ): Promise<number> {
@@ -229,12 +252,25 @@ export async function reproduceEditedMessageNotifications(
   // placeholder ne dérive pas du contenu, donc une édition du contenu ne le
   // périme pas. Sa seule part variable — la durée d'un éphémère — ne bouge pas
   // non plus, l'édition ne touchant aucun drapeau.
-  if (await isProtectedMessage(prisma, edited.messageId)) return 0;
+  const message = await readUnprotectedMessage(prisma, edited.messageId);
+  if (!message) return 0;
+
+  // #26199 — une réponse à un message échu pour ce destinataire est morte pour
+  // lui : sa notification n'est ni recomposée ni réannoncée. Échéances
+  // illisibles : on ne sait pas pour qui, donc aucune ne l'est. Le texte d'AVANT
+  // en part quand même : l'édition existe peut-être pour le retirer.
+  const { deaths, complete } = await readQuoteCascadeAudience(prisma, message.replyToId);
+  if (!complete) {
+    log.warn('message edit: quoted message deadlines unreadable — copies neither rewritten nor announced', { messageId: edited.messageId });
+  }
+  const living = complete ? rows.filter((row) => !deaths.has(row.userId)) : [];
+  await purgeFormerText(prisma, rows.filter((row) => !living.includes(row)));
+  if (living.length === 0) return 0;
 
   const reproduced: ReproducedNotification[] = [];
-  const languages = await framingLanguages(prisma, rows.map((row) => row.userId));
+  const languages = await framingLanguages(prisma, living.map((row) => row.userId));
 
-  for (const row of rows) {
+  for (const row of living) {
     const previewKey = PREVIEW_METADATA_KEY[row.type];
     // Un type inconnu porte peut-être `messageId` sans rien avoir copié du
     // texte : le réécrire à l'aveugle inventerait un contenu.
