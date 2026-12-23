@@ -71,12 +71,14 @@ class CallEdgePillGestureTest {
         up()
     }
 
-    /** Un jet : quelques pas rapprochés et le lâcher sans pause, la vitesse du lâcher est celle des pas. */
+    /**
+     * Un jet : quelques pas rapprochés et le lâcher sans pause, la vitesse du lâcher est celle des pas. Le délai se dit
+     * au pas : `moveBy` en attend déjà un de 16 ms par défaut, qu'un `advanceEventTime` ne remplace pas, il s'y ajoute.
+     */
     private fun TouchInjectionScope.quickFlick(dx: Float) {
         down(center)
         repeat(FLICK_STEPS) {
-            advanceEventTime(5)
-            moveBy(Offset(dx / FLICK_STEPS, 0f))
+            moveBy(Offset(dx / FLICK_STEPS, 0f), delayMillis = FLICK_STEP_MILLIS)
         }
         up()
     }
@@ -109,7 +111,8 @@ class CallEdgePillGestureTest {
     fun `pushed across to the other side, the pill sticks to the leading edge`() {
         show()
 
-        drag(vignette(), -260f, 0f)
+        // Le doigt finit dans la fenêtre : au-delà de son bord, les pas ne parviennent plus à la vignette.
+        drag(vignette(), -250f, 0f)
 
         pill().assertExists()
         assertThat(placed.last().trailing).isFalse()
@@ -204,5 +207,6 @@ class CallEdgePillGestureTest {
     private companion object {
         const val STEPS = 10
         const val FLICK_STEPS = 4
+        const val FLICK_STEP_MILLIS = 5L
     }
 }
