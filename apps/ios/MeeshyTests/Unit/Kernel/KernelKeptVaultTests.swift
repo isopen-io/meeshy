@@ -265,6 +265,7 @@ final class KernelKeptVaultTests: XCTestCase {
             announcer.stops.first?()
 
             XCTAssertEqual(retried, 0, exit.name)
+            XCTAssertEqual(announcer.withdrawals, 1, exit.name)
             let after = await (try openedModel()).0.keep(parcel)
             XCTAssertEqual(after, .abandoned, exit.name)
         }
@@ -338,9 +339,14 @@ final class KernelKeptVaultTests: XCTestCase {
     }
 
     func test_sheet_inTheBackground_forgetsAnOpenKernelOrASecondTry_only() {
-        XCTAssertFalse(KernelKeepStage.forgetsMessage(wasOpen: false, isRetry: false), "au pavé, le Kernel n'a jamais été ouvert")
-        XCTAssertTrue(KernelKeepStage.forgetsMessage(wasOpen: true, isRetry: false))
-        XCTAssertTrue(KernelKeepStage.forgetsMessage(wasOpen: false, isRetry: true))
+        func closes(_ holdsMessage: Bool, _ wasOpen: Bool, _ isRetry: Bool) -> Bool {
+            KernelKeepStage.closesInBackground(holdsMessage: holdsMessage, wasOpen: wasOpen, isRetry: isRetry)
+        }
+        XCTAssertFalse(closes(true, false, false), "au pavé, le Kernel n'a jamais été ouvert")
+        XCTAssertTrue(closes(true, true, false))
+        XCTAssertTrue(closes(true, false, true))
+        XCTAssertFalse(closes(false, true, false), "une première feuille de médias reste")
+        XCTAssertTrue(closes(false, false, true))
     }
 
     private func present(_ parcel: KernelKeptParcel, onClose: @escaping () -> Void = {},
@@ -647,6 +653,8 @@ final class KernelKeptVaultTests: XCTestCase {
         func kept(_ toast: FeedbackToast) { toasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append(retry) }
         func refused(_ message: String) { refusals.append(message) }
+        var withdrawals = 0
+        func retryWithdrawn() { withdrawals += 1 }
     }
 
     @MainActor

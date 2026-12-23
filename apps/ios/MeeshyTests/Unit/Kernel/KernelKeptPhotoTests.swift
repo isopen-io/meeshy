@@ -81,6 +81,9 @@ final class KernelKeptPhotoTests: XCTestCase {
         try await photographAll("kernel-message-feuille") {
             KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model, onClose: {})
         }
+        // Le sélecteur d'apps au moment du code : rien du message ne s'y lit.
+        try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model, onClose: {})
+            .environment(\.scenePhase, .inactive), named: "kernel-message-feuille-voilee")
         try await photograph(KernelKeptParcelHeader(parcel: voice, ownCode: true).padding(MeeshySpacing.xl), named: "kernel-message-feuille-code-propre")
     }
 

@@ -171,7 +171,7 @@ struct KernelKeepBatch: Identifiable {
     let id = UUID()
     var items: [KernelIncoming]
     var message: KernelKeptParcel?
-    /// Un second essai : le brouillon a déjà échoué une fois.
+    /// Un second essai : ce lot a déjà été coupé une fois.
     var isRetry = false
 }
 

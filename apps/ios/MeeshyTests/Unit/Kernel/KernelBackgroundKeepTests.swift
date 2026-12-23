@@ -65,6 +65,36 @@ final class KernelBackgroundKeepTests: XCTestCase {
                        "réessayer reprend ce qui reste, sous les mêmes identifiants : rien ne se double")
     }
 
+    /// #26073 — un lot coupé n'attend plus dès que le Kernel ou le compte se ferme : ni en mémoire, ni au toucher du toast.
+    func test_cutMedia_areForgotten_whenTheKernelOrTheAccountCloses() async throws {
+        let center = NotificationCenter()
+        let accounts = PassthroughSubject<String?, Never>()
+        let exits: [(name: String, leave: @MainActor (KernelBackgroundKeep) async -> Void)] = [
+            ("verrouillage", { _ in center.post(name: .kernelLockedHere, object: nil) }),
+            ("autre appareil", { _ in center.post(name: .kernelStateChanged, object: nil) }),
+            ("arrière-plan suivant", { _ in center.post(name: UIApplication.didEnterBackgroundNotification, object: nil) }),
+            ("autre compte", { _ in accounts.send("compte-b") }),
+            ("déconnexion", { keeper in await keeper.endBeforeSignOut() })
+        ]
+        for exit in exits {
+            let (model, service) = try await openedModel()
+            let (keeper, announcer, retried) = makeKeeper(center: center, accounts: accounts)
+            await service.hold(.uploadPart)
+            let keeping = keeper.keep([photo("reste.jpg")], from: 0, with: model)
+            await service.untilWaiting(at: .uploadPart)
+            keeper.leaveAll()
+            await service.release(.uploadPart)
+            await keeping.value
+            XCTAssertEqual(announcer.stops.count, 1, exit.name)
+
+            await exit.leave(keeper)
+            announcer.stops.first?.retry()
+
+            XCTAssertTrue(retried.batches.isEmpty, exit.name)
+            XCTAssertEqual(announcer.withdrawals, 1, exit.name)
+        }
+    }
+
     func test_keep_resumesFromWhatTheSheetAlreadyKept() async throws {
         let (model, service) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()
@@ -321,6 +351,8 @@ final class KernelBackgroundKeepTests: XCTestCase {
         func kept(_ toast: FeedbackToast) { keptToasts.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) { stops.append((message, retry)) }
         func refused(_ message: String) { refusals.append(message) }
+        var withdrawals = 0
+        func retryWithdrawn() { withdrawals += 1 }
     }
 
     @MainActor

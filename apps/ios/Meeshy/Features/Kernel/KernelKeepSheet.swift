@@ -270,7 +270,7 @@ struct KernelKeepSheet: View {
             guard !keptInBackground else { return }
             let wasOpen = model.isOpen
             model.scenePhaseChanged(phase)
-            if message != nil, phase == .background, KernelKeepStage.forgetsMessage(wasOpen: wasOpen, isRetry: isRetry) { forgetAndClose() }
+            if phase == .background, KernelKeepStage.closesInBackground(holdsMessage: message != nil, wasOpen: wasOpen, isRetry: isRetry) { forgetAndClose() }
         }
         .onReceive(accounts) { account in
             // Un autre compte, ou plus aucun : ce qu'on gardait n'est pas à lui (#26073).
@@ -357,9 +357,9 @@ nonisolated enum KernelKeepStage: Hashable {
         return pending.first { !readable($0) }.map(KernelKeepStage.categoryCode) ?? .keep
     }
 
-    /// L'arrière-plan oublie un message quand il referme un Kernel ouvert, ou s'il attendait un second essai. Une feuille
-    /// encore au pavé reste : le Kernel n'y a jamais été ouvert.
-    static func forgetsMessage(wasOpen: Bool, isRetry: Bool) -> Bool { wasOpen || isRetry }
+    /// L'arrière-plan ferme la feuille d'un second essai, et celle d'un message dont il referme le Kernel. Une première
+    /// feuille encore au pavé reste : le Kernel n'y a jamais été ouvert.
+    static func closesInBackground(holdsMessage: Bool, wasOpen: Bool, isRetry: Bool) -> Bool { isRetry || (holdsMessage && wasOpen) }
 
     /// La garde part en arrière-plan quand tout est lisible, et une seule fois : un nouveau rendu ne la double pas.
     static func handsOff(_ stage: KernelKeepStage, alreadyHandedOff: Bool) -> Bool {

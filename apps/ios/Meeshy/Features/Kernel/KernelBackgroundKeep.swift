@@ -9,6 +9,8 @@ import UIKit
 protocol KernelKeepAnnouncing: AnyObject {
     func kept(_ toast: FeedbackToast)
     func stopped(_ message: String, retry: @escaping () -> Void)
+    /// Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va.
+    func retryWithdrawn()
     /// Rien n'est gardé, et réessayer n'y changerait rien.
     func refused(_ message: String)
 }
@@ -34,14 +36,19 @@ final class KernelBackgroundKeep {
         var draft: KernelKeptDraft?
     }
 
-    /// Un message en attente d'un nouvel essai : tenu par le toast seul, vidé dès que le Kernel ou le compte se ferme.
+    /// Ce qui attend un nouvel essai, message ou médias : tenu par le toast seul, vidé dès que le Kernel ou le compte se ferme.
     private final class Waiting {
         nonisolated deinit {}
         var parcel: KernelKeptParcel?
-        init(_ parcel: KernelKeptParcel) { self.parcel = parcel }
+        var items: [KernelIncoming]
+        init(_ parcel: KernelKeptParcel? = nil, items: [KernelIncoming] = []) {
+            self.parcel = parcel
+            self.items = items
+        }
         func forget() {
             parcel?.draft.discard()
             parcel = nil
+            items = []
         }
     }
 
@@ -74,7 +81,7 @@ final class KernelBackgroundKeep {
                 MainActor.assumeIsolated { self?.stateChanged(event) }
             },
             center.addObserver(forName: .kernelLockedHere, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.waiting?.forget() }
+                MainActor.assumeIsolated { self?.forgetWaiting() }
             },
         ]
         accountWatch = (accounts ?? Self.activeAccounts()).sink { [weak self] account in self?.accountChanged(to: account) }
@@ -133,7 +140,7 @@ final class KernelBackgroundKeep {
 
     /// L'arrière-plan sort de chaque Kernel encore ouvert pour une garde : ses envois s'arrêtent et le disent.
     func leaveAll() {
-        waiting?.forget()
+        forgetWaiting()
         for run in runs.values {
             run.draft?.discard()
             run.task?.cancel()
@@ -143,19 +150,19 @@ final class KernelBackgroundKeep {
 
     /// Un autre appareil a verrouillé, détruit ou changé le code : la garde perd ses clés comme l'écran du Kernel.
     func stateChanged(_ event: KernelStateEvent?) {
-        waiting?.forget()
+        forgetWaiting()
         for run in runs.values { run.model.stateChanged(event) }
     }
 
     /// Le compte a changé (ou s'est déconnecté) : les gardes d'un autre compte sortent du Kernel sans un mot.
     func accountChanged(to account: String?) {
-        waiting?.forget()
+        forgetWaiting()
         for (key, run) in runs where run.owner != account { stopSilently(key) }
     }
 
     /// La déconnexion attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
     func endBeforeSignOut() async {
-        waiting?.forget()
+        forgetWaiting()
         let revocations = Array(runs.keys).compactMap { stopSilently($0) }
         // Le délai de `SessionEndingHooks` annule ce crochet : l'annulation coupe aussi les révocations en vol,
         // sans quoi un réseau bloqué retiendrait la sortie jusqu'au délai de la requête.
@@ -164,6 +171,13 @@ final class KernelBackgroundKeep {
         } onCancel: {
             revocations.forEach { $0.cancel() }
         }
+    }
+
+    private func forgetWaiting() {
+        guard let held = waiting else { return }
+        held.forget()
+        waiting = nil
+        announcer.retryWithdrawn()
     }
 
     @discardableResult
@@ -200,10 +214,12 @@ final class KernelBackgroundKeep {
         }
         let rest = Array(items.dropFirst(kept))
         let retry = retry, owner = owner, keeper = owner()
+        let held = Waiting(items: rest)
+        waiting = held
         announcer.stopped(KernelKeepCopy.failure(reason, kept: kept, of: items.count), retry: {
             // Ces médias sont à un compte : un autre ne les reçoit pas.
-            guard owner() == keeper else { return }
-            retry(rest)
+            guard owner() == keeper, !held.items.isEmpty else { return }
+            retry(held.items)
         })
     }
 }
@@ -212,13 +228,22 @@ final class KernelBackgroundKeep {
 @MainActor
 final class KernelKeepToasts: KernelKeepAnnouncing {
     nonisolated deinit {}
+    private var offered: UUID?
 
     func kept(_ toast: FeedbackToast) {
         FeedbackToastManager.shared.showSuccess(toast, tapAction: { KernelOpenPresenter.shared.open() })
     }
 
     func stopped(_ message: String, retry: @escaping () -> Void) {
-        FeedbackToastManager.shared.showError(KernelKeepCopy.stoppedToast(message), tapAction: retry)
+        let toast = KernelKeepCopy.stoppedToast(message)
+        offered = toast.id
+        FeedbackToastManager.shared.showError(toast, tapAction: retry)
+    }
+
+    /// Seulement le sien : un autre toast affiché depuis reste.
+    func retryWithdrawn() {
+        guard let offered, FeedbackToastManager.shared.currentToast?.id == offered else { return }
+        FeedbackToastManager.shared.dismiss()
     }
 
     func refused(_ message: String) {
@@ -237,7 +262,7 @@ final class KernelKeepRetryPresenter {
 
     func present(_ items: [KernelIncoming]) {
         guard !items.isEmpty else { return }
-        present(KernelKeepBatch(items: items))
+        present(KernelKeepBatch(items: items, isRetry: true))
     }
 
     /// Un message repart avec le MÊME brouillon : la passerelle reconnaît son dépôt et ne le double pas.
