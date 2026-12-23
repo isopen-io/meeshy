@@ -169,6 +169,8 @@ struct KernelPinPad: View {
                 }
             }
         }
+        // Un pavé téléphonique se lit 1 2 3 dans toutes les langues, l'arabe compris.
+        .environment(\.layoutDirection, .leftToRight)
         .animation(KernelPinPadLook.motion(reduceMotion: reduceMotion), value: side)
     }
 
@@ -435,8 +437,11 @@ enum KernelPinField: Hashable {
 /// Le fond d'UN champ de code du Kernel (saisie du PIN, création du code) : un seul rayon, une seule matière.
 struct KernelCodeFieldSurface: ViewModifier {
     func body(content: Content) -> some View {
-        content
-            .padding(MeeshySpacing.md)
-            .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(Color(.secondarySystemBackground)))
+        MeeshyGroupCard {
+            content
+                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .medium))
+                .padding(.horizontal, MeeshySpacing.lg)
+                .frame(minHeight: MeeshyControlSize.buttonHeight)
+        }
     }
 }

@@ -67,7 +67,7 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
         case .talkie:
             return String(
                 localized: "circles.settings.blockTalkie.detail",
-                defaultValue: "Sa voix ne sortira plus directement chez vous : elle arrivera en message vocal. Cette personne n’en est pas prévenue.",
+                defaultValue: "Sa voix ne sortira plus directement chez toi : elle arrivera en message vocal. Cette personne n’en est pas prévenue.",
                 bundle: .main
             )
         case .listening:
@@ -75,7 +75,7 @@ nonisolated enum CirclePersonSetting: String, CaseIterable, Identifiable, Sendab
         case .blockBring:
             return String(
                 localized: "circles.settings.blockBring.detail",
-                defaultValue: "Ses Bring n’arriveront plus chez vous. Cette personne n’en est pas prévenue.",
+                defaultValue: "Ses Bring n’arriveront plus chez toi. Cette personne n’en est pas prévenue.",
                 bundle: .main
             )
         case .together, .liveLocation:

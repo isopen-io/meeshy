@@ -78,7 +78,7 @@ final class EpureCerclesContactsTests: XCTestCase {
         "circles.level.acquaintance.opens": "Vous pouvez vous écrire ; cette personne voit tes stories « Connaissances ».",
         "circles.level.community.opens": "Ce que voient les membres de tes communautés.",
         "circles.level.public.opens": "Ce que tout le monde voit de toi.",
-        "circles.settings.shareListening.detail": "Cette personne voit que vous écoutez de la musique ; le titre, seulement si vous le lui avez accordé au rituel du Sang.",
+        "circles.settings.shareListening.detail": "Cette personne voit que tu écoutes de la musique ; le titre, seulement si tu le lui as accordé au rituel du Sang.",
         "circles.settings.shareListening.question": "Quand cette personne voit-elle ce que j'écoute ?",
         "circles.settings.shareListening.note": "Apple Music joué sur cet iPhone, Meeshy ouvert. Messages vocaux jamais partagés.",
         "feed.empty.title": "Aucune publication de vos contacts",

@@ -8,6 +8,7 @@ struct KernelSettingsView: View {
     @State private var changingCode = false
     @State private var ownCodeFor: KernelCategory?
     @State private var destroying = false
+    @State private var replaying = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -26,6 +27,7 @@ struct KernelSettingsView: View {
             }
             Section {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
+                Button(KernelIntroCopy.replay) { replaying = true }
             }
             Section {
                 Button(String(localized: "kernel.settings.destroyAll", defaultValue: "Détruire mon Kernel et tout son contenu"), role: .destructive) { destroying = true }
@@ -38,6 +40,9 @@ struct KernelSettingsView: View {
             KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(KernelCategoryLabel.title(category))")) {
                 await model.setOwnCode($0, for: category)
             }
+        }
+        .sheet(isPresented: $replaying) {
+            KernelIntroReplaySheet(alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil)
         }
         .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
     }
