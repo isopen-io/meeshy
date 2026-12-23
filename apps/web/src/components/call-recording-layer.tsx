@@ -140,14 +140,23 @@ function PlaqueDock({ language, reserveEnd }: { readonly language: InterfaceLang
   const plaque = seated ? null : (state.queue.find((item) => RECORDING_IDS.has(item.id) && (item.what.kind === 'request' || !inFull)) ?? null);
   return (
     <HeldSwap value={plaque} shape="bottom" className="fixed inset-x-3 z-[215] mx-auto max-w-md" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 1rem)', ...(reserveEnd === 0 ? {} : { insetInlineEnd: `calc(0.75rem + ${reserveEnd}px)` }) }} data-call-recording-layer="dock">
-      {(held) => (
-        <MeeshyGlass role={held.what.kind === 'request' ? 'alertdialog' : 'status'} aria-label={held.text} density="dense" className="rounded-card text-on-media">
-          {held.what.kind === 'announcement' ? <span className="sr-only">{held.text}</span> : null}
+      {(held) => {
+        const row = (
           <Suspense fallback={null}>
             <CallPlaqueRow plaque={held} autoDismissMs={plaqueAutoDismissMs(held)} posted={state.posted[held.id] ?? 0} language={language} onAnswer={(accepted) => answerPlaque(held.id, accepted)} onDismiss={() => dismissPlaque(held.id)} />
           </Suspense>
-        </MeeshyGlass>
-      )}
+        );
+        return held.what.kind === 'request' ? (
+          <MeeshyGlass role="alertdialog" aria-label={held.text} density="dense" className="rounded-card text-on-media">
+            {row}
+          </MeeshyGlass>
+        ) : (
+          <MeeshyGlass role="status" aria-label={held.text} density="dense" className="rounded-card text-on-media">
+            {held.what.kind === 'announcement' ? <span className="sr-only">{held.text}</span> : null}
+            {row}
+          </MeeshyGlass>
+        );
+      }}
     </HeldSwap>
   );
 }
