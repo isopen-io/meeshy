@@ -25,6 +25,7 @@ export function bringPhraseDepsOf(fastify: FastifyInstance): BringPhraseDeps {
       createDirectConversation({ prisma: fastify.prisma, manager: fastify.socketIOHandler?.getManager(), report }, pair, birth),
     allowed: async (fromUserId, toUserId) => (await judge(law, fromUserId, toUserId)).ok,
     showsPreview: async (userId) => (await receptionPrefs(law, userId)).showPreview,
+    cache: getCacheStore(),
     exclusively: (key, run) => withCacheLock(getCacheStore(), key, run),
     seal: noticeSealerOf(fastify.prisma),
     notifications: getSharedNotificationService() ?? null,

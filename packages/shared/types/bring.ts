@@ -14,6 +14,8 @@
  *   {@link BringStopBody} : le destinataire peut répondre une phrase prête (#26024, #26042) ; sans réponse, il arrête sans rien dire.
  * - Le message et la réponse s'écrivent aussi dans la conversation privée, sous l'indicateur
  *   `BringMessageMetadata` (`../utils/bring-message.ts`).
+ * - Un message envoyé par l'app peut NOMMER le Bring qu'il porte ({@link BringSendLink}, #26050) : la passerelle pose
+ *   alors le même indicateur, ou laisse le message sans lui.
  * - Socket, room `user:<id>` : `bring:ring` ({@link BringRingEventData}) chez le
  *   destinataire, `bring:stopped` ({@link BringStoppedEventData}) chez les DEUX.
  * - Push : {@link BRING_PUSH_TYPES} dans `data.type`, charge {@link BringPushData}.
@@ -81,10 +83,13 @@ export const BRING_MESSAGES = ['call_me', 'need_help', 'where_are_you'] as const
 export type BringMessage = (typeof BRING_MESSAGES)[number];
 
 /**
- * Ce que le DESTINATAIRE répond en arrêtant (#26024, #26042). Un `reply` de l'expéditeur est accepté et sans effet.
+ * Ce que le DESTINATAIRE répond en arrêtant (#26024, #26042, #26050). Un `reply` de l'expéditeur est accepté et sans effet.
  * Absent : un arrêt simple, ou un client d'avant — jamais le signe d'un blocage.
  */
-export const BRING_STOP_REPLIES = ['ok', 'available', 'coming', 'operational', 'yo_bro', 'yo_sis', 'yep'] as const;
+export const BRING_STOP_REPLIES = [
+  'ok', 'available', 'coming', 'operational', 'yo_bro', 'yo_sis', 'yep',
+  'call_you_back', 'five_minutes', 'not_now', 'call_me', 'where_are_you',
+] as const;
 export type BringStopReply = (typeof BRING_STOP_REPLIES)[number];
 
 /** Un identifiant qu'on ne connaît pas (encore) se lit ABSENT : il ne fait jamais manquer une sonnerie ni un arrêt. */
@@ -99,6 +104,17 @@ export const bringSendBodySchema = z.object({ message: servedMessage }).catch({}
 export type BringSendBody = { readonly message?: BringMessage };
 export const bringStopBodySchema = z.object({ reply: servedStopReply }).catch({});
 export type BringStopBody = { readonly reply?: BringStopReply };
+
+/** Après la fin de la sonnerie, le temps d'écrire le message qui la porte ou y répond (#26050). */
+export const BRING_LINK_GRACE_MS = 10 * 60_000;
+
+/**
+ * Les deux champs facultatifs d'un envoi de message (#26050), REST et socket ; leur valeur est le `bringId`.
+ * `bringSent` : la bulle de départ, de qui a fait sonner. `bringReplyTo` : la réponse, de qui l'a reçu. Rien d'autre
+ * ne voyage, et surtout pas la phrase. Jamais refusés : malformés, étrangers ou trop tardifs, le message part sans
+ * indicateur, et rien ne le dit.
+ */
+export type BringSendLink = { readonly bringSent?: unknown; readonly bringReplyTo?: unknown };
 
 /** Les types de push (`data.type`) : la sonnerie, et son arrêt silencieux. */
 export const BRING_PUSH_TYPES = { RING: 'bring', STOPPED: 'bring_stopped' } as const;

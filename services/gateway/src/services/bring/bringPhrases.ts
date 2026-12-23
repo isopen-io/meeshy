@@ -18,24 +18,19 @@
  *   conversation n'a pas pu être écrite.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { BringStopReply } from '@meeshy/shared/types/bring';
-import type { BringReplyNotificationMetadata } from '@meeshy/shared/types/notification';
 import { bringMessageClientId, bringMessageMetadata, type BringMessageMark } from '@meeshy/shared/utils/bring-message';
 import { bringMessagePhrase, bringReplyPhrase, writtenBringPhrase, type BringWrittenPhrase } from '@meeshy/shared/utils/bring-phrases';
-import { notificationString } from '@meeshy/shared/utils/notification-strings';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import type { MessageTranslationJSON } from '../../utils/translation-transformer';
-import type { BatteryNotifier } from '../battery/batteryPush';
 import { postSystemNoticeWithOutcome, type NoticeRecipient, type SystemNoticeDeps } from '../conversations/conversationNotice';
 import type { DirectBirth } from '../conversations/createDirectConversation';
 import type { DirectPair } from '../conversations/directPair';
 import { noticeWriting, type NoticeRegime, type NoticeSealer } from '../conversations/noticeAtRest';
 import { bringConversationOf, type BringConversation } from './bringConversation';
+import { notifyBringReply, type BringReplyNotifyDeps } from './bringReplyNotification';
+import { claimBringSaid, releaseBringSaid, tellBringReplyOnce, type BringLinkCache } from './bringSendLink';
 import type { BringSpokenPhrase } from './bringService';
-
-/** Une réponse reste lisible deux heures, comme celle de « Tu vas bien ? ». */
-const REPLY_TTL_MS = 2 * 60 * 60 * 1000;
 
 export type WrittenBringMessage = {
   readonly messageId: string;
@@ -48,22 +43,20 @@ export type WrittenBringMessage = {
   readonly unheard?: true;
 };
 
-export type BringPhraseDeps = {
+export type BringPhraseDeps = Omit<BringReplyNotifyDeps, 'prisma'> & {
   readonly prisma: Pick<PrismaClient, 'user'> & SystemNoticeDeps['prisma'];
   /** La loi de la paire, relue avant de dire une RÉPONSE : `fromUserId` peut-il encore faire sonner `toUserId` ? */
   readonly allowed: (fromUserId: string, toUserId: string) => Promise<boolean>;
-  /** `notification.showPreview` du lecteur : faux ⇒ le titre ne dit pas la réponse. */
-  readonly showsPreview: (userId: string) => Promise<boolean>;
+  /** Les places uniques d'un Bring, partagées avec les messages que l'app envoie elle-même (`bringSendLink.ts`). */
+  readonly cache: BringLinkCache;
   /** Un seul travail à la fois sous cette clé, à travers la flotte. */
   readonly exclusively: <T>(key: string, run: () => Promise<T>) => Promise<T>;
   readonly seal: NoticeSealer;
   readonly notice: Pick<SystemNoticeDeps, 'broadcast' | 'deliverTo'>;
   /** Fait naître le tête-à-tête d'une paire qui n'en a pas : `pair.userId` parle le premier. */
   readonly createConversation: (pair: DirectPair, birth: DirectBirth) => Promise<{ readonly id: string }>;
-  readonly notifications: BatteryNotifier | null;
   /** Ce qui suit une ligne écrite : compteurs de la conversation, curseur de lecture de qui a répondu. */
   readonly afterWrite: (written: WrittenBringMessage) => Promise<void>;
-  readonly now: () => Date;
   readonly report: (message: string, error: unknown) => void;
 };
 
@@ -104,8 +97,21 @@ async function conversationToWriteIn(deps: BringPhraseDeps, pair: DirectPair, bi
 const regimeOf = (deps: BringPhraseDeps, conversationId: string): Promise<NoticeRegime | null> =>
   deps.prisma.conversation.findUnique({ where: { id: conversationId }, select: { encryptionMode: true, encryptionEnabledAt: true, serverEncryptionKeyId: true } });
 
-/** La conversation des deux, celle que la notification ouvre ; `withdrawn` : elle a changé de régime pendant l'écriture. */
-type Destination = { readonly conversationId: string | null; readonly withdrawn?: true };
+/**
+ * La conversation des deux, celle que la notification ouvre. `withdrawn` : elle a changé de régime pendant l'écriture.
+ * `saidByApp` (#26050) : un message de l'app a déjà pris cette place, et s'est notifié lui-même.
+ */
+type Destination = { readonly conversationId: string | null; readonly withdrawn?: true; readonly saidByApp?: true };
+
+/** La place est commune à l'app et à la passerelle ; illisible, la clé d'unicité de la ligne suffit à cette dernière. */
+const claimed = (deps: BringPhraseDeps, mark: BringMessageMark): Promise<boolean> =>
+  claimBringSaid(deps.cache, mark, 'gateway').catch((error: unknown) => {
+    deps.report('Bring phrase not claimed:', error);
+    return true;
+  });
+
+const released = (deps: BringPhraseDeps, mark: BringMessageMark): Promise<void> =>
+  releaseBringSaid(deps.cache, mark).catch((error: unknown) => deps.report('Bring phrase claim not released:', error));
 
 /** Écrit la phrase, et rend la conversation des deux, même si rien n'y est écrit. */
 async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhrase): Promise<Destination> {
@@ -129,6 +135,7 @@ async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhr
   const sealed = writing === 'sealed'
     ? await deps.seal({ conversationId, mode: regime.encryptionMode, preferredKeyId: regime.serverEncryptionKeyId, content: phrase.content, translations })
     : undefined;
+  if (!(await claimed(deps, mark))) return { conversationId, saidByApp: true };
   const outcome = await postSystemNoticeWithOutcome({ prisma: deps.prisma, ...deps.notice }, {
     conversationId,
     senderParticipantId: author.id,
@@ -144,6 +151,7 @@ async function writeInConversation(deps: BringPhraseDeps, spoken: BringSpokenPhr
     ...(spoken.unheard ? { hiddenFrom: { userId: pair.peerId, authorUserId: pair.userId } } : {}),
   });
   if (outcome.kind === 'not-persisted' || outcome.kind === 'withdrawn') deps.report('Bring phrase not written:', new Error(`${spoken.bringId} ${spoken.direction} ${outcome.kind}`));
+  if (outcome.kind !== 'written' && outcome.kind !== 'already-written') await released(deps, mark);
   if (outcome.kind === 'written') {
     const messageId = (outcome.message as { readonly id: string }).id;
     await deps.afterWrite({ ...(spoken.unheard ? { unheard: true } : {}), messageId, conversationId, author, content: phrase.content, language: phrase.language, mark });
@@ -165,47 +173,6 @@ async function mayBeSaid(deps: BringPhraseDeps, { conversationId, withdrawn }: D
   }
 }
 
-/** Le corps générique des aperçus masqués quand le serveur ne connaît pas la réponse : le titre dit tout ce qu'il sait. */
-const replyBody = (lang: string, phrase: BringStopReply | undefined, showsPreview: boolean): string => {
-  if (phrase === undefined) return notificationString(lang, 'push.private');
-  return phrase === 'ok' && showsPreview ? notificationString(lang, 'bring.replyOkBody') : bringReplyPhrase(lang, phrase);
-};
-
-async function notifyReply(deps: BringPhraseDeps, spoken: Extract<BringSpokenPhrase, { readonly direction: 'reply' }>, conversationId: string | null): Promise<void> {
-  if (deps.notifications === null) return;
-  const [reader, person, showsPreview] = await Promise.all([
-    deps.prisma.user.findUnique({ where: { id: spoken.fromUserId }, select: { id: true, ...RECIPIENT_LANG_SELECT } }),
-    deps.prisma.user.findUnique({ where: { id: spoken.toUserId }, select: { id: true, username: true, displayName: true, avatar: true } }),
-    deps.showsPreview(spoken.fromUserId),
-  ]);
-  if (reader === null || person === null) return;
-  const lang = recipientLanguage(reader, 'fr');
-  const name = person.displayName?.trim() || person.username;
-  const fine = spoken.phrase === 'ok';
-  const metadata: BringReplyNotificationMetadata = {
-    action: conversationId ? 'view_conversation' : 'view_profile',
-    userId: person.id,
-    kind: 'wellbeing',
-    ...(fine ? { answer: 'fine' } : {}),
-    via: 'bring',
-    bringId: spoken.bringId,
-    ...(spoken.phrase ? { reply: spoken.phrase } : {}),
-  };
-  await deps.notifications.createNotification({
-    userId: reader.id,
-    type: 'wellbeing_answered',
-    priority: 'normal',
-    lang,
-    title: `${name} ${notificationString(lang, fine && showsPreview ? 'check.fineAction' : 'bring.replyAction')}`,
-    content: replyBody(lang, spoken.phrase, showsPreview),
-    actor: { id: person.id, username: person.username, displayName: name, avatar: person.avatar },
-    context: conversationId ? { conversationId } : {},
-    metadata,
-    collapseId: `wellbeing-answered-${person.id}`,
-    expiresAt: new Date(deps.now().getTime() + REPLY_TTL_MS),
-  });
-}
-
 /**
  * Ne rejette jamais. La notification suit l'écriture, pour ouvrir la conversation où la réponse se lit. Une réponse ne
  * s'écrit, ne crée ni ne notifie que si la loi de la paire est ENCORE ouverte ; illisible, elle est fermée.
@@ -216,7 +183,8 @@ export async function recordBringPhrase(deps: BringPhraseDeps, spoken: BringSpok
     deps.report('Bring phrase not written:', error);
     return { conversationId: null };
   });
-  if (spoken.direction !== 'reply') return;
+  if (spoken.direction !== 'reply' || destination.saidByApp) return;
+  if (!(await tellBringReplyOnce(deps.cache, spoken.bringId).catch(() => true))) return;
   const said = (await mayBeSaid(deps, destination)) ? spoken : { ...spoken, phrase: undefined };
-  await notifyReply(deps, said, destination.conversationId).catch((error: unknown) => deps.report('Bring reply not notified:', error));
+  await notifyBringReply(deps, said, destination.conversationId).catch((error: unknown) => deps.report('Bring reply not notified:', error));
 }

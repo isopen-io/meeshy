@@ -19,6 +19,7 @@ import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
 import { isBlockedBetween } from '../../utils/blocking';
 import type {
   ConversationParams,
@@ -190,6 +191,8 @@ export function registerSendMessageRoute(
           },
           storyReplyToId: { type: 'string', description: 'ID of story being replied to' },
           forwardedFromId: { type: 'string', description: 'ID of original forwarded message' },
+          bringSent: { description: 'Le `bringId` du Bring que ce message accompagne, de la part de qui a fait sonner (#26050). Ignoré s’il ne concorde pas ; jamais refusé.' },
+          bringReplyTo: { description: 'Le `bringId` du Bring auquel ce message répond, de la part de qui l’a reçu (#26050). Ignoré s’il ne concorde pas ; jamais refusé.' },
           origin: { description: 'Comment le texte est né (#21177) : captured | typed | pasted | imported. Une valeur inconnue est ignorée, jamais refusée ; forwarded n’est écrit que par la passerelle.' },
           forwardedFromConversationId: { type: 'string', description: 'ID of source conversation for cross-conversation forwarding' },
           forwardedAttachmentIds: {
@@ -320,7 +323,9 @@ export function registerSendMessageRoute(
         location,
         liveLocation,
         sticker,
-        origin
+        origin,
+        bringSent,
+        bringReplyTo
       } = bodyResult.data as SendMessageBody;
 
       // Resolve identifier (e.g. "meeshy") → ObjectId, same as GET route
@@ -375,7 +380,9 @@ export function registerSendMessageRoute(
             .map(p => p.userId)
             .filter((memberId): memberId is string => memberId !== null && memberId !== userId);
           for (const otherId of otherMemberIds) {
-            if (await isBlockedBetween(prisma, userId, otherId)) {
+            // #26050 — la bulle d'un Bring accepté passe, masquée à l'autre : le refus dirait le blocage.
+            if (await isBlockedBetween(prisma, userId, otherId)
+              && !(await bringSentGoesThrough(bringSendDepsOf(prisma), { ...bodyResult.data, conversationId, userId }))) {
               return sendForbidden(reply, ErrorMessages[ErrorCode.USER_BLOCKED].en, {
                 code: ErrorCode.USER_BLOCKED
               });
@@ -467,6 +474,9 @@ export function registerSendMessageRoute(
         sticker,
         // #21177 — l'origine DÉCLARÉE, jugée à l'écriture (`resolveMessageOrigin`).
         origin,
+        // #26050 — jugés par `admitBringSend`, à l'écriture.
+        ...(bringSent === undefined ? {} : { bringSent }),
+        ...(bringReplyTo === undefined ? {} : { bringReplyTo }),
         // L'instantané ADMIS, jamais ce que le client a envoyé : `kind` est
         // celui du MIME relu en base. `MessageProcessor.saveMessage` le range
         // sous `metadata.attachmentReplyTo` par le site unique de composition
@@ -508,6 +518,8 @@ export function registerSendMessageRoute(
             details: { retryAfter }
           });
         }
+        // #26050 — un blocage posé entre la porte ci-dessus et l'écriture.
+        if (result.code === ErrorCode.USER_BLOCKED) return sendForbidden(reply, result.error, { code: result.code });
         // #9927 — un mineur déclaré dans Meeshy Global : définitif, donc 403,
         // avec le code que les clients récents lisent.
         if (result.code === GLOBAL_ADULTS_ONLY_CODE) {

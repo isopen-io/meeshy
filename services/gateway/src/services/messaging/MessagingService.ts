@@ -28,19 +28,21 @@ import {
 } from './forwardAdmission';
 import { admitAttachmentReply } from './attachmentReplySnapshot';
 import { admitStoryReply } from './storyReplyAdmission';
+import { advanceOwnClock } from '../conversations/ownClock';
+import { admitBringSend, bringSendDepsOf, type AdmittedBringLink } from '../bring/bringSendLink';
 import {
   admitConversationWrite,
   isConversationWriteRefused,
   describeConversationWriteRefusal,
   writeRefusalCode
 } from './conversationWriteAdmission';
-import { sharedSendReservations, type SendReservationStore } from './newcomerSendReservations';
+import { releasingBoth, sharedSendReservations, type SendReservationStore } from './newcomerSendReservations';
 import { resolveParticipantRights, NEW_MEMBER_PERMISSIONS } from '../participantRights';
 import { servedMessageSender } from '@meeshy/shared/utils/participant-helpers';
 import { ANONYMOUS_SENDER_NAME_SELECT } from './anonymousSenderNameSelect';
 import {
   attachmentSendRefusal,
-  carriesAttachments,
+  carriesAttachments, closesSomeMedia,
   loadCarriedAttachmentMimeTypes,
   loadGuestAttachmentKinds,
   proveCatalogSticker
@@ -70,14 +72,6 @@ import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../conv
 import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
 const logger = enhancedLogger.child({ module: 'MessagingService' });
-
-/**
- * #14107 (audit B5) — un compte dont un droit de média est explicitement FERMÉ
- * (l'expéditeur d'une demande non acceptée, à tout âge) voit ses transferts et diffusions
- * gardés comme ses rattachements : sinon un transfert recopie l'image fermée.
- */
-const closesSomeMedia = (rights: { readonly [K: string]: boolean | null | undefined } | null): boolean =>
-  rights !== null && ['canSendFiles', 'canSendImages', 'canSendVideos', 'canSendAudios'].some((right) => rights[right] === false);
 
 export class MessagingService {
   private validator: MessageValidator;
@@ -516,6 +510,11 @@ export class MessagingService {
         return this.createErrorResponse(describeForwardRefusal(forwardAdmission), forwardAdmission.reason);
       }
 
+      // 4.6. #26050 — le Bring que ce message porte ; sans concordance, il part sans indicateur.
+      const bring = await admitBringSend(bringSendDepsOf(this.prisma), { request, conversationId, participantId: participant.id });
+      if (bring.kind === 'blocked') return this.createErrorResponse(ErrorMessages[ErrorCode.USER_BLOCKED].en, ErrorCode.USER_BLOCKED);
+      releaseReservation = releasingBoth(bring.release, releaseReservation);
+
       // 5. Sauvegarde du message en base. Phase 4 §6.2 — `clientMessageId`
       //    est propagé pour permettre le pattern catch-P2002 atomique au
       //    niveau Prisma (cf MessageProcessor.saveMessage). Si l'INSERT
@@ -542,7 +541,7 @@ export class MessagingService {
             onWithheld: ({ count, named }) => logger.warn('e2ee metadata keys withheld from the message row', { ...corr, conversationId, withheldCount: count, withheldNamed: named })
           }),
           deviceLayerRelay: request.deviceLayer,
-          clientMessageId: request.clientMessageId
+          clientMessageId: request.clientMessageId, bringLink: bring.link
         }),
         { ...corr, conversationId }
       );
@@ -602,7 +601,7 @@ export class MessagingService {
         message,
         conversationId,
         senderParticipantId: participant!.id,
-        originalLanguage: message.originalLanguage
+        originalLanguage: message.originalLanguage, bringLink: bring.link
       });
 
       logger.info('perf:messaging.handleMessage', {
@@ -690,8 +689,9 @@ export class MessagingService {
     conversationId: string;
     senderParticipantId: string;
     originalLanguage: string;
+    bringLink?: AdmittedBringLink;
   }): void {
-    const { message, conversationId, senderParticipantId, originalLanguage } = args;
+    const { message, conversationId, senderParticipantId, originalLanguage, bringLink } = args;
 
     // `sender` et `attachments` viennent de l'`include` de `saveMessage` — les
     // seconds RAFRAÎCHIS après `handleAttachments` (ÉTAPE 4 bis), sans quoi le
@@ -702,10 +702,12 @@ export class MessagingService {
       replyTo?: { sender?: { userId?: string | null } | null } | null;
     };
 
+    // #26050 — masquée à l'autre, la ligne n'avance que l'horloge de son auteur (`ownClock.ts`).
+    if (bringLink?.hiddenFrom) return void advanceOwnClock(this.prisma, { userId: bringLink.fromUserId, conversationId, lineAt: message.createdAt });
     runMessagePostSaveEffects({
       prisma: this.prisma,
       translationService: this.translationService,
-      engagementService: this.engagementService,
+      engagementService: bringLink?.direction === 'sent' ? null : this.engagementService,
       startedGroupAnnouncer: this.startedGroups,
       message: {
         id: message.id,

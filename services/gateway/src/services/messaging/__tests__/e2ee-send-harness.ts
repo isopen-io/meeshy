@@ -34,6 +34,9 @@ export function createSendHarness(options: {
    * de transaction dépassé (P2028). Rend l'erreur à lever, ou `null`.
    */
   readonly commitFailure?: () => Error | null;
+  /** #26050 — l'un des deux a bloqué l'autre. */
+  readonly blocked?: boolean;
+  readonly notifications?: object;
 }) {
   resetParticipantLookupCache();
   const store = createFakeE2EEStore();
@@ -65,7 +68,7 @@ export function createSendHarness(options: {
     (envelopeCreateMany ? envelopeCreateMany(args, write) : write(args));
   const base: Record<string, Record<string, unknown>> = {
     conversation: {
-      findUnique: async () => ({ id: CONVERSATION, type: 'direct', encryptionMode: options.encryptionMode, encryptionEnabledAt: new Date('2026-01-01'), encryptionEpoch: 0 }),
+      findUnique: async () => ({ id: CONVERSATION, type: 'direct', encryptionMode: options.encryptionMode, encryptionEnabledAt: new Date('2026-01-01'), encryptionEpoch: 0, participants: [{ id: ALICE_PARTICIPANT, userId: ALICE }, { id: 'p-bob', userId: BOB }] }),
       findFirst: async () => ({ id: CONVERSATION, identifier: 'dm', type: 'direct' }),
       update: async (args: unknown) => { writes.push({ delegate: 'conversation', op: 'update', args }); return { id: CONVERSATION }; },
     },
@@ -84,7 +87,10 @@ export function createSendHarness(options: {
     post: { findUnique: async () => null },
     trackingLink: { updateMany: async () => ({ count: 0 }) },
     messageAttachment: { findMany: async () => [] },
-    user: { findUnique: async () => null, findMany: async () => [] },
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) => (options.notifications ? { id: where.id, username: where.id, displayName: null, avatar: null, systemLanguage: 'fr' } : null),
+      findFirst: async () => (options.blocked ? { id: BOB } : null), findMany: async () => [],
+    },
   };
   // Une transaction du jeu de réplicas (isolation par instantané) : les lignes
   // ET les enveloppes qu'elle écrit restent dans SON tampon, invisibles aux
@@ -166,6 +172,6 @@ export function createSendHarness(options: {
     });
   };
   const prisma = clientFor(null);
-  const service = new MessagingService(prisma as never, { handleNewMessage: async () => ({}) } as never, {} as never);
+  const service = new MessagingService(prisma as never, { handleNewMessage: async () => ({}) } as never, (options.notifications ?? {}) as never);
   return { service, store, messages, writes, emitted };
 }

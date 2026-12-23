@@ -2883,7 +2883,7 @@ export class MeeshySocketIOManager {
       // Fire stats update as true fire-and-forget — it is a non-critical DB side-effect
       // (cache warm-up for `conversation:stats`). Previously awaited via Promise.allSettled,
       // which blocked the broadcast by the full duration of the MongoDB write (~10–50ms).
-      conversationStatsService.updateOnNewMessage(
+      if (maskedReadersOf(message).size === 0) conversationStatsService.updateOnNewMessage(
         this.prisma,
         conversationId,
         message.originalLanguage || 'fr',
