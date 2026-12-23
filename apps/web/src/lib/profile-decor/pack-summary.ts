@@ -12,7 +12,12 @@ import type { PackAssetRef, PackDomain, PackLanguage, PackNames, PackSummary } f
  * gratuit et possédé.
  */
 
-export type DesignPackSummary = PackSummary & { readonly contractSchema: number; readonly contract: PackAssetRef | null };
+/** `strings` : les noms des modèles, un fichier adressé par langue — servi par `/installed` et le détail, absent des listes (#26048). */
+export type DesignPackSummary = PackSummary & {
+  readonly contractSchema: number;
+  readonly contract: PackAssetRef | null;
+  readonly strings: { readonly [L in PackLanguage]?: PackAssetRef };
+};
 
 const NameSchema = z.object({ name: z.string(), description: z.string() });
 
@@ -37,6 +42,7 @@ const WireSummary = z.object({
   owned: z.optional(z.boolean()),
   contractSchema: z.optional(z.number()),
   contract: z.optional(z.unknown()),
+  strings: z.optional(z.record(z.string(), z.unknown())),
 });
 
 const isPackLanguage = (value: string): value is PackLanguage => (PACK_LANGUAGES as readonly string[]).includes(value);
@@ -53,6 +59,14 @@ const refOrNull = (raw: unknown): PackAssetRef | null => {
   const parsed = PackAssetRefSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
 };
+
+const stringsOf = (raw: Readonly<Record<string, unknown>> | undefined): DesignPackSummary['strings'] =>
+  Object.fromEntries(
+    Object.entries(raw ?? {}).flatMap(([language, value]) => {
+      const ref = refOrNull(value);
+      return isPackLanguage(language) && ref !== null ? [[language, ref]] : [];
+    }),
+  );
 
 export const decodeDesignPackSummary =
   (domain: PackDomain) =>
@@ -82,5 +96,6 @@ export const decodeDesignPackSummary =
       ...(wire.owned === undefined ? {} : { owned: wire.owned }),
       contractSchema: wire.contractSchema ?? 1,
       contract: refOrNull(wire.contract),
+      strings: stringsOf(wire.strings),
     };
   };

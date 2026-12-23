@@ -35,7 +35,7 @@ object CallStateMachine {
     /** Local hang-up / remote end / hard failure — legal from any active phase. */
     private fun terminal(event: CallEvent): CallState? = when (event) {
         CallEvent.LocalHangUp -> CallState.Ended(CallEndReason.Local)
-        CallEvent.RemoteHangUp -> CallState.Ended(CallEndReason.Remote)
+        CallEvent.RemoteHangUp, CallEvent.RemoteReject -> CallState.Ended(CallEndReason.Remote)
         is CallEvent.ConnectionFailed -> CallState.Ended(CallEndReason.Failed(event.message))
         else -> null
     }
@@ -50,12 +50,15 @@ object CallStateMachine {
         is CallEvent.ParticipantJoined -> if (state.isOutgoing) CallState.Offering else state
         CallEvent.LocalAnswer -> if (state.isOutgoing) state else CallState.Connecting
         CallEvent.Reject -> if (state.isOutgoing) state else CallState.Ended(CallEndReason.Rejected)
+        CallEvent.RemoteReject ->
+            CallState.Ended(if (state.isOutgoing) CallEndReason.Rejected else CallEndReason.Remote)
         CallEvent.RingTimeout -> CallState.Ended(CallEndReason.Missed)
         else -> terminal(event) ?: state
     }
 
     private fun reduceOffering(event: CallEvent): CallState = when (event) {
         CallEvent.RemoteAnswer -> CallState.Connecting
+        CallEvent.RemoteReject -> CallState.Ended(CallEndReason.Rejected)
         // The gateway deliberately keeps the ring timer armed after the callee
         // early-joins the call room (`call:join` handler in
         // CallEventsHandler.ts) — the SDP offer must flow during the ring, so
