@@ -7,6 +7,7 @@ import me.meeshy.core.e2ee.store.E2eeIdentityRecords
 import me.meeshy.core.e2ee.store.E2eeKnownPeers
 import me.meeshy.core.e2ee.store.E2eeLocalDevice
 import me.meeshy.core.e2ee.store.E2eeLocalIdentity
+import me.meeshy.core.e2ee.store.E2eeVaultPeers
 import me.meeshy.core.e2ee.store.isSameAccount
 import me.meeshy.core.e2ee.vault.RecordVault
 import me.meeshy.core.e2ee.wire.E2eeDeviceListing
@@ -45,7 +46,7 @@ public class E2eeDeviceRegistrar(
         // « Ce compte » se reconnaît dans n'importe quelle casse (#18973) : une casse servie autrement n'efface rien.
         val recorded = vault.read(E2eeEnrollmentRecords::load)?.takeIf { isSameAccount(it.userId, userId) }
         // Sans enrôlement pour ce compte, l'identité n'a plus ses sessions ni ses pré-clés : elle est tirée de nouveau.
-        if (recorded == null) reset()
+        if (recorded == null) erase(claimant = userId)
         val identity = E2eeIdentityRecords.currentOrCreate(vault)
         if (recorded != null && recorded.registrationId == identity.registrationId) {
             stillBound(recorded, identity)?.let { return it }
@@ -66,9 +67,21 @@ public class E2eeDeviceRegistrar(
         }
     }
 
-    /** Efface identité, sessions, pré-clés et clairs de cet appareil. */
-    public fun reset() {
-        vault.write { it.removeAll() }
+    /**
+     * Efface identité, sessions, pré-clés et clairs de cet appareil. Les contacts que le coffre a connus chiffrés rejoignent
+     * D'ABORD le registre durable (#20181) : un serveur qui provoque cet effacement ne fait pas oublier qu'ils chiffraient.
+     */
+    public fun reset(): Unit = erase(claimant = null)
+
+    /** [claimant] : le compte à qui reviennent les contacts d'un coffre qui ne dit pas le sien. */
+    private fun erase(claimant: String?) {
+        vault.write { transaction ->
+            val owner = runCatching { E2eeEnrollmentRecords.load(transaction)?.userId }.getOrNull() ?: claimant
+            if (owner != null) {
+                E2eeVaultPeers.accounts(transaction).filterNot { isSameAccount(it, owner) }.forEach { knownPeers.remember(owner, it) }
+            }
+            transaction.removeAll()
+        }
     }
 
     /** Le stock de pré-clés ne se lit que par l'appareil lié à la session : `E2EE_DEVICE_NOT_BOUND` veut dire « se relier ». */
@@ -92,7 +105,7 @@ public class E2eeDeviceRegistrar(
             directory.enroll(batch.request)
         } catch (error: E2eeRemoteException) {
             if (error.code == E2eeErrorCode.IDENTITY_REVOKED && regenerateOnRevocation) {
-                reset()
+                erase(claimant = userId)
                 return enroll(userId, E2eeIdentityRecords.currentOrCreate(vault), returning = false, regenerateOnRevocation = false)
             }
             if (error.provesNothingWasKept()) factory.enrollmentRefused(batch)

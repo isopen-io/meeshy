@@ -5,7 +5,9 @@ import me.meeshy.core.e2ee.store.E2eeDeviceAddress
 import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeKnownPeers
 import me.meeshy.core.e2ee.store.E2eeLocalIdentity
+import me.meeshy.core.e2ee.store.E2eeVaultPeers
 import me.meeshy.core.e2ee.store.MeeshySignalProtocolStore
+import me.meeshy.core.e2ee.store.isSameAccount
 import me.meeshy.core.e2ee.store.unbase64
 import me.meeshy.core.e2ee.vault.RecordKind
 import me.meeshy.core.e2ee.vault.RecordTransaction
@@ -56,6 +58,7 @@ public class E2eeSessionCipher(
         val preKeyBundle = preKeyBundle(bundle)
         val remote = E2eeDeviceAddress(userId, bundle.deviceId).protocolAddress()
         vault.write { transaction -> unwrapped { SessionBuilder(store(transaction, E2eeIdentityLearning.SENDING), remote, ours).process(preKeyBundle) } }
+        rememberKnown(userId)
     }
 
     /** La `registrationId` avec laquelle la session courante a été ouverte ; `null` sans session (Sesame § 3). */
@@ -69,9 +72,16 @@ public class E2eeSessionCipher(
         reader.load(RecordKind.REMOTE_IDENTITY, address.recordKey)
     }
 
-    /** Cet appareil a-t-il déjà connu [userId] chiffré — une session (même archivée) ou une identité épinglée (#20181) ? */
-    public fun hasKnown(userId: String): Boolean = vault.read { reader ->
-        KNOWN_KINDS.any { kind -> reader.keys(kind).any { it.substringBeforeLast('.') == userId } }
+    /**
+     * Cet appareil a-t-il déjà connu [userId] chiffré (#20181) — une session, même archivée, ou une identité épinglée au
+     * coffre, ou le registre durable, qui survit à l'effacement du coffre ?
+     */
+    public fun hasKnown(userId: String): Boolean =
+        knownPeers.knows(local.userId, userId) || vault.read { reader -> E2eeVaultPeers.contains(userId, reader) }
+
+    /** [userId] a un appareil chiffré, ou en a eu un : aucune redirection automatique vers le clair ne lui vaut plus (#20181). */
+    public fun rememberKnown(userId: String) {
+        if (!isSameAccount(userId, local.userId)) knownPeers.remember(local.userId, userId)
     }
 
     public fun deleteSession(address: E2eeDeviceAddress) {
@@ -108,11 +118,9 @@ public class E2eeSessionCipher(
                 }
             }
             persist(plaintext, transaction)
-        }
+        }.also { rememberKnown(from.userId) }
 
     public companion object {
-        private val KNOWN_KINDS = listOf(RecordKind.SESSION, RecordKind.REMOTE_IDENTITY)
-
         /** Le bundle servi par la passerelle, en `PreKeyBundle` libsignal ; une clé illisible lève [E2eeCipherFormatException]. */
         public fun preKeyBundle(bundle: E2eeDeviceBundle): PreKeyBundle {
             fun bytes(base64: String): ByteArray = unbase64(base64) ?: throw E2eeCipherFormatException("malformed bundle")

@@ -637,6 +637,30 @@ class ConversationRepositoryTest {
         assertThat(row.kindEnum).isEqualTo(OutboxKind.READ_RECEIPT)
     }
 
+    // #26121 — aucune langue n'entre dans la file pour une conversation que ce compte a vue chiffrée de bout en bout.
+    @Test
+    fun `acknowledgeRead of an end to end conversation queues no language`() = runTest {
+        val repo = ConversationRepository(
+            FakeConversationApi(ApiResponse(success = true, data = listOf(ApiConversation(id = "c1", unreadCount = 1)))),
+            db,
+            db.conversationDao(),
+            db.syncMetaDao(),
+            OutboxRepository(db, db.outboxDao()),
+            endToEndRegimeLedger = me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger().apply { learn("c1") },
+        )
+
+        repo.acknowledgeRead(
+            "c1",
+            me.meeshy.sdk.outbox.ReadReceiptPayload(listOf("a", "b"), "fr", mapOf("b" to "en"), caughtUpToMessageId = "b"),
+        )
+
+        val row = OutboxRepository(db, db.outboxDao()).deliverable(OutboxLanes.READ_RECEIPT).single()
+        val queued = me.meeshy.sdk.net.MeeshyApi.json.decodeFromString<me.meeshy.sdk.outbox.ReadReceiptPayload>(row.payload)
+        assertThat(queued.language).isNull()
+        assertThat(queued.messageLanguages).isNull()
+        assertThat(queued.messageIds).containsExactly("a", "b").inOrder()
+    }
+
     @Test
     fun `acknowledgeRead zeroes a badge that is still set and queues the receipt`() = runTest {
         val repo = repository(
