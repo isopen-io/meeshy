@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -159,16 +160,7 @@ internal fun KernelPinPad(
         } else {
             PinDots(filledCount = entry.filledCount(holding), waves = KernelPinPadLook.waves(isWorking, reduceMotion), isWorking = isWorking)
         }
-        if (warning != null) {
-            Text(
-                text = warning,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MeeshyPalette.Error,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+        PinWarning(warning)
         if (alphanumeric) {
             MeeshyButton(
                 title = stringResource(R.string.kernel_pin_submit),
@@ -201,6 +193,23 @@ internal fun KernelPinPad(
             }
         }
     }
+}
+
+/** Sa ligne est réservée avant le refus : les touches ne descendent pas sous le doigt au moment de retaper. */
+@Composable
+private fun PinWarning(warning: String?) {
+    Text(
+        text = warning.orEmpty(),
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MeeshyPalette.Error,
+        textAlign = TextAlign.Center,
+        modifier = if (warning == null) {
+            Modifier.clearAndSetSemantics {}
+        } else {
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        },
+    )
 }
 
 @Composable
