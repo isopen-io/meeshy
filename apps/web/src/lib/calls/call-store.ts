@@ -6,6 +6,7 @@ import type { CallCaption, CaptionsMode, TranscriptionState } from './call-capti
 import type { CallFeedbackPrompt } from './call-feedback';
 import type { CallJournalNote } from './call-journal-notes';
 import type { SurvivalStage } from './call-survival';
+import type { VoicemailOffer } from './voicemail-offer';
 
 /**
  * **L'ÉTAT D'UN APPEL** (#6382) — le magasin que lisent l'écran d'appel, la
@@ -124,6 +125,8 @@ export type ActiveCall = {
   readonly previewConsent?: { readonly sendsAudio: boolean; readonly sendsVideo: boolean } | null;
   /** Appelant (#8796) : l'appelé a activé le son de l'aperçu, et l'a dit par le canal de contrôle. */
   readonly previewHeard?: boolean;
+  /** La messagerie offerte par l'écran de fin, chiffrement compris (`voicemail-offer.ts`) ; absente = aucune. */
+  readonly voicemail?: VoicemailOffer | null;
 };
 
 export type WaitingCall = {

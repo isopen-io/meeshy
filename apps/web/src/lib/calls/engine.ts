@@ -124,6 +124,8 @@ export type CallEngineDeps = {
   readonly store: CallStoreApi;
   readonly transport: () => CallTransport | null;
   readonly viewerId: () => string;
+  /** La conversation accepte-t-elle un clair ? Un régime inconnu répond non (#26110). */
+  readonly servesPlaintext: (conversationId: string) => boolean;
   readonly fetchActiveCallId: (conversationId: string) => Promise<string | null>;
   readonly acquireMedia: (options: { readonly video: boolean; readonly facing: Facing; readonly onCameraFailed?: (failure: MediaFailure) => void }) => Promise<MediaStream>;
   /** Le micro (et la caméra d'un appel vidéo) sont-ils DÉJÀ accordés ? Ne demande jamais rien (#24457) ; absent = non. */
@@ -360,7 +362,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     deps.tones.stop();
     if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
-    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false, members: withoutPeerReconnecting(call.members) };
+    const closed: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false, members: withoutPeerReconnecting(call.members) };
+    const ended: ActiveCall = { ...closed, voicemail: voicemailOfferOf(closed, deps.servesPlaintext) };
     write(ended);
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
@@ -370,7 +373,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     endedTimer = deps.schedule(() => {
       endedTimer = null;
       if (read()?.phase.kind === 'ended') write(null);
-    }, endedScreenMs({ voicemail: voicemailOfferOf(ended) !== null, retryable, retryMs: ENDED_RETRY_SCREEN_MS, plainMs: ENDED_SCREEN_MS }));
+    }, endedScreenMs({ voicemail: ended.voicemail !== null, retryable, retryMs: ENDED_RETRY_SCREEN_MS, plainMs: ENDED_SCREEN_MS }));
   };
 
   const startHeartbeat = (callId: string): void => {
