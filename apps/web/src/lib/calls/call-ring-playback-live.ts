@@ -11,3 +11,9 @@ export function attachCallRingPlayback(): () => void {
   bound ??= bindCallRingPlayback({ store: callStore });
   return () => undefined;
 }
+
+/** Débranche la sonnerie et rend ce qu'elle tenait. L'application ne le fait jamais : un appel peut durer. */
+export function detachCallRingPlayback(): void {
+  bound?.();
+  bound = null;
+}
