@@ -50,6 +50,6 @@ ré-encodée, ou `null`. Le code vit dans `src/services/linkPreview/`.
 - **Conversation chiffrée de bout en bout** : demander un aperçu donne à la
   passerelle une adresse tirée du message. Elle ne peut pas le savoir ; c'est au
   client de ne pas appeler la route pour un message chiffré.
-- **Le journal d'accès de Traefik** écrit la chaîne de requête. Un routeur sans
-  journal pour cette route, comme `gateway-staging-signed-files`, relève de
-  l'infrastructure.
+- **Le journal d'accès de Traefik** écrirait la chaîne de requête : la route a son
+  routeur propre, sans journal, en production, en staging et sur le repli de la
+  passerelle absente (`gateway-link-preview`, `gateway-staging-link-preview`).
