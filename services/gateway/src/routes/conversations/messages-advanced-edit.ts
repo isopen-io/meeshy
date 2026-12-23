@@ -46,6 +46,8 @@ import { emitMentionCreated } from '../../socketio/emitMentionCreated';
 import { messageReadership } from '../../socketio/editedAudience';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { broadcastMessageMutation } from '../../socketio/broadcastMessageMutation';
+import { assertEditStoodOutsideEndToEnd } from '../../services/messaging/writtenRegimeSettlement';
+import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../../services/messaging/serverAtRest';
 import { buildMessageEditedCore } from '../../socketio/messageEditedPayload';
 import type {
@@ -395,6 +397,8 @@ export function registerEditMessagePutRoute(
           }
         }
       });
+      // #26064 — le régime relu APRÈS l'écriture : passé au bout en bout, le texte d'avant revient et l'édition est refusée.
+      await assertEditStoodOutsideEndToEnd(prisma, { messageId, conversationId: conversationId, editedAt, before: existingMessage });
       // La ligne écrite porte le chiffré au repos : elle part avec le texte
       // modifié en clair, citation ouverte, sans chiffré sur le fil.
       const updatedMessage = await servedEditedRow(writtenMessage, { prepared: preparedText, text: processedContent }, editCrypto);
@@ -601,6 +605,7 @@ export function registerEditMessagePutRoute(
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
       // Décision 2026-11-01 — sans clé maîtresse, un texte au repos ne se rescelle pas : refusé, jamais écrit en clair.
+      if (isE2eePlaintextRefusal(error)) return sendBadRequest(reply, error.message, { code: error.code });
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
       }
@@ -830,6 +835,8 @@ export function registerEditMessagePatchRoute(
           }
         }
       });
+      // #26064 — le régime relu APRÈS l'écriture : passé au bout en bout, le texte d'avant revient et l'édition est refusée.
+      await assertEditStoodOutsideEndToEnd(prisma, { messageId, conversationId: message.conversationId, editedAt, before: message });
       const updatedMessage = await servedEditedRow(writtenMessage, { prepared: preparedText, text: processedContent }, editCrypto);
 
       // Les effets DURABLES de l'édition — l'écart de mots et de caractères sur
@@ -967,6 +974,7 @@ export function registerEditMessagePatchRoute(
       if ((error as { code?: string })?.code === 'P2025') {
         return sendNotFound(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
       }
+      if (isE2eePlaintextRefusal(error)) return sendBadRequest(reply, error.message, { code: error.code });
       if (isServerAtRestUnavailable(error)) {
         return sendError(reply, 503, error.message, { code: error.code });
       }

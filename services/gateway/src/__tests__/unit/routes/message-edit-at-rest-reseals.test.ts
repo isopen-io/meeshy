@@ -326,6 +326,22 @@ describe('édition au repos — le texte modifié se rescelle sur les trois entr
         await app.close();
       });
 
+      it('#26064 — la conversation passe au bout en bout pendant l’écriture : refusé, texte d’avant rendu, rien ne part', async () => {
+        const { app, prisma, translationService } = await buildApp();
+        prisma.conversation.findUnique.mockResolvedValue({ encryptionMode: 'e2ee', deletedAt: null });
+
+        const res = await transport.inject(app);
+
+        expect(res.statusCode).toBe(400);
+        expect(JSON.parse(res.body).code).toBe('E2EE_PLAINTEXT_REFUSED');
+        const restored = prisma.message.updateMany.mock.calls.at(-1)[0].data;
+        expect(restored).toMatchObject({ encryptedContent: encode(BEFORE), isEdited: false, editedAt: null });
+        expect(mockApplyMessageEditEffects).not.toHaveBeenCalled();
+        expect(mockBroadcastMessageMutation).not.toHaveBeenCalled();
+        expect(translationService.retranslateMessageAsync).not.toHaveBeenCalled();
+        await app.close();
+      });
+
       it('sans clé maîtresse : 503 SERVER_AT_REST_UNAVAILABLE, rien d’écrit, rien de diffusé', async () => {
         vault.masterKeyAvailable = false;
         const { app, prisma } = await buildApp();

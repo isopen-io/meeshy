@@ -10,7 +10,8 @@ import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 import { generateConversationIdentifier } from '@meeshy/shared/utils/conversation-helpers';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { LIVE_MESSAGE_MARK } from '../messaging/liveMessage';
-import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
+import { assertPlaintextAdmitted, E2eePlaintextRefusedError } from '../messaging/e2eePlaintextAdmission';
+import { settleWrittenMessage } from '../messaging/writtenRegimeSettlement';
 import { implicitConversationRegime } from '../conversations/creationRegime';
 import type { MessageData } from './MessageTranslationService';
 
@@ -48,6 +49,9 @@ export async function saveTranslationPathMessage(
       });
     }
 
+    // #26064 — aucun clair dans une conversation chiffrée de bout en bout, avant ET après l'écriture.
+    assertPlaintextAdmitted({ encryptionMode: existingConversation?.encryptionMode, plaintext: messageData.content });
+
     const message = await prisma.message.create({
       data: {
         conversationId: messageData.conversationId,
@@ -60,10 +64,15 @@ export async function saveTranslationPathMessage(
       }
     });
 
+    const settlement = await settleWrittenMessage(prisma, {
+      conversationId: messageData.conversationId, messageId: message.id, sealedByDevice: false,
+    });
+    if (settlement === 'end-to-end') throw new E2eePlaintextRefusedError();
+
     // #14643 — second verrou de l'obsolescence, comme sur REST et socket :
     // dans une conversation obsolète, le message naît effacé, ne repousse
     // pas l'horloge de la liste et ne part pas au traducteur.
-    if (await sealMessageIfConversationObsoleted(prisma, { conversationId: messageData.conversationId, messageId: message.id })) {
+    if (settlement === 'obsoleted') {
       logger.info('message sealed: conversation obsoleted while writing', { conversationId: messageData.conversationId, messageId: message.id });
       return { message, obsoleted: true };
     }

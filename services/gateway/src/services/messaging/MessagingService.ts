@@ -63,7 +63,6 @@ import { isE2eeRelayRefusal } from '../e2ee/e2ee-relay-errors';
 import { persistableEncryption } from './e2eeRelayPayload';
 import { bodyOnlyFromSource, bringsOwnPieces } from './forwardBody';
 import { admitSendSticker, productionStickerRefAdmissionDeps, recordMessageStickerCitation } from './messageStickerRefSend';
-import { sealMessageIfConversationObsoleted } from '../conversations/obsoleteMessageSeal';
 import { planSalonReturn } from '../conversations/communityMembershipSync';
 import { confirmSalonEntry } from '../conversations/salonEntryConfirmation';
 import { legacyMemberRole } from './legacyMemberRole';
@@ -581,8 +580,8 @@ export class MessagingService {
 
       // 5 bis. #14643 — admis quand la conversation était ouverte, écrit
       //        pendant son obsolescence : le message naît effacé et ne part
-      //        nulle part (cf. `obsoleteConversation`, second verrou).
-      if (await sealMessageIfConversationObsoleted(this.prisma, { conversationId, messageId: message.id })) {
+      //        nulle part. `saveMessage` l'a relu avec le régime (#26064).
+      if (message.conversationObsoleted) {
         logger.info('message sealed: conversation obsoleted while writing', { ...corr, conversationId, messageId: message.id });
         return this.createErrorResponse(
           describeConversationWriteRefusal({ admitted: false, reason: 'conversation-closed' })

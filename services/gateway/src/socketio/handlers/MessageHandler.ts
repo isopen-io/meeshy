@@ -109,6 +109,7 @@ import {
   describeEditRefusalForSocket,
 } from '../../services/messaging/messageEditAdmission';
 import { admitMessageDelete } from '../../services/messaging/messageDeleteAdmission';
+import { isE2eePlaintextRefusal } from '../../services/messaging/e2eePlaintextAdmission';
 import { writeGuardedMessageEdit } from '../../services/messaging/messageEditWrite';
 import { completeModeratedMessageRemoval, moderationReasonOf, MODERATION_REASON_MESSAGE, MODERATION_REASON_REQUIRED } from '../../services/moderation/contentRemoval';
 import { applyMessageRemovalEffects } from '../../services/messaging/messageRemovalEffects';
@@ -728,6 +729,8 @@ export class MessageHandler {
               // #12881 — ce que la LIGNE porte : un message scellé sous e2ee ne
               // s'édite pas en clair après une désactivation.
               isEncrypted: true, encryptionMode: true, encryptedContent: true, encryptionMetadata: true,
+              // #26064 — rendues telles quelles si la conversation passe au bout en bout pendant l'écriture.
+              isEdited: true, editedAt: true, thirdPartyEditorId: true, thirdPartyEditorRole: true, translations: true,
               // Lu pour la réconciliation des mentions : une mention ajoutée en
               // éditant un message éphémère ne doit pas survivre à ce message.
               expiresAt: true,
@@ -1030,6 +1033,7 @@ export class MessageHandler {
       });
       handlerLogger.debug('message:edit processed', { messageId: validated.messageId, userId, conversationId: message.conversationId });
     } catch (error: unknown) {
+      if (isE2eePlaintextRefusal(error)) return void this._sendGenericError(callback, error.message, socket, error.code);
       handlerLogger.error('message:edit failed', { error });
       this._sendGenericError(callback, isServerAtRestUnavailable(error) ? error.message : 'Failed to edit message', socket, isServerAtRestUnavailable(error) ? error.code : undefined);
     }

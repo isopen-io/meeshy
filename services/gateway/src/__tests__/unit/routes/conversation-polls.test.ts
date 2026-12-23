@@ -32,6 +32,8 @@ import { registerPollRoutes } from '../../../routes/conversations/polls';
 type Emitted = { room: string; event: string; payload: unknown };
 
 function buildApp(options: {
+  /** #26064 — le bout en bout s'active PENDANT l'écriture du sondage. */
+  readonly turnsEndToEnd?: boolean;
   readonly encryptionMode?: string | null;
   readonly sendFails?: boolean;
   readonly replayOf?: string;
@@ -61,7 +63,7 @@ function buildApp(options: {
         const take = args.select?.participants?.take;
         return {
           type: options.conversationType ?? 'group',
-          encryptionMode: options.encryptionMode ?? null,
+          encryptionMode: options.turnsEndToEnd && store.polls.length > 0 ? 'e2ee' : options.encryptionMode ?? null,
           participants: take === undefined ? members : members.slice(0, take),
         };
       },
@@ -73,6 +75,7 @@ function buildApp(options: {
     },
     poll: {
       ...store.prisma.poll,
+      deleteMany: jest.fn(async () => { store.polls.splice(0); return { count: 1 }; }),
       create: async (args: Parameters<typeof store.prisma.poll.create>[0]) => {
         if (options.pollCreateFails) throw new Error('mongo blip');
         if (!options.concurrentPollCreate) return store.prisma.poll.create(args);
@@ -163,6 +166,17 @@ describe('POST /conversations/:id/polls', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().code).toBe('POLL_E2EE_UNSUPPORTED');
     expect(handleMessage).not.toHaveBeenCalled();
+  });
+
+  it('le bout en bout activé pendant l’écriture : le sondage est effacé, son message retiré, rien n’est diffusé (#26064)', async () => {
+    const { app, store, prisma, socketIOHandler } = track(buildApp({ turnsEndToEnd: true }));
+    const res = await create(app, QUESTION);
+    await flush();
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe('POLL_E2EE_UNSUPPORTED');
+    expect(store.polls).toHaveLength(0);
+    expect(prisma.message.update).toHaveBeenCalledWith({ where: { id: MESSAGE_ID }, data: { deletedAt: expect.any(Date) } });
+    expect(socketIOHandler.broadcastMessage).not.toHaveBeenCalled();
   });
 
   it("refuse une échéance passée AVANT d'envoyer le message : rien n'est écrit, rien n'est retiré", async () => {

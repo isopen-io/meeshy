@@ -29,7 +29,8 @@ import {
 } from '@meeshy/shared/types/poll';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import type { MessagingService } from '../../services/messaging/MessagingService';
-import { isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
+import { isE2eePlaintextRefusal, isEndToEndMode } from '../../services/messaging/e2eePlaintextAdmission';
+import { refusalAfterWrite } from '../../services/messaging/writtenRegimeSettlement';
 import { GLOBAL_ADULTS_ONLY_CODE } from '../../services/messaging/conversationWriteAdmission';
 import {
   castPollVote,
@@ -256,6 +257,7 @@ export function registerPollRoutes(
       );
     } catch (error) {
       if (error instanceof PollClosesAtPastError) return sendClosesAtPast(reply);
+      if (isE2eePlaintextRefusal(error)) return sendE2eeRefusal(reply);
       logger.error('Error creating poll', error);
       return sendInternalError(reply, 'Erreur interne lors de la création du sondage');
     }
@@ -282,6 +284,13 @@ export function registerPollRoutes(
   ): Promise<{ readonly poll: PollRecord; readonly won: boolean }> {
     try {
       const poll = await createPoll(pollDeps, { conversationId: admitted.conversationId, messageId, creatorParticipantId: admitted.participantId, request });
+      // #26064 — la question et les options s'écrivent APRÈS le message : si la conversation est passée au bout en
+      // bout entre-temps, elles partent, et le message avec elles.
+      const refusal = await refusalAfterWrite(prisma, admitted.conversationId);
+      if (refusal !== null) {
+        await prisma.poll.deleteMany({ where: { messageId } });
+        throw refusal;
+      }
       return { poll, won: true };
     } catch (error) {
       if (isUniqueConflict(error)) {
