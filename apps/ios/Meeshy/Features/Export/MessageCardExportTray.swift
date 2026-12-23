@@ -2,119 +2,141 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **LE PLATEAU DE L'ATELIER « IMAGINE »** — miroir de
-/// `apps/web/src/routes/thread-export-tray.tsx`. Une surface Liquid Glass sous
-/// l'aperçu, qui ne montre qu'UN panneau à la fois : les styles tout faits,
-/// le format de l'image, la disposition (« Frame »), le fond, la police, la
-/// liaison, les médias, les détails, la langue. Toucher une partie de la carte
-/// ouvre l'onglet qui la règle ; l'onglet se choisit aussi à la main.
+/// **LE PLATEAU DE L'ATELIER « IMAGER »** (#25966, contrat
+/// `docs/product/imager-vue-finale.md`) — sous l'aperçu, de haut en bas : UNE
+/// rangée de réglages, celle de la facette ouverte ; les facettes de la section ;
+/// la barre des sections. Le plateau n'offre que ce que la carte peinte justifie
+/// (`ImagerFacet.isOffered`), et sa hauteur ne change jamais : l'aperçu ne saute
+/// pas quand on change de réglage.
 ///
-/// Les tuiles du plateau ne sont PAS en verre : on ne pose pas de verre sur du
-/// verre. Elles sont teintées de l'encre du système, et l'élu se reconnaît à
-/// son contour.
+/// Les tuiles ne sont PAS en verre : on ne pose pas de verre sur du verre. Le
+/// plateau écrit à l'encre du thème, son verre est donc celui du thème.
 struct MessageCardExportTray: View {
-    let tabs: [MessageCardExportTab]
-    let tab: MessageCardExportTab
-    let focus: MessageCardPartID?
+    let offers: [ImagerSectionOffer]
+    let facet: ImagerFacet
+    /// La carte telle qu'elle se peint : éléments, visuels et lien déjà résolus.
+    let card: ImagerCard
     @Binding var format: MessageCardFormat
+    @Binding var choices: ImagerChoices
     /// Les maquettes, peintes sur le message (#18673).
     let stylesRow: MessageCardModelRow
     /// Les liaisons que la maquette offre.
     let links: [MessageCardLinkID]
-    let hasQuote: Bool
     let hasTitle: Bool
     /// Le pseudo des auteurs est connu : « pseudo au lieu du nom » s'offre.
     let hasHandles: Bool
-    /// Les médias du contenu, tels qu'on les peint — « Médias » ne propose que ce qui a un effet.
-    let media: [MessageCardMedia]
-    /// Le visuel que « une seule » et « en fond » montrent (#9235) — propre à ce contenu, jamais enregistré.
-    @Binding var featuredMedia: String?
     /// Un visuel au moins dit qui l'a posté : « Auteur du média » s'offre (#9235).
     let hasMediaAuthors: Bool
-    /// Ce que « Sauvegarder » produira — la durée et le passage n'existent qu'en vidéo (#8979).
-    let output: MessageCardOutput
-    let plan: MessageCardMotionPlan?
-    /// La part rendue d'un média de plus d'une minute, depuis le début (#14332).
+    /// Les médias peints, et la nature de TOUS ceux du contenu, retirés compris.
+    let media: [MessageCardMedia]
+    let kinds: [String: MessageCardMediaKind]
+    let clip: ImagerClipOffer
     @Binding var clipQuarter: ImagerQuarter
     let languages: [String]
     @Binding var exportLanguage: String?
     let thumbs: MessageCardThumbSource
-    let onTab: (MessageCardExportTab) -> Void
+    let contentPanel: MessageCardCompositionBar?
+    let backdropPanel: MessageCardBackdropPanel
+    let framingRow: ImagerFramingRow
+    let scrollRow: MessageCardScrollSpeedRow?
+    let onFacet: (ImagerFacet) -> Void
+    let onSection: (ImagerSection) -> Void
     /// Le passage glissé sur l'onde : son nouveau point de départ, en secondes.
     let onExcerptStart: (Double) -> Void
-    var contentPanel: MessageCardCompositionBar? = nil
-    /// Une photo ou une vidéo de la photothèque en fond, au-dessus des palettes (#18672).
-    var backdropPanel: MessageCardBackdropPanel? = nil
 
-    /// Le plateau prend sa hauteur IDÉALE : ses rangées défilent à l'horizontale,
-    /// donc se laisseraient écraser à la verticale, et un panneau haut (un vocal
-    /// en vidéo : durée et passage) débordait sur les boutons. C'est l'aperçu,
-    /// lui, qui cède la place (#8979).
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
-            tabBar
-            panel
-                .frame(minHeight: 96, alignment: .top)
-                .meeshyMotion(.rise, value: tab)
-        }
-        .padding(.vertical, MeeshySpacing.md)
-        .fixedSize(horizontal: false, vertical: true)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    @ScaledMetric(relativeTo: .caption2) private var settingsHeight: CGFloat = 108
+    @ScaledMetric(relativeTo: .subheadline) private var facetsHeight: CGFloat = 44
+
+    private var facets: [ImagerFacet] {
+        offers.first { $0.section == facet.section }?.facets ?? []
     }
 
-    // MARK: - Onglets
+    var body: some View {
+        VStack(spacing: MeeshySpacing.sm) {
+            VStack(spacing: MeeshySpacing.xs) {
+                settings
+                    .frame(maxWidth: .infinity, minHeight: settingsHeight)
+                    .id(facet)
+                    .transition(.opacity)
+                if facets.count > 1 {
+                    facetBar.frame(minHeight: facetsHeight)
+                }
+            }
+            .frame(minHeight: settingsHeight + facetsHeight + MeeshySpacing.xs)
+            .meeshyMotion(.rise, value: facet)
+            ImagerSectionBar(sections: offers.map(\.section), selected: facet.section, onOpen: onSection)
+                .padding(.horizontal, MeeshySpacing.sm)
+        }
+        .padding(.vertical, MeeshySpacing.sm)
+        .fixedSize(horizontal: false, vertical: true)
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: 28, style: .continuous), tone: .theme)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
 
-    /// Dix onglets au plus : une rangée de puces d'onglets du kit, qui défile
-    /// et dont la pastille glisse d'un onglet à l'autre (#25399).
-    private var tabBar: some View {
+    /// Les facettes de la section ouverte : des puces dont la pastille glisse.
+    private var facetBar: some View {
         MeeshyChipRow(
-            tabs.map { MeeshyChip(id: $0.rawValue, title: $0.label, systemImage: $0.systemImage) },
-            selection: [tab.rawValue],
-            label: MessageCardExportText.text("export.card.tabs.label", "Réglages de la carte"),
+            facets.map { MeeshyChip(id: $0, title: ImagerWords.facet($0), accessibilityIdentifier: "imager.facet.\($0.rawValue)") },
+            selection: [facet],
+            label: ImagerWords.section(facet.section),
             mode: .single,
             layout: .scroll,
             semantics: .tabs,
             surface: .theme,
             inset: MeeshySpacing.md,
-            onChange: { _, tapped in
-                guard let next = MessageCardExportTab(rawValue: tapped) else { return }
-                onTab(next)
-            }
+            onChange: { _, tapped in onFacet(tapped) }
         )
         .glidingSelection()
     }
 
-    // MARK: - Panneaux
+    // MARK: - Une rangée de réglages par facette
 
     @ViewBuilder
-    private var panel: some View {
-        switch tab {
-        case .content:
-            if let contentPanel {
-                contentPanel.padding(.horizontal, MeeshySpacing.md)
-            }
-        case .styles: stylesPanel
-        case .format: formatPanel
-        case .frame: framePanel
-        case .palette: palettePanel
-        case .typeface: typefacePanel
-        case .link: linkPanel
-        case .media: mediaPanel
-        case .details: detailsPanel
-        case .language: languagePanel
+    private var settings: some View {
+        switch facet {
+        case .models, .palette, .backdrop, .typeface, .connector, .decor: styleSettings
+        case .compose, .parts, .names, .signature, .language: contentSettings
+        case .mediaPlace: mediaPlaceRow
+        case .arrangement: arrangementRow
+        case .pick: pickRow
+        case .framing: framingRow
+        case .sound: soundRow
+        case .clip: clipRow
+        case .linkForm: linkFormRow
+        case .linkPlace: linkPlaceRow
+        case .aspect: aspectRow
+        case .header: headerRow
+        case .tilt: tiltRow
+        case .scroll: scrollRow
         }
     }
 
-    private var stylesPanel: some View { stylesRow }
-
-    private var palettePanel: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            backdropPanel
-            palettes
+    @ViewBuilder
+    private var styleSettings: some View {
+        switch facet {
+        case .palette: paletteRow
+        case .backdrop: backdropPanel
+        case .typeface: typefaceRow
+        case .connector: connectorRow
+        case .decor: decorRow
+        default: stylesRow
         }
     }
 
-    private var palettes: some View {
+    @ViewBuilder
+    private var contentSettings: some View {
+        switch facet {
+        case .compose: contentPanel
+        case .names: namesRow
+        case .signature: signatureRow
+        case .language: languageRow
+        default: partsRow
+        }
+    }
+
+    // MARK: - Style
+
+    private var paletteRow: some View {
         row {
             ForEach(MessageCardPaletteID.allCases, id: \.self) { palette in
                 tile(palette.palette.name, selected: palette == format.template.palette) {
@@ -128,46 +150,23 @@ struct MessageCardExportTray: View {
         }
     }
 
-    private var typefacePanel: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            row {
-                ForEach(MessageCardTypefaceID.allCases, id: \.self) { typeface in
-                    tile(MessageCardExportText.typefaceLabel(typeface), selected: typeface == format.template.typeface) {
-                        format.template = format.template.with(typeface: typeface)
-                    } content: {
-                        Text(verbatim: "Aa")
-                            .font(MessageCardFontStyle.font(typeface.typeface.replyFace, size: 24))
-                            .frame(width: 40, height: 40)
-                    }
+    private var typefaceRow: some View {
+        row {
+            ForEach(MessageCardTypefaceID.allCases, id: \.self) { typeface in
+                tile(MessageCardExportText.typefaceLabel(typeface), selected: typeface == format.template.typeface) {
+                    format.template = format.template.with(typeface: typeface)
+                } content: {
+                    Text(verbatim: "Aa")
+                        .font(MessageCardFontStyle.font(typeface.typeface.replyFace, size: 24))
+                        .frame(width: 40, height: 40)
                 }
             }
-            HStack(spacing: MeeshySpacing.sm) {
-                Text(MessageCardExportText.text("export.card.typeface.pairs", "La police habille la citation et la réponse"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Spacer(minLength: 0)
-                if let toggle = anonymizeToggle {
-                    pill(MessageCardExportText.toggleLabel(toggle), selected: format[toggle]) {
-                        format[toggle].toggle()
-                    }
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MessageCardExportText.text("export.card.typeface.pairs", "La police habille la citation et la réponse"))
     }
 
-    /// L'anonymat de la partie touchée — seulement si un nom y est peint.
-    private var anonymizeToggle: MessageCardFormat.Toggle? {
-        guard format.showAuthors else { return nil }
-        switch focus {
-        case .some(.quote) where hasQuote: return .anonymizeQuoted
-        case .some(.reply): return .anonymizeReply
-        default: return nil
-        }
-    }
-
-    private var linkPanel: some View {
+    private var connectorRow: some View {
         row {
             ForEach(links, id: \.self) { link in
                 tile(MessageCardExportText.linkLabel(link), selected: link == format.template.link) {
@@ -179,17 +178,76 @@ struct MessageCardExportTray: View {
         }
     }
 
-    private var detailsPanel: some View {
+    /// Le décor de la maquette (#18673) : centré, le cadre, l'ornement.
+    private var decorRow: some View {
         row {
-            ForEach(format.offeredToggles(hasConversationTitle: hasTitle, hasQuote: hasQuote), id: \.self) { toggle in
-                pill(MessageCardExportText.toggleLabel(toggle), selected: format[toggle]) {
-                    format[toggle].toggle()
+            pill(MessageCardExportText.text("export.card.decor.center", "Centré"), selected: format.disposition.decor.alignment == .center) {
+                format.disposition.decor.alignment = format.disposition.decor.alignment == .center ? .start : .center
+            }
+            rule
+            ForEach(MessageCardDecor.Frame.allCases, id: \.self) { frame in
+                pill(MessageCardExportText.frameLabel(frame), selected: frame == format.disposition.decor.frame) {
+                    format.disposition.decor.frame = frame
+                }
+            }
+            rule
+            ForEach(MessageCardDecor.Ornament.allCases, id: \.self) { ornament in
+                pill(MessageCardExportText.ornamentLabel(ornament), selected: ornament == format.disposition.decor.ornament) {
+                    format.disposition.decor.ornament = ornament
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MessageCardExportText.text("export.card.decor.label", "Décor"))
+    }
+
+    // MARK: - Contenu
+
+    /// Ce que la carte montre : citation, texte, médias et lien — il en reste
+    /// toujours un du corps —, puis titre, date et heures.
+    private var partsRow: some View {
+        let parts = ImagerPart.offered(card.present)
+        return row {
+            ForEach(parts, id: \.self) { part in
+                let shown = card.visible.contains(part)
+                let next = ImagerPart.toggled(part, present: card.present, hidden: choices.hidden)
+                pill(ImagerWords.part(part), selected: shown, isEnabled: next != choices.hidden, hint: ImagerWords.lastPart) {
+                    choices.hidden = next
+                }
+            }
+            if !parts.isEmpty { rule }
+            if hasTitle { toggle(.showConversationTitle) }
+            toggle(.showDate)
+            toggle(.showTimes)
+        }
+    }
+
+    private var namesRow: some View {
+        let offered = format.offeredToggles(hasConversationTitle: false, hasQuote: card.subject.quoted != nil)
+        return row {
+            ForEach(offered.filter { $0 == .showAuthors }, id: \.self) { toggle($0) }
+            ForEach(format.frameToggles(hasHandles: hasHandles).filter { $0 == .useHandles }, id: \.self) { toggle($0) }
+            ForEach(offered.filter { $0 != .showAuthors }, id: \.self) { toggle($0) }
+            if MessageCardTrayOffer.offersMediaAuthor(format, hasMediaAuthors: hasMediaAuthors) {
+                rule
+                pill(MessageCardExportText.text("export.card.media.author", "Auteur du média"), selected: format.disposition.showsMediaAuthor) {
+                    format.disposition.showsMediaAuthor.toggle()
                 }
             }
         }
     }
 
-    private var languagePanel: some View {
+    private var signatureRow: some View {
+        row {
+            ForEach(MessageCardTrayOffer.placements(format), id: \.self) { placement in
+                pill(MessageCardExportText.placementLabel(placement), selected: placement == format.disposition.authorPlacement) {
+                    format.disposition.authorPlacement = placement
+                }
+            }
+        }
+    }
+
+    private var languageRow: some View {
         row {
             pill(MessageCardExportText.text("export.card.language.asRead", "Comme je le lis"), selected: exportLanguage == nil) {
                 exportLanguage = nil
@@ -202,13 +260,31 @@ struct MessageCardExportTray: View {
         }
     }
 
+    private func toggle(_ toggle: MessageCardFormat.Toggle) -> some View {
+        pill(MessageCardExportText.toggleLabel(toggle), selected: format[toggle]) { format[toggle].toggle() }
+    }
+
     // MARK: - Briques
 
     func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: MeeshySpacing.smPlus) { content() }
+        MeeshyFadingScrollView {
+            HStack(alignment: .center, spacing: MeeshySpacing.smPlus) { content() }
                 .padding(.horizontal, MeeshySpacing.lg)
                 .padding(.vertical, MeeshySpacing.xxs)
+        }
+    }
+
+    /// Le trait qui sépare deux familles de réglages dans une même rangée.
+    var rule: some View {
+        Capsule()
+            .fill(Color.primary.opacity(0.18))
+            .frame(width: 1, height: 28)
+            .accessibilityHidden(true)
+    }
+
+    func symbolTile(_ label: String, _ symbol: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        tile(label, selected: selected, action: action) {
+            Image(systemName: symbol).font(.title3)
         }
     }
 
@@ -231,10 +307,9 @@ struct MessageCardExportTray: View {
                     )
                 Text(label)
                     .font(.caption2.weight(selected ? .semibold : .regular))
-                    .lineLimit(2)
+                    .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: 64)
+                    .frame(width: 72)
             }
         }
         .buttonStyle(MessageCardPressStyle())
@@ -243,12 +318,13 @@ struct MessageCardExportTray: View {
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
-    func pill(_ label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    /// Une capsule. Inerte (`isEnabled: false`), elle garde sa coche et dit pourquoi.
+    func pill(_ label: String, selected: Bool, isEnabled: Bool = true, hint: String = "", action: @escaping () -> Void) -> some View {
         Button {
             action()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
-                if selected { Image(systemName: "checkmark").font(.footnote.weight(.bold)) }
+                if selected { Image(systemName: "checkmark").font(.footnote.weight(.bold)).accessibilityHidden(true) }
                 Text(label).font(.subheadline.weight(.semibold)).lineLimit(1)
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
@@ -257,6 +333,80 @@ struct MessageCardExportTray: View {
             .background(Capsule().fill(selected ? Color.primary : Color.primary.opacity(0.07)))
         }
         .buttonStyle(MessageCardPressStyle())
+        .disabled(!isEnabled)
+        .accessibilityHint(isEnabled ? "" : hint)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    /// Une pastille carrée sans légende — VoiceOver la nomme.
+    func chip<Content: View>(_ label: String, selected: Bool, action: @escaping () -> Void, @ViewBuilder content: () -> Content) -> some View {
+        Button {
+            action()
+        } label: {
+            content()
+                .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous).fill(Color.primary.opacity(selected ? 0.14 : 0.06)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
+                        .strokeBorder(selected ? Color.primary : Color.clear, lineWidth: MeeshyBorder.strong)
+                )
+        }
+        .buttonStyle(MessageCardPressStyle())
+        .foregroundStyle(.primary)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// **LA BARRE DES SECTIONS** — cinq au plus, à largeurs égales, un glyphe et un
+/// mot ; la pastille glisse de l'une à l'autre.
+struct ImagerSectionBar: View {
+    let sections: [ImagerSection]
+    let selected: ImagerSection
+    let onOpen: (ImagerSection) -> Void
+
+    @Namespace private var glide
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(sections, id: \.self) { section in
+                item(section)
+            }
+        }
+        .meeshyMotion(.rise, value: selected)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(MessageCardExportText.text("export.card.tabs.label", "Réglages de la carte"))
+        .accessibilityAddTraits(.isTabBar)
+    }
+
+    private func item(_ section: ImagerSection) -> some View {
+        let isSelected = section == selected
+        return Button {
+            HapticFeedback.light()
+            onOpen(section)
+        } label: {
+            VStack(spacing: MeeshySpacing.xxs) {
+                Image(systemName: ImagerSymbols.section(section))
+                    .font(.body.weight(isSelected ? .semibold : .regular))
+                    .frame(minHeight: 24)
+                Text(ImagerWords.section(section))
+                    .font(.caption2.weight(isSelected ? .semibold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
+                        .fill(Color.primary.opacity(0.1))
+                        .matchedGeometryEffect(id: "section", in: glide)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MessageCardPressStyle())
+        .foregroundStyle(isSelected ? Color.primary : Color.secondary)
+        .accessibilityLabel(ImagerWords.section(section))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityIdentifier("imager.section.\(section.rawValue)")
     }
 }

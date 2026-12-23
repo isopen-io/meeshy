@@ -135,6 +135,8 @@ private struct Chrome {
     let mediaBelow: Double
     /// La colonne de médias à côté de la réponse — la rangée prend la plus haute des deux (#9235).
     let mediaBeside: Double
+    /// Le lien peint à part, contre les lignes de la réponse (#25964).
+    var webLink: MessageCardPlacedWebLink?
 }
 
 /// JS `Math.round` — la moitié monte, comme sur le web.
@@ -149,13 +151,51 @@ struct MessageCardLayoutEngine {
 
     var palette: MessageCardPalette { input.template.palette.palette }
     private var typeface: MessageCardTypeface { input.template.typeface.typeface }
+    private var hasQuote: Bool { MessageCardText.nonBlank(input.quoted?.text) != nil }
+    private var hasReplyText: Bool { MessageCardText.nonBlank(input.reply.text) != nil }
 
-    private func contentHeight(_ sized: Sized, hasQuote: Bool, chrome: Chrome) -> Double {
+    private func contentHeight(_ sized: Sized, chrome: Chrome) -> Double {
         let quote = hasQuote
             ? chrome.quoteAuthor + Double(sized.quoteLines.count) * quoteLineHeight(sized.quoteSize) + chrome.quoteBubble + chrome.link
             : 0
         let reply = chrome.replyAuthor + Double(sized.replyLines.count) * replyLineHeight(sized.replySize) + chrome.replyBubble
+            + (chrome.webLink?.block.height ?? 0) + webLinkGap(chrome.webLink)
         return chrome.header + chrome.hero + quote + chrome.mediaAbove + max(reply, chrome.mediaBeside) + chrome.mediaBelow
+    }
+
+    private func webLinkGap(_ link: MessageCardPlacedWebLink?) -> Double {
+        link != nil && hasReplyText ? MessageCardWebLinkMetrics.gap : 0
+    }
+
+    /// **LA PLACE DU LIEN** — ce que la hauteur utile laisse quand le texte est à
+    /// son plancher, deux lignes citées et une ligne de réponse : c'est ce qui
+    /// empêche le bloc de pousser le texte hors de la carte (#25964).
+    private func webLinkRoom(around chrome: Chrome, canvas: MessageCardCanvas) -> Double {
+        guard !canvas.unbounded else { return canvas.mediaBudget }
+        let scales = input.disposition.scales
+        let quoteLines = Double(MessageCardMetrics.minimumQuoteLines) * quoteLineHeight(MessageCardMetrics.quoteFloor * scales[.quote])
+        let quote = hasQuote ? chrome.quoteAuthor + quoteLines + chrome.quoteBubble + chrome.link : 0
+        let words = hasReplyText
+            ? replyLineHeight(MessageCardMetrics.replyFloor * typeface.replyScale * scales[.reply]) + MessageCardWebLinkMetrics.gap
+            : 0
+        return canvas.budget - chrome.header - chrome.hero - quote - chrome.replyAuthor - words - chrome.mediaAbove - chrome.mediaBelow - chrome.replyBubble
+    }
+
+    /// Ce que le bloc de médias peut prendre : la pastille du lien garde toujours sa place.
+    private func mediaCeiling(around chrome: Chrome, canvas: MessageCardCanvas, gap: Double) -> Double {
+        guard input.webLink != nil else { return .infinity }
+        return max(MessageCardMediaPlan.floor, webLinkRoom(around: chrome, canvas: canvas) - MessageCardWebLinkMetrics.chipHeight - gap)
+    }
+
+    private func placedWebLink(around chrome: Chrome, canvas: MessageCardCanvas, width: Double) -> MessageCardPlacedWebLink? {
+        guard let link = input.webLink else { return nil }
+        let block = MessageCardWebLinkTypesetter(
+            link: link, width: width, room: webLinkRoom(around: chrome, canvas: canvas), budget: canvas.mediaBudget, palette: palette,
+            rtl: MessageCardText.direction(of: hasReplyText ? input.reply.text : link.label) == .rtl,
+            framing: link.image.flatMap { input.framings[$0.id] } ?? .centered, measure: measure
+        ).block()
+        return MessageCardPlacedWebLink(block: block, place: link.place, columnWidth: width,
+                                        isCentred: input.disposition.decor.alignment == .center)
     }
 
     func layout() -> MessageCardLayout {
@@ -180,14 +220,13 @@ struct MessageCardLayoutEngine {
         let replyWidthAt: (Double) -> Double = { scale in
             geometry.bubbles ? replyColumn(scale) - MessageCardMetrics.bubbleOffset - 2 * MessageCardMetrics.bubblePadX : replyColumn(scale)
         }
-        let quoted = input.quoted.flatMap { MessageCardText.nonBlank($0.text) == nil ? nil : $0 }
-        let hasQuote = quoted != nil
+        let quoted = hasQuote ? input.quoted : nil
         let budget = canvas.budget
         let showAuthors = input.showAuthors
         let authorLine = MessageCardMetrics.authorLine + MessageCardMetrics.authorGap
-        let hasReplyText = MessageCardText.nonBlank(input.reply.text) != nil
+        let hasReply = hasReplyText || input.webLink != nil
         let headerScale = scales[.header]
-        let mediaGap = hasReplyText && !beside ? MessageCardMetrics.mediaGap : 0
+        let mediaGap = hasReply && !beside ? MessageCardMetrics.mediaGap : 0
         // Le HERO du support : pleine largeur, avant tout texte (#10915).
         let hero = disposition.heroVisual(of: input.media)
         let heroSpan = MessageCardHero.span(canvasWidth: width, verticalHeader: verticalHeader, textLeft: canvas.left, textWidth: textWidth)
@@ -202,7 +241,7 @@ struct MessageCardLayoutEngine {
                 quoteAuthor: showAuthors || input.quotedTime != nil ? (authorLine * scales[.quote]).rounded() : 0,
                 replyAuthor: showAuthors || input.replyTime != nil ? (authorLine * scales[.reply]).rounded() : 0,
                 quoteBubble: geometry.bubbles ? 2 * MessageCardMetrics.bubblePadY : 0,
-                replyBubble: geometry.bubbles && hasReplyText ? 2 * MessageCardMetrics.bubblePadY : 0,
+                replyBubble: geometry.bubbles && hasReply ? 2 * MessageCardMetrics.bubblePadY : 0,
                 link: geometry.block,
                 mediaAbove: media?.above.map { $0.height + mediaGap } ?? 0,
                 mediaBelow: media?.below.map { $0.height + mediaGap } ?? 0,
@@ -244,64 +283,50 @@ struct MessageCardLayoutEngine {
 
         // LA PLACE MINIMALE DU TEXTE, à son plancher : les médias, même pincés,
         // ne la prennent jamais — leur échelle s'arrête avant (revue #8979).
-        let textOnly = chromeOf(nil)
+        var textOnly = chromeOf(nil)
         let requestedWidth = replyWidthAt(scales[.media])
         let floorSized = sizeAt(MessageCardMetrics.floorStep, requestedWidth)
         var minimal = floorSized
         minimal.quoteLines = Array(minimal.quoteLines.prefix(MessageCardMetrics.minimumQuoteLines))
         minimal.replyLines = Array(minimal.replyLines.prefix(MessageCardMetrics.minimumReplyLines))
-        let mediaRoom = budget - contentHeight(minimal, hasQuote: hasQuote, chrome: textOnly) - mediaGap
-        let mediaLimit = mediaScaleLimit(room: mediaRoom, columnWidth: textWidth, canvasWidth: width, budget: canvas.mediaBudget)
+        let mediaRoom = budget - contentHeight(minimal, chrome: textOnly) - mediaGap
+        let mediaSpace = MessageCardMediaSpace(columnWidth: textWidth, canvasWidth: width, budget: canvas.mediaBudget,
+                                               ceiling: beside ? .infinity : mediaCeiling(around: textOnly, canvas: canvas, gap: mediaGap))
+        let mediaLimit = mediaScaleLimit(room: min(mediaRoom, mediaSpace.ceiling), space: mediaSpace)
         let mediaScale = min(scales[.media], mediaLimit)
         let replyWidth = replyWidthAt(mediaScale)
+        let chromeWithLink: (MessageCardMediaPlan?) -> Chrome = { media in
+            var next = chromeOf(media)
+            next.webLink = placedWebLink(around: next, canvas: canvas, width: replyWidth)
+            return next
+        }
+        textOnly = chromeWithLink(nil)
 
         // LA TRANSCRIPTION CÈDE D'ABORD — 3 → 2 → 1 → masquée — avant que le
         // texte ne rapetisse (revue #8979).
         var transcriptLines = MessageCardAudioMetrics.transcriptLines
-        var media = mediaPlan(columnWidth: textWidth, canvasWidth: width, budget: canvas.mediaBudget, scale: mediaScale, transcriptLines: transcriptLines)
-        var chrome = chromeOf(media)
+        var media = mediaPlan(in: mediaSpace, scale: mediaScale, transcriptLines: transcriptLines)
+        var chrome = chromeWithLink(media)
         let natural = sizeAt(0, replyWidth)
-        while transcriptLines > 0 && contentHeight(natural, hasQuote: hasQuote, chrome: chrome) > budget {
+        while transcriptLines > 0 && contentHeight(natural, chrome: chrome) > budget {
             transcriptLines -= 1
-            media = mediaPlan(columnWidth: textWidth, canvasWidth: width, budget: canvas.mediaBudget, scale: mediaScale, transcriptLines: transcriptLines)
-            chrome = chromeOf(media)
+            media = mediaPlan(in: mediaSpace, scale: mediaScale, transcriptLines: transcriptLines)
+            chrome = chromeWithLink(media)
         }
 
         var step = 0
         var sized = sizeAt(step, replyWidth)
-        while contentHeight(sized, hasQuote: hasQuote, chrome: chrome) > budget && !atFloor(sized) {
+        while contentHeight(sized, chrome: chrome) > budget && !atFloor(sized) {
             step += 1
             sized = sizeAt(step, replyWidth)
         }
 
-        var truncated = false
-        if contentHeight(sized, hasQuote: hasQuote, chrome: chrome) > budget {
-            truncated = true
-            let quoteLH = quoteLineHeight(sized.quoteSize)
-            let replyLH = replyLineHeight(sized.replySize)
-            var bare = sized
-            bare.quoteLines = []
-            bare.replyLines = []
-            let room = budget - contentHeight(bare, hasQuote: hasQuote, chrome: chrome)
-            // La citation cède d'abord : au plus un tiers de la place, deux lignes au moins.
-            let quoteKeep = hasQuote ? min(sized.quoteLines.count, max(2, Int(((room * 0.3) / quoteLH).rounded(.down)))) : 0
-            var replyKeep = max(1, Int(((room - Double(quoteKeep) * quoteLH) / replyLH).rounded(.down)))
-            // Un fil ne se coupe pas sur la séparation d'une entrée : elle n'a pas de texte où poser « … ».
-            while replyKeep > 1, replyKeep < sized.replyLines.count, sized.replySeparators.indices.contains(replyKeep - 1), sized.replySeparators[replyKeep - 1] {
-                replyKeep -= 1
-            }
-            let lastLevel = sized.replyLevels.indices.contains(replyKeep - 1) ? sized.replyLevels[replyKeep - 1] : 0
-            let lastWidth = lastLevel == 0 ? replyWidth : max(MessageCardThread.minimumWidth, replyWidth - MessageCardThread.shift(level: lastLevel))
-            sized.quoteLines = MessageCardText.truncate(sized.quoteLines, count: quoteKeep, maxWidth: quoteWidth, font: sized.quoteFont, measure: measure)
-            sized.replyLines = MessageCardText.truncate(sized.replyLines, count: replyKeep, maxWidth: lastWidth, font: sized.replyFont, measure: measure)
-            sized.replyLevels = Array(sized.replyLevels.prefix(sized.replyLines.count))
-            sized.replySeparators = Array(sized.replySeparators.prefix(sized.replyLines.count))
-        }
+        let truncated = contentHeight(sized, chrome: chrome) > budget
+        if truncated { sized = cut(sized, budget: budget, chrome: chrome, quoteWidth: quoteWidth, replyWidth: replyWidth) }
 
         // La VRAIE cause d'une coupe : le texte seul, au plancher, tiendrait-il ?
-        let crowdedByMedia = truncated && contentHeight(beside ? sizeAt(MessageCardMetrics.floorStep, fullReplyWidth) : floorSized,
-                                                        hasQuote: hasQuote, chrome: textOnly) <= budget
-        let content = contentHeight(sized, hasQuote: hasQuote, chrome: chrome)
+        let crowdedByMedia = truncated && contentHeight(beside ? sizeAt(MessageCardMetrics.floorStep, fullReplyWidth) : floorSized, chrome: textOnly) <= budget
+        let content = contentHeight(sized, chrome: chrome)
         let height = canvas.height(content: content, truncated: truncated)
 
         var painter = MessageCardPainter(
@@ -336,19 +361,7 @@ struct MessageCardLayoutEngine {
             regions.append(MessageCardRegion(part: .header, x: canvas.padX, y: canvas.padY, width: MessageCardMetrics.gutter, height: height - 2 * canvas.padY))
         } else if chrome.header > 0 {
             let headerTop = painter.y
-            if let title {
-                let direction = MessageCardText.direction(of: title)
-                let font = MessageCardFont(face: .system(800), size: MessageCardMetrics.titleSize * headerScale)
-                let line = MessageCardText.truncate(MessageCardText.wrap(title, maxWidth: textWidth, font: font, measure: measure), count: 1, maxWidth: textWidth, font: font, measure: measure).first ?? title
-                painter.text(line, x: painter.start(rtl: direction == .rtl, inset: 0), baseline: painter.y + font.size, font: font, color: palette.replyInk, direction: direction)
-                painter.y += MessageCardMetrics.titleLine * headerScale
-            }
-            if let date {
-                let direction = MessageCardText.direction(of: date)
-                let font = MessageCardFont(face: .system(500), size: MessageCardMetrics.dateSize * headerScale)
-                painter.text(date, x: painter.start(rtl: direction == .rtl, inset: 0), baseline: painter.y + font.size, font: font, color: palette.quoteInk, direction: direction)
-                painter.y += MessageCardMetrics.dateLine * headerScale
-            }
+            paintHeader(&painter, title: title, date: date, width: textWidth, scale: headerScale)
             region(.header, headerTop, painter.y)
             painter.y += MessageCardMetrics.headerGap
             headerOps = painter.ops
@@ -402,11 +415,13 @@ struct MessageCardLayoutEngine {
             font: sized.replyFont,
             ink: palette.replyInk,
             inset: 0,
-            bubble: geometry.bubbles && hasReplyText ? MessageCardBubbleStyle(offset: MessageCardMetrics.bubbleOffset, color: palette.replyPanel) : nil,
+            bubble: geometry.bubbles && hasReply ? MessageCardBubbleStyle(offset: MessageCardMetrics.bubbleOffset, color: palette.replyPanel) : nil,
             nameScale: scales[.reply],
             threadSeparator: sized.replyLevels.contains { $0 > 0 }
                 ? { x, y, rtl, level in threadSeparatorOps(input.template.link, x: x, y: y, rtl: rtl, level: level) }
-                : nil
+                : nil,
+            webLink: chrome.webLink,
+            voice: hasReplyText ? nil : input.webLink?.label
         )
         if let side = media.beside {
             // La rangée : la colonne de médias d'un côté, la réponse resserrée de l'autre.
@@ -415,9 +430,10 @@ struct MessageCardLayoutEngine {
             let mediaX = media.besideIsLeft ? canvas.left : canvas.right - side.width
             let textLeft = media.besideIsLeft ? canvas.right - column : canvas.left
             var replyPainter = painter.column(left: textLeft, right: textLeft + column, bubbleWidth: column - MessageCardMetrics.bubbleOffset)
-            if hasReplyText || chrome.replyAuthor > 0 {
+            if hasReply || chrome.replyAuthor > 0 {
                 let reply = replyPainter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, time: input.replyTime, style: replyStyle)
                 regions.append(MessageCardRegion(part: .reply, x: textLeft, y: reply.top, width: column, height: replyPainter.y - reply.top))
+                if let frame = reply.webLink { regions.append(MessageCardRegion(part: .webLink, frame: frame)) }
             }
             painter.ops.append(contentsOf: replyPainter.ops)
             painter.ops.append(contentsOf: mediaOps(side, x: mediaX, y: rowTop, width: side.width))
@@ -426,13 +442,14 @@ struct MessageCardLayoutEngine {
                 regions.append(MessageCardRegion(part: .transcript, x: mediaX, y: rowTop + side.transcriptTop, width: side.width, height: transcript.height))
             }
             painter.y = max(replyPainter.y, rowTop + side.height)
-        } else if hasReplyText || chrome.replyAuthor > 0 {
+        } else if hasReply || chrome.replyAuthor > 0 {
             let reply = painter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, time: input.replyTime, style: replyStyle)
             region(.reply, reply.top, painter.y)
+            if let frame = reply.webLink { regions.append(MessageCardRegion(part: .webLink, frame: frame)) }
         }
 
         if let below = media.below {
-            if hasReplyText { painter.y += MessageCardMetrics.mediaGap }
+            painter.y += mediaGap
             painter.ops.append(contentsOf: mediaOps(below, x: canvas.left, y: painter.y, width: textWidth))
             mediaRegions(below, painter.y)
             painter.y += below.height
@@ -457,14 +474,55 @@ struct MessageCardLayoutEngine {
         )
     }
 
+    /// La coupe : la citation cède d'abord, au plus un tiers de la place et deux
+    /// lignes au moins ; le reste va à la réponse, une ligne au moins.
+    private func cut(_ sized: Sized, budget: Double, chrome: Chrome, quoteWidth: Double, replyWidth: Double) -> Sized {
+        var kept = sized
+        kept.quoteLines = []
+        kept.replyLines = []
+        let quoteLH = quoteLineHeight(sized.quoteSize)
+        let room = budget - contentHeight(kept, chrome: chrome)
+        let quoteKeep = hasQuote ? min(sized.quoteLines.count, max(2, Int(((room * 0.3) / quoteLH).rounded(.down)))) : 0
+        var replyKeep = max(1, Int(((room - Double(quoteKeep) * quoteLH) / replyLineHeight(sized.replySize)).rounded(.down)))
+        // Un fil ne se coupe pas sur la séparation d'une entrée : elle n'a pas de texte où poser « … ».
+        while replyKeep > 1, replyKeep < sized.replyLines.count, sized.replySeparators.indices.contains(replyKeep - 1), sized.replySeparators[replyKeep - 1] {
+            replyKeep -= 1
+        }
+        let lastLevel = sized.replyLevels.indices.contains(replyKeep - 1) ? sized.replyLevels[replyKeep - 1] : 0
+        let lastWidth = lastLevel == 0 ? replyWidth : max(MessageCardThread.minimumWidth, replyWidth - MessageCardThread.shift(level: lastLevel))
+        kept.quoteLines = MessageCardText.truncate(sized.quoteLines, count: quoteKeep, maxWidth: quoteWidth, font: sized.quoteFont, measure: measure)
+        kept.replyLines = MessageCardText.truncate(sized.replyLines, count: replyKeep, maxWidth: lastWidth, font: sized.replyFont, measure: measure)
+        kept.replyLevels = Array(sized.replyLevels.prefix(kept.replyLines.count))
+        kept.replySeparators = Array(sized.replySeparators.prefix(kept.replyLines.count))
+        return kept
+    }
+
+    /// L'en-tête en ligne : le titre sur une ligne, puis la date.
+    private func paintHeader(_ painter: inout MessageCardPainter, title: String?, date: String?, width: Double, scale: Double) {
+        if let title {
+            let direction = MessageCardText.direction(of: title)
+            let font = MessageCardFont(face: .system(800), size: MessageCardMetrics.titleSize * scale)
+            let wrapped = MessageCardText.wrap(title, maxWidth: width, font: font, measure: measure)
+            let line = MessageCardText.truncate(wrapped, count: 1, maxWidth: width, font: font, measure: measure).first ?? title
+            painter.text(line, x: painter.start(rtl: direction == .rtl, inset: 0), baseline: painter.y + font.size, font: font, color: palette.replyInk, direction: direction)
+            painter.y += MessageCardMetrics.titleLine * scale
+        }
+        if let date {
+            let direction = MessageCardText.direction(of: date)
+            let font = MessageCardFont(face: .system(500), size: MessageCardMetrics.dateSize * scale)
+            painter.text(date, x: painter.start(rtl: direction == .rtl, inset: 0), baseline: painter.y + font.size, font: font, color: palette.quoteInk, direction: direction)
+            painter.y += MessageCardMetrics.dateLine * scale
+        }
+    }
+
     /// **L'échelle la plus grande des médias** qui tient dans `room` — la place
     /// que le texte leur laisse à son minimum. Transcription masquée : elle
     /// cède d'elle-même. Un bloc qui ne tient même pas réduit de moitié s'y
     /// arrête ; une carte sans média ne borne rien.
-    private func mediaScaleLimit(room: Double, columnWidth: Double, canvasWidth: Double, budget: Double) -> Double {
+    private func mediaScaleLimit(room: Double, space: MessageCardMediaSpace) -> Double {
         let range = MessageCardScales.range
         let height: (Double) -> Double = { scale in
-            let plan = mediaPlan(columnWidth: columnWidth, canvasWidth: canvasWidth, budget: budget, scale: scale, transcriptLines: 0)
+            let plan = mediaPlan(in: space, scale: scale, transcriptLines: 0)
             return (plan.above?.height ?? 0) + (plan.below?.height ?? 0) + (plan.beside?.height ?? 0)
         }
         let largest = height(range.upperBound)
@@ -559,6 +617,10 @@ struct MessageCardBlockStyle {
     var nameScale: Double = 1
     /// La séparation d'une entrée de fil (x de départ, milieu de la ligne, sens, niveau) — `nil` hors fil (#10915).
     var threadSeparator: ((Double, Double, Bool, Int) -> [MessageCardOp])? = nil
+    /// Le lien peint contre les lignes du bloc (#25964).
+    var webLink: MessageCardPlacedWebLink?
+    /// Le texte qui donne le sens de lecture d'un bloc sans lignes — `nil` : le sien.
+    var voice: String?
 }
 
 /// Le curseur vertical et les opérations accumulées.
@@ -626,8 +688,8 @@ struct MessageCardPainter {
     }
 
     /// Un bloc : son nom, ses lignes — et, pour la liaison « bulles », la bulle qui les porte.
-    mutating func block(_ part: MessageCardPart, lines: [String], levels: [Int] = [], separators: [Bool] = [], time: String?, style: MessageCardBlockStyle) -> (top: Double, rtl: Bool) {
-        let direction = MessageCardText.direction(of: part.text)
+    mutating func block(_ part: MessageCardPart, lines: [String], levels: [Int] = [], separators: [Bool] = [], time: String?, style: MessageCardBlockStyle) -> (top: Double, rtl: Bool, webLink: MessageCardFrame?) {
+        let direction = MessageCardText.direction(of: style.voice ?? part.text)
         let rtl = direction == .rtl
         let top = y
         let panelIndex = ops.count
@@ -642,6 +704,12 @@ struct MessageCardPainter {
         }
         if style.bubble != nil { y += MessageCardMetrics.bubblePadY }
         if placement == .above { nameLine(part.author, time: time, from: startX, to: endX, rtl: rtl, scale: style.nameScale) }
+        let linkGap = lines.isEmpty ? 0 : MessageCardWebLinkMetrics.gap
+        var linkFrame: MessageCardFrame?
+        if let link = style.webLink, link.place == .above {
+            linkFrame = place(link, start: startX, rtl: rtl)
+            y += linkGap
+        }
         for (index, line) in lines.enumerated() {
             let level = levels.indices.contains(index) ? levels[index] : 0
             let shift = MessageCardThread.shift(level: level)
@@ -653,12 +721,24 @@ struct MessageCardPainter {
             }
             y += style.lineHeight
         }
+        if let link = style.webLink, link.place == .below {
+            y += linkGap
+            linkFrame = place(link, start: startX, rtl: rtl)
+        }
         if placement == .after { nameLine(part.author, time: time, from: startX, to: endX, rtl: rtl, scale: style.nameScale) }
         if let bubble = style.bubble {
             y += MessageCardMetrics.bubblePadY
             let x = rtl ? right - bubble.offset - bubbleWidth : left + bubble.offset
             ops.insert(.panel(MessageCardRectOp(x: x, y: top, width: bubbleWidth, height: y - top, radius: MessageCardMetrics.bubbleRadius, color: bubble.color)), at: panelIndex)
         }
-        return (top, rtl)
+        return (top, rtl, linkFrame)
+    }
+
+    private mutating func place(_ link: MessageCardPlacedWebLink, start: Double, rtl: Bool) -> MessageCardFrame {
+        let x = link.x(start: start, middle: (left + right) / 2, rtl: rtl)
+        let frame = MessageCardFrame(x: x, y: y, width: link.block.width, height: link.block.height)
+        ops.append(contentsOf: link.block.paint(x, y))
+        y += link.block.height
+        return frame
     }
 }

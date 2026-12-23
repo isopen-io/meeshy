@@ -9,7 +9,7 @@ import MeeshySDK
 /// story media stops via the registered `onStop` handler.
 /// Within a story, multiple tracks can play simultaneously (timeline multi-track).
 @MainActor
-public final class StoryMediaCoordinator: StoppablePlayer {
+public final class StoryMediaCoordinator: FreezingPlayer {
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
     // défaut) → double-free `pointer being freed was not allocated` (abrt)
     // au démontage hors d'une tâche (test XCTest synchrone, vue démontée).

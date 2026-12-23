@@ -9,6 +9,9 @@ import Combine
 ///
 /// Un état et non une notification : un lecteur monté PENDANT l'interruption
 /// doit la voir, pas seulement ceux qui écoutaient à son début.
+///
+/// Plusieurs hôtes peuvent la tenir à la fois (un appel qui sonne au-dessus
+/// d'une feuille) : elle ne finit que quand le DERNIER la rend.
 @MainActor
 public final class PlaybackInterruption: ObservableObject {
     nonisolated deinit {}
@@ -16,15 +19,23 @@ public final class PlaybackInterruption: ObservableObject {
 
     @Published public private(set) var isActive = false
 
+    private var holders: Set<String> = []
+
     public init() {}
 
-    public func begin() {
-        guard !isActive else { return }
-        isActive = true
+    public func begin(by holder: String = "host") {
+        holders.insert(holder)
+        settle()
     }
 
-    public func end() {
-        guard isActive else { return }
-        isActive = false
+    public func end(by holder: String = "host") {
+        holders.remove(holder)
+        settle()
+    }
+
+    private func settle() {
+        let held = !holders.isEmpty
+        guard isActive != held else { return }
+        isActive = held
     }
 }

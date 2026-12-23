@@ -252,9 +252,7 @@ public nonisolated enum MessageCardRenderer {
         case let .bar(rect), let .panel(rect):
             cg.setFillColor(uiColor(rect.color).cgColor)
             let frame = CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
-            let radius = min(CGFloat(rect.radius), frame.width / 2, frame.height / 2)
-            let corner = max(0, radius)
-            cg.addPath(CGPath(roundedRect: frame, cornerWidth: corner, cornerHeight: corner, transform: nil))
+            cg.addPath(outline(frame, radius: rect.radius, corners: rect.corners))
             cg.fillPath()
         case let .dot(dot):
             cg.setFillColor(uiColor(dot.color).cgColor)
@@ -273,6 +271,26 @@ public nonisolated enum MessageCardRenderer {
             for child in group.ops { paint(child, pictures: pictures, in: cg, fonts: fonts) }
             cg.restoreGState()
         }
+    }
+
+    /// Un cadre dont seuls les coins `corners` s'arrondissent : les autres se posent contre leur voisin.
+    static func outline(_ frame: CGRect, radius: Double, corners: MessageCardCorners) -> CGPath {
+        let round = max(0, min(CGFloat(radius), frame.width / 2, frame.height / 2))
+        guard corners != .all else {
+            return CGPath(roundedRect: frame, cornerWidth: round, cornerHeight: round, transform: nil)
+        }
+        let topLeft = CGPoint(x: frame.minX, y: frame.minY)
+        let topRight = CGPoint(x: frame.maxX, y: frame.minY)
+        let bottomRight = CGPoint(x: frame.maxX, y: frame.maxY)
+        let bottomLeft = CGPoint(x: frame.minX, y: frame.maxY)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: frame.midX, y: frame.minY))
+        path.addArc(tangent1End: topRight, tangent2End: bottomRight, radius: corners.contains(.topRight) ? round : 0)
+        path.addArc(tangent1End: bottomRight, tangent2End: bottomLeft, radius: corners.contains(.bottomRight) ? round : 0)
+        path.addArc(tangent1End: bottomLeft, tangent2End: topLeft, radius: corners.contains(.bottomLeft) ? round : 0)
+        path.addArc(tangent1End: topLeft, tangent2End: topRight, radius: corners.contains(.topLeft) ? round : 0)
+        path.closeSubpath()
+        return path
     }
 
     private static func paintText(_ text: MessageCardTextOp, in cg: CGContext, fonts: FontBook) {
@@ -304,10 +322,9 @@ public nonisolated enum MessageCardRenderer {
     /// Sans pixels, la couleur d'attente.
     private static func paintMedia(_ op: MessageCardMediaOp, image: CGImage?, in cg: CGContext) {
         let frame = CGRect(x: op.x, y: op.y, width: op.width, height: op.height)
-        let corner = max(0, min(CGFloat(op.radius), frame.width / 2, frame.height / 2))
         cg.saveGState()
         if op.fit == .cover || image == nil {
-            cg.addPath(CGPath(roundedRect: frame, cornerWidth: corner, cornerHeight: corner, transform: nil))
+            cg.addPath(outline(frame, radius: op.radius, corners: op.corners))
             cg.clip()
         }
         if let image, image.width > 0, image.height > 0 {
@@ -345,8 +362,24 @@ public nonisolated enum MessageCardRenderer {
             cg.addLine(to: CGPoint(x: cx + s * 0.05, y: cy - s * 0.24))
             cg.closePath()
             cg.fillPath()
+        case .chain:
+            paintChain(size: s, center: CGPoint(x: cx, y: cy), color: uiColor(op.color).cgColor, in: cg)
         }
         cg.restoreGState()
+    }
+
+    /// Deux maillons couchés en diagonale, qui se tiennent par le milieu.
+    private static func paintChain(size: CGFloat, center: CGPoint, color: CGColor, in cg: CGContext) {
+        let link = CGSize(width: size * 0.6, height: size * 0.36)
+        cg.translateBy(x: center.x, y: center.y)
+        cg.rotate(by: -CGFloat.pi / 4)
+        cg.setStrokeColor(color)
+        cg.setLineWidth(size * 0.12)
+        for x in [-size * 0.56, size * 0.56 - link.width] {
+            let frame = CGRect(origin: CGPoint(x: x, y: -link.height / 2), size: link)
+            cg.addPath(CGPath(roundedRect: frame, cornerWidth: link.height / 2, cornerHeight: link.height / 2, transform: nil))
+            cg.strokePath()
+        }
     }
 
     private static func paintSeparator(_ op: MessageCardSeparatorOp, in cg: CGContext) {
