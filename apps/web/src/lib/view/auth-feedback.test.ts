@@ -295,6 +295,42 @@ describe('placeLoginFailure — 401 et 429 restent neutres, 423 et le compte san
   }
 });
 
+describe('placeLoginFailure — un compte verrouillé dit à quelle heure réessayer (#25978)', () => {
+  const languages = ['fr', 'en', 'es', 'de', 'it', 'pt', 'ar'] as const;
+  const now = new Date('2026-12-22T14:17:00.000Z');
+  const lockedUntil = '2026-12-22T14:32:00.000Z';
+  const when = { now, timeZone: 'UTC' };
+
+  beforeAll(async () => {
+    await Promise.all(languages.map((language) => loadInterfaceCatalog(language)));
+  });
+
+  for (const language of languages) {
+    test(`« ${language} » : l’heure de fin du verrou, au format de la langue, dans le texte du catalogue`, () => {
+      const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(lockedUntil));
+      const message = placeLoginFailure(failure({ status: 423, code: 'USER_LOCKED', error: 'x', lockedUntil }), language, when).message;
+      expect(message).toBe(translate(language, 'login.error.lockedUntil', { time }));
+      expect(message).toContain(time);
+      expect(message).not.toBe(translate(language, 'login.error.locked'));
+    });
+  }
+
+  test('un verrou qui finit un AUTRE jour dit aussi la date', () => {
+    const later = '2026-12-24T09:05:00.000Z';
+    const message = placeLoginFailure(failure({ status: 423, code: 'USER_LOCKED', error: 'x', lockedUntil: later }), 'fr', when).message;
+    const dated = new Intl.DateTimeFormat('fr', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(later));
+    expect(message).toBe(translate('fr', 'login.error.lockedUntil', { time: dated }));
+  });
+
+  test('sans `lockedUntil`, mal formé ou déjà passé, le texte du verrou reste celui d’avant', () => {
+    const plain = translate('fr', 'login.error.locked');
+    for (const value of [undefined, 'pas une date', '2026-12-22T14:00:00.000Z']) {
+      const f = failure({ status: 423, code: 'USER_LOCKED', error: 'x', ...(value === undefined ? {} : { lockedUntil: value }) });
+      expect(placeLoginFailure(f, 'fr', when).message).toBe(plain);
+    }
+  });
+});
+
 /**
  * 101w — le bandeau d'échec de connexion SUIT LA LANGUE D'INTERFACE. Avant ce
  * lot, `placeLoginFailure` rendait sa prose en français brut sur un écran par
