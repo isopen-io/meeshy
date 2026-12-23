@@ -21,7 +21,6 @@ const OTHER = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 const PASSWORD = 'Une-phrase-longue-42';
 const TOKEN = 'jeton-du-courriel';
 const DAY = 86_400_000;
-const effects: KernelSideEffects = { async sendAlert() {}, async recordSecurityEvent() {}, emitState() {}, async removeBlobs() {} };
 
 let serverSetup: string;
 let hash: string;
@@ -43,6 +42,13 @@ async function harness(options: { owner?: Account | null; redis?: unknown } = {}
     });
   }
   const user = { findUnique: async ({ where }: { where: { id: string } }) => accounts.get(where.id) ?? null };
+  const events: Array<{ userId: string; eventType: string; status: string }> = [];
+  const effects: KernelSideEffects = {
+    async sendAlert() {},
+    async recordSecurityEvent({ userId, eventType, status }) { events.push({ userId, eventType, status }); },
+    emitState() {},
+    async removeBlobs() {},
+  };
   const app: FastifyInstance = Fastify();
   app.decorate('prisma', { ...prisma, user } as never);
   app.decorate('redis', (options.redis ?? null) as never);
@@ -55,6 +61,7 @@ async function harness(options: { owner?: Account | null; redis?: unknown } = {}
   const post = (url: string, payload: Record<string, unknown>, user = OWNER) =>
     app.inject({ method: 'POST', url, payload, headers: { 'x-test-user': user } });
   return {
+    events,
     destroy: (payload: Record<string, unknown>, user?: string) => post('/kernel/destroy', payload, user),
     confirm: (payload: Record<string, unknown>, user?: string) => post('/kernel/destroy/confirm', payload, user),
     vaultState: (userId = OWNER) => prisma.kernelVault.rows.find((v) => v.userId === userId)?.state as string,
@@ -141,6 +148,14 @@ describe('le plafond d’essais du mot de passe', () => {
     const h = await harness();
     const answers = await Promise.all(Array.from({ length: 12 }, (_, i) => h.destroy({ password: `faux${i}` })));
     expect(answers.filter((a) => a.json().code === 'INVALID_PASSWORD')).toHaveLength(KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS);
+  });
+
+  it('laisse un événement de sécurité quand les cinq essais sont épuisés, un seul', async () => {
+    const h = await harness();
+    for (let i = 1; i < KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS; i++) await h.destroy({ password: 'faux' });
+    expect(h.events).toEqual([]);
+    for (let i = 0; i < 4; i++) await h.confirm({ token: TOKEN, password: 'faux' });
+    expect(h.events).toEqual([{ userId: OWNER, eventType: 'KERNEL_DESTROY_PASSWORD_BLOCKED', status: 'BLOCKED' }]);
   });
 
   it('un mot de passe juste ne coûte rien, même avec un lien mort', async () => {

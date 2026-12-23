@@ -136,6 +136,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   KERNEL_CATEGORY_CODE_CHANGED: 'holder',
   KERNEL_UNLOCK_FAILED: 'unproven',
   KERNEL_LOCKED: 'unproven',
+  KERNEL_DESTROY_PASSWORD_BLOCKED: 'unproven',
   /**
    * TROIS raisons, DEUX acteurs : `USER_REQUEST` et `EMAIL_LINK` portent le
    * titulaire, `FAILURES` porte qui a déclenché le DERNIER comptage

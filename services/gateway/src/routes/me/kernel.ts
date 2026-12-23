@@ -26,7 +26,7 @@ import {
   type KernelSideEffects,
 } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp, processKernelEffects } from '../../services/kernel/kernel-effects';
-import { createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
+import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { processMediaObjectStores } from '../../services/storage/objects/mediaObjectStoreFactory';
 import type { MediaObjectStore } from '../../services/storage/objects/MediaObjectStore';
 import { sendError, sendInternalError, sendSuccess } from '../../utils/response.js';
@@ -291,6 +291,13 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     const refusal = await kernelDestroyRefusal(destroyAttempts, { userId, account, password: str(body.password) });
     if (!refusal) return false;
     const { status, code, error, retryAfter } = refusal;
+    if (refusal.attemptsExhausted) {
+      await effects.recordSecurityEvent({
+        userId, eventType: 'KERNEL_DESTROY_PASSWORD_BLOCKED', severity: 'HIGH', status: 'BLOCKED',
+        description: `My Kernel: ${KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS} wrong account passwords while erasing`,
+        metadata: { attempts: KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS }, context: await kernelAttemptContextFrom(request),
+      });
+    }
     if (retryAfter !== undefined) reply.header('Retry-After', String(retryAfter));
     sendError(reply, status, error, { code, ...(retryAfter === undefined ? {} : { details: { retryAfter } }) });
     return true;
@@ -298,8 +305,10 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   /** Destruction volontaire (N14) : le mot « SUPPRIMER » côté client, le mot de passe du compte ici. */
   fastify.post('/kernel/destroy', auth, handle(async ({ userId, service, request, reply }) => {
+    // Lue avant toute attente : cette demande vise le Kernel d'aujourd'hui, pas celui qu'on recréerait pendant qu'elle traîne.
+    const epoch = await service.currentEpoch(userId);
     if (await destroyRefused(userId, request, reply)) return reply;
-    await service.destroy(userId, 'USER_REQUEST', await kernelAttemptContextFrom(request));
+    await service.destroy(userId, 'USER_REQUEST', await kernelAttemptContextFrom(request), { epoch });
     return sendSuccess(reply, { destroyed: true });
   }));
 
