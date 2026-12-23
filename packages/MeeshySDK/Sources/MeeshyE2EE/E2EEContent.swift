@@ -20,6 +20,9 @@ import MeeshySDK
 /// La carte d'une position en direct (#24660) voyage DEDANS de même : `liveLocation` (`E2EELiveLocationCard`), lue
 /// tolérante, écrite seulement si elle tient son contrat et accompagnée de son `text` de repli. Vecteurs
 /// `live-location-card.vectors.json`.
+///
+/// La cible d'une réponse à une story ou à une humeur (#26120) voyage DEDANS : `storyReplyTo`. Lue tolérante : un
+/// client antérieur l'ignore, et une valeur d'un autre type tombe sans emporter le `text`.
 public struct E2EEContent: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
@@ -47,6 +50,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public let stickerRevision: String?
     /// La carte d'un partage de position en direct, scellée ; jamais une coordonnée.
     public let liveLocation: E2EELiveLocationCard?
+    /// La story ou l'humeur à laquelle ce message répond ; le serveur n'en apprend rien.
+    public let storyReplyTo: String?
 
     public init(
         text: String?,
@@ -59,7 +64,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         authorDeviceId: UInt32? = nil,
         sticker: StickerReference? = nil,
         stickerRevision: String? = nil,
-        liveLocation: E2EELiveLocationCard? = nil
+        liveLocation: E2EELiveLocationCard? = nil,
+        storyReplyTo: String? = nil
     ) {
         self.v = Self.currentVersion
         self.text = text
@@ -74,6 +80,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.sticker = sealed.sticker
         self.stickerRevision = sealed.revision
         self.liveLocation = liveLocation
+        self.storyReplyTo = storyReplyTo
     }
 
     private init(copying content: E2EEContent, authorUserId: String, authorDeviceId: UInt32) {
@@ -89,6 +96,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.sticker = content.sticker
         self.stickerRevision = content.stickerRevision
         self.liveLocation = content.liveLocation
+        self.storyReplyTo = content.storyReplyTo
     }
 
     /// Le même contenu, signé de son auteur avant d'être chiffré.
@@ -180,7 +188,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case v, text, language, replyTo, conversationId, clientMessageId, sentAt, authorUserId, authorDeviceId
-        case sticker, stickerRevision, liveLocation
+        case sticker, stickerRevision, liveLocation, storyReplyTo
     }
 
     public init(from decoder: any Decoder) throws {
@@ -203,6 +211,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         let sentAt = try fields.decode(Int64.self, forKey: .sentAt)
         let card = try? fields.decodeIfPresent(E2EELiveLocationCard.self, forKey: .liveLocation)
         self.liveLocation = card.flatMap { $0.fits(sentAt: sentAt) ? $0 : nil }
+        self.storyReplyTo = try? fields.decodeIfPresent(String.self, forKey: .storyReplyTo)
     }
 
     /// N'a rien à refuser : c'est aussi l'encodeur du COFFRE des clairs reçus (`E2EEPlaintextRecords`), et un
@@ -222,6 +231,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         try fields.encodeIfPresent(sticker, forKey: .sticker)
         try fields.encodeIfPresent(stickerRevision, forKey: .stickerRevision)
         try fields.encodeIfPresent(liveLocation, forKey: .liveLocation)
+        try fields.encodeIfPresent(storyReplyTo, forKey: .storyReplyTo)
     }
 }
 

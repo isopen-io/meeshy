@@ -1,4 +1,5 @@
 import XCTest
+import MeeshyE2EE
 @testable import Meeshy
 import MeeshySDK
 
@@ -23,6 +24,16 @@ final class FailedMessageReplayTests: XCTestCase {
             isMe: true,
             location: place
         )
+    }
+
+    /// #26120 — le renvoi d'une réponse scellée relit au coffre la story qu'elle citait.
+    func test_outgoing_sealedStoryReply_keepsItsStory() {
+        let sealed = E2EEContent(text: "Bravo", language: "fr", replyTo: nil, conversationId: "conv-1",
+                                 clientMessageId: "temp_42", sentAt: Date(), storyReplyTo: "s1")
+
+        let outgoing = FailedMessageReplay.outgoing(of: makeFailed(), conversationId: "conv-1", sealed: sealed)
+
+        XCTAssertEqual(outgoing.relation.storyReplyToId, "s1")
     }
 
     func test_outgoing_reusesClientMessageIdKeepsOriginalLanguageReplyForwardAndLocation_dropsStoryAndAttachments() {

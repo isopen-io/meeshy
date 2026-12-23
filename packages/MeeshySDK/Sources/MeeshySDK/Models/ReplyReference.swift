@@ -244,6 +244,12 @@ public struct ReplyReference: Codable, Equatable, Sendable {
         ReplyReference(messageId: storyId, authorName: "Story", previewText: "", isStoryReply: true, storyUnavailable: true)
     }
 
+    /// La citation d'une story dont la cible n'a voyagé que SCELLÉE (#26120) : le
+    /// serveur n'en sert aucun aperçu, mais elle s'ouvre par son identifiant.
+    public static func sealedStory(storyId: String) -> ReplyReference {
+        ReplyReference(messageId: storyId, authorName: "Story", previewText: "\u{1F4F7} Story", isStoryReply: true)
+    }
+
     /// ZONE 1 de la LOI DES ZONES, cote DONNEE : cette citation designe-t-elle
     /// une PERSONNE dont la fiche peut s'ouvrir ?
     ///

@@ -100,7 +100,8 @@ struct EndToEndSendSealer {
         E2EEContent(
             text: outgoing.text, language: context.language, replyTo: outgoing.relation.replyToId,
             conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
-            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision
+            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision,
+            storyReplyTo: outgoing.relation.storyReplyToId
         )
     }
 

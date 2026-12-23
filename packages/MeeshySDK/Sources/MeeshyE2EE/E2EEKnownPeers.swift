@@ -23,25 +23,26 @@ public protocol E2EEKnownPeersProviding: Sendable {
 /// notification qui ouvre une enveloppe l'alimente comme l'app. UNE entrée par
 /// couple compte/contact : deux processus n'y font jamais de relecture-réécriture
 /// concurrente.
-// unchecked: `UserDefaults` est documenté thread-safe, et n'est pas Sendable.
-public final class E2EEKnownPeersDefaults: E2EEKnownPeersProviding, @unchecked Sendable {
+public final class E2EEKnownPeersDefaults: E2EEKnownPeersProviding {
     public static let shared = E2EEKnownPeersDefaults(
         defaults: UserDefaults(suiteName: "group.me.meeshy.apps") ?? .standard
     )
 
-    private let defaults: UserDefaults
+    private let defaults: OSAllocatedUnfairLock<UserDefaults>
 
     public init(defaults: UserDefaults) {
-        self.defaults = defaults
+        self.defaults = OSAllocatedUnfairLock(uncheckedState: defaults)
     }
 
     public func remember(_ peerUserId: String, for accountUserId: String) {
         guard !peerUserId.isEmpty, !accountUserId.isEmpty, !knows(peerUserId, for: accountUserId) else { return }
-        defaults.set(true, forKey: Self.key(peerUserId, accountUserId))
+        let key = Self.key(peerUserId, accountUserId)
+        defaults.withLock { $0.set(true, forKey: key) }
     }
 
     public func knows(_ peerUserId: String, for accountUserId: String) -> Bool {
-        defaults.bool(forKey: Self.key(peerUserId, accountUserId))
+        let key = Self.key(peerUserId, accountUserId)
+        return defaults.withLock { $0.bool(forKey: key) }
     }
 
     private static func key(_ peerUserId: String, _ accountUserId: String) -> String {
