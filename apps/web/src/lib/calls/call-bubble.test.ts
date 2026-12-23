@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   BUBBLE_KEY,
   BUBBLE_TIERS,
+  BUBBLE_INSETS,
   bubbleOrigin,
   bubbleSize,
   bubbleTranslate,
@@ -256,3 +257,44 @@ describe('#19701 — la vignette glisse avec élan', () => {
   });
 });
 
+/**
+ * #24298 — la vignette au repos laisse libre la bande du haut (`CallReducedForm.dockZone` = 56 d'iOS) sous la zone
+ * sûre : l'en-tête de l'écran et ses boutons. Les témoins lisent les VRAIES marges (`BUBBLE_INSETS`), celles que la
+ * vignette et le bandeau appliquent ; la zone sûre s'ajoute en CSS (`bubbleTranslate`).
+ */
+describe('la bande de l’en-tête au repos (#24298)', () => {
+  const DOCK_ZONE = 56;
+  const viewports = [PHONE, { width: 320, height: 568 }, { width: 844, height: 390 }];
+  const kinds = ['video', 'portrait'] as const;
+
+  test('fraction 0 : sous la bande, aux trois paliers, sur les deux bords', () => {
+    for (const viewport of viewports)
+      for (const kind of kinds)
+        for (const tier of BUBBLE_TIERS)
+          for (const edge of ['left', 'right'] as const) {
+            expect(bubbleOrigin({ edge, fraction: 0 }, viewport, BUBBLE_INSETS, bubbleSize(kind, tier)).top).toBeGreaterThanOrEqual(DOCK_ZONE);
+          }
+  });
+
+  test('déposée au-dessus de la bande, elle est ramenée dessous', () => {
+    for (const tier of BUBBLE_TIERS) {
+      const size = bubbleSize('video', tier);
+      const snapped = snapBubble({ x: 0, y: -200 }, PHONE, BUBBLE_INSETS, size);
+      expect(bubbleOrigin(snapped, PHONE, BUBBLE_INSETS, size).top).toBeGreaterThanOrEqual(DOCK_ZONE);
+    }
+  });
+
+  test('le pas clavier vers le haut s’arrête à la borne', () => {
+    const top = { ...DEFAULT_BUBBLE, fraction: 0.05 };
+    const nudged = nudgeBubble(nudgeBubble(top, 'ArrowUp') ?? top, 'ArrowUp') ?? top;
+    expect(nudged.fraction).toBe(0);
+    expect(bubbleOrigin(nudged, PHONE, BUBBLE_INSETS, VIDEO).top).toBeGreaterThanOrEqual(DOCK_ZONE);
+  });
+
+  test('la position mémorisée la plus haute, ou hors bornes, reste sous la bande', () => {
+    for (const fraction of [0, -0.5]) {
+      const stored = readBubblePlacement({ getItem: () => JSON.stringify({ edge: 'left', fraction, tier: 'large' }) });
+      expect(bubbleOrigin(stored, PHONE, BUBBLE_INSETS, bubbleSize('video', stored.tier)).top).toBeGreaterThanOrEqual(DOCK_ZONE);
+    }
+  });
+});
