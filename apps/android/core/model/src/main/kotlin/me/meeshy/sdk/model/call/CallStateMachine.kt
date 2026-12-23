@@ -50,8 +50,7 @@ object CallStateMachine {
         is CallEvent.ParticipantJoined -> if (state.isOutgoing) CallState.Offering else state
         CallEvent.LocalAnswer -> if (state.isOutgoing) state else CallState.Connecting
         CallEvent.Reject -> if (state.isOutgoing) state else CallState.Ended(CallEndReason.Rejected)
-        CallEvent.RemoteReject ->
-            CallState.Ended(if (state.isOutgoing) CallEndReason.Rejected else CallEndReason.Remote)
+        CallEvent.RemoteReject -> CallState.Ended(CallEndReason.Rejected)
         CallEvent.RingTimeout -> CallState.Ended(CallEndReason.Missed)
         else -> terminal(event) ?: state
     }
