@@ -1,5 +1,7 @@
 package me.meeshy.app.settings
 
+import me.meeshy.ui.component.feedback.refusalSaidByToast
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.ui.icons.MeeshyIcons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -86,7 +88,11 @@ fun ChangePasswordScreen(
         }
     }
     LaunchedEffect(state.isSuccess) { if (state.isSuccess) haptics.success() }
-    LaunchedEffect(state.error) { if (state.error != null) haptics.error() }
+    val said = refusalSaidByToast(
+        message = state.error?.let { stringResource(it.messageRes()) },
+        kind = if (state.error == ChangePasswordError.INCORRECT_CURRENT) FeedbackToastKind.WARNING else FeedbackToastKind.ERROR,
+    )
+    LaunchedEffect(state.error) { if (state.error != null && !said) haptics.error() }
 
     val submit = {
         if (state.canSubmit) {
@@ -154,7 +160,7 @@ fun ChangePasswordScreen(
 
                 ValidationHints(state = state)
 
-                state.error?.let { error ->
+                state.error?.takeUnless { said }?.let { error ->
                     Text(
                         text = stringResource(error.messageRes()),
                         style = MaterialTheme.typography.bodySmall,

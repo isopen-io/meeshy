@@ -1,5 +1,7 @@
 package me.meeshy.app.profile
 
+import me.meeshy.ui.component.bring.bringNoticeText
+import me.meeshy.ui.component.bring.bringNoticeSaidByToast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +81,7 @@ internal fun ProfileBringRow(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val availability = state.availability?.takeIf { state.isOffered } ?: return
     var confirming by rememberSaveable(userId) { mutableStateOf(false) }
+    val said = bringNoticeSaidByToast(state.notice, userId, displayName, onSaid = viewModel::consumeNotice)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -98,7 +101,7 @@ internal fun ProfileBringRow(
             )
             else -> SendLine(availability, displayName, isSending = state.isSending, onSend = { confirming = true })
         }
-        state.notice?.let { notice -> NoticeLine(notice, displayName, onShown = viewModel::consumeNotice) }
+        state.notice?.takeUnless { said || it == BringNotice.SENT }?.let { notice -> NoticeLine(notice, displayName, onShown = viewModel::consumeNotice) }
     }
     if (confirming) {
         BringConfirmDialog(
@@ -233,13 +236,8 @@ private fun NoticeLine(notice: BringNotice, name: String, onShown: () -> Unit) {
         delay(NOTICE_VISIBLE_MS)
         onShown()
     }
-    val text = when (notice) {
-        BringNotice.QUOTA -> stringResource(UiR.string.bring_quota, name)
-        BringNotice.OFFLINE -> stringResource(UiR.string.bring_offline)
-        BringNotice.FAILED -> stringResource(UiR.string.bring_failed)
-    }
     Text(
-        text = text,
+        text = bringNoticeText(notice, name),
         style = MaterialTheme.typography.bodySmall,
         color = MeeshyPalette.Error,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },

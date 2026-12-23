@@ -11,8 +11,8 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringSent
 
-/** Ce qu'un écran du Bring dit après un refus, sans jamais dire « bloqué ». */
-enum class BringNotice { QUOTA, OFFLINE, FAILED }
+/** Ce qu'un écran du Bring dit après un envoi : parti, ou refusé — sans jamais dire « bloqué ». */
+enum class BringNotice { SENT, QUOTA, OFFLINE, FAILED }
 
 /** Ce que montre le bouton du Bring de l'en-tête d'un direct (#17442) : il n'existe que si la passerelle l'ouvre. */
 enum class BringLook { HIDDEN, SEND, SENDING, EXHAUSTED, RINGING }
@@ -92,6 +92,7 @@ class BringSendControl(
             is BringSendOutcome.Sent -> copy(
                 isSending = false,
                 availability = before.counted(outcome.sent.perDay, outcome.sent.remainingToday),
+                notice = BringNotice.SENT,
             )
             BringSendOutcome.Gone -> copy(isSending = false, availability = before.withdrawn)
             BringSendOutcome.Quota -> copy(

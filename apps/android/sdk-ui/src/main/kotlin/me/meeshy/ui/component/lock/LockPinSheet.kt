@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.feedback.LocalFeedbackToastCenter
+import me.meeshy.ui.component.feedback.refusalSaidByToast
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
@@ -104,8 +106,9 @@ public fun LockPinSheet(
                 )
             }
             ShakingDots(filled = filledCount, total = pinLength, texts = texts, accent = accent)
+            val said = refusalSaidByToast(texts.errorText)
             MeeshyAnimatedVisibility(
-                value = texts.errorText,
+                value = texts.errorText.takeUnless { said },
                 enter = fadeIn(errorSpring()) + scaleIn(errorSpring(), initialScale = ERROR_SCALE),
                 exit = fadeOut(errorSpring()) + scaleOut(errorSpring(), targetScale = ERROR_SCALE),
                 label = "lock-pin-error",
@@ -133,9 +136,10 @@ private fun ShakingDots(filled: Int, total: Int, texts: LockPinSheetTexts, accen
     val shake = remember { Animatable(0f) }
     val haptics = rememberMeeshyHaptics()
     val reduceMotion = LocalReduceMotion.current
+    val toastBuzzes = LocalFeedbackToastCenter.current != null
     LaunchedEffect(texts.errorText) {
         if (texts.errorText == null) return@LaunchedEffect
-        haptics.error()
+        if (!toastBuzzes) haptics.error()
         if (reduceMotion) return@LaunchedEffect
         SHAKE_KEYFRAMES.forEach { target -> shake.animateTo(target, tween(durationMillis = 45)) }
         shake.snapTo(0f)
