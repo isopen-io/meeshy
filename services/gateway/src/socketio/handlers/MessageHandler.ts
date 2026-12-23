@@ -78,7 +78,7 @@ import { emitMessageNewByLanguage } from '../messageNewByLanguage';
 import { readerSignedPlanBestEffort } from '../readerSignedDelivery';
 import { loadEditedQuote, planEditedDelivery, withEditedQuote } from '../editedQuote';
 import { messageReadership, blockedReaderKeys, emitEditedToReaders } from '../editedAudience';
-import { commonQuoteVariant, loadSealedQuoteAudience, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant } from '../quotedEphemeralAudience';
+import { commonQuoteVariant, loadSealedQuoteAudience, sealedForEveryone, sealedQuoteReaders, sealedQuoteVariant, withheldFromReply } from '../quotedEphemeralAudience';
 import { buildMessageAckData, buildMessageFailureAck, messageRateLimitRefusal, messageRefusalEvent, stripClientMessageId, type MessageAckSource } from '../utils/message-ack-shaping.js';
 import { messageTypeFromMimeTypes } from '../../services/messaging/attachmentMessageType.js';
 import { admitLoadedMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -1428,11 +1428,13 @@ export class MessageHandler {
       // `visible ⇔ auteur ET lecteur`, fail-CLOSED si la liste des lecteurs est
       // inconnue — composée avec le scellement de la citation d'un éphémère
       // déjà échu pour un lecteur (#8562) dans `resolvePeerBroadcastSplit`.
-      const { quote, peerPayload, hiddenKeys, payloadForKey, quotedDeathOf } =
+      const { quote, peerPayload, senderPayload: authorPayload, hiddenKeys, payloadForKey, quotedDeathOf } =
         await resolvePeerBroadcastSplit(this.prisma, {
           senderUserId,
+          conversationId: normalizedId,
           sharedParticipants,
           broadcastPayload,
+          senderPayload,
           userRoom: (key) => ROOMS.user(key),
           quoted: message.replyTo,
           senderKeys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId],
@@ -1470,13 +1472,13 @@ export class MessageHandler {
       emitMessageNewBestEffort({
         io: this.io,
         room,
-        senderPayload,
+        senderPayload: authorPayload,
         peerPayload,
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket,
         hiddenKeys,
-        withheldKeys: maskedReadersOf(message),
+        withheldKeys: withheldFromReply(quote, maskedReadersOf(message)),
         payloadForKey,
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)

@@ -91,16 +91,24 @@ const ROOM = { kind: 'room' } as const;
 
 const queueKeyOf = (participant: ReaderRow): string => participant.userId ?? participant.id;
 
-export async function translationReaders(
+/** Les participants vivants dont le plancher cache un message, et `complete: false` quand on ne sait pas tous les nommer. */
+export type ReadersBelowFloor = {
+  readonly complete: boolean;
+  readonly rows: ReadonlyArray<ReaderRow & HistoryFloorJoin>;
+  /** Le lien d'entrée n'a pas pu être lu : `rows` porte alors TOUS les suspects, sous plancher ou non. */
+  readonly floorsUnreadable: boolean;
+};
+
+/**
+ * Qui a `messageCreatedAt` sous son plancher d'historique. Site UNIQUE du balayage par audience : le message diffusé
+ * ({@link translationReaders}) et le message qu'il CITE (`loadSealedQuoteAudience`, #26215) posent la même question.
+ */
+export async function readersBelowFloor(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
   conversationId: string,
   messageCreatedAt: Date | null,
-  now: Date = new Date(),
-  options?: TranslationReadersOptions,
-): Promise<TranslationReaders> {
-  const cap = options?.cap;
-  const masked = options?.maskedReaders;
-  const nobodyMasked = masked === undefined || masked.size === 0;
+  options: { readonly cap?: number; readonly scanLabel: string },
+): Promise<ReadersBelowFloor> {
   // Sans date de message, il n'y a RIEN à rétrécir : la loi lit alors le
   // plancher de TOUS les participants et exclut quiconque en a un (fail-closed).
   // `null` plutôt qu'un objet vide — un `AND: [{}]` ne dit rien et se lit comme
@@ -112,7 +120,7 @@ export async function translationReaders(
   // (`ADMITTED_FILE_READER_WHERE`), qui EST `PARTICIPATION_VIVANTE` — une
   // affectation directe, gardée par un témoin de ce lot : le jour où les deux
   // divergent, ce site doit être relu, pas suivre en silence.
-  const suspectsScan = await boundedParticipantRead(
+  const { rows: suspects, complete } = await boundedParticipantRead(
     (scanOptions) =>
       scanLiveParticipants<ReaderRow & HistoryFloorJoin>(
         prisma,
@@ -120,30 +128,47 @@ export async function translationReaders(
         { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
         { ...scanOptions, ...(late === null ? {} : { narrowing: [late] }) },
       ),
-    'translation-readers-suspects',
-    cap,
+    options.scanLabel,
+    options.cap,
   );
+  if (!complete || suspects.length === 0) return { complete, rows: suspects, floorsUnreadable: false };
+
+  const floors = await loadHistoryFloorsFor(prisma, suspects).catch((error: unknown) => {
+    logger.warn('history floors unreadable — every late reader counted below the floor', { conversationId, error });
+    return null;
+  });
+  if (floors === null) return { complete, rows: suspects, floorsUnreadable: true };
+  return {
+    complete,
+    floorsUnreadable: false,
+    rows: suspects.filter((_, index) => {
+      const floor = floors[index] ?? null;
+      return floor !== null && (messageCreatedAt === null || messageCreatedAt < floor);
+    }),
+  };
+}
+
+export async function translationReaders(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
+  conversationId: string,
+  messageCreatedAt: Date | null,
+  now: Date = new Date(),
+  options?: TranslationReadersOptions,
+): Promise<TranslationReaders> {
+  const cap = options?.cap;
+  const masked = options?.maskedReaders;
+  const nobodyMasked = masked === undefined || masked.size === 0;
+  const { rows: blocked, complete } = await readersBelowFloor(prisma, conversationId, messageCreatedAt, {
+    scanLabel: 'translation-readers-suspects',
+    ...(cap === undefined ? {} : { cap }),
+  });
   // Une lecture des suspects tronquée fait disparaître des BLOQUÉS : zéro
   // suspect vu vaut « personne n'est sous plancher », donc la room ENTIÈRE
   // servie. C'est la seule des trois dont la troncature élargit l'audience.
-  if (!suspectsScan.complete) {
+  if (!complete) {
     logger.warn('history floor suspects scan truncated — translation withheld on both channels', { conversationId });
     return UNKNOWN;
   }
-  const suspects = suspectsScan.rows;
-  if (suspects.length === 0 && nobodyMasked) return ROOM;
-
-  const floors = suspects.length === 0 ? [] : await loadHistoryFloorsFor(prisma, suspects).catch((error: unknown) => {
-    logger.warn('history floors unreadable — late readers excluded from the translation', { conversationId, error });
-    return null;
-  });
-
-  const blocked = floors === null
-    ? suspects
-    : suspects.filter((_, index) => {
-        const floor = floors[index] ?? null;
-        return floor !== null && (messageCreatedAt === null || messageCreatedAt < floor);
-      });
   if (blocked.length === 0 && nobodyMasked) return ROOM;
 
   // Les lecteurs restants passent la porte de LECTURE de la passerelle — actif,

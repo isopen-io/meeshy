@@ -2,7 +2,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
 import { readQuoteCascadeAudience, type QuoteCascadePrisma } from '../services/messaging/quoteCascade';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { withoutDeadShareLinks } from '../services/attachments/fileReaderAdmission';
 import { BORN_MASKED_AT } from './maskedReaders';
+import { readersBelowFloor } from './translationReaders';
 
 const logger = enhancedLogger.child({ module: 'QuotedEphemeralAudience' });
 
@@ -12,25 +14,36 @@ export type QuotedEphemeralSubject = {
   readonly sender?: { readonly userId?: string | null } | null;
   readonly ephemeralDuration?: number | null;
   readonly effectFlags?: number | null;
+  readonly createdAt?: Date | string | null;
 };
 
 /**
  * L'auteur de la réponse, par son PARTICIPANT et par son COMPTE : il faut les deux. Une ligne qui sort d'un envoi porte
  * le compte dans `senderId` et le participant dans `senderParticipantId`, alors que le cité garde son participant.
  */
-export type QuotingAuthor = { readonly keys: ReadonlyArray<string | null | undefined> };
+export type QuotingAuthor = {
+  readonly keys: ReadonlyArray<string | null | undefined>;
+  readonly conversationId?: string;
+  /** Les participants que l'appelant tient DÉJÀ : personne arrivé après le cité, et la règle du plancher ne lit rien. */
+  readonly participants?: ReadonlyArray<{ readonly joinedAt: Date; readonly historyVisibleFrom: Date | null | undefined }>;
+};
 
 /**
  * Ce qu'une citation retire, par clé de room personnelle. Deux faits distincts, portés à part parce qu'un même lecteur
- * peut relever des deux (#26082) : `deaths`, la réponse est morte pour lui ; `masked`, le cité lui est masqué.
+ * peut relever des deux (#26082) : `deaths`, la réponse est morte pour lui ; `masked`, le cité lui est masqué, ou se tient
+ * avant son plancher d'historique (#26215).
  * `deathsComplete` à `false` : des morts peuvent manquer, et une sortie qui ne sait pas sceller se tait (#26183).
- * `authorOnly` : masques illisibles, la citation ne va qu'à ces clés, celles de l'auteur. `null` : tous la lisent.
+ * `authorOnly` : masques illisibles, la citation ne va qu'à ces clés, celles de l'auteur. `null` : tous la lisent. VIDE :
+ * plancher illisible, elle ne va à personne.
+ * `barred` : sous plancher ET hors de la porte de lecture (lien d'entrée mort). La room perd ces clés, et leur room
+ * personnelle ne reçoit rien : la variante sans citation porterait encore la réponse.
  */
 export type SealedQuoteAudience = {
   readonly deaths: ReadonlyMap<string, Date>;
   readonly deathsComplete: boolean;
   readonly masked: ReadonlySet<string>;
   readonly authorOnly: ReadonlySet<string> | null;
+  readonly barred?: ReadonlySet<string>;
 };
 
 export const NO_SEALED_QUOTE: SealedQuoteAudience = { deaths: new Map(), deathsComplete: true, masked: new Set(), authorOnly: null };
@@ -63,19 +76,61 @@ export const UNRESOLVED_QUOTE: SealedQuoteAudience = { ...NO_SEALED_QUOTE, death
  * qu'une ligne existe. Masques illisibles, la citation que l'auteur fait de lui-même (ou d'un auteur inconnu) ne va qu'à
  * lui (#26082) : lui seul voit une telle ligne, lui seul peut donc la citer. Cela se décide sans lire les participants,
  * dont la lecture peut échouer aussi. `quoting` à `null` : l'appelant ne lit que les échéances.
+ *
+ * #26215 — `masked` porte aussi qui a le cité sous son plancher d'historique, l'auteur de la réponse compris
+ * ({@link authorQuoteVariant}). Le plancher est celui de `readersBelowFloor`, jamais une seconde loi.
  */
 export async function loadSealedQuoteAudience(
-  prisma: Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'userMessageDeletion'>,
+  prisma: Pick<PrismaClient, 'message' | 'messageStatusEntry' | 'userMessageDeletion' | 'participant' | 'conversationShareLink'>,
   quoted: QuotedEphemeralSubject | null | undefined,
   quoting: QuotingAuthor | null,
   now: Date = new Date(),
 ): Promise<SealedQuoteAudience> {
   if (!quoted?.id) return NO_SEALED_QUOTE;
-  const [cascade, masks] = await Promise.all([
-    readQuoteCascadeAudience(prisma, quoted.id, now),
-    quoting ? bornMasks(prisma, quoted.id, [quoted.senderId, quoted.sender?.userId], quoting) : NO_SEALED_QUOTE,
+  const reading = readQuoteCascadeAudience(prisma, quoted.id, now);
+  if (!quoting) {
+    const { deaths, complete } = await reading;
+    return { ...NO_SEALED_QUOTE, deaths, deathsComplete: complete };
+  }
+  const [cascade, masks, floored] = await Promise.all([
+    reading,
+    bornMasks(prisma, quoted.id, [quoted.senderId, quoted.sender?.userId], quoting),
+    quoting.conversationId === undefined ? NOBODY_FLOORED : flooredReaders(prisma, { ...quoting, conversationId: quoting.conversationId }, quoted.createdAt instanceof Date ? quoted.createdAt : reading.then(({ quotedAt }) => quotedAt), now),
   ]);
-  return { deaths: cascade.deaths, deathsComplete: cascade.complete, masked: masks.masked, authorOnly: masks.authorOnly };
+  return {
+    deaths: cascade.deaths,
+    deathsComplete: cascade.complete,
+    masked: floored?.keys.size ? new Set([...masks.masked, ...floored.keys]) : masks.masked,
+    authorOnly: floored === null ? new Set() : masks.authorOnly,
+    ...(floored?.barred.size ? { barred: floored.barred } : {}),
+  };
+}
+
+type FlooredReaders = { readonly keys: ReadonlySet<string>; readonly barred: ReadonlySet<string> };
+const NOBODY_FLOORED: FlooredReaders = { keys: new Set(), barred: new Set() };
+const keyOf = ({ userId, id }: { readonly userId: string | null; readonly id: string }): string => userId ?? id;
+
+/** Qui a le cité sous son plancher. `null` : on ne sait pas le dire, la citation ne part à personne. */
+async function flooredReaders(
+  prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
+  { conversationId, participants }: QuotingAuthor & { readonly conversationId: string },
+  quotedAt: Date | null | Promise<Date | null>,
+  now: Date,
+): Promise<FlooredReaders | null> {
+  try {
+    const citedAt = await quotedAt;
+    const arrivedAfter = (at: Date | null | undefined): boolean => citedAt === null || (at instanceof Date && at > citedAt);
+    if (participants && !participants.some(({ joinedAt, historyVisibleFrom }) => arrivedAfter(joinedAt) || arrivedAfter(historyVisibleFrom))) return NOBODY_FLOORED;
+    const { complete, floorsUnreadable, rows } = await readersBelowFloor(prisma, conversationId, citedAt, { scanLabel: 'quoted-message-floor' });
+    if (!complete || floorsUnreadable) return null;
+    if (rows.length === 0) return NOBODY_FLOORED;
+    const admitted = new Set((await withoutDeadShareLinks(prisma, rows, now)).map(keyOf));
+    const keys = new Set(rows.map(keyOf));
+    return { keys, barred: new Set([...keys].filter((key) => !admitted.has(key))) };
+  } catch (error) {
+    logger.warn('history floors unreadable — the reply leaves without its quote', { conversationId, error });
+    return null;
+  }
 }
 
 const known = (keys: ReadonlyArray<string | null | undefined>): string[] => keys.filter((key): key is string => Boolean(key));
@@ -119,11 +174,26 @@ export async function withDeadReplyReaders(
   return deaths.size === 0 ? excluded : new Set([...excluded, ...deaths.keys()]);
 }
 
-const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });
+export const withoutQuote = <T extends object>(payload: T): T => ({ ...payload, replyToId: undefined, replyTo: undefined });
 
 /** Les clés que la room ne peut pas servir : chacune reçoit sa variante ({@link sealedQuoteVariant}). */
 export const sealedQuoteReaders = ({ deaths, masked, authorOnly }: SealedQuoteAudience): ReadonlySet<string> =>
   new Set([...deaths.keys(), ...masked, ...(authorOnly ?? [])]);
+
+/**
+ * Les mêmes, moins l'auteur de la réponse, que sa propre charge sert. Un auteur SANS compte sous plancher reste nommé :
+ * aucune room de compte ne l'écarte de la diffusion commune.
+ */
+export const peerQuoteReaders = (audience: SealedQuoteAudience, author: { readonly userId: string | null; readonly keys: ReadonlyArray<string | null | undefined> }): string[] =>
+  [...sealedQuoteReaders(audience)].filter((key) => !author.keys.includes(key) || (author.userId === null && audience.masked.has(key)));
+
+/** L'écho à l'auteur : sa réponse entière, sans la citation quand le cité est avant SON plancher, ou qu'on ne sait pas. */
+export const authorQuoteVariant = <T extends object>({ masked, authorOnly }: SealedQuoteAudience, keys: QuotingAuthor['keys'], payload: T): T =>
+  authorOnly?.size === 0 || known(keys).some((key) => masked.has(key)) ? withoutQuote(payload) : payload;
+
+/** Qui ne reçoit RIEN de la réponse : ceux à qui la ligne est masquée, et {@link SealedQuoteAudience.barred}. */
+export const withheldFromReply = ({ barred }: SealedQuoteAudience, masked: ReadonlySet<string>): ReadonlySet<string> =>
+  barred ? new Set([...masked, ...barred]) : masked;
 
 /** La charge COMMUNE de la room : sans citation dès qu'on ne sait pas à qui la taire. */
 export const commonQuoteVariant = <T extends object>({ authorOnly }: SealedQuoteAudience, payload: T): T => (authorOnly ? withoutQuote(payload) : payload);

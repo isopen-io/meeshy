@@ -5,9 +5,10 @@ import {
 } from '../services/preferences/forward-source-visibility';
 import {
   commonQuoteVariant,
+  authorQuoteVariant,
   loadSealedQuoteAudience,
+  peerQuoteReaders,
   quotedDeathFor,
-  sealedQuoteReaders,
   sealedQuoteVariant,
   type QuotedEphemeralSubject,
   type SealedQuoteAudience,
@@ -31,6 +32,7 @@ export type PeerBroadcastSplit<T> = {
   /** L'audience de la citation, pour les sorties qui suivent (`mention:created`, #26183). */
   readonly quote: SealedQuoteAudience;
   readonly peerPayload: T;
+  readonly senderPayload: T;
   readonly hiddenRooms: string[];
   readonly hiddenKeys: ReadonlySet<string>;
   readonly payloadForKey: (key: string) => T;
@@ -42,7 +44,9 @@ export async function resolvePeerBroadcastSplit<T extends object>(
   prisma: PrismaClient,
   params: {
     readonly senderUserId: string | null;
-    readonly sharedParticipants: ReadonlyArray<{ userId: string | null }> | undefined;
+    readonly conversationId: string;
+    readonly sharedParticipants: ReadonlyArray<{ userId: string | null; joinedAt: Date; historyVisibleFrom: Date | null | undefined }> | undefined;
+    readonly senderPayload: T;
     readonly broadcastPayload: T;
     readonly userRoom: (key: string) => string;
     readonly quoted: QuotedEphemeralSubject | null | undefined;
@@ -52,12 +56,16 @@ export async function resolvePeerBroadcastSplit<T extends object>(
 ): Promise<PeerBroadcastSplit<T>> {
   const [forward, sealed] = await Promise.all([
     resolveForwardSourceBroadcastPayload(prisma, params),
-    loadSealedQuoteAudience(prisma, params.quoted, { keys: params.senderKeys }),
+    loadSealedQuoteAudience(prisma, params.quoted, {
+      keys: params.senderKeys,
+      conversationId: params.conversationId,
+      ...(params.sharedParticipants ? { participants: params.sharedParticipants } : {}),
+    }),
   ]);
   const hiddenForward = forward.forwardSourceHiddenUserIds;
   const hiddenKeys = new Set([
     ...hiddenForward,
-    ...[...sealedQuoteReaders(sealed)].filter((key) => !params.senderKeys.includes(key)),
+    ...peerQuoteReaders(sealed, { userId: params.senderUserId, keys: params.senderKeys }),
   ]);
   const payloadForKey = (key: string): T =>
     sealedQuoteVariant(
@@ -68,6 +76,7 @@ export async function resolvePeerBroadcastSplit<T extends object>(
   return {
     quote: sealed,
     peerPayload: commonQuoteVariant(sealed, forward.peerPayload),
+    senderPayload: authorQuoteVariant(sealed, params.senderKeys, params.senderPayload),
     hiddenRooms: [...hiddenKeys].map(params.userRoom),
     hiddenKeys,
     payloadForKey,

@@ -61,7 +61,8 @@ import { enqueueOfflineReactionEvent, type ReactionOfflineQueueParams } from './
 import { wireCallEvents } from './callEventsWiring';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from './offlineParticipantQueue';
 import { maskedReadersOf } from './maskedReaders';
-import { commonQuoteVariant, loadSealedQuoteAudience, sealedQuoteReaders, sealedQuoteVariant } from './quotedEphemeralAudience';
+import { fetchParticipantSuperset } from './participant-superset';
+import { authorQuoteVariant, commonQuoteVariant, loadSealedQuoteAudience, peerQuoteReaders, sealedQuoteVariant, withheldFromReply } from './quotedEphemeralAudience';
 import { emitUnreadCountsToRecipients } from './emitUnreadCountsToRecipients';
 import { bridgeComputed, bridgeNotComputed } from './unreadBridgeField.js';
 import { stripClientMessageId } from './utils/message-ack-shaping.js';
@@ -3022,8 +3023,11 @@ export class MeeshySocketIOManager {
       // de la room : une diffusion commune ne peut pas porter leur échéance.
       // Leur exclusion désactive le filtre de langue, qui ne sait pas exclure
       // de room utilisateur (même règle que le chemin WS).
-      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId] });
-      const sealedKeys = [...sealedQuoteReaders(sealedQuote)].filter((key) => key !== senderUserId && key !== message.senderId && !sealedQuote.authorOnly?.has(key));
+      // #26215 — une réponse avance la lecture des participants que la synchro de liste ferait de toute façon.
+      const participants = message.replyTo ? await fetchParticipantSuperset(this.prisma, normalizedId, 'rest-zmq', { without: maskedReadersOf(message) }) : undefined;
+      const senderKeys = [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId];
+      const sealedQuote = await loadSealedQuoteAudience(this.prisma, message.replyTo, { keys: senderKeys, conversationId: normalizedId, participants });
+      const sealedKeys = peerQuoteReaders(sealedQuote, { userId: senderUserId, keys: senderKeys });
       // L'émission — la même cascade que le chemin socket, et la remise par
       // destinataire avec adresses signées pour un message dont une pièce se
       // lit par lecteur (#9646) : `messageNewEmission.ts`. Aucun socket
@@ -3057,13 +3061,13 @@ export class MeeshySocketIOManager {
       emitMessageNewBestEffort({
         io: this.io,
         room,
-        senderPayload,
+        senderPayload: authorQuoteVariant(sealedQuote, senderKeys, senderPayload),
         peerPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
         senderUserId,
         senderParticipantId: message.senderId,
         senderSocket: null,
         hiddenKeys: sealedKeys,
-        withheldKeys: maskedReadersOf(message),
+        withheldKeys: withheldFromReply(sealedQuote, maskedReadersOf(message)),
         payloadForKey: (key) => sealedQuoteVariant(sealedQuote, key, broadcastPayload),
         emitByLanguage: process.env.SOCKET_LANG_FILTER === 'true'
           ? (payload, exclusion) => this._emitMessageNewByLanguage(room, payload, exclusion, onLiveEmissionError)
@@ -3083,7 +3087,7 @@ export class MeeshySocketIOManager {
         // (cycle 84).
         safeBroadcast(
           'message:new (sender socket)',
-          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, senderPayload),
+          () => senderSocket.emit(SERVER_EVENTS.MESSAGE_NEW, authorQuoteVariant(sealedQuote, senderKeys, senderPayload)),
           (error) => logger.error('message:new sender-socket emission failed — offline replay unaffected', { conversationId: normalizedId, messageId: message.id, error }),
         );
       }
@@ -3134,7 +3138,7 @@ export class MeeshySocketIOManager {
           },
           {
             normalizedId,
-            message,
+            message, participants,
             broadcastPayload: commonQuoteVariant(sealedQuote, broadcastPayload),
             resolvedSenderId, quotedDeaths: sealedQuote,
             // UN seul hook par lecteur : la décision a composé le scellement et
