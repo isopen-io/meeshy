@@ -10,6 +10,7 @@ import {
   sealedQuoteReaders,
   sealedQuoteVariant,
   type QuotedEphemeralSubject,
+  type SealedQuoteAudience,
 } from './quotedEphemeralAudience';
 
 /**
@@ -27,6 +28,8 @@ import {
  * hors ligne rejoue la même variante (`resolvePayloadForReader`).
  */
 export type PeerBroadcastSplit<T> = {
+  /** L'audience de la citation, pour les sorties qui suivent (`mention:created`, #26183). */
+  readonly quote: SealedQuoteAudience;
   readonly peerPayload: T;
   readonly hiddenRooms: string[];
   readonly hiddenKeys: ReadonlySet<string>;
@@ -63,6 +66,7 @@ export async function resolvePeerBroadcastSplit<T extends object>(
       hiddenForward.has(key) ? withoutForwardSourceOrItsPath(forward.peerPayload) : forward.peerPayload,
     );
   return {
+    quote: sealed,
     peerPayload: commonQuoteVariant(sealed, forward.peerPayload),
     hiddenRooms: [...hiddenKeys].map(params.userRoom),
     hiddenKeys,

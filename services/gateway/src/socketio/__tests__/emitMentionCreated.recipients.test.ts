@@ -23,6 +23,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
+import { NO_SEALED_QUOTE } from '../quotedEphemeralAudience';
 
 import { emitMentionCreated } from '../emitMentionCreated';
 
@@ -107,6 +108,7 @@ const baseParams = {
   editorUserId: 'u-alice',
   content: 'texte APRÈS édition',
   timestamp: NOW,
+  quote: NO_SEALED_QUOTE,
 };
 
 describe('emitMentionCreated — la porte des destinataires NOMMÉS', () => {

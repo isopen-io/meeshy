@@ -20,7 +20,7 @@ import {
   keepAliveForReader,
   keepAliveForReaderAcrossConversations,
   loadInheritedEphemeralDeadlines,
-  loadQuoteCascadeAudience,
+  readQuoteCascadeAudience,
   loadQuoteDescendants,
   withInheritedExpiry,
 } from '../quoteCascade';
@@ -249,8 +249,9 @@ describe('les réponses d\'un message qui meurt, pour les annonces et la destruc
       ],
     );
 
-    const audience = await loadQuoteCascadeAudience(prisma, 'reponse', new Date(CONSUMED.getTime() + 1000));
+    const audience = await readQuoteCascadeAudience(prisma, 'reponse', new Date(CONSUMED.getTime() + 1000));
 
-    expect([...audience.entries()]).toEqual([['u-lecteur', CONSUMED]]);
+    expect([...audience.deaths.entries()]).toEqual([['u-lecteur', CONSUMED]]);
+    expect(audience.complete).toBe(true);
   });
 });

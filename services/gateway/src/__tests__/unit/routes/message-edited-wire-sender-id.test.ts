@@ -165,7 +165,8 @@ jest.mock('../../../utils/conversation-id-cache', () => ({
   resolveConversationId: jest.fn<any>(async () => '507f1f77bcf86cd799439022'),
 }));
 
-jest.mock('../../../socketio/emitMentionCreated', () => ({ emitMentionCreated: jest.fn() }));
+const mockEmitMentionCreated = jest.fn<any>();
+jest.mock('../../../socketio/emitMentionCreated', () => ({ emitMentionCreated: (...args: any[]) => mockEmitMentionCreated(...args) }));
 
 const mockBroadcastMessageMutation = jest.fn<any>().mockResolvedValue(undefined);
 jest.mock('../../../socketio/broadcastMessageMutation', () => ({
@@ -437,6 +438,10 @@ describe('`message:edited` — le `senderId` du fil est un `User.id`, sur les TR
         expect(sealedQuoteVariant(sealedQuoteAudience, 'someone-else', payload)).toBe(payload);
         expect(res.statusCode).toBe(200);
         expect(res.body.includes('le texte APRÈS')).toBe(reader !== USER_ID);
+        for (const output of [mockReconcileEditedMentions, mockEmitMentionCreated]) {
+          const { quote } = output.mock.calls.at(-1)![0] as any;
+          expect([quote.deathsComplete, [...quote.deaths]]).toEqual([true, [[reader, diedAt]]]);
+        }
         await app.close();
       });
 
