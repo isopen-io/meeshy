@@ -205,7 +205,8 @@ struct ConversationAppearanceSheet: View {
                 ForEach(WallpaperPackOptions.packs(installed: installedWallpapers, catalog: catalog)) { pack in
                     ForEach(pack.designs) { design in
                         tile(
-                            label: catalog.designName(design.key, language: language) ?? design.key,
+                            label: ServedAppearanceStore.shared.designLabel(design.key, pack: pack.slug, domain: .wallpaper,
+                                                                            language: language, catalog: catalog),
                             selected: appearance.background == .design(pack: pack.slug, design: design.key)
                         ) {
                             AppearanceDesignView(design: design, isDark: isDark, accentHex: effectiveAccent)

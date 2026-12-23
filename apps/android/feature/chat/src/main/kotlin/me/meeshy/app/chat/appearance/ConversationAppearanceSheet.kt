@@ -192,7 +192,7 @@ internal fun ConversationAppearanceSheet(
                     ui.packs.forEach { pack ->
                         items(pack.designs, key = { "design-${pack.slug}-${it.key}" }) { design ->
                             Tile(
-                                label = catalog.designName(design.key, language) ?: design.key,
+                                label = catalog.designName(design.key, language, pack = pack.slug) ?: design.key,
                                 selected = appearance.background == ConversationBackground.Design(pack.slug, design.key),
                                 accent = accent,
                                 onClick = { haptics.light(); viewModel.selectDesign(pack.slug, design.key) },

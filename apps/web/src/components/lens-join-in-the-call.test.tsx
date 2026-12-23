@@ -87,6 +87,49 @@ describe('LensJoinCallButton selon la présence de l’onglet (#24243)', () => {
   });
 });
 
+/**
+ * #24306 — la pastille dit son état par sa COULEUR, comme iOS (`ConversationPreviewLine.swift`) : capsule pleine en
+ * primaire pour « Joindre », au vert de la ligne pour « Dedans ». Des RÔLES du design system, jamais une couleur
+ * écrite ici : `check-jetons.mjs` tient l'AA de chaque paire (encre, fond) dans les deux schémas.
+ */
+describe('LensJoinCallButton : la couleur dit l’état (#24306)', () => {
+  const pillOf = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-lens-join-pill]')!;
+
+  test('« Joindre » : capsule pleine primaire, encre et anneau de la primaire', async () => {
+    const pill = pillOf(await mountButton(() => {}));
+    expect(pill.classList.contains('bg-brand')).toBe(true);
+    expect(pill.classList.contains('text-on-brand')).toBe(true);
+    expect(pill.classList.contains('bg-ok')).toBe(false);
+    expect(pill.style.color).toBe('');
+    expect(pill.style.backgroundColor).toBe('');
+    expect(pill.closest('button')?.style.outlineColor).toBe('var(--color-brand)');
+  });
+
+  test('« Dedans » : capsule pleine verte, encre et anneau du vert', async () => {
+    callStore.setState({ call: callIn({ kind: 'connected' }) });
+    const pill = pillOf(await mountButton(() => {}));
+    expect(pill.classList.contains('bg-ok')).toBe(true);
+    expect(pill.classList.contains('text-on-state')).toBe(true);
+    expect(pill.classList.contains('bg-brand')).toBe(false);
+    expect(pill.style.color).toBe('');
+    expect(pill.style.backgroundColor).toBe('');
+    expect(pill.closest('button')?.style.outlineColor).toBe('var(--color-ok)');
+  });
+
+  test('la pastille ne dit qu’un MOT : le logo d’appel vit en tête de ligne, jamais une seconde fois ici', async () => {
+    const video = await mounter.mount(
+      <LensJoinCallButton request={{ ...REQUEST, media: 'video' }} label="Rejoindre l’appel avec Awa" text="Joindre" inside={INSIDE} onJoin={() => {}} onReturn={() => {}} />,
+    );
+    expect(pillOf(video).querySelector('svg')).toBeNull();
+    expect(pillOf(video).textContent).toBe('Joindre');
+    mounter.unmountAll();
+    callStore.setState({ call: callIn({ kind: 'connected' }) });
+    const inside = pillOf(await mountButton(() => {}));
+    expect(inside.querySelector('svg')).toBeNull();
+    expect(inside.textContent).toBe('Dedans');
+  });
+});
+
 describe('LensRow pose les mots du catalogue sur la pastille (#24243, iOS `LiveCallSelfCopy`)', () => {
   const conversation = {
     id: 'c-1',

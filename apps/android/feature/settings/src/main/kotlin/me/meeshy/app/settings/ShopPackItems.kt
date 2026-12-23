@@ -71,10 +71,10 @@ object EmbeddedShopContents {
     fun of(catalog: AppearanceCatalog, domain: AppearancePackDomain, slug: String, language: String): ShopPackContents {
         val items = when (domain) {
             AppearancePackDomain.WALLPAPER -> catalog.wallpaperPacks.firstOrNull { it.slug == slug }?.designs?.map { design ->
-                ShopItem(domain, slug, design.key, catalog.designName(design.key, language) ?: design.key, ShopItemArt.Wallpaper(design))
+                ShopItem(domain, slug, design.key, catalog.designName(design.key, language, pack = slug) ?: design.key, ShopItemArt.Wallpaper(design))
             }
             AppearancePackDomain.BANNER -> catalog.bannerPacks.firstOrNull { it.slug == slug }?.designs?.map { design ->
-                ShopItem(domain, slug, design.key, catalog.designName(design.key, language) ?: design.key, ShopItemArt.Banner(design))
+                ShopItem(domain, slug, design.key, catalog.designName(design.key, language, pack = slug) ?: design.key, ShopItemArt.Banner(design))
             }
             AppearancePackDomain.AVATAR_RING -> catalog.ringPacks.firstOrNull { it.slug == slug }?.rings?.map { ring ->
                 ShopItem(domain, slug, ring.key, catalog.ringName(ring.key, language) ?: ring.key, ShopItemArt.Ring(ring))
