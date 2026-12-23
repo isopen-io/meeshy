@@ -102,5 +102,8 @@ internal fun CardOp.verticalSpan(): ClosedFloatingPointRange<Double>? = when (th
     is CardOp.Dot -> (y - radius)..(y + radius)
     is CardOp.Picture -> y..(y + maxOf(0.0, height))
     is CardOp.Chain -> (y - size)..(y + size)
+    is CardOp.Glyph -> (y - size)..(y + size)
+    is CardOp.Fade -> y..(y + maxOf(0.0, height))
+    is CardOp.Live -> y..(y + maxOf(0.0, height))
     is CardOp.Group -> null
 }

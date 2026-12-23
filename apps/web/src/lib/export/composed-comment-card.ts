@@ -1,4 +1,5 @@
 import {
+  postCommentCardBlocks,
   postCommentCardDefaultHeadMediaIndex,
   postCommentCardFallsBackToCommentAlone,
   postCommentCardInitialChoice,
@@ -21,6 +22,7 @@ import { readableTextOf } from '@/lib/links/link-reading';
 import { isStoryExpired, storyMediaUrl, type StoryPlaybackStory } from '@/lib/stories/playback';
 
 import { commentCardMediaOf, commentCardMediaWithSticker } from './comment-card-subject';
+import { cardKindOf } from './imager-kind';
 import type { MessageCardMediaItem, MessageCardSubject } from './message-card-subject';
 
 /**
@@ -133,6 +135,7 @@ export function postCommentMessageCardSubjectOf(source: PostCommentSource, choic
   const subject = postCommentCardSubject(source, { ...choice, foldedLabel: labels.folded });
   if (subject === null) return null;
   return {
+    kind: cardKindOf({ support: source.post?.type ?? null, supportPainted: postCommentCardBlocks(source, choice)[0]?.kind === 'post', comment: true }),
     quoted: subject.quoted,
     reply: replyOf(subject, labels.thread),
     sentAt: new Date(subject.sentAt),

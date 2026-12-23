@@ -201,6 +201,34 @@ http:
       observability:
         accessLogs: false
 
+    # #25968 — même repli hors du journal pour l'aperçu d'un site externe : l'adresse
+    # demandée voyage dans la chaîne de requête, que le journal d'accès écrirait.
+    gateway-link-preview-unavailable:
+      rule: "Host(`gate.meeshy.me`) && PathPrefix(`/api/v1/link-preview`)"
+      priority: 2
+      entryPoints:
+        - "websecure"
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - "gateway-unavailable-cors-prod"
+      service: gateway-unavailable
+      observability:
+        accessLogs: false
+
+    gateway-staging-link-preview-unavailable:
+      rule: "Host(`gate.staging.meeshy.me`) && PathPrefix(`/api/v1/link-preview`)"
+      priority: 2
+      entryPoints:
+        - "websecure"
+      tls:
+        certResolver: letsencrypt
+      middlewares:
+        - "gateway-unavailable-cors-staging"
+      service: gateway-unavailable
+      observability:
+        accessLogs: false
+
   services:
     gateway-unavailable:
       loadBalancer:

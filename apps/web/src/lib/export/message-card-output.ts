@@ -23,19 +23,8 @@ export function cardOutputsOf(media: readonly CardMedia[], living: { readonly sc
   return ['image'];
 }
 
-/** La vidéo exportée : au plus trente secondes — une carte se partage, elle ne remplace pas le média. */
-export const MAX_VIDEO_MS = 30_000;
-/** Le GIF : quatre secondes au plus, dix images par seconde — son poids reste celui d'une image. */
-export const MAX_GIF_MS = 4_000;
+/** Un GIF : dix images par seconde — sa durée est celle de l'extrait (`imager-clip.ts`), six secondes au plus. */
 export const GIF_FPS = 10;
-/** Sans durée connue, on anime six secondes. */
-const UNKNOWN_DURATION_MS = 6_000;
-
-/** La durée animée : celle du premier média temporel, bornée par le format. */
-export function motionDurationOf(params: { readonly output: Exclude<CardOutput, 'image'>; readonly mediaDurationMs: number | null }): number {
-  const known = params.mediaDurationMs !== null && Number.isFinite(params.mediaDurationMs) && params.mediaDurationMs > 0 ? params.mediaDurationMs : UNKNOWN_DURATION_MS;
-  return Math.min(known, params.output === 'gif' ? MAX_GIF_MS : MAX_VIDEO_MS);
-}
 
 /** Le premier conteneur que l'enregistreur du navigateur sait écrire — la loi unique, MP4 d'abord (lu partout). */
 export function pickRecorderType(isTypeSupported: (type: string) => boolean): string | null {

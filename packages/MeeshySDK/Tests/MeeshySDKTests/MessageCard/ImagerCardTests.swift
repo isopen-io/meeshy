@@ -146,16 +146,16 @@ struct ImagerCardTests {
         #expect(Self.card(whole, hidden: [.text]).subject.reply.thread.isEmpty)
     }
 
-    @Test func leLienSEnregistreEtUnFormatDAvantLePeintEnCarteSousLeTexte() {
+    @Test func leLienSEnregistreEtUnFormatDAvantPrendLeDefautSousLeTexte() {
         var format = MessageCardFormat.initial
         format.disposition.linkForm = .banner
         format.disposition.linkPlace = .above
         #expect(MessageCardFormat.parse(format.serialized) == format)
         let older = #"{"template":"aurore.rond.orbite","showConversationTitle":false,"showAuthors":true,"showDate":false,"anonymizeQuoted":false,"anonymizeReply":false}"#
-        #expect(MessageCardFormat.parse(older)?.disposition.linkForm == .card)
+        #expect(MessageCardFormat.parse(older)?.disposition.linkForm == .content)
         #expect(MessageCardFormat.parse(older)?.disposition.linkPlace == .below)
         let renamed = older.replacingOccurrences(of: "}", with: #","linkForm":"affiche","linkPlace":"autour"}"#)
-        #expect(MessageCardFormat.parse(renamed)?.disposition.linkForm == .card)
+        #expect(MessageCardFormat.parse(renamed)?.disposition.linkForm == .content)
         #expect(MessageCardFormat.parse(renamed)?.disposition.linkPlace == .below)
     }
 

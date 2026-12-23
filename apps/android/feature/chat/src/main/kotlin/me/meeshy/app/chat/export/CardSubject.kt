@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import me.meeshy.sdk.model.MessageExit
+import me.meeshy.sdk.model.card.PostCommentCardContent
+import me.meeshy.sdk.model.imagine.CardNameMask
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.bubble.BubbleContent
 
@@ -13,7 +15,15 @@ data class CardPart(
     val handle: String? = null,
     /** Les entrées du fil quand ce bloc en porte un, chacune à son niveau ([CardThread]) ; vide sinon. */
     val thread: List<CardThreadLine> = emptyList(),
+    /** Ce qui recouvre [author] sur la carte : il vaut alors le mot « Anonyme », jamais le nom ([CardNaming]). */
+    val mask: CardNameMask? = null,
+    /** [author] titre un fil et ne nomme personne ; [fallbackHeading] le remplace s'il répète un nom tu. */
+    val heading: Boolean = false,
+    val fallbackHeading: String? = null,
 )
+
+/** Qui a posté un média ; [quoted] : il appartient au bloc de la citation et en suit le traitement. */
+data class CardMediaAuthor(val name: String, val handle: String?, val quoted: Boolean = false)
 
 data class CardSubject(
     val quoted: CardPart?,
@@ -25,9 +35,22 @@ data class CardSubject(
     val media: List<CardMedia> = emptyList(),
     /** Le visuel du support d'un commentaire, qui ouvre la carte en grand (#13922, iOS `MessageCardHero`). */
     val hero: CardMedia? = null,
+    /** Le son que la carte joue ; elle n'en montre qu'un. */
+    val sound: CardSound? = null,
+    /** Ce qu'elle montre d'une publication ou d'un commentaire ; `null` : un message, qui n'a pas de type. */
+    val content: PostCommentCardContent? = null,
 ) {
-    /** Les pseudos sont-ils connus ? « pseudo au lieu du nom » n'existe qu'alors. */
-    val hasHandles: Boolean get() = reply.handle != null || quoted?.handle != null
+    /** Un pseudo connu dans le bloc de la réponse, ou dans celui de la citation : « Pseudo » ne s'offre qu'alors. */
+    fun handleOf(quoted: Boolean): String? = when {
+        quoted && this.quoted?.handle != null -> this.quoted.handle
+        !quoted && reply.handle != null -> reply.handle
+        else -> reply.thread.firstOrNull { it.quoted == quoted && it.handle != null }?.handle
+    }
+
+    /** Quelqu'un d'autre que l'auteur de la réponse y parle : la citation, ou les lignes d'un fil autour d'elle. */
+    val hasQuotedVoice: Boolean get() = quoted != null || reply.thread.any { it.quoted }
+
+    val hasMediaAuthors: Boolean get() = media.any { it.author != null }
 
     /** Tout ce que la carte peint d'une image, le visuel du support d'abord : ce que l'atelier charge à l'ouverture. */
     val pictured: List<CardMedia> get() = listOfNotNull(hero) + media
@@ -41,7 +64,7 @@ enum class CardRefusal { DELETED, NOTICE, PROTECTED, SEALED, QUOTES_PROTECTED, E
 data class CardLanguage(val code: String, val text: String)
 
 /**
- * CE QU'UNE CARTE A LE DROIT DE MONTRER — miroir (texte, photos, vidéos) de `MessageCardSubject.swift`.
+ * CE QU'UNE CARTE A LE DROIT DE MONTRER — miroir de `MessageCardSubject.swift`.
  *
  * GARDE : un message protégé (vue unique, flouté, éphémère, supprimé, avis système, chiffré
  * illisible ici) ne s'exporte pas. Une image est une copie qu'on partage : ce qui ne se copie pas
@@ -59,7 +82,7 @@ object CardSubjects {
         val offer = bubble.exitOffer
         if (offer.quotesProtectedContent) return CardRefusal.QUOTES_PROTECTED
         if (!offer.offers(MessageExit.IMAGINE) || CardMediaPicking.isProtected(bubble)) return CardRefusal.PROTECTED
-        if (CardText.nonBlank(bubble.text) == null && CardMediaPicking.paintable(bubble).isEmpty()) return CardRefusal.EMPTY
+        if (CardText.nonBlank(bubble.text) == null && CardMediaPicking.paintable(bubble).isEmpty() && CardMediaPicking.sound(bubble) == null) return CardRefusal.EMPTY
         return null
     }
 
@@ -90,7 +113,8 @@ object CardSubjects {
             quoted = quote(bubble, viewer),
             reply = reply,
             sentAtMillis = bubble.createdAtIso?.let { isoToEpochMillisOrNull(it) } ?: nowMillis,
-            media = CardMediaPicking.paintable(bubble),
+            media = CardMediaPicking.paintable(bubble).map { it.copy(author = CardMediaAuthor(reply.author, reply.handle)) },
+            sound = CardMediaPicking.sound(bubble),
         )
     }
 

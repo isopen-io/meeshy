@@ -62,7 +62,7 @@ private fun optionsRoom(): Dp = 66.dp + with(LocalDensity.current) { 34.sp.toDp(
  * zone garde sa hauteur d'une facette à l'autre : l'aperçu ne saute pas.
  */
 @Composable
-internal fun CardExportTray(state: CardExportState, card: ImagerCard, modelThumbs: CardModelThumbSource, modifier: Modifier = Modifier) {
+internal fun CardExportTray(state: CardExportState, card: ImagerCard, modelThumbs: CardModelThumbSource, preview: CardPreviewPlayer, modifier: Modifier = Modifier) {
     val facts = state.factsOf(card)
     val sections = ImagerFacets.sections(facts)
     val facet = state.facetShown(facts)
@@ -75,7 +75,7 @@ internal fun CardExportTray(state: CardExportState, card: ImagerCard, modelThumb
                 .background(MeeshyTheme.tokens.surfaceFill)
                 .padding(top = MeeshySpacing.sm),
         ) {
-            OptionsZone(facet, optionsRoom() + if (facets.size > 1) 0.dp else CHIPS_ROOM) { shown -> ImagerOptions(shown, state, card, modelThumbs) }
+            OptionsZone(facet, optionsRoom() + if (facets.size > 1) 0.dp else CHIPS_ROOM) { shown -> ImagerOptions(shown, state, card, modelThumbs, preview) }
             if (facets.size > 1) FacetRow(facet, facets, state::open)
             SectionBar(facet.section, sections.map { it.section }) { state.enter(it, facts) }
         }

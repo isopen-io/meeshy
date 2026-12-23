@@ -152,9 +152,11 @@ extension MessageCardOp {
         switch self {
         case let .text(text) where text.rotation == 0: return (text.y - text.font.size * 1.3)...(text.y + text.font.size * 0.5)
         case let .bar(rect), let .panel(rect): return rect.y...(rect.y + max(0, rect.height))
+        case let .fade(fade): return fade.rect.y...(fade.rect.y + max(0, fade.rect.height))
         case let .separator(line): return (line.y - line.radius - line.lineWidth)...(line.y + line.radius + line.lineWidth)
         case let .dot(dot): return (dot.y - dot.radius)...(dot.y + dot.radius)
         case let .media(media): return media.y...(media.y + max(0, media.height))
+        case let .mask(line): return (line.y - line.overflow)...(line.y + line.height + line.overflow)
         case let .glyph(glyph): return (glyph.y - glyph.size)...(glyph.y + glyph.size)
         case .text, .group: return nil
         }

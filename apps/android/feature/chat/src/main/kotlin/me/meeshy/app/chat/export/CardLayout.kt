@@ -1,8 +1,10 @@
 package me.meeshy.app.chat.export
 
+import me.meeshy.sdk.model.imagine.CardClipWindow
 import me.meeshy.sdk.model.imagine.CardFraming
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
 import me.meeshy.sdk.model.imagine.CardMediaPlace
+import me.meeshy.sdk.model.imagine.CardPaintedName
 import me.meeshy.sdk.model.imagine.ImagerTouch
 
 enum class CardAlignment { LEFT, RIGHT, CENTER }
@@ -15,6 +17,8 @@ sealed interface CardOp {
     data class Text(
         val text: String, val x: Double, val y: Double, val font: CardFont, val color: CardColor,
         val align: CardAlignment, val direction: CardTextDirection, val pinned: Boolean = false,
+        /** Les caractères qu'un masque recouvre : le peintre les cache sans les écrire. */
+        val masks: List<CardTextMask> = emptyList(),
     ) : CardOp
 
     /** Un filet plein, aux bouts arrondis. */
@@ -42,6 +46,17 @@ sealed interface CardOp {
         val corners: CardCorners? = null, val framing: CardFraming = CardFraming.CENTERED,
     ) : CardOp
 
+    /** Un voile vertical, de [from] en haut à [to] en bas. */
+    data class Fade(
+        val x: Double, val y: Double, val width: Double, val height: Double, val corners: CardCorners, val from: CardColor, val to: CardColor,
+    ) : CardOp
+
+    /** Un pictogramme centré sur ([x], [y]), inscrit dans un carré de côté [size]. */
+    data class Glyph(val glyph: CardGlyph, val x: Double, val y: Double, val size: Double, val color: CardColor) : CardOp
+
+    /** Ce qui suit l'instant sans rien déplacer : le lecteur d'un son, sa transcription. [at] rend l'image fixe à `null`. */
+    class Live(val x: Double, val y: Double, val width: Double, val height: Double, val at: (CardMoment?) -> List<CardOp>) : CardOp
+
     /** Des opérations peintes ensemble, tournées de [rotation] radians autour de (cx, cy). */
     data class Group(val rotation: Double, val cx: Double, val cy: Double, val ops: List<CardOp>) : CardOp
 }
@@ -53,12 +68,17 @@ enum class CardPartId(val touch: ImagerTouch) {
     LINK(ImagerTouch.CONNECTOR),
     REPLY(ImagerTouch.REPLY),
     MEDIA(ImagerTouch.MEDIA),
+    TRANSCRIPT(ImagerTouch.TRANSCRIPT),
     WEB_LINK(ImagerTouch.LINK),
+    KIND(ImagerTouch.KIND),
+    AUTHOR(ImagerTouch.AUTHOR),
+    QUOTED_AUTHOR(ImagerTouch.QUOTED_AUTHOR),
     BACKGROUND(ImagerTouch.BACKGROUND),
 }
 
 data class CardRegion(val part: CardPartId, val x: Double, val y: Double, val width: Double, val height: Double)
 
+/** Ce que le peintre reçoit : les auteurs y sont déjà nommés ou tus ([CardNaming]). */
 data class CardInput(
     val quoted: CardPart?,
     val reply: CardPart,
@@ -67,7 +87,8 @@ data class CardInput(
     val handle: String?,
     val title: String? = null,
     val date: String? = null,
-    val showAuthors: Boolean = true,
+    /** Le type du contenu, en tête de carte ; `null` : aucune pastille. */
+    val kind: CardKindInput? = null,
     val aspect: CardAspect = CardAspect.AUTO,
     val authorPlacement: CardAuthorPlacement = CardAuthorPlacement.ABOVE,
     val tilt: CardTilt = CardTilt.NONE,
@@ -90,14 +111,22 @@ data class CardInput(
     /** Le cadrage de chaque visuel qui n'est pas centré, par identifiant de média. */
     val framings: Map<String, CardFraming> = emptyMap(),
     val webLink: CardWebLink? = null,
+    /** Le nom peint sous chaque visuel, par identifiant de média. */
+    val credits: Map<String, CardPaintedName> = emptyMap(),
+    val sound: CardSound? = null,
+    val soundStyle: CardSoundStyle = CardSoundStyle.WAVE,
+    val showsTranscript: Boolean = true,
+    val showsTimer: Boolean = true,
+    val transcriptTypeface: CardTypefaceId? = null,
+    /** Le passage que la carte joue ; `null` : une image fixe, qui montre tout. */
+    val clip: CardClipWindow? = null,
 ) {
     fun framingOf(media: CardMedia): CardFraming = framings[media.id] ?: CardFraming.CENTERED
 
     companion object {
         /**
-         * La carte telle que le format la demande — un titre absent ou vide n'est jamais « affiché »,
-         * un auteur anonymisé cède son nom à [anonymousLabel], « pseudo » peint `@pseudo` quand on le
-         * connaît. Le filigrane, lui, garde toujours le pseudo de qui exporte.
+         * La carte telle que le format la demande : un titre absent, vide ou qui répète un nom tu ne s'affiche pas, chaque
+         * auteur est peint sous le traitement de son bloc. Le filigrane garde toujours le pseudo de qui exporte.
          */
         fun of(
             subject: CardSubject,
@@ -107,28 +136,32 @@ data class CardInput(
             anonymousLabel: String,
             formatDate: (Long) -> String,
             formatTime: (Long) -> String = { "" },
+            kind: CardKindInput? = null,
+            /** Le contenu ENTIER : un nom tu l'est aussi dans le titre quand la ligne qui le portait est masquée. */
+            whole: CardSubject = subject,
         ): CardInput {
-            val named: (CardPart) -> CardPart = { part ->
-                val h = part.handle
-                if (format.useHandles && h != null) part.copy(author = "@$h") else part
-            }
-            val quoted = subject.quoted?.let { if (format.anonymizeQuoted) CardPart(anonymousLabel, it.text) else named(it) }
-            val reply = if (format.anonymizeReply) CardPart(anonymousLabel, subject.reply.text, thread = subject.reply.thread) else named(subject.reply)
+            val naming = CardNaming(subject, format, anonymousLabel, whole)
             return CardInput(
-                quoted = quoted,
-                reply = reply,
+                quoted = naming.quoted(),
+                reply = naming.reply(),
                 template = format.template,
                 handle = handle,
-                title = if (format.showConversationTitle) conversationTitle else null,
+                title = if (format.showConversationTitle) naming.title(conversationTitle) else null,
                 date = if (format.showDate) formatDate(subject.sentAtMillis) else null,
-                showAuthors = format.showAuthors,
+                kind = kind,
                 aspect = format.aspect,
                 authorPlacement = format.authorPlacement,
                 tilt = format.tilt,
                 quotedTime = if (format.showTimes) subject.quotedAtMillis?.let(formatTime) else null,
                 replyTime = if (format.showTimes) formatTime(subject.sentAtMillis) else null,
-                media = subject.media,
-                hero = subject.hero,
+                media = subject.media.map { it.copy(author = null) },
+                hero = subject.hero?.copy(author = null),
+                credits = naming.credits(),
+                sound = subject.sound,
+                soundStyle = format.soundStyle,
+                showsTranscript = format.showsTranscript,
+                showsTimer = format.showsTimer,
+                transcriptTypeface = format.transcriptTypeface,
                 decor = format.decor,
                 headerOrientation = format.headerOrientation,
                 mediaPlace = format.mediaPlace,

@@ -81,9 +81,12 @@ public struct MessageCardSubject: Equatable, Sendable {
     /// Le média du SUPPORT posé en HERO au sommet de la carte (#10915) — `nil` : pas de hero.
     /// C'est l'identifiant d'un des `media` ; `MessageCardInput.of` le passe à la disposition.
     public let heroID: String?
+    /// Ce que la carte montre d'une publication (#26087) — `nil` : un message n'a pas de type.
+    public let kind: ImagerKind?
 
     public init(quoted: MessageCardPart?, reply: MessageCardPart, sentAt: Date, quotedAt: Date? = nil,
-                media: [MessageCardSubjectMedia] = [], heroID: String? = nil) {
+                media: [MessageCardSubjectMedia] = [], heroID: String? = nil, kind: ImagerKind? = nil) {
+        self.kind = kind
         self.quoted = quoted
         self.reply = reply
         self.sentAt = sentAt
@@ -293,7 +296,8 @@ public struct MessageCardSubject: Equatable, Sendable {
             reply: reply,
             sentAt: comment.timestamp,
             quotedAt: quoted == nil ? nil : root?.timestamp,
-            media: media.map { $0.by(author) }
+            media: media.map { $0.by(author) },
+            kind: .comment
         )
     }
 
@@ -401,31 +405,29 @@ public extension MessageCardInput {
         anonymousLabel: String,
         formatDate: (Date) -> String,
         formatTime: (Date) -> String = { _ in "" },
+        kindLabel: (ImagerKind) -> String = { $0.rawValue },
         media: [MessageCardMedia]? = nil
     ) -> MessageCardInput {
-        let named: (MessageCardPart) -> MessageCardPart = { part in
-            guard format.useHandles, let handle = part.handle else { return part }
-            return MessageCardPart(author: "@\(handle)", text: part.text, handle: handle, thread: part.thread)
+        let named: (MessageCardPart, ImagerIdentity) -> MessageCardPart = { part, identity in
+            part.named(identity, reply: format.replyIdentity, quoted: format.quotedIdentity, anonymousLabel: anonymousLabel)
         }
-        let quoted = subject.quoted.map { format.anonymizeQuoted ? MessageCardPart(author: anonymousLabel, text: $0.text) : named($0) }
-        let reply = format.anonymizeReply ? MessageCardPart(author: anonymousLabel, text: subject.reply.text, thread: subject.reply.thread) : named(subject.reply)
         var disposition = format.disposition
         disposition.heroMediaID = subject.heroID
-        // L'auteur d'un média se nomme comme les autres : anonyme avec son bloc, @pseudo au choix (#9235).
-        let credit: (MessageCardMediaAuthor) -> String = { author in
-            if author.isQuoted ? format.anonymizeQuoted : format.anonymizeReply { return anonymousLabel }
-            guard format.useHandles, let handle = author.handle else { return author.name }
-            return "@\(handle)"
+        // L'auteur d'un média se nomme comme son bloc (#9235) — et se tait sous un nom masqué ou absent.
+        let credit: (MessageCardMediaAuthor) -> String? = { author in
+            let painted = (author.isQuoted ? format.quotedIdentity : format.replyIdentity)
+                .painted(name: author.name, handle: author.handle, anonymousLabel: anonymousLabel)
+            return painted.flatMap { $0.mask == nil ? $0.text : nil }
         }
         let credits: [String: String] = format.disposition.showsMediaAuthor
-            ? Dictionary(subject.media.compactMap { item in item.author.map { (item.media.id, credit($0)) } }, uniquingKeysWith: { first, _ in first })
+            ? Dictionary(subject.media.compactMap { item in item.author.flatMap(credit).map { (item.media.id, $0) } }, uniquingKeysWith: { first, _ in first })
             : [:]
-        return MessageCardInput(
-            quoted: quoted,
-            reply: reply,
+        var input = MessageCardInput(
+            quoted: subject.quoted.map { named($0, format.quotedIdentity) },
+            reply: named(subject.reply, format.replyIdentity),
             template: format.template,
             handle: handle,
-            title: format.showConversationTitle ? conversationTitle : nil,
+            title: format.showConversationTitle ? conversationTitle.flatMap { subject.withholds($0, format: format) ? nil : $0 } : nil,
             date: format.showDate ? formatDate(subject.sentAt) : nil,
             showAuthors: format.showAuthors,
             media: (media ?? subject.media.map(\.media)).map { $0.with(credit: credits[$0.id]) },
@@ -433,12 +435,37 @@ public extension MessageCardInput {
             quotedTime: format.showTimes ? subject.quotedAt.map(formatTime) : nil,
             replyTime: format.showTimes ? formatTime(subject.sentAt) : nil
         )
+        input.kind = format.kindBadge.painted(subject.kind).map { MessageCardKindMark($0, word: kindLabel($0.kind)) }
+        return input
     }
 }
 
 public extension MessageCardSubject {
+    /// Le pseudo que « Pseudo » peindrait dans la réponse — celui d'une ligne visée quand elle est un fil.
+    var replyHandle: String? { reply.handle ?? reply.thread.first { $0.isReply && $0.handle != nil }?.handle }
+
+    /// Le même pour l'auteur cité, ou pour le reste d'un fil, qui suit la citation.
+    var quotedHandle: String? { quoted?.handle ?? reply.thread.first { !$0.isReply && $0.handle != nil }?.handle }
+
+    /// La carte nomme un autre auteur que celui de la réponse : une citation, ou le reste d'un fil.
+    var namesAnother: Bool { quoted != nil || reply.thread.contains { !$0.isReply && $0.author != nil } }
+
     /// Les pseudos sont-ils connus ? L'option « pseudo au lieu du nom affiché » n'existe qu'alors.
     var hasHandles: Bool { reply.handle != nil || quoted?.handle != nil || media.contains { $0.author?.handle != nil } }
+
+    /// Le titre d'une conversation à deux est le nom de l'autre : sous un masque, il ne se peint pas.
+    func withholds(_ title: String, format: MessageCardFormat) -> Bool {
+        ImagerWithheld.holds(maskedNames(format), in: title)
+    }
+
+    /// Les noms et pseudos que le format tait — rien de ce que l'export produit ne doit les porter.
+    func maskedNames(_ format: MessageCardFormat) -> Set<String> {
+        let lines = [quoted, reply].compactMap { $0 }.flatMap(\.thread)
+        let threaded = lines.filter { !($0.isReply ? format.replyIdentity : format.quotedIdentity).reveals }.flatMap { [$0.author, $0.handle] }
+        let blocks = (format.quotedIdentity.reveals ? [] : [quoted?.author, quoted?.handle])
+            + (format.replyIdentity.reveals || reply.heading ? [] : [reply.author, reply.handle])
+        return Set((blocks + threaded).compactMap { $0 })
+    }
 
     /// Un visuel au moins dit qui l'a posté — l'option « Auteur du média » n'existe qu'alors (#9235).
     var hasMediaAuthors: Bool { media.contains { $0.media.kind.isVisual && $0.author != nil } }

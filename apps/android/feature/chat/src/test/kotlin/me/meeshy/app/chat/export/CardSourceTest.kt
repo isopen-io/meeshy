@@ -1,5 +1,6 @@
 package me.meeshy.app.chat.export
 
+import androidx.compose.runtime.mutableStateOf
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.card.PostCommentCardMedia
 import me.meeshy.sdk.model.card.PostCommentCardMediaAuthor
@@ -22,7 +23,7 @@ class CardSourceTest {
     private val thread = PostCommentCardSubject(
         quoted = PostCommentCardPart("Awa", "Le coucher de soleil à Dakar", "awa"),
         reply = PostCommentCardPart("Fil de commentaires", "Bob : Magnifique !\nCleo : Tu étais où ?", null),
-        thread = listOf(PostCommentCardThreadLine("Bob : Magnifique !", 0), PostCommentCardThreadLine("Cleo : Tu étais où ?", 1)),
+        thread = listOf(PostCommentCardThreadLine("Magnifique !", 0, "Bob"), PostCommentCardThreadLine("Tu étais où ?", 1, "Cleo")),
         sentAtMillis = 2_000L,
         quotedAtMillis = 1_000L,
         media = emptyList(),
@@ -30,14 +31,15 @@ class CardSourceTest {
 
     @Test
     fun `a composed comment card is painted as composed, the support quoted and the thread block in reply`() {
-        val source = ComposedCardSource("c1", CardSubjects.of(thread))
+        val source = ComposedCardSource("c1", CardSubjects.of(thread), sealed = false)
         val subject = source.subject(language = "en")
 
         assertThat(subject.quoted).isEqualTo(CardPart("Awa", "Le coucher de soleil à Dakar", "awa"))
         assertThat(subject.reply).isEqualTo(
             CardPart(
                 "Fil de commentaires", "Bob : Magnifique !\nCleo : Tu étais où ?", null,
-                thread = listOf(CardThreadLine("Bob : Magnifique !", 0), CardThreadLine("Cleo : Tu étais où ?", 1)),
+                thread = listOf(CardThreadLine("Magnifique !", 0, "Bob", quoted = true), CardThreadLine("Tu étais où ?", 1, "Cleo")),
+                heading = true,
             ),
         )
         assertThat(subject.sentAtMillis).isEqualTo(2_000L)
@@ -56,13 +58,29 @@ class CardSourceTest {
             createdAtIso = "2026-10-27T10:00:00.000Z",
         )
 
-        assertThat(BubbleCardSource(bubble(isDeleted = false), viewer, openedAt = 0L).subject(null)?.reply?.text).isEqualTo("Bonjour")
-        assertThat(BubbleCardSource(bubble(isDeleted = false), viewer, openedAt = 0L).stillAllowed(0L)).isTrue()
-        assertThat(BubbleCardSource(bubble(isDeleted = true), viewer, openedAt = 0L).stillAllowed(0L)).isFalse()
+        assertThat(BubbleCardSource(bubble(isDeleted = false), viewer, openedAt = 0L, encrypted = false).subject(null)?.reply?.text).isEqualTo("Bonjour")
+        assertThat(BubbleCardSource(bubble(isDeleted = false), viewer, openedAt = 0L, encrypted = false).stillAllowed(0L)).isTrue()
+        assertThat(BubbleCardSource(bubble(isDeleted = true), viewer, openedAt = 0L, encrypted = false).stillAllowed(0L)).isFalse()
     }
 
     @Test
-    fun `a comment card paints the support's visual as its hero and the comments' visuals under the reply, never a sound or a piece without a file`() {
+    fun `an encrypted exchange is sealed, and so is what someone without an account wrote`() {
+        val bubble = BubbleContent(
+            messageId = "507f1f77bcf86cd799439011", text = "https://exemple.test", isOutgoing = false, isTranslated = false,
+            isShowingOriginal = false, originalText = null, languageStrip = emptyList(), senderName = "Awa",
+            showSenderName = true, senderUsername = "awa", isEdited = false, isDeleted = false,
+            createdAtIso = "2026-10-27T10:00:00.000Z",
+        )
+        fun sealed(bubble: BubbleContent, encrypted: Boolean) = BubbleCardSource(bubble, viewer, openedAt = 0L, encrypted = encrypted).sealed
+
+        assertThat(sealed(bubble, encrypted = false)).isFalse()
+        assertThat(sealed(bubble, encrypted = true)).isTrue()
+        assertThat(sealed(bubble.copy(isEndToEndOpened = true), encrypted = false)).isTrue()
+        assertThat(sealed(bubble.copy(senderHasAccount = false), encrypted = false)).isTrue()
+    }
+
+    @Test
+    fun `a comment card paints the support's visual as its hero and the comments' visuals under the reply, plays their sound, and leaves out a piece without a file`() {
         val awa = PostCommentCardMediaAuthor("Awa", "awa", quoted = true)
         val bob = PostCommentCardMediaAuthor("Bob", "bob", quoted = false)
         val card = thread.copy(
@@ -80,8 +98,22 @@ class CardSourceTest {
         val subject = CardSubjects.of(card)
 
         assertThat(subject.hero).isEqualTo(CardMedia("p", CardMediaKind.IMAGE, "https://cdn.test/p.jpg", aspect = 0.8))
-        assertThat(subject.media).containsExactly(CardMedia("c", CardMediaKind.VIDEO, "https://cdn.test/c.mp4", "https://cdn.test/c.jpg", 1920.0 / 1080))
+        assertThat(subject.media).containsExactly(CardMedia("c", CardMediaKind.VIDEO, "https://cdn.test/c.mp4", "https://cdn.test/c.jpg", 1920.0 / 1080, author = CardMediaAuthor("Bob", "bob")))
+        assertThat(subject.sound?.url).isEqualTo("https://cdn.test/s.m4a")
         assertThat(subject.pictured.map { it.id }).containsExactly("p", "c").inOrder()
+    }
+
+    @Test
+    fun `a rendered scene is the publication's own media, free to go behind the card, never a support's hero`() {
+        val render = mutableStateOf<SceneCardRender?>(SceneCardRender.Pending)
+        val source = RenderingCardSource("post:p1", CardSubjects.of(thread), render)
+        assertThat(source.preparing).isTrue()
+
+        render.value = SceneCardRender.Ready("/tmp/scene.mp4")
+
+        val subject = source.subject(null)
+        assertThat(subject.hero).isNull()
+        assertThat(subject.media.map { it.id to it.kind }).containsExactly("scene:post:p1" to CardMediaKind.VIDEO)
     }
 
     @Test

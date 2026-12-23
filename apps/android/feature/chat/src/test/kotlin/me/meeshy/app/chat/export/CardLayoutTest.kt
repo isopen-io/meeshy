@@ -1,6 +1,7 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.imagine.CardIdentity
 import org.junit.Test
 
 class CardLayoutTest {
@@ -19,13 +20,12 @@ class CardLayoutTest {
         tilt: CardTilt = CardTilt.NONE,
         handle: String? = "moi",
     ) = CardInput(
-        quoted = quote?.let { CardPart("Koffi", it) },
-        reply = CardPart("Awa", reply),
+        quoted = quote?.let { CardPart(if (showAuthors) "Koffi" else "", it) },
+        reply = CardPart(if (showAuthors) "Awa" else "", reply),
         template = template,
         handle = handle,
         title = title,
         date = date,
-        showAuthors = showAuthors,
         aspect = aspect,
         authorPlacement = placement,
         tilt = tilt,
@@ -75,14 +75,14 @@ class CardLayoutTest {
     fun `the regions are the painted parts from top to bottom`() {
         val card = layout(input(quote = "Tu viens ?", title = "Famille", date = "27 octobre 2026"))
         assertThat(card.regions.map { it.part })
-            .containsExactly(CardPartId.HEADER, CardPartId.QUOTE, CardPartId.LINK, CardPartId.REPLY).inOrder()
+            .containsExactly(CardPartId.HEADER, CardPartId.QUOTE, CardPartId.QUOTED_AUTHOR, CardPartId.LINK, CardPartId.REPLY, CardPartId.AUTHOR).inOrder()
         assertThat(card.regions.map { it.y }).isInOrder()
     }
 
     @Test
     fun `without a quote there is neither a quote region nor a link`() {
         val card = layout(input())
-        assertThat(card.regions.map { it.part }).containsExactly(CardPartId.REPLY)
+        assertThat(card.regions.map { it.part }).containsExactly(CardPartId.REPLY, CardPartId.AUTHOR)
     }
 
     @Test
@@ -178,7 +178,8 @@ class CardLayoutTest {
             quotedAtMillis = 1_799_999_000_000L,
         )
         val format = CardFormat.initial.copy(
-            showConversationTitle = true, showDate = true, showTimes = true, useHandles = true, anonymizeQuoted = true,
+            showConversationTitle = true, showDate = true, showTimes = true,
+            replyIdentity = CardIdentity.HANDLE, quotedIdentity = CardIdentity.ANONYMOUS,
         )
         val card = CardInput.of(
             subject, format, handle = "moi", conversationTitle = " Famille ", anonymousLabel = "Anonyme",

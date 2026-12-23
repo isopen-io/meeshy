@@ -37,7 +37,7 @@ class CardThumbnailPicturesTest {
     private val subject = CardSubject(quoted = null, reply = CardPart(author = "Awa", text = ""), sentAtMillis = 0L, media = listOf(photo))
 
     private fun state() = CardExportState(
-        ComposedCardSource("m1", subject), CardViewer("me", "Moi", "moi"), conversationTitle = null, store = MemoryStore(),
+        ComposedCardSource("m1", subject, sealed = false), CardViewer("me", "Moi", "moi"), conversationTitle = null, store = MemoryStore(),
         dateFormat = DateFormat.getDateInstance(), timeFormat = DateFormat.getTimeInstance(), initialFormat = CardFormat.initial,
     )
 

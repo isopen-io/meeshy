@@ -41,6 +41,8 @@ const extent = (op: CardOp): { readonly top: number; readonly bottom: number } =
     case 'play':
     case 'chain':
       return { top: op.y - op.size / 2, bottom: op.y + op.size / 2 };
+    case 'glyph':
+      return { top: op.y - op.size / 2, bottom: op.y + op.size / 2 };
     default:
       return { top: op.y, bottom: op.y + op.height };
   }
@@ -135,7 +137,7 @@ describe('un lien peint à part', () => {
   });
 
   test('une carte faite du seul lien se peint', () => {
-    const layout = layoutOf({ quoted: null, reply: { author: 'Jacques', text: '' }, showAuthors: false, webLink: link() });
+    const layout = layoutOf({ quoted: null, reply: { author: '', text: '' }, webLink: link() });
     expect(zone(layout)?.height).toBe(184);
     expect(layout.regions.filter((region) => region.part === 'reply')).toHaveLength(1);
   });

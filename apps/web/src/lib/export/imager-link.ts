@@ -3,16 +3,18 @@
  * `packages/shared/fixtures/imager/link.vectors.json`.
  *
  * Le premier lien d'un texte se peint à part — pastille, carte, bannière, fond —
- * ou reste écrit dans le texte. Peint à part, il QUITTE le texte : la même
+ * ou reste écrit dans le texte. Un contenu MEESHY s'offre d'abord en `content`, la
+ * carte qu'il a dans une conversation et sur une scène. Peint à part, il QUITTE le texte : la même
  * adresse ne s'affiche jamais deux fois. La bannière et le fond demandent une
  * image d'aperçu ; sans elle, la carte prend le relais.
  *
  * « Lien » est ici une ADRESSE. Le trait entre la citation et la réponse est la
  * « liaison » (`CardLinkId`).
  */
-export const CARD_LINK_FORMS = ['text', 'chip', 'card', 'banner', 'backdrop'] as const;
+export const CARD_LINK_FORMS = ['content', 'text', 'chip', 'card', 'banner', 'backdrop'] as const;
 export type CardLinkForm = (typeof CARD_LINK_FORMS)[number];
-export const DEFAULT_LINK_FORM: CardLinkForm = 'card';
+/** La carte de contenu Meeshy ; un lien externe la rend en carte. */
+export const DEFAULT_LINK_FORM: CardLinkForm = 'content';
 
 export const CARD_LINK_PLACES = ['above', 'below'] as const;
 export type CardLinkPlace = (typeof CARD_LINK_PLACES)[number];
@@ -68,10 +70,10 @@ export function cardLinkOf(text: string): CardWebLink | null {
   return { url, host, address: `${host}${path}`, words: wordsWithout(text.slice(0, match.index), text.slice(match.index + raw.length)) };
 }
 
-export type LinkPreviewFacts = { readonly image: boolean; readonly backdropTaken: boolean };
+export type LinkPreviewFacts = { readonly image: boolean; readonly backdropTaken: boolean; /** L'aperçu est un contenu Meeshy public, lu. */ readonly content: boolean };
 
-export function offeredLinkForms({ image, backdropTaken }: LinkPreviewFacts): readonly CardLinkForm[] {
-  return CARD_LINK_FORMS.filter((form) => (form === 'banner' ? image : form === 'backdrop' ? image && !backdropTaken : true));
+export function offeredLinkForms({ image, backdropTaken, content }: LinkPreviewFacts): readonly CardLinkForm[] {
+  return CARD_LINK_FORMS.filter((form) => (form === 'content' ? content : form === 'banner' ? image : form === 'backdrop' ? image && !backdropTaken : true));
 }
 
 /** La forme qui se peint : celle voulue, sinon la carte. */

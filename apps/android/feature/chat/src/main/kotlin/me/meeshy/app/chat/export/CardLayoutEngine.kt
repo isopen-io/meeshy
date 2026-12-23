@@ -1,11 +1,10 @@
 package me.meeshy.app.chat.export
 
 import me.meeshy.sdk.model.imagine.CardLinkForm
-import me.meeshy.sdk.model.imagine.CardMediaPlace
 
 /**
  * LA MISE EN PAGE D'UNE CARTE — loi pure, miroir de `MessageCardLayoutEngine.swift`. La mesure est injectée. La lecture de haut
- * en bas est celle du fil : l'en-tête, le héros du support, la citation en taille réduite, la LIAISON du template, les médias, la
+ * en bas est celle du fil : le type, l'en-tête, le héros du support, la citation en taille réduite, la LIAISON du template, les médias, la
  * réponse en grand et l'adresse qu'elle porte. Un texte long réduit ses polices pas à pas jusqu'à un plancher ; ce n'est qu'au
  * plancher qu'il est tronqué — la citation d'abord ([CardPlan]).
  */
@@ -34,13 +33,14 @@ private class CardComposition(private val plan: CardPlan) {
     }
 
     fun layout(): CardLayout {
-        val headerOps = if (plan.verticalHeader) verticalHeader() else header()
+        val kindOps = kind()
+        val headerOps = kindOps + if (plan.verticalHeader) verticalHeader() else header()
         val contentTop = painter.y
         hero()
         plan.quoted?.let(::quote)
-        if (input.mediaPlace == CardMediaPlace.ABOVE) mediaAbove()
+        if (!plan.beside && !plan.mediaBelow) mediaAbove()
         if (plan.beside) row() else reply()
-        if (input.mediaPlace == CardMediaPlace.BELOW) mediaBelow()
+        if (plan.mediaBelow) mediaBelow()
         val tilt = input.tilt.radians
         val content: List<CardOp> = if (tilt == 0.0 || painter.ops.isEmpty()) painter.ops.toList()
         else listOf(CardOp.Group(tilt, canvas.width / 2, contentTop + (painter.y - contentTop) / 2, painter.ops.toList()))
@@ -58,13 +58,35 @@ private class CardComposition(private val plan: CardPlan) {
     /** LE FOND, un seul à la fois : celui qu'on a choisi, sinon le visuel posé en fond, sinon l'image du lien, sous un voile de la palette. */
     private fun backdrop(height: Double): List<CardOp> {
         val chosen = input.backdrop
-        val media = chosen?.media ?: plan.behind ?: input.webLink?.takeIf { it.form == CardLinkForm.BACKDROP }?.preview?.image ?: return emptyList()
+        val media = chosen?.media ?: plan.behind
+            ?: input.webLink?.takeIf { it.form == CardLinkForm.BACKDROP && plan.soundBehind == null }?.preview?.image
+        val sound = plan.soundBehind
+        if (media == null && sound == null) return emptyList()
         val veil = chosen?.veil ?: if (palette.tone == CardTone.DARK) CardBackdrop.DARK_VEIL else CardBackdrop.LIGHT_VEIL
         val base = palette.background.firstOrNull()?.color ?: CardColor.hex("#000000")
-        return listOf(
-            CardOp.Picture(media.copy(kind = CardMediaKind.IMAGE), 0.0, 0.0, canvas.width, height, 0.0, framing = input.framingOf(media)),
-            CardOp.Panel(0.0, 0.0, canvas.width, height, 0.0, base.copy(alpha = veil)),
-        )
+        val behind = when {
+            media != null -> CardOp.Picture(media.copy(kind = CardMediaKind.IMAGE), 0.0, 0.0, canvas.width, height, 0.0, framing = input.framingOf(media))
+            else -> player(checkNotNull(sound)).let { player ->
+                CardOp.Live(0.0, 0.0, canvas.width, height) { player.backdrop(input.soundStyle, canvas.width, height, plan.replyRtl, it) }
+            }
+        }
+        return listOf(behind, CardOp.Panel(0.0, 0.0, canvas.width, height, 0.0, base.copy(alpha = veil)))
+    }
+
+    private fun player(sound: CardSound) = CardSoundPlayer(sound, input.clip, input.showsTimer, palette, plan.measure)
+
+    /** La pastille du type, au départ de la carte — au milieu d'une maquette centrée. */
+    private fun kind(): List<CardOp> {
+        val kind = plan.kind ?: return emptyList()
+        val x = when {
+            input.decor.alignment == CardDecor.Alignment.CENTER -> plan.fullColumn.centre - kind.width / 2
+            plan.replyRtl -> plan.fullColumn.right - kind.width
+            else -> plan.fullColumn.left
+        }
+        val top = painter.y
+        regions.add(CardRegion(CardPartId.KIND, x, top, kind.width, CardKindBlock.HEIGHT))
+        painter.y += CardKindBlock.HEIGHT + CardKindBlock.GAP
+        return kind.ops(x, top)
     }
 
     private fun verticalHeader(): List<CardOp> {
@@ -127,22 +149,23 @@ private class CardComposition(private val plan: CardPlan) {
             )
         }
         region(CardPartId.QUOTE, column, quote.top, painter.y)
+        quote.name?.let { regions.add(it.copy(part = CardPartId.QUOTED_AUTHOR)) }
         painter.ops.addAll(CardConnector.ops(input.template.link, palette.accent, column.left, column.right, painter.y, quote.rtl))
         region(CardPartId.LINK, column, painter.y, painter.y + geometry.block)
         painter.y += geometry.block
     }
 
     private fun mediaAbove() {
-        if (plan.media.tiles.isEmpty()) return
+        if (plan.column.height <= 0) return
         media()
-        painter.y += plan.media.height + plan.mediaGap
+        painter.y += plan.column.height + plan.mediaGap
     }
 
     private fun mediaBelow() {
-        if (plan.media.tiles.isEmpty()) return
+        if (plan.column.height <= 0) return
         painter.y += plan.mediaGap
         media()
-        painter.y += plan.media.height
+        painter.y += plan.column.height
     }
 
     /** La réponse et sa colonne de médias partent du même sommet ; la plus haute des deux ferme la rangée. */
@@ -150,20 +173,57 @@ private class CardComposition(private val plan: CardPlan) {
         val top = painter.y
         media()
         reply()
-        painter.y = maxOf(painter.y, top + plan.media.height)
+        painter.y = maxOf(painter.y, top + plan.column.height)
     }
 
     private fun media() {
         val column = plan.mediaColumn
-        plan.media.tiles.forEach { tile ->
+        val stack = plan.column
+        val top = painter.y
+        stack.visuals.tiles.forEach { tile ->
             painter.ops.add(
                 CardOp.Picture(
-                    tile.media, column.left + tile.x, painter.y + tile.y, tile.width, tile.height, CardMediaLayout.RADIUS, tile.overflow,
+                    tile.media, column.left + tile.x, top + stack.visualsTop + tile.y, tile.width, tile.height, CardMediaLayout.RADIUS, tile.overflow,
                     framing = input.framingOf(tile.media),
                 ),
             )
         }
-        region(CardPartId.MEDIA, column, painter.y, painter.y + plan.media.height)
+        plan.credit?.let { credit(it, column, top) }
+        stack.sound?.let { sound ->
+            val player = player(sound)
+            painter.ops.add(
+                CardOp.Live(column.left, top + stack.playerTop, column.width, stack.playerBottom - stack.playerTop) {
+                    player.ops(input.soundStyle, column.left, top + stack.playerTop, column.width, it)
+                },
+            )
+        }
+        if (stack.playerBottom > 0) region(CardPartId.MEDIA, column, top, top + stack.playerBottom)
+        plan.transcript?.let { transcript ->
+            val y = top + stack.transcriptTop
+            painter.ops.add(CardOp.Live(column.left, y, column.width, transcript.height) { transcript.ops(column.left, y, column.width, it) })
+            region(CardPartId.TRANSCRIPT, column, y, y + transcript.height)
+        }
+    }
+
+    /** Qui a posté les visuels : au-dessus d'eux, ou « — Nom » en signature dessous. */
+    private fun credit(credit: CardMediaCredit, column: CardColumn, top: Double) {
+        val above = input.authorPlacement == CardAuthorPlacement.ABOVE
+        val whole = if (above) credit.text else "— ${credit.text}"
+        val shift = if (above) 0 else 2
+        val font = CardFont(CardFace.system(600), CardMetrics.AUTHOR_SIZE)
+        val text = CardText.truncate(CardText.wrap(whole, column.width, font, plan.measure), 1, column.width, font, plan.measure).firstOrNull() ?: whole
+        val direction = CardText.direction(text)
+        val atStart = above == (direction == CardTextDirection.LTR)
+        val y = if (above) top else top + plan.column.visualsBottom - CardMetrics.AUTHOR_LINE - CardMetrics.AUTHOR_GAP
+        painter.ops.add(
+            CardOp.Text(
+                text, if (atStart) column.left else column.right, y + font.size, font, palette.authorInk,
+                if (atStart) CardAlignment.LEFT else CardAlignment.RIGHT, direction, pinned = plan.beside,
+                masks = credit.masks.mapNotNull { mask ->
+                    mask.copy(from = mask.from + shift, to = minOf(mask.to + shift, text.length)).takeIf { it.from < it.to }
+                },
+            ),
+        )
     }
 
     private fun reply() {
@@ -184,6 +244,7 @@ private class CardComposition(private val plan: CardPlan) {
             rtl = plan.replyRtl, link = plan.link,
         )
         region(CardPartId.REPLY, plan.replyColumn, placed.top, painter.y)
+        placed.name?.let(regions::add)
         placed.link?.let(regions::add)
     }
 }
