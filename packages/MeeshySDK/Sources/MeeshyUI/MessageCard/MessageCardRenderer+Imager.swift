@@ -8,8 +8,6 @@ import UIKit
 /// « Anonyme », la barre et les grains n'ont pas de mot.
 nonisolated extension MessageCardRenderer {
 
-    private static let blurring = CIContext(options: [.useSoftwareRenderer: false])
-
     static func paintMask(_ op: MessageCardMaskOp, in cg: CGContext, font: UIFont, trail: (MessageCardTextOp) -> Void) {
         let ink = UIColor(op.color)
         let frame = CGRect(x: op.x, y: op.y, width: op.width, height: op.height)
@@ -50,7 +48,7 @@ nonisolated extension MessageCardRenderer {
         }
         guard let source = sharp.cgImage.map(CIImage.init(cgImage:)) else { return nil }
         let soft = source.applyingGaussianBlur(sigma: op.blurRadius)
-        return blurring.createCGImage(soft, from: source.extent).map(UIImage.init(cgImage:))
+        return StoryRenderingContext.shared.bitmap(soft, from: source.extent, preserving: nil).map(UIImage.init(cgImage:))
     }
 
     static func paintFade(_ op: MessageCardFadeOp, in cg: CGContext) {
