@@ -11,7 +11,7 @@ import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
  *   exclu, après avoir ADMIS la transition de statut.
  * - #25850 — le réseau tombé emporte la socket, donc rien ne part du client :
  *   c'est le SERVEUR qui le dit quand la grâce de rejointe s'arme (appel
- *   répondu, aucune socket du compte restée dans la room), puis dit le retour
+ *   répondu, ligne `tookPart`, aucune socket du compte restée dans la room), puis dit le retour
  *   quand le `call:join` revient dans la fenêtre. L'expiration ne dit rien :
  *   `call:participant-left` ou la fin de l'appel s'en chargent.
  *
@@ -46,6 +46,19 @@ export type PeerReconnectionSender = {
 export type LiveRoster = {
   readonly participants: ReadonlyArray<{ readonly leftAt: Date | null }>;
 };
+
+export type DroppedLine = {
+  readonly role?: string | null;
+  readonly answeredAt?: Date | null;
+};
+
+/**
+ * #26036 — on ne « se reconnecte » qu'à un appel où l'on est entré : la ligne
+ * de l'initiateur, ou une ligne répondue (`answeredAt`, réponse SDP). Un membre
+ * de groupe dont l'appareil sonne encore tient une ligne vivante dans un appel
+ * déjà `active` : le statut de l'appel ne dit rien de lui.
+ */
+export const tookPart = (line: DroppedLine): boolean => line.role === 'initiator' || Boolean(line.answeredAt);
 
 const ANNOUNCEMENT_TTL_MS = 60 * 60 * 1000;
 
