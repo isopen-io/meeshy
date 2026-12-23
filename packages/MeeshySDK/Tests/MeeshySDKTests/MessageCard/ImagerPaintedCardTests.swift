@@ -72,6 +72,51 @@ struct ImagerPaintedCardTests {
         }
     }
 
+    /// Une discussion à deux porte pour titre le nom de l'autre, et chaque ligne nomme son auteur.
+    static func discussion(title: String) -> MessageCardSubject {
+        let lines = [
+            MessageCardThreadLine(author: "Bob Martin", words: "Vois https://exemple.org/plage pour le lieu", level: 0, handle: "bobm", isReply: true),
+            MessageCardThreadLine(author: "Awa Diop", words: "Parfait", level: 0, handle: "awadiop", isReply: true),
+        ]
+        return MessageCardSubject(quoted: nil, reply: MessageCardPart(author: title, text: lines.map(\.text).joined(separator: "\n"), thread: lines, heading: true),
+                                  sentAt: Date(timeIntervalSince1970: 0))
+    }
+
+    @Test(arguments: [ImagerIdentity.anonymous, .blur, .strike, .particles, .hidden])
+    func uneDiscussionNeRendAucunNom_niParSesLignesNiParSonTitre(_ identity: ImagerIdentity) {
+        let input = Self.input(Self.discussion(title: "Bob Martin")) { $0.replyIdentity = identity }
+        let received = String(describing: input) + Self.everything(Self.layout(input))
+        for name in Self.names { #expect(!received.contains(name), "\(name) sous \(identity)") }
+        #expect(received.contains("Parfait"))
+    }
+
+    @Test func unFilSansCitationOffreQuandMemeDeNommerLesAutres() {
+        let thread = Self.subject(thread: true)
+        let alone = MessageCardSubject(quoted: nil, reply: thread.reply, sentAt: thread.sentAt)
+        let card = ImagerCard(alone, choices: .untouched, disposition: .init(), linkImage: false, backdrop: false)
+        let facts = card.facts(format: .initial, hasTitle: false, composes: true, languages: 1, moving: false, scrolls: false)
+        #expect(ImagerFacet.quotedName.isOffered(for: facts))
+        #expect(alone.replyHandle == "awadiop")
+        #expect(alone.quotedHandle == "zoet")
+        #expect(!Self.discussion(title: "Équipe").namesAnother)
+    }
+
+    @Test func leTitreDUnGroupeResteSousUnMasque_etLesNomsRevelesSeLisent() {
+        let masked = Self.input(Self.discussion(title: "Équipe")) { $0.replyIdentity = .strike }
+        #expect(masked.reply.author == "Équipe")
+        let plain = Self.input(Self.discussion(title: "Bob Martin")) { _ in }
+        #expect(plain.reply.author == "Bob Martin")
+        #expect(plain.reply.text.hasPrefix("Bob Martin : Vois"))
+    }
+
+    @Test func leLienDUneDiscussionSeLitSurLaLigneQuiLePorte() throws {
+        let card = ImagerCard(Self.discussion(title: "Équipe"), choices: .untouched, disposition: .init(), linkImage: false, backdrop: false)
+        #expect(card.link?.link.host == "exemple.org")
+        #expect(!card.subject.reply.text.contains("https://exemple.org"))
+        #expect(card.subject.reply.thread.map(\.author) == ["Bob Martin", "Awa Diop"])
+        #expect(card.subject.reply.thread.last?.words == "Parfait")
+    }
+
     @Test func chaqueBlocSuitSonTraitement() {
         let card = Self.layout(Self.input(Self.subject()) { $0.quotedIdentity = .strike })
         let painted = Self.everything(card)

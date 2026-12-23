@@ -177,11 +177,19 @@ public struct MessageCardMotionPlan: Equatable, Sendable {
     /// Où l'extrait commence dans le média, en secondes.
     public let start: Double
 
-    /// La loi de l'extrait pour ces médias : la vidéo mène, sinon le son —
-    /// `nil` : une image fixe, ou une sortie que le contenu n'offre pas.
+    /// Le média dont on tire l'extrait : la vidéo du contenu, sinon son son, sinon
+    /// la vidéo choisie en fond — sous un son, un fond choisi ne fait que boucler (#26087).
+    public static func source(of media: [MessageCardMedia]) -> MessageCardMedia? {
+        media.first { $0.kind == .video && $0.id != MessageCardBackdrop.mediaID }
+            ?? media.first { $0.kind == .audio }
+            ?? media.first { $0.kind == .video }
+    }
+
+    /// La loi de l'extrait pour ces médias — `nil` : une image fixe, ou une
+    /// sortie que le contenu n'offre pas.
     public static func law(_ output: MessageCardOutput, media: [MessageCardMedia]) -> ImagerClipLaw? {
         guard output != .image, MessageCardOutput.offered(for: media.map(\.kind)).contains(output),
-              let source = media.first(where: { $0.kind == .video }) ?? media.first(where: { $0.kind == .audio }) else { return nil }
+              let source = source(of: media) else { return nil }
         return ImagerClipLaw(isGIF: output == .gif, total: source.duration)
     }
 

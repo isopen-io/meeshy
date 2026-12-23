@@ -442,6 +442,15 @@ public extension MessageCardInput {
 
 public extension MessageCardSubject {
     /// Les pseudos sont-ils connus ? L'option « pseudo au lieu du nom affiché » n'existe qu'alors.
+    /// Le pseudo que « Pseudo » peindrait dans la réponse — celui d'une ligne visée quand elle est un fil.
+    var replyHandle: String? { reply.handle ?? reply.thread.first { $0.isReply && $0.handle != nil }?.handle }
+
+    /// Le même pour l'auteur cité, ou pour le reste d'un fil, qui suit la citation.
+    var quotedHandle: String? { quoted?.handle ?? reply.thread.first { !$0.isReply && $0.handle != nil }?.handle }
+
+    /// La carte nomme un autre auteur que celui de la réponse : une citation, ou le reste d'un fil.
+    var namesAnother: Bool { quoted != nil || reply.thread.contains { !$0.isReply && $0.author != nil } }
+
     var hasHandles: Bool { reply.handle != nil || quoted?.handle != nil || media.contains { $0.author?.handle != nil } }
 
     /// Le titre d'une conversation à deux est le nom de l'autre : sous un masque, il ne se peint pas.

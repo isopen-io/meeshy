@@ -433,6 +433,18 @@ struct MessageCardImagineTests {
         }
     }
 
+    @Test func motion_aSoundOverAChosenBackdropLeadsTheExcerpt_theBackdropOnlyLoops() throws {
+        let voice = MessageCardMedia(id: "a1", kind: .audio, duration: 40)
+        let backdrop = MessageCardMedia(id: MessageCardBackdrop.mediaID, kind: .video, duration: 5)
+        let film = MessageCardMedia(id: "v1", kind: .video, duration: 20)
+        #expect(MessageCardMotionPlan.source(of: [voice, backdrop])?.id == "a1")
+        #expect(MessageCardMotionPlan.source(of: [voice, film, backdrop])?.id == "v1")
+        #expect(MessageCardMotionPlan.source(of: [backdrop])?.id == MessageCardBackdrop.mediaID)
+        #expect(MessageCardMotionPlan.source(of: [MessageCardMedia(id: "p", kind: .image)]) == nil)
+        let plan = try #require(MessageCardMotionPlan.of(.video, media: [voice, backdrop], length: .s15, start: 10))
+        #expect(plan.clip == MessageCardClip(start: 10, duration: 15))
+    }
+
     @Test func fileName_takesTheExtensionOfItsOutput() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

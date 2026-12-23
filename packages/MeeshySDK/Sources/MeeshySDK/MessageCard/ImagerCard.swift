@@ -136,9 +136,9 @@ public struct ImagerCard: Equatable, Sendable {
         ImagerFacts(
             composes: composes,
             publication: subject.kind != nil,
-            quote: subject.quoted != nil,
+            quote: subject.namesAnother,
             header: (format.showConversationTitle && hasTitle) || format.showDate,
-            names: format.replyIdentity != .hidden || (subject.quoted != nil && format.quotedIdentity != .hidden) || format.showTimes,
+            names: format.replyIdentity != .hidden || (subject.namesAnother && format.quotedIdentity != .hidden) || format.showTimes,
             visuals: visuals.filter(\.kept).count,
             withdrawn: visuals.filter { !$0.kept }.count,
             framable: framable.count,
@@ -155,15 +155,21 @@ public struct ImagerCard: Equatable, Sendable {
 }
 
 extension MessageCardPart {
-    /// Là où le lien se lit : la ligne visée d'un fil de commentaires — la dernière —, sinon le texte.
-    var voice: String { thread.last?.words ?? text }
+    /// La ligne où le lien se lit : la première, parmi celles visées, qui en porte un — sinon la dernière.
+    private var voiceIndex: Int? {
+        thread.firstIndex { $0.isReply && ImagerLink(in: $0.words) != nil } ?? thread.indices.last
+    }
+
+    /// Là où le lien se lit : la ligne visée d'un fil, sinon le texte.
+    var voice: String { voiceIndex.map { thread[$0].words } ?? text }
 
     func painted(form: ImagerLinkForm, textHidden: Bool, linkHidden: Bool) -> MessageCardPart {
         let words = ImagerLink.paintedText(voice, form: form, textHidden: textHidden, linkHidden: linkHidden) ?? ""
         guard words != voice || textHidden else { return self }
-        guard let last = thread.last, !textHidden else { return MessageCardPart(author: author, text: words, handle: handle, heading: heading) }
-        let lines = thread.dropLast() + [last.saying(words)]
-        return MessageCardPart(author: author, text: lines.map(\.text).joined(separator: "\n"), handle: handle, thread: Array(lines), heading: heading)
+        guard let index = voiceIndex, !textHidden else { return MessageCardPart(author: author, text: words, handle: handle, heading: heading) }
+        var lines = thread
+        lines[index] = lines[index].saying(words)
+        return MessageCardPart(author: author, text: lines.map(\.text).joined(separator: "\n"), handle: handle, thread: lines, heading: heading)
     }
 }
 

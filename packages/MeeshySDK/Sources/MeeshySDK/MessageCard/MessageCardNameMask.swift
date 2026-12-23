@@ -110,8 +110,10 @@ extension MessageCardPart {
     /// Le bloc tel que la carte le reçoit : un nom que son traitement laisse
     /// passer, ou le mot du catalogue — jamais le nom ni le pseudo sous un masque.
     func named(_ identity: ImagerIdentity, reply: ImagerIdentity, quoted: ImagerIdentity, anonymousLabel: String) -> MessageCardPart {
+        // Le titre d'une conversation à deux EST le nom de l'autre : tu dans le fil, il l'est aussi ici.
+        let silenced = Set(thread.filter { !($0.isReply ? reply : quoted).reveals }.flatMap { [$0.author, $0.handle].compactMap { $0 } })
         let painted = heading && identity != .hidden
-            ? ImagerPaintedName(text: author)
+            ? (ImagerWithheld.holds(silenced, in: author) ? nil : ImagerPaintedName(text: author))
             : identity.painted(name: author, handle: handle, anonymousLabel: anonymousLabel)
         let lines = thread.map { $0.named(reply: reply, quoted: quoted, anonymousLabel: anonymousLabel) }
         return MessageCardPart(author: painted?.text ?? "", text: lines.isEmpty ? text : lines.map(\.text).joined(separator: "\n"), thread: lines,
