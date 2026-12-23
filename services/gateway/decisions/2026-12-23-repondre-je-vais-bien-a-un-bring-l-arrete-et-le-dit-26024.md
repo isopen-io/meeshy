@@ -1,6 +1,8 @@
 ## 2026-12-23 : répondre « Je vais bien » à un Bring l'arrête et le dit, dans l'arrêt lui-même
 
-**Statut** : Accepté le 2026-12-23 (#26024, écran iPhone #26023).
+**Statut** : Accepté le 2026-12-23 (#26024, écran iPhone #26023). Points 4 et 5 remplacés le même jour par
+[#26042](2026-12-23-un-bring-porte-un-message-pret-et-sa-reponse-26042.md) : une valeur inconnue arrête sans réponse, et
+l'arrêt simple n'annonce plus rien.
 
 **Contexte** : la personne qu'un Bring fait sonner n'avait qu'un geste, arrêter. Depuis #25268 cet arrêt
 prévient déjà celui qui sonne (« Mina va bien »), mais rien ne disait qu'elle l'avait voulu dire.

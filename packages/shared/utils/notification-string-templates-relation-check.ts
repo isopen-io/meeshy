@@ -3,8 +3,7 @@
  * pour que `notification-string-templates.ts` tienne dans son budget de taille (#4532).
  *
  * Le titre est « <nom> <action> » ; le corps dit le geste qui répond, ou ce que la réponse permet.
- * `check.fineBringBody` dit qu'un Bring arrêté par son destinataire a valu « Je vais bien » ;
- * `check.fineBringReplyBody` dit qu'il l'a RÉPONDU en l'arrêtant (#26024). Les
+ * Les
  * libellés `check.action…` sont ceux des boutons de la notification.
  */
 
@@ -18,8 +17,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'Un geste suffit pour répondre « Je vais bien »',
     'check.fineAction': 'va bien',
     'check.fineAskBody': 'C’est sa réponse à ta demande',
-    'check.fineBringBody': 'Ton Bring a été arrêté',
-    'check.fineBringReplyBody': 'C’est sa réponse à ton Bring',
     'check.callAskAction': 'te demande si tu es dispo pour un appel',
     'check.callAskBody': 'Oui, Appeler ou Pas maintenant',
     'check.availableAction': 'est dispo pour un appel',
@@ -36,8 +33,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'One tap answers “I’m okay”',
     'check.fineAction': 'is okay',
     'check.fineAskBody': 'That’s their answer to your question',
-    'check.fineBringBody': 'Your Bring was stopped',
-    'check.fineBringReplyBody': 'That’s their answer to your Bring',
     'check.callAskAction': 'is asking if you’re free for a call',
     'check.callAskBody': 'Yes, Call or Not now',
     'check.availableAction': 'is free for a call',
@@ -54,8 +49,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'Un toque basta para responder «Estoy bien»',
     'check.fineAction': 'está bien',
     'check.fineAskBody': 'Es su respuesta a tu pregunta',
-    'check.fineBringBody': 'Tu Bring se ha detenido',
-    'check.fineBringReplyBody': 'Es su respuesta a tu Bring',
     'check.callAskAction': 'te pregunta si puedes hablar por teléfono',
     'check.callAskBody': 'Sí, Llamar o Ahora no',
     'check.availableAction': 'puede hablar por teléfono',
@@ -72,8 +65,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'Um toque basta para responder “Estou bem”',
     'check.fineAction': 'está bem',
     'check.fineAskBody': 'É a resposta à sua pergunta',
-    'check.fineBringBody': 'Seu Bring foi interrompido',
-    'check.fineBringReplyBody': 'É a resposta ao seu Bring',
     'check.callAskAction': 'pergunta se você pode falar por chamada',
     'check.callAskBody': 'Sim, Ligar ou Agora não',
     'check.availableAction': 'pode falar por chamada',
@@ -90,8 +81,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'Ein Tippen genügt für „Mir geht es gut“',
     'check.fineAction': 'geht es gut',
     'check.fineAskBody': 'Das ist die Antwort auf deine Frage',
-    'check.fineBringBody': 'Dein Bring wurde beendet',
-    'check.fineBringReplyBody': 'Das ist die Antwort auf deinen Bring',
     'check.callAskAction': 'fragt, ob du Zeit für einen Anruf hast',
     'check.callAskBody': 'Ja, Anrufen oder Nicht jetzt',
     'check.availableAction': 'hat Zeit für einen Anruf',
@@ -108,8 +97,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'Basta un tocco per rispondere «Sto bene»',
     'check.fineAction': 'sta bene',
     'check.fineAskBody': 'È la risposta alla tua domanda',
-    'check.fineBringBody': 'Il tuo Bring è stato interrotto',
-    'check.fineBringReplyBody': 'È la risposta al tuo Bring',
     'check.callAskAction': 'ti chiede se puoi fare una chiamata',
     'check.callAskBody': 'Sì, Chiama o Non ora',
     'check.availableAction': 'può fare una chiamata',
@@ -126,8 +113,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': 'لمسة واحدة تكفي للرد «أنا بخير»',
     'check.fineAction': 'بخير',
     'check.fineAskBody': 'هذا هو الرد على سؤالك',
-    'check.fineBringBody': 'تم إيقاف Bring الخاص بك',
-    'check.fineBringReplyBody': 'هذا هو الرد على Bring الخاص بك',
     'check.callAskAction': 'يسألك إن كنت متاحًا لمكالمة',
     'check.callAskBody': 'نعم، اتصال أو ليس الآن',
     'check.availableAction': 'متاح لمكالمة',
@@ -144,8 +129,6 @@ export const RELATION_CHECK_TEMPLATES: Record<NotificationLanguage, Record<Relat
     'check.wellbeingAskBody': '轻点一下即可回复“我很好”',
     'check.fineAction': '一切安好',
     'check.fineAskBody': '这是对你询问的回复',
-    'check.fineBringBody': '你的 Bring 已停止',
-    'check.fineBringReplyBody': '这是对你的 Bring 的回复',
     'check.callAskAction': '问你现在能否通话',
     'check.callAskBody': '可以、拨打或稍后',
     'check.availableAction': '现在可以通话',

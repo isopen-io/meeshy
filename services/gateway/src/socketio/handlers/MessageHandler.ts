@@ -99,7 +99,8 @@ import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { conversationStatsService } from '../../services/ConversationStatsService';
 import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
-import { mergeTrackingLinksIntoMetadata, type LinkReconciler } from '../../services/messaging/messageLinks';
+import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
+import type { LinkReconciler } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest } from '../../services/messaging/atRestEdit';
 import {
   admitMessageEdit,
@@ -811,9 +812,7 @@ export class MessageHandler {
       // Écrit seulement si la réconciliation a ÉTABLI quelque chose — y compris
       // l'ensemble vide, qui dit « ce texte ne porte plus d'URL ». Sur panne, la
       // base garde le mapping qu'elle avait.
-      const nextMetadata = editedLinks.reconciled
-        ? { metadata: mergeTrackingLinksIntoMetadata(message.metadata, editedLinks.trackingLinks) }
-        : {};
+      const nextMetadata = editedMessageMetadata(message.metadata, editedLinks);
 
       const { written, editedAt, editedBy } = await writeGuardedMessageEdit({
         prisma: this.prisma,

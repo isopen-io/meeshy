@@ -12,7 +12,7 @@ import { AUTRE, MOI } from '../../../helpers/relation-app';
 import { world } from '../../../helpers/bring-world';
 
 type Stop = { readonly room: string; readonly payload: BringStoppedEventData };
-type Fine = { readonly fromUserId: string; readonly toUserId: string; readonly reply?: BringStopReply };
+type Fine = { readonly fromUserId: string; readonly toUserId: string; readonly reply: BringStopReply };
 type StopPush = { readonly userId: string; readonly payload: { readonly data: Record<string, unknown> } };
 
 async function rung() {
@@ -28,7 +28,7 @@ async function rung() {
       }),
     } as never,
     push: { sendToUser: async (push: StopPush) => { if (push.payload.data.type === 'bring_stopped') pushes.push(push); return []; } } as never,
-    onRecipientStop: (stop) => { fines.push(stop); },
+    onPhrase: (spoken) => { if (spoken.direction === 'reply') fines.push({ fromUserId: spoken.fromUserId, toUserId: spoken.toUserId, reply: spoken.phrase }); },
   };
   const sent = await sendBring(deps, MOI, AUTRE);
   if (sent.ok === false) throw new Error(sent.code);
@@ -42,7 +42,7 @@ describe('#26024 — « Je vais bien » arrête la sonnerie et le dit', () => {
   it('le destinataire répond : les deux l’apprennent, raison inchangée, et ses appareils cessent de sonner', async () => {
     const { deps, stops, fines, pushes, bringId } = await rung();
 
-    await expect(stopBring(deps, AUTRE, bringId, 'ok')).resolves.toEqual({ ok: true, status: 200, data: { bringId, stopped: true } });
+    await expect(stopBring(deps, AUTRE, bringId, 'ok')).resolves.toEqual({ ok: true, status: 200, data: { bringId, stopped: true, reply: 'ok' } });
 
     expect(roomsOf(stops)).toEqual(BOTH);
     stops.forEach((s) => expect(s.payload).toMatchObject({ bringId, reason: 'recipient', reply: 'ok' }));
@@ -62,7 +62,7 @@ describe('#26024 — « Je vais bien » arrête la sonnerie et le dit', () => {
     expect(roomsOf(stops)).toEqual(BOTH);
     stops.forEach((s) => expect(Object.keys(s.payload).sort()).toEqual(['bringId', 'fromUserId', 'reason', 'stoppedAt', 'toUserId']));
     pushes.forEach((p) => expect(Object.keys(p.payload.data).sort()).toEqual(['bringId', 'reason', 'type']));
-    expect(fines.map((f) => Object.keys(f).sort())).toEqual([['fromUserId', 'toUserId']]);
+    expect(fines).toEqual([]);
   });
 
   it('l’expéditeur qui « répond » annule, rien de plus', async () => {

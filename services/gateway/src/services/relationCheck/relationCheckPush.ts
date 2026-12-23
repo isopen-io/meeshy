@@ -5,7 +5,7 @@
  *   « Pas maintenant ») : « Awa te demande si tu vas bien ». Les métadonnées portent `askId` (la
  *   cible des boutons) et `userId`, le demandeur — « Appeler » l'appelle. La ligne expire avec la
  *   demande (1 h).
- * - `answer` → `wellbeing_answered` (« Mina va bien », la demande ou le Bring arrêté) ou
+ * - `answer` → `wellbeing_answered` (« Mina va bien ») ou
  *   `call_ask_answered` (« Mina est dispo pour un appel » · « … n'est pas dispo pour le moment »).
  *
  * Titre et corps CADRÉS dans la langue du destinataire.
@@ -33,13 +33,8 @@ const ASK_KEYS: Record<RelationCheckKind, { readonly action: NotificationStringK
   call: { action: 'check.callAskAction', body: 'check.callAskBody' },
 };
 
-function fineBodyKey({ via, bringReply }: AnswerNotice): NotificationStringKey {
-  if (via === 'ask') return 'check.fineAskBody';
-  return bringReply === undefined ? 'check.fineBringBody' : 'check.fineBringReplyBody';
-}
-
 function answerKeys(notice: AnswerNotice): { readonly action: NotificationStringKey; readonly body: NotificationStringKey } {
-  if (notice.answer === 'fine') return { action: 'check.fineAction', body: fineBodyKey(notice) };
+  if (notice.answer === 'fine') return { action: 'check.fineAction', body: 'check.fineAskBody' };
   if (notice.answer === 'available') return { action: 'check.availableAction', body: 'check.availableBody' };
   return { action: 'check.notNowAction', body: 'check.notNowBody' };
 }

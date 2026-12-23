@@ -52,7 +52,6 @@ describe('les notifications de « Tu vas bien ? » et « Dispo pour un appel ? �
 
   it.each([
     ['wellbeing', 'fine', 'ask', 'wellbeing_answered', 'Mina is okay', 'That’s their answer to your question', 'normal'],
-    ['wellbeing', 'fine', 'bring', 'wellbeing_answered', 'Mina is okay', 'Your Bring was stopped', 'normal'],
     ['call', 'available', 'ask', 'call_ask_answered', 'Mina is free for a call', 'Tap to call', 'high'],
     ['call', 'not-now', 'ask', 'call_ask_answered', 'Mina isn’t free right now', 'Try again a little later', 'normal'],
   ] as const)('la réponse %s « %s » par %s revient au demandeur', async (check, answer, via, type, title, content, priority) => {
@@ -68,22 +67,6 @@ describe('les notifications de « Tu vas bien ? » et « Dispo pour un appel ? �
       metadata: { action: 'view_profile', userId: MINA, kind: check, answer, via },
       expiresAt: new Date(T0 + 2 * 60 * 60 * 1000),
     })]);
-  });
-
-  it.each([
-    ['fr', 'Mina va bien', 'C’est sa réponse à ton Bring'],
-    ['en', 'Mina is okay', 'That’s their answer to your Bring'],
-    ['es', 'Mina está bien', 'Es su respuesta a tu Bring'],
-    ['pt', 'Mina está bem', 'É a resposta ao seu Bring'],
-    ['de', 'Mina geht es gut', 'Das ist die Antwort auf deinen Bring'],
-    ['it', 'Mina sta bene', 'È la risposta al tuo Bring'],
-    ['ar', 'Mina بخير', 'هذا هو الرد على Bring الخاص بك'],
-    ['zh-Hans', 'Mina 一切安好', '这是对你的 Bring 的回复'],
-  ])('#26024 — « Je vais bien » répondu au Bring, dans la langue de celui qui sonne (%s)', async (lang, title, content) => {
-    const n = notifier(lang);
-    await n.notify({ kind: 'answer', check: 'wellbeing', recipientId: AWA, answererId: MINA, answer: 'fine', via: 'bring', bringReply: 'ok' });
-
-    expect(n.created).toEqual([expect.objectContaining({ userId: AWA, type: 'wellbeing_answered', title, content })]);
   });
 
   it('sans service de notification ou sans destinataire, rien ne part', async () => {
@@ -105,6 +88,11 @@ describe('les notifications de « Tu vas bien ? » et « Dispo pour un appel ? �
       .toEqual({ askId: ASK_ID, userId: AWA, checkKind: 'call' });
     expect(metadataPushFields({ type: 'wellbeing_answered', metadata: { userId: MINA, kind: 'wellbeing', answer: 'fine', via: 'bring', askId: ASK_ID }, showPreview: true }))
       .toEqual({ userId: MINA, checkKind: 'wellbeing', checkAnswer: 'fine', checkVia: 'bring' });
+    const answered = { userId: MINA, kind: 'wellbeing', via: 'bring', reply: 'coming' };
+    expect(metadataPushFields({ type: 'wellbeing_answered', metadata: answered, showPreview: true }))
+      .toEqual({ userId: MINA, checkKind: 'wellbeing', checkVia: 'bring', bringReply: 'coming' });
+    expect(metadataPushFields({ type: 'wellbeing_answered', metadata: answered, showPreview: false }))
+      .toEqual({ userId: MINA, checkKind: 'wellbeing', checkVia: 'bring' });
     expect(metadataPushFields({ type: 'call_ask_answered', metadata: { userId: MINA, kind: 'call', answer: 'not-now', via: 'ask' }, showPreview: false }))
       .toEqual({ userId: MINA, checkKind: 'call', checkVia: 'ask' });
 
