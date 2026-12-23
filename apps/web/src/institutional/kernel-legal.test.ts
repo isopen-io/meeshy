@@ -32,13 +32,13 @@ describe('My Kernel dans les CGU', () => {
 
   test('la page d’effacement dit que les originaux ne bougent pas, et ce que coûte un original supprimé', () => {
     for (const [language, ending] of [
-      ['fr', 'Les originaux ne sont pas touchés. Si tu en as supprimé un, sa copie est perdue aussi.'],
-      ['en', 'The originals are not affected. If you deleted one, its copy is lost too.'],
-      ['es', 'Los originales no se tocan. Si eliminaste alguno, su copia también se pierde.'],
-      ['pt', 'Os originais não são afetados. Se apagou algum, a cópia dele também se perde.'],
-      ['it', 'Gli originali non vengono toccati. Se ne hai eliminato uno, anche la sua copia è persa.'],
-      ['de', 'Die Originale bleiben unberührt. Wenn du eines gelöscht hast, ist auch seine Kopie verloren.'],
-      ['ar', 'لن تُمَسّ النسخ الأصلية. وإذا كنت قد حذفت إحداها، فستُفقد نسختها أيضًا.'],
+      ['fr', 'Les originaux ne sont pas touchés. Si tu en as supprimé un, tu perdras aussi sa copie.'],
+      ['en', 'The originals are not affected. If you deleted one, you will lose its copy too.'],
+      ['es', 'Los originales no se tocan. Si eliminaste alguno, perderás también su copia.'],
+      ['pt', 'Os originais não são afetados. Se apagou algum, perderá também a cópia dele.'],
+      ['it', 'Gli originali non vengono toccati. Se ne hai eliminato uno, perderai anche la sua copia.'],
+      ['de', 'Die Originale bleiben unberührt. Wenn du eines gelöscht hast, verlierst du auch seine Kopie.'],
+      ['ar', 'لن تتأثر النسخ الأصلية. وإذا كنت قد حذفت إحداها، فستُفقد نسختها أيضًا.'],
     ] as const) {
       expect(translateKernelDestroy(language, 'kernelDestroy.body').endsWith(` ${ending}`)).toBe(true);
     }

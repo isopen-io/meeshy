@@ -8,7 +8,7 @@ import type { KernelDestroyCatalog } from '@/lib/i18n-kernel-destroy';
  */
 const ptKernelDestroy = {
   'kernelDestroy.title': 'Destruir My Kernel?',
-  'kernelDestroy.body': 'Todas as cópias guardadas no seu cofre — imagens, vídeos, documentos, música, mensagens — serão apagadas em todos os seus dispositivos. É definitivo. Os originais não são afetados. Se apagou algum, a cópia dele também se perde.',
+  'kernelDestroy.body': 'Todas as cópias guardadas no seu cofre — imagens, vídeos, documentos, música, mensagens — serão apagadas em todos os seus dispositivos. É definitivo. Os originais não são afetados. Se apagou algum, perderá também a cópia dele.',
   'kernelDestroy.confirm': 'Destruir o meu Kernel',
   'kernelDestroy.keep': 'Manter o meu Kernel',
   'kernelDestroy.password': 'Senha da conta',

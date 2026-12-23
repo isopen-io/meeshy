@@ -6,7 +6,7 @@
  */
 const frKernelDestroy = {
   'kernelDestroy.title': 'Détruire My Kernel ?',
-  'kernelDestroy.body': 'Toutes les copies gardées dans ton coffre — images, vidéos, documents, musiques, messages — seront effacées, sur tous tes appareils. C’est définitif. Les originaux ne sont pas touchés. Si tu en as supprimé un, sa copie est perdue aussi.',
+  'kernelDestroy.body': 'Toutes les copies gardées dans ton coffre — images, vidéos, documents, musiques, messages — seront effacées, sur tous tes appareils. C’est définitif. Les originaux ne sont pas touchés. Si tu en as supprimé un, tu perdras aussi sa copie.',
   'kernelDestroy.confirm': 'Détruire mon Kernel',
   'kernelDestroy.keep': 'Garder mon Kernel',
   'kernelDestroy.password': 'Mot de passe du compte',

@@ -8,7 +8,7 @@ import type { KernelDestroyCatalog } from '@/lib/i18n-kernel-destroy';
  */
 const deKernelDestroy = {
   'kernelDestroy.title': 'My Kernel vernichten?',
-  'kernelDestroy.body': 'Alle Kopien in deinem Tresor — Bilder, Videos, Dokumente, Musik, Nachrichten — werden auf all deinen Geräten gelöscht. Das ist endgültig. Die Originale bleiben unberührt. Wenn du eines gelöscht hast, ist auch seine Kopie verloren.',
+  'kernelDestroy.body': 'Alle Kopien in deinem Tresor — Bilder, Videos, Dokumente, Musik, Nachrichten — werden auf all deinen Geräten gelöscht. Das ist endgültig. Die Originale bleiben unberührt. Wenn du eines gelöscht hast, verlierst du auch seine Kopie.',
   'kernelDestroy.confirm': 'Meinen Kernel vernichten',
   'kernelDestroy.keep': 'Meinen Kernel behalten',
   'kernelDestroy.password': 'Passwort des Kontos',
