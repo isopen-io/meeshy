@@ -85,7 +85,7 @@ data class FriendSuggestionReasonWire(
 }
 
 /**
- * Une personne proposée aujourd'hui, avec de quoi dessiner sa carte : ce que sa fiche publique
+ * Une personne de la file des suggestions (les 100 dernières disponibles, #26118), avec de quoi dessiner sa carte : ce que sa fiche publique
  * montre déjà ([languages], [bannerUrl], [accentColor], [profileDecor]) et son pays ([countryCode])
  * SEULEMENT quand il diffère de celui du lecteur. Un champ absent (ancienne passerelle, ligne de
  * cache d'un build précédent) se lit vide ou `null`. Aucune présence ne voyage avec elle : le
@@ -104,6 +104,8 @@ data class FriendSuggestion(
     val accentColor: String? = null,
     @Serializable(with = TolerantServedProfileDecorSerializer::class)
     val profileDecor: ServedProfileDecor? = null,
+    /** Le jour UTC (`AAAA-MM-JJ`) où la personne a été proposée ; `null` = passerelle, ou cache, d'avant #26118. */
+    val suggestedOn: String? = null,
 ) {
     /** Le contour d'avatar équipé, tel que la fiche publique le sert ; `null` = aucun. */
     val avatarRing: ServedProfileDecorItem? get() = profileDecor?.avatarRing

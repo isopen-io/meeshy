@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FRIEND_SUGGESTIONS_DAILY_MAX,
   FRIEND_SUGGESTIONS_DAILY_MIN,
+  FRIEND_SUGGESTIONS_POOL_MAX,
   FriendSuggestionSchema,
   FriendSuggestionsResponseSchema,
   dailyRandomPickCount,
@@ -110,7 +111,7 @@ describe('FriendSuggestionSchema', () => {
 
 describe('FriendSuggestionsResponseSchema', () => {
   it('borne la liste au maximum du jour', () => {
-    const many = Array.from({ length: FRIEND_SUGGESTIONS_DAILY_MAX + 1 }, (_, index) => suggestion({ id: `id-${index}` }));
+    const many = Array.from({ length: FRIEND_SUGGESTIONS_POOL_MAX + 1 }, (_, index) => suggestion({ id: `id-${index}` }));
     const parsed = FriendSuggestionsResponseSchema.safeParse({
       day: '2026-12-02',
       dailyLimit: 10,

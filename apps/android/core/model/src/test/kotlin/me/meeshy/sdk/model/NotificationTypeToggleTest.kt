@@ -12,7 +12,7 @@ import org.junit.Test
  */
 class NotificationTypeToggleTest {
 
-    // The default block leaves memberLeftEnabled/commentLikeEnabled OFF, so force every
+    // Every toggle is stated, so no default can decide for the test: force every
     // per-type boolean ON to isolate exactly which types survive a single toggle flip.
     private val allOn = UserNotificationPreferences(
         memberLeftEnabled = true,

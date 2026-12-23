@@ -9,6 +9,7 @@ const esFriends = {
   'friends.door.requests.one': 'Amigos, {count} solicitud recibida',
   'friends.door.requests.other': 'Amigos, {count} solicitudes recibidas',
   'friends.door.duo.invited': ', una invitación a dúo',
+  'friends.door.new': ', nuevas sugerencias: {count}',
   'friends.door.circles': ', pendiente en tus círculos: {levels}',
   'list.header.map': 'Mapa de amigos',
   'feed.header.map': 'Mapa de publicaciones',

@@ -188,4 +188,42 @@ final class FriendSuggestionsViewModelTests: XCTestCase {
         XCTAssertNil(conversation)
         XCTAssertEqual(creator.createCallCount, 1)
     }
+
+    // MARK: - Les nouveaux amis suggérés (#26118)
+
+    private func makeSeen(_ userId: String = "me", suite: String = #function) throws -> FriendSuggestionsSeen {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return FriendSuggestionsSeen(defaults: defaults, userId: userId)
+    }
+
+    private static func proposed(_ id: String, on day: String?) -> FriendSuggestion {
+        FriendSuggestion(id: id, username: id, displayName: id, suggestedOn: day)
+    }
+
+    func test_newSuggestions_openingTheFriendsView_clearsTheCount() throws {
+        let seen = try makeSeen()
+        let sut = NewFriendSuggestionsStore(seen: { seen })
+        let queue = [Self.proposed("a", on: "2026-12-23"), Self.proposed("b", on: "2026-12-23"), Self.proposed("c", on: "2026-12-22")]
+
+        sut.apply(queue)
+        XCTAssertEqual(sut.count, 2)
+
+        seen.mark(queue)
+        sut.recount()
+        XCTAssertEqual(sut.count, 0)
+
+        sut.apply(queue + [Self.proposed("d", on: "2026-12-24")])
+        XCTAssertEqual(sut.count, 1)
+    }
+
+    func test_seenDay_neverGoesBack_andStaysWithItsAccount() throws {
+        let mine = try makeSeen()
+        mine.mark([Self.proposed("a", on: "2026-12-23")])
+        mine.mark([Self.proposed("b", on: "2026-12-20")])
+        mine.mark([Self.proposed("c", on: nil)])
+
+        XCTAssertEqual(mine.day, "2026-12-23")
+        XCTAssertNil(FriendSuggestionsSeen(defaults: mine.defaults, userId: "other").day)
+    }
 }

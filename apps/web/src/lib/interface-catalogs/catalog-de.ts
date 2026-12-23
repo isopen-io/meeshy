@@ -420,8 +420,6 @@ const de = {
   'profile.section.contact': 'KONTAKT',
   'profile.section.languages': 'SPRACHEN',
   'profile.language.intro': 'Inhalte werden in die erste dieser Sprachen übersetzt, die verfügbar ist.',
-  'profile.section.stats': 'STATISTIKEN',
-  'profile.section.member_since': 'MITGLIED SEIT',
   'profile.first_name': 'Vorname',
   'profile.last_name': 'Nachname',
   'profile.username': 'Benutzername',
@@ -452,9 +450,6 @@ const de = {
   'profile.stats.loading': 'Statistiken werden geladen',
   'profile.progression.title': 'Meine Legende',
   'profile.progression.subtitle': 'Abzeichen, Level und Serie',
-  'profile.friend_requests': 'Freundschaftsanfragen',
-  'profile.friend_requests.count.one': '{count} offene Anfrage',
-  'profile.friend_requests.count.other': '{count} offene Anfragen',
 
   'settings.title': 'Einstellungen',
   'settings.my_profile': 'Mein Profil',

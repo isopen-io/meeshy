@@ -20,6 +20,8 @@ import type { ConnectionHandlers } from '@/routes/discover-parts';
 
 const NO_REQUESTS: readonly FriendRequestRecord[] = [];
 const NO_PEOPLE: readonly PersonSummary[] = [];
+/** La file porte jusqu'à cent personnes (#26118) : la bande en montre les premières, « Voir tout » ouvre le reste. */
+export const BAND_CARDS_MAX = 12;
 const ignore = (): void => undefined;
 
 type AnnounceKey = Extract<InterfaceCatalogKey, `discover.announce.${string}`>;
@@ -42,7 +44,7 @@ export default function FriendSuggestionsBand({ language, announce }: { readonly
   const sentRows = useMemo(() => flattenFriendRequests(sent.data), [sent.data]);
   const rows: readonly SuggestionRow[] = useMemo(() => {
     const index = relationshipIndexOf({ viewerId, received: NO_REQUESTS, sent: sentRows, accepted: NO_REQUESTS, blocked: NO_PEOPLE });
-    return suggestions.map((suggestion) => ({ suggestion, relationship: relationshipOf(index, suggestion.id) }));
+    return suggestions.slice(0, BAND_CARDS_MAX).map((suggestion) => ({ suggestion, relationship: relationshipOf(index, suggestion.id) }));
   }, [viewerId, suggestions, sentRows]);
 
   const deps = useFriendActionDeps(viewerId);

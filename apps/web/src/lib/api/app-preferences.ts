@@ -96,8 +96,9 @@ const Application = z.object({ theme: ThemeMode });
  * (avant #9490, #10175, #14407, #17023, #20540, #21180, ou un document écrit
  * avant leur naissance) veut dire « reçu », comme `isNotificationTypeEnabledByPreference`
  * (`services/gateway/src/services/notifications/type-preference.ts`) les lit.
- * Les dix-neuf dernières sont les réceptions par type qu'iOS expose dans
- * `NotificationSettingsView` (#21807).
+ * Viennent ensuite les réceptions par type qu'iOS expose dans
+ * `NotificationSettingsView` (#21807), puis les appels, le système et l'affichage
+ * des pushes sur les téléphones du compte (#6722), que la passerelle applique aussi.
  */
 export const RECEIVED_BY_DEFAULT = [
   'bringEnabled',
@@ -126,9 +127,17 @@ export const RECEIVED_BY_DEFAULT = [
   'commentReplyEnabled',
   'commentLikeEnabled',
   'friendContentEnabled',
+  'callsEnabled',
+  'systemEnabled',
+  'showPreview',
+  'showSenderName',
+  'groupNotifications',
 ] as const;
 
 export type ReceivedByDefault = (typeof RECEIVED_BY_DEFAULT)[number];
+
+const DndDay = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+const DndTime = z.string();
 
 const Notification = z.object({
   pushEnabled: z.boolean(),
@@ -160,6 +169,16 @@ const Notification = z.object({
   commentReplyEnabled: z.optional(z.boolean()),
   commentLikeEnabled: z.optional(z.boolean()),
   friendContentEnabled: z.optional(z.boolean()),
+  callsEnabled: z.optional(z.boolean()),
+  systemEnabled: z.optional(z.boolean()),
+  showPreview: z.optional(z.boolean()),
+  showSenderName: z.optional(z.boolean()),
+  groupNotifications: z.optional(z.boolean()),
+  dndEnabled: z.optional(z.boolean()),
+  dndStartTime: z.optional(DndTime),
+  dndEndTime: z.optional(DndTime),
+  dndDays: z.optional(z.array(DndDay)),
+  dndUtcOffsetMinutes: z.optional(z.number()),
 });
 const Privacy = z.object({
   showOnlineStatus: z.boolean(),
@@ -182,6 +201,7 @@ const Served = z.object({
 });
 
 export type ThemeMode = z.infer<typeof ThemeMode>;
+export type DndDay = z.infer<typeof DndDay>;
 
 export type AppPreferences = Readonly<
   z.infer<typeof Application> &
@@ -226,6 +246,16 @@ export const APP_PREFERENCE_FIELDS = {
   commentReplyEnabled: 'notification',
   commentLikeEnabled: 'notification',
   friendContentEnabled: 'notification',
+  callsEnabled: 'notification',
+  systemEnabled: 'notification',
+  showPreview: 'notification',
+  showSenderName: 'notification',
+  groupNotifications: 'notification',
+  dndEnabled: 'notification',
+  dndStartTime: 'notification',
+  dndEndTime: 'notification',
+  dndDays: 'notification',
+  dndUtcOffsetMinutes: 'notification',
   showOnlineStatus: 'privacy',
   showLastSeen: 'privacy',
   showReadReceipts: 'privacy',
@@ -237,6 +267,8 @@ export const APP_PREFERENCE_FIELDS = {
   saveMediaToGallery: 'privacy',
   allowAnalytics: 'privacy',
 } as const satisfies Readonly<Record<keyof AppPreferences, PreferenceCategory>>;
+
+const DND_FIELDS = ['dndEnabled', 'dndStartTime', 'dndEndTime', 'dndDays', 'dndUtcOffsetMinutes'] as const;
 
 type PreferenceKey = keyof typeof APP_PREFERENCE_FIELDS;
 
@@ -258,6 +290,10 @@ const servedOnly = (served: Receptions): Partial<Record<ReceivedByDefault, boole
     }),
   );
 
+/** « Ne pas déranger » (#6722) : cinq champs que la passerelle sert ensemble ; absents, le volet ne montre pas la section. */
+const doNotDisturbServed = (served: z.infer<typeof Notification>): Partial<Pick<z.infer<typeof Notification>, (typeof DND_FIELDS)[number]>> =>
+  Object.fromEntries(DND_FIELDS.flatMap((key) => (served[key] === undefined ? [] : [[key, served[key]] as const])));
+
 const alwaysServed = ({ pushEnabled, soundEnabled, contactActivityEnabled }: z.infer<typeof Notification>) => ({ pushEnabled, soundEnabled, contactActivityEnabled });
 
 export function decodeAppPreferences(raw: unknown): AppPreferences | null {
@@ -268,6 +304,7 @@ export function decodeAppPreferences(raw: unknown): AppPreferences | null {
     ...parsed.data.application,
     ...alwaysServed(parsed.data.notification),
     ...receivedOrDefault(parsed.data.notification),
+    ...doNotDisturbServed(parsed.data.notification),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     saveMediaToGallery: parsed.data.privacy.saveMediaToGallery ?? false,
@@ -282,7 +319,7 @@ export function decodeServedPreferences(raw: unknown): PreferencesPatch | null {
   const { allowAnalytics, saveMediaToGallery, attachCityToPublications, ...privacy } = parsed.data.privacy ?? {};
   return {
     ...parsed.data.application,
-    ...(notification === undefined ? {} : { ...alwaysServed(notification), ...servedOnly(notification) }),
+    ...(notification === undefined ? {} : { ...alwaysServed(notification), ...servedOnly(notification), ...doNotDisturbServed(notification) }),
     ...privacy,
     ...(allowAnalytics === undefined ? {} : { allowAnalytics }),
     ...(saveMediaToGallery === undefined ? {} : { saveMediaToGallery }),
@@ -303,7 +340,7 @@ const DEFAULTS_FOR_OLDER_CACHES: Readonly<Record<ReceivedByDefault | 'attachCity
 
 export const withPreferenceDefaults = (cached: AppPreferences): AppPreferences => ({ ...DEFAULTS_FOR_OLDER_CACHES, ...cached });
 
-export type PreferencesPatchBody = Partial<Record<PreferenceCategory, Readonly<Record<string, boolean | ThemeMode>>>>;
+export type PreferencesPatchBody = Partial<Record<PreferenceCategory, Readonly<Record<string, PreferencesPatch[keyof PreferencesPatch]>>>>;
 
 export function preferencesPatchBody(patch: PreferencesPatch): PreferencesPatchBody {
   return PREFERENCE_KEYS.reduce<PreferencesPatchBody>((body, key) => {

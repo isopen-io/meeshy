@@ -202,15 +202,18 @@ public extension UserNotificationPreferences {
         guard dndEnabled else { return false }
 
         let calendar = Calendar.current
-        let weekday = calendar.component(.weekday, from: now)
-        if !dndDays.isEmpty,
-           let today = DndDay.fromCalendarWeekday(weekday),
-           !dndDays.contains(today) {
+        guard let start = parseTime(dndStartTime, on: now, calendar: calendar),
+              let end = parseTime(dndEndTime, on: now, calendar: calendar) else {
             return false
         }
 
-        guard let start = parseTime(dndStartTime, on: now, calendar: calendar),
-              let end = parseTime(dndEndTime, on: now, calendar: calendar) else {
+        // Après minuit, on est encore dans la nuit COMMENCÉE la veille : c'est ce jour-là que la personne a choisi
+        // (même règle que `isWithinDnd`, packages/shared/utils/notification-dnd.ts, #26126).
+        let inMorningTail = start > end && now < end
+        let windowStart = inMorningTail ? calendar.date(byAdding: .day, value: -1, to: now) ?? now : now
+        if !dndDays.isEmpty,
+           let startDay = DndDay.fromCalendarWeekday(calendar.component(.weekday, from: windowStart)),
+           !dndDays.contains(startDay) {
             return false
         }
 
