@@ -466,9 +466,9 @@ const poseTrack = async (page, selector, index, edge) => {
  * dit (`replaced`) au lieu d'être lu sur son successeur.
  */
 const EDGE = 12;
-const readDragged = (page, selector, token) =>
+const readDragged = (page, selector, token, floor = 4) =>
   page.evaluate(
-    ([target, mark]) =>
+    ([target, mark, past]) =>
       new Promise((resolve) => {
         const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
         if (element === null || !element.isConnected) {
@@ -476,10 +476,10 @@ const readDragged = (page, selector, token) =>
           return;
         }
         const started = performance.now();
-        const read = () => (element.scrollLeft > 4 || performance.now() - started > 1500 ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
+        const read = () => (element.scrollLeft > past || performance.now() - started > 1500 ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
         read();
       }),
-    [selector, token],
+    [selector, token, floor],
   );
 const dragEach = async (page, cdp, selector) => {
   const count = await page.locator(selector).count();
@@ -537,7 +537,7 @@ const dragThrough = async (page, cdp, selector, meanwhile, steps = 14) => {
   }, token);
   for (let step = steps / 2 + 1; step <= steps; step += 1) await touch(cdp, 'touchMove', [at(step)]);
   await touch(cdp, 'touchEnd', []);
-  const read = await readDragged(page, selector, token);
+  const read = await readDragged(page, selector, token, (middle ?? 0) + 4);
   return { room: Math.round(room), arrived, atArrival: middle, moved: read.replaced ? null : read.moved, ...(read.replaced ? { replaced: true } : {}) };
 };
 
