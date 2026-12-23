@@ -387,9 +387,17 @@ data class CallCaptionsChip(
     val invitesToOpen: Boolean = false,
     val gate: CallCaptionsGate = CallCaptionsGate.Unresolved,
     val ownSpeech: OwnSpeechSupport = OwnSpeechSupport.Unknown,
+    /** #24207 — somebody has spoken: what lets the captions stay on screen once the pill is stowed. */
+    val hasLines: Boolean = false,
 ) {
     companion object {
-        fun of(state: CallCaptionsState): CallCaptionsChip = CallCaptionsChip(state.mode, state.invitesToOpen, state.gate, state.ownSpeech)
+        fun of(state: CallCaptionsState): CallCaptionsChip = CallCaptionsChip(
+            mode = state.mode,
+            invitesToOpen = state.invitesToOpen,
+            gate = state.gate,
+            ownSpeech = state.ownSpeech,
+            hasLines = !state.journal.isEmpty,
+        )
     }
 }
 

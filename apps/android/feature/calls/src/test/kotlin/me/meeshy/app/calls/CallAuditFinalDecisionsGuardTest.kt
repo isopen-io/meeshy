@@ -91,6 +91,6 @@ class CallAuditFinalDecisionsGuardTest {
         assertThat(grid).isAtLeast(0)
         assertThat(column.substring(grid)).contains("Modifier.weight(1f)")
         assertThat(grid).isLessThan(column.indexOf("CallControlsBlock("))
-        assertThat(layout).contains("rowsMaxHeight = callPillRowsMaxHeight(stageMaxHeight, hasGrid = groupStage != null)")
+        assertThat(layout).contains("rowsMaxHeight = callPillRowsMaxHeight(stageMaxHeight, hasGrid = groupStage != null, captionsHeight = captionsHeight)")
     }
 }
