@@ -155,6 +155,7 @@ extension MessageCardOp {
         case let .separator(line): return (line.y - line.radius - line.lineWidth)...(line.y + line.radius + line.lineWidth)
         case let .dot(dot): return (dot.y - dot.radius)...(dot.y + dot.radius)
         case let .media(media): return media.y...(media.y + max(0, media.height))
+        case let .mask(line): return (line.y - line.overflow)...(line.y + line.height + line.overflow)
         case let .glyph(glyph): return (glyph.y - glyph.size)...(glyph.y + glyph.size)
         case .text, .group: return nil
         }

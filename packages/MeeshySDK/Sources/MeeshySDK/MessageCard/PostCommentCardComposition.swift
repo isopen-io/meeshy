@@ -39,6 +39,11 @@ public enum PostCommentCardBlock: Equatable, Sendable {
     case comment(id: String, part: MessageCardPart)
     /// « +N réponses » — le milieu d'un fil trop long, replié.
     case folded(count: Int)
+
+    var isSupport: Bool {
+        if case .post = self { return true }
+        return false
+    }
 }
 
 /// Ce que la composition lit : le post, le commentaire visé et le fil chargé
@@ -261,11 +266,12 @@ public enum PostCommentCardComposition {
                 guard case .folded(let count) = block else {
                     let level = commentID(of: block).map { depth(of: $0, source: source) - baseline } ?? 0
                     guard let said = part(of: block) else { return MessageCardThreadLine(text: "", level: level) }
-                    return MessageCardThreadLine(author: said.author, words: said.text, level: level)
+                    return MessageCardThreadLine(author: said.author, words: said.text, level: level, handle: said.handle,
+                                                 isReply: commentID(of: block) == source.target.id)
                 }
                 return MessageCardThreadLine(text: foldedLabel(count), level: 1)
             }
-            reply = MessageCardPart(author: title, text: entries.map(\.text).joined(separator: "\n"), thread: entries)
+            reply = MessageCardPart(author: title, text: entries.map(\.text).joined(separator: "\n"), thread: entries, heading: true)
         }
         return MessageCardSubject(
             quoted: quoted,
@@ -273,8 +279,13 @@ public enum PostCommentCardComposition {
             sentAt: source.target.timestamp,
             quotedAt: quoted == nil ? nil : time(of: first, source: source),
             media: media.items,
-            heroID: heroID
+            heroID: heroID,
+            kind: .of(support: supportType(of: source), supportPainted: first.isSupport, comment: true)
         )
+    }
+
+    private static func supportType(of source: PostCommentCardSource) -> String? {
+        source.post.map { $0.type ?? "POST" } ?? source.story.map { _ in "STORY" }
     }
 
     // MARK: - Le fil

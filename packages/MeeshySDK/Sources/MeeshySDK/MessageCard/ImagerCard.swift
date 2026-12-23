@@ -76,7 +76,7 @@ public struct ImagerCard: Equatable, Sendable {
         let image = linkImage && visible.contains(.link)
         let link = written.flatMap { found -> ImagerCardLink? in
             guard visible.contains(.link) else { return nil }
-            let taken = backdrop || behind
+            let taken = backdrop || behind || painting.soundIsBehind(cards)
             return ImagerCardLink(link: found, form: disposition.linkForm.painted(image: linkImage, backdropTaken: taken),
                                   forms: ImagerLinkForm.offered(image: linkImage, backdropTaken: taken))
         }
@@ -96,7 +96,7 @@ public struct ImagerCard: Equatable, Sendable {
             quoted: visible.contains(.quote) ? whole.quoted : nil,
             reply: whole.reply.painted(form: form, textHidden: present.contains(.text) && !visible.contains(.text), linkHidden: link == nil),
             sentAt: whole.sentAt, quotedAt: visible.contains(.quote) ? whole.quotedAt : nil,
-            media: media, heroID: shown ? whole.heroID : nil
+            media: media, heroID: shown ? whole.heroID : nil, kind: whole.kind
         )
     }
 
@@ -129,9 +129,10 @@ public struct ImagerCard: Equatable, Sendable {
                       moving: Bool, scrolls: Bool) -> ImagerFacts {
         ImagerFacts(
             composes: composes,
+            publication: subject.kind != nil,
             quote: subject.quoted != nil,
             header: (format.showConversationTitle && hasTitle) || format.showDate,
-            names: format.showAuthors || format.showTimes,
+            names: format.replyIdentity != .hidden || (subject.quoted != nil && format.quotedIdentity != .hidden) || format.showTimes,
             visuals: visuals.filter(\.kept).count,
             withdrawn: visuals.filter { !$0.kept }.count,
             framable: framable.count,
@@ -154,9 +155,9 @@ extension MessageCardPart {
     func painted(form: ImagerLinkForm, textHidden: Bool, linkHidden: Bool) -> MessageCardPart {
         let words = ImagerLink.paintedText(voice, form: form, textHidden: textHidden, linkHidden: linkHidden) ?? ""
         guard words != voice || textHidden else { return self }
-        guard let last = thread.last, !textHidden else { return MessageCardPart(author: author, text: words, handle: handle) }
+        guard let last = thread.last, !textHidden else { return MessageCardPart(author: author, text: words, handle: handle, heading: heading) }
         let lines = thread.dropLast() + [last.saying(words)]
-        return MessageCardPart(author: author, text: lines.map(\.text).joined(separator: "\n"), handle: handle, thread: Array(lines))
+        return MessageCardPart(author: author, text: lines.map(\.text).joined(separator: "\n"), handle: handle, thread: Array(lines), heading: heading)
     }
 }
 
@@ -171,6 +172,9 @@ public extension ImagerTouch {
         case .media: self = .media
         case .transcript: self = .transcript
         case .webLink: self = .link
+        case .kind: self = .kind
+        case .author: self = .author
+        case .quotedAuthor: self = .quotedAuthor
         case .background: self = .background
         }
     }

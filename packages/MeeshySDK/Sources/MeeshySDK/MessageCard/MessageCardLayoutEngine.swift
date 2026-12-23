@@ -120,6 +120,8 @@ private struct Sized {
     var replyLevels: [Int] = []
     /// Les lignes qui portent la séparation d'une entrée de fil (texte vide).
     var replySeparators: [Bool] = []
+    /// Le nom masqué qui ouvre chaque ligne d'un fil.
+    var replyNames: [ImagerPaintedName?] = []
 }
 
 private struct Chrome {
@@ -234,12 +236,10 @@ struct MessageCardLayoutEngine {
         let heroSpace = hero == nil ? 0 : heroHeight + MessageCardHero.gap
         let chromeOf: (MessageCardMediaPlan?) -> Chrome = { media in
             Chrome(
-                header: verticalHeader || (title == nil && date == nil)
-                    ? 0
-                    : ((title == nil ? 0 : MessageCardMetrics.titleLine) + (date == nil ? 0 : MessageCardMetrics.dateLine)) * headerScale + MessageCardMetrics.headerGap,
+                header: headerHeight(title: title, date: date, isVertical: verticalHeader, scale: headerScale),
                 hero: heroSpace,
-                quoteAuthor: showAuthors || input.quotedTime != nil ? (authorLine * scales[.quote]).rounded() : 0,
-                replyAuthor: showAuthors || input.replyTime != nil ? (authorLine * scales[.reply]).rounded() : 0,
+                quoteAuthor: (showAuthors && quoted?.isNamed == true) || input.quotedTime != nil ? (authorLine * scales[.quote]).rounded() : 0,
+                replyAuthor: (showAuthors && input.reply.isNamed) || input.replyTime != nil ? (authorLine * scales[.reply]).rounded() : 0,
                 quoteBubble: geometry.bubbles ? 2 * MessageCardMetrics.bubblePadY : 0,
                 replyBubble: geometry.bubbles && hasReply ? 2 * MessageCardMetrics.bubblePadY : 0,
                 link: geometry.block,
@@ -273,7 +273,8 @@ struct MessageCardLayoutEngine {
                     : (hasReplyText ? MessageCardText.wrap(input.reply.text, maxWidth: replyWidth, font: replyFont, measure: measure) : []),
                 quoteLines: quoted.map { MessageCardText.wrap($0.text, maxWidth: quoteWidth, font: quoteFont, measure: measure) } ?? [],
                 replyLevels: threadRows.map(\.level),
-                replySeparators: threadRows.map(\.separator)
+                replySeparators: threadRows.map(\.separator),
+                replyNames: threadRows.map(\.name)
             )
         }
 
@@ -343,6 +344,7 @@ struct MessageCardLayoutEngine {
         )
 
         var regions: [MessageCardRegion] = []
+        var nameRegions: [MessageCardRegion] = []
         let region: (MessageCardPartID, Double, Double) -> Void = { part, top, bottom in
             regions.append(MessageCardRegion(part: part, x: canvas.left, y: top, width: textWidth, height: bottom - top))
         }
@@ -355,16 +357,18 @@ struct MessageCardLayoutEngine {
             }
         }
 
-        var headerOps: [MessageCardOp] = []
+        regions.append(contentsOf: paintKind(&painter))
+        var headerOps = painter.ops
+        painter.ops = []
         if verticalHeader {
-            headerOps = verticalHeaderOps(title: title, date: date, canvas: canvas, height: height)
+            headerOps += verticalHeaderOps(title: title, date: date, canvas: canvas, height: height)
             regions.append(MessageCardRegion(part: .header, x: canvas.padX, y: canvas.padY, width: MessageCardMetrics.gutter, height: height - 2 * canvas.padY))
-        } else if chrome.header > 0 {
+        } else if title != nil || date != nil {
             let headerTop = painter.y
             paintHeader(&painter, title: title, date: date, width: textWidth, scale: headerScale)
             region(.header, headerTop, painter.y)
             painter.y += MessageCardMetrics.headerGap
-            headerOps = painter.ops
+            headerOps += painter.ops
             painter.ops = []
         }
 
@@ -397,7 +401,8 @@ struct MessageCardLayoutEngine {
                     color: palette.accent
                 )))
             }
-            region(.quote, quote.top, painter.y)
+            nameRegions += quote.name.map { [MessageCardRegion(part: .quotedAuthor, frame: $0)] } ?? []
+            regions.append(contentsOf: blockRegions(quote, part: .quote, left: canvas.left, width: textWidth, bottom: painter.y))
             painter.ops.append(contentsOf: linkOps(input.template.link, y: painter.y, rtl: quote.rtl, canvas: canvas, block: geometry.block))
             region(.link, painter.y, painter.y + geometry.block)
             painter.y += geometry.block
@@ -431,9 +436,9 @@ struct MessageCardLayoutEngine {
             let textLeft = media.besideIsLeft ? canvas.right - column : canvas.left
             var replyPainter = painter.column(left: textLeft, right: textLeft + column, bubbleWidth: column - MessageCardMetrics.bubbleOffset)
             if hasReply || chrome.replyAuthor > 0 {
-                let reply = replyPainter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, time: input.replyTime, style: replyStyle)
-                regions.append(MessageCardRegion(part: .reply, x: textLeft, y: reply.top, width: column, height: replyPainter.y - reply.top))
-                if let frame = reply.webLink { regions.append(MessageCardRegion(part: .webLink, frame: frame)) }
+                let reply = replyPainter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, names: sized.replyNames, time: input.replyTime, style: replyStyle)
+                nameRegions += reply.name.map { [MessageCardRegion(part: .author, frame: $0)] } ?? []
+                regions.append(contentsOf: blockRegions(reply, part: .reply, left: textLeft, width: column, bottom: replyPainter.y))
             }
             painter.ops.append(contentsOf: replyPainter.ops)
             painter.ops.append(contentsOf: mediaOps(side, x: mediaX, y: rowTop, width: side.width))
@@ -443,9 +448,9 @@ struct MessageCardLayoutEngine {
             }
             painter.y = max(replyPainter.y, rowTop + side.height)
         } else if hasReply || chrome.replyAuthor > 0 {
-            let reply = painter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, time: input.replyTime, style: replyStyle)
-            region(.reply, reply.top, painter.y)
-            if let frame = reply.webLink { regions.append(MessageCardRegion(part: .webLink, frame: frame)) }
+            let reply = painter.block(input.reply, lines: sized.replyLines, levels: sized.replyLevels, separators: sized.replySeparators, names: sized.replyNames, time: input.replyTime, style: replyStyle)
+            nameRegions += reply.name.map { [MessageCardRegion(part: .author, frame: $0)] } ?? []
+            regions.append(contentsOf: blockRegions(reply, part: .reply, left: canvas.left, width: textWidth, bottom: painter.y))
         }
 
         if let below = media.below {
@@ -470,7 +475,8 @@ struct MessageCardLayoutEngine {
             truncated: truncated,
             crowdedByMedia: crowdedByMedia,
             mediaScaleLimit: mediaLimit,
-            viewportHeight: canvas.unbounded ? canvas.viewportHeight : nil
+            viewportHeight: canvas.unbounded ? canvas.viewportHeight : nil,
+            nameRegions: nameRegions
         )
     }
 
@@ -494,7 +500,31 @@ struct MessageCardLayoutEngine {
         kept.replyLines = MessageCardText.truncate(sized.replyLines, count: replyKeep, maxWidth: lastWidth, font: sized.replyFont, measure: measure)
         kept.replyLevels = Array(sized.replyLevels.prefix(kept.replyLines.count))
         kept.replySeparators = Array(sized.replySeparators.prefix(kept.replyLines.count))
+        kept.replyNames = Array(sized.replyNames.prefix(kept.replyLines.count))
         return kept
+    }
+
+    /// La pastille du type, puis l'en-tête en ligne et l'espace qui le sépare de la suite.
+    private func headerHeight(title: String?, date: String?, isVertical: Bool, scale: Double) -> Double {
+        let badge = input.kind == nil ? 0 : MessageCardKindMetrics.span
+        guard !isVertical, title != nil || date != nil else { return badge }
+        let lines = (title == nil ? 0 : MessageCardMetrics.titleLine) + (date == nil ? 0 : MessageCardMetrics.dateLine)
+        return badge + lines * scale + MessageCardMetrics.headerGap
+    }
+
+    private func paintKind(_ painter: inout MessageCardPainter) -> [MessageCardRegion] {
+        guard let mark = input.kind else { return [] }
+        let rtl = MessageCardText.direction(of: MessageCardText.nonBlank(input.reply.text) ?? input.quoted?.text ?? mark.word ?? "") == .rtl
+        let badge = kindBadge(mark, left: painter.left, right: painter.right, y: painter.y, rtl: rtl)
+        painter.ops.append(contentsOf: badge.ops)
+        painter.y += MessageCardKindMetrics.span
+        return [badge.region]
+    }
+
+    /// Les zones d'un bloc peint : la sienne, puis celle de son lien, qu'on touche en premier.
+    private func blockRegions(_ block: MessageCardPaintedBlock, part: MessageCardPartID, left: Double, width: Double, bottom: Double) -> [MessageCardRegion] {
+        [MessageCardRegion(part: part, x: left, y: block.top, width: width, height: bottom - block.top)]
+            + (block.webLink.map { [MessageCardRegion(part: .webLink, frame: $0)] } ?? [])
     }
 
     /// L'en-tête en ligne : le titre sur une ligne, puis la date.
@@ -623,6 +653,14 @@ struct MessageCardBlockStyle {
     var voice: String?
 }
 
+/// Ce qu'un bloc peint laisse derrière lui : son haut, son sens, et les cadres qu'on y touche.
+struct MessageCardPaintedBlock {
+    let top: Double
+    let rtl: Bool
+    let name: MessageCardFrame?
+    let webLink: MessageCardFrame?
+}
+
 /// Le curseur vertical et les opérations accumulées.
 struct MessageCardPainter {
     let left: Double
@@ -657,15 +695,24 @@ struct MessageCardPainter {
     /// La ligne du nom (et de l'heure) : au-dessus du texte, le nom au début et
     /// l'heure au bout ; en signature, « — Nom · 14:32 » au bout de la ligne.
     /// Elle suit l'échelle de son bloc (#8979).
-    private mutating func nameLine(_ name: String, time: String?, from start: Double, to end: Double, rtl: Bool, scale: Double) {
-        let named = showAuthors ? name : nil
-        guard named != nil || time != nil else { return }
+    private mutating func nameLine(_ part: MessageCardPart, time: String?, from start: Double, to end: Double, rtl: Bool, scale: Double) -> MessageCardFrame? {
+        let named = showAuthors && part.isNamed ? part.author : nil
+        guard named != nil || time != nil else { return nil }
         let authorFont = MessageCardFont(face: .system(600), size: MessageCardMetrics.authorSize * scale)
         let timeFont = MessageCardFont(face: .system(500), size: MessageCardMetrics.timeSize * scale)
         let baseline = y + authorFont.size
+        let masked = named.flatMap { word in part.mask.map { ImagerPaintedName(text: word, mask: $0) } }.flatMap { name in
+            MessageCardMaskedLine(
+                before: placement == .after ? "— " : "", name: name, after: placement == .after ? time.map { " · \($0)" } ?? "" : "",
+                font: authorFont, color: authorInk, baseline: baseline, lineHeight: MessageCardMetrics.authorLine * scale,
+                rtl: placement == .after ? MessageCardText.direction(of: name.text) == .rtl : rtl
+            ).op(edge: placement == .after ? end : start, againstRight: placement == .after ? !rtl : rtl, startsTheLine: placement == .above, measure: measure)
+        }
         switch placement {
         case .above:
-            if let named {
+            if let masked {
+                ops.append(.mask(masked))
+            } else if let named {
                 ops.append(.text(MessageCardTextOp(
                     text: named, x: start, y: baseline, font: authorFont, color: authorInk,
                     align: rtl ? .right : .left, direction: MessageCardText.direction(of: named)
@@ -678,17 +725,23 @@ struct MessageCardPainter {
                 )))
             }
         case .after:
+            if let masked {
+                ops.append(.mask(masked))
+                break
+            }
             let signature = [named.map { "— \($0)" }, time].compactMap { $0 }.joined(separator: " · ")
             ops.append(.text(MessageCardTextOp(
                 text: signature, x: end, y: baseline, font: authorFont, color: authorInk,
                 align: rtl ? .left : .right, direction: MessageCardText.direction(of: signature)
             )))
         }
+        let top = y
         y += ((MessageCardMetrics.authorLine + MessageCardMetrics.authorGap) * scale).rounded()
+        return named.map { _ in MessageCardFrame(x: min(start, end), y: top, width: abs(end - start), height: MessageCardMetrics.authorLine * scale) }
     }
 
     /// Un bloc : son nom, ses lignes — et, pour la liaison « bulles », la bulle qui les porte.
-    mutating func block(_ part: MessageCardPart, lines: [String], levels: [Int] = [], separators: [Bool] = [], time: String?, style: MessageCardBlockStyle) -> (top: Double, rtl: Bool, webLink: MessageCardFrame?) {
+    mutating func block(_ part: MessageCardPart, lines: [String], levels: [Int] = [], separators: [Bool] = [], names: [ImagerPaintedName?] = [], time: String?, style: MessageCardBlockStyle) -> MessageCardPaintedBlock {
         let direction = MessageCardText.direction(of: style.voice ?? part.text)
         let rtl = direction == .rtl
         let top = y
@@ -703,7 +756,8 @@ struct MessageCardPainter {
             endX = rtl ? left : right
         }
         if style.bubble != nil { y += MessageCardMetrics.bubblePadY }
-        if placement == .above { nameLine(part.author, time: time, from: startX, to: endX, rtl: rtl, scale: style.nameScale) }
+        var nameFrame: MessageCardFrame?
+        if placement == .above { nameFrame = nameLine(part, time: time, from: startX, to: endX, rtl: rtl, scale: style.nameScale) }
         let linkGap = lines.isEmpty ? 0 : MessageCardWebLinkMetrics.gap
         var linkFrame: MessageCardFrame?
         if let link = style.webLink, link.place == .above {
@@ -716,6 +770,9 @@ struct MessageCardPainter {
             let x = rtl ? startX - shift : startX + shift
             if separators.indices.contains(index), separators[index] {
                 if let separate = style.threadSeparator { ops.append(contentsOf: separate(x, y + style.lineHeight / 2, rtl, level)) }
+            } else if names.indices.contains(index), let name = names[index], line.hasPrefix(name.text),
+                      let masked = maskedLine(line, name: name, edge: x, rtl: rtl, style: style) {
+                ops.append(.mask(masked))
             } else {
                 text(line, x: x, baseline: y + messageCardRound(style.size), font: style.font, color: style.ink, direction: direction)
             }
@@ -725,13 +782,20 @@ struct MessageCardPainter {
             y += linkGap
             linkFrame = place(link, start: startX, rtl: rtl)
         }
-        if placement == .after { nameLine(part.author, time: time, from: startX, to: endX, rtl: rtl, scale: style.nameScale) }
+        if placement == .after { nameFrame = nameLine(part, time: time, from: startX, to: endX, rtl: rtl, scale: style.nameScale) }
         if let bubble = style.bubble {
             y += MessageCardMetrics.bubblePadY
             let x = rtl ? right - bubble.offset - bubbleWidth : left + bubble.offset
             ops.insert(.panel(MessageCardRectOp(x: x, y: top, width: bubbleWidth, height: y - top, radius: MessageCardMetrics.bubbleRadius, color: bubble.color)), at: panelIndex)
         }
-        return (top, rtl, linkFrame)
+        return MessageCardPaintedBlock(top: top, rtl: rtl, name: nameFrame, webLink: linkFrame)
+    }
+
+    /// Une ligne de fil dont le nom est masqué : les mots du commentaire, eux, restent en clair.
+    private func maskedLine(_ line: String, name: ImagerPaintedName, edge: Double, rtl: Bool, style: MessageCardBlockStyle) -> MessageCardMaskOp? {
+        MessageCardMaskedLine(before: "", name: name, after: String(line.dropFirst(name.text.count)), font: style.font, color: style.ink,
+                              baseline: y + messageCardRound(style.size), lineHeight: style.lineHeight, rtl: rtl)
+            .op(edge: edge, againstRight: rtl, startsTheLine: true, measure: measure)
     }
 
     private mutating func place(_ link: MessageCardPlacedWebLink, start: Double, rtl: Bool) -> MessageCardFrame {

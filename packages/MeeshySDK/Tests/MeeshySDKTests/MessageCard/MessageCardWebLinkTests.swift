@@ -219,6 +219,7 @@ struct MessageCardWebLinkTests {
         case let .separator(line): return line.y...line.y
         case let .dot(dot): return (dot.y - dot.radius)...(dot.y + dot.radius)
         case let .media(media): return media.y...(media.y + media.height)
+        case let .mask(line): return line.y...(line.y + line.height)
         case let .glyph(glyph): return (glyph.y - glyph.size / 2)...(glyph.y + glyph.size / 2)
         case .group: return 0...0
         }

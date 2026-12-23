@@ -148,7 +148,7 @@ struct MessageCardImagineTests {
     /// la moitié des barres de l'extrait est allumée (#8979).
     @Test func audio_theClockAndTheBarsFollowTheRealElapsedTime() throws {
         let accent = MessageCardTemplates.defaultID.palette.palette.accent
-        let plan = try #require(MessageCardMotionPlan.of(.video, media: [Self.voice]))
+        let plan = try #require(MessageCardMotionPlan.of(.video, media: [Self.voice], length: .s60))
         let card = Self.layout(Self.input(quoted: nil, media: [Self.voice], clip: plan.clip, time: 30))
         let zone = try #require(card.regions.first { $0.part == .media })
         let bars = Self.bars(card.ops).filter { $0.y >= zone.y }
@@ -184,10 +184,10 @@ struct MessageCardImagineTests {
         let video = try #require(MessageCardMotionPlan.of(.video, media: [Self.clip]))
         #expect(video.duration == 10 && video.frameCount == 150 && video.scale == 1)
         let sound = try #require(MessageCardMotionPlan.of(.video, media: [Self.voice]))
-        #expect(sound.duration == 60 && sound.fps == 10 && sound.start == 0)
+        #expect(sound.duration == 90 && sound.fps == 10 && sound.start == 0)
         // L'instant d'une image est celui où elle s'affiche — celui qu'on entend.
         #expect(sound.time(ofFrame: 0) == 0 && sound.time(ofFrame: 300) == 30)
-        #expect(sound.clip == MessageCardClip(start: 0, duration: 60))
+        #expect(sound.clip == MessageCardClip(start: 0, duration: 90))
         #expect(MessageCardMotionPlan.of(.gif, media: [Self.voice]) == nil)
         #expect(MessageCardMotionPlan.of(.image, media: [Self.clip]) == nil)
     }

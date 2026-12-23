@@ -46,6 +46,25 @@ public enum ImagerIdentity: String, CaseIterable, Codable, Sendable {
         return usePseudonyms ? .handle : .name
     }
 
+    /// Le bloc porte un nom qu'on ne reconnaît pas — l'anonymat d'avant les traitements par bloc.
+    var isAnonymized: Bool { self != .hidden && !reveals }
+
+    func shown(_ isShown: Bool) -> ImagerIdentity {
+        guard isShown else { return .hidden }
+        return self == .hidden ? .default : self
+    }
+
+    func anonymized(_ isAnonymized: Bool) -> ImagerIdentity {
+        guard self != .hidden else { return self }
+        if isAnonymized { return reveals ? .anonymous : self }
+        return reveals ? self : .default
+    }
+
+    func handled(_ usesHandle: Bool) -> ImagerIdentity {
+        guard reveals else { return self }
+        return usesHandle ? .handle : .name
+    }
+
     static func bare(_ handle: String?) -> String? {
         let bare = String((handle ?? "").trimmingCharacters(in: .whitespacesAndNewlines).drop { $0 == "@" })
         return bare.isEmpty ? nil : bare

@@ -19,6 +19,16 @@ public enum ImagerClipLength: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// La durée d'un format enregistré avant l'extrait : une minute était son
+    /// défaut, jamais un choix — elle se relit « tout ».
+    static func legacy(seconds: Int?) -> ImagerClipLength {
+        switch seconds {
+        case 15: return .s15
+        case 30: return .s30
+        default: return .default
+        }
+    }
+
     /// Les quarts du média — `nil` : une durée fixe, ou tout.
     public var quarters: Int? {
         switch self {

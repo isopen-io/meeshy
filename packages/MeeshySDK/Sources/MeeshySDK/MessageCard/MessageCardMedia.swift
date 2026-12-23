@@ -165,10 +165,8 @@ public struct MessageCardClip: Equatable, Sendable {
 
 /// **LE PLAN D'UNE CARTE ANIMÉE** — combien d'images, à quelle cadence, à
 /// quelle taille, et QUEL extrait. Un GIF est court et réduit de moitié (il
-/// pèse vite) ; une vidéo garde la pleine taille ; un son part sur la durée
-/// choisie (15 s, 30 s, une minute — bornée par le son), à partir du point
-/// choisi (#8979) ; au-delà d'une minute, la vidéo rend la part choisie depuis
-/// le début (#14332).
+/// pèse vite) ; une vidéo garde la pleine taille. L'extrait est celui
+/// d'`ImagerClipLaw` : tout par défaut, une durée, une part, ou deux poignées (#26087).
 public struct MessageCardMotionPlan: Equatable, Sendable {
     public let output: MessageCardOutput
     public let fps: Double
@@ -179,46 +177,23 @@ public struct MessageCardMotionPlan: Equatable, Sendable {
     /// Où l'extrait commence dans le média, en secondes.
     public let start: Double
 
-    public static let gifMaxDuration: Double = 6
-    public static let videoMaxDuration: Double = 15
-
-    /// `nil` pour une image fixe, ou pour une sortie que le contenu n'offre pas.
-    /// - Parameters:
-    ///   - length: la durée choisie pour un son.
-    ///   - quarter: la part choisie d'un média de plus d'une minute (#14332) —
-    ///     elle l'emporte sur `length` et sur `start` : un quart se compte depuis le début.
-    ///   - start: le point de départ choisi — glissé pour que l'extrait tienne dans le média.
-    public static func of(_ output: MessageCardOutput, media: [MessageCardMedia],
-                          length: MessageCardClipLength = .oneMinute, quarter: ImagerQuarter? = nil,
-                          start: Double = 0) -> MessageCardMotionPlan? {
-        guard output != .image, MessageCardOutput.offered(for: media.map(\.kind)).contains(output) else { return nil }
-        let video = media.first { $0.kind == .video }
-        let audio = media.first { $0.kind == .audio }
-        if let quarter, let whole = quarters(output, media: media).last?.duration {
-            let part = ImagerLength.renderedDuration(total: whole, quarter: quarter)
-            return plan(output, fps: video == nil ? 10 : 15, window: MessageCardClip(start: 0, duration: part), scale: 1)
-        }
-        switch (output, video, audio) {
-        case (.gif, .some(let clip), _):
-            return plan(output, fps: 10, window: .window(length: gifMaxDuration, start: start, in: clip.duration ?? 3), scale: 0.5)
-        case (.video, .some(let clip), _):
-            return plan(output, fps: 15, window: .window(length: videoMaxDuration, start: start, in: clip.duration ?? 3), scale: 1)
-        case (.video, nil, .some(let sound)):
-            return plan(output, fps: 10, window: .window(length: length.seconds, start: start, in: sound.duration ?? 5), scale: 1)
-        default:
-            return nil
-        }
+    /// La loi de l'extrait pour ces médias : la vidéo mène, sinon le son —
+    /// `nil` : une image fixe, ou une sortie que le contenu n'offre pas.
+    public static func law(_ output: MessageCardOutput, media: [MessageCardMedia]) -> ImagerClipLaw? {
+        guard output != .image, MessageCardOutput.offered(for: media.map(\.kind)).contains(output),
+              let source = media.first(where: { $0.kind == .video }) ?? media.first(where: { $0.kind == .audio }) else { return nil }
+        return ImagerClipLaw(isGIF: output == .gif, total: source.duration)
     }
 
-    /// **Les parts qu'offre une vidéo tirée d'un long média** (#14332, loi
-    /// d'`ImagerLength`, #13871) : au-delà d'une minute, la vidéo — ou à défaut
-    /// le son — se rend en 1/4 · 2/4 · 3/4 · 4/4 depuis le début. Un GIF reste
-    /// une boucle courte, une image n'a pas de durée.
-    public static func quarters(_ output: MessageCardOutput, media: [MessageCardMedia]) -> [ImagerLengthChoice] {
-        guard output == .video,
-              let source = media.first(where: { $0.kind == .video }) ?? media.first(where: { $0.kind == .audio }),
-              let total = source.duration else { return [] }
-        return ImagerLength.choices(total: total)
+    /// - Parameters:
+    ///   - length: la durée ou la part choisie, à partir de `start`.
+    ///   - passage: la fenêtre tirée par les poignées — elle l'emporte sur `length` et `start`.
+    public static func of(_ output: MessageCardOutput, media: [MessageCardMedia], length: ImagerClipLength = .default,
+                          start: Double = 0, passage: ImagerClipWindow? = nil) -> MessageCardMotionPlan? {
+        guard let law = law(output, media: media) else { return nil }
+        let window = passage.map { law.trimmed($0, handle: .end, to: $0.end) } ?? law.window(length: length, start: start)
+        let fps: Double = output == .video && media.contains { $0.kind == .video } ? 15 : 10
+        return plan(output, fps: fps, window: MessageCardClip(start: window.start, duration: window.duration), scale: output == .gif ? 0.5 : 1)
     }
 
     private static func plan(_ output: MessageCardOutput, fps: Double, window: MessageCardClip, scale: Double) -> MessageCardMotionPlan {
