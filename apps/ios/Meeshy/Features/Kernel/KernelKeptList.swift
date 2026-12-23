@@ -1,0 +1,127 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// Le dossier « Conversations » du Kernel (#26055) : auteur, extrait, date, nature. Ce qui ne se lit pas se montre et le dit ;
+/// aucune ligne ne disparaît en silence.
+struct KernelKeptList: View {
+    @ObservedObject var model: KernelVaultModel
+    @State private var reading: KernelKeptEntry?
+    @State private var pendingDelete: KernelKeptEntry?
+
+    private var shelf: KernelKeptShelf { model.keptShelf }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task { await model.openShelf() }
+            .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry) }
+            .alert(KernelKeptCopy.deleteQuestion,
+                   isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
+                Button(KernelHomeCopy.delete, role: .destructive) {
+                    guard let entry = pendingDelete else { return }
+                    pendingDelete = nil
+                    Task { await model.deleteKept(entry) }
+                }
+                Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let entries = shelf.entries, !entries.isEmpty {
+            rows(entries)
+        } else if shelf.hasFailed {
+            MeeshyStateBlock(kind: .error, title: KernelKeptCopy.listFailed,
+                             primary: MeeshyStateBlockAction(title: KernelKeepCopy.retry) { Task { await model.readShelf(fromStart: true) } },
+                             art: .none, announces: true)
+        } else if !shelf.isKnownEmpty {
+            KernelKeptPlaceholders().task(id: shelf.cursor) { await model.readShelf(fromStart: false) }
+        } else {
+            // Le bloc d'état du kit exige une sortie, ou tient sur une ligne : ici la phrase entière EST la marche à suivre.
+            VStack(spacing: MeeshySpacing.lg) {
+                MeeshyMedallion(systemImage: KernelKeptCopy.symbol("text"), size: .s52).accessibilityHidden(true)
+                Text(KernelKeptCopy.empty)
+                    .font(MeeshyFont.relative(MeeshyFont.bodySize)).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, MeeshySpacing.xxl)
+        }
+    }
+
+    private func rows(_ entries: [KernelKeptEntry]) -> some View {
+        List {
+            ForEach(entries) { entry in
+                KernelKeptRowView(entry: entry, onOpen: { reading = entry })
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .swipeActions(allowsFullSwipe: false) {
+                        Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                    }
+                    .accessibilityAction(named: KernelHomeCopy.delete) { pendingDelete = entry }
+                    .onAppear { if entry.id == entries.last?.id { Task { await model.readShelf(fromStart: false) } } }
+            }
+            if shelf.hasFailed {
+                MeeshyButton(KernelKeepCopy.retry, kind: .text, size: .s44, width: .fill) { Task { await model.readShelf(fromStart: false) } }
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+    }
+}
+
+/// Une ligne : qui, quoi, quand. Une ligne qui ne s'ouvre pas n'est pas un bouton.
+struct KernelKeptRowView: View {
+    let entry: KernelKeptEntry
+    let onOpen: () -> Void
+
+    var body: some View {
+        switch entry.summary {
+        case .message(let author, _, let messageType, let excerpt, _):
+            let line = excerpt ?? KernelKeptCopy.kind(messageType)
+            row(title: author, subtitle: line, symbol: KernelKeptCopy.symbol(messageType), outfit: .normal, onPress: onOpen)
+        case .newer:
+            row(title: KernelKeptCopy.newer, subtitle: nil, symbol: "arrow.down.circle", outfit: .muted, onPress: nil)
+        case .unreadable:
+            row(title: KernelKeptCopy.unreadable, subtitle: nil, symbol: "exclamationmark.triangle",
+                outfit: .muted, onPress: nil)
+        }
+    }
+
+    private var day: String { Self.shortDay(entry.createdAt) }
+
+    /// L'année ne se dit que si ce n'est pas la nôtre : l'extrait garde la place.
+    static func shortDay(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard calendar.isDate(date, equalTo: now, toGranularity: .year) else { return date.formatted(date: .abbreviated, time: .omitted) }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    private func row(title: String, subtitle: String?, symbol: String, outfit: MeeshyPersonRowOutfit, onPress: (() -> Void)?) -> some View {
+        let line = [day, subtitle?.replacingOccurrences(of: "\n", with: " ")].compactMap { $0 }.joined(separator: " · ")
+        return MeeshyPersonRow(title: title, subtitle: line, outfit: outfit,
+                        label: [title, subtitle, day].compactMap { $0 }.joined(separator: ", "), onPress: onPress) {
+            MeeshyMedallion(systemImage: symbol, kind: outfit == .normal ? .accent : .neutral, shape: .squircle, size: .s44)
+        }
+    }
+}
+
+/// Avant la première page : la forme des lignes, jamais un indicateur qui tourne.
+struct KernelKeptPlaceholders: View {
+    var body: some View {
+        VStack(spacing: MeeshySpacing.lg) {
+            ForEach(0..<6, id: \.self) { _ in
+                HStack(spacing: MeeshySpacing.md) {
+                    MeeshySkeleton(shape: .circle(diameter: 44))
+                    MeeshySkeleton(shape: .line(widthRatio: 0.7))
+                }
+            }
+        }
+        .padding(MeeshySpacing.lg)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(KernelHomeCopy.loading)
+    }
+}

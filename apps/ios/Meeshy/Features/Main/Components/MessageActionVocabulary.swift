@@ -182,6 +182,7 @@ extension MoreItem {
         case .edit: return .edit
         case .copy: return .copy
         case .imager: return .imager
+        case .keepInKernel: return .keepInKernel
         case .language: return .translate
         case .views: return .views
         case .reactions: return .reactions

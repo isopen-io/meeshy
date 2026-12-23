@@ -458,6 +458,7 @@ nonisolated enum TemporaryMediaSweeper {
     }
 
     static func sweep(in directory: URL = FileManager.default.temporaryDirectory, now: Date = Date()) {
+        KernelKeptFile.sweep(in: directory.appendingPathComponent(KernelKeptFile.folder.lastPathComponent, isDirectory: true))
         let fm = FileManager.default
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys) else { return }

@@ -61,7 +61,7 @@ struct ConversationOverlayMenu: View {
                 if MessageExitTransport.save(msg, through: mediaSaveCoordinator) { HapticFeedback.light() }
             },
             onKeepInKernel: {
-                if MessageExitTransport.keepInKernel(msg, through: mediaSaveCoordinator) { HapticFeedback.light() }
+                if MessageExitTransport.keepInKernel(msg, in: viewModel, through: mediaSaveCoordinator) { HapticFeedback.light() }
             },
             onCompose: {
                 // L'overlay ne monte rien : il rend la main. Le même état

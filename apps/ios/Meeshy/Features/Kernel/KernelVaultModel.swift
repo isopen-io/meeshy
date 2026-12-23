@@ -61,7 +61,12 @@ struct KernelEntry: Identifiable, Equatable {
 @MainActor
 final class KernelVaultModel: ObservableObject {
     @Published private(set) var phase: KernelPhase = .loading
-    @Published private(set) var status: KernelStatus? { didSet { statusReads += 1 } }
+    @Published private(set) var status: KernelStatus? {
+        didSet {
+            statusReads += 1
+            if let status { keptAvailability.learn(status) }
+        }
+    }
     /// L'époque des réponses : chaque état posé, même identique au précédent.
     /// Le pavé N3 y lit qu'une relecture a abouti et que l'hôte fait foi.
     @Published private(set) var statusReads = 0
@@ -89,13 +94,22 @@ final class KernelVaultModel: ObservableObject {
     /// L'app est passée en arrière-plan et n'est pas revenue (#23671) : aucune ouverture ni création ne part.
     /// Un code soumis après coup (le battement du dernier point) ne consomme pas d'essai et n'ouvre rien.
     private(set) var isAway = false
+    /// Les messages gardés, tels que lus (#26055) : déchiffrés, donc effacés avec les clés.
+    @Published var keptShelf = KernelKeptShelf()
 
     let service: any KernelServiceProviding
+    let keptService: any KernelKeptServiceProviding
+    let keptAvailability: KernelKeptAvailability
     let opaque: (any KernelOpaqueClient)?
     let thumbnails: KernelThumbnailCache
     private var masterKey: SymmetricKey?
     private var categoryKeys: [KernelCategory: SymmetricKey] = [:]
+    /// La clé du dossier des messages gardés : il s'ouvre avec le coffre et n'a jamais de code propre.
+    private var keptKey: SymmetricKey?
     private var sessionToken: String?
+    /// Le compte qui a ouvert ce coffre, et celui de l'app à l'instant : s'ils diffèrent, rien ne se garde ni ne se lit.
+    private(set) var sessionAccount: String?
+    let account: @MainActor () -> String?
     private var sessionExpiresAt: Date?
     /// Avance à chaque sortie : une opération encore en vol quand on sort
     /// (ouverture, création, liste, lecture, ajout) n'adopte ni ne publie rien.
@@ -110,11 +124,17 @@ final class KernelVaultModel: ObservableObject {
     init(service: any KernelServiceProviding = KernelService.shared,
          opaque: (any KernelOpaqueClient)? = KernelOpaqueProvider.current,
          thumbnails: KernelThumbnailCache = .shared,
-         backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler()) {
+         backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler(),
+         keptService: any KernelKeptServiceProviding = KernelService.shared,
+         keptAvailability: KernelKeptAvailability = .shared,
+         account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
         self.service = service
         self.opaque = opaque
         self.thumbnails = thumbnails
         self.backgroundTasks = backgroundTasks
+        self.keptService = keptService
+        self.keptAvailability = keptAvailability
+        self.account = account
     }
 
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
@@ -347,7 +367,9 @@ final class KernelVaultModel: ObservableObject {
         if let previous = sessionToken, previous != grant.sessionToken { _ = revoke(previous) }
         self.masterKey = masterKey
         self.categoryKeys = categoryKeys
+        self.keptKey = KernelKeptFolder.key(in: grant, masterKey: masterKey)
         self.sessionToken = grant.sessionToken
+        self.sessionAccount = account()
         self.sessionExpiresAt = grant.expiresAt
         self.openedCategories = Set(categoryKeys.keys)
         createdWhileLeaving = false
@@ -358,6 +380,7 @@ final class KernelVaultModel: ObservableObject {
     // MARK: - Verrouillage
 
     func lock() async {
+        NotificationCenter.default.post(name: .kernelLockedHere, object: nil)
         await leave().value
         await refresh()
     }
@@ -372,6 +395,23 @@ final class KernelVaultModel: ObservableObject {
         forgetKeys()
         guard let token else { return Task {} }
         return revoke(token)
+    }
+
+    /// Sort du Kernel sans avoir gardé `parcel` : son texte et ses clés s'effacent d'abord, puis le dépôt qu'un essai
+    /// coupé a pu laisser se retire, sous la session qui se révoque ensuite.
+    @discardableResult
+    func leave(abandoning parcel: KernelKeptParcel) -> Task<Void, Never> {
+        parcel.draft.discard()
+        let folder = try? heldKeptFolder()
+        let token = sessionToken
+        forgetKeys()
+        guard let token else { return Task {} }
+        let lease = BackgroundTaskLease(scheduler: backgroundTasks, name: "kernel.kept.abandon")
+        return Task {
+            await folder?.abandon(parcel.draft)
+            await revoke(token).value
+            lease.end()
+        }
     }
 
     /// Révoque une session serveur sous une tâche d'arrière-plan bornée.
@@ -389,7 +429,10 @@ final class KernelVaultModel: ObservableObject {
         epoch += 1
         masterKey = nil
         categoryKeys = [:]
+        keptKey = nil
+        keptShelf = KernelKeptShelf()
         sessionToken = nil
+        sessionAccount = nil
         sessionExpiresAt = nil
         openedCategories = []
         entries = [:]
@@ -432,6 +475,9 @@ final class KernelVaultModel: ObservableObject {
     }
 
     var masterKeyIfOpen: SymmetricKey? { masterKey }
+    var keptKeyIfOpen: SymmetricKey? { keptKey }
+
+    func holdKeptKey(_ key: SymmetricKey) { keptKey = key }
 
     func didTouchSession(until: Date) { sessionExpiresAt = until }
 
@@ -452,8 +498,10 @@ final class KernelVaultModel: ObservableObject {
 
     /// Moindre privilège (#23671) : une garde sans écran ne tient que les clés des dossiers qu'elle remplit.
     /// La clé maîtresse et les autres dossiers s'effacent ; la session reste, l'envoi en a besoin.
-    func narrowKeys(to categories: Set<KernelCategory>) {
+    func narrowKeys(to categories: Set<KernelCategory>, keepsMessages: Bool = false) {
         masterKey = nil
+        if !keepsMessages { keptKey = nil }
+        keptShelf = KernelKeptShelf()
         categoryKeys = categoryKeys.filter { categories.contains($0.key) }
         openedCategories.formIntersection(categories)
         entries = entries.filter { categories.contains($0.key) }

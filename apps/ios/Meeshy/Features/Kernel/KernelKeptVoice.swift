@@ -1,0 +1,166 @@
+import AVFoundation
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// Le vocal d'un message gardé, joué depuis la MÉMOIRE : `AudioPlaybackManager` lit un fichier ou une adresse, et rien du
+/// Kernel ne s'écrit en clair sur le disque.
+@MainActor
+final class KernelKeptVoice: NSObject, ObservableObject, StoppablePlayer {
+    nonisolated deinit {}
+
+    @Published private(set) var isPlaying = false
+    @Published private(set) var progress = 0.0
+    private var player: AVAudioPlayer?
+    private var clock: Task<Void, Never>?
+
+    var isLoaded: Bool { player != nil }
+    var duration: Double { player?.duration ?? 0 }
+
+    /// `false` : ces octets ne se jouent pas.
+    func load(_ data: Data) -> Bool {
+        stop()
+        player = try? AVAudioPlayer(data: data)
+        progress = 0
+        return player?.prepareToPlay() ?? false
+    }
+
+    func unload() {
+        stop()
+        player = nil
+        progress = 0
+        PlaybackCoordinator.shared.unregisterExternal(self)
+    }
+
+    func toggle() {
+        if isPlaying { stop() } else { play() }
+    }
+
+    func play() {
+        guard let player, !MediaSessionCoordinator.shared.isCallActive else { return }
+        PlaybackCoordinator.shared.registerExternal(self)
+        PlaybackCoordinator.shared.willStartPlaying(external: self)
+        MediaSessionCoordinator.shared.activatePlaybackSync(options: [])
+        if progress >= 1 { player.currentTime = 0 }
+        isPlaying = true
+        MediaSessionCoordinator.shared.whenSessionSettled { [weak self] in
+            guard let self, self.isPlaying else { return }
+            self.isPlaying = player.play()
+            if self.isPlaying { self.follow(player) }
+        }
+    }
+
+    func seek(to fraction: Double) {
+        guard let player else { return }
+        player.currentTime = player.duration * min(max(fraction, 0), 1)
+        progress = min(max(fraction, 0), 1)
+    }
+
+    func stop() {
+        clock?.cancel()
+        clock = nil
+        guard isPlaying else { return }
+        player?.pause()
+        isPlaying = false
+        MediaSessionCoordinator.shared.releaseAfterUserPause()
+    }
+
+    private func follow(_ player: AVAudioPlayer) {
+        clock?.cancel()
+        clock = Task { [weak self] in
+            while player.isPlaying {
+                self?.progress = player.duration > 0 ? player.currentTime / player.duration : 0
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            guard let self, self.isPlaying else { return }
+            self.progress = 1
+            self.stop()
+        }
+    }
+}
+
+/// Le vocal et sa transcription : la langue lue est celle qu'on entend (la piste suit le texte, jamais une descente à part).
+struct KernelKeptVoiceView: View {
+    @ObservedObject var model: KernelVaultModel
+    let contents: KernelKeptContents
+    let rank: Int
+    let languages: [String]
+    @StateObject private var voice = KernelKeptVoice()
+    @State private var showsOriginal = false
+    @State private var phase: Phase = .idle
+
+    private enum Phase { case idle, loading, ready, failed }
+
+    private var original: KernelKeptPiece { contents.message.pieces[rank] }
+    private var transcript: KernelKeptTranscriptChoice { .resolve(original, languages: showsOriginal ? [] : languages) }
+    private var track: KernelKeptPiece {
+        KernelKeptTranscriptChoice.track(of: rank, in: contents.message.pieces, language: transcript.language)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+            if phase == .failed {
+                MeeshyMediaTransferControl(state: .failed, isPlayable: false, caption: KernelViewerCopy.failed, size: .s48,
+                                           onRetry: { Task { await toggle() } })
+            } else {
+                MeeshyWavePlayer(label: KernelKeptCopy.kind("audio"), progress: voice.progress, isPlaying: voice.isPlaying,
+                                 duration: seconds, phase: phase == .loading ? .buffering : .ready,
+                                 onToggle: { Task { await toggle() } }, onScrub: voice.isLoaded ? { voice.seek(to: $0) } : nil)
+            }
+            if let text = transcript.text {
+                Text(text).font(MeeshyFont.relative(MeeshyFont.bodySize)).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if KernelKeptTranscriptChoice.resolve(original, languages: languages).isTranslated {
+                MeeshyButton(showsOriginal ? KernelKeptCopy.showTranslation : KernelKeptCopy.showOriginal, systemImage: "translate",
+                             kind: .text, size: .s36) {
+                    voice.unload()
+                    phase = .idle
+                    showsOriginal.toggle()
+                }
+            }
+        }
+        .onDisappear { voice.unload() }
+    }
+
+    private var seconds: Double { voice.isLoaded ? voice.duration : Double(track.durationMs ?? 0) / 1000 }
+
+    private func toggle() async {
+        if voice.isLoaded { return voice.toggle() }
+        guard phase != .loading else { return }
+        phase = .loading
+        do {
+            let wanted = track
+            let data = try await model.bytes(of: wanted, in: contents)
+            guard wanted == track, !Task.isCancelled else { return }
+            phase = voice.load(data) ? .ready : .failed
+            if phase == .ready { voice.play() }
+        } catch {
+            phase = .failed
+        }
+    }
+}
+
+/// La transcription servie et la piste qui la dit.
+struct KernelKeptTranscriptChoice: Equatable {
+    let text: String?
+    let language: String?
+    let isTranslated: Bool
+
+    static func resolve(_ piece: KernelKeptPiece, languages: [String]) -> KernelKeptTranscriptChoice {
+        guard let transcript = piece.transcript else { return KernelKeptTranscriptChoice(text: nil, language: piece.language, isTranslated: false) }
+        let served = transcript.served(preferredLanguages: languages)
+        guard served != transcript.text, let translation = transcript.translations?.first(where: { $0.text == served }) else {
+            return KernelKeptTranscriptChoice(text: transcript.text, language: transcript.language, isTranslated: false)
+        }
+        return KernelKeptTranscriptChoice(text: served, language: translation.language, isTranslated: true)
+    }
+
+    /// La piste traduite dans cette langue si elle a été gardée, sinon le vocal d'origine.
+    static func track(of rank: Int, in pieces: [KernelKeptPiece], language: String?) -> KernelKeptPiece {
+        pieces.first { piece in
+            piece.role == KernelKeptPiece.translatedAudio && piece.of == rank
+                && language.map { piece.language?.caseInsensitiveCompare($0) == .orderedSame } == true
+        } ?? pieces[rank]
+    }
+}

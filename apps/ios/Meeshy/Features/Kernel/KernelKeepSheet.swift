@@ -1,3 +1,4 @@
+import Combine
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
@@ -192,7 +193,12 @@ nonisolated extension KernelCategory {
 /// effacées, session révoquée.
 struct KernelKeepSheet: View {
     let items: [KernelIncoming]
-    @StateObject private var model = KernelVaultModel()
+    let message: KernelKeptParcel?
+    private let isRetry: Bool
+    private let accounts: AnyPublisher<String?, Never>
+    /// Le compte pour qui la feuille s'est ouverte.
+    @State private var owner: String?
+    @StateObject private var model: KernelVaultModel
     /// Remis à la garde en arrière-plan : le modèle et ses clés sont à elle, la fermeture ne les touche plus.
     @State private var handedOff = false
     @Environment(\.dismiss) private var dismiss
@@ -201,8 +207,15 @@ struct KernelKeepSheet: View {
     /// Monté par UIKit (« Réessayer ») : la feuille se ferme par son présentateur, pas par l'environnement.
     private let onClose: (() -> Void)?
 
-    init(batch: KernelKeepBatch, onClose: (() -> Void)? = nil) {
+    init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
+         owner: String? = AuthManager.shared.activeAccountId,
+         accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(), onClose: (() -> Void)? = nil) {
+        _owner = State(initialValue: owner)
+        isRetry = batch.isRetry
+        self.accounts = accounts
+        _model = StateObject(wrappedValue: model())
         items = batch.items
+        message = batch.message
         self.onClose = onClose
     }
 
@@ -218,9 +231,16 @@ struct KernelKeepSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
-                header
-                Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
-                    .font(.footnote).foregroundStyle(.secondary)
+                if let message {
+                    KernelKeptParcelHeader(parcel: message, ownCode: message.categories.contains { model.mode(of: $0) == .ownCode })
+                        .dynamicTypeSize(...Self.besideTheKeypad)
+                        // Sous le voile du sélecteur d'apps, même les couleurs de la vignette s'effacent.
+                        .opacity(KernelPrivacyShield.blurs(phase: scenePhase, captured: false) ? 0 : 1)
+                } else {
+                    header
+                    Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 switch stage {
                 case .vault:
                     KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
@@ -235,6 +255,7 @@ struct KernelKeepSheet: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .dynamicTypeSize(...Self.besideTheKeypad)
             }
             .padding(MeeshySpacing.xl)
             .navigationTitle(MessageActionVerb.keepInKernel.label)
@@ -247,15 +268,35 @@ struct KernelKeepSheet: View {
         }
         .adaptiveOnChange(of: scenePhase) { _, phase in
             guard !keptInBackground else { return }
+            let wasOpen = model.isOpen
             model.scenePhaseChanged(phase)
+            if message != nil, phase == .background, KernelKeepStage.forgetsMessage(wasOpen: wasOpen, isRetry: isRetry) { forgetAndClose() }
+        }
+        .onReceive(accounts) { account in
+            // Un autre compte, ou plus aucun : ce qu'on gardait n'est pas à lui (#26073).
+            guard account != owner, !handedOff else { return }
+            forgetAndClose()
         }
         .task(id: stage) { handOffWhenOpen() }
         .modifier(KernelPrivacyShield())
         .onDisappear {
             guard !keptInBackground else { return }
-            model.leave()
+            leave()
         }
     }
+
+    /// Remis à la garde, le brouillon est à elle ; sinon la feuille qui se ferme y renonce.
+    private func leave() {
+        if let message, !handedOff { model.leave(abandoning: message) } else { model.leave() }
+    }
+
+    private func forgetAndClose() {
+        leave()
+        close()
+    }
+
+    /// Autour du pavé, le texte grandit jusque-là : plus grand, il pousserait les touches hors de l'écran.
+    private static let besideTheKeypad = DynamicTypeSize.xxxLarge
 
     private var header: some View {
         HStack(spacing: MeeshySpacing.md) {
@@ -285,7 +326,11 @@ struct KernelKeepSheet: View {
     private func handOffWhenOpen() {
         guard KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
-        KernelBackgroundKeep.shared.keep(items, from: 0, with: model)
+        if let message {
+            KernelBackgroundKeep.shared.keep(message, with: model)
+        } else {
+            KernelBackgroundKeep.shared.keep(items, from: 0, with: model)
+        }
         close()
     }
 
@@ -311,6 +356,10 @@ nonisolated enum KernelKeepStage: Hashable {
         guard isOpen, !settingUp else { return .vault }
         return pending.first { !readable($0) }.map(KernelKeepStage.categoryCode) ?? .keep
     }
+
+    /// L'arrière-plan oublie un message quand il referme un Kernel ouvert, ou s'il attendait un second essai. Une feuille
+    /// encore au pavé reste : le Kernel n'y a jamais été ouvert.
+    static func forgetsMessage(wasOpen: Bool, isRetry: Bool) -> Bool { wasOpen || isRetry }
 
     /// La garde part en arrière-plan quand tout est lisible, et une seule fois : un nouveau rendu ne la double pas.
     static func handsOff(_ stage: KernelKeepStage, alreadyHandedOff: Bool) -> Bool {

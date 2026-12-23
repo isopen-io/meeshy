@@ -166,10 +166,13 @@ enum KernelKeepRun {
     }
 }
 
-/// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire.
+/// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire, ou un message entier (#26055).
 struct KernelKeepBatch: Identifiable {
     let id = UUID()
     var items: [KernelIncoming]
+    var message: KernelKeptParcel?
+    /// Un second essai : le brouillon a déjà échoué une fois.
+    var isRetry = false
 }
 
 extension KernelKeepCopy {

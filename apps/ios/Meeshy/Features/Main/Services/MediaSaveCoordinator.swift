@@ -286,6 +286,19 @@ final class MediaSaveCoordinator: ObservableObject {
         kernelBatch = KernelKeepBatch(items: items)
     }
 
+    /// **Un MESSAGE entier** (#26055) : `prepare` le fige et lit ses fichiers par le résolveur de ce coordinateur. Un
+    /// refus se dit et la feuille ne s'ouvre pas ; le portillon est celui du message, relu avant la validation.
+    func keepInKernel(preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
+        guard !isProcessing, kernelBatch == nil else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        switch await prepare(resolver) {
+        case .ready(let parcel): kernelBatch = KernelKeepBatch(items: [], message: parcel)
+        case .refused(let reason): lastOutcome = .failed(reason)
+        }
+    }
+
     /// **G5 (#22800) : des médias de la Galerie du panneau**, déjà lus par
     /// PhotoKit. Tous prêts ou aucun, comme une publication ; la copie
     /// temporaire d'une vidéo ne reste pas en clair dans `tmp`, même en échec.

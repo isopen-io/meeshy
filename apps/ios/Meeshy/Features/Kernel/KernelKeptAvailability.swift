@@ -1,0 +1,61 @@
+import Foundation
+import MeeshySDK
+import os
+
+/// **Ce serveur sait-il garder un message ?** (#26055) — appris de l'état du coffre (`KernelStatus.keepsMessages`), jamais
+/// demandé pendant qu'un menu s'ouvre. Clé = l'origine du serveur, comme `GatewayCapabilityMemory` : un autre n'en
+/// hérite pas. Une absence expire, pour qu'un serveur mis à jour depuis soit revu ; tant qu'on ne sait pas, l'entrée
+/// « garder un message » est ABSENTE.
+nonisolated final class KernelKeptAvailability: Sendable {
+    static let shared = KernelKeptAvailability()
+    static let absenceLifetime: TimeInterval = 6 * 3600
+    private static let storageKey = "meeshy.kernel.keptFolder.v1"
+
+    private struct Entry: Codable {
+        let isServed: Bool
+        let at: Date
+    }
+
+    private struct Store {
+        let defaults: UserDefaults
+        var entries: [String: Entry]
+    }
+
+    private let store: OSAllocatedUnfairLock<Store>
+    private let now: @Sendable () -> Date
+
+    init(defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }) {
+        let entries = defaults.data(forKey: Self.storageKey)
+            .flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        store = OSAllocatedUnfairLock(uncheckedState: Store(defaults: defaults, entries: entries))
+        self.now = now
+    }
+
+    func verdict(origin: String = GatewayCapabilityMemory.currentOrigin) -> GatewayCapabilityVerdict {
+        guard let entry = store.withLockUnchecked({ $0.entries[origin] }) else { return .unknown }
+        guard !entry.isServed else { return .served }
+        return now().timeIntervalSince(entry.at) < Self.absenceLifetime ? .absent : .unknown
+    }
+
+    /// Le serveur le dit dans tous les états, sans coffre compris ; un serveur qui se tait est plus ancien.
+    func learn(_ status: KernelStatus, origin: String = GatewayCapabilityMemory.currentOrigin) {
+        let isServed = status.keepsMessages
+        guard !isServed || verdict(origin: origin) != .served else { return }
+        let entry = Entry(isServed: isServed, at: now())
+        store.withLockUnchecked { store in
+            store.entries[origin] = entry
+            if let encoded = try? JSONEncoder().encode(store.entries) { store.defaults.set(encoded, forKey: Self.storageKey) }
+        }
+    }
+
+    /// À l'ouverture d'une conversation : l'état du coffre se lit une fois si l'on ne sait pas encore, pour que
+    /// l'entrée soit là au premier appui long. Jamais pour un invité, ni sans Kernel.
+    @MainActor
+    func learnIfUnknown(isRegistered: Bool, kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
+                        origin: String = GatewayCapabilityMemory.currentOrigin,
+                        readStatus: @MainActor () async -> KernelStatus? = { try? await KernelService.shared.status() }) async {
+        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
+              verdict(origin: origin) == .unknown, let status = await readStatus() else { return }
+        learn(status, origin: origin)
+    }
+}
