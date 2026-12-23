@@ -127,7 +127,8 @@ struct ConversationRowItem: View {
     var body: some View {
         SwipeableRow(
             leadingActions: leadingActions,
-            trailingActions: trailingActions
+            trailingActions: trailingActions,
+            allowsFullSwipe: true
         ) {
             if #available(iOS 26.0, *), ConversationRowMenuRoute.current == .native {
                 // Menu contextuel NATIF (Liquid Glass) : le système possède le
