@@ -57,7 +57,7 @@ internal class CallVignetteArbiter(
         }
         val now = stage.value
         if (pinched) now.onSizeTierChange(pinch.commit(now.tier, pinchVelocity))
-        val docks = CallVignetteDocking.docks(dp(place.finger.y), dp(velocity.y), now.dockAllowed, pinched)
+        val docks = CallVignetteDocking.docks(inDp(place.finger.y), inDp(velocity.y), now.dockAllowed, pinched)
         if (docks) dockIntoBand() else settleBack(velocity, pinched)
     }
 
@@ -69,14 +69,14 @@ internal class CallVignetteArbiter(
         return place.position.value.x + widthPx / 2f > now.containerWidth / 2f
     }
 
-    private fun dp(px: Float): Float = with(stage.value.density) { px.toDp().value }
+    private fun inDp(px: Float): Float = with(stage.value.density) { px.toDp().value }
 
     /** Le doigt et son élan au lâcher, en dp le long de l'axe horizontal : là où le jet emmènerait la forme. */
     private fun projectedDp(fromPx: Float, velocity: Offset): Float =
-        dp(fromPx) + dp(velocity.x) * CallInAppBannerRule.FLICK_HORIZON_SECONDS
+        inDp(fromPx) + inDp(velocity.x) * CallInAppBannerRule.FLICK_HORIZON_SECONDS
 
     private fun pullPill(pointer: Offset) {
-        val pulled = edge.pulled(dp(place.travelledX))
+        val pulled = edge.pulled(inDp(place.travelledX))
         scope.launch {
             edge.morph.snapTo(pulled)
             place.follow(pointer)
@@ -85,10 +85,10 @@ internal class CallVignetteArbiter(
 
     private fun pushVignette(pointer: Offset) {
         val now = stage.value
-        val push = CallVignetteDocking.push(dp(pointer.y), dp(place.start.y), now.dockAllowed)
+        val push = CallVignetteDocking.push(inDp(pointer.y), inDp(place.start.y), now.dockAllowed)
         if (band.crosses(push)) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val shown = Offset(pointer.x, with(now.density) { push.shownTopDp.dp.toPx() })
-        val sideways = edge.pushed(dp(pointer.x), now.dimensions.width, now.widthDp, isDocking = push.dockProgress > 0f)
+        val sideways = edge.pushed(inDp(pointer.x), now.dimensions.width, now.widthDp, isDocking = push.dockProgress > 0f)
         scope.launch {
             band.follow(push.dockProgress)
             edge.morph.snapTo(sideways)
@@ -98,7 +98,7 @@ internal class CallVignetteArbiter(
 
     /** La pilule glisse le long de son bord ; tirée assez loin hors du bord, elle redevient la vignette. */
     private fun releasePill(velocity: Offset) {
-        val leaves = edge.leaves(dp(place.travelledX), projectedDp(place.travelledX, velocity))
+        val leaves = edge.leaves(inDp(place.travelledX), projectedDp(place.travelledX, velocity))
         if (leaves) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         place.restOnSide(edge.isTrailing, pinned = !leaves)
         morphTo(if (leaves) 0f else 1f, docking = false)
@@ -107,7 +107,7 @@ internal class CallVignetteArbiter(
     /** Forcée au-delà d'un bord, ou jetée vers lui, la vignette finit de devenir la pilule collée à ce bord. */
     private fun enterEdgeIfPushed(velocity: Offset): Boolean {
         val now = stage.value
-        val enters = edge.enters(dp(place.finger.x), projectedDp(place.finger.x, velocity), now.dimensions.width, now.widthDp)
+        val enters = edge.enters(inDp(place.finger.x), projectedDp(place.finger.x, velocity), now.dimensions.width, now.widthDp)
         if (!enters) return false
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         place.restOnSide(edge.isTrailing, pinned = true)
