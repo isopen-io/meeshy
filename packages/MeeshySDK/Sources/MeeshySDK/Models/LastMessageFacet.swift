@@ -173,7 +173,7 @@ public struct LastMessageFacet: Sendable {
             id: id, preview: nil, senderName: senderName, senderUserId: senderUserId, at: at,
             attachments: attachments, attachmentCount: attachmentCount,
             isBlurred: isBlurred, isViewOnce: isViewOnce, expiresAt: expiresAt,
-            translations: nil, originalLanguage: originalLanguage, location: location,
+            translations: nil, originalLanguage: originalLanguage, location: nil,
             nature: (nature ?? LastMessageNature()).sealedEndToEnd
         )
     }

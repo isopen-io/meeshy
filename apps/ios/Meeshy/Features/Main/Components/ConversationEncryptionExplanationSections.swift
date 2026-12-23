@@ -41,3 +41,24 @@ struct ConversationEncryptionFactRow: View {
         }
     }
 }
+
+/// Au moment d'activer (#10789) : ce que le mode choisi retire aux pièces
+/// jointes, dit avant le geste qui ne se défait pas. Rien pour un mode que le
+/// serveur lit.
+struct ConversationEncryptionActivationTradeOffs: View {
+    let mode: ConversationEncryptionModeChoice
+
+    var body: some View {
+        let facts = ConversationEncryptionExplanation.activationTradeOffs(for: mode)
+        if !facts.isEmpty {
+            Section {
+                ForEach(facts, id: \.self) { fact in
+                    ConversationEncryptionFactRow(fact: fact, openNoteID: .constant(nil))
+                }
+            } header: {
+                Text(String(localized: "conversation.encryption.detail.activationTradeOffsHeader",
+                            defaultValue: "Ce que le bout en bout retire aux pièces jointes", bundle: .main))
+            }
+        }
+    }
+}

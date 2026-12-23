@@ -25,7 +25,7 @@ enum FailedMessageReplay {
             attachments: .none,
             originalLanguage: failed.originalLanguage,
             reusedClientMessageId: MessageID(failed.id),
-            location: failed.location,
+            location: sealed?.location?.place ?? failed.location,
             sticker: sealed?.sticker.map(MessageSticker.byReference),
             stickerRevision: sealed?.stickerRevision
         )

@@ -343,6 +343,12 @@ extension ConversationViewModel {
     var endToEndSealer: EndToEndSendSealer { EndToEndSendSealer(self) }
     var endToEndPieceRefusal: EndToEndSendRefusal? { endToEndSealer.pieceRefusal }
     func optimisticRowPointsToLocalFile(tempId: String) -> Bool { OptimisticRowLocality.pointsToLocalFile(tempId, serverId: pendingServerIds[tempId], in: messages) }
+    var endToEndSealsPieces: Bool { endToEndSealer.requiresSeal }
+    var endToEndRecipientRefusal: EndToEndSendRefusal? {
+        endToEndSealer.sealRefusal(for: OutgoingMessage(
+            conversationId: ConversationID(conversationId), content: "·", relation: .none, attachments: .none
+        ))
+    }
 
     // MARK: Transport
 

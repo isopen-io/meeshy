@@ -279,6 +279,40 @@ final class EndToEndDiskPlaintextLawTests: XCTestCase {
         XCTAssertEqual(cached.messageType, .sticker)
     }
 
+    // MARK: - Le lieu et les pièces scellés sont des clairs (#12526, #10789)
+
+    func test_anEndToEndRow_isWrittenWithoutItsPlace() throws {
+        let (_, queue) = try makeActor()
+        var row = MessageRecordFactory.make(localId: "cid_p1", content: secret)
+        row.isEncrypted = true
+        row.encryptionMode = E2EEWire.mode
+        row.locationJson = #"{"latitude":48.85837,"longitude":2.294481}"#
+
+        try queue.write { db in try row.insert(db) }
+
+        let stored = try queue.read { db in try Row.fetchOne(db, sql: "SELECT locationJson FROM messages") }
+        XCTAssertNil(try XCTUnwrap(stored)["locationJson"] as String?, "le lieu ne vit qu'au coffre")
+    }
+
+    func test_aSealedPlaceAndPiecePosedInMemory_areCachedWithoutTheirClear() throws {
+        var message = MeeshyMessage(id: "srv_p2", conversationId: "c1", content: E2EEWire.contentPlaceholder)
+        message.isEncrypted = true
+        message.encryptionMode = E2EEWire.mode
+        message.adoptDecryptedContent("")
+        message.location = SharedPlace(latitude: 48.85837, longitude: 2.294481, name: "chez Alice")
+        message.attachments = [MeeshyMessageAttachment(
+            id: "blob1", messageId: "srv_p2", fileName: "contrat.pdf", originalName: "contrat.pdf", mimeType: "application/pdf",
+            fileUrl: "file:///clair/contrat.pdf", uploadedBy: "u1", createdAt: Date(), isEncrypted: true, encryptionMode: E2EEWire.mode
+        )]
+
+        let json = String(decoding: try JSONEncoder().encode(message), as: UTF8.self)
+        let cached = try JSONDecoder().decode(MeeshyMessage.self, from: Data(json.utf8))
+
+        for clear in ["chez Alice", "48.85", "contrat", "application/pdf", "clair"] { XCTAssertFalse(json.contains(clear), clear) }
+        XCTAssertNil(cached.location)
+        XCTAssertEqual(cached.attachments.map(\.id), ["blob1"], "le blob reste, sous sa forme opaque")
+    }
+
     func test_aSealedNature_keepsNeitherTheStickerNorItsType() {
         let nature = LastMessageNature(messageType: "sticker", isEncrypted: false,
                                        sticker: ConversationPreviewSticker(emoji: "☀️"))

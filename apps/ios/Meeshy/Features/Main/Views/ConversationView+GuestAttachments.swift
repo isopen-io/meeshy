@@ -13,7 +13,8 @@ import MeeshyUI
 // (`GuestAttachmentRefusal`, `ConversationView+AttachmentHandlers`).
 extension ConversationView {
 
-    /// Ce que CET écrivain peut joindre — sans restriction pour un compte, rien en E2EE (#11379).
+    /// Ce que CET écrivain peut joindre — sans restriction pour un compte ; en
+    /// E2EE, les pièces chiffrées sur l'appareil, sans lieu, fiche ni sticker (#10789).
     var guestAttachmentAllowance: GuestAttachmentAllowance { guestAttachmentAllowance(sealing: viewModel.endToEndPieceRefusal) }
 
     /// La même loi pour un hôte qui a déjà lu le refus : le composeur le lit une fois par rendu (#22105).
@@ -48,7 +49,7 @@ extension ConversationView {
 
     /// Cadre à mots (#5326) : il part comme une image de sticker.
     func textStickerDoor(_ allowance: GuestAttachmentAllowance) -> ((StickerTemplate, String) -> Void)? {
-        allowance.offersVisualMedia ? { sendTemplateSticker($0, slots: [StickerSlotFiller.textSlot: $1]) } : nil
+        allowance.offersStickers ? { sendTemplateSticker($0, slots: [StickerSlotFiller.textSlot: $1]) } : nil
     }
 
     /// La porte « Fichier » : le sélecteur du système en UN geste, ou la feuille de l'invité (#22001).
@@ -95,7 +96,7 @@ nonisolated enum ConversationFileDoor: Equatable {
 
     /// Scènes, Conversations et Kernel sont ceux d'un COMPTE : ni un invité, ni des pièces scellées (E2EE).
     static func offersSources(allowance: GuestAttachmentAllowance, isGuest: Bool) -> Bool {
-        !isGuest && !allowance.isRestricted
+        !isGuest && !allowance.isRestricted && !allowance.sealsEndToEnd
     }
 }
 

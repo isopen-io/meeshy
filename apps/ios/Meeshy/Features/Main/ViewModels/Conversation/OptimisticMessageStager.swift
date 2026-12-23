@@ -258,7 +258,7 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
             replyToJson: draft.replyReference.flatMap(encodedReplyReference),
             attachmentsJson: attachmentsJson,
             stickerJson: OptimisticRecordColumns.stickerJson(draft.sticker, id: tempId),
-            locationJson: OptimisticRecordColumns.locationJson(draft.location, id: tempId),
+            locationJson: author.writesEndToEnd ? nil : OptimisticRecordColumns.locationJson(draft.location, id: tempId),
             protection: draft.protection,
             sealedEndToEnd: author.writesEndToEnd,
             now: now
@@ -276,7 +276,7 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
             attachments: draft.attachments,
             ephemeralDuration: draft.protection.ephemeralDurationSeconds,
             originalLanguage: draft.originalLanguage,
-            location: draft.location
+            location: author.writesEndToEnd ? nil : draft.location
         )
         Task.detached(priority: .userInitiated) {
             do {

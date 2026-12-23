@@ -53,6 +53,9 @@ enum ConversationEncryptionRegime: Equatable {
 ///   aperçu de notification protégé (`messageNotificationFanOut`), recherche
 ///   qui écarte les messages chiffrés, file hors ligne refusée et traduction sur
 ///   l'appareil seulement (`EndToEndSendRefusal`, `DeviceTranslationEligibility`) ;
+/// - pièces jointes `e2ee` (#10789) : blob opaque, ni TTS ni média dans le push
+///   (`la-passerelle-garde-une-piece-e2ee-comme-un-blob-opaque`), web qui ne
+///   les ouvre pas, aucune modération serveur ;
 /// - appareils : 16 au plus (`E2EE_MAX_ACTIVE_DEVICES`), clés du trousseau
 ///   `ThisDeviceOnly` ;
 /// - bascule : `mayActivateConversationEncryption`, avis système ; le bout en
@@ -68,12 +71,13 @@ struct ConversationEncryptionExplanation: Equatable {
 
     enum Fact: CaseIterable, Equatable {
         case transitProtected, storedWithoutEncryption, encryptedOnServerServerReads, hybridIsServerToday
-        case onlyParticipantsRead, everyServerFeature, translatedOnDevice
+        case onlyParticipantsRead, everyServerFeature, translatedOnDevice, attachmentsEncryptedOnDevice
         case noServerTranscription, noNotificationPreview, noSearch, noEdit, noForward, noOfflineSending
-        case notYetAttachments, notYetGroups, groupSendingUnavailable, notYetSafetyNumbers
+        case notYetContactsAndStickers, notYetGroups, groupSendingUnavailable, notYetSafetyNumbers
         case oneKeyPerDevice, deviceLimit, restoredDeviceIsNew
         case whoMayToggle, switchKeepsHistory, switchIsShownInThread, endToEndIsFinal
         case endToEndNeverTurnedOff, endToEndNeverTurnedOffDirect, serverCannotTurnItOff
+        case voiceTranslatedAsTextOnDevice, noLockScreenMediaPreview, noWebPlayback, noServerModeration
     }
 
     /// Les faits que le (i) d'un fait porte à sa place : le détail SECONDAIRE
@@ -116,6 +120,18 @@ struct ConversationEncryptionExplanation: Equatable {
         }
     }
 
+    /// Ce que le bout en bout retire aux pièces jointes (#10789) : le vocal
+    /// se traduit en texte sur l'appareil sans voix clonée (aucun TTS serveur),
+    /// le push n'attache aucun média (`maskedAttachment`), le web n'ouvre pas
+    /// la pièce (#10788), et le serveur, aveugle, ne modère rien.
+    static let attachmentTradeOffs: [Fact] = [.voiceTranslatedAsTextOnDevice, .noLockScreenMediaPreview, .noWebPlayback, .noServerModeration]
+
+    /// Ce que le choix d'un mode annonce AVANT l'activation : seul le bout en
+    /// bout retire quelque chose aux pièces jointes.
+    static func activationTradeOffs(for mode: ConversationEncryptionModeChoice) -> [Fact] {
+        mode == .e2ee ? attachmentTradeOffs : []
+    }
+
     /// Ce que la bascule a d'irréversible reste VISIBLE là où l'on bascule (#12949) : l'épure range
     /// qui peut basculer et l'avis dans le fil derrière un (i), jamais « définitif » (revue #18078).
     private static let switchingFacts: [Fact] = [.switchKeepsHistory, .endToEndIsFinal]
@@ -131,9 +147,10 @@ struct ConversationEncryptionExplanation: Equatable {
     private static func endToEnd(isDirect: Bool) -> [Section] {
         [
             Section(topic: .whoReads, facts: [.onlyParticipantsRead]),
-            Section(topic: .available, facts: [.translatedOnDevice]),
-            Section(topic: .absent, facts: [.noServerTranscription, .noNotificationPreview, .noSearch, .noEdit, .noForward, .noOfflineSending]),
-            Section(topic: .notYet, facts: [.notYetAttachments, isDirect ? .notYetGroups : .groupSendingUnavailable, .notYetSafetyNumbers]),
+            Section(topic: .available, facts: [.translatedOnDevice, .attachmentsEncryptedOnDevice]),
+            Section(topic: .absent, facts: [.noServerTranscription, .noNotificationPreview, .noSearch, .noEdit, .noForward, .noOfflineSending]
+                + attachmentTradeOffs),
+            Section(topic: .notYet, facts: [.notYetContactsAndStickers, isDirect ? .notYetGroups : .groupSendingUnavailable, .notYetSafetyNumbers]),
             Section(topic: .devices, facts: [.oneKeyPerDevice]),
             Section(topic: .permanence, facts: [isDirect ? .endToEndNeverTurnedOffDirect : .endToEndNeverTurnedOff, .serverCannotTurnItOff]),
         ]

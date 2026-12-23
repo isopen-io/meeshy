@@ -62,8 +62,9 @@ struct EndToEndSendSealer {
         return editRefusal
     }
 
-    /// Une pièce se téléverse EN CLAIR avant même que le message parte : en
-    /// E2EE, elle ne se téléverse pas.
+    /// Une pièce EN CLAIR se téléverse avant même que le message parte : en
+    /// E2EE, elle ne se téléverse pas — seule la voie chiffrée sur l'appareil
+    /// (`AttachmentSendRunner.runSealed`, #10789) y fait partir des pièces.
     var pieceRefusal: EndToEndSendRefusal? { requiresSeal ? .contentUnsealable : nil }
 
     /// Hors ligne, rien de chiffré ne peut attendre dans l'outbox.
@@ -79,6 +80,7 @@ struct EndToEndSendSealer {
         if let ref = outgoing.sticker?.ref, !E2EEContent.isSealable(ref, revision: outgoing.stickerRevision) {
             return .contentUnsealable
         }
+        if let place = outgoing.location, E2EESealedPlace(place) == nil { return .contentUnsealable }
         return senderUserId.isEmpty ? .recipientUnsealable : nil
     }
 
@@ -92,15 +94,25 @@ struct EndToEndSendSealer {
         return SealedOutgoingPayload(request: request, content: content, isEncrypted: false)
     }
 
-    /// Ce que libsignal chiffre : le texte, sa langue, le message cité, et la
+    /// Ce que libsignal chiffre : le texte, sa langue, le message cité, les
+    /// pointeurs des pièces chiffrées sur l'appareil (#10789), et la
     /// conversation et l'identifiant client qui lient le chiffré à sa place.
     /// Un sticker scellé (#23431) y met sa référence et, pour un pack,
-    /// l'empreinte du manifeste cité ; le texte est alors son repli.
+    /// l'empreinte du manifeste cité ; le texte est alors son repli. Des pièces
+    /// ou un lieu y mettent aussi ce qu'un lecteur antérieur affiche à leur place.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
-        E2EEContent(
-            text: outgoing.text, language: context.language, replyTo: outgoing.relation.replyToId,
+        let place = outgoing.location.flatMap(E2EESealedPlace.init)
+        let written = outgoing.text.isEmpty ? nil : outgoing.text
+        let notice = (outgoing.attachments.sealed ?? []).isEmpty ? nil : String(
+            localized: "conversation.e2ee.attachmentFallback",
+            defaultValue: "Pièce jointe chiffrée : ouvrez-la dans l’application Meeshy à jour.", bundle: .main
+        )
+        return E2EEContent(
+            text: written, language: context.language, replyTo: outgoing.relation.replyToId,
             conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
-            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision
+            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision,
+            attachments: outgoing.attachments.sealed, location: place,
+            fallbackText: [written, notice, place?.fallbackText].compactMap { $0 }.joined(separator: "\n")
         )
     }
 
@@ -529,7 +541,7 @@ nonisolated extension EndToEndSendRefusal {
                    defaultValue: "Cette conversation chiffrée n’accepte pas encore d’envoi depuis cet appareil.", bundle: .main)
         case .contentUnsealable:
             String(localized: "conversation.send.e2ee.contentUnsealable",
-                   defaultValue: "Chiffrée : pas encore de pièces jointes, lieux ni stickers.", bundle: .main)
+                   defaultValue: "Chiffrée : pas encore de contacts ni de stickers.", bundle: .main)
         case .outboxUnsealable:
             String(localized: "conversation.send.e2ee.outboxUnsealable",
                    defaultValue: "Message chiffré non envoyé : réessayez une fois connecté.", bundle: .main)
@@ -551,6 +563,9 @@ nonisolated extension EndToEndSendRefusal {
         case .regimeChanged:
             String(localized: "conversation.send.e2ee.regimeChanged",
                    defaultValue: "Le chiffrement a changé : message non parti. Touchez pour le renvoyer.", bundle: .main)
+        case .pieceUploadFailed:
+            String(localized: "conversation.send.e2ee.pieceUploadFailed",
+                   defaultValue: "Pièce chiffrée non partie, rien en clair : joignez-la de nouveau.", bundle: .main)
         case .deviceLimitReached:
             String(localized: "conversation.send.e2ee.deviceLimitReached",
                    defaultValue: "Trop d’appareils chiffrés : retirez-en un pour écrire d’ici.", bundle: .main)

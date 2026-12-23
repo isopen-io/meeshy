@@ -28,11 +28,12 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertTrue(seed.accepts.isSuperset(of: [.publication, .photo, .video, .audio, .document, .poll, .contact, .meeshy, .kernel]))
     }
 
-    func test_seed_conversationEndToEnd_anyAllowance_offersNoTab() {
+    func test_seed_conversationEndToEnd_offersOnlyWhatTheDeviceSeals() {
         let seed = conversation(refusal: .contentUnsealable)
         XCTAssertTrue(seed.isEndToEnd)
-        XCTAssertEqual(seed.offeredTabs, [])
-        XCTAssertNil(seed.openingTab(among: seed.offeredTabs))
+        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location], "pièces chiffrées (#10789), lieu scellé (#12526)")
+        XCTAssertFalse(seed.offer.sources, "l'espace Meeshy partirait en clair")
+        XCTAssertEqual(seed.openingTab(among: seed.offeredTabs), .gallery)
     }
 
     func test_seed_guest_unrestricted_offersNeitherPollNorSpaceNorKernel() {
@@ -52,10 +53,10 @@ final class ComposerAddPanelSeedTests: XCTestCase {
         XCTAssertEqual(seed.offeredTabs, [])
     }
 
-    func test_seed_conversationEndToEnd_declaringEverything_stillOffersNoTab() {
+    func test_seed_conversationEndToEnd_declaringEverything_stillOffersOnlyWhatTheDeviceSeals() {
         let seed = ComposerAddPanelSeed(destination: .conversation, accepts: Set(ComposerAddPanelSeed.Kind.allCases),
                                         initialTab: .gallery, selection: .multiple(limit: 10), isEndToEnd: true)
-        XCTAssertEqual(seed.offeredTabs, [])
+        XCTAssertEqual(seed.offeredTabs, [.gallery, .meeshy, .location])
     }
 
     /// L'offre de la barre EST la projection de la graine (une source de vérité).

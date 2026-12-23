@@ -34,19 +34,45 @@ public enum EndToEndDiskPlaintextLaw {
         sealsOnDisk(message) ? nil : message.sticker
     }
 
+    /// **Le lieu scellé est un clair** (#12526) : il ne vit que dans le contenu
+    /// chiffré, donc au coffre. Le cache du fil n'en garde rien.
+    public static func persistableLocation(of message: MeeshyMessage) -> SharedPlace? {
+        sealsOnDisk(message) ? nil : message.location
+    }
+
+    /// **Les pièces d'un message chiffré se cachent sous leur forme OPAQUE**
+    /// (#10789), celle que le serveur sert : ni nom, ni type, ni taille exacte, ni
+    /// durée, ni transcription, ni adresse du clair. Leurs réactions, publiques
+    /// sur le serveur, restent.
+    public static func persistableAttachments(of message: MeeshyMessage) -> [MeeshyMessageAttachment] {
+        sealsOnDisk(message) ? message.attachments.map(opaque) : message.attachments
+    }
+
+    /// La forme opaque d'une pièce chiffrée de bout en bout ; toute autre pièce telle quelle.
+    public static func opaque(_ attachment: MeeshyMessageAttachment) -> MeeshyMessageAttachment {
+        guard attachment.encryptionMode == E2EEWire.mode else { return attachment }
+        return MeeshyMessageAttachment(
+            id: attachment.id, messageId: attachment.messageId, mimeType: "application/octet-stream",
+            uploadedBy: attachment.uploadedBy, createdAt: attachment.createdAt,
+            isEncrypted: true, encryptionMode: E2EEWire.mode,
+            reactionSummary: attachment.reactionSummary, currentUserReactions: attachment.currentUserReactions
+        )
+    }
+
     /// Le type qu'un message chiffré garde sur le disque : celui que la
     /// passerelle sert (`text`), jamais `sticker`, qui dirait ce que le clair est.
     public static func persistableMessageType(of message: MeeshyMessage) -> MeeshyMessage.MessageType {
         sealsOnDisk(message) && message.messageType == .sticker ? .text : message.messageType
     }
 
-    /// La ligne telle qu'elle s'écrit : ni texte, ni sticker, ni type `sticker`
+    /// La ligne telle qu'elle s'écrit : ni texte, ni lieu, ni sticker, ni type `sticker`
     /// pour un message chiffré de bout en bout.
     public static func sealed(_ record: MessageRecord) -> MessageRecord {
         guard sealsContent(isEncrypted: record.isEncrypted, encryptionMode: record.encryptionMode) else { return record }
         var sealed = record
         if let content = record.content, !content.isEmpty { sealed.content = E2EEWire.contentPlaceholder }
         sealed.stickerJson = nil
+        sealed.locationJson = nil
         if sealed.messageType == MeeshyMessage.MessageType.sticker.rawValue {
             sealed.messageType = MeeshyMessage.MessageType.text.rawValue
         }

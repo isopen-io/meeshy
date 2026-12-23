@@ -25,6 +25,12 @@ public actor TusUploadManager {
     /// (`packages/shared/types/attachment.ts`). Le contexte précis ne s'y conserve pas.
     static let postMediaUploadContexts: Set<String> = ["post", "story", "status", "comment"]
 
+    /// Le contexte d'un blob chiffré de bout en bout (#10789), miroir de
+    /// `E2EE_ATTACHMENT_UPLOAD_CONTEXT` (`packages/shared/types/e2ee-attachment.ts`).
+    public static let endToEndBlobContext = "e2ee-attachment"
+    static let endToEndBlobMimeType = "application/octet-stream"
+    static let endToEndBlobFileName = "blob"
+
     /// Une session TUS naît avec ce que son POST déclare : l'OBJET serveur qu'elle créera (`PostMedia` pour
     /// story/post/statut/commentaire, `MessageAttachment` sans contexte) et ses métadonnées (aperçu flou,
     /// transcription, capture dans l'app). Elle ne se reprend que par un envoi qui la créerait identique : une
@@ -184,6 +190,17 @@ public actor TusUploadManager {
         activeTasks[fileId]?.cancel()
     }
 
+    /// Téléverse un blob chiffré SUR L'APPAREIL (#10789) : le serveur le range
+    /// opaque. Rien de ce que son chiffré cache ne part à côté — ni nom, ni type,
+    /// ni ThumbHash, ni transcription —, seul son condensat SHA-256, que la
+    /// passerelle vérifie. Aucun cache média n'est amorcé avec ses octets.
+    public func uploadEndToEndBlob(fileURL: URL, credential: MeeshyRequestCredential) async throws -> TusUploadResult {
+        try await uploadFile(
+            fileURL: fileURL, mimeType: Self.endToEndBlobMimeType, credential: credential,
+            uploadContext: Self.endToEndBlobContext, fileName: Self.endToEndBlobFileName
+        )
+    }
+
     public func uploadFiles(fileURLs: [(url: URL, mimeType: String)], credential: MeeshyRequestCredential) async throws -> [TusUploadResult] {
         try await withThrowingTaskGroup(of: TusUploadResult.self) { group in
             for item in fileURLs {
@@ -216,8 +233,9 @@ public actor TusUploadManager {
                     // cache média typé, sous la clé de rendu (`renderCacheKey`). L'auteur
                     // relit ses propres médias (story, pièce jointe) depuis le disque
                     // — offline, jamais re-téléchargés. Idempotent (no-op si déjà
-                    // caché). Un envoi qui disparaît n'en laisse aucune (`MediaCopyRetention`).
-                    if keepsLocalCopy { await Self.seedMediaCache(localFile: fileURL, result: result) }
+                    // caché). Un envoi qui disparaît n'en laisse aucune (`MediaCopyRetention`),
+                    // ni un blob chiffré de bout en bout (#10789) : son clair vit dans le coffre.
+                    if keepsLocalCopy, uploadContext != Self.endToEndBlobContext { await Self.seedMediaCache(localFile: fileURL, result: result) }
                     activeCount -= 1
                     activeTasks[fileId] = nil
                     continuation.resume(returning: result)
@@ -343,7 +361,8 @@ public actor TusUploadManager {
                 uploadContext: uploadContext,
                 thumbHash: thumbHash,
                 transcription: transcription,
-                capturedInApp: capturedInApp, provenance: provenance
+                capturedInApp: capturedInApp, provenance: provenance,
+                blobDigest: uploadContext == Self.endToEndBlobContext ? try Self.blobDigest(of: fileURL) : nil
             )
             guard let url = URL(string: location, relativeTo: baseURL) else {
                 throw URLError(.badURL)
@@ -569,7 +588,8 @@ public actor TusUploadManager {
         thumbHash: String?,
         transcription: TusUploadTranscriptionMetadata?,
         capturedInApp: Bool,
-        provenance: UploadProvenance
+        provenance: UploadProvenance,
+        blobDigest: String? = nil
     ) async throws -> String {
         let uploadURL = baseURL.appendingPathComponent("api/v1/uploads")
         var createReq = URLRequest(url: uploadURL)
@@ -582,7 +602,7 @@ public actor TusUploadManager {
         let metadataValue = Self.creationMetadata(
             fileName: fileName, mimeType: mimeType, uploadContext: uploadContext,
             thumbHash: thumbHash, transcription: transcription, capturedInApp: capturedInApp,
-            provenance: provenance
+            provenance: provenance, blobDigest: blobDigest
         )
         createReq.setValue(metadataValue, forHTTPHeaderField: "Upload-Metadata")
 

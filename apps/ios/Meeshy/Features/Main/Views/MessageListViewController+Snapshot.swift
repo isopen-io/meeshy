@@ -278,5 +278,6 @@ extension MessageListViewController {
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.$adopted, initial: vm.startupDependencies.endToEndClear.adopted)
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.hybrid.$layers, initial: vm.startupDependencies.endToEndClear.hybrid.layers)
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.stickers.$verdicts, initial: vm.startupDependencies.endToEndClear.stickers.verdicts)
+        observePerMessageDictionary(vm.startupDependencies.endToEndClear.$materialized, initial: vm.startupDependencies.endToEndClear.materialized)
     }
 }

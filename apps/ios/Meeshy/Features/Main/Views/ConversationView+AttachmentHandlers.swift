@@ -175,7 +175,8 @@ extension ConversationView {
             plan: intent.plan, mediaFiles: intent.mediaFiles, thumbnails: thumbnails,
             currentUserId: currentUser?.id ?? "",
             senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?"),
-            kernelPieceIds: composerState.kernelPieceIds
+            kernelPieceIds: composerState.kernelPieceIds,
+            seedsPreviewCache: !viewModel.endToEndSealsPieces
         )
         viewModel.collaborators.uploadProgress.begin(mediaGroupSends.map(\.tempId))
         insertOptimisticMediaBubbles(mediaGroupSends, intent: intent)

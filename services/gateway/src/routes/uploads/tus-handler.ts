@@ -59,6 +59,7 @@ import {
 } from '../../services/attachments/upload-admission';
 import { declaredProvenanceFields } from '../../services/attachments/declaredProvenance.js';
 import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
+import { endToEndUploadRefusal, isEndToEndUploadContext, storeEndToEndBlob } from '../../services/attachments/endToEndBlobUpload';
 
 const logger = enhancedLogger.child({ module: 'TusHandler' });
 
@@ -425,6 +426,21 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
 
       const { userId, isAnonymous, anonymousShareLinkId } = identity;
 
+      // #10789 — un blob chiffré de bout en bout : liste blanche des
+      // métadonnées et condensat exigé, avant le premier octet. Aucune autre
+      // garde de média ne s'y applique (type, catégorie) : le serveur n'en sait rien.
+      if (isEndToEndUploadContext(upload.metadata?.uploadcontext)) {
+        const refused = endToEndUploadRefusal({ metadata: upload.metadata ?? {}, isAnonymous });
+        if (refused) throw refused;
+        // Le serveur ignore le type du blob : le plafond est le plus grand de
+        // tous (celui que TUS annonce), et le quota du jour le compte (#11266).
+        const blobOverQuota = dailyQuotaRefusal(await uploadQuota.check({ userId, role: uploaderRole(false), incomingBytes: upload.size ?? 0 }));
+        if (blobOverQuota) throw tusUploadRefusal(blobOverQuota);
+        return {
+          metadata: { ...upload.metadata, userId, isAnonymous: 'false', anonymousShareLinkId: '', uploadedAt: new Date().toISOString() },
+        };
+      }
+
       // PHASE 3 (2026-08-02) — un upload destiné à PostMedia sans uploadeur
       // identifiable est REFUSÉ avant le premier octet. Le laisser passer
       // créait un média que l'égalité stricte du claim rend irréclamable à
@@ -475,6 +491,19 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
       };
     },
     async onUploadFinish(_req, upload) {
+      // #10789 — le blob chiffré de bout en bout est rangé tel quel, AVANT tout
+      // traitement de média : aucun reniflage, EXIF, extraction ni rendu.
+      if (isEndToEndUploadContext(upload.metadata?.uploadcontext)) {
+        const depositor = upload.metadata?.userId || 'anonymous';
+        const stored = await storeEndToEndBlob({ prisma, uploadPath: UPLOAD_PATH }, {
+          sourcePath: upload.storage?.path ? upload.storage.path : path.join(TUS_TEMP_PATH, upload.id),
+          metadata: upload.metadata ?? {},
+          userId: depositor,
+          now: new Date(),
+        });
+        await uploadQuota.record({ userId: depositor, bytes: upload.size ?? 0 });
+        return stored;
+      }
       const filename = upload.metadata?.filename || 'unknown';
       const declaredMimeType = upload.metadata?.filetype || 'application/octet-stream';
       const userId = upload.metadata?.userId || 'anonymous';

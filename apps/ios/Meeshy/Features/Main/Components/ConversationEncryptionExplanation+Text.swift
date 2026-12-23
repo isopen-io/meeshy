@@ -41,7 +41,8 @@ extension ConversationEncryptionExplanation.Fact {
         case .noEdit: "pencil.slash"
         case .noForward: "arrowshape.turn.up.right"
         case .noOfflineSending: "wifi.slash"
-        case .notYetAttachments: "paperclip"
+        case .notYetContactsAndStickers: "person.crop.rectangle"
+        case .attachmentsEncryptedOnDevice: "paperclip"
         case .notYetGroups: "person.3"
         case .groupSendingUnavailable: "person.3.fill"
         case .notYetSafetyNumbers: "checkmark.shield"
@@ -54,6 +55,10 @@ extension ConversationEncryptionExplanation.Fact {
         case .endToEndIsFinal: "lock.fill"
         case .endToEndNeverTurnedOff, .endToEndNeverTurnedOffDirect: "lock.shield"
         case .serverCannotTurnItOff: "iphone"
+        case .voiceTranslatedAsTextOnDevice: "captions.bubble"
+        case .noLockScreenMediaPreview: "lock.iphone"
+        case .noWebPlayback: "desktopcomputer"
+        case .noServerModeration: "flag"
         }
     }
 
@@ -76,6 +81,8 @@ extension ConversationEncryptionExplanation.Fact {
             String(localized: "conversation.encryption.fact.everyServerFeature", defaultValue: "Toutes les fonctions sont disponibles : traduction automatique, transcription des vocaux, aperçu des notifications, recherche.", bundle: .main)
         case .translatedOnDevice:
             String(localized: "conversation.encryption.fact.translatedOnDevice", defaultValue: "La traduction automatique se fait sur votre appareil, jamais sur le serveur.", bundle: .main)
+        case .attachmentsEncryptedOnDevice:
+            String(localized: "conversation.encryption.fact.attachmentsEncryptedOnDevice", defaultValue: "Photos, vidéos, fichiers et vocaux sont chiffrés sur votre appareil.", bundle: .main)
         case .noServerTranscription:
             String(localized: "conversation.encryption.fact.noServerTranscription", defaultValue: "Le serveur ne transcrit pas les messages vocaux.", bundle: .main)
         case .noNotificationPreview:
@@ -95,8 +102,8 @@ extension ConversationEncryptionExplanation.Fact {
         switch self {
         case .noOfflineSending:
             String(localized: "conversation.encryption.fact.noOfflineSending", defaultValue: "Hors connexion, un message n’est pas mis en attente.", bundle: .main)
-        case .notYetAttachments:
-            String(localized: "conversation.encryption.fact.notYetAttachments", defaultValue: "Pas encore de photos, vidéos, fichiers, vocaux, lieux ni stickers.", bundle: .main)
+        case .notYetContactsAndStickers:
+            String(localized: "conversation.encryption.fact.notYetContactsAndStickers", defaultValue: "Pas encore de fiches de contact ni de stickers.", bundle: .main)
         case .notYetGroups:
             String(localized: "conversation.encryption.fact.notYetGroups", defaultValue: "Pas encore de chiffrement de bout en bout pour les groupes.", bundle: .main)
         case .groupSendingUnavailable:
@@ -130,6 +137,21 @@ extension ConversationEncryptionExplanation.Fact {
             String(localized: "conversation.encryption.fact.endToEndNeverTurnedOffDirect", defaultValue: "Le chiffrement de bout en bout ne se désactive jamais : ce tête-à-tête le reste.", bundle: .main)
         case .serverCannotTurnItOff:
             String(localized: "conversation.encryption.fact.serverCannotTurnItOff", defaultValue: "Vue chiffrée de bout en bout, elle ne s’écrit plus jamais en clair ici.", bundle: .main)
+        default: attachmentTradeOffText
+        }
+    }
+
+    /// Ce que le bout en bout retire aux pièces jointes (#10789).
+    private var attachmentTradeOffText: String? {
+        switch self {
+        case .voiceTranslatedAsTextOnDevice:
+            String(localized: "conversation.encryption.fact.voiceTranslatedAsTextOnDevice", defaultValue: "Un vocal se traduit en texte sur l’appareil, sans voix clonée.", bundle: .main)
+        case .noLockScreenMediaPreview:
+            String(localized: "conversation.encryption.fact.noLockScreenMediaPreview", defaultValue: "Écran verrouillé : ni photo, ni vidéo, ni extrait de vocal.", bundle: .main)
+        case .noWebPlayback:
+            String(localized: "conversation.encryption.fact.noWebPlayback", defaultValue: "Sur le web, une pièce jointe s’ouvre dans l’application.", bundle: .main)
+        case .noServerModeration:
+            String(localized: "conversation.encryption.fact.noServerModeration", defaultValue: "Le serveur ne modère pas ici : signalez un message vous-même.", bundle: .main)
         default: nil
         }
     }
