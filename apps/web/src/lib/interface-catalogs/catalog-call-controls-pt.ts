@@ -74,6 +74,7 @@ const pt = {
   'callControls.camera.denied': 'O acesso à câmara foi recusado',
   'callControls.camera.failed': 'Não foi possível abrir a câmara',
   'callControls.camera.lost': 'Câmara perdida: foi desligada',
+  'callControls.camera.held': 'Vídeo indisponível enquanto a chamada está em espera',
   'callControls.microphone.lost': 'Microfone perdido: está silenciado',
   'callControls.camera.settings': 'Ajustes',
   'callControls.transcription.permission.peer': 'A outra pessoa está lendo as legendas. Transcrever sua voz?',

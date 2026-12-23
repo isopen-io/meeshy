@@ -1309,6 +1309,17 @@ jobs:
           cd apps/web
           node scripts/check-calls-capture-loss.mjs
 
+      # #18397 — « En attente » quand le système reprend le micro : la piste du
+      # micro passe muette (muted puis `mute`, comme un appel GSM), la pastille
+      # monte dans la pile du haut et le pair de fixtures reçoit
+      # call:toggle-video enabled false ; au `unmute` elle repart et la vidéo
+      # revient ; rallumer la caméra pendant l'attente est refusé et dit.
+      - name: Gate « En attente » quand le système reprend le micro
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-hold.mjs
+
       # #6363 / #6321 — découvrir des personnes : trois onglets (Découvrir,
       # Demandes, Bloqués), chaque relation par son geste, accepter/refuser
       # retirent la ligne et font baisser le compte de l'onglet ET du barreau au

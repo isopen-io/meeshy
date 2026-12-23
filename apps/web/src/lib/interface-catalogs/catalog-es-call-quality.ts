@@ -59,6 +59,7 @@ const esCallQuality = {
   'callJournal.event.relay': 'Retransmitido por el servidor',
   'callJournal.event.direct': 'Conexión directa',
   'call.video.suspended': 'Red débil: tu vídeo está en pausa, el audio continúa',
+  'call.hold': 'En espera',
   'call.alert.weakNetwork': 'La conexión de {name} es inestable',
   'call.alert.peerReconnecting': '{name} se está reconectando…',
   'call.alert.screenshot': '{name} hizo una captura de pantalla',
