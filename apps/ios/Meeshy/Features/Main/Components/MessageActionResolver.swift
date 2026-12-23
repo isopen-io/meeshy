@@ -419,6 +419,13 @@ enum MessageActionResolver {
         return candidates(ctx).contains(.exportImage)
     }
 
+    /// **Ce message se garde-t-il au Kernel ?** — sa pièce seule, ou le message entier quand le serveur sait le garder.
+    /// Le verdict du menu ET de la feuille « Envoyer » (#26192), jamais plafonné.
+    static func offersKernelKeep(_ ctx: MessageMenuContext) -> Bool {
+        guard ctx.offersKernel, !ctx.isViewOnce, !ctx.isGone else { return false }
+        return savesOnePiece(ctx) || (ctx.keepsWholeMessage && !ctx.isBlurred)
+    }
+
     /// Au-delà de six, ce qui a un JUMEAU dans « Plus… » y passe d'abord —
     /// l'export rapide et « Imager » (« Imager »), « Copier », « Traduire »
     /// (la vue Langue), « Éditer ». Ce qui n'en a pas — Répondre, les actions du
@@ -459,12 +466,8 @@ enum MessageActionResolver {
             out.append(.exportImage)
             if ctx.hasDefaultExportFormat { out.append(.exportQuick) }
         }
-        if savesOnePiece(ctx) {
-            out.append(.saveMedia)
-            if ctx.offersKernel { out.append(.keepInKernel) }
-        } else if ctx.offersKernel && ctx.keepsWholeMessage && showsContent {
-            out.append(.keepInKernel)
-        }
+        if savesOnePiece(ctx) { out.append(.saveMedia) }
+        if offersKernelKeep(ctx) { out.append(.keepInKernel) }
         if ctx.stickerAddable && showsContent && ctx.exits.offers(.save) { out.append(.addSticker) }
         if let favorite = ctx.stickerFavorite, showsContent, ctx.exits.offers(.save) {
             out.append(favorite ? .unfavoriteSticker : .favoriteSticker)

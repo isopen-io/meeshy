@@ -23,25 +23,35 @@ final class ShareRelayConsumer: ObservableObject {
         let incoming: ShareIncoming
         /// Le compte pour lequel la fiche a été servie — le seul qui puisse la voir.
         let servedTo: String
+        var destination: ShareRelayHandoff.Destination? = nil
         var id: String { shareId }
         var subject: ShareSubject { .incoming(incoming) }
     }
 
     @Published private(set) var pending: PendingRelay?
 
+    /// « Ajouter au Kernel » d'un partage relayé (#26192). Tenu ICI et non par la racine : un iPhone Max qui pivote
+    /// ou un Split View change de racine, et la feuille doit s'y retrouver.
+    let kernelKeep = MediaSaveCoordinator(exitGate: .open)
+    /// Le partage que la feuille du Kernel montre — le seul que sa fermeture solde.
+    private var kernelShareId: String?
+
     private let directory: () -> URL?
     private let mediaRoot: () -> URL?
+    private let pendingSends: () -> URL?
     private let now: () -> Date
     private let currentUserId: () -> String?
 
     init(
         directory: @escaping () -> URL? = { ShareRelayHandoff.directoryURL() },
         mediaRoot: @escaping () -> URL? = { ShareRelayHandoff.mediaRootURL() },
+        pendingSends: @escaping () -> URL? = { SharePendingSendConsumer.directoryURL() },
         now: @escaping () -> Date = Date.init,
         currentUserId: @escaping () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
         self.directory = directory
         self.mediaRoot = mediaRoot
+        self.pendingSends = pendingSends
         self.now = now
         self.currentUserId = currentUserId
     }
@@ -49,7 +59,8 @@ final class ShareRelayConsumer: ObservableObject {
     func consumeNext(id: String? = nil) {
         guard pending == nil, let userId = currentUserId(), !userId.isEmpty, let directory = directory(),
               let fiche = ShareRelayHandoff.next(id: id, in: directory, servableTo: userId, now: now()) else { return }
-        pending = PendingRelay(shareId: fiche.shareId, incoming: fiche.incoming(mediaRoot: mediaRoot()), servedTo: userId)
+        pending = PendingRelay(shareId: fiche.shareId, incoming: fiche.incoming(mediaRoot: mediaRoot()), servedTo: userId,
+                               destination: fiche.destination)
     }
 
     /// Le relais à présenter MAINTENANT : celui servi au compte connecté. Un
@@ -68,6 +79,8 @@ final class ShareRelayConsumer: ObservableObject {
     /// La déconnexion : rien de ce qui a été servi ne survit en mémoire.
     func forget() {
         pending = nil
+        kernelShareId = nil
+        kernelKeep.kernelBatch = nil
         presentedShareId = nil
     }
 
@@ -82,12 +95,45 @@ final class ShareRelayConsumer: ObservableObject {
     /// l'utilisateur : la fiche est soldée. Les fichiers restent jusqu'à
     /// l'envoi (l'outbox les recopie à l'enfilement), puis le balayage des
     /// dossiers orphelins les rend (`SharePendingSendConsumer`).
+    ///
+    /// Un partage parti au Kernel ne laisse pas son clair dans l'App Group :
+    /// ses copies s'effacent aussitôt (la garde les tient en mémoire), sauf si
+    /// un envoi différé les attend encore (#26192).
     func settle(_ shareId: String) {
+        if pending?.shareId == shareId, pending?.destination == .kernel, let mediaRoot = mediaRoot(),
+           !Self.liveShareIds(in: pendingSends()).contains(shareId) {
+            try? FileManager.default.removeItem(at: mediaRoot.appendingPathComponent(shareId, isDirectory: true))
+        }
         if pending?.shareId == shareId { pending = nil }
         if presentedShareId == shareId { presentedShareId = nil }
         guard let directory = directory() else { return }
         ShareRelayHandoff.remove(shareId: shareId, in: directory)
         consumeNext()
+    }
+
+    /// Un partage destiné au Kernel ouvre sa feuille. Un refus est dit par son toast et solde la fiche, qui ne se
+    /// représente pas à chaque réveil ; une feuille encore occupée la laisse attendre (`kernelClosed`).
+    ///
+    /// La fiche se solde quand la feuille se ferme : la garde tient alors les médias en mémoire, comme toute garde de
+    /// l'app — coupée, elle le dit et propose de réessayer.
+    func openInKernel(_ relay: PendingRelay) async {
+        guard kernelKeep.kernelBatch == nil, !kernelKeep.isProcessing else {
+            presentedShareId = nil
+            return
+        }
+        await kernelKeep.keepInKernel(shared: relay.incoming)
+        guard pending?.shareId == relay.shareId else {
+            kernelKeep.kernelBatch = nil
+            return
+        }
+        guard kernelKeep.kernelBatch != nil else { return settle(relay.shareId) }
+        kernelShareId = relay.shareId
+    }
+
+    func kernelClosed() {
+        guard let shown = kernelShareId else { return }
+        kernelShareId = nil
+        settle(shown)
     }
 
     /// La fiche que l'écran de partage montre en ce moment.
@@ -105,12 +151,13 @@ final class ShareRelayConsumer: ObservableObject {
 extension View {
     /// Un partage relayé par l'extension ouvre l'écran de partage de la racine.
     func shareRelayPresenter(consumer: ShareRelayConsumer, router: Router) -> some View {
-        modifier(ShareRelayPresenter(consumer: consumer, router: router))
+        modifier(ShareRelayPresenter(consumer: consumer, kernelKeep: consumer.kernelKeep, router: router))
     }
 }
 
 private struct ShareRelayPresenter: ViewModifier {
     @ObservedObject var consumer: ShareRelayConsumer
+    @ObservedObject var kernelKeep: MediaSaveCoordinator
     @ObservedObject var router: Router
 
     func body(content: Content) -> some View {
@@ -118,8 +165,14 @@ private struct ShareRelayPresenter: ViewModifier {
             .task { consumer.consumeNext() }
             .adaptiveOnChange(of: consumer.pending) { _, relay in present(relay) }
             .adaptiveOnChange(of: router.pendingShareContent == nil) { _, closed in
-                guard closed, let shown = consumer.presentedShareId else { return }
+                guard closed, consumer.pending?.destination == nil, let shown = consumer.presentedShareId else { return }
                 consumer.settle(shown)
+            }
+            .mediaSaveFlow(kernelKeep)
+            .adaptiveOnChange(of: kernelKeep.kernelBatch == nil) { _, closed in
+                guard closed else { return }
+                consumer.kernelClosed()
+                present(consumer.pending)
             }
             .onAppear { present(consumer.pending) }
     }
@@ -127,7 +180,8 @@ private struct ShareRelayPresenter: ViewModifier {
     private func present(_ candidate: ShareRelayConsumer.PendingRelay?) {
         guard candidate != nil, consumer.presentedShareId == nil, router.pendingShareContent == nil,
               let relay = consumer.presentable() else { return }
-        router.pendingShareContent = relay.subject
         consumer.markPresented(relay.shareId)
+        guard relay.destination == .kernel else { return router.pendingShareContent = relay.subject }
+        Task { await consumer.openInKernel(relay) }
     }
 }

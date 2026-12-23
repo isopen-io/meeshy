@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,17 +47,24 @@ private const val MAX_VIEWER_EDGE = 2_048
 /** Les types dont la visionneuse montre le contenu ; les autres disent qu'ils n'ont pas d'aperçu. */
 internal fun kernelShowsPicture(mimeType: String): Boolean = mimeType.startsWith("image/")
 
-/** Ce que la visionneuse montre : la lecture en cours, une image, un type sans aperçu, ou un échec. */
+/** Un texte se lit dans la visionneuse (#26192) : un lien ou une note reçus d'une autre app y reviennent en clair. */
+internal fun kernelShowsText(mimeType: String): Boolean = mimeType.startsWith("text/")
+
+/** Ce qu'un texte montre au plus : au-delà, une seule vue ne tiendrait pas la mise en page. */
+private const val MAX_TEXT_BYTES = 256 * 1_024
+
+/** Ce que la visionneuse montre : la lecture en cours, une image, un texte, un type sans aperçu, ou un échec. */
 private sealed interface Viewing {
     data class Reading(val fraction: Double) : Viewing
     class Picture(val image: ImageBitmap) : Viewing
+    class Words(val text: String) : Viewing
     data object NoPreview : Viewing
     data object Failed : Viewing
 }
 
 /**
  * La visionneuse du Kernel (N10), miroir resserré de `KernelViewerView` d'iOS : l'élément se lit et se déchiffre EN
- * MÉMOIRE, sa progression s'affiche, puis une image se montre ; les autres types ne se lisent pas et disent qu'ils n'ont pas d'aperçu
+ * MÉMOIRE, sa progression s'affiche, puis une image ou un texte se montre ; les autres types ne se lisent pas et disent qu'ils n'ont pas d'aperçu
  * (la lecture vidéo, audio et document suit, #23850). Le clair s'efface dès que la visionneuse se ferme.
  */
 @Composable
@@ -68,13 +78,19 @@ internal fun KernelViewer(id: String, name: String, mimeType: String, read: susp
     BackHandler(onBack = onClose)
     val holder = remember(id) { KernelPlainHolder() }
     DisposableEffect(id) { onDispose { holder.wipe() } }
-    val viewing by produceState<Viewing>(if (kernelShowsPicture(mimeType)) Viewing.Reading(0.0) else Viewing.NoPreview, id) {
-        if (!kernelShowsPicture(mimeType)) return@produceState
+    val readable = kernelShowsPicture(mimeType) || kernelShowsText(mimeType)
+    val viewing by produceState<Viewing>(if (readable) Viewing.Reading(0.0) else Viewing.NoPreview, id) {
+        if (!readable) return@produceState
         value = try {
             val plain = read { value = Viewing.Reading(it) }
             when {
                 plain == null -> Viewing.Failed
                 !holder.keep(plain) -> Viewing.Failed
+                kernelShowsText(mimeType) -> {
+                    val text = plain.decodeToString(0, minOf(plain.size, MAX_TEXT_BYTES))
+                    holder.wipePlain()
+                    Viewing.Words(text)
+                }
                 else -> {
                     val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
                     holder.wipePlain()
@@ -103,6 +119,14 @@ internal fun KernelViewer(id: String, name: String, mimeType: String, read: susp
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
+            is Viewing.Words -> SelectionContainer(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+                Text(
+                    text = shown.text,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(MeeshySpacing.xxl),
+                )
+            }
             Viewing.NoPreview -> ViewerMessage(stringResource(R.string.kernel_viewer_noPreview), Modifier.align(Alignment.Center))
             Viewing.Failed -> ViewerMessage(stringResource(R.string.kernel_viewer_error), Modifier.align(Alignment.Center))
         }

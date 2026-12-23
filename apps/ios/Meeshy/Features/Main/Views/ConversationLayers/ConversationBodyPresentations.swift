@@ -60,6 +60,8 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
     let onVoiceConsentLater: () -> Void
     @ViewBuilder let deleteAnchor: () -> Anchor
     @ViewBuilder let forwardPicker: (Message) -> Picker
+    /// « Ajouter au Kernel » demandé depuis la feuille « Envoyer » (#26192) : le message, et la pièce choisie s'il y en a une.
+    let onKeepInKernel: (Message, String?) -> Void
     /// La galerie que la fiche présente par-dessus elle (#25189).
     let infoGallery: (Binding<MessageAttachment?>) -> ConversationMediaGalleryLayer
 
@@ -77,7 +79,7 @@ struct ConversationBodySheets<Anchor: View, Picker: View>: ViewModifier {
                 onLater: onVoiceConsentLater,
                 onConfigure: { VoiceSetupLauncher.open(.voice) { router.push(.settings) } }))
             .overlay { deleteAnchor() }
-            .modifier(ConversationForwardSheet(composerState: $composerState, picker: forwardPicker))
+            .modifier(ConversationForwardSheet(composerState: $composerState, onKeepInKernel: onKeepInKernel, picker: forwardPicker))
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -97,6 +99,8 @@ internal data class ShareSheetActions(
     val onShareOut: ((String) -> Unit)? = null,
     /** « Imager la discussion » (#14331) : l'hôte ne le fournit que quand la discussion qui mène au message a de quoi se peindre. */
     val onImageDiscussion: (() -> Unit)? = null,
+    /** « Ajouter au Kernel » (#26192) : l'hôte ne le fournit que quand ce qui part peut s'y garder. */
+    val onKeepInKernel: (() -> Unit)? = null,
 )
 
 private val FLAME_PRESETS = listOf(30, 60, 300, 3600, 86_400)
@@ -178,7 +182,8 @@ private fun ShareToolsRow(model: ShareSheetModel, actions: ShareSheetActions) {
     val out = actions.onShareOut
     val studio = actions.onEditInStudio
     val discussion = actions.onImageDiscussion
-    if (studio == null && discussion == null && (link == null || copy == null) && (outText == null || out == null)) return
+    val keep = actions.onKeepInKernel
+    if (studio == null && discussion == null && keep == null && (link == null || copy == null) && (outText == null || out == null)) return
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -187,9 +192,15 @@ private fun ShareToolsRow(model: ShareSheetModel, actions: ShareSheetActions) {
         }
     }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.sm),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MeeshySpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
+        if (keep != null) {
+            TextButton(onClick = keep) {
+                Icon(MeeshyIcons.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(stringResource(R.string.chat_action_keep_in_kernel), modifier = Modifier.padding(start = MeeshySpacing.xs))
+            }
+        }
         if (studio != null) TextButton(onClick = studio) { Text(stringResource(R.string.share_target_studio)) }
         if (link != null && copy != null) {
             TextButton(onClick = { copy(link); copied = true; haptics.success() }) {

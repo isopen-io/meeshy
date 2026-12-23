@@ -207,6 +207,8 @@ final class WidgetDataManager: NotificationWidgetSink {
     /// Les personnes à qui écrire, depuis LEURS caches (amis acceptés, carnet
     /// apparié) — la même lecture que l'écran de partage de l'app.
     private let shareDirectoryPeople: @MainActor (String) async -> [ShareRecipient]
+    /// « Ajouter au Kernel » de l'extension de partage (#26192) suit la loi de l'app.
+    private let shareOffersKernel: @MainActor () -> Bool
 
     private convenience init() {
         self.init(suiteName: UserPreferencesManager.appGroupSuiteName)
@@ -227,6 +229,9 @@ final class WidgetDataManager: NotificationWidgetSink {
         shareDirectoryPeople: @escaping @MainActor (String) async -> [ShareRecipient] = {
             await LiveShareRecipientDirectory().cachedPeople(currentUserId: $0)
         },
+        shareOffersKernel: @escaping @MainActor () -> Bool = {
+            KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+        },
         contentLocks: @escaping @MainActor () -> Set<String> = {
             ConversationLockManager.shared.contentLockedConversationIds
         },
@@ -237,6 +242,7 @@ final class WidgetDataManager: NotificationWidgetSink {
         self.presenceStateProvider = presenceState
         self.shareDirectoryOwner = shareDirectoryOwner
         self.shareDirectoryPeople = shareDirectoryPeople
+        self.shareOffersKernel = shareOffersKernel
         self.suiteName = suiteName
         self.stagingDirectoriesOverride = stagingDirectories
         contentLockObservation = contentLockChanges
@@ -418,7 +424,8 @@ final class WidgetDataManager: NotificationWidgetSink {
             ownerUserId: owner,
             savedAt: Date(),
             conversations: conversations.filter(\.isActive).map { ShareRecipient(conversation: $0) },
-            people: people
+            people: people,
+            offersKernel: shareOffersKernel()
         )
         guard let defaults = sharedDefaults, let data = snapshot.encoded() else { return }
         writingToSharedContainer { defaults.set(data, forKey: ShareDirectorySnapshot.defaultsKey) }

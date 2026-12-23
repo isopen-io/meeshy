@@ -35,12 +35,11 @@ extension ConversationView {
                 onImageDiscussion: MessageCardDiscussion.offers(messages: viewModel.messages, endingAt: msgToForward.id)
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
                 onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
-                onShareOut: shareOut(of: msgToForward, piece: pieceId), sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
+                onShareOut: shareOut(of: msgToForward, piece: pieceId),
+                kernelKeep: $composerState.kernelKeep(menu: .make(message: msgToForward, viewModel: viewModel, authority: menuAuthority)),
+                sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
             ),
-            onDismiss: {
-                composerState.forwardMessage = nil
-                composerState.forwardPieceId = nil
-            }
+            onDismiss: { composerState.closeForward() }
         )
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
