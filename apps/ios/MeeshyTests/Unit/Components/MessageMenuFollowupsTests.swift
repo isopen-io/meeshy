@@ -581,10 +581,12 @@ final class MessageMenuRecetteTests: XCTestCase {
                       "« Envoyer » de ma story : le mot et l'avion en papier du lecteur de stories")
     }
 
-    func test_forwardSwipe_showsThePaperPlaneOfTheMenu() throws {
+    /// #25759 — en conversation, « Transférer » et sa flèche, au menu comme au glissé.
+    func test_forwardSwipe_showsTheForwardArrowOfTheMenu() throws {
         let swipe = try source("Features/Main/Views/BubbleSwipeContainer.swift")
-        XCTAssertTrue(swipe.contains("isReplyDir ? \"arrowshape.turn.up.left.fill\" : \"paperplane.fill\""),
-                      "le glissé « Envoyer » montre l'avion en papier du menu, plus la flèche de « Transférer »")
+        XCTAssertTrue(swipe.contains("isReplyDir ? \"arrowshape.turn.up.left.fill\" : MessageActionVerb.forward.filledSymbol"),
+                      "le glissé « Transférer » montre la flèche pleine du menu")
+        XCTAssertFalse(swipe.contains("paperplane"), "plus d'avion en papier sur un transfert")
     }
 
     func test_composerOverflowShare_isAnOutsideShare_neverForward() {
