@@ -27,6 +27,19 @@ beforeAll(async () => {
   serverSetup = opaque.server.createSetup();
 });
 
+/** Ce que l'avis lit et marque : les événements de sécurité et le compte. */
+function noticePrisma(now: () => Date) {
+  let events: Array<{ id: string; eventType: string; createdAt: Date }> = [];
+  return {
+    securityEvent: {
+      findFirst: async ({ where }: { where: { eventType: string; createdAt: { gt: Date } } }) => events.find((e) => e.eventType === where.eventType && e.createdAt > where.createdAt.gt) ?? null,
+      create: async ({ data }: { data: { eventType: string } }) => { const row = { ...data, id: String(events.length), createdAt: now() }; events = [...events, row]; return row; },
+      deleteMany: async ({ where }: { where: { id: string } }) => { events = events.filter((e) => e.id !== where.id); },
+    },
+    user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
+  };
+}
+
 async function openedVault(adapt: (server: KernelOpaqueServer) => KernelOpaqueServer = (server) => server) {
   const prisma = fakeKernelPrisma();
   let clock = new Date('2026-12-04T10:00:00Z');
@@ -315,26 +328,41 @@ describe('les courses', () => {
 });
 
 describe('le propriétaire le sait', () => {
-  it('prévenu à la 5e de suite, puis dès la 10e en 30 jours, jamais avant', async () => {
+  it('prévenu dès la 5e de suite, jamais avant', async () => {
     const h = await openedVault();
     await h.interruptTimes(4);
     expect(h.notices).toEqual([]);
     await h.interruptTimes(7);
-    expect(h.notices.map((n) => n.interruptions)).toEqual([5, 10, 11]);
+    expect(h.notices.map((n) => n.interruptions)).toEqual([5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('dès la 10e en 30 jours, même entrecoupées de succès', async () => {
+    const h = await openedVault();
+    for (let n = 0; n < 5; n++) {
+      await h.interruptTimes(2);
+      expect(await h.attempt(CODE)).toBe(true);
+    }
+    expect(h.notices.map((n) => n.interruptions)).toEqual([10]);
+  });
+
+  it('un courriel raté à la 5e : la 6e prévient', async () => {
+    const h = await openedVault();
+    await h.interruptTimes(6);
+    let clock = new Date('2026-12-04T10:00:00Z');
+    const attempts: number[] = [];
+    const email = { sendKernelInterruptedEmail: async ({ interruptions }: { interruptions: number }) => { attempts.push(interruptions); return { success: attempts.length > 1 }; } };
+    const notices = kernelNotices(noticePrisma(() => clock) as never, email as never);
+    for (const notice of h.notices) {
+      clock = notice.at;
+      await notices.sendInterruptedNotice!(notice);
+    }
+    expect(attempts).toEqual([5, 6]);
   });
 
   it('au plus un courriel par 24 h ; un envoi raté ne les consomme pas', async () => {
-    let events: Array<{ id: string; eventType: string; createdAt: Date }> = [];
     let clock = new Date('2026-12-04T10:00:00Z');
     const sent: unknown[] = [];
-    const prisma = {
-      securityEvent: {
-        findFirst: async ({ where }: { where: { eventType: string; createdAt: { gt: Date } } }) => events.find((e) => e.eventType === where.eventType && e.createdAt > where.createdAt.gt) ?? null,
-        create: async ({ data }: { data: { eventType: string } }) => { const row = { ...data, id: String(events.length), createdAt: clock }; events = [...events, row]; return row; },
-        deleteMany: async ({ where }: { where: { id: string } }) => { events = events.filter((e) => e.id !== where.id); },
-      },
-      user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
-    };
+    const prisma = noticePrisma(() => clock);
     let success = true;
     const email = { sendKernelInterruptedEmail: async (data: unknown) => { sent.push(data); return { success }; } };
     const notices = kernelNotices(prisma as never, email as never);

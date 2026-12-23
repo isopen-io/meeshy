@@ -55,9 +55,9 @@ export function interruptionsAreMany({ interruptedOpenings, interruptedInWindow 
   return (interruptedOpenings ?? 0) >= 3 || (interruptedInWindow ?? 0) > KERNEL_INTERRUPTIONS_PER_WINDOW;
 }
 
-/** Le propriétaire est prévenu à la 5e de suite, puis dès le plafond atteint. */
+/** Le propriétaire est prévenu dès la 5e de suite, puis dès le plafond atteint ; l'envoi se borne à un par 24 h. */
 export function interruptionsAreNotified({ interruptedOpenings, interruptedInWindow }: KernelInterruptions): boolean {
-  return interruptedOpenings === 5 || (interruptedInWindow ?? 0) >= KERNEL_INTERRUPTIONS_PER_WINDOW;
+  return (interruptedOpenings ?? 0) >= 5 || (interruptedInWindow ?? 0) >= KERNEL_INTERRUPTIONS_PER_WINDOW;
 }
 
 /** L'heure à laquelle une ouverture redevient possible, ou `null` si rien n'attend. */
