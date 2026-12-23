@@ -43,6 +43,7 @@ function deps(message: Record<string, unknown> | null, options: { audienceFails?
     deps: {
       io: { to: (room: string) => operator([room]) } as never,
       prisma: {
+        userMessageDeletion: { findMany: async () => [] },
         participant: {
           findMany: jest.fn(async (args: any) => {
             // La loi d'AUDIENCE et le PLAN partagent cette requête — c'est ce

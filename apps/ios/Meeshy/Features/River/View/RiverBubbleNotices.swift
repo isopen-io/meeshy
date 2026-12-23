@@ -35,14 +35,17 @@ struct RiverReplyPreview: Equatable {
     /// (`QuotedReplyPresentation.contentCard(for:)`) : la citation la montre
     /// sous la ligne, la réponse dessous, comme une image citée.
     let contentCard: ContentLinkMatch?
+    /// Le message cité vient d'un Bring (#26042).
+    let bring: BringMark?
 
     init(authorDisplayName: String, text: String, media: RiverQuotedMedia? = nil, capturesBlocked: Bool = false,
-         contentCard: ContentLinkMatch? = nil) {
+         contentCard: ContentLinkMatch? = nil, bring: BringMark? = nil) {
         self.authorDisplayName = authorDisplayName
         self.text = text
         self.media = media
         self.capturesBlocked = capturesBlocked
         self.contentCard = contentCard
+        self.bring = bring
     }
 }
 

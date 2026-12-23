@@ -34,6 +34,7 @@ extension OutgoingMessage {
             attachmentReplyTo: relation.attachmentReplyTo
         )
         request.origin = declaredOrigin?.rawValue
+        request.bringLink = bringLink
         return request
     }
 
@@ -41,7 +42,7 @@ extension OutgoingMessage {
     /// langue détectée et le lieu ne voyagent QUE dans les enveloppes : ni
     /// `content`, ni `originalLanguage`, ni pièce, ni sticker n'y figurent. Les
     /// métadonnées que le serveur applique sans lire le contenu (réponse à,
-    /// éphémère, vue unique, flou, effets) restent sur le fil.
+    /// éphémère, vue unique, flou, effets, Bring porté) restent sur le fil.
     public func libsignalWireRequest(
         context: SendAttemptContext,
         wireEffectFlags: UInt32?,
@@ -65,6 +66,7 @@ extension OutgoingMessage {
         request.isBlurred = context.intent.wireIsBlurred
         request.effectFlags = wireEffectFlags
         request.origin = declaredOrigin?.rawValue
+        request.bringLink = bringLink
         return request
     }
 
@@ -101,6 +103,7 @@ extension OutgoingMessage {
             protection: intent
         )
         item.origin = declaredOrigin?.rawValue
+        item.bringLink = bringLink
         return item
     }
 

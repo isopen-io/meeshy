@@ -12,6 +12,7 @@ import {
   bringRingEventSchema,
   bringSentSchema,
   bringStoppedEventSchema,
+  bringStoppedPushDataSchema,
   relationPersonSettingsUpdateSchema,
 } from '../types/bring';
 import { SERVER_EVENTS } from '../types/socketio-events';
@@ -89,9 +90,21 @@ describe('le contrat du Bring', () => {
     expect(bringStoppedEventSchema.parse({ bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: at, ...extra })).not.toHaveProperty('futur');
   });
 
+  it('#26024 — l’événement et le push portent la réponse ; absente ou inconnue, l’arrêt se lit quand même', () => {
+    const event = { bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: '2026-12-23T10:00:00.000Z' };
+    const push = { type: 'bring_stopped', bringId: 'b', reason: 'recipient' };
+    [{ schema: bringStoppedEventSchema, charge: event }, { schema: bringStoppedPushDataSchema, charge: push }].forEach(({ schema, charge }) => {
+      expect(schema.parse(charge)).toEqual(charge);
+      expect(schema.parse({ ...charge, reply: 'ok' })).toEqual({ ...charge, reply: 'ok' });
+      const future = schema.parse({ ...charge, reply: 'later' });
+      expect(future.reply).toBeUndefined();
+      expect(future).toMatchObject(charge);
+    });
+  });
+
   it('la charge push porte des chaînes seulement — aucun audio, aucune position', () => {
     const keys = Object.keys(bringPushDataSchema.shape).sort();
-    expect(keys).toEqual(['body', 'bringId', 'expiresAt', 'fromAvatar', 'fromName', 'fromUserId', 'sentAt', 'stopLabel', 'title', 'type']);
+    expect(keys).toEqual(['body', 'bringId', 'expiresAt', 'fromAvatar', 'fromName', 'fromUserId', 'message', 'sentAt', 'stopLabel', 'title', 'type']);
   });
 
   it('le réglage par personne refuse un réglage qu’il ne sait pas tenir', () => {

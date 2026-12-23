@@ -10,6 +10,7 @@ struct BatteryPullRequestsCard: View {
     let send: @MainActor (String) async -> Bool
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var pending: Set<String> = []
     @State private var failed: Set<String> = []
 
@@ -26,6 +27,12 @@ struct BatteryPullRequestsCard: View {
         }
     }
 
+    /// Aux très grandes tailles, l'avatar passe au-dessus : les mots gardent toute la largeur.
+    private var requestLayout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: MeeshySpacing.md))
+            : AnyLayout(HStackLayout(spacing: MeeshySpacing.md))
+    }
+
     private func row(_ request: BatteryPullRequest, now: Date) -> some View {
         let isDark = colorScheme == .dark
         let name = request.requester.displayName
@@ -33,29 +40,34 @@ struct BatteryPullRequestsCard: View {
         let detail = hasFailed
             ? BatteryPullWording.sendFailed
             : BatteryPullWording.detail(circle: request.requester.circle, requestedAt: request.requestedAt, now: now)
-        return MeeshyPersonRow(
-            title: BatteryPullWording.title(name: name),
-            subtitle: detail,
-            subtitleImage: hasFailed ? "exclamationmark.triangle" : "battery.50",
-            showsDivider: false,
-            label: [BatteryPullWording.title(name: name), detail].joined(separator: ", ")
-        ) {
-            LivePresence { MeeshyAvatar(name: name, context: .custom(36), avatarURL: request.requester.avatar,
-                         presenceState: PresenceManager.shared.knownPresenceState(for: request.requester.id),
-                         ring: KnownPeopleCache.shared.ring(for: request.requester.id), enablePulse: false, isDark: isDark) }
-        } trailing: {
-            MeeshyButton(BatteryPullWording.send, kind: .primary, size: .s36,
+        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.xl)
+        return VStack(spacing: MeeshySpacing.lg) {
+            requestLayout {
+                LivePresence { MeeshyAvatar(name: name, context: .custom(56), avatarURL: request.requester.avatar,
+                             presenceState: PresenceManager.shared.knownPresenceState(for: request.requester.id),
+                             ring: KnownPeopleCache.shared.ring(for: request.requester.id), enablePulse: false, isDark: isDark) }
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                    Text(BatteryPullWording.title(name: name)).font(.headline)
+                    Label(detail, systemImage: hasFailed ? "exclamationmark.triangle.fill" : "battery.50")
+                        .font(.subheadline)
+                        .foregroundStyle(hasFailed ? (isDark ? MeeshyColors.error : MeeshyColors.errorInk)
+                            : MeeshyColors.textSecondary(isDark: isDark))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([BatteryPullWording.title(name: name), detail].joined(separator: ", "))
+            MeeshyButton(BatteryPullWording.send, kind: .primary, size: .s50, width: .fill,
                          isPending: pending.contains(request.id), action: { dispatch(request.id) })
                 .disabled(pending.contains(request.id))
                 .accessibilityHint(BatteryPullWording.sendHint(name: name))
                 .accessibilityIdentifier("battery.pull.send.\(request.id)")
         }
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus)
-                .fill(MeeshyColors.controlFill(isDark: isDark))
-                .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus)
-                    .strokeBorder(MeeshyColors.hairline(isDark: isDark), lineWidth: 1))
-        )
+        .padding(MeeshySpacing.lg)
+        .background(shape.fill(MeeshyColors.controlFill(isDark: isDark))
+            .overlay(shape.strokeBorder(MeeshyColors.hairline(isDark: isDark), lineWidth: 1)))
     }
 
     /// Un seul envoi par demande à la fois ; un échec s'écrit SUR la ligne rendue, à côté de « Envoyer ».

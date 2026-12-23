@@ -1,10 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { logError } from '../../utils/logger';
-import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
-import { generateCompactConversationIdentifier } from '@meeshy/shared/utils/conversation-helpers';
 import { withMutationVerdict } from '../../utils/withMutationLog';
 import { EngagementService } from '../../services/engagement/EngagementService';
-import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { recordLevel, startCooldown, cooldownEnd, type RelationWriteOutcome } from '../../services/relations/userRelationWriter';
 import { judgeRelationRequest, thresholdsNow } from '../../services/relations/relationRequestGate';
 import { emitRelationLevelRaised, relationIoOf } from '../../socketio/relationEvents';
@@ -15,7 +12,7 @@ import { parseRequestLevel, type RelationRequestLevel } from '@meeshy/shared/typ
 import { forgetFriends } from '../../services/relations/relationCaches';
 import { isBlockedBetween } from '../../utils/blocking';
 import { INCLUDE_PARTIES, servirParties, type Resultat } from './friend-request-parties';
-import { implicitConversationRegime } from '../../services/conversations/creationRegime';
+import { createDirectConversation } from '../../services/conversations/createDirectConversation';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 
 export const isRecordNotFound = (error: unknown): boolean =>
@@ -372,49 +369,8 @@ async function conversationDirecte(
 
   if (existante) return existante;
 
-  // Identifiant COMPACT (17 car.) : il ne concatène plus les deux ObjectId des
-  // participants — un identifiant public ne doit pas publier qui parle à qui.
-  const [a, b] = await Promise.all([
-    fastify.prisma.user.findUnique({ where: { id: aId }, select: { displayName: true, username: true, ...RECIPIENT_LANG_SELECT } }),
-    fastify.prisma.user.findUnique({ where: { id: bId }, select: { displayName: true, username: true, ...RECIPIENT_LANG_SELECT } }),
-  ]);
-
-  // #6080 — la table vient du site UNIQUE (`services/participantRights.ts`).
-  // Le littéral écrit ici fermait `canSendVideos`/`canSendAudios`, ce que la
-  // garde de pièce jointe (#5151) lit comme un REFUS : deux amis ne pouvaient
-  // s'envoyer ni vidéo, ni vocal, ni document dans le fil que leur amitié
-  // venait d'ouvrir.
-  const permissions = { ...FOUNDING_MEMBER_PERMISSIONS };
-
-  // 2026-11-01 — le serveur chiffre toujours au repos : le fil d'une amitié naît `server`.
-  const regime = await implicitConversationRegime(fastify.prisma, { enabledBy: aId });
-
-  const conversation = await fastify.prisma.conversation.create({
-    data: {
-      ...regime,
-      identifier: generateCompactConversationIdentifier(),
-      type: 'direct',
-      participants: {
-        create: [
-          { userId: aId, type: 'user', displayName: a?.displayName || a?.username || 'User', role: 'member', language: recipientLanguage(a, 'fr'), permissions },
-          { userId: bId, type: 'user', displayName: b?.displayName || b?.username || 'User', role: 'member', language: recipientLanguage(b, 'fr'), permissions },
-        ],
-      },
-    },
-    select: { id: true, identifier: true, type: true },
-  });
-
-  // Rejoindre les sockets déjà connectés à la nouvelle room, sans quoi les deux
-  // devraient se reconnecter pour recevoir `message:new`.
-  const manager = fastify.socketIOHandler?.getManager();
-  if (manager) {
-    for (const membre of [aId, bId]) {
-      manager.joinUserToConversationRoom(membre, conversation.id).catch(
-        (err: unknown) => logError(fastify.log, 'Failed to auto-join friend to new DM room:', err)
-      );
-    }
-  }
-
-  return conversation;
+  return createDirectConversation(
+    { prisma: fastify.prisma, manager: fastify.socketIOHandler?.getManager(), report: (message, error) => logError(fastify.log, message, error) },
+    { userId: aId, peerId: bId },
+  );
 }
-

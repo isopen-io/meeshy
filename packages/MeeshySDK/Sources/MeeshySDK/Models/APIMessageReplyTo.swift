@@ -53,12 +53,14 @@ public struct APIMessageReplyTo: Decodable, Sendable {
     /// sert sous `notice`. `nil` chez une passerelle antérieure et pour tout
     /// message qui n'est pas un avis citable : la citation dit alors `content`.
     public let notice: QuotedNotice?
+    /// Indicateur Bring du message cité (#26042) ; absent d'une citation ordinaire.
+    public let bring: BringMark?
 
     private enum CodingKeys: String, CodingKey {
         case id, content, senderId, sender, attachments
         case originalLanguage, translations
         case isViewOnce, isBlurred, expiresAt, effectFlags, isEncrypted, encryptionMode
-        case attachmentReplyTo, deletedAt, visualAttachmentCount, notice
+        case attachmentReplyTo, deletedAt, visualAttachmentCount, notice, bring
     }
 
     public init(from decoder: Decoder) throws {
@@ -92,6 +94,7 @@ public struct APIMessageReplyTo: Decodable, Sendable {
         deletedAt = (try? c.decodeIfPresent(Date.self, forKey: .deletedAt)) ?? nil
         visualAttachmentCount = (try? c.decodeIfPresent(Int.self, forKey: .visualAttachmentCount)) ?? nil
         notice = (try? c.decodeIfPresent(QuotedNotice.self, forKey: .notice)) ?? nil
+        bring = try c.decodeIfPresent(BringMark.self, forKey: .bring)
     }
 
     /// Le message cité ne doit pas republier son texte : vue unique, flouté ou
@@ -228,6 +231,7 @@ public extension APIMessageReplyTo {
         // traduites d'un audio cité pour élire hors fenêtre la piste du
         // vocal d'origine. Jamais les pistes d'un média protégé.
         reference.quotedExpiresAt = expiresAt
+        reference.quotedBring = isProtected ? bring?.withoutPhrase : bring
         reference.authorIsAnonymous = sender.map { !$0.hasAccount } ?? true
         reference.authorRing = sender?.profileDecor?.avatarRing
         // #9573 — la nature de disparition du cité, lue par la loi de sortie

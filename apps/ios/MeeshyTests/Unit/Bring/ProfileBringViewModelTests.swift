@@ -45,6 +45,19 @@ final class ProfileBringViewModelTests: XCTestCase {
         XCTAssertFalse(sut.isOffered)
     }
 
+    func test_send_carriesTheChosenMessage_orNone() async {
+        let service = MockBringService()
+        service.availabilityResult = .success(available(nil))
+        service.sendOutcome = .sent(sent(remaining: nil))
+        let (sut, _) = makeSUT(service: service)
+        await sut.load()
+
+        await sut.send(name: "Bob")
+        for message in BringMessage.allCases { await sut.send(name: "Bob", message: message) }
+
+        XCTAssertEqual(service.sentMessages, [nil] + BringMessage.allCases)
+    }
+
     func test_send_ringsAndRecountsFromTheResponse() async {
         let service = MockBringService()
         service.availabilityResult = .success(available(1))

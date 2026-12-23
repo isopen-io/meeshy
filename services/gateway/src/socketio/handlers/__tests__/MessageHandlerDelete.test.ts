@@ -189,6 +189,8 @@ function makePrisma(overrides: Record<string, unknown> = {}): jest.Mocked<Prisma
       findFirst: jest.fn(),
     },
     adminAuditLog: { create: jest.fn(async () => ({ id: 'audit-1' })) },
+    userMessageDeletion: { findMany: async () => [] },
+    userConversationPreferences: { findMany: async () => [] },
     message: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),

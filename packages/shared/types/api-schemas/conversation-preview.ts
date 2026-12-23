@@ -38,6 +38,17 @@ export const callSummarySchema = {
   }
 } as const;
 
+export const bringMarkSchema = {
+  type: 'object',
+  nullable: true,
+  description: "Message prêt d'un Bring, ou réponse à un Bring : le client dit `phrase` dans la langue de son lecteur. Absent pour tout autre message, modifié compris",
+  properties: {
+    bringId: { type: 'string' },
+    direction: { type: 'string', enum: ['sent', 'reply'] },
+    phrase: { type: 'string' }
+  }
+} as const;
+
 export const systemEventSchema = {
   type: 'object',
   nullable: true,

@@ -75,8 +75,8 @@ function whereBlocks(source: string): readonly string[] {
   return blocks;
 }
 
-/** Le producteur des clés DÉRIVÉES — reconnu par son NOM, jamais par son fichier. */
-const DERIVED_KEY_PRODUCER = 'callSummaryClientMessageId(';
+/** Les producteurs des clés DÉRIVÉES (appel, Bring #26042) — reconnus par leur NOM, jamais par leur fichier. */
+const DERIVED_KEY_PRODUCERS = ['callSummaryClientMessageId(', 'bringMessageClientId('];
 
 type Offender = { readonly file: string; readonly block: string };
 
@@ -86,7 +86,7 @@ function pairingsWithoutSender(): readonly Offender[] {
     const relative = file.replace(`${SRC}/`, '');
     for (const block of whereBlocks(readFileSync(file, 'utf8'))) {
       if (!block.includes('clientMessageId')) continue;
-      if (block.includes(DERIVED_KEY_PRODUCER)) continue;
+      if (DERIVED_KEY_PRODUCERS.some((producer) => block.includes(producer))) continue;
       if (block.includes('senderId')) continue;
       // La loi partagée : son appel PORTE `senderId`, c'est sa signature.
       if (relative.endsWith('clientMessageIdOwnership.ts')) continue;

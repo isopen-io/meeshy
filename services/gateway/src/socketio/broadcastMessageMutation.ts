@@ -20,7 +20,7 @@ import {
   type MessageReadership,
 } from './editedAudience';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { withSealedQuote } from '../services/messaging/servedQuotedMessage';
+import { sealedForEveryone, sealedQuoteVariant } from './quotedEphemeralAudience';
 import { readerSignedPlanForMessageIdBestEffort } from './readerSignedDelivery';
 import { offlineSignedPayload } from './offlineSignedPayload';
 import type { LiveAudienceAddress } from './offlineParticipantQueue';
@@ -36,7 +36,7 @@ import { readershipAudienceRooms } from './readershipAudienceRooms';
  * #9646 — l'édition d'un message protégé relit sa protection et ses
  * destinataires admis (`readerSignedPlanForMessageId`).
  */
-type MutationPrisma = PreviewPrisma & Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message'>;
+type MutationPrisma = PreviewPrisma & Pick<PrismaClient, 'participant' | 'conversationShareLink' | 'message' | 'userMessageDeletion'>;
 
 /**
  * Ce qu'il faut pour NOMMER l'audience d'une mutation — rien de plus.
@@ -52,7 +52,7 @@ type MutationPrisma = PreviewPrisma & Pick<PrismaClient, 'participant' | 'conver
  * « cette mutation doit atteindre qui est SUR la liste » sont deux questions, et
  * elles ne reçoivent pas la même réponse.
  */
-type AudiencePrisma = Pick<PrismaClient, 'participant'>;
+type AudiencePrisma = Pick<PrismaClient, 'participant' | 'message' | 'userMessageDeletion'>;
 
 /**
  * The `MeeshySocketIOManager` surface this helper needs, kept structural so it
@@ -138,6 +138,7 @@ export interface MessageMutationManager {
   emitUnreadCountsToRecipients?(params: {
     conversationId: string;
     senderId: string | null | undefined;
+    about?: string;
   }): Promise<void>;
 }
 
@@ -372,10 +373,7 @@ function queuedVariant(
 
 const NO_SEALED_READER: ReadonlyMap<string, Date> = new Map();
 
-const sealedVariant = <T extends object>(payload: T, sealed: ReadonlyMap<string, Date>, key: string): T => {
-  const at = sealed.get(key);
-  return at ? withSealedQuote(payload, at) : payload;
-};
+const sealedVariant = <T extends object>(payload: T, sealed: ReadonlyMap<string, Date>, key: string): T => sealedQuoteVariant(sealed, key, payload);
 
 /**
  * #16689 — `clientMessageId` ne franchit pas ce transport, sur AUCUNE de ses
@@ -516,8 +514,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
         sealed,
         blocked: blockedKeys,
         sealedVariant: (payload, key) => sealedVariant(payload, sealed, key),
-        sealedForAll: (payload) =>
-          withSealedQuote(payload, new Date(Math.min(...[...sealed.values()].map((at) => at.getTime())))),
+        sealedForAll: (payload) => sealedForEveryone(sealed, payload),
         onError,
       });
     } else {
@@ -541,7 +538,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       // émission : `to()` prend le tableau entier. Une lecture qui lève rend
       // `targets: []`, et `conversationAudienceRooms` la room de conversation
       // SEULE — le comportement d'avant #18556, jamais rien.
-      const audience = await loadLiveAudience(params.prisma, conversationId, { onError });
+      const audience = await loadLiveAudience(params.prisma, conversationId, { about: messageId, onError });
       emitToConversationRoom(io?.to(conversationAudienceRooms(conversationId, audience)), params);
     }
   } catch (error) {
@@ -557,7 +554,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
     params.eventType === 'deleted' ||
     params.eventType === 'expired'
   ) {
-    await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError);
+    await emitConversationPreviewUpdate(params.prisma, manager.getIO(), conversationId, actorUserId, onError, { about: messageId });
   }
 
   // (4) La pastille de non-lus, sur une SUPPRESSION ou une EXPIRATION : le
@@ -580,6 +577,7 @@ export async function broadcastMessageMutation(rawParams: MessageMutationParams)
       void manager.emitUnreadCountsToRecipients?.({
         conversationId,
         senderId: params.authorId,
+        about: messageId,
       })?.catch((error: unknown) => onError?.(error));
     } catch (error) {
       onError?.(error);

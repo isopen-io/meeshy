@@ -6,7 +6,7 @@ import { safeBroadcast, type ServerEmitIO } from './serverEmit';
 
 export type MessageDeletedAudienceParams = {
   readonly io: ServerEmitIO;
-  readonly prisma: Pick<PrismaClient, 'participant'>;
+  readonly prisma: Pick<PrismaClient, 'participant' | 'message' | 'userMessageDeletion'>;
   readonly conversationId: string;
   readonly messageId: string;
   readonly deletedAt: Date;
@@ -46,7 +46,7 @@ export async function emitMessageDeletedToAudience(
   params: MessageDeletedAudienceParams,
 ): Promise<MessageDeletedEventData> {
   const { io, prisma, conversationId, messageId, deletedAt } = params;
-  const audience = await loadLiveAudience(prisma, conversationId, { onError: params.onAudienceError });
+  const audience = await loadLiveAudience(prisma, conversationId, { about: messageId, onError: params.onAudienceError });
   const payload: MessageDeletedEventData = { messageId, conversationId, deletedAt: deletedAt.toISOString() };
   // 7e site #17026, trouvé par le CLIQUET. Raison : `safeBroadcast`.
   safeBroadcast(

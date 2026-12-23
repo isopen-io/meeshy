@@ -280,17 +280,14 @@ struct RiverBubbleView: View, Equatable {
     /// N'EN FAIT PLUS PARTIE (§7ter A.5).
     private var messageBox: some View {
         VStack(alignment: .leading, spacing: RiverMetrics.Bubble.baseGap) {
+            if content.isBring { BubbleBringIndicator(isDark: isDark).equatable() }
             // **#5058 — le badge de transfert, enfin.** La rivière était le seul
             // des quatre modes à n'en afficher AUCUN : pas un repli dégradé
             // comme la rangée plate, une absence. `BubbleForwardedIndicator`
             // est réutilisé TEL QUEL, avec l'attribution que la projection a
             // tranchée — la vue ne décide de rien.
             if let attribution = content.forwardAttribution {
-                BubbleForwardedIndicator(
-                    isMe: content.bubble.isViewer,
-                    isDark: isDark,
-                    attribution: attribution
-                )
+                BubbleForwardedIndicator(isMe: content.bubble.isViewer, isDark: isDark, attribution: attribution)
             }
 
             // **#7452 — le décompte, enfin.** La rivière était, avec le résumé,
@@ -652,7 +649,7 @@ struct RiverBubbleView: View, Equatable {
             Rectangle()
                 .fill(laneColor.opacity(0.6))
                 .frame(width: FocalMetrics.Quote.railWidth)
-            Text("\(reply.authorDisplayName) · \(reply.text)")
+            (Text("\(reply.authorDisplayName) · ") + BringMarkPresentation.lead(for: reply.bring) + Text(reply.text))
                 .font(MeeshyFont.relative(FocalMetrics.Text.size - 2))
                 .foregroundStyle(metaTint)
                 .lineLimit(1)
@@ -668,6 +665,7 @@ struct RiverBubbleView: View, Equatable {
     private var accessibilityLabel: String {
         let body = content.viewOnceChip.map(ViewOnceChip.accessibilityLabel(for:)) ?? content.text
         var parts = [content.senderDisplayName, body, content.timeString]
+        if content.isBring { parts.insert(BringMarkPresentation.word, at: 1) }
         if let reply = content.replyPreview {
             parts.append(
                 String(

@@ -54,7 +54,7 @@ extension MessageSocketManager {
     func buildAttachmentPayload(
         conversationId: String, content: String?, attachmentIds: [String],
         replyToId: String?, storyReplyToId: String? = nil, originalLanguage: String?, isEncrypted: Bool,
-        clientMessageId: String, location: SharedPlace? = nil, sticker: MessageSticker? = nil, origin: String? = nil
+        clientMessageId: String, location: SharedPlace? = nil, sticker: MessageSticker? = nil, origin: String? = nil, bringLink: BringLink? = nil
     ) -> [String: Any] {
         var payload: [String: Any] = [
             "conversationId": conversationId,
@@ -69,6 +69,7 @@ extension MessageSocketManager {
         if let location { payload.merge(SocketMessageFields.placeFields(location)) { _, new in new } }
         if let sticker { payload["sticker"] = MessageSocketManager.stickerSocketPayload(sticker) }
         if let origin { payload["origin"] = origin }
+        if let bringLink { payload[bringLink.wireKey] = bringLink.bringId }
         return payload
     }
 
@@ -111,14 +112,14 @@ extension MessageSocketManager {
         isEncrypted: Bool = false,
         clientMessageId: String,
         location: SharedPlace? = nil,
-        sticker: MessageSticker? = nil, origin: String? = nil
+        sticker: MessageSticker? = nil, origin: String? = nil, bringLink: BringLink? = nil
     ) async -> SendMessageAck? {
         guard let socket else { return nil }
         let cid = clientMessageId
         let payload = buildAttachmentPayload(
             conversationId: conversationId, content: content, attachmentIds: attachmentIds,
             replyToId: replyToId, storyReplyToId: storyReplyToId, originalLanguage: originalLanguage, isEncrypted: isEncrypted,
-            clientMessageId: cid, location: location, sticker: sticker, origin: origin
+            clientMessageId: cid, location: location, sticker: sticker, origin: origin, bringLink: bringLink
         )
         // 10s (was 30s): the gateway acks as soon as the message row is
         // created — attachments were already uploaded separately, so a
@@ -166,37 +167,21 @@ extension MessageSocketManager {
         maxViewOnceCount: Int? = nil,
         clientMessageId: String,
         location: SharedPlace? = nil, origin: String? = nil, sticker: MessageSticker? = nil,
-        timeoutSeconds: Double = 10
+        timeoutSeconds: Double = 10, bringLink: BringLink? = nil
     ) async -> SendMessageAck? {
         guard let socket else { return nil }
-        let cid = clientMessageId
-        var payload: [String: Any] = [
-            "conversationId": conversationId,
-            "content": content ?? "",
-            "clientMessageId": cid
-        ]
-        if let originalLanguage { payload["originalLanguage"] = originalLanguage }
-        // Un sticker PAR SA RÉFÉRENCE (#23147) déclare `sticker` et voyage sous la clé du REST.
-        if let messageType = messageType ?? sticker?.referenceMessageType?.rawValue { payload["messageType"] = messageType }
-        if let sticker { payload["sticker"] = SocketMessageFields.sticker(sticker) }
-        if let replyToId { payload["replyToId"] = replyToId }
-        if let storyReplyToId { payload["storyReplyToId"] = storyReplyToId }
-        if let forwardedFromId { payload["forwardedFromId"] = forwardedFromId }
-        if let forwardedFromConversationId { payload["forwardedFromConversationId"] = forwardedFromConversationId }
-        if let isBlurred { payload["isBlurred"] = isBlurred }
-        if let expiresAt { payload["expiresAt"] = WireDate.string(from: expiresAt) }
-        if let effectFlags { payload["effectFlags"] = Int(effectFlags) }
-        if let isViewOnce { payload["isViewOnce"] = isViewOnce }
-        if let maxViewOnceCount { payload["maxViewOnceCount"] = maxViewOnceCount }
-        // Lieu partagé — même clé `location` que le corps REST ; le handler
-        // socket la valide via `parseSharedPlace` (MessageHandler.ts).
-        if let location { payload.merge(SocketMessageFields.placeFields(location)) { _, new in new } }
-        if let origin { payload["origin"] = origin }
+        let payload = SocketMessageFields.message(
+            conversationId: conversationId, content: content, originalLanguage: originalLanguage, replyToId: replyToId,
+            storyReplyToId: storyReplyToId, forwardedFromId: forwardedFromId, forwardedFromConversationId: forwardedFromConversationId,
+            messageType: messageType, isBlurred: isBlurred, expiresAt: expiresAt, effectFlags: effectFlags, isViewOnce: isViewOnce,
+            maxViewOnceCount: maxViewOnceCount, clientMessageId: clientMessageId, location: location, origin: origin,
+            sticker: sticker, bringLink: bringLink
+        )
         let ack = await socket.emitWithAck(
             .messageSend, payload,
             as: SendMessageAckBody.self, payloadAt: .data, timingOutAfter: timeoutSeconds
         )
-        return Self.sendMessageAck(from: ack, requestCid: cid)
+        return Self.sendMessageAck(from: ack, requestCid: clientMessageId)
     }
 
     /// Chemin de repli socket pour `ConversationViewModel.sendMessage`, appelé
@@ -225,17 +210,27 @@ extension MessageSocketManager {
         conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?,
         originalLanguage: String?, isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?
     ) async -> SendMessageAck? {
+        await sendViaSocketFallback(
+            conversationId: conversationId, content: content, attachmentIds: attachmentIds, replyToId: replyToId, storyReplyToId: storyReplyToId,
+            originalLanguage: originalLanguage, isEncrypted: isEncrypted, clientMessageId: clientMessageId, location: location, sticker: sticker, origin: origin, bringLink: nil
+        )
+    }
+
+    public func sendViaSocketFallback(
+        conversationId: String, content: String?, attachmentIds: [String], replyToId: String?, storyReplyToId: String?, originalLanguage: String?,
+        isEncrypted: Bool, clientMessageId: String, location: SharedPlace?, sticker: MessageSticker?, origin: String?, bringLink: BringLink?
+    ) async -> SendMessageAck? {
         if attachmentIds.isEmpty {
             if isEncrypted { return nil }
             return await sendAsync(
                 conversationId: conversationId, content: content, originalLanguage: originalLanguage, replyToId: replyToId,
-                storyReplyToId: storyReplyToId, clientMessageId: clientMessageId, location: location, origin: origin, sticker: sticker
+                storyReplyToId: storyReplyToId, clientMessageId: clientMessageId, location: location, origin: origin, sticker: sticker, bringLink: bringLink
             )
         }
         return await sendWithAttachmentsAsync(
             conversationId: conversationId, content: content, attachmentIds: attachmentIds, replyToId: replyToId,
             storyReplyToId: storyReplyToId, originalLanguage: originalLanguage, isEncrypted: isEncrypted,
-            clientMessageId: clientMessageId, location: location, sticker: sticker, origin: origin
+            clientMessageId: clientMessageId, location: location, sticker: sticker, origin: origin, bringLink: bringLink
         )
     }
 }

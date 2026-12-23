@@ -191,6 +191,7 @@ const makePrisma = (): any => ({
     }),
     delete: jest.fn(),
   },
+  userMessageDeletion: { findMany: jest.fn(async () => []) },
   participant: {
     findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn().mockImplementation(async (args: unknown) => namedMentionMembers(args)),

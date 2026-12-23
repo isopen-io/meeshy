@@ -23,7 +23,8 @@ import {
   LIVE_AUDIENCE_SCAN_CAP,
 } from '../conversationAudienceRooms';
 import { liveParticipantTable } from '../../__tests__/helpers/live-audience-double';
-import type { MongoDocument } from '../../__tests__/helpers/mongo-where';
+import { BORN_MASKED_AT } from '../maskedReaders';
+import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
 const CONV = '507f1f77bcf86cd799439011';
 const BANNED_AT = new Date('2026-11-01T00:00:00.000Z');
@@ -55,7 +56,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
       { id: 'p-elsewhere', userId: 'u-elsewhere', conversationId: 'other', isActive: true },
     ]);
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV);
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null });
 
     expect(audience.complete).toBe(true);
     expect(audience.targets.map((target) => target.id)).toEqual(['p-live', 'p-guest']);
@@ -64,7 +65,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
   it('la lecture est BORNÉE par le plafond du module, plus une ligne de sonde', async () => {
     const table = liveParticipantTable(crowd(3));
 
-    await loadLiveAudience(prismaOf(table), CONV);
+    await loadLiveAudience(prismaOf(table), CONV, { about: null });
 
     // La borne est le seul argument que ce chemin passe, et c'est la seule garde
     // de mémoire qu'il a : un témoin de comportement ne peut pas la voir.
@@ -75,7 +76,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
   it('une audience EXACTEMENT de la taille du plafond est COMPLÈTE — la sonde le distingue', async () => {
     const table = liveParticipantTable(crowd(4));
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV, { cap: 4 });
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null, cap: 4 });
 
     expect(audience.complete).toBe(true);
     expect(audience.targets).toHaveLength(4);
@@ -84,7 +85,7 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
   it('au-delà du plafond, l’audience est TRONQUÉE — plus jamais JETÉE', async () => {
     const table = liveParticipantTable(crowd(7));
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV, { cap: 4 });
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null, cap: 4 });
 
     expect(audience.complete).toBe(false);
     expect(audience.targets).toHaveLength(4);
@@ -98,14 +99,14 @@ describe('loadLiveAudience — qui est VIVANT, en une lecture bornée', () => {
       },
     });
 
-    const audience = await loadLiveAudience(prismaOf(table), CONV, { onError: (error) => seen.push(error) });
+    const audience = await loadLiveAudience(prismaOf(table), CONV, { about: null, onError: (error) => seen.push(error) });
 
     expect(audience).toEqual({ targets: [], complete: false });
     expect(seen).toHaveLength(1);
   });
 
   it('une audience VIDE est une AFFIRMATION, pas une ignorance', async () => {
-    const audience = await loadLiveAudience(prismaOf(liveParticipantTable([])), CONV);
+    const audience = await loadLiveAudience(prismaOf(liveParticipantTable([])), CONV, { about: null });
 
     expect(audience).toEqual({ targets: [], complete: true });
   });
@@ -153,5 +154,24 @@ describe('filterLiveAudience — retirer une personne sans mentir sur la lecture
     const without = filterLiveAudience(audience, (target) => (target.userId ?? target.id) !== 'u-2');
 
     expect(without).toEqual({ targets: [{ id: 'p-1', userId: 'u-1' }], complete: false });
+  });
+});
+
+describe('participants illisibles, message masqué par quelqu’un (#26042)', () => {
+  const rooms = async (deletedAt: Date) => {
+    const masks = [{ userId: 'u-masked', messageId: 'm1', deletedAt }];
+    const prisma = {
+      participant: { findMany: async () => { throw new Error('db'); } },
+      userMessageDeletion: { findMany: async ({ where }: { where: MongoDocument }) => masks.filter((row) => matchesMongoWhere(row, where)) },
+    } as never;
+    return conversationAudienceRooms(CONV, await loadLiveAudience(prisma, CONV, { about: 'm1' }));
+  };
+
+  it('« supprimer pour moi » ne prive personne : la room du fil reste adressée', async () => {
+    expect(await rooms(new Date('2026-12-01T00:00:00.000Z'))).toBe(`conversation:${CONV}`);
+  });
+
+  it('une ligne NÉE masquée ne part à personne', async () => {
+    expect(await rooms(BORN_MASKED_AT)).not.toContain(CONV);
   });
 });

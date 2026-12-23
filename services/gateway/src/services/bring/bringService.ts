@@ -46,34 +46,31 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { RelationLevel } from '@meeshy/shared/types/relation';
 import {
   BRING_ERROR_CODES,
   BRING_RING_WINDOW_MS,
   type BringAvailability,
-  type BringErrorCode,
+  type BringMessage,
   type BringRingEventData,
   type BringSent,
   type BringStopReason,
+  type BringStopReply,
   type BringStoppedEventData,
 } from '@meeshy/shared/types/bring';
+import type { BringMessageMark } from '@meeshy/shared/utils/bring-message';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
-import { declaredAgeClass } from '@meeshy/shared/utils/age';
-import { resolveRelationAccessWithReception } from '@meeshy/shared/utils/relation-emitter-consent';
-import { bloodBundleAcceptedOf } from '../relations/relationConsent';
 import type { RelationThresholds } from '@meeshy/shared/utils/relation-levels';
 import type { CacheStore } from '../CacheStore';
 import type { PushNotificationService } from '../PushNotificationService';
 import type { RelationIo } from '../../socketio/relationEvents';
-import { isBlockedBetween } from '../../utils/blocking';
-import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../../utils/recipient-language';
-import { niveauEffectif } from '../friendship';
+import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
+import { serverMayLearnReply } from './bringConversation';
 import { bringDayOf } from './bringDay';
+import { CANCELLED, NOT_ALLOWED, NOT_FOUND, QUOTA, UNAVAILABLE, judge, receptionPrefs, type BringLawDeps, type BringRefusal } from './bringLaw';
 import { buildBringRingPushes, buildBringStoppedPushes } from './bringPush';
 import { markOf, takeSilenceMark, type TakenSilence } from './bringSilenceMark';
-import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
 
-export type BringDb = Pick<PrismaClient, 'user' | 'friendRequest' | 'userRelation' | 'relationFeatureSetting' | 'userPreferences'>;
+export type BringDb = BringLawDeps['prisma'] & Pick<PrismaClient, 'conversation'>;
 
 /** Le décompte du quota : `null` quand le compteur est injoignable. */
 export type BringQuota = {
@@ -100,11 +97,18 @@ export type BringDeps = {
   readonly enabled: boolean;
   readonly report: (message: string, error: unknown) => void;
   /**
-   * Le destinataire a arrêté LUI-MÊME un Bring qui a sonné (#25268) : c'est un « Je vais bien » pour celui
-   * qui l'a sonné. Jamais appelé pour une coupure, un blocage ou un arrêt de l'expéditeur. Détaché.
+   * Une phrase vient d'être DITE (#26042) : le message d'un Bring qui a sonné, ou la réponse qui l'a arrêté — une fois
+   * par Bring et par sens, jamais pour un arrêt simple, une coupure ou un blocage. Détaché : ni la sonnerie ni
+   * l'arrêt ne l'attendent (`bringPhrases.ts`).
    */
-  readonly onRecipientStop?: (pair: { readonly fromUserId: string; readonly toUserId: string }) => void;
+  readonly onPhrase?: (spoken: BringSpokenPhrase) => void;
 };
+
+/** `unheard` : l'expéditeur est tenu dans le silence — rien n'a sonné, et lui seul doit croire l'avoir dit. */
+export type BringSpokenPhrase = BringMessageMark & { readonly fromUserId: string; readonly toUserId: string; readonly unheard?: true };
+
+/** La réponse du destinataire, et ce qu'on a le droit d'en faire ({@link admitReply}). */
+type AdmittedReply = { readonly reply: BringStopReply; readonly admission: Promise<{ readonly allowed: boolean; readonly learnable: boolean }> };
 
 /**
  * L'index des EXPÉDITEURS par destinataire (#14474). `add` est posé avant que le Bring ne
@@ -136,7 +140,6 @@ export type BringPin = {
   readonly state: string;
 };
 
-export type BringRefusal = { readonly ok: false; readonly status: number; readonly code: BringErrorCode; readonly message: string };
 export type BringOutcome<T> = { readonly ok: true; readonly status: number; readonly data: T } | BringRefusal;
 
 type BringState = {
@@ -147,6 +150,8 @@ type BringState = {
   readonly expiresAt: string;
   readonly quotaKey: string;
   readonly perDay: number | null;
+  /** Le message prêt choisi à l'envoi (#26042) : un second appui rend celui-ci, jamais le sien. */
+  readonly message?: BringMessage;
   /**
    * Posé par un envoi qui écrit la marque « a sonné » (#14469). Un Bring posé par une passerelle
    * d'avant ce lot (déploiement progressif, #9223) ne l'a pas : il a pu sonner sans marque, et
@@ -174,6 +179,7 @@ const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
 const silenceKey = (bringId: string) => `bring:silence:${bringId}`;
 /** Le Bring que cet expéditeur croit en vol vers ce destinataire (#24869), tant que la fenêtre de sonnerie court. */
 const silentPairKey = (fromUserId: string, toUserId: string) => `bring:silence:pair:${fromUserId}:${toUserId}`;
+const endedKey = (bringId: string) => `bring:ended:${bringId}`;
 const PHASE_WAITING = 'attente';
 const PHASE_RUNG = 'sonne';
 const PHASE_STOPPED = 'stoppe';
@@ -182,119 +188,6 @@ const PHASE_SILENCED = 'stoppe-tu';
 /** La première décision reste écrite (#24876) : un arrêt qui perd ne la réécrit pas pour le suivant. */
 const DECIDED_PHASES: readonly string[] = [PHASE_STOPPED, PHASE_SILENCED];
 const BRING_ID = /^[0-9a-f]{24}$/;
-
-const refuse = (status: number, code: BringErrorCode, message: string): BringRefusal => ({ ok: false, status, code, message });
-const NOT_ALLOWED = refuse(403, BRING_ERROR_CODES.NOT_ALLOWED, 'Bring indisponible');
-const QUOTA = refuse(429, BRING_ERROR_CODES.QUOTA_EXCEEDED, "Plus de Bring aujourd'hui vers cette personne");
-const UNAVAILABLE = refuse(503, BRING_ERROR_CODES.UNAVAILABLE, 'Bring momentanément indisponible');
-const NOT_FOUND = refuse(404, BRING_ERROR_CODES.NOT_FOUND, 'Bring introuvable');
-const CANCELLED = refuse(404, BRING_ERROR_CODES.CANCELLED, 'Bring annulé avant de sonner');
-const DISABLED = refuse(403, BRING_ERROR_CODES.DISABLED, 'Bring indisponible');
-
-const USER_SELECT = {
-  id: true,
-  role: true,
-  ...ACCOUNT_STATE_SELECT,
-  timezone: true,
-  birthDate: true,
-  displayName: true,
-  username: true,
-  avatar: true,
-  ...RECIPIENT_LANG_SELECT,
-} as const;
-
-type Party = RecipientLanguagePrefs & AccountState & {
-  readonly id: string;
-  readonly timezone: string | null;
-  readonly birthDate: Date | null;
-  readonly displayName: string | null;
-  readonly username: string;
-  readonly avatar: string | null;
-};
-
-type Judged =
-  | {
-      readonly ok: true;
-      readonly level: RelationLevel;
-      readonly perDay: number | null;
-      readonly sender: Party;
-      readonly recipient: Party;
-      /** La langue de CADRAGE du destinataire (titre et corps du push). */
-      readonly language: string;
-      /** `notification.showSenderName` du destinataire : faux ⇒ ni nom ni avatar sur l'écran verrouillé. */
-      readonly showSenderName: boolean;
-    }
-  | BringRefusal;
-
-/** Le plafond du jour pour un niveau OUVERT par la loi ; `null` = illimité. */
-const perDayFor = (thresholds: RelationThresholds, level: RelationLevel): number | null => {
-  const quotas: Readonly<Record<string, number | null>> = thresholds.bring.perDay;
-  return Object.prototype.hasOwnProperty.call(quotas, level) ? (quotas[level] ?? null) : 0;
-};
-
-/**
- * L'interrupteur GLOBAL « Recevoir des Bring » (`notification.bringEnabled`, #14407) :
- * absent ⇒ reçu. Une lecture qui échoue FERME — un son qui passe Ne pas déranger ne
- * part pas sur un doute.
- */
-type ReceptionPrefs = { readonly receives: boolean; readonly showSenderName: boolean };
-
-async function receptionPrefs(deps: Pick<BringDeps, 'prisma' | 'report'>, userId: string): Promise<ReceptionPrefs> {
-  try {
-    const row = await deps.prisma.userPreferences.findUnique({ where: { userId }, select: { notification: true } });
-    const notification = (row?.notification ?? {}) as Record<string, unknown>;
-    return { receives: notification.bringEnabled !== false, showSenderName: notification.showSenderName !== false };
-  } catch (error) {
-    deps.report('Bring reception preferences unreadable', error);
-    return { receives: false, showSenderName: false };
-  }
-}
-
-async function judge(deps: BringDeps, fromUserId: string, toUserId: string): Promise<Judged> {
-  if (!deps.enabled) return DISABLED;
-  const [blocked, level, sender, recipient, setting, prefs] = await Promise.all([
-    isBlockedBetween(deps.prisma, fromUserId, toUserId),
-    niveauEffectif(deps.prisma, fromUserId, toUserId),
-    deps.prisma.user.findUnique({ where: { id: fromUserId }, select: USER_SELECT }),
-    deps.prisma.user.findUnique({ where: { id: toUserId }, select: USER_SELECT }),
-    deps.prisma.relationFeatureSetting.findUnique({
-      where: { ownerId_otherId: { ownerId: toUserId, otherId: fromUserId } },
-      select: { bringBlockedAt: true, bloodBundleAcceptedAt: true, bloodBundleVersion: true },
-    }),
-    receptionPrefs(deps, toUserId),
-  ]);
-  if (!isUsableAccount(sender) || !isUsableAccount(recipient)) return NOT_ALLOWED;
-
-  const now = deps.now();
-  const verdict = resolveRelationAccessWithReception({
-    viewerId: fromUserId,
-    targetId: toUserId,
-    grantedByViewer: level,
-    grantedByTarget: level,
-    sharesCommunity: false,
-    blockedEitherWay: blocked,
-    viewerMinor: declaredAgeClass(sender.birthDate, now),
-    targetMinor: declaredAgeClass(recipient.birthDate, now),
-    viewerRole: sender.role,
-    targetRole: recipient.role,
-    feature: 'bring',
-    cut: !prefs.receives || Boolean(setting?.bringBlockedAt),
-    bloodBundleAccepted: bloodBundleAcceptedOf(setting),
-  });
-  if (!verdict.allowed) return NOT_ALLOWED;
-
-  const perDay = perDayFor(deps.thresholds, verdict.effectiveLevel);
-  if (perDay === 0) return NOT_ALLOWED;
-  return {
-    ok: true,
-    level: verdict.effectiveLevel,
-    perDay,
-    sender,
-    recipient,
-    language: recipientLanguage(recipient, 'fr'),
-    showSenderName: prefs.showSenderName,
-  };
-}
 
 const quotaKeyOf = (fromUserId: string, toUserId: string, day: string) => `${fromUserId}:${toUserId}:${day}`;
 
@@ -365,7 +258,7 @@ async function inFlightStrict(deps: BringDeps, fromUserId: string, toUserId: str
 async function settleEach(
   deps: BringDeps,
   pairs: ReadonlyArray<readonly [string, string]>,
-  stop: (state: BringState) => Promise<void>,
+  stop: (state: BringState) => Promise<unknown>,
 ): Promise<void> {
   const failures: unknown[] = [];
   for (const [fromUserId, toUserId] of pairs) {
@@ -397,6 +290,11 @@ async function statesToStop(deps: BringDeps, fromUserId: string, toUserId: strin
   return states.filter((state, at) => states.findIndex((other) => other.bringId === state.bringId) === at);
 }
 
+const spokenIn = ({ message }: Pick<BringState, 'message'>) => (message === undefined ? {} : { message });
+
+/** Dit la phrase à qui l'écoute ; un rappel qui lève ne casse ni la sonnerie ni l'arrêt. */
+const say = (deps: BringDeps, spoken: BringSpokenPhrase): void => safely(() => deps.onPhrase?.(spoken));
+
 const sentView = (state: BringState, remaining: number | null): BringSent => ({
   bringId: state.bringId,
   toUserId: state.toUserId,
@@ -404,6 +302,7 @@ const sentView = (state: BringState, remaining: number | null): BringSent => ({
   expiresAt: state.expiresAt,
   perDay: state.perDay,
   remainingToday: remaining,
+  ...spokenIn(state),
 });
 
 const safely = (send: () => void): void => {
@@ -499,12 +398,12 @@ async function stoppedBeforeRinging(deps: BringDeps, bringId: string): Promise<b
  *    valeur, absente comprise, notifie ; puis relire l'index de paire SUR REDIS ;
  * 7. sonner : socket puis push.
  */
-export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
+export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string, message?: BringMessage): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
   if (judged.ok === false && judged.code === BRING_ERROR_CODES.DISABLED) return judged;
   const silent = await silentPair(deps, fromUserId, toUserId);
   if (silent && judged.ok) await releaseSilentPair(deps, fromUserId, toUserId, silent.bringId);
-  else if (silent) return silent.cancelled === true ? phantomBring(deps, silent) : sameBring(deps, silent);
+  else if (silent) return silent.cancelled === true ? phantomBring(deps, silent, message) : sameBring(deps, silent);
   if (judged.ok === false) return judged;
 
   const now = deps.now();
@@ -517,6 +416,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     expiresAt: new Date(now.getTime() + BRING_RING_WINDOW_MS).toISOString(),
     quotaKey: quotaKeyOf(fromUserId, toUserId, day),
     perDay: judged.perDay,
+    ...spokenIn({ message }),
     marked: true,
     phased: true,
   };
@@ -574,7 +474,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     return mine === 'mute' ? UNAVAILABLE : NOT_FOUND;
   }
 
-  const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt };
+  const ring: BringRingEventData = { bringId: state.bringId, fromUserId, toUserId, sentAt: state.sentAt, expiresAt: state.expiresAt, ...spokenIn(state) };
   safely(() => deps.io?.to(ROOMS.user(toUserId)).emit(SERVER_EVENTS.BRING_RING, ring));
   dispatch(deps, buildBringRingPushes({
     bringId: state.bringId,
@@ -586,7 +486,9 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     expiresAt: new Date(state.expiresAt),
     language: judged.language,
     criticalAlerts: deps.criticalAlerts,
+    message: judged.showPreview ? (message ?? null) : null,
   }));
+  if (message) say(deps, { bringId: state.bringId, direction: 'sent', phrase: message, fromUserId, toUserId });
 
   return { ok: true, status: 201, data: sentView(state, counted.remaining) };
 }
@@ -659,8 +561,10 @@ async function swapToStopped(deps: BringDeps, state: BringState, phase: string):
  * `both` : un arrêt ordinaire, aux deux ; sinon l'identifiant de celui qui BLOQUE — le bloqué
  * n'est jamais prévenu. Un Bring qui n'a pas encore SONNÉ s'efface en silence (#14469, #23351) :
  * l'index de paire est effacé AVANT de lire la marque, donc l'envoi en cours ne sonne plus.
+ * Rend la réponse RETENUE (#26042) : celle de l'arrêt qui a gagné, une seule fois. Elle n'est DITE que si la loi de la
+ * paire est toujours ouverte, et son identifiant ne quitte pas cette fonction si le serveur ne doit pas l'apprendre.
  */
-async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
+async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }, answer?: AdmittedReply): Promise<{ readonly rang: boolean; readonly reply?: BringStopReply }> {
   const silencing = audience !== 'both' && audience.blockerId !== state.fromUserId;
   const silence = silencing ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, silence);
@@ -673,22 +577,33 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   await settleSilence(deps, state, { reason, audience, silence, verdict });
   await deps.cache.del(rangKey(state.bringId));
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
-  if (!verdict.rang) return;
+  if (!verdict.rang) return { rang: false };
 
+  const admission = await answer?.admission;
+  const kept = admission?.learnable ? { reply: answer.reply } : {};
+  const replied = admission?.allowed ? kept : {};
   const stopped: BringStoppedEventData = {
-    bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, stoppedAt: deps.now().toISOString(),
+    bringId: state.bringId, fromUserId: state.fromUserId, toUserId: state.toUserId, reason, ...replied, stoppedAt: deps.now().toISOString(),
   };
   const rooms = audience === 'both' ? [state.toUserId, state.fromUserId] : [...new Set([state.toUserId, audience.blockerId])];
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
-  dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, language: await stopLanguage(deps, state.toUserId) }));
-  if (reason === 'recipient' && audience === 'both') {
-    safely(() => deps.onRecipientStop?.({ fromUserId: state.fromUserId, toUserId: state.toUserId }));
-  }
-  if (verdict.unsealed === undefined) return;
-  if (audience === 'both') return deps.report('Bring stop not sealed', verdict.unsealed);
-  throw verdict.unsealed;
+  dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, ...replied, language: await stopLanguage(deps, state.toUserId) }));
+  if (admission?.allowed) say(deps, { bringId: state.bringId, direction: 'reply', phrase: replied.reply, fromUserId: state.fromUserId, toUserId: state.toUserId });
+  const settled = { rang: true, ...kept };
+  if (verdict.unsealed === undefined) return settled;
+  if (audience !== 'both') throw verdict.unsealed;
+  deps.report('Bring stop not sealed', verdict.unsealed);
+  return settled;
 }
 
+/** La loi de la paire ET le régime de sa conversation, relus à la réponse ; une lecture en panne ferme. */
+async function admitReply(deps: BringDeps, state: BringState): Promise<{ allowed: boolean; learnable: boolean }> {
+  const [allowed, learnable] = await Promise.all([
+    judge(deps, state.fromUserId, state.toUserId).then(({ ok }) => ok).catch((error: unknown) => { deps.report('Bring law unreadable', error); return false; }),
+    serverMayLearnReply(deps.prisma, { userId: state.toUserId, peerId: state.fromUserId }, deps.report),
+  ]);
+  return { allowed, learnable };
+}
 
 /** Ce que les appareils de l'expéditeur voient d'une annulation ordinaire, rien de plus, rien vers l'autre. */
 function announceSenderStop(deps: BringDeps, bringId: string, pair: { readonly fromUserId: string; readonly toUserId: string }): void {
@@ -836,10 +751,11 @@ async function cancelSilentPair(deps: BringDeps, fromUserId: string, toUserId: s
 
 /**
  * Le Bring FANTÔME (#24869) : ce que l'expéditeur tenu dans le silence reçoit d'un envoi après son annulation —
- * un nouvel identifiant, le quota décompté comme un vrai envoi, ses marques de silence, et rien qui sonne.
+ * un nouvel identifiant, le quota décompté comme un vrai envoi, ses marques de silence, et rien qui sonne. Son
+ * message prêt lui est rendu, et ne s'écrit que pour LUI (`unheard`, #26042).
  * Sans lui, « annuler puis renvoyer » rendait 201 à l'ordinaire et 403 dans le silence.
  */
-async function phantomBring(deps: BringDeps, previous: SilentState): Promise<BringOutcome<BringSent>> {
+async function phantomBring(deps: BringDeps, previous: SilentState, message?: BringMessage): Promise<BringOutcome<BringSent>> {
   const now = deps.now();
   const { day } = bringDayOf(now, await recipientTimezone(deps, previous.toUserId));
   const state: BringState = {
@@ -850,6 +766,7 @@ async function phantomBring(deps: BringDeps, previous: SilentState): Promise<Bri
     expiresAt: new Date(now.getTime() + BRING_RING_WINDOW_MS).toISOString(),
     quotaKey: quotaKeyOf(previous.fromUserId, previous.toUserId, day),
     perDay: previous.perDay,
+    ...spokenIn({ message }),
     marked: true,
     phased: true,
   };
@@ -869,6 +786,7 @@ async function phantomBring(deps: BringDeps, previous: SilentState): Promise<Bri
     await restoreCancelled(deps, previous, state);
     return UNAVAILABLE;
   }
+  if (message) say(deps, { bringId: state.bringId, direction: 'sent', phrase: message, fromUserId: state.fromUserId, toUserId: state.toUserId, unheard: true });
   return { ok: true, status: 201, data: sentView(state, counted.remaining) };
 }
 
@@ -913,21 +831,46 @@ async function forgetSilence(deps: BringDeps, fromUserId: string, toUserId: stri
 const takeSilence = (deps: BringDeps, bringId: string, actorId: string): Promise<TakenSilence | null> =>
   takeSilenceMark(deps.cache, silenceKey(bringId), actorId, WINDOW_SECONDS);
 
-/** Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu. */
-export async function stopBring(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true }>> {
+/**
+ * Arrêter : le destinataire (un geste) ou l'expéditeur (une annulation). Tout autre ⇒ 404, comme un id inconnu.
+ * `reply` (#26024, #26042) ne vaut que du DESTINATAIRE, voyage avec l'arrêt qui a gagné et n'est rendue que retenue.
+ * Lien rompu ou bloqué pendant la sonnerie : rien n'est dit, et cette réponse-ci n'en montre rien.
+ */
+export async function stopBring(deps: BringDeps, actorId: string, bringId: string, reply?: BringStopReply): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
   const state = parseState(await deps.cache.get(stateKey(bringId)));
   if (!state) {
     const silence = await takeSilence(deps, bringId, actorId);
-    if (!silence) return NOT_FOUND;
+    if (!silence) return replayedStop(deps, actorId, bringId);
     if (silence.won) await cancelSilentPair(deps, silence.fromUserId, silence.toUserId, bringId);
     if (silence.won && silence.rang) announceSenderStop(deps, bringId, silence);
     return { ok: true, status: 200, data: { bringId, stopped: true } };
   }
   if (actorId !== state.toUserId && actorId !== state.fromUserId) return NOT_FOUND;
 
-  await settle(deps, state, actorId === state.toUserId ? 'recipient' : 'sender', 'both');
-  return { ok: true, status: 200, data: { bringId, stopped: true } };
+  if (actorId !== state.toUserId) {
+    await settle(deps, state, 'sender', 'both');
+    return { ok: true, status: 200, data: { bringId, stopped: true } };
+  }
+  const { rang, ...kept } = await settle(deps, state, 'recipient', 'both', reply && { reply, admission: admitReply(deps, state) });
+  if (rang) await rememberStop(deps, state, kept);
+  return { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
+}
+
+/** L'arrêt du destinataire, gardé le temps d'une sonnerie : sa réponse HTTP a pu se perdre, et l'app le rejoue. */
+type StoppedTrace = { readonly toUserId: string; readonly reply?: BringStopReply };
+
+async function rememberStop(deps: BringDeps, { bringId, toUserId }: BringState, kept: { readonly reply?: BringStopReply }): Promise<void> {
+  const trace: StoppedTrace = { toUserId, ...kept };
+  await deps.cache.set(endedKey(bringId), JSON.stringify(trace), WINDOW_SECONDS).catch((error: unknown) => deps.report('Bring stop not remembered', error));
+}
+
+/** Le même succès au même destinataire, sans rien écrire ni annoncer une seconde fois ; à tout autre, 404. */
+async function replayedStop(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
+  const raw = await deps.cache.get(endedKey(bringId));
+  const trace = raw === null ? null : (JSON.parse(raw) as StoppedTrace);
+  if (trace?.toUserId !== actorId) return NOT_FOUND;
+  return { ok: true, status: 200, data: { bringId, stopped: true, ...(trace.reply ? { reply: trace.reply } : {}) } };
 }
 
 /**

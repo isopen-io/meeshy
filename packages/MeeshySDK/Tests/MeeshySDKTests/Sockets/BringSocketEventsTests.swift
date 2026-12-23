@@ -69,4 +69,69 @@ final class BringSocketEventsTests: XCTestCase {
             registrar.deliver("bring:stopped", ["bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "teleported"])
         }
     }
+
+    func test_stoppedIsDeliveredWithItsReply() async {
+        let registrar = installed()
+        let id = "stop-\(UUID().uuidString)"
+        await expectValue(of: BringEvents.stopped, where: { $0.bringId == id && $0.reason == .recipient && $0.reply == .ok }) {
+            registrar.deliver("bring:stopped", [
+                "bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "recipient", "reply": "ok",
+            ])
+        }
+    }
+
+    func test_anUnknownUnreadableOrAbsentReplyIsNilNotACrash() async {
+        let registrar = installed()
+        let replies: [[String: Any]] = [[:], ["reply": "later"], ["reply": 3], ["reply": NSNull()]]
+        for reply in replies {
+            let id = "stop-\(UUID().uuidString)"
+            await expectValue(of: BringEvents.stopped, where: { $0.bringId == id && $0.reason == .recipient && $0.reply == nil }) {
+                registrar.deliver("bring:stopped", reply.merging([
+                    "bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "recipient",
+                ]) { $1 })
+            }
+        }
+    }
+
+    // MARK: - Messages prêts et réponses (#26042)
+
+    private func ring(_ id: String, _ extra: [String: Any]) -> [String: Any] {
+        extra.merging([
+            "bringId": id, "fromUserId": "u2", "toUserId": "me",
+            "sentAt": "2026-11-07T10:00:00.000Z", "expiresAt": "2026-11-07T10:02:00.000Z",
+        ]) { $1 }
+    }
+
+    func test_ringIsDeliveredWithItsMessage() async {
+        let registrar = installed()
+        for message in BringMessage.allCases {
+            let id = "ring-\(UUID().uuidString)"
+            await expectValue(of: BringEvents.ring, where: { $0.bringId == id && $0.message == message }) {
+                registrar.deliver("bring:ring", ring(id, ["message": message.rawValue]))
+            }
+        }
+    }
+
+    func test_anUnknownUnreadableOrAbsentMessageStillRings() async {
+        let registrar = installed()
+        let messages: [[String: Any]] = [[:], ["message": "dance"], ["message": 3], ["message": ["id": "call_me"]], ["message": NSNull()]]
+        for message in messages {
+            let id = "ring-\(UUID().uuidString)"
+            await expectValue(of: BringEvents.ring, where: { $0.bringId == id && $0.fromUserId == "u2" && $0.message == nil }) {
+                registrar.deliver("bring:ring", ring(id, message))
+            }
+        }
+    }
+
+    func test_everyReplyIsDelivered() async {
+        let registrar = installed()
+        for reply in BringStopReply.allCases {
+            let id = "stop-\(UUID().uuidString)"
+            await expectValue(of: BringEvents.stopped, where: { $0.bringId == id && $0.reply == reply }) {
+                registrar.deliver("bring:stopped", [
+                    "bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "recipient", "reply": reply.rawValue,
+                ])
+            }
+        }
+    }
 }

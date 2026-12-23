@@ -73,6 +73,7 @@ const harness = async (links: ReadonlyArray<{ id: string; expiresAt: Date | null
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>().mockResolvedValue({ username: 'ed', displayName: 'Ed', avatar: null }),
     },
+    userMessageDeletion: { findMany: async () => [] },
     participant: {
       // Le double HONORE le `where` : la lecture des DEMANDES EN ATTENTE
       // (`messageRequestAt`) est une seconde lecture de `participant`, et lui

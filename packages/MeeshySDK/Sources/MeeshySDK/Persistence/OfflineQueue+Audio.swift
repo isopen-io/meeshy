@@ -111,7 +111,7 @@ extension OfflineQueue {
         replyToId: String? = nil,
         forwardedFromId: String? = nil,
         forwardedFromConversationId: String? = nil,
-        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil, provenances: [UploadProvenance]? = nil
+        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil, provenances: [UploadProvenance]? = nil, bringLink: BringLink? = nil
     ) async throws -> EnqueueAudiosResult {
         guard let pool = outboxPool else { throw EnqueueAudioError.poolNotConfigured }
 
@@ -137,7 +137,7 @@ extension OfflineQueue {
             protectionFlags: protection.persistedFlags,
             ephemeralDuration: protection.ephemeralDurationSeconds,
             createdAt: now
-        )
+        ).carrying(bringLink)
 
         let payload: Data
         do {
@@ -277,7 +277,7 @@ extension OfflineQueue {
         sticker: MessageSticker? = nil,
         deletesSourceFiles: Bool = true,
         createdAt: Date? = nil,
-        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil, provenances: [UploadProvenance]? = nil
+        protection: MessageProtectionIntent = .none, originalNames: [String?]? = nil, provenances: [UploadProvenance]? = nil, bringLink: BringLink? = nil
     ) async throws -> EnqueueMediaResult {
         guard let pool = outboxPool else { throw EnqueueMediaError.poolNotConfigured }
 
@@ -310,7 +310,7 @@ extension OfflineQueue {
             protectionFlags: protection.persistedFlags,
             ephemeralDuration: protection.ephemeralDurationSeconds,
             createdAt: now
-        )
+        ).carrying(bringLink)
 
         let payload: Data
         do {

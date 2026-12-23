@@ -218,6 +218,7 @@ function emitsTo(io: SocketIOServer, room: string): any[][] {
 function makePrisma(): jest.Mocked<PrismaClient> {
   return {
     conversation: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
+    userMessageDeletion: { findMany: async () => [] },
     participant: { findMany: jest.fn(), findFirst: jest.fn() },
     message: { findUnique: jest.fn(), findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     user: { findUnique: jest.fn(), findMany: jest.fn() },

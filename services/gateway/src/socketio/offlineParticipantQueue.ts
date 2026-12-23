@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { loadMaskedReaders } from './maskedReaders';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import {
   resolveParticipantLanguage,
@@ -81,7 +82,7 @@ export interface OfflineParticipantQueueDeps {
   // `Pick<…,'participant'>` laissait la garde indisponible en aval sans qu'un
   // seul témoin rougisse ; ici, tout appelant qui ne peut pas la servir ne
   // compile plus.
-  prisma: Pick<PrismaClient, 'participant' | 'message'>;
+  prisma: Pick<PrismaClient, 'participant' | 'message' | 'userMessageDeletion'>;
   /**
    * #16687 — la porte de joignabilité. `has` répond « cette clé a-t-elle une
    * socket ? » ; `get` pose la question JUSTE : « cette socket est-elle
@@ -274,6 +275,20 @@ const declaresAtRest = (payload: Record<string, unknown>): boolean =>
 const SEAL_AT_REST = { sealAtRest: true } as const;
 
 /**
+ * Qui a masqué ce message n'en attend rien ici (#26042). Une lecture tombée n'écarte personne, comme la vivacité :
+ * ce qui porte un texte est déjà retenu en amont (`messageReadership`, l'éventail d'un message neuf).
+ */
+async function maskedOrNobody(prisma: Pick<PrismaClient, 'userMessageDeletion'>, messageId: string): Promise<ReadonlySet<string>> {
+  if (!isValidObjectId(messageId)) return new Set();
+  try {
+    return await loadMaskedReaders(prisma, messageId);
+  } catch (error) {
+    logger.warn('Masked readers unreadable on enqueue — queueing for everyone', { messageId, error });
+    return new Set();
+  }
+}
+
+/**
  * THE implementation of the "offline participants" audience, shared by every
  * transport that mutates or creates conversation state.
  *
@@ -442,6 +457,7 @@ export async function enqueueForOfflineParticipants(
   // > appelants qui n'attendent pas. Avant d'ajouter une lecture à une unité,
   // > demander : qui l'appelle sans l'attendre ?
   const livenessProbe = messageStillHasTextToKeep(prisma, messageId, eventType);
+  const maskProbe = maskedOrNobody(prisma, messageId);
 
   try {
     // #20020 — les deux lectures passent par le site UNIQUE de la borne. Elles
@@ -502,7 +518,8 @@ export async function enqueueForOfflineParticipants(
 
     // Le verdict est consommé ICI, après que la liste soit là : les deux attentes
     // se recouvrent, donc la profondeur d'attente est celle d'AVANT ce lot.
-    if (!(await livenessProbe)) return;
+    const [keeps, maskedReaders] = await Promise.all([livenessProbe, maskProbe]);
+    if (!keeps) return;
 
     const queued: Promise<void>[] = [];
     for (const p of participants) {
@@ -567,7 +584,7 @@ export async function enqueueForOfflineParticipants(
         reach.allConversationRoomsUnreachable !== true &&
         !reach.unreachableConversations?.has(conversationId) &&
         (liveAudience === 'participant-rooms' || !reach.leftConversations?.has(conversationId));
-      if (isActor || reachableHere || params.excludedQueueKeys?.has(queueKey)) continue;
+      if (isActor || reachableHere || params.excludedQueueKeys?.has(queueKey) || maskedReaders.has(queueKey)) continue;
       if (restrictToLanguage !== null) {
         // Échec OUVERT sur prisme vide : un participant dont aucune langue n'est
         // résoluble reçoit l'entrée, exactement comme avant ce filtre. Le pire

@@ -69,9 +69,9 @@ const DOORS: Readonly<Record<string, Door>> = {
   // compté parce que sa donnée est calculée) et la levée, jugée.
   'routes/conversations/participant-ban-core.ts': { writes: 2, law: 'returningMemberRefusalFor(' },
   'routes/conversations/core-lifecycle.ts': { writes: 1, law: 'nascentPairRefusal(' },
-  'routes/directory/friend-request-answer.ts': {
+  'services/conversations/createDirectConversation.ts': {
     writes: 1,
-    exempt: 'fait naître le tête-à-tête des deux amis, avec la paire exactement',
+    exempt: 'fait naître le tête-à-tête de deux amis (amitié acceptée, Bring), avec la paire exactement',
   },
   'routes/links/utils/share-link-mint.ts': {
     writes: 2,
