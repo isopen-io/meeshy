@@ -138,14 +138,14 @@ describe('une action n’est offerte qu’une fois : la rangée et le ⋯ sont d
   test('la carte d’une publication dans le fil', async () => {
     const card = await mount(<FeedPostCard model={modelOf(post)} {...hosts} />);
     const row = gesturesOf(card.querySelector('[data-feed-actions]'), 'data-feed-gesture');
-    expect(row).toEqual(expect.arrayContaining(['save', 'share', 'imager']));
+    expect(['save', 'share', 'imager'].filter((action) => !row.includes(action))).toEqual([]);
     expectDisjoint(row, await menuActionsOf(card.querySelector<HTMLButtonElement>('[data-feed-post-menu]')));
   });
 
   test('la carte d’un réel dans le fil', async () => {
     const card = await mount(<FeedPostCard model={modelOf(REEL_SUNSET_EN)} {...hosts} />);
     const row = gesturesOf(card.querySelector('[data-feed-actions]'), 'data-feed-gesture');
-    expect(row).toEqual(expect.arrayContaining(['save', 'share', 'imager']));
+    expect(['save', 'share', 'imager'].filter((action) => !row.includes(action))).toEqual([]);
     expectDisjoint(row, await menuActionsOf(card.querySelector<HTMLButtonElement>('[data-feed-post-menu]')));
   });
 
@@ -170,7 +170,7 @@ describe('une action n’est offerte qu’une fois : la rangée et le ⋯ sont d
       />,
     );
     const rail = gesturesOf(page, 'data-reel-gesture');
-    expect(rail).toEqual(expect.arrayContaining(['save', 'share', 'imager']));
+    expect(['save', 'share', 'imager'].filter((action) => !rail.includes(action))).toEqual([]);
     const bar = await mount(<ReelsMoreMenu model={model} menu={menu} onShare={() => undefined} onGesture={() => undefined} />);
     expectDisjoint(rail, await menuActionsOf(bar.querySelector<HTMLButtonElement>('[data-feed-post-menu]')));
   });
@@ -186,7 +186,7 @@ describe('une action n’est offerte qu’une fois : la rangée et le ⋯ sont d
     );
     for (let attempt = 0; attempt < 60 && screen.querySelector('header [data-feed-post-menu]') === null; attempt += 1) await pause();
     const row = gesturesOf(screen.querySelector('#contenu [data-feed-actions]'), 'data-feed-gesture');
-    expect(row).toEqual(expect.arrayContaining(['save', 'share']));
+    expect(['save', 'share'].filter((action) => !row.includes(action))).toEqual([]);
     expectDisjoint(row, await menuActionsOf(screen.querySelector<HTMLButtonElement>('header [data-feed-post-menu]')));
   });
 });
