@@ -35,11 +35,9 @@ class CallRecordingStatusChromeTest {
     @get:Rule val rule = createComposeRule()
 
     private fun recordingController(): CallRecordingController {
+        val wire = MutableSharedFlow<CallRecordingSocketEvent>(replay = 1)
         val signals = object : CallRecordingSignals {
-            override val events: Flow<CallRecordingSocketEvent> =
-                MutableSharedFlow<CallRecordingSocketEvent>(replay = 1).apply {
-                    tryEmit(CallRecordingSocketEvent.Started(CallRecordingStarted("c1", "r1", "u2", CallRecordingKind.AUDIO)))
-                }
+            override val events: Flow<CallRecordingSocketEvent> = wire
             override suspend fun request(callId: String, kind: CallRecordingKind): Result<String> = awaitCancellation()
             override suspend fun answer(callId: String, recordingId: String, accepted: Boolean) = Result.success(Unit)
             override suspend fun stop(callId: String, recordingId: String) = Result.success(Unit)
@@ -57,6 +55,7 @@ class CallRecordingStatusChromeTest {
         }
         val controller = CallRecordingController(signals, capturer, uploader, mockk(relaxed = true), { "me" }, encryption)
         controller.host = CallRecordingCallHost().apply { update("c1", "conv1", established = true) }
+        wire.tryEmit(CallRecordingSocketEvent.Started(CallRecordingStarted("c1", "r1", "u2", CallRecordingKind.AUDIO)))
         return controller
     }
 
