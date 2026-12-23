@@ -87,10 +87,6 @@ fun CallScreen(
     val inPip by pipViewModel.inPip.collectAsStateWithLifecycle()
     val headerConversationId = config.conversationId.ifBlank { viewModel.activeConfig.conversationId }
     val headerNames by rememberCallHeaderNames(headerConversationId)
-    DisposableEffect(pipViewModel) {
-        pipViewModel.callScreenShown(true)
-        onDispose { pipViewModel.callScreenShown(false) }
-    }
     // #24381 — « Transcrire » dans la plaque, ou mon panneau sans micro, passe par la porte unique de cet écran.
     DisposableEffect(captionsViewModel, permissionGate) {
         val takeBack = captionsViewModel.lendMicrophoneDoor { permissionGate.microphone() }

@@ -16,8 +16,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Le Picture-in-Picture de l'appel vidéo (iOS `CallManager+SystemPiP`) : la fenêtre flottante
- * garde l'image du pair quand on quitte l'application ou qu'on touche « PiP ». L'activité s'y
+ * Le Picture-in-Picture de l'appel (iOS `CallManager+SystemPiP`) : la fenêtre flottante
+ * garde l'image du pair, ou sa carte en audio, quand on quitte l'application ou qu'on touche « PiP ». L'activité s'y
  * inscrit ([attachActivity]) avec le geste d'entrée qu'elle seule sait faire ; ce coordinateur
  * sait QUAND il est permis ([CallPictureInPicturePolicy]) et dit à l'écran d'appel qu'il est en
  * fenêtre ([inPip]) pour qu'il retire ses commandes.
@@ -27,7 +27,6 @@ class CallPictureInPictureCoordinator @Inject constructor() : CallFeatureControl
     @Volatile private var isVideoCall = false
     @Volatile private var isEstablished = false
     @Volatile private var isInProgress = false
-    @Volatile private var callScreenShown = false
     @Volatile private var deviceSupportsPip = false
     @Volatile private var enter: (() -> Boolean)? = null
     @Volatile private var dismiss: (() -> Unit)? = null
@@ -45,7 +44,7 @@ class CallPictureInPictureCoordinator @Inject constructor() : CallFeatureControl
 
     override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
         isVideoCall = session.config.isVideo
-        isEstablished = next is CallState.Connected
+        isEstablished = next is CallState.Connected || next is CallState.Reconnecting
         isInProgress = next.isActive
         if (next is CallState.Ended || next == CallState.Idle) leaveWindow()
     }
@@ -92,10 +91,6 @@ class CallPictureInPictureCoordinator @Inject constructor() : CallFeatureControl
         heldByInAppLaunch = false
     }
 
-    fun setCallScreenShown(shown: Boolean) {
-        callScreenShown = shown
-    }
-
     fun setInPip(inPip: Boolean) {
         _inPip.value = inPip
     }
@@ -110,7 +105,7 @@ class CallPictureInPictureCoordinator @Inject constructor() : CallFeatureControl
     /** Le bouton PiP : entre en fenêtre si l'appel s'y prête. */
     fun requestEnter(): Boolean = enterIfAllowed()
 
-    /** `onUserLeaveHint` : l'utilisateur quitte l'application pendant un appel vidéo. */
+    /** `onUserLeaveHint` : l'utilisateur quitte l'application pendant un appel, audio ou vidéo. */
     fun onUserLeaveHint(): Boolean {
         if (heldByInAppLaunch) {
             heldByInAppLaunch = false
@@ -125,7 +120,7 @@ class CallPictureInPictureCoordinator @Inject constructor() : CallFeatureControl
     }
 
     private fun enterIfAllowed(): Boolean {
-        val allowed = CallPictureInPicturePolicy.mayEnter(isVideoCall, isEstablished, callScreenShown, deviceSupportsPip)
+        val allowed = CallPictureInPicturePolicy.mayEnter(isEstablished, deviceSupportsPip)
         return allowed && enter?.invoke() == true
     }
 }
@@ -142,10 +137,6 @@ class CallPictureInPictureViewModel @Inject constructor(
     fun enter() {
         pip.requestEnter()
     }
-
-    fun callScreenShown(shown: Boolean) = pip.setCallScreenShown(shown)
-
-    override fun onCleared() = pip.setCallScreenShown(false)
 }
 
 @Module
