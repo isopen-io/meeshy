@@ -69,4 +69,27 @@ final class BringSocketEventsTests: XCTestCase {
             registrar.deliver("bring:stopped", ["bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "teleported"])
         }
     }
+
+    func test_stoppedIsDeliveredWithItsReply() async {
+        let registrar = installed()
+        let id = "stop-\(UUID().uuidString)"
+        await expectValue(of: BringEvents.stopped, where: { $0.bringId == id && $0.reason == .recipient && $0.reply == .ok }) {
+            registrar.deliver("bring:stopped", [
+                "bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "recipient", "reply": "ok",
+            ])
+        }
+    }
+
+    func test_anUnknownUnreadableOrAbsentReplyIsNilNotACrash() async {
+        let registrar = installed()
+        let replies: [[String: Any]] = [[:], ["reply": "later"], ["reply": 3], ["reply": NSNull()]]
+        for reply in replies {
+            let id = "stop-\(UUID().uuidString)"
+            await expectValue(of: BringEvents.stopped, where: { $0.bringId == id && $0.reason == .recipient && $0.reply == nil }) {
+                registrar.deliver("bring:stopped", reply.merging([
+                    "bringId": id, "fromUserId": "u2", "toUserId": "me", "reason": "recipient",
+                ]) { $1 })
+            }
+        }
+    }
 }

@@ -96,6 +96,49 @@ final class BringServiceTests: XCTestCase {
         XCTAssertEqual(api.lastRequest?.method, "DELETE")
     }
 
+    // MARK: - « Je vais bien » (#26023, serveur #26024)
+
+    private func stoppable() -> (service: BringService, api: MockAPIClient) {
+        let (service, api) = makeSUT()
+        api.stub("/bring/b1", result: APIResponse<BringService.StopAck>(
+            success: true, data: BringService.StopAck(bringId: "b1", stopped: true), error: nil))
+        return (service, api)
+    }
+
+    func test_stop_withoutAReply_sendsNoBody() async throws {
+        let (service, api) = stoppable()
+
+        try await service.stop(bringId: "b1", reply: nil)
+        XCTAssertEqual(api.lastRequest?.method, "DELETE")
+        XCTAssertNil(api.lastRequest?.bodyJSON)
+
+        try await service.stop(bringId: "b1")
+        XCTAssertEqual(api.requestCount, 2)
+        XCTAssertNil(api.lastRequest?.bodyJSON)
+    }
+
+    func test_stop_sayingIAmFine_sendsOnlyTheReply() async throws {
+        let (service, api) = stoppable()
+
+        try await service.stop(bringId: "b1", reply: .ok)
+
+        XCTAssertEqual(api.lastRequest?.endpoint, "/bring/b1")
+        XCTAssertEqual(api.lastRequest?.method, "DELETE")
+        XCTAssertEqual(api.lastRequest?.bodyJSON as? [String: String], ["reply": "ok"])
+    }
+
+    func test_stoppedPush_readsTheReply_andToleratesAnUnknownOrAbsentOne() {
+        let push: [AnyHashable: Any] = ["type": "bring_stopped", "bringId": "b1", "reason": "recipient"]
+        let fine = BringStopped(push: push.merging(["reply": "ok"]) { $1 })
+        XCTAssertEqual(fine?.reply, .ok)
+        XCTAssertEqual(fine?.reason, .recipient)
+        XCTAssertNotNil(BringStopped(push: push))
+        XCTAssertNil(BringStopped(push: push)?.reply)
+        let unknown = BringStopped(push: push.merging(["reply": "later"]) { $1 })
+        XCTAssertEqual(unknown?.bringId, "b1")
+        XCTAssertNil(unknown?.reply)
+    }
+
     func test_setBringBlocked_putsTheStrictBody() async throws {
         let (service, api) = makeSUT()
         api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(

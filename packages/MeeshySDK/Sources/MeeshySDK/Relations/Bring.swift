@@ -102,21 +102,29 @@ public enum BringStopReason: String, Sendable, Equatable {
     case sender
 }
 
+/// Ce que le destinataire répond en arrêtant (#26023) : « Je vais bien ». Une réponse qu'un serveur plus récent
+/// ajouterait se lit `nil`, comme son absence.
+public enum BringStopReply: String, Sendable, Equatable {
+    case ok
+}
+
 /// `bring:stopped` (socket, chez les DEUX) — ou le push `bring_stopped`.
 public struct BringStopped: Decodable, Sendable, Equatable {
     public let bringId: String
     public let fromUserId: String?
     public let toUserId: String?
     public let reason: BringStopReason?
+    public let reply: BringStopReply?
 
-    public init(bringId: String, fromUserId: String?, toUserId: String?, reason: BringStopReason?) {
+    public init(bringId: String, fromUserId: String?, toUserId: String?, reason: BringStopReason?, reply: BringStopReply? = nil) {
         self.bringId = bringId
         self.fromUserId = fromUserId
         self.toUserId = toUserId
         self.reason = reason
+        self.reply = reply
     }
 
-    private enum CodingKeys: String, CodingKey { case bringId, fromUserId, toUserId, reason }
+    private enum CodingKeys: String, CodingKey { case bringId, fromUserId, toUserId, reason, reply }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,6 +133,8 @@ public struct BringStopped: Decodable, Sendable, Equatable {
         toUserId = (try? c.decodeIfPresent(String.self, forKey: .toUserId)) ?? nil
         let raw = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
         reason = raw.flatMap(BringStopReason.init(rawValue:))
+        let rawReply = (try? c.decodeIfPresent(String.self, forKey: .reply)) ?? nil
+        reply = rawReply.flatMap(BringStopReply.init(rawValue:))
     }
 
     /// Le push `bring_stopped`. Un autre push ⇒ `nil`.
@@ -135,7 +145,8 @@ public struct BringStopped: Decodable, Sendable, Equatable {
             bringId: bringId,
             fromUserId: nil,
             toUserId: nil,
-            reason: (userInfo["reason"] as? String).flatMap(BringStopReason.init(rawValue:))
+            reason: (userInfo["reason"] as? String).flatMap(BringStopReason.init(rawValue:)),
+            reply: (userInfo["reply"] as? String).flatMap(BringStopReply.init(rawValue:))
         )
     }
 }
