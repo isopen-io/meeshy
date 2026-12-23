@@ -70,6 +70,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { updateManyIn, type MongoDocument } from '../../helpers/mongo-where';
+import { getCacheStore, resetCacheStore } from '../../../services/CacheStore';
 
 // ---------------------------------------------------------------------------
 // Constants & factories
@@ -83,6 +84,8 @@ const CALLEE_PARTICIPANT_ROW_ID = 'participant-callee-row-001';
 const CALLER_PARTICIPANT_ROW_ID = 'participant-caller-row-002';
 
 const JOIN_DATA = { callId: CALL_ID };
+
+beforeEach(() => resetCacheStore());
 
 function makeCalleeParticipant(leftAt: Date | null = null) {
   return {
@@ -409,5 +412,48 @@ describe("CallEventsHandler — l'appareil perdant ne signale plus rien au pair 
     await a.handlers[CALL_EVENTS.SIGNAL](candidateFrom(CALLEE_ID, CALLER_ID), jest.fn());
 
     expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(1);
+  });
+});
+
+describe("CallEventsHandler — la tenue est partagée entre gestionnaires (#26106)", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const getUserId = (sid: string) => (sid === 'caller-socket' ? CALLER_ID : CALLEE_ID);
+  const connected = () => [
+    { id: 'socket-A', leave: jest.fn() },
+    { id: 'socket-B', leave: jest.fn() },
+    { id: 'caller-socket', leave: jest.fn() },
+  ];
+
+  it("la réponse de B, reçue par un AUTRE gestionnaire qui ne connaît pas la socket de A, n'est pas relayée", async () => {
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue(connected());
+    await answerFrom(new CallEventsHandler(makePrisma()), makeSocket('socket-A'), io, getUserId);
+    roomEmit.mockClear();
+
+    const b = makeSocket('socket-B');
+    const otherNodeKnows = (sid: string) => (sid === 'socket-A' ? undefined : getUserId(sid));
+    await answerFrom(new CallEventsHandler(makePrisma()), b, io, otherNodeKnows as (sid: string) => string);
+
+    expect(b.directEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.ALREADY_ANSWERED)).toHaveLength(1);
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(0);
+  });
+
+  it('magasin muet : la réponse est refusée dans l\'accusé seul, sans call:error ni already-answered', async () => {
+    jest.spyOn(getCacheStore(), 'setnxStrict').mockRejectedValue(new Error('redis down'));
+    const { io, roomEmit, fetchSockets } = makeIo();
+    fetchSockets.mockResolvedValue(connected());
+    mockGetCallSession.mockResolvedValue(makeSignalSession({ answeredAt: null, initiatorId: CALLER_ID }));
+    const a = makeSocket('socket-A');
+    new CallEventsHandler(makePrisma()).setupCallEvents(a.socket as never, io as never, getUserId);
+    const ack = jest.fn();
+
+    await a.handlers[CALL_EVENTS.SIGNAL](makeAnswerSignal(CALLEE_ID, CALLER_ID), ack);
+
+    expect(ack).toHaveBeenCalledWith({ success: false, error: expect.objectContaining({ code: 'SIGNAL_FAILED' }) });
+    expect(a.directEmit).not.toHaveBeenCalled();
+    expect(a.socket.leave).not.toHaveBeenCalled();
+    expect(roomEmit.mock.calls.filter(([ev]) => ev === CALL_EVENTS.SIGNAL)).toHaveLength(0);
+    expect(mockUpdateCallStatus).not.toHaveBeenCalled();
   });
 });
