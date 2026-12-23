@@ -686,6 +686,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     func status() async throws -> KernelStatus {
+        await pass(.status)
         if statusReadsFail { throw URLError(.notConnectedToInternet) }
         return currentStatus
     }
@@ -732,7 +733,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
+    enum Step: Hashable { case status, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -752,6 +753,12 @@ actor MockKernelService: KernelServiceProviding {
     func release(_ step: Step) {
         held.remove(step)
         gates.removeValue(forKey: step)?.forEach { $0.resume() }
+    }
+
+    /// Une seule requête repart, dans l'ordre d'arrivée ; les autres attendent encore.
+    func releaseOne(_ step: Step) {
+        guard !gates[step, default: []].isEmpty else { return }
+        gates[step]?.removeFirst().resume()
     }
 
     private func pass(_ step: Step) async {

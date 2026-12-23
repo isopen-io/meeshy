@@ -73,6 +73,8 @@ final class KernelVaultModel: ObservableObject {
     @Published private(set) var entries: [KernelCategory: [KernelEntry]] = [:]
     @Published private(set) var openedCategories: Set<KernelCategory> = []
     @Published var isWorking = false
+    /// La porte du coffre pendant `unlock` (#26080) : posée par chaque étape franchie, refermée à tout refus et à la sortie.
+    @Published private(set) var door: KernelVaultDoor = .closed
     @Published var lastError: String?
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
     /// d'ouverture le dit, jusqu'à la prochaine ouverture.
@@ -287,7 +289,12 @@ final class KernelVaultModel: ObservableObject {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
         guard !isAway else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
-        defer { isWorking = false }
+        door = .checking
+        var isOpened = false
+        defer {
+            isWorking = false
+            if !isOpened { door = .closed }
+        }
         let target = category?.rawValue ?? "VAULT"
         let startedAt = epoch
         do {
@@ -304,13 +311,20 @@ final class KernelVaultModel: ObservableObject {
             }
             guard let exportKey = Data(base64URLKernel: done.exportKey) else { return .error("") }
             try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
+            if masterKey != nil { door = .ajar }
             if warmsRecents {
-                await decodeEverything(firstPagesOnly: true)
+                await decodeEverything(firstPagesOnly: true) { [weak self] done, total in
+                    guard let self, self.epoch == startedAt else { return }
+                    self.door = .reading(done, of: total)
+                }
                 guard epoch == startedAt else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
             }
+            // Les clés sont là et ce qui devait se lire est lu : la porte finit de s'ouvrir pendant la relecture de l'état.
+            if masterKey != nil { door = .opening(1) }
             await refresh()
             // Une relecture en échec ne laisse pas au pavé un coffre que ses clés ont ouvert.
             if masterKey != nil, case .locked = phase { phase = .open }
+            isOpened = masterKey != nil
             return .opened
         } catch let error as KernelServiceError {
             return await outcome(of: error)
@@ -424,9 +438,16 @@ final class KernelVaultModel: ObservableObject {
         }
     }
 
+    /// Un code va se saisir : la porte ouverte par l'essai précédent (celui du coffre, avant celui d'un dossier) se referme.
+    func codePadAppeared() {
+        guard !isWorking else { return }
+        door = .closed
+    }
+
     /// Efface toute clé et tout manifeste déchiffré de la mémoire.
     func forgetKeys() {
         epoch += 1
+        door = .closed
         masterKey = nil
         categoryKeys = [:]
         keptKey = nil

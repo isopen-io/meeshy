@@ -241,14 +241,16 @@ struct KernelKeepSheet: View {
                     Text(items.count == 1 ? KernelKeepCopy.filedIn(items[0].category) : KernelKeepCopy.filedByType)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                switch stage {
+                switch handedOff ? .keep : stage {
                 case .vault:
                     KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
                         .environment(\.kernelUnlockIsForKeeping, true)
                 case .categoryCode(let category):
                     KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
                 case .keep:
-                    Spacer(minLength: 0)
+                    // Le code est accepté et la garde commence : la feuille se ferme sur le coffre entrouvert, sans attendre.
+                    KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest, holdsConversations: model.servesMessages)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 Spacer(minLength: 0)
                 Text(KernelKeepSource(incomingSource: items.first?.source).footer)

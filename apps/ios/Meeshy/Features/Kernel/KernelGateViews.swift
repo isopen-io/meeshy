@@ -20,6 +20,9 @@ struct KernelUnlockView: View {
     @State private var submitting = false
     @Environment(\.composerPanelNeeds) private var panelNeeds
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// La place du coffre et du pavé ensemble : le coffre prend ce que le pavé laisse (#26080).
+    @State private var available: CGSize = .zero
 
     var body: some View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
@@ -27,7 +30,9 @@ struct KernelUnlockView: View {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
             } else {
-                KernelPinPad(
+                VStack(spacing: KernelVaultDoorLayout.spacing) {
+                    vault
+                    KernelPinPad(
                     title: Self.title(category: category, forKeeping: forKeeping),
                     subtitle: Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed) ?? String(localized: "kernel.unlock.prompt", defaultValue: "Saisis ton code"),
                     warning: warning,
@@ -35,12 +40,26 @@ struct KernelUnlockView: View {
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
                     onSubmit: submit)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
-                .onAppear { panelNeeds?(.large) }
+                .onAppear {
+                    panelNeeds?(.large)
+                    model.codePadAppeared()
+                }
             }
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
+    }
+
+    @ViewBuilder private var vault: some View {
+        if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize) {
+            KernelVaultDoorView(door: model.door.shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
+                                holdsConversations: model.servesMessages)
+                .padding(.top, KernelVaultDoorLayout.margin(side: side))
+        }
     }
 
     /// Ouvrir le coffre pour le PARCOURIR précharge ses Récents sous les points qui ondulent (#23671) : l'accueil
@@ -152,10 +171,17 @@ struct KernelLockoutView: View {
     let onElapsed: () -> Void
     let onDestroyRequest: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "hourglass").font(.largeTitle).imageScale(.large).accessibilityHidden(true)
+            if typeSize.isAccessibilitySize {
+                Image(systemName: "hourglass").font(.largeTitle).imageScale(.large).accessibilityHidden(true)
+            } else {
+                KernelVaultArt(side: 96, symbol: "hourglass").accessibilityHidden(true)
+            }
             Text(String(localized: "kernel.pause.title", defaultValue: "Ton Kernel est en pause")).font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
             Text(String(localized: "kernel.pause.body", defaultValue: "\(failures) essais ratés de suite. Un courriel t'a été envoyé avec l'heure, le lieu et l'appareil."))
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             Text(until, style: .relative).font(.largeTitle.monospacedDigit().weight(.semibold))

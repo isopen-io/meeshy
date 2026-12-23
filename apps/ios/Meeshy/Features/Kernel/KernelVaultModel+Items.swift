@@ -106,7 +106,8 @@ extension KernelVaultModel {
     /// Une fois le code saisi, tout ce qu'il ouvre se déchiffre : chaque dossier lisible dont la liste manque ou
     /// dont le compte servi a changé, TOUS EN MÊME TEMPS. Les clés restent en mémoire, les vignettes dans le
     /// cache borné ; rien de déchiffré n'est écrit sur le disque. Passer d'une puce à l'autre ne relit rien.
-    func decodeEverything(firstPagesOnly: Bool = false) async {
+    /// `progress` : combien de dossiers sont lus, sur combien à lire ; dit à chaque dossier, jamais estimé.
+    func decodeEverything(firstPagesOnly: Bool = false, progress: @MainActor (Int, Int) -> Void = { _, _ in }) async {
         let folders = KernelCategory.allCases.filter {
             isReadable($0) && !listing.contains($0)
                 && KernelFeed.needsListing(listed: entries[$0]?.count, served: servedCount(of: $0))
@@ -115,6 +116,11 @@ extension KernelVaultModel {
         await withTaskGroup(of: Void.self) { group in
             for category in folders {
                 group.addTask { await self.loadEntries(category, pageLimit: pageLimit) }
+            }
+            var done = 0
+            for await _ in group {
+                done += 1
+                progress(done, folders.count)
             }
         }
     }
