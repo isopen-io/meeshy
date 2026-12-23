@@ -287,6 +287,19 @@ class PushMessageDispatcherTest {
     }
 
     @Test
+    fun `le refus donne ailleurs par un autre compte ne coupe pas l appel de groupe du compte connecte`() {
+        listOf(Fixture(), Fixture(saved = listOf(ada))).forEach { fixture ->
+            fixture.dispatcher.dispatch(
+                push("type" to "call_cancel", "callId" to "call-3", "reason" to "declined_elsewhere", "recipientUserId" to "user-a"),
+                nowMillis = 100,
+            )
+
+            verify(exactly = 0) { fixture.callSignals.noteDeclinedElsewhere(any()) }
+            verify(exactly = 0) { fixture.callPresenter.cancel(any()) }
+        }
+    }
+
+    @Test
     fun `un appel de soi-meme est ecarte sans rendu`() {
         val fixture = Fixture()
 

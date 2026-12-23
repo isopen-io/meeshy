@@ -278,7 +278,7 @@ class CallSignalManagerTest {
         val (managerAndSocket, handlers) = managerWithHandlers()
         managerAndSocket.first.noteDeclinedElsewhere("c1")
         managerAndSocket.first.incomingOffers.test {
-            deliver(handlers, "call:initiated", """{"callId":"c1","type":"video","initiator":{"userId":"u1"}}""")
+            deliver(handlers, "call:initiated", ringing)
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }

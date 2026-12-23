@@ -26,8 +26,9 @@ import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallSound
-import me.meeshy.sdk.model.call.SocketIceServer
+import me.meeshy.sdk.model.call.TelecomConnectionState
 import me.meeshy.sdk.model.call.TelecomConnectionUpdate
+import me.meeshy.sdk.model.call.TelecomDisconnectCause
 import me.meeshy.sdk.model.call.WaitingCall
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.AppStatePresenceReporter
@@ -68,8 +69,7 @@ class CallViewModelDeclinedElsewhereTest {
         override fun playCue(cue: CallCue) = Unit
         override fun release() = Unit
     }
-    private val ringRelay = listOf(SocketIceServer(urls = listOf("turn:ring"), username = "u", credential = "p"))
-    private val ackRelay = listOf(SocketIceServer(urls = listOf("turn:ack"), username = "u2", credential = "p2"))
+    private val telecomReports = mutableListOf<TelecomConnectionUpdate>()
     private val incoming = CallConfig(
         peerId = "ada", peerName = "Ada", isVideo = true, isOutgoing = false, conversationId = "conv-1", callId = "in-1",
     )
@@ -113,7 +113,9 @@ class CallViewModelDeclinedElsewhereTest {
         object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
         tones,
         object : TelecomCallReporter {
-            override fun report(update: TelecomConnectionUpdate) = Unit
+            override fun report(update: TelecomConnectionUpdate) {
+                telecomReports += update
+            }
             override fun release() = Unit
         },
         object : CallQualitySampler { override val samples: Flow<CallQualitySample> = emptyFlow() },
@@ -159,6 +161,8 @@ class CallViewModelDeclinedElsewhereTest {
 
         assertThat(vm.state.value.status).isEqualTo(CallStatus.ENDED)
         assertThat(vm.state.value.endReason).isEqualTo(CallEndReason.Rejected)
+        assertThat(telecomReports.last())
+            .isEqualTo(TelecomConnectionUpdate(TelecomConnectionState.Disconnected, TelecomDisconnectCause.Rejected))
         verifyNothingOnTheWire()
     }
 
@@ -178,6 +182,7 @@ class CallViewModelDeclinedElsewhereTest {
         incomingOffers.emit(
             WaitingCall(callId = "call-77", callerId = "bob", callerName = "Bob", isVideo = false, conversationId = "conv-2"),
         )
+        assertThat(vm.state.value.waitingBanner).isNotNull()
 
         endedCalls.emit(declinedElsewhere("call-77"))
 
