@@ -1751,6 +1751,19 @@ class CallViewModelTest {
     }
 
     @Test
+    fun `an outgoing call the peer declines ends as rejected and tells Telecom so`() = runTest {
+        val vm = vm()
+        vm.start(outgoingVideo) // ringing outgoing, the initiate ACK mints call-1
+
+        endedCalls.emit(CallEndedSignal("call-1", CallEvent.RemoteReject))
+
+        val s = vm.state.value
+        assertThat(s.status).isEqualTo(CallStatus.ENDED)
+        assertThat(s.endReason).isEqualTo(CallEndReason.Rejected)
+        assertThat(telecom.updates.last().cause).isEqualTo(TelecomDisconnectCause.Rejected)
+    }
+
+    @Test
     fun `a missed teardown for the active ringing call ends it as missed`() = runTest {
         val vm = vm()
         vm.start(incomingAudio) // ringing incoming, id call-9
