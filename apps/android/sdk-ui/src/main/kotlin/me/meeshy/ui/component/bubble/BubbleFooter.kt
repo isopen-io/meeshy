@@ -53,6 +53,7 @@ internal fun BubbleMetaTrailing(
     metaColor: Color,
     modifier: Modifier = Modifier,
     readTint: Color? = null,
+    onFill: Boolean = false,
     onShowReadStatus: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     retryBandShown: Boolean = true,
@@ -87,6 +88,7 @@ internal fun BubbleMetaTrailing(
                 sendStartedAtIso = content.createdAtIso,
                 uploadPieces = if (content.isPending) content.uploadPieces() else emptyList(),
                 onShowReadStatus = onShowReadStatus,
+                onFill = onFill,
             )
         }
         if (onRetry != null && DeliveryGlyphs.footerShowsRetry(model.isFailed, retryBandShown)) {

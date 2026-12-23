@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Combine
 import Testing
 @testable import MeeshyUI
 
@@ -89,5 +90,46 @@ struct PlaybackHoldAdjustTests {
         let live = AudioPlayerView.progressDisplay(liveProgress: 0.5, liveCurrentTime: 30, restingProgress: 1,
                                                    resumePosition: nil, totalDuration: 60)
         #expect(live.counterElapsed == 30)
+    }
+
+    @Test("la vitesse ne s'écrit pas au-dessus du bouton quand l'hôte la montre déjà ; le volume, toujours (#26102)")
+    func readout_neverRepeatsTheSpeedOfTheHost() {
+        let speed = PlaybackReadout.speed(.x1_5)
+        #expect(PlaybackReadout.shown(speed, axis: .speed, showsSpeed: false) == nil)
+        #expect(PlaybackReadout.shown(speed, axis: .speed, showsSpeed: true) == speed)
+        let volume = PlaybackReadout.volume(0.7)
+        #expect(PlaybackReadout.shown(volume, axis: .volume, showsSpeed: false) == volume)
+        #expect(PlaybackReadout.shown(nil, axis: nil, showsSpeed: true) == nil)
+    }
+
+    @Test("le volume porte son glyphe : son pourcentage ne se confond pas avec l'avancement")
+    func readout_volumeCarriesItsGlyph() {
+        #expect(PlaybackReadout.volume(0.7).symbol == "speaker.wave.2.fill")
+        #expect(PlaybackReadout.volume(0).symbol == "speaker.slash.fill")
+        #expect(PlaybackReadout.speed(.x1_0).symbol == nil)
+    }
+}
+
+@Suite("La durée d'un média dans un fil")
+struct MediaDurationRevealTests {
+
+    @Test("elle se montre au défilement ou à la lecture, jamais au repos (#26102)")
+    func law() {
+        #expect(!MediaDurationRevealLaw.isShown(revealed: false, isPlaying: false))
+        #expect(MediaDurationRevealLaw.isShown(revealed: true, isPlaying: false))
+        #expect(MediaDurationRevealLaw.isShown(revealed: false, isPlaying: true))
+    }
+
+    @Test("le signal ne publie qu'au changement : une image de défilement ne redessine rien")
+    @MainActor
+    func reveal_publishesOnlyOnChange() {
+        let reveal = MediaDurationReveal()
+        var changes = 0
+        let subscription = reveal.objectWillChange.sink { changes += 1 }
+        for _ in 0..<5 { reveal.set(true) }
+        #expect(changes == 1 && reveal.isRevealed)
+        reveal.set(false)
+        #expect(changes == 2 && !reveal.isRevealed)
+        subscription.cancel()
     }
 }

@@ -35,6 +35,8 @@ public struct SwipeAction: Identifiable {
 // • Re-swipe dans la direction inverse pour fermer
 // • Trois actions au plus par côté ; une seule ligne ouverte à la fois, qui revient
 //   en place au toucher ailleurs, au défilement et quand elle quitte l'écran (#10579)
+// • `allowsFullSwipe` : forcer au-delà des boutons étire l'action du bord ; au seuil
+//   elle prend toute la place, et le lâcher la déclenche (#26085)
 //
 public struct SwipeableRow<Content: View>: View {
     public let content: Content
@@ -45,6 +47,9 @@ public struct SwipeableRow<Content: View>: View {
     /// Position d'ouverture persistante (> 0 = leading ouvert, < 0 = trailing ouvert)
     @State private var openOffset: CGFloat = 0
     @State private var rowID = UUID()
+    /// Mesurée seulement pendant un balayage : au repos, aucune ligne ne porte de lecteur.
+    @State private var rowWidth: CGFloat = 0
+    private let allowsFullSwipe: Bool
     private let coordinator: SwipeRowCoordinator
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -62,11 +67,13 @@ public struct SwipeableRow<Content: View>: View {
     public init(
         leadingActions: [SwipeAction] = [],
         trailingActions: [SwipeAction] = [],
+        allowsFullSwipe: Bool = false,
         coordinator: SwipeRowCoordinator = .shared,
         @ViewBuilder content: () -> Content
     ) {
         self.leadingActions = SwipeRowRules.capped(leadingActions)
         self.trailingActions = SwipeRowRules.capped(trailingActions)
+        self.allowsFullSwipe = allowsFullSwipe
         self.coordinator = coordinator
         self.content = content()
     }
@@ -76,18 +83,29 @@ public struct SwipeableRow<Content: View>: View {
     private var totalLeadingWidth: CGFloat { CGFloat(leadingActions.count) * actionWidth }
     private var totalTrailingWidth: CGFloat { CGFloat(trailingActions.count) * actionWidth }
 
-    /// Offset visuel avec rubber-banding au-delà des limites de la zone d'action
+    /// Le bord dont l'action partirait si le doigt se levait à `position`.
+    private func edgeArmed(at position: CGFloat) -> SwipeRowEdge? {
+        guard allowsFullSwipe else { return nil }
+        return SwipeRowRules.armedEdge(
+            position: position, leadingZone: totalLeadingWidth, trailingZone: totalTrailingWidth, rowWidth: rowWidth
+        )
+    }
+
+    private var armedEdge: SwipeRowEdge? { edgeArmed(at: openOffset + dragOffset) }
+
+    /// Offset visuel : au-delà de la zone d'action, l'élastique freine — sauf si le
+    /// balayage complet est permis, où la ligne suit encore le doigt.
     private var effectiveOffset: CGFloat {
         let raw = openOffset + dragOffset
         if raw > 0 {
             guard !leadingActions.isEmpty else { return dragOffset * rubberFactor }
-            if raw > totalLeadingWidth {
+            if raw > totalLeadingWidth, !allowsFullSwipe {
                 return totalLeadingWidth + (raw - totalLeadingWidth) * rubberFactor
             }
         } else if raw < 0 {
             guard !trailingActions.isEmpty else { return dragOffset * rubberFactor }
             let abs = -raw
-            if abs > totalTrailingWidth {
+            if abs > totalTrailingWidth, !allowsFullSwipe {
                 return -(totalTrailingWidth + (abs - totalTrailingWidth) * rubberFactor)
             }
         }
@@ -147,6 +165,10 @@ public struct SwipeableRow<Content: View>: View {
         // y pose ses chips de catégorie, d'étiquettes, de mode et d'effectif).
         .clipShape(SwipeableRowClip())
         .background { if openOffset != 0 { openFrameReader } }
+        .background { if allowsFullSwipe, effectiveOffset != 0 { rowWidthReader } }
+        .adaptiveOnChange(of: armedEdge) { _, edge in
+            if edge != nil { HapticFeedback.medium() }
+        }
         .onPreferenceChange(SwipeOpenRowFrameKey.self) { frame in
             MainActor.assumeIsolated { coordinator.rowFrameDidChange(rowID, frame: frame) }
         }
@@ -164,14 +186,28 @@ public struct SwipeableRow<Content: View>: View {
         }
     }
 
+    private var rowWidthReader: some View {
+        GeometryReader { proxy in
+            Color.clear.adaptiveOnChange(of: proxy.size.width, initial: true) { _, width in rowWidth = width }
+        }
+    }
+
     // MARK: - Fonds d'action
+
+    private func cellWidth(_ index: Int, of count: Int, reveal: CGFloat, on edge: SwipeRowEdge) -> CGFloat {
+        guard allowsFullSwipe else { return actionWidth }
+        return SwipeRowRules.cellWidth(
+            index: index, count: count, reveal: reveal, base: actionWidth, isArmed: armedEdge == edge
+        )
+    }
 
     private var leadingBackground: some View {
         HStack(spacing: 0) {
             ForEach(Array(leadingActions.enumerated()), id: \.element.id) { index, action in
                 let localReveal = max(0, leadingReveal - CGFloat(index) * actionWidth)
                 let progress = min(localReveal / actionWidth, 1.0)
-                actionCell(action, progress: progress) {
+                let width = cellWidth(index, of: leadingActions.count, reveal: leadingReveal, on: .leading)
+                actionCell(action, progress: progress, width: width) {
                     action.action()
                     close()
                 }
@@ -188,7 +224,8 @@ public struct SwipeableRow<Content: View>: View {
                 let origIdx = trailingActions.count - 1 - revIdx
                 let localReveal = max(0, trailingReveal - CGFloat(origIdx) * actionWidth)
                 let progress = min(localReveal / actionWidth, 1.0)
-                actionCell(action, progress: progress) {
+                let width = cellWidth(origIdx, of: trailingActions.count, reveal: trailingReveal, on: .trailing)
+                actionCell(action, progress: progress, width: width) {
                     action.action()
                     close()
                 }
@@ -197,7 +234,9 @@ public struct SwipeableRow<Content: View>: View {
     }
 
     /// Cellule d'action tapable : scale 0.4→1.0 au fil de la révélation
-    private func actionCell(_ action: SwipeAction, progress: CGFloat, onTap: @escaping () -> Void) -> some View {
+    private func actionCell(
+        _ action: SwipeAction, progress: CGFloat, width: CGFloat, onTap: @escaping () -> Void
+    ) -> some View {
         Button(action: onTap) {
             ZStack {
                 action.color
@@ -212,8 +251,9 @@ public struct SwipeableRow<Content: View>: View {
                 .meeshyAnimation(MeeshyAnimation.springFast, value: progress)
             }
         }
-        .frame(width: actionWidth)
-        .opacity(min(progress * 2.5, 1.0))
+        .frame(width: width)
+        .clipped()
+        .opacity(width > 0 ? min(progress * 2.5, 1.0) : 0)
         .buttonStyle(.plain)
         .accessibilityLabel(action.label)
     }
@@ -249,6 +289,12 @@ public struct SwipeableRow<Content: View>: View {
 
         // Ignore vertical-dominant drags (scroll) — ne pas ouvrir les swipe actions
         guard abs(translation) > abs(value.translation.height) else { return }
+
+        if let edge = edgeArmed(at: openOffset + translation) {
+            (edge == .leading ? leadingActions : trailingActions).first?.action()
+            close()
+            return
+        }
 
         if openOffset == 0 {
             // Fermé : décider d'ouvrir

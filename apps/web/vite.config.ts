@@ -18,6 +18,7 @@ import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
 import { buildOutcome } from './vite/build-outcome.js';
 import { assetFileNames, CHUNK_FILE_NAMES, chunkManifest } from './vite/chunk-manifest.js';
+import { isSmallLaw } from './vite/small-laws.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -874,6 +875,18 @@ export default defineConfig({
            */
           if (/\/src\/lib\/(view\/conversation|api\/preferences)\.ts$/.test(id)) return 'core';
           if (/\/utils\/game\/(levels|level-steps|level-wire|mint|rarity|boosts|personal-mission|photo-moments|photo-catch-up|attention)\.[jt]s$/.test(id)) return 'game-law';
+          /* LES PETITES LOIS ET LES GLYPHES D'IMAGER (#26086) — lus par l'atelier, le peintre et la face d'une carte de
+             contenu, donc trois morceaux à part et autant de noms dans la table de préchargement de l'entrée. Un nom pour
+             la famille : 89,02 → 88,99 Ko à la première peinture. `imager-door.ts` n'en est PAS : un groupe nommé entraîne
+             ses dépendances, et le coordinateur des lecteurs y entrerait (mesuré : 92,55 Ko). */
+          if (/\/components\/glyphs-(content|export)-card\.tsx?$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
+          /**
+           * LES LOIS MINUSCULES (#26091) — des modules purs, sans import, de moins de 200 octets chacun, lus par les écrans
+           * (`vite/small-laws.ts`). Rolldown en faisait autant de morceaux, donc autant de noms dans la table de
+           * préchargement que porte l'entrée : à 88,99 Ko pour un plafond de 89, un seul morceau partagé de plus faisait
+           * rougir la garde (mesuré en CI : 89,03 Ko).
+           */
+          if (isSmallLaw(id)) return 'small-laws';
           return undefined;
         },
       },

@@ -8,7 +8,9 @@ import {
   ROW_SWIPE_MAX_ACTIONS,
   ROW_SWIPE_YIELDS,
   conversationRowSwipeSides,
+  rowSwipeArmed,
   rowSwipeEngages,
+  rowSwipeFullDistance,
   rowSwipePaint,
   rowSwipeProgress,
   rowSwipeOffset,
@@ -102,6 +104,28 @@ describe('conversationRowSwipeSides — les côtés et leurs actions', () => {
 
 const WIDTHS = { leading: 152, trailing: 228 };
 
+describe('rowSwipeArmed — forcer le balayage déclenche l’action du bord (#26085)', () => {
+  const widths = { leading: 76, trailing: 152 };
+
+  test('le seuil est la moitié de la ligne, jamais moins que la zone + 56 px, jamais plus de 280 px pour une petite zone', () => {
+    expect(rowSwipeFullDistance({ zone: 152, rowWidth: 440 })).toBe(220);
+    expect(rowSwipeFullDistance({ zone: 152, rowWidth: 320 })).toBe(208);
+    expect(rowSwipeFullDistance({ zone: 76, rowWidth: 1000 })).toBe(280);
+  });
+
+  test('armé au seuil, du côté balayé, et désarmé dès qu’on revient en deçà', () => {
+    const armed = (dx: number, base = 0) => rowSwipeArmed({ base, dx, widths, rowWidth: 440 });
+    expect(armed(-219)).toBeNull();
+    expect(armed(-220)).toBe('trailing');
+    expect(armed(220)).toBe('leading');
+    expect(armed(-68, -152)).toBe('trailing');
+  });
+
+  test('un côté sans action ne s’arme jamais', () => {
+    expect(rowSwipeArmed({ base: 0, dx: 900, widths: { leading: 0, trailing: 152 }, rowWidth: 440 })).toBeNull();
+  });
+});
+
 describe('rowSwipeEngages — la dominante horizontale', () => {
   test('un glissé horizontal franc engage, dans les deux sens', () => {
     expect(rowSwipeEngages(40, 4)).toBe(true);
@@ -121,9 +145,9 @@ describe('rowSwipeOffset — la ligne suit le doigt, puis l’élastique', () =>
     expect(rowSwipeOffset({ base: 0, dx: -200, widths: WIDTHS })).toBe(-200);
   });
 
-  test('au-delà de la zone, l’élastique freine à 18 %', () => {
-    expect(rowSwipeOffset({ base: 0, dx: 252, widths: WIDTHS })).toBeCloseTo(152 + 100 * 0.18);
-    expect(rowSwipeOffset({ base: 0, dx: -328, widths: WIDTHS })).toBeCloseTo(-(228 + 100 * 0.18));
+  test('#26085 — au-delà de la zone, la ligne suit encore le doigt : l’action du bord s’étire', () => {
+    expect(rowSwipeOffset({ base: 0, dx: 252, widths: WIDTHS })).toBe(252);
+    expect(rowSwipeOffset({ base: 0, dx: -328, widths: WIDTHS })).toBe(-328);
   });
 
   test('un côté sans action ne s’ouvre pas : il résiste dès le premier pixel', () => {

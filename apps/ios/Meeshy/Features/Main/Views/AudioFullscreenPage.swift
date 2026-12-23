@@ -526,7 +526,8 @@ struct AudioFullscreenPage: View, Equatable {
             onOpenFullscreen: nil,
             size: .s48,
             inFullscreen: true,
-            adjustment: player.playbackAdjustment
+            adjustment: player.playbackAdjustment,
+            showsHeldSpeed: false
         )
     }
 
@@ -579,7 +580,7 @@ struct AudioFullscreenPage: View, Equatable {
         }
         .playbackHoldAdjust(
             PlaybackAdjustment(speed: speed, onSpeed: { onChromeInteraction(); player.setSpeed($0) }),
-            isDark: isDark, showsReadout: false,
+            isDark: isDark, showsSpeed: false,
             onTap: { onChromeInteraction(); player.setSpeed(AudioFullscreenSpeed.next(after: player.speed)) }
         )
     }

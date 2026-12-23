@@ -37,8 +37,77 @@ extension MessageCardExportSheet {
         }
     }
 
+    // MARK: - L'extrait (#26087)
+
+    /// Le média dont on tire l'extrait — `nil` : une image fixe.
+    var clipSourceID: String? {
+        output == .image ? nil : MessageCardMotionPlan.source(of: movingMedia)?.id
+    }
+
+    /// La vidéo du contenu à lire avant de l'écouter ou de l'exporter — le fond choisi est déjà sur l'appareil.
+    var clipVideo: MessageCardSubjectMedia? {
+        guard let id = clipSourceID, id != MessageCardBackdrop.mediaID else { return nil }
+        return subject.media.first { $0.media.id == id && $0.media.kind == .video && !$0.fileURL.isEmpty }
+    }
+
+    /// Ce qui suit l'extrait : son fichier, son écoute, et la facette qui le règle.
+    var clipWatch: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .task(id: clipVideo?.fileURL) { await loadClip() }
+            // Une autre sortie, un autre média : le passage repart du début.
+            .adaptiveOnChange(of: "\(output.rawValue)|\(clip.isEmpty ? "" : clipSourceID ?? "")") { _, _ in clipChoice = ImagerClipChoice() }
+            .adaptiveOnChange(of: renderKey) { _, _ in clipPlayer.stop() }
+            // Choisir Vidéo ou GIF mène à ce qu'on en garde.
+            .adaptiveOnChange(of: output) { _, chosen in
+                guard outputChosen, chosen != .image, ImagerFacet.clip.isOffered(for: facts) else { return }
+                openFacet(.clip)
+            }
+            .onDisappear {
+                clipPlayer.stop()
+                clipFile?.discard()
+            }
+    }
+
+    var clipAwaited: Bool { clipVideo.map { $0.media.id != clipFile?.id } ?? false }
+
+    func loadClip() async {
+        guard let wanted = clipVideo, clipFile?.id != wanted.media.id || clipFile?.url == nil else { return }
+        let file = await Task(priority: .userInitiated) { @concurrent in await ImagerClipFile.load(wanted) }.value
+        guard !Task.isCancelled else { return file.discard() }
+        clipFile?.discard()
+        clipFile = file
+    }
+
+    /// Les vidéos de la carte et ce qu'on y entend : celle qui mène l'extrait le
+    /// suit, le fond choisi boucle sous elle, muet.
+    private var motionSource: MessageCardMotionSource {
+        let lead = clipSourceID
+        var videos: [MessageCardMotionSource.Video] = []
+        if let video = clipVideo, let file = clipFile, file.id == video.media.id, let url = file.url {
+            videos.append(.init(id: video.media.id, file: url, leads: true))
+        }
+        if let file = chosenBackdrop?.videoFile {
+            videos.append(.init(id: MessageCardBackdrop.mediaID, file: file, leads: lead == MessageCardBackdrop.mediaID))
+        }
+        return MessageCardMotionSource(videos: videos, sound: loadedMedia.soundFile(of: subject.media) ?? videos.first(where: \.leads)?.file)
+    }
+
+    /// Joue le passage choisi dans l'aperçu, son compris.
+    func listen() {
+        guard let plan = motionPlan, !clipAwaited, let size = rendered?.size, size.width > 0, size.height > 0 else { return }
+        let width = min(720, Double(size.width))
+        let even: (Double) -> Int = { max(2, Int($0) / 2 * 2) }
+        clipPlayer.play(ImagerClipScene(input: input(for: format), pictures: paintedPictures, source: motionSource,
+                                        window: ImagerClipWindow(start: plan.start, duration: plan.duration),
+                                        pixelWidth: even(width), pixelHeight: even(width * Double(size.height / size.width))))
+    }
+
+    // MARK: - Enregistrer et partager
+
     /// Enregistrer et Partager : la progression d'une animation se lit SUR le
-    /// bouton qui l'a lancée, nulle part ailleurs (#25399).
+    /// bouton qui l'a lancée, nulle part ailleurs (#25399) ; pendant ce temps,
+    /// l'autre annule la création (#26087).
     var actions: some View {
         MeeshyButtonPair {
             actionButton(.gallery, title: MessageCardExportText.text("export.card.save", "Enregistrer"),
@@ -49,19 +118,41 @@ extension MessageCardExportSheet {
         }
         // « Partager » s'écrit en blanc : son verre reste foncé dans les deux apparences.
         .meeshyGlassTone(.deep)
-        .disabled(!canSave || isLeaving)
     }
 
+    @ViewBuilder
     private func actionButton(_ destination: Destination, title: String, systemImage: String,
                               kind: MeeshyButtonKind, perform: @escaping () -> Void) -> some View {
-        let progress = Self.progress(on: destination, running: motion.value, launchedTo: motion.destination)
-        return MeeshyButton(title, systemImage: systemImage, kind: kind, width: .fill,
-                            tint: kind == .accent ? accent : nil, action: perform) {
-            if progress != nil || pendingExport == destination {
-                MeeshyProgressRing(progress: progress, label: nil, diameter: MeeshyIconSize.xl, showsPercent: false)
+        if Self.cancels(destination, running: motion.value, launchedTo: motion.destination) {
+            MeeshyButton(MessageCardExportText.text("export.card.motion.cancel", "Annuler la création"),
+                         kind: .glass, width: .fill, action: cancelMotion)
+                .accessibilityIdentifier("imager.motion.cancel")
+        } else {
+            let progress = Self.progress(on: destination, running: motion.value, launchedTo: motion.destination)
+            let percent = progress.map { $0.formatted(.percent.precision(.fractionLength(0))) }
+            MeeshyButton(percent ?? title, systemImage: percent == nil ? systemImage : nil, kind: kind, width: .fill,
+                         tint: kind == .accent ? accent : nil, action: perform) {
+                if progress != nil || pendingExport == destination {
+                    MeeshyProgressRing(progress: progress, label: nil, diameter: MeeshyIconSize.xl, showsPercent: false)
+                }
             }
+            .accessibilityLabel(title)
+            .accessibilityValue(Text(verbatim: percent ?? ""))
+            .disabled(!canSave || isLeaving)
         }
-        .accessibilityValue(progress.map { Text($0, format: .percent.precision(.fractionLength(0))) } ?? Text(verbatim: ""))
+    }
+
+    /// Le bouton qui n'a PAS lancé l'animation en cours l'annule.
+    static func cancels(_ destination: Destination, running: Double?, launchedTo: Destination?) -> Bool {
+        running != nil && launchedTo != nil && launchedTo != destination
+    }
+
+    /// Tout s'arrête sans un mot : ni avis, ni fichier.
+    private func cancelMotion() {
+        motionTask?.cancel()
+        motionTask = nil
+        motion.end()
+        busy = false
     }
 
     /// L'avancement que porte le bouton `destination` : celui de l'animation en
@@ -73,7 +164,7 @@ extension MessageCardExportSheet {
 
     /// La carte est peinte — et, pour une vidéo, sa voix est là : jamais une vidéo muette (revue #8979).
     var canSave: Bool {
-        ready && !leadPending && (output != .video || scrollPlan != nil || loadedMedia.hearsThePaintedSound(of: subject.media))
+        ready && !leadPending && !clipAwaited && (output != .video || scrollPlan != nil || loadedMedia.hearsThePaintedSound(of: subject.media))
     }
 
     enum Destination { case gallery, share }
@@ -153,46 +244,15 @@ extension MessageCardExportSheet {
     private func animate(to destination: Destination) {
         if scrollPlan != nil { return scroll(to: destination) }
         guard let plan = motionPlan, canSave else { return }
-        busy = true
-        notice = nil
-        motion.value = 0
-        motion.destination = destination
+        guard clipVideo == nil || clipFile?.url != nil else {
+            Task { await loadClip() }
+            return finish(.failed)
+        }
         let input = input(for: format)
         let pictures = paintedPictures
-        let audioFile = loadedMedia.soundFile(of: subject.media)
-        let shownVideo = paintedMedia.first { $0.kind == .video }?.id
-        let video = subject.media.first { $0.media.id == shownVideo }
-        let backdropVideo = chosenBackdrop?.videoFile
-        let box = motion
-        let progress: @Sendable (Double) -> Void = { value in
-            Task { @MainActor in box.value = value }
-        }
-        motionTask = Task {
-            do {
-                var videoFile: URL?
-                var videoID = video?.media.id
-                if let video {
-                    videoFile = await Task.detached(priority: .userInitiated) {
-                        await MessageCardMediaLoader.localFile(video.fileURL, kind: .video)
-                    }.value
-                } else if let backdropVideo {
-                    videoFile = backdropVideo
-                    videoID = MessageCardBackdrop.mediaID
-                }
-                let source = MessageCardMotionSource(videoFile: videoFile, videoID: videoID, audioFile: audioFile)
-                let file = try await Task.detached(priority: .userInitiated) {
-                    try await MessageCardMotionExporter.export(input: input, pictures: pictures, plan: plan, source: source, progress: progress)
-                }.value
-                try Task.checkCancellation()
-                await deliver(file, output: plan.output, to: destination)
-            } catch is CancellationError {
-                busy = false
-                motion.value = nil
-            } catch {
-                busy = false
-                motion.value = nil
-                finish(.failed)
-            }
+        let source = motionSource
+        film(to: destination, output: plan.output) { progress in
+            try await MessageCardMotionExporter.export(input: input, pictures: pictures, plan: plan, source: source, progress: progress)
         }
     }
 
@@ -200,43 +260,48 @@ extension MessageCardExportSheet {
     /// les vidéos du message et le fond choisi bouclent dessous.
     private func scroll(to destination: Destination) {
         guard canSave, let plan = scrollPlan else { return }
-        busy = true
-        notice = nil
-        motion.value = 0
-        motion.destination = destination
         let input = input(for: format)
         let pictures = paintedPictures
         let speed = scrollSpeed
         let shownVideos = Set(paintedMedia.filter { $0.kind == .video }.map(\.id))
         let attached = subject.media.filter { shownVideos.contains($0.media.id) }
         let backdrop = chosenBackdrop?.videoFile.map { MessageCardScrollVideo(id: MessageCardBackdrop.mediaID, file: $0) }
-        let box = motion
-        let progress: @Sendable (Double) -> Void = { value in
-            Task { @MainActor in box.value = value }
+        film(to: destination, output: plan.output) { progress in
+            var videos = backdrop.map { [$0] } ?? []
+            for item in attached {
+                let file = await Task(priority: .userInitiated) { @concurrent in
+                    await MessageCardMediaLoader.localFile(item.fileURL, kind: .video)
+                }.value
+                if let file { videos.append(MessageCardScrollVideo(id: item.media.id, file: file)) }
+            }
+            try Task.checkCancellation()
+            return try await MessageCardScrollExporter.export(input: input, pictures: pictures, speed: speed,
+                                                              output: plan.output, videos: videos, progress: progress)
         }
+    }
+
+    /// Un export animé, du premier pour cent au fichier rendu. Annulé, il se tait :
+    /// la main est déjà rendue, et son fichier s'efface.
+    private func film(to destination: Destination, output: MessageCardOutput,
+                      make: @escaping @MainActor (@escaping @Sendable (Double) -> Void) async throws -> URL) {
+        clipPlayer.stop()
+        busy = true
+        notice = nil
+        let progress = motion.begin(for: destination)
+        let run = motion.run
         motionTask = Task {
             do {
-                var videos = backdrop.map { [$0] } ?? []
-                for item in attached {
-                    let file = await Task(priority: .userInitiated) { @concurrent in
-                        await MessageCardMediaLoader.localFile(item.fileURL, kind: .video)
-                    }.value
-                    if let file { videos.append(MessageCardScrollVideo(id: item.media.id, file: file)) }
+                let file = try await make(progress)
+                guard !Task.isCancelled, motion.isRunning(run) else {
+                    try? FileManager.default.removeItem(at: file)
+                    return
                 }
-                let ready = videos
-                let file = try await Task(priority: .userInitiated) { @concurrent in
-                    try await MessageCardScrollExporter.export(input: input, pictures: pictures, speed: speed,
-                                                               output: plan.output, videos: ready, progress: progress)
-                }.value
-                try Task.checkCancellation()
-                await deliver(file, output: plan.output, to: destination)
-            } catch is CancellationError {
-                busy = false
-                motion.value = nil
+                await deliver(file, output: output, to: destination)
             } catch {
+                guard !Task.isCancelled, motion.isRunning(run) else { return }
                 busy = false
-                motion.value = nil
-                finish(.failed)
+                motion.end()
+                if !(error is CancellationError) { finish(.failed) }
             }
         }
     }
@@ -245,7 +310,7 @@ extension MessageCardExportSheet {
         let named = FileManager.default.temporaryDirectory.appendingPathComponent(MessageCardSubject.fileName(at: Date(), output: output))
         try? FileManager.default.removeItem(at: named)
         let url = (try? FileManager.default.moveItem(at: file, to: named)) != nil ? named : file
-        motion.value = nil
+        motion.end()
         switch destination {
         case .share:
             busy = false

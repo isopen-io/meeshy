@@ -74,6 +74,8 @@ nonisolated struct GallerySceneItem: Equatable {
     var author: StoryExportAuthor? = nil
     /// La couleur d'auteur sur laquelle une scène sans fond se lit (#14258).
     var sceneFloorHex: String? = nil
+    /// Le type servi du post porteur (« POST », « REEL »…), que la carte « Imager » nomme.
+    var contentType: String? = nil
 
     /// La scène elle-même, et non le document entier : deux pages d'un même
     /// document ne diffèrent que par elle, et comparer le document ferait payer
@@ -429,6 +431,7 @@ nonisolated struct PostGalleryLot {
         item.authorUsername = post.authorUsername
         item.author = post.savedWorkAuthor
         item.sceneFloorHex = post.storyAccentHex
+        item.contentType = post.type
         item.timeline = GallerySceneTimeline.duration(moves: item.moves) { [item] in
             item.renderableSlide(preferredLanguages: []).computedTotalDuration()
         }

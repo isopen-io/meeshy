@@ -14,6 +14,9 @@ public data class SwipeRowFrame(
     public fun contains(x: Float, y: Float): Boolean = x >= left && x < right && y >= top && y < bottom
 }
 
+/** Le bord dont l'action partirait au lacher (#26085). */
+public enum class SwipeRowEdge { LEADING, TRAILING }
+
 /**
  * Loi des rangees glissantes (iOS `SwipeableRow` + `SwipeRowRules`), en dp. Convention : un decalage
  * POSITIF revele les actions de debut de ligne (leading), un decalage NEGATIF celles de fin (trailing),
@@ -28,23 +31,58 @@ public object SwipeRowLaw {
     public const val MINIMUM_DISTANCE_DP: Float = 22f
     public const val CELL_MIN_SCALE: Float = 0.4f
 
+    /** Balayage complet (#26085), memes valeurs qu'iOS `SwipeRowRules`. */
+    public const val FULL_SWIPE_MARGIN_DP: Float = 56f
+    public const val FULL_SWIPE_FRACTION: Float = 0.5f
+    public const val FULL_SWIPE_CAP_DP: Float = 280f
+
     private const val OPEN_MIN_TRANSLATION = 20f
     private const val CLOSE_MIN_TRANSLATION = 10f
 
     public fun <T> capped(actions: List<T>): List<T> = actions.take(MAX_ACTIONS_PER_SIDE)
 
-    /** Decalage visuel avec rubber-banding au-dela de la zone d'action. */
-    public fun effectiveOffset(openOffset: Float, drag: Float, leadingWidth: Float, trailingWidth: Float): Float {
+    /**
+     * Decalage visuel : au-dela de la zone d'action, l'elastique freine, sauf si le balayage complet est
+     * permis ([fullSwipe]) ou la ligne suit encore le doigt.
+     */
+    public fun effectiveOffset(
+        openOffset: Float,
+        drag: Float,
+        leadingWidth: Float,
+        trailingWidth: Float,
+        fullSwipe: Boolean = false,
+    ): Float {
         val raw = openOffset + drag
         if (raw > 0f) {
             if (leadingWidth <= 0f) return drag * RUBBER_FACTOR
-            if (raw > leadingWidth) return leadingWidth + (raw - leadingWidth) * RUBBER_FACTOR
+            if (raw > leadingWidth && !fullSwipe) return leadingWidth + (raw - leadingWidth) * RUBBER_FACTOR
         } else if (raw < 0f) {
             if (trailingWidth <= 0f) return drag * RUBBER_FACTOR
             val magnitude = -raw
-            if (magnitude > trailingWidth) return -(trailingWidth + (magnitude - trailingWidth) * RUBBER_FACTOR)
+            if (magnitude > trailingWidth && !fullSwipe) return -(trailingWidth + (magnitude - trailingWidth) * RUBBER_FACTOR)
         }
         return raw
+    }
+
+    /** La distance qui arme l'action du bord : la moitie de la ligne, plafonnee, toujours au-dela des boutons. */
+    public fun fullSwipeDistance(zone: Float, rowWidth: Float): Float =
+        max(zone + FULL_SWIPE_MARGIN_DP, min(rowWidth * FULL_SWIPE_FRACTION, FULL_SWIPE_CAP_DP))
+
+    /** Le bord arme a [position]. Seule la DISTANCE arme : un jet rapide ne declenche jamais. */
+    public fun armedEdge(position: Float, leadingWidth: Float, trailingWidth: Float, rowWidth: Float): SwipeRowEdge? {
+        val zone = if (position > 0f) leadingWidth else trailingWidth
+        if (zone <= 0f || abs(position) < fullSwipeDistance(zone, rowWidth)) return null
+        return if (position > 0f) SwipeRowEdge.LEADING else SwipeRowEdge.TRAILING
+    }
+
+    /**
+     * Largeur de la cellule de rang [index] (0 = au bord) : au-dela de la zone, l'action du bord prend SEULE
+     * la largeur en plus ; [collapse] (0..1) replie les autres dans la sienne quand le seuil est franchi.
+     */
+    public fun cellWidth(index: Int, count: Int, reveal: Float, collapse: Float): Float {
+        if (index > 0) return ACTION_WIDTH_DP * (1f - collapse)
+        val stretch = max(0f, reveal - count * ACTION_WIDTH_DP)
+        return ACTION_WIDTH_DP + stretch + (count - 1) * ACTION_WIDTH_DP * collapse
     }
 
     /** Position d'arret au relacher : `0` ferme, `leadingWidth` ou `-trailingWidth` ouvert. */

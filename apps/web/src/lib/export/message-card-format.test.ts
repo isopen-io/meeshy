@@ -20,13 +20,14 @@ describe('le format par défaut d’une carte d’export', () => {
       template: 'manuscrit.plume.fil',
       showConversationTitle: true,
       showDate: true,
-      anonymizeQuoted: true,
+      quotedIdentity: 'particles',
       aspect: 'landscape',
       header: 'letters',
       authorsAt: 'end',
       tilt: 'left',
       showTimes: true,
-      usePseudonyms: true,
+      replyIdentity: 'strike',
+      kindBadge: 'icon',
       mediaLayout: 'right',
       mediaArrangement: 'hero',
       showsMediaAuthor: true,
@@ -46,12 +47,16 @@ describe('le format par défaut d’une carte d’export', () => {
     expect(parseMessageCardFormat('"aurore"')).toBeNull();
     expect(parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, template: 'neon.rond.orbite' }))).toBeNull();
     expect(parseMessageCardFormat(JSON.stringify({ style: 'aurore', showConversationTitle: false, showAuthors: true, showDate: false }))).toBeNull();
-    expect(parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, anonymizeReply: 'oui' }))).toBeNull();
+    expect(parseMessageCardFormat(JSON.stringify({ ...legacyToggles, anonymizeReply: 'oui' }))).toBeNull();
   });
 
   test('un défaut enregistré AVANT l’onglet Frame se relit, complété des réglages par défaut', () => {
     const before = { template: 'manuscrit.plume.fil', showConversationTitle: true, showAuthors: true, showDate: false, anonymizeQuoted: false, anonymizeReply: true };
-    expect(parseMessageCardFormat(JSON.stringify(before))).toEqual({ ...INITIAL_MESSAGE_CARD_FORMAT, ...before, template: 'manuscrit.plume.fil' });
+    expect(parseMessageCardFormat(JSON.stringify(before))).toEqual({ ...INITIAL_MESSAGE_CARD_FORMAT, template: 'manuscrit.plume.fil', showConversationTitle: true, replyIdentity: 'anonymous' });
+  });
+
+  test('un masque inconnu se relit « Anonyme » : un format abîmé ne dévoile personne', () => {
+    expect(parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, replyIdentity: 'pixels' }))?.replyIdentity).toBe('anonymous');
   });
 
   test('un réglage de cadre inconnu retombe sur sa valeur par défaut, sans perdre le reste', () => {
@@ -88,25 +93,25 @@ describe('le format par défaut d’une carte d’export', () => {
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, mediaArrangement: 'wave' })).toBe(false);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, showsMediaAuthor: true })).toBe(false);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, aspect: 'story' })).toBe(false);
-    expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, usePseudonyms: true })).toBe(false);
+    expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, kindBadge: 'full' })).toBe(false);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT })).toBe(true);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, showDate: true })).toBe(false);
-    expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, anonymizeQuoted: true })).toBe(false);
+    expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, quotedIdentity: 'blur' })).toBe(false);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, template: 'minuit.affiche.fleche' })).toBe(false);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, null)).toBe(false);
   });
 
-  test('la forme et la place du lien se relisent ; un défaut d’avant prend la carte, sous le texte', () => {
+  test('la forme et la place du lien se relisent ; un défaut d’avant prend la carte du contenu, sous le texte', () => {
     const kept = parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, linkForm: 'banner', linkPlace: 'above' }));
     expect([kept?.linkForm, kept?.linkPlace]).toEqual(['banner', 'above']);
     const { linkForm: _form, linkPlace: _place, ...before } = INITIAL_MESSAGE_CARD_FORMAT;
     const older = parseMessageCardFormat(JSON.stringify(before));
-    expect([older?.linkForm, older?.linkPlace]).toEqual(['card', 'below']);
+    expect([older?.linkForm, older?.linkPlace]).toEqual(['content', 'below']);
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, linkForm: 'chip' })).toBe(false);
   });
 
   test('par défaut, les auteurs sont nommés et personne n’est anonymisé', () => {
-    expect(INITIAL_MESSAGE_CARD_FORMAT.showAuthors).toBe(true);
-    expect(INITIAL_MESSAGE_CARD_FORMAT.anonymizeQuoted || INITIAL_MESSAGE_CARD_FORMAT.anonymizeReply).toBe(false);
+    expect([INITIAL_MESSAGE_CARD_FORMAT.replyIdentity, INITIAL_MESSAGE_CARD_FORMAT.quotedIdentity]).toEqual(['name', 'name']);
+    expect(INITIAL_MESSAGE_CARD_FORMAT.kindBadge).toBe('none');
   });
 });

@@ -1,11 +1,13 @@
 import { cardLinkFace, type CardLinkForm, type CardLinkPlace, type CardLinkPreview } from './imager-link';
+import { layoutContentCard, type CardLinkContent } from './message-card-content-card';
 import type { CardOp } from './message-card-ops';
 import { canvasFont, type CardPalette } from './message-card-templates';
 import { textDirection, truncateLines, wrapText, type Measure } from './message-card-text';
 
 /**
  * **LE BLOC D'UN LIEN SUR UNE CARTE** (#25964) — LOI PURE, contrat
- * `docs/product/imager-vue-finale.md` § 4 : pastille, carte ou bannière, dans la
+ * `docs/product/imager-vue-finale.md` § 4 : la carte d'un contenu Meeshy
+ * (`message-card-content-card.ts`), pastille, carte ou bannière, dans la
  * colonne de la réponse. Le lien « en fond » donne son image à toute la carte et
  * laisse sa pastille ici.
  *
@@ -21,6 +23,10 @@ export type CardLinkInput = {
   readonly preview: CardLinkPreview | null;
   /** Le rang des pixels de l'image d'aperçu parmi les sources du peintre — `null` : aucune. */
   readonly image: number | null;
+  /** Le contenu Meeshy que le lien désigne — absent : un site, ou un contenu qui ne se lit pas. */
+  readonly content?: CardLinkContent | null;
+  /** Le rang de l'avatar de son auteur. */
+  readonly avatar?: number | null;
 };
 
 export type CardLinkBlock = {
@@ -64,7 +70,7 @@ const fitted = (text: string, count: number, width: number, font: string, measur
   truncateLines(wrapText(text, width, font, measure), count, width, font, measure);
 
 /** L'encre qui se lit sur l'accent : blanche, ou sombre sur un accent clair. */
-function inkOn(color: string): string {
+export function inkOn(color: string): string {
   const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
   if (hex === undefined) return '#FFFFFF';
   const channel = (at: number): number => {
@@ -187,6 +193,10 @@ function bannerBlock(params: Params): CardLinkBlock | null {
 
 export function layoutCardLink(params: Params): CardLinkBlock {
   const { form } = params.link;
+  if (form === 'content' && params.link.content != null) {
+    const block = layoutContentCard({ ...params, content: params.link.content, image: params.link.image, avatar: params.link.avatar ?? null });
+    if (block !== null) return block;
+  }
   if (form === 'chip' || form === 'backdrop') return chipBlock(params);
   const banner = form === 'banner' ? bannerBlock(params) : null;
   return banner ?? (params.room >= CARD_HEIGHT ? cardBlock(params) : chipBlock(params));

@@ -86,13 +86,27 @@ describe('où', () => {
     expect(lines.every((line) => picture !== undefined && line.x + measure(line.text, line.font) <= picture.x - BESIDE_GAP + 1)).toBe(true);
   });
 
-  test('sans visuel, ni colonne ni fond : le son reste au-dessus de la réponse', () => {
-    for (const mediaLayout of ['left', 'backdrop'] as const) {
-      const card = layout([voice], { mediaLayout });
-      expect(card.regions.map((region) => region.part)).toEqual(['reply', 'media']);
-      expect(card.regions.find((region) => region.part === 'media')?.width).toBe(TEXT_WIDTH);
-      expect(card.backdrop).toBeNull();
+  test('sans visuel, pas de colonne : le son reste au-dessus de la réponse', () => {
+    const card = layout([voice], { mediaLayout: 'left' });
+    expect(card.regions.map((region) => region.part)).toEqual(['reply', 'author', 'media']);
+    expect(card.regions.find((region) => region.part === 'media')?.width).toBe(TEXT_WIDTH);
+    expect([card.backdrop, card.soundBackdrop ?? null]).toEqual([null, null]);
+  });
+
+  test('un son seul EN FOND : son lecteur emplit la carte sous un voile, la colonne ne le garde pas', () => {
+    for (const audioStyle of ['onde', 'spectre', 'pastille', 'etiquette'] as const) {
+      const card = layout([voice], { mediaLayout: 'backdrop', audioStyle });
+      expect(card.soundBackdrop?.ops.length ?? 0).toBeGreaterThan(0);
+      expect(card.ops.some((op) => op.kind === 'wave')).toBe(false);
+      expect(card.regions.some((region) => region.part === 'media')).toBe(false);
     }
+  });
+
+  test('un visuel ET un son en fond : le visuel couvre, le lecteur reste dans la colonne', () => {
+    const card = layout([photo(), voice], { mediaLayout: 'backdrop' });
+    expect(card.backdrop).not.toBeNull();
+    expect(card.soundBackdrop ?? null).toBeNull();
+    expect(card.ops.some((op) => op.kind === 'wave')).toBe(true);
   });
 
   test('EN DESSOUS : les médias suivent le texte de la réponse', () => {

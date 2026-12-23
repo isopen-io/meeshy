@@ -1,6 +1,8 @@
 package me.meeshy.app.chat.export
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.imagine.CardIdentity
+import me.meeshy.sdk.model.imagine.CardKindBadge
 import me.meeshy.sdk.model.imagine.CardLinkForm
 import me.meeshy.sdk.model.imagine.CardLinkPlace
 import me.meeshy.sdk.model.imagine.CardMediaArrangement
@@ -19,7 +21,9 @@ class CardFormatTest {
     fun `the initial format is the default template with authors shown`() {
         val format = CardFormat.initial
         assertThat(format.template).isEqualTo(CardTemplates.defaultId)
-        assertThat(format.showAuthors).isTrue()
+        assertThat(format.replyIdentity).isEqualTo(CardIdentity.NAME)
+        assertThat(format.quotedIdentity).isEqualTo(CardIdentity.NAME)
+        assertThat(format.showsMediaAuthor).isFalse()
         assertThat(format.showDate).isFalse()
         assertThat(format.aspect).isEqualTo(CardAspect.AUTO)
     }
@@ -28,10 +32,12 @@ class CardFormatTest {
     fun `a format survives serialization`() {
         val format = CardFormat(
             template = CardTemplateId(CardPaletteId.PECHE, CardTypefaceId.PLUME, CardLinkId.FIL),
-            showConversationTitle = true, showDate = true, anonymizeQuoted = true, showTimes = true, useHandles = true,
+            showConversationTitle = true, showDate = true, showTimes = true,
+            replyIdentity = CardIdentity.PARTICLES, quotedIdentity = CardIdentity.HANDLE, kindBadge = CardKindBadge.ICON,
             aspect = CardAspect.PORTRAIT, authorPlacement = CardAuthorPlacement.AFTER, tilt = CardTilt.RIGHT,
             headerOrientation = CardHeaderOrientation.STACKED, mediaPlace = CardMediaPlace.LEFT, mediaArrangement = CardMediaArrangement.WAVE,
             linkForm = CardLinkForm.BANNER, linkPlace = CardLinkPlace.ABOVE,
+            showsMediaAuthor = true, soundStyle = CardSoundStyle.SPECTRUM, showsTranscript = false, showsTimer = false, transcriptTypeface = CardTypefaceId.MACHINE,
         )
         assertThat(CardFormat.parse(format.serialized)).isEqualTo(format)
     }
@@ -64,7 +70,7 @@ class CardFormatTest {
         assertThat(parsed.headerOrientation).isEqualTo(CardHeaderOrientation.HORIZONTAL)
         assertThat(parsed.mediaPlace).isEqualTo(CardMediaPlace.ABOVE)
         assertThat(parsed.mediaArrangement).isEqualTo(CardMediaArrangement.MOSAIC)
-        assertThat(parsed.linkForm).isEqualTo(CardLinkForm.CARD)
+        assertThat(parsed.linkForm).isEqualTo(CardLinkForm.CONTENT)
         assertThat(parsed.linkPlace).isEqualTo(CardLinkPlace.BELOW)
     }
 
@@ -76,7 +82,7 @@ class CardFormatTest {
 
         val foreign = requireNotNull(CardFormat.parse(saved.serialized.replace("\"right\"", "\"mosaic\"").replace("\"chip\"", "\"poster\"")))
         assertThat(foreign.mediaPlace).isEqualTo(CardMediaPlace.ABOVE)
-        assertThat(foreign.linkForm).isEqualTo(CardLinkForm.CARD)
+        assertThat(foreign.linkForm).isEqualTo(CardLinkForm.CONTENT)
     }
 
     @Test
@@ -98,19 +104,33 @@ class CardFormatTest {
     }
 
     @Test
-    fun `the names offer anonymity only for a painted name, and handles only when they are known`() {
-        val format = CardFormat.initial
-        assertThat(format.nameToggles(hasQuote = false, hasHandles = false))
-            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.ANONYMIZE_REPLY).inOrder()
-        assertThat(format.nameToggles(hasQuote = true, hasHandles = true))
-            .containsExactly(CardToggle.SHOW_AUTHORS, CardToggle.USE_HANDLES, CardToggle.ANONYMIZE_QUOTED, CardToggle.ANONYMIZE_REPLY).inOrder()
-        assertThat(format.copy(showAuthors = false).nameToggles(hasQuote = true, hasHandles = true)).containsExactly(CardToggle.SHOW_AUTHORS)
+    fun `a format saved with the old switches reads as one treatment per block`() {
+        fun parsed(authors: Boolean, handles: Boolean, quoted: Boolean, reply: Boolean) = requireNotNull(
+            CardFormat.parse(
+                """{"template":"lagon.futur.filet","showConversationTitle":false,"showDate":false,"showAuthors":$authors,"useHandles":$handles,"anonymizeQuoted":$quoted,"anonymizeReply":$reply}""",
+            ),
+        ).let { it.quotedIdentity to it.replyIdentity }
+
+        assertThat(parsed(authors = true, handles = false, quoted = false, reply = false)).isEqualTo(CardIdentity.NAME to CardIdentity.NAME)
+        assertThat(parsed(authors = true, handles = true, quoted = true, reply = false)).isEqualTo(CardIdentity.ANONYMOUS to CardIdentity.HANDLE)
+        assertThat(parsed(authors = false, handles = true, quoted = false, reply = false)).isEqualTo(CardIdentity.HIDDEN to CardIdentity.HIDDEN)
     }
 
     @Test
-    fun `every toggle keeps a place in the workshop`() {
-        val offered = CardFormat.initial.elementToggles(hasConversationTitle = true) + CardFormat.initial.nameToggles(hasQuote = true, hasHandles = true)
-        assertThat(offered).containsExactlyElementsIn(CardToggle.entries)
+    fun `an unreadable treatment never brings a name back`() {
+        val saved = CardFormat.initial.copy(replyIdentity = CardIdentity.BLUR, quotedIdentity = CardIdentity.STRIKE).serialized
+        val foreign = requireNotNull(CardFormat.parse(saved.replace("\"blur\"", "\"mosaic\"")))
+
+        assertThat(foreign.replyIdentity).isEqualTo(CardIdentity.ANONYMOUS)
+        assertThat(foreign.quotedIdentity).isEqualTo(CardIdentity.STRIKE)
+    }
+
+    @Test
+    fun `a block changes its treatment without touching the other`() {
+        val format = CardFormat.initial.withIdentity(quoted = true, CardIdentity.BLUR)
+
+        assertThat(format.identityOf(quoted = true)).isEqualTo(CardIdentity.BLUR)
+        assertThat(format.identityOf(quoted = false)).isEqualTo(CardIdentity.NAME)
     }
 
     @Test
@@ -134,6 +154,13 @@ class CardFormatTest {
         assertThat(shuffled.model).isEqualTo(model.id)
         assertThat(shuffled.template).isEqualTo(drawn.with(link = model.link))
         assertThat(CardFormat.initial.copy(model = null).shuffled(drawn).template).isEqualTo(drawn)
+    }
+
+    @Test
+    fun `every toggle keeps a place in the workshop`() {
+        val format = CardFormat.initial
+        val offered = format.elementToggles(hasConversationTitle = true) + format.nameToggles(hasMediaAuthors = true) + format.soundToggles(hasTranscript = true)
+        assertThat(offered).containsExactlyElementsIn(CardToggle.entries)
     }
 
     @Test

@@ -46,7 +46,8 @@ class ImagerFacetsTest {
         assertThat(facets(plain.copy(visuals = 1, audio = 1))).doesNotContain(ImagerFacet.ARRANGEMENT)
         assertThat(facets(plain.copy(visuals = 2))).contains(ImagerFacet.ARRANGEMENT)
         assertThat(facets(plain.copy(visuals = 2, mediaPlace = CardMediaPlace.BACKDROP))).doesNotContain(ImagerFacet.ARRANGEMENT)
-        assertThat(facets(plain.copy(audio = 1))).doesNotContain(ImagerFacet.MEDIA_PLACE)
+        assertThat(facets(plain.copy(audio = 1))).contains(ImagerFacet.MEDIA_PLACE)
+        assertThat(facets(plain)).doesNotContain(ImagerFacet.MEDIA_PLACE)
     }
 
     @Test

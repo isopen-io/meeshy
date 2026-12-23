@@ -1552,3 +1552,20 @@ par `android.yml`.
 - **Un ancien client lit un catalogue qui porte `depth`** : `AppearanceCatalog`, `ServedAppearanceContract` et `ServedAppearanceContractStore` décodent avec `ignoreUnknownKeys = true` (le catalogue porte déjà la clé `fit`, inconnue du modèle Kotlin), et les listes tolérantes relisent avec ce même `Json`.
 
 **Preuve.** `AppearanceDepthTest` et `AppearanceTilePlanTest` (`:core:model`, `./meeshy.sh jvm-check -PjvmCheckModelOnly`), qui tiennent sur le vrai catalogue — aucune couche déclarée perdue, encre de chaque couche de fond entre 0,06 et 0,12 ; le rendu Compose (`AppearanceDesignView`, `AppearanceTileRenderer`) n'est prouvé que par `android.yml`.
+
+---
+
+## ADR-052 — « Imager » joue : un extrait, un son peint, une vidéo ou un GIF, et des noms tus avant le peintre (2026-12-23, #26088 ; complète ADR-049, dont la phrase « Android n'offre ni Son ni Extrait » ne vaut plus)
+
+**Décision.**
+- **Un nom tu n'atteint jamais le peintre.** `CardNaming` remplace nom et pseudo AVANT que `CardInput` existe ; le peintre ne reçoit que le mot « Anonyme » et la forme du masque. Le fil autour d'une réponse suit la citation, la réponse visée suit la réponse.
+- **Le passage se règle par une loi** (`ImagerClipLaw`, `CardMotion`) : tout par défaut, un choix gardé par sortie et par média, six secondes au plus en GIF. L'aperçu, le MP4 et le GIF peignent par la même `CardMotionScene`/`CardRenderer`.
+- **Le son n'est ré-encodé que par `AudioEditEngine`**, le découpage déjà en place ; ses échantillons AAC se recopient dans le MP4. Chaque image part dans le fichier dès qu'elle est peinte ; annuler efface le fichier et ne dit rien.
+- **Un échange chiffré ou un auteur sans compte ne demande jamais l'aperçu d'un site externe** ; `sealed` n'a pas de défaut sur `CardSource`. Une publication Meeshy PUBLIQUE garde sa carte (#26089) ; une publication réservée ne s'écrit jamais sur une image.
+- **La porte unique est gardée** par `ImagerDoorSourceGuardTest` (`:core:model`, rejouable sans SDK Android).
+
+**Écarté.** Transformer (Media3) pour l'export : il compose des effets sur une vidéo source, alors que la carte est un dessin où la vidéo n'est qu'une tuile.
+
+**Conséquences.** Le fond vidéo choisi ne bouge pas dans l'aperçu, il boucle, muet, dans le fichier. Un GIF n'a pas de son : une carte qui n'a qu'un son n'offre que l'image et la vidéo.
+
+**Preuve.** `CardMotionTest`, `CardGifEncoderTest`, `CardNamingTest`, `CardSoundTest`, `CardLinkSourceTest`, `CardExportStateTest`, `CommentCardReadingTest`, `ImagerDoorSourceGuardTest`. L'encodeur MP4 n'est prouvé que sur un appareil.
