@@ -132,6 +132,9 @@ private const val PRECISION_TOP_DP = 8 + UnifiedMapDensity.TARGET_DP + 4
 /** L'âge d'une position pend sous l'avatar de l'épingle, sans déplacer sa pointe (iso `stampDrop`) : demi-avatar, écart, demi-étiquette. */
 private const val STAMP_DROP_DP = PIN_AVATAR_DP / 2 + 4 + 9
 
+/** Le cœur d'un malaise coiffe l'avatar de l'épingle sans le couvrir (iso `LocationMapPinUnwellMark.lift`) : demi-avatar, écart. */
+private const val UNWELL_RISE_DP = PIN_AVATAR_DP / 2 + 2
+
 /** Deux épingles plus proches que l’épingle choisie, plus une marge, s’écartent en éventail (iso iOS `selectedDiameter + 4`). */
 private const val FAN_DISTANCE_DP: Double = MeeshyMapPinRecipe.SELECTED_DP + 4.0
 
@@ -629,6 +632,7 @@ private fun SharedTransitionScope.PersonPin(
     Box(modifier, contentAlignment = Alignment.Center) {
         PersonPinBody(pin, travels, arrived, onPress, look)
         if (stamp != null) LocationMapPinStamp(stamp, Modifier.offset(y = STAMP_DROP_DP.dp))
+        LocationMapPinUnwellMark(pin.userId, pin.circle, nowMillis, Modifier.offset(y = -UNWELL_RISE_DP.dp))
     }
 }
 

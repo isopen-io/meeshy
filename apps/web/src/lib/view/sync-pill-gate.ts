@@ -1,6 +1,7 @@
 import { useStore } from 'zustand/react';
 import { createStore } from 'zustand/vanilla';
 
+import { typingStore } from '@/lib/api/typing-store';
 import { outboxStore } from '@/lib/send/outbox-store';
 import { useOnline } from '@/lib/net/online';
 
@@ -41,5 +42,8 @@ export function useSyncPillArmed(): boolean {
   const enFile = useStore(outboxStore, (s) => Object.keys(s.entries).length > 0);
   /* Une annonce confiée à la pastille (#14147) l'arme aussi : la batterie d'un Proche n'attend pas l'outbox. */
   const annonce = useStore(pillAnnouncementArmed);
-  return !online || enFile || annonce;
+  /* Quelqu'un écrit quelque part (#25339) : la loi décidera si la pastille le dit (destination, conversation ouverte,
+     réglages) ; le portillon, plus large qu'elle, ne regarde que s'il y a matière. */
+  const frappe = useStore(typingStore, (s) => Object.keys(s.byConversation).length > 0);
+  return !online || enFile || annonce || frappe;
 }

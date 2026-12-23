@@ -409,12 +409,12 @@ describe('la carte d’accord nomme le demandeur, en groupe', () => {
     await releaseHappyDomIfRegistered();
   });
 
-  const asks = (requesterId: string): string => {
+  const asks = (requesterId: string, display: ActiveCall['display'] = 'full'): string => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
     act(() => {
-      callStore.setState({ call: group });
+      callStore.setState({ call: { ...group, display } });
       callRecordingStore.setState({ view: { kind: 'pending', callId: 'call-1', recordingKind: 'audio', recordingId: 'rec-1', requesterId, mine: false, mustAnswer: true }, notice: null });
       root.render(<CallRecordingLayer />);
     });
@@ -431,6 +431,10 @@ describe('la carte d’accord nomme le demandeur, en groupe', () => {
   test('Bintou demande : la carte dit « Bintou veut enregistrer l’appel » ; un inconnu de l’appel reste « Un participant »', () => {
     expect(asks('u-b')).toBe('Bintou veut enregistrer l’appel');
     expect(asks('u-gone')).toBe('Un participant veut enregistrer l’appel');
+  });
+
+  test('l’appel réduit en bulle, la carte d’accord se pose quand même : hors plein écran, la question arrive (#24264)', () => {
+    expect(asks('u-b', 'bubble')).toBe('Bintou veut enregistrer l’appel');
   });
 });
 

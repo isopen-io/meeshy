@@ -127,7 +127,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu, journal } = host('u-me');
     monte(post(), { ...menu, viewerModerates: true, onRemove: (id, reason) => journal.push(`remove:${id}:${reason}`) });
     const entrees = await ouvre();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'imager', 'save', 'remove', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'remove', 'report']);
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'remove')?.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     const champ = document.querySelector<HTMLTextAreaElement>('[data-content-removal-reason]');
@@ -183,7 +183,8 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     monte(post(), menu);
 
     const entrees = await ouvre();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'imager', 'save', 'report']);
+    /* « Partager » et le signet vivent dans la rangée de la carte : le ⋯ ne les redit pas (#25982, iOS #21859). */
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'report']);
 
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'copyText')?.click());
     expect(journal).toEqual(['copy:Bonjour le fil']);
@@ -309,7 +310,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
       const entrees = await ouvre();
       // #9727, décision porteur 2026-10-09 — l'auteur d'un post n'en voit que le
       // NOMBRE de vues : « Vues » n'est pas dans SON menu.
-      expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'imager', 'save', 'pin', 'edit', 'delete']);
+      expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'pin', 'edit', 'delete']);
 
       const modifier = entrees.find((e) => e.dataset.feedPostAction === 'edit')!;
       expect(modifier.textContent).toContain('Modifier');
@@ -611,15 +612,29 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     return [...document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')];
   };
 
+  /* « Imager » n'est offert qu'une fois (#21864) : sur la carte, c'est la
+     baguette de la rangée, et l'atelier s'ouvre une fois la loi chargée. */
+  const imageParLaBaguette = async () => {
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-feed-gesture="imager"]')?.click();
+    });
+    for (let tour = 0; tour < 30 && publicationImageRequest() === null; tour += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+    return publicationImageRequest();
+  };
+
   const SCENE = { v: 3, scenes: [{ id: 's', objects: [{ id: 't', kind: 'text', anchor: { t: 'free', x: 0.5, y: 0.5 }, plane: 'content', z: 1, transform: {}, payload: { text: 'Salut' } }] }] };
 
-  test('une publication à SCÈNE offre « Sauvegarder » et « Imager » (#13873) ; « Sauvegarder » lance l’export au bandeau', async () => {
+  test('une publication à SCÈNE offre « Sauvegarder » (#13873), « Imager » restant à la baguette de la rangée (#21864) ; « Sauvegarder » lance l’export au bandeau', async () => {
     const { menu } = host('u-me');
     monte(post({ storyEffects: SCENE }), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'saveMedia', 'imager', 'report']);
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'saveMedia', 'report']);
     expect(entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.textContent).toContain('Sauvegarder');
-    expect(entrees.find((e) => e.dataset.feedPostAction === 'imager')?.textContent).toContain('Imager');
+    expect(container.querySelector('[data-feed-gesture="imager"]')?.getAttribute('aria-label')).toBe('Imager');
     act(() => entrees.find((e) => e.dataset.feedPostAction === 'saveMedia')?.click());
     expect(exportJobs.getSnapshot().jobs.map((job) => job.key)).toEqual(['post:p1']);
     act(() => exportJobs.cancel('post:p1'));
@@ -628,9 +643,7 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
   test('« Imager » une œuvre composée ouvre l’ATELIER DE CARTE avec sa scène à rendre — jamais l’export de scène (#16393)', async () => {
     const { menu } = host('u-me');
     monte(post({ storyEffects: SCENE }), menu);
-    const entrees = await ouvreAvecImager();
-    act(() => entrees.find((e) => e.dataset.feedPostAction === 'imager')?.click());
-    const request = publicationImageRequest();
+    const request = await imageParLaBaguette();
     expect(request?.key).toBe('post:p1');
     expect(request?.scene?.fileStem).toBe('post-p1');
     expect(request?.scene?.watermark).toBeNull();
@@ -643,9 +656,9 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     const { menu } = host('u-me');
     monte(post(), menu);
     const entrees = await ouvreAvecImager();
-    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'share', 'imager', 'save', 'report']);
-    act(() => entrees.find((e) => e.dataset.feedPostAction === 'imager')?.click());
-    const request = publicationImageRequest();
+    expect(entrees.map((e) => e.dataset.feedPostAction)).toEqual(['open', 'copyText', 'report']);
+    act(() => document.querySelector<HTMLButtonElement>('[data-feed-post-menu][aria-expanded="true"]')?.click());
+    const request = await imageParLaBaguette();
     expect(request?.scene).toBeNull();
     expect(request?.subject.reply.text).toBe('Bonjour le fil');
     expect(request?.subject.media).toEqual([]);
@@ -655,25 +668,22 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
   test('une publication PHOTO s’image avec sa photo, signée par son auteur', async () => {
     const { menu } = host('u-me');
     monte(post({ content: null, media: [{ id: 'm1', fileUrl: 'https://static.meeshy.me/m1.jpg', mimeType: 'image/jpeg', width: 1080, height: 1350 }] }), menu);
-    const entrees = await ouvreAvecImager();
-    act(() => entrees.find((e) => e.dataset.feedPostAction === 'imager')?.click());
-    expect(publicationImageRequest()?.subject.media.map((item) => [item.id, item.card.kind, item.author?.name])).toEqual([['m1', 'image', 'Nour']]);
+    expect((await imageParLaBaguette())?.subject.media.map((item) => [item.id, item.card.kind, item.author?.name])).toEqual([['m1', 'image', 'Nour']]);
     closePublicationImage();
   });
 
   test('TÉMOIN DE RANG — la carte d’un post dont la langue d’origine n’est pas au rang 1 porte le texte SERVI', async () => {
     const { menu } = host('u-me');
     monte(post({ content: 'Good morning', originalLanguage: 'en', translations: { fr: { text: 'Bonjour' } } }), menu, ['fr', 'en']);
-    const entrees = await ouvreAvecImager();
-    act(() => entrees.find((e) => e.dataset.feedPostAction === 'imager')?.click());
-    expect(publicationImageRequest()?.subject.reply.text).toBe('Bonjour');
+    expect((await imageParLaBaguette())?.subject.reply.text).toBe('Bonjour');
     closePublicationImage();
   });
 
-  test('une publication vide n’offre pas « Imager »', async () => {
+  test('une publication vide n’offre pas « Imager », ni dans le ⋯ ni dans la rangée', async () => {
     const { menu } = host('u-me');
     monte(post({ content: null }), menu);
     const entrees = await ouvreAvecImager();
     expect(entrees.map((e) => e.dataset.feedPostAction)).not.toContain('imager');
+    expect(container.querySelector('[data-feed-gesture="imager"]')).toBeNull();
   });
 });

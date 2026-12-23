@@ -1,11 +1,16 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,8 +44,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -56,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.chat.ThreadSettleCurve
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalElectedFrame
@@ -65,11 +73,15 @@ import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.HeldPresence
 import me.meeshy.ui.motion.MeeshyAnimatedVisibility
 import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyEnter
+import me.meeshy.ui.motion.meeshyExit
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.motion.rememberHeldPresence
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.component.focal.FocalAttachmentBlock
 import me.meeshy.ui.component.focal.FocalIdentityHeader
@@ -254,7 +266,16 @@ private fun FlatStandardBody(
                 }
             },
     ) {
-        val column: @Composable () -> Unit = { Column(
+        val column: @Composable () -> Unit = { Box {
+        // Les drapeaux d'une suite ne glissent jamais (#25181) : ceux du porteur qui les perd s'effacent à
+        // leur place, sans tenir de hauteur, pendant que ceux du nouveau porteur attendent la fin de la pose.
+        val bottomLine = FlatBottomLineContent.of(content)
+        val rowSettle = LocalThreadRowSettle.current
+        val groupFlags = rememberHeldPresence(bottomLine.flags.takeIf { it.isNotEmpty() }, animateFirstAppearance = rowSettle.arrives)
+        val addPresence = rememberAddButtonPresence(bottomLine.showsAdd)
+        val keepsBottomLine = bottomLine.mountsReactions || bottomLine.flags.isNotEmpty()
+        val leavesInPlace = !keepsBottomLine && (groupFlags.isLeaving || addPresence.isLeaving)
+        Column(
             verticalArrangement = Arrangement.spacedBy(FlatRowMetrics.paddingVertical),
         ) {
             FlatBadges(content)
@@ -293,12 +314,22 @@ private fun FlatStandardBody(
             // La ligne basse ne se monte que si elle porte quelque chose (iOS `mountsBottomLine`) : une ligne
             // réservée à une information invisible serait l'essentiel du blanc entre deux rangées (#21928).
             // En focus, la bande du cadre la remplace, et elle garde sa place.
-            val bottomLine = FlatBottomLineContent.of(content)
-            if (bottomLine != null) {
+            if (keepsBottomLine) {
                 Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
-                    FlatBottomLine(bottomLine, accentColor, callbacks)
+                    FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
                 }
             }
+        }
+        if (leavesInPlace) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .leavingInPlace(gap = FlatRowMetrics.paddingVertical, traveled = rowSettle.traveled)
+                    .graphicsLayer { alpha = election.chromeAlpha() },
+            ) {
+                FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
+            }
+        }
         } }
         val elected = election.frameFocus
         if (elected == null) {
@@ -495,7 +526,7 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
  * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le dernier
  * message TRADUISIBLE du groupe — un sticker ou un emoji qui ferme la suite ne les emporte pas, #24663)
  * puis les réactions et le (+) du dernier message
- * reçu. `null` quand elle ne porte rien : elle ne se monte pas, et ne réserve aucune place.
+ * reçu. Quand elle ne porte rien, elle ne se monte pas, et ne réserve aucune place.
  */
 private class FlatBottomLineContent(
     val content: BubbleContent,
@@ -504,7 +535,7 @@ private class FlatBottomLineContent(
     val mountsReactions: Boolean,
 ) {
     companion object {
-        fun of(content: BubbleContent): FlatBottomLineContent? {
+        fun of(content: BubbleContent): FlatBottomLineContent {
             val flags = if (content.bearsGroupFlags && content.offersLanguageFlags) {
                 content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
             } else {
@@ -512,16 +543,20 @@ private class FlatBottomLineContent(
             }
             val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
             val mountsReactions = content.reactions.isNotEmpty() || showsAdd
-            if (flags.isEmpty() && !mountsReactions) return null
             return FlatBottomLineContent(content, flags, showsAdd, mountsReactions)
         }
     }
 }
 
 @Composable
-private fun FlatBottomLine(line: FlatBottomLineContent, accentColor: Color, callbacks: BubbleCallbacks) {
+private fun FlatBottomLine(
+    line: FlatBottomLineContent,
+    groupFlags: HeldPresence<List<LanguageChip>>,
+    addPresence: HeldPresence<Unit>,
+    accentColor: Color,
+    callbacks: BubbleCallbacks,
+) {
     val content = line.content
-    val flags = line.flags
     val showsAdd = line.showsAdd
     val mountsReactions = line.mountsReactions
     Row(
@@ -529,9 +564,10 @@ private fun FlatBottomLine(line: FlatBottomLineContent, accentColor: Color, call
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
         modifier = Modifier.padding(start = FlatRowMetrics.indent),
     ) {
-        val onFlagTap = callbacks.onGroupFlagTap ?: callbacks.onFlagTap
-        flags.forEach { chip -> CompactFlagChip(chip, MeeshyTheme.tokens.textPrimary, onFlagTap) }
-        if (mountsReactions) {
+        if (!groupFlags.isGone) {
+            GroupFlagChips(groupFlags, callbacks.onGroupFlagTap ?: callbacks.onFlagTap)
+        }
+        if (mountsReactions || !addPresence.isGone) {
             ReactionStrip(
                 reactions = content.reactions,
                 accent = accentColor,
@@ -541,10 +577,53 @@ private fun FlatBottomLine(line: FlatBottomLineContent, accentColor: Color, call
                 onAddReaction = callbacks.onAddReaction,
                 messageId = content.messageId,
                 onOpenReactPicker = callbacks.onOpenReactPicker,
+                addPresence = addPresence,
             )
         }
     }
 }
+
+/**
+ * Les drapeaux de la suite, qui se TÉLÉPORTENT quand leur porteur change (#25181) : ils s'effacent sur les
+ * 40 premiers % de la pose et paraissent sur les 40 derniers, en fondu seul — aucune taille ne s'anime.
+ */
+@Composable
+private fun GroupFlagChips(groupFlags: HeldPresence<List<LanguageChip>>, onFlagTap: ((String) -> Unit)?) {
+    val reduce = LocalReduceMotion.current
+    val chips = groupFlags.value.orEmpty()
+    AnimatedVisibility(
+        visibleState = groupFlags.visibleState,
+        enter = meeshyEnter(
+            reduce,
+            fadeIn(
+                tween(
+                    durationMillis = ThreadSettleCurve.APPEAR_MILLIS,
+                    delayMillis = ThreadSettleCurve.APPEAR_DELAY_MILLIS,
+                    easing = LinearEasing,
+                ),
+            ),
+        ),
+        exit = meeshyExit(reduce, fadeOut(tween(durationMillis = ThreadSettleCurve.LEAVE_MILLIS, easing = LinearEasing))),
+        label = "group-flags",
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+        ) {
+            chips.forEach { chip -> CompactFlagChip(chip, MeeshyTheme.tokens.textPrimary, onFlagTap) }
+        }
+    }
+}
+
+/** Les drapeaux qui partent restent où ils étaient : aucune hauteur, et le chemin de la rangée rendu à rebours. */
+private fun Modifier.leavingInPlace(gap: Dp, traveled: () -> Float): Modifier =
+    this
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val gapPx = gap.roundToPx()
+            layout(placeable.width, 0) { placeable.place(0, gapPx) }
+        }
+        .graphicsLayer { translationY = traveled() }
 
 /** Message supprimé / vue unique consommée : une ligne italique atténuée au retrait (iOS `FocalDeletedRow`). */
 @OptIn(ExperimentalFoundationApi::class)

@@ -4,14 +4,14 @@ import MeeshySDK
 // MARK: - Les gabarits publiés en pack (#23147)
 
 /// **Ce que la feuille montre quand le pack des gabarits est installé** : ses items, chacun par sa case de
-/// référence, à la place des grilles de gabarits LOCAUX des décorations figées. Le texte (sa saisie), le lieu (ses
+/// référence, à la place des grilles de gabarits LOCAUX des décorations figées. Le texte (sa saisie), le lien (son adresse), le lieu (ses
 /// coordonnées), les familles vivantes et « Mes stickers » gardent leur section. Une loi PURE : la vue ne fait que
 /// l'appliquer.
 enum StickerTemplatesPack {
 
     /// Une famille de décorations FIGÉES : sa grille de gabarits locaux cède la place au pack.
     static func isFrozenDecoration(_ onglet: StickerPaletteTab) -> Bool {
-        onglet.templateFamily != nil && !StickerFlatChip.livingFamilies.contains(onglet)
+        onglet.templateFamily != nil && !StickerFlatChip.livingFamilies.contains(onglet) && onglet != .link
     }
 
     /// Le pack des gabarits installé, quand ces familles portent des décorations figées qu'il remplace ; `nil`

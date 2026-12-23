@@ -19,7 +19,9 @@ struct ChoreographyClock<Content: View>: View {
     let duration: TimeInterval
     @ViewBuilder let content: (_ seconds: Double?, _ reduceMotion: Bool) -> Content
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var startedAt: Date?
     @State private var running = false
     @State private var generation = 0

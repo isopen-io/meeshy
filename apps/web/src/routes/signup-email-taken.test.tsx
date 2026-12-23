@@ -6,6 +6,8 @@ import { defaultMagicLinkDeps, type MagicLinkPanelDeps } from '@/components/magi
 import type { RegisterBody, RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { sessionStore } from '@/lib/api/session';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import ForgotPasswordScreen from '@/routes/forgot-password';
 import { LoginForm } from '@/routes/login';
 import SignupScreen from '@/routes/signup';
@@ -115,9 +117,11 @@ const anchor = (el: HTMLElement, label: string) =>
   [...el.querySelectorAll('a')].find((a) => text(a) === label) as HTMLAnchorElement | undefined;
 
 describe('EMAIL_TAKEN — l’écran dit ce qui se passe et offre le lien', () => {
-  test('« Un compte existe déjà avec cette adresse. » sous le champ', async () => {
+  test('le refus sous le champ ne dit pas qu’un compte existe', async () => {
     const { el } = await refusedSignup();
-    expect(text(el)).toContain('Un compte existe déjà avec cette adresse.');
+    expect(text(el.querySelector('#signup-email-error'))).toBe(
+      'Cette adresse ne peut pas être utilisée. Saisissez-en une autre, ou connectez-vous.',
+    );
   });
 
   test('UN geste envoie le lien à l’adresse SAISIE, puis l’écran d’attente', async () => {
@@ -264,11 +268,11 @@ describe('EMAIL_TAKEN avec son détenteur masqué', () => {
 });
 
 describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers la connexion', () => {
-  test('« J’ai déjà un compte » emporte l’adresse saisie', () => {
+  test('« Je me connecte à mon compte » emporte l’adresse saisie', () => {
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', EMAIL);
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Je me connecte à mon compte'));
     expect(login?.getAttribute('href')).toBe('/login?email=ada%40meeshy.example');
   });
 
@@ -276,7 +280,7 @@ describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers l
     window.history.replaceState({}, '', '/signup');
     const el = render(<SignupScreen register={async () => EMAIL_TAKEN} />);
     type(el, '#signup-email', 'ada@');
-    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('J’ai déjà un compte'));
+    const login = [...el.querySelectorAll('a')].find((a) => text(a).startsWith('Je me connecte à mon compte'));
     expect(login?.getAttribute('href')).toBe('/login');
   });
 
@@ -290,5 +294,44 @@ describe('l’adresse est PRÉREMPLIE partout où l’inscription bascule vers l
     window.history.replaceState({}, '', `/forgot-password?email=${encodeURIComponent(EMAIL)}`);
     const el = render(<ForgotPasswordScreen />);
     expect((el.querySelector('#forgot-email') as HTMLInputElement | null)?.value).toBe(EMAIL);
+  });
+});
+
+const OLD_PHRASES = [
+  'Un compte existe déjà avec cette adresse.',
+  'An account already exists with this address.',
+  'Mit dieser Adresse existiert bereits ein Konto.',
+  'Ya existe una cuenta con esta dirección.',
+  'Esiste già un account con questo indirizzo.',
+  'Já existe uma conta com este endereço.',
+  'يوجد حساب بهذا العنوان بالفعل.',
+];
+const ACCOUNT_WORDS = /compte|account|konto|cuenta|conta|حساب/iu;
+
+describe('EMAIL_TAKEN ne révèle l’existence d’aucun compte, dans les sept langues', () => {
+  let langueAvant = '';
+  beforeAll(() => {
+    langueAvant = document.documentElement.lang;
+  });
+  afterAll(() => {
+    document.documentElement.lang = langueAvant;
+  });
+
+  test('le refus sous le champ est neutre en chaque langue', async () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      await loadInterfaceCatalog(language);
+      document.documentElement.lang = language;
+      const { el } = await refusedSignup();
+      const refusal = text(el.querySelector('#signup-email-error'));
+      expect(refusal.length > 0).toBe(true);
+      expect(OLD_PHRASES).not.toContain(refusal);
+      expect(ACCOUNT_WORDS.test(refusal)).toBe(false);
+      act(() => {
+        root.unmount();
+      });
+      container.remove();
+    }
+    document.documentElement.lang = 'fr';
+    render(<div />);
   });
 });

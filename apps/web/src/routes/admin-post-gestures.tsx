@@ -5,6 +5,7 @@ import type { AdminPostState, AdminSettableVisibility } from '@meeshy/shared/typ
 
 import { AdminButton } from '@/components/admin/button';
 import { AdminConfirmSheet } from '@/components/admin/confirm-sheet';
+import { AdminOverflowMenu, type AdminOverflowItem } from '@/components/admin/overflow-menu';
 import { BRAND, EDGE, INK, SURFACE } from '@/components/admin/tone';
 import { interpretPostVisibility } from '@/lib/admin/interpret/enums';
 import { audiencesOffered, gesturesOffered, type PostGestureIntent } from '@/lib/admin/post-gestures';
@@ -44,32 +45,21 @@ export type PostGestureTarget = {
   readonly moderationPriorVisibility: string | null;
 };
 
-export function AdminPostGestureBar({
-  language,
-  post,
-  onAnnounce,
-  optimistic,
-  invalidate = [['admin', 'posts']],
-  deps = apiDeps,
-  now = () => new Date(),
-  compact = false,
-}: {
+type PostGestureProps = {
   readonly language: AdminLanguage;
   readonly post: PostGestureTarget;
   readonly onAnnounce: (message: string, tone?: AnnouncementTone) => void;
-  /** L'effet immédiat sur le cache qui montre cette publication (la page de liste, ou la fiche). */
   readonly optimistic?: { readonly key: QueryKey; readonly apply: (before: unknown, intent: PostGestureIntent, now: Date) => unknown };
   readonly invalidate?: readonly QueryKey[];
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
-  readonly compact?: boolean;
-}) {
+};
+
+function usePostGestures({ language, post, onAnnounce, optimistic, invalidate = [['admin', 'posts']], deps = apiDeps, now = () => new Date() }: PostGestureProps) {
   const online = useOnline();
-  const selectId = useId();
   const [pending, setPending] = useState<Pending>(null);
   const action = useAdminAction<AdminPostView>({ language, onAnnounce });
   const offered = gesturesOffered(post.state);
-  if (offered.length === 0) return null;
 
   const close = () => {
     setPending(null);
@@ -94,17 +84,90 @@ export function AdminPostGestureBar({
   const audiences = audiencesOffered(post);
   const settable = audiences.find((candidate) => candidate === post.visibility && post.state !== 'offline');
 
+  const items: readonly AdminOverflowItem[] = [
+    ...(offered.includes('restore')
+      ? [{ id: 'restore', label: translateAdmin(language, 'admin.gesture.restore'), glyph: 'arrowClockwise' as const, disabled: !online, data: { 'data-admin-post-gesture': 'restore' }, onSelect: () => setPending({ gesture: 'restore' }) }]
+      : []),
+    ...(offered.includes('set-visibility')
+      ? audiences
+          .filter((visibility) => visibility !== settable)
+          .map((visibility: AdminSettableVisibility) => ({
+            id: `audience-${visibility}`,
+            label: translateAdmin(language, 'admin.gesture.audience.item', { audience: audienceLabel(visibility) }),
+            glyph: 'eye' as const,
+            disabled: !online,
+            data: { 'data-admin-post-gesture': 'set-visibility', 'data-admin-post-audience': visibility },
+            onSelect: () => setPending({ gesture: 'set-visibility', visibility }),
+          }))
+      : []),
+    ...(offered.includes('take-offline')
+      ? [{ id: 'take-offline', label: translateAdmin(language, 'admin.gesture.takeOffline'), glyph: 'eyeSlash' as const, tone: 'danger' as const, disabled: !online, data: { 'data-admin-post-gesture': 'take-offline' }, onSelect: () => setPending({ gesture: 'take-offline' }) }]
+      : []),
+  ];
+
+  const sheet =
+    pending === null ? null : (
+      <AdminConfirmSheet
+        language={language}
+        title={
+          pending.gesture === 'set-visibility'
+            ? translateAdmin(language, 'admin.gesture.audience.title', { audience: audienceLabel(pending.visibility) })
+            : translateAdmin(language, KEYS[pending.gesture].title)
+        }
+        body={translateAdmin(language, pending.gesture === 'set-visibility' ? 'admin.gesture.audience.body' : KEYS[pending.gesture].body)}
+        confirmLabel={pending.gesture === 'set-visibility' ? audienceLabel(pending.visibility) : translateAdmin(language, KEYS[pending.gesture].action)}
+        tone={pending.gesture === 'take-offline' ? 'danger' : 'primary'}
+        motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true }}
+        busy={action.state.phase === 'running'}
+        error={action.state.phase === 'error' ? action.state.message : null}
+        onConfirm={(motive) => void run(pending, motive)}
+        onCancel={close}
+      />
+    );
+
+  return { online, offered, audiences, settable, audienceLabel, setPending, items, sheet };
+}
+
+/**
+ * **LA LIGNE D'UNE LISTE** (#25402) — aucun geste en clair : un seul ⋯ par publication,
+ * qui porte la remise en ligne, les audiences, puis « Mettre hors ligne » en dernier.
+ */
+export function AdminPostGestureMenu(props: PostGestureProps) {
+  const { language, post } = props;
+  const gestures = usePostGestures(props);
+  if (gestures.items.length === 0) return null;
+  return (
+    <>
+      <span data-admin-post-gestures={post.id} className="inline-flex">
+        <AdminOverflowMenu language={language} label={translateAdmin(language, 'admin.gesture.group')} title={translateAdmin(language, 'admin.gesture.group')} items={gestures.items} disabled={!gestures.online} />
+      </span>
+      {gestures.sheet}
+    </>
+  );
+}
+
+/**
+ * **L'APERÇU ET LA FICHE** — les gestes en clair. Avec `destructive="menu"` (la fiche,
+ * #25402), « Mettre hors ligne » et `more` passent derrière un ⋯ : le nominal non
+ * destructif reste seul en clair (remise en ligne, sinon l'audience).
+ */
+export function AdminPostGestureBar({
+  destructive = 'inline',
+  more = [],
+  ...props
+}: PostGestureProps & { readonly destructive?: 'inline' | 'menu'; readonly more?: readonly AdminOverflowItem[] }) {
+  const { language, post } = props;
+  const selectId = useId();
+  const { online, offered, audiences, settable, audienceLabel, setPending, items, sheet } = usePostGestures(props);
+  const menu = destructive === 'menu' ? [...items.filter((item) => item.id === 'take-offline'), ...more] : [];
+  if (offered.length === 0 && menu.length === 0) return null;
+
   /* La feuille de confirmation est un FRÈRE du groupe, pas un de ses gestes (#10461) : le groupe se
      replie ENTRE ses contrôles de 44 px, la feuille replie son texte comme n'importe quel dialogue. */
   return (
     <>
-      <div
-        role="group"
-        aria-label={translateAdmin(language, 'admin.gesture.group')}
-        data-admin-post-gestures={post.id}
-        className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2'}`}
-      >
-        {offered.includes('take-offline') ? (
+      <div role="group" aria-label={translateAdmin(language, 'admin.gesture.group')} data-admin-post-gestures={post.id} className="flex flex-wrap items-center gap-2">
+        {destructive === 'inline' && offered.includes('take-offline') ? (
           <AdminButton tone="danger" disabled={!online} onClick={() => setPending({ gesture: 'take-offline' })} data={{ 'data-admin-post-gesture': 'take-offline' }}>
             {translateAdmin(language, 'admin.gesture.takeOffline')}
           </AdminButton>
@@ -140,27 +203,9 @@ export function AdminPostGestureBar({
             </select>
           </span>
         ) : null}
+        <AdminOverflowMenu language={language} label={translateAdmin(language, 'admin.kit.more')} items={menu} disabled={!online} />
       </div>
-      {pending === null ? null : (
-        <AdminConfirmSheet
-          language={language}
-          title={
-            pending.gesture === 'set-visibility'
-              ? translateAdmin(language, 'admin.gesture.audience.title', { audience: audienceLabel(pending.visibility) })
-              : translateAdmin(language, KEYS[pending.gesture].title)
-          }
-          body={translateAdmin(language, pending.gesture === 'set-visibility' ? 'admin.gesture.audience.body' : KEYS[pending.gesture].body)}
-          confirmLabel={
-            pending.gesture === 'set-visibility' ? audienceLabel(pending.visibility) : translateAdmin(language, KEYS[pending.gesture].action)
-          }
-          tone={pending.gesture === 'take-offline' ? 'danger' : 'primary'}
-          motive={{ label: translateAdmin(language, 'admin.gesture.motive'), minLength: MOTIVE_MIN, required: true }}
-          busy={action.state.phase === 'running'}
-          error={action.state.phase === 'error' ? action.state.message : null}
-          onConfirm={(motive) => void run(pending, motive)}
-          onCancel={close}
-        />
-      )}
+      {sheet}
     </>
   );
 }

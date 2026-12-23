@@ -18,7 +18,7 @@ extension DiskCacheStore {
     public func diskBytes(forURLs urlStrings: Set<String>) async -> Int {
         var total = 0
         for urlString in urlStrings {
-            let path = diskFilePath(for: Self.fileKey(for: urlString)).path
+            let path = entryURL(for: urlString).path
             guard let size = (try? fileManager.attributesOfItem(atPath: path))?[.size] as? Int else { continue }
             total += size
         }
@@ -36,7 +36,7 @@ extension DiskCacheStore {
     /// Le sidecar `.pins.json` est exclu du décompte via `.skipsHiddenFiles`,
     /// comme dans `estimatedDiskBytes()`.
     public func unattributedDiskBytes(excluding urlStrings: Set<String>) async -> Int {
-        let known = Set(urlStrings.map { Self.fileKey(for: $0) })
+        let known = Set(urlStrings.flatMap { MediaCacheFileName.all(for: $0) })
         guard let enumerator = fileManager.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: [.fileSizeKey],
@@ -68,32 +68,51 @@ extension DiskCacheStore {
     /// concurrent ne récupère pas une tâche déjà condamnée.
     @discardableResult
     public func purge(urls urlStrings: Set<String>) async -> Int {
-        dropHeads(urlStrings)
-        var freed = 0
-        for urlString in urlStrings {
-            let fileKey = Self.fileKey(for: urlString)
-            if let inFlight = inFlightTasks.removeValue(forKey: fileKey) {
-                inFlight.task.cancel()
-            }
-            let filePath = diskFilePath(for: fileKey)
-            if let size = (try? fileManager.attributesOfItem(atPath: filePath.path))?[.size] as? Int {
-                freed += size
-            }
-            memoryCache.removeObject(forKey: fileKey as NSString)
-            fileTimestamps.removeValue(forKey: fileKey)
-            fileManager.removeItemLogging(at: filePath, context: "purge sélective", logger: logger)
-            // Même raison que dans `invalidate(for:)` : un pin conservé
-            // re-protégerait le futur re-téléchargement de la même clé.
-            loadPinsIfNeeded()
-            if pinExpiries.removeValue(forKey: fileKey) != nil { persistPins() }
+        urlStrings.reduce(0) { freed, urlString in
+            inFlightTasks.removeValue(forKey: Self.fileKey(for: urlString))?.task.cancel()
+            return freed + erase(urlString)
         }
+    }
+
+    /// **L'unique effacement d'une entrée** : fichier (ancien nom compris), octets en
+    /// mémoire, image décodée à toutes ses tailles, épingle et tête amorcée. Il ne touche
+    /// pas au transfert en vol, qui l'appelle lui-même quand sa réponse interdit la
+    /// garde ; `purge(urls:)` l'annule d'abord. Rend les octets libérés sur le disque.
+    @discardableResult
+    func erase(_ urlString: String) -> Int {
+        erasures &+= 1
+        let fileKey = Self.fileKey(for: urlString)
+        let files = MediaCacheFileName.all(for: urlString).map(diskFilePath(for:))
+        let freed = files.reduce(0) { $0 + (((try? fileManager.attributesOfItem(atPath: $1.path))?[.size] as? Int) ?? 0) }
+        for file in files { fileManager.removeItemLogging(at: file, context: "cache erase", logger: logger) }
+        forgetInMemory(fileKey)
+        // Un pin conservé re-protégerait le futur re-téléchargement de la même clé.
+        loadPinsIfNeeded()
+        if pinExpiries.removeValue(forKey: fileKey) != nil { persistPins() }
+        dropHeads([urlString])
         return freed
+    }
+
+    /// À relever AVANT un travail long dont on veut garder le résultat.
+    public var erasureMark: Int { erasures }
+
+    /// Garde des octets dérivés d'un média, sauf si le cache a effacé quelque chose
+    /// depuis `mark` : une affiche tirée pendant l'effacement ne le défait pas.
+    public func store(_ data: Data, for key: String, unlessErasedSince mark: Int) async {
+        guard erasures == mark else { return }
+        await store(data, for: key)
+    }
+
+    private func forgetInMemory(_ fileKey: String) {
+        memoryCache.removeObject(forKey: fileKey as NSString)
+        fileTimestamps.removeValue(forKey: fileKey)
+        DecodedBitmapStore.removeVariants(fileKey: fileKey)
     }
 
     /// Détruit tout ce que `urlStrings` ne couvre PAS (le résidu non attribué).
     @discardableResult
     public func purgeUnattributed(excluding urlStrings: Set<String>) async -> Int {
-        let known = Set(urlStrings.map { Self.fileKey(for: $0) })
+        let known = Set(urlStrings.flatMap { MediaCacheFileName.all(for: $0) })
         guard let enumerator = fileManager.enumerator(
             at: baseDirectory,
             includingPropertiesForKeys: [.fileSizeKey],
@@ -111,8 +130,8 @@ extension DiskCacheStore {
             if let inFlight = inFlightTasks.removeValue(forKey: fileKey) {
                 inFlight.task.cancel()
             }
-            memoryCache.removeObject(forKey: fileKey as NSString)
-            fileTimestamps.removeValue(forKey: fileKey)
+            erasures &+= 1
+            forgetInMemory(fileKey)
             fileManager.removeItemLogging(at: victim.url, context: "purge résidu non attribué", logger: logger)
             freed += victim.size
         }

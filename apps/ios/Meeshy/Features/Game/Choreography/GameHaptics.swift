@@ -1,6 +1,7 @@
 import CoreHaptics
 import UIKit
 import MeeshySDK
+import MeeshyUI
 
 /// UN TOUCHER du motif : à quel instant, avec quelle force.
 nonisolated struct GameHapticTap: Equatable, Sendable {
@@ -121,13 +122,12 @@ final class GameHaptics: GameHapticsProviding {
         return created
     }
 
+    /// Sans moteur haptique, chaque frappe de la chorégraphie joue la voix douce commune (#25178), à son heure.
     private func playWithImpact(_ taps: [GameHapticTap]) {
         for tap in taps {
-            let generator = UIImpactFeedbackGenerator(style: tap.intensity > 0.75 ? .heavy : (tap.intensity > 0.5 ? .medium : .light))
-            generator.prepare()
             Task { @MainActor in
-                _ = await cancellableSleep(for: .seconds(tap.time))
-                generator.impactOccurred(intensity: CGFloat(tap.intensity))
+                guard await cancellableSleep(for: .seconds(tap.time)) else { return }
+                HapticFeedback.soft()
             }
         }
     }

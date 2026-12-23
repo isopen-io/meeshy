@@ -232,16 +232,12 @@ struct StoryViewerContainer: View {
         .environment(\.storyPrivateReply, privateReplyDesk.link(isPresented: $isPresented))
     }
 
+    /// L'attente d'une story se dit par LE contrôle de transfert du kit (#25565),
+    /// le même anneau que le chargement de la carte et le buffering.
     private var loadingOverlay: some View {
         ZStack {
-            VStack(spacing: MeeshySpacing.lg) {
-                ProgressView()
-                    .tint(MeeshyColors.mediaChromeForeground)
-                    .scaleEffect(1.3)
-                Text(String(localized: "story.viewer.loading", defaultValue: "Chargement…", bundle: .main))
-                    .foregroundColor(MeeshyColors.mediaChromeTertiary)
-                    .font(.subheadline)
-            }
+            StoryReaderWaitingRing(
+                label: String(localized: "story.viewer.loading", defaultValue: "Chargement…", bundle: .main))
 
             closeButton
         }
@@ -261,28 +257,11 @@ struct StoryViewerContainer: View {
                     .foregroundColor(MeeshyColors.mediaChromeForeground)
                     .font(.headline)
 
-                HStack(spacing: MeeshySpacing.md) {
-                    Button {
-                        Task { await retryFetch(uid: uid) }
-                    } label: {
-                        Text(String(localized: "story.viewer.retry", defaultValue: "Réessayer", bundle: .main))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, MeeshySpacing.xl)
-                            .padding(.vertical, MeeshySpacing.smPlus)
-                            .background(Capsule().fill(MeeshyColors.brandGradient))
-                    }
-
-                    Button {
-                        isPresented = false
-                    } label: {
-                        Text(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(MeeshyColors.mediaChromeForeground)
-                            .padding(.horizontal, MeeshySpacing.xl)
-                            .padding(.vertical, MeeshySpacing.smPlus)
-                            .background(Capsule().stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: MeeshyBorder.regular))
-                    }
+                // Une seule action : « Fermer » doublait le ✕ de la barre du
+                // haut (#25565), qui reste là pour quitter.
+                MeeshyButton(String(localized: "story.viewer.retry", defaultValue: "Réessayer", bundle: .main),
+                             systemImage: "arrow.clockwise", kind: .primary, size: .s44) {
+                    Task { await retryFetch(uid: uid) }
                 }
                 .padding(.top, MeeshySpacing.sm)
             }

@@ -61,13 +61,12 @@ extension AuthManager {
             try installClosingRefused(EmailProvenSession(
                 token: token, sessionToken: data.sessionToken, user: user, origin: .login))
             return .authenticated
-        } catch let error as MeeshyError {
-            errorMessage = error.errorDescription
         } catch {
-            errorMessage = error.localizedDescription
+            pendingKeepSignedIn = nil
+            if let refusal = LoginRefusal(error: error) { return .refused(refusal) }
+            errorMessage = (error as? MeeshyError)?.errorDescription ?? error.localizedDescription
+            return .failed
         }
-        pendingKeepSignedIn = nil
-        return .failed
     }
 
     /// Le choix d'une connexion en cours, rendu UNE fois à la session qu'elle ouvre.

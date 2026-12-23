@@ -11,6 +11,7 @@
  * retrait de consentement), `forgetKnownPositionsGivenBy` à l'entrée en fantôme.
  */
 import type { LocationKnownItem } from '@meeshy/shared/types/location-ask';
+import { readersSparedByGlobalGhost, type VeilDb } from '../bloodLocation/bloodLocationVeil';
 import { locationFlowAmong, type LocationFlowDb } from './locationFlow';
 import { forgetKnownPosition, forgetKnownPositionsGivenBy, knownPositionsOf, type LocationKnownKv } from './locationKnownStore';
 import { locationFlowOf } from './locationFlow';
@@ -58,7 +59,12 @@ export async function settleKnownPositionsBetween(
   await Promise.all(ways.filter((_, index) => verdicts[index] !== 'flows').map((way) => forgetKnownPosition(deps.known, way)));
 }
 
-/** L'entrée en fantôme efface tout ce que l'émetteur a laissé : la sortie ne le fait pas revenir. */
-export async function forgetKnownPositionsAfterGhost(deps: Pick<LocationKnownReadDeps, 'known'>, emitterId: string): Promise<void> {
-  await forgetKnownPositionsGivenBy(deps.known, emitterId);
+/**
+ * L'entrée en fantôme efface ce que l'émetteur a laissé chez tous ceux que son fantôme atteint — tous
+ * sauf le Sang qui tient le verrou (#25222) ; la sortie ne fait rien revenir. Un juge qui ne conclut
+ * pas n'épargne personne.
+ */
+export async function forgetKnownPositionsAfterGhost(deps: Pick<LocationKnownReadDeps, 'known'> & { readonly prisma: VeilDb }, emitterId: string): Promise<void> {
+  const spared = await readersSparedByGlobalGhost(deps.prisma, emitterId);
+  await forgetKnownPositionsGivenBy(deps.known, emitterId, { except: spared });
 }

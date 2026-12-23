@@ -82,4 +82,46 @@ final class CallBannerContrastTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(ratio, 3.0, "haut-parleur actif (indigo200) sur \(bg.name) : \(ratio)")
         }
     }
+
+    // MARK: - #25625 : le glyphe posé sur le vert « confirmer » est FONCÉ
+    // (Accepter, Répondre, Réessayer, Envoyer le message vocal). Décision
+    // porteur du 2026-12-22 : la même encre que la tenue `confirm` du web
+    // (D-267, `--ios-indigo-950`), au plancher K02 `contrast.glyphMin` = 3.
+
+    func test_glyphInk_onSuccessGreen_isIndigo950() {
+        XCTAssertEqual(CallBannerContrast.glyphInk(onSolid: MeeshyColors.success), MeeshyColors.indigo950)
+    }
+
+    func test_glyphInk_onSuccessGreen_clearsKitGlyphFloor() {
+        let fill = MeeshyColors.success
+        let ratio = CallBannerContrast.contrastRatio(CallBannerContrast.glyphInk(onSolid: fill), fill)
+        XCTAssertGreaterThanOrEqual(ratio, 3.0, "glyphe sur le vert confirmer : \(ratio)")
+        XCTAssertLessThan(CallBannerContrast.contrastRatio(.white, fill), 3.0, "le blanc ne tenait pas le plancher")
+    }
+
+    func test_glyphInk_onDestructiveRed_staysWhite() {
+        XCTAssertEqual(CallBannerContrast.glyphInk(onSolid: MeeshyColors.error), Color.white)
+    }
+
+    func test_callConfirmSurfaces_takeTheirGlyphInkFromTheFill() {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let sources = [
+            "Meeshy/Features/Call/Views/IncomingCallView.swift", "Meeshy/Features/Call/Views/CallVoicemailPanel.swift",
+            "Meeshy/Features/Call/Views/CallInAppBannerView.swift",
+        ]
+        for relative in sources {
+            let text = (try? String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)) ?? ""
+            XCTAssertTrue(text.contains("CallBannerContrast.glyphInk(onSolid:"), "\(relative) : le glyphe doit suivre l'aplat")
+        }
+        // #25705 : l'appel en attente ne pose plus de glyphe sur un aplat — ses deux actions sont les boutons du kit,
+        // encre de couleur sur aplat doux.
+        let waiting = "Meeshy/Features/Call/Views/CallWaitingBannerView.swift"
+        let text = (try? String(contentsOf: root.appendingPathComponent(waiting), encoding: .utf8)) ?? ""
+        XCTAssertTrue(text.contains("kind: .danger"), "\(waiting) : Refuser est le bouton du kit")
+        XCTAssertTrue(text.contains("kind: .tinted"), "\(waiting) : Répondre est le bouton teinté du kit")
+        XCTAssertFalse(text.contains(".fill(MeeshyColors.success)"), "\(waiting) : aucun aplat vert plein")
+        XCTAssertFalse(text.contains(".background(MeeshyColors.success"), "\(waiting) : aucun aplat vert plein")
+    }
 }

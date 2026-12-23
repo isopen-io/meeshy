@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { CommentComposer, type CommentComposerResult, type CommentSendScale, type CommentUploadReport } from '@/components/comment-composer';
 import { CommentImagePortal } from '@/components/comment-image-sheet-lazy';
+import { quickExportOffered } from '@/lib/export/quick-export';
 import { CommentList } from '@/components/comment-list';
 import { LiveAnnouncement } from '@/components/live-announcement';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -198,9 +199,9 @@ export function CommentThread({
   const rootOf = (comment: PostComment): PostComment | undefined =>
     typeof comment.parentId === 'string' ? comments.find((candidate) => candidate.id === comment.parentId) : undefined;
   /* Un vocal part dans la piste de son texte servi ; la rangée qui montre l'ORIGINAL garde son vocal original (`readerLanguages: null`). */
-  const imageRequestOf = (comment: PostComment, servedText: string, showsOriginal = false): CommentImageRequest => {
+  const imageRequestOf = (comment: PostComment, servedText: string, showsOriginal = false, quick = false): CommentImageRequest => {
     const root = rootOf(comment);
-    return { comment, servedText, parent: root === undefined ? null : servedOf(root), readerLanguages: showsOriginal ? null : reader.languages };
+    return { comment, servedText, parent: root === undefined ? null : servedOf(root), readerLanguages: showsOriginal ? null : reader.languages, ...(quick ? { quick } : {}) };
   };
   /**
    * « IMAGER » UN COMMENTAIRE DE POST (#9687, jumelle de #9686) — l'atelier
@@ -216,10 +217,10 @@ export function CommentThread({
     [postId, comments, story],
   );
   const viewerOfCard = { id: viewer.id ?? '', displayName: viewer.displayName };
-  const imageComposed = (post: FeedPost, comment: PostComment, servedText: string, showsOriginal: boolean) => {
+  const imageComposed = (post: FeedPost, comment: PostComment, servedText: string, showsOriginal: boolean, quick: boolean) => {
     const root = rootOf(comment);
     const composition = { post, thread: root === undefined ? [] : [root], readerLanguages: reader.languages, viewer: viewerOfCard };
-    const request: CommentImageRequest = { ...imageRequestOf(comment, servedText, showsOriginal), composition };
+    const request: CommentImageRequest = { ...imageRequestOf(comment, servedText, showsOriginal, quick), composition };
     setImaging(request);
     if (root === undefined) return;
     void loadCommentRepliesAction(postId, root.id).then((replies) =>
@@ -250,6 +251,16 @@ export function CommentThread({
     void loadCommentRepliesAction(postId, comment.id).then((replies) =>
       setImaging((current) => (current === request ? { ...request, replies: replies.map(servedOf) } : current)),
     );
+  };
+
+  /** « IMAGER RAPIDE » (#25596) : la carte part au format par défaut s'il existe, sinon l'atelier s'ouvre comme au toucher. */
+  const imageComment = (comment: PostComment, servedText: string, options: { readonly withReplies: boolean; readonly showsOriginal?: boolean; readonly quick?: boolean }) => {
+    const post = composingPost;
+    const showsOriginal = options.showsOriginal === true;
+    const quick = options.quick === true;
+    if (post !== null && postImagingOf(post, comment, servedText) === 'composed') imageComposed(post, comment, servedText, showsOriginal, quick);
+    else if (options.withReplies) imageWithReplies(comment, servedText, showsOriginal);
+    else setImaging(imageRequestOf(comment, servedText, showsOriginal, quick));
   };
 
   /**
@@ -452,11 +463,8 @@ export function CommentThread({
             commentsClosed: closed,
             ...(closed ? {} : { onReply: setReplyTarget }),
             onImage: (comment, servedText, options) => {
-              const post = composingPost;
-              const showsOriginal = options.showsOriginal === true;
-              if (post !== null && postImagingOf(post, comment, servedText) === 'composed') imageComposed(post, comment, servedText, showsOriginal);
-              else if (options.withReplies) imageWithReplies(comment, servedText, showsOriginal);
-              else setImaging(imageRequestOf(comment, servedText, showsOriginal));
+              if (options.quick === true) void quickExportOffered().then((quick) => imageComment(comment, servedText, { ...options, quick }));
+              else imageComment(comment, servedText, options);
             },
             postImageableOf,
             onTranscribeVoice: (commentId) => transcribeCommentVoiceAction(postId, commentId),
@@ -552,6 +560,7 @@ export function CommentThread({
             online,
             hasMore: query.hasNextPage,
             loadingMore: query.isFetchingNextPage,
+            retrying: query.isFetching,
           }}
           language={language}
           preferredLanguages={reader.languages}

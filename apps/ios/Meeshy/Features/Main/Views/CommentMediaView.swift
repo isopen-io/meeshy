@@ -24,6 +24,12 @@ struct CommentAttachmentsTray: View {
     /// « Éditer » une pièce dans la scène (#9127) — posé par l'hôte via
     /// `.commentSceneRetouch` ; absent, la zone ne promet aucune édition.
     @Environment(\.commentRetouch) private var retouch
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    private var motionReduced: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     var body: some View {
         ComposerAttachmentZone(accentColor: accentColor) {
@@ -47,14 +53,14 @@ struct CommentAttachmentsTray: View {
     }
 
     private func remove(_ attachment: ComposerAttachment) {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+        meeshyWithMotion(.rise, reduceMotion: motionReduced) {
             onRemove(attachment.id)
         }
         if let url = attachment.url { try? FileManager.default.removeItem(at: url) }
     }
 
     private func removePlace() {
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+        meeshyWithMotion(.rise, reduceMotion: motionReduced) {
             onRemovePlace?()
         }
     }
@@ -181,6 +187,7 @@ struct CommentMediaView: View {
     /// lue au TAP, jamais pendant le rendu de la ligne (cf.
     /// `CommentMediaGalleryContext`).
     @Environment(\.commentMediaGallery) private var gallery
+    @Environment(\.commentMediaZoomSpace) private var threadZoomSpace
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -192,10 +199,15 @@ struct CommentMediaView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .fullScreenCover(isPresented: $showFullscreen) {
+            // La galerie feuillette les médias des AUTRES commentaires : le
+            // retour ne vise que leur vignette, jamais celle-ci à leur place.
+            .modifier(ZoomCover(isPresented: $showFullscreen, route: MediaZoomRoute(
+                source: { _ in MediaZoomLaw.id(.comment, media.id) }, surface: .comment, sharesLot: { _, _ in false }
+            )) {
                 fullscreenViewer.environment(\.kernelKeep, .publication())
-            }
+            })
             .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
+            .modifier(MediaZoomScope(shared: threadZoomSpace))
     }
 
     @ViewBuilder
@@ -246,9 +258,8 @@ struct CommentMediaView: View {
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
         .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
-        .onTapGesture {
-            showFullscreen = true
-        }
+        .modifier(OpensCard { showFullscreen = true })
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.comment, media.id), cornerRadius: MeeshyRadius.md))
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(String(localized: "a11y.comment.media.image", defaultValue: "Image du commentaire", bundle: .main))
         .accessibilityHint(String(localized: "feed.media.viewFullscreen", defaultValue: "Toucher pour agrandir", bundle: .main))
@@ -259,22 +270,24 @@ struct CommentMediaView: View {
 
     private var videoView: some View {
         let attachment = media.toMessageAttachment()
-        return VideoAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
-            MeeshyVideoPlayer(
-                attachment: attachment,
-                style: .inline,
-                controls: .inlineDefault,
-                accentColor: accentColor,
-                frame: .card,
-                availability: availability,
-                onDownload: onDownload,
-                onExpand: {
-                    showFullscreen = true
-                }
-            )
+        return CardBounceReader { bounce in
+            VideoAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
+                MeeshyVideoPlayer(
+                    attachment: attachment,
+                    style: .inline,
+                    controls: .inlineDefault,
+                    accentColor: accentColor,
+                    frame: .card,
+                    availability: availability,
+                    onDownload: onDownload,
+                    onExpand: { CardBounceAction.perform({ showFullscreen = true }, through: bounce) }
+                )
+            }
         }
         .frame(maxWidth: 260, maxHeight: 220)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
+        .modifier(ElasticPress())
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.comment, media.id), cornerRadius: MeeshyRadius.md))
     }
 
     // MARK: - Audio
@@ -317,6 +330,7 @@ struct CommentMediaView: View {
         }
         .frame(maxWidth: 320)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, attachment.id), cornerRadius: MeeshyRadius.md))
     }
 
     /// « Transcrire » sur une voix pas encore transcrite (#24200). Le post est

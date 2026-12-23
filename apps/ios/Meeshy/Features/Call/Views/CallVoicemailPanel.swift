@@ -43,6 +43,7 @@ struct CallEndedActions: View {
 /// #24212 — les libellés de la rangée de fin d'appel, partagés par l'échec et par l'appel sans réponse.
 enum CallEndedCopy {
     static var retry: String { String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main) }
+    static var sending: String { String(localized: "call.voicemail.sending", defaultValue: "Envoi…", bundle: .main) }
     static var close: String { String(localized: "call.action.close", defaultValue: "Fermer", bundle: .main) }
 }
 
@@ -53,13 +54,23 @@ struct CallEndedPill: View {
     let title: String
     let icon: String
     let tint: Color
+    /// L'attente se lit SUR le bouton : la roue prend la place de l'icône (#25705).
+    var isPending = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
+            Label {
+                Text(title)
+            } icon: {
+                if isPending {
+                    ProgressView().tint(Color.white)
+                } else {
+                    Image(systemName: icon)
+                }
+            }
                 .font(.callout.weight(.semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(CallBannerContrast.glyphInk(onSolid: tint))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .padding(.horizontal, MeeshySpacing.lg)
@@ -67,7 +78,9 @@ struct CallEndedPill: View {
                 .frame(minHeight: 44)
                 .meeshyGlass(in: Capsule(), tint: tint, isInteractive: true)
         }
+        .disabled(isPending)
         .accessibilityLabel(title)
+        .accessibilityValue(isPending ? CallEndedCopy.sending : "")
     }
 }
 
@@ -86,11 +99,11 @@ struct CallVoicemailPanel: View {
             switch recorder.phase {
             case .offered: offerRow
             case .recording: recordingRow
-            case .recorded, .failed: recordedRow
-            case .sending: sendingRow
+            case .recorded, .failed, .sending: recordedRow
             }
         }
         .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: recorder.phase)
+        .recordingHaptics(isRecording: recorder.phase == .recording)
         .onDisappear { recorder.discard() }
     }
 
@@ -136,8 +149,9 @@ struct CallVoicemailPanel: View {
     }
 
     private var recordedRow: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            Text(recorder.phase == .failed
+        let row = CallVoicemailSendRule.row(for: recorder.phase) ?? CallVoicemailSendRule.Row(sendsAgain: false, isSending: false)
+        return VStack(spacing: MeeshySpacing.sm) {
+            Text(row.sendsAgain
                  ? String(localized: "call.voicemail.failed", defaultValue: "Le message n’est pas parti.", bundle: .main)
                  : clock(recorder.elapsed))
                 .font(.callout.weight(.medium).monospacedDigit())
@@ -145,22 +159,18 @@ struct CallVoicemailPanel: View {
             HStack(spacing: MeeshySpacing.md) {
                 pill(title: String(localized: "call.voicemail.discard", defaultValue: "Jeter", bundle: .main),
                      icon: "trash", tint: MeeshyColors.error, action: discard)
-                pill(title: recorder.phase == .failed
+                    .disabled(!row.discardEnabled)
+                CallEndedPill(
+                    title: row.sendsAgain
                         ? CallEndedCopy.retry
                         : String(localized: "call.voicemail.send", defaultValue: "Envoyer", bundle: .main),
-                     icon: "paperplane.fill", tint: MeeshyColors.success, action: send)
+                    icon: "paperplane.fill",
+                    tint: MeeshyColors.success,
+                    isPending: row.isSending,
+                    action: send
+                )
             }
         }
-    }
-
-    private var sendingRow: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            ProgressView().tint(Color.white).accessibilityHidden(true)
-            Text(String(localized: "call.voicemail.sending", defaultValue: "Envoi…", bundle: .main))
-                .font(.callout.weight(.medium))
-                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-        }
-        .accessibilityElement(children: .combine)
     }
 
     private func pill(title: String, icon: String, tint: Color, action: @escaping () -> Void) -> some View {
@@ -180,5 +190,26 @@ struct CallVoicemailPanel: View {
 
     private func clock(_ seconds: TimeInterval) -> String {
         MediaFormat.duration(seconds)
+    }
+}
+
+/// #25705 — la rangée d'une prise : « Jeter · Envoyer » tient pendant l'envoi.
+/// Envoyer montre son attente sur lui-même, Jeter se désactive, et l'échec garde
+/// « Réessayer » sur le bouton. Aucune rangée avant la prise.
+enum CallVoicemailSendRule {
+    struct Row: Equatable {
+        let sendsAgain: Bool
+        let isSending: Bool
+
+        var discardEnabled: Bool { !isSending }
+    }
+
+    static func row(for phase: CallVoicemailRecorder.Phase) -> Row? {
+        switch phase {
+        case .offered, .recording: return nil
+        case .recorded: return Row(sendsAgain: false, isSending: false)
+        case .sending: return Row(sendsAgain: false, isSending: true)
+        case .failed: return Row(sendsAgain: true, isSending: false)
+        }
     }
 }

@@ -286,7 +286,7 @@ final class MessagePieceTargetTests: XCTestCase {
             return XCTFail("`videoBody` introuvable — le témoin ne mesure plus rien")
         }
         let video = bulles[start.upperBound..<end.lowerBound]
-        XCTAssertTrue(video.contains("QuickReactionDoubleTap(isEnabled: canReactPerImage)"))
+        XCTAssertTrue(video.contains("QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil)"))
         XCTAssertTrue(video.contains("AttachmentReactionPickerOverlay(isPresented: $showReactionPicker)"))
     }
 
@@ -475,5 +475,210 @@ final class MessagePieceTargetTests: XCTestCase {
                       "senderId est l'identifiant de participation, jamais un compte")
         XCTAssertTrue(host.contains("participantId: quoted.senderId, isAnonymous: true"),
                       "une visiteuse sans compte atteint sa fiche de participation")
+    }
+
+    // MARK: - #25184 — « Partager » emporte le média, pas seulement sa légende
+
+    private func captioned(_ attachments: [MessageAttachment], _ content: String = "Image seule avec légende",
+                           isEncrypted: Bool = false, expiresAt: Date? = nil) -> Message {
+        Message(id: "m1", conversationId: "c1", senderId: "u2", content: content,
+                expiresAt: expiresAt, isEncrypted: isEncrypted, attachments: attachments, senderName: "Demo")
+    }
+
+    private func sharedMedia(_ payload: MessageShareOutPayload?) -> (request: MediaSaveRequest, caption: String?)? {
+        guard case .media(let request, let caption) = payload else { return nil }
+        return (request, caption)
+    }
+
+    func test_shareOutPayload_photoWithCaption_carriesTheFileAndTheCaption() throws {
+        let message = captioned([photo("p1")])
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: message, caption: "Image seule avec légende")),
+                                   "une image se partage en FICHIER, jamais en sa seule légende")
+        XCTAssertEqual(shared.request.attachmentId, "p1")
+        XCTAssertEqual(shared.request.kind, .image)
+        XCTAssertEqual(shared.request.remoteURLString, "https://staging.meeshy.me/p1.jpg")
+        XCTAssertEqual(shared.request.origin, .transmitted, "un média transmis ne reçoit pas de marque")
+        XCTAssertEqual(shared.caption, "Image seule avec légende")
+    }
+
+    func test_shareOutPayload_photoWithoutCaption_sharesTheFileAlone() throws {
+        let message = captioned([photo("p1")], "")
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: message, caption: "  ")))
+        XCTAssertEqual(shared.request.attachmentId, "p1")
+        XCTAssertNil(shared.caption, "un média sans légende ne part pas avec une chaîne vide")
+    }
+
+    func test_shareOutPayload_targetedVideoInALot_isThatVideo() throws {
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: lotOfFive, caption: "", piece: "v4")))
+        XCTAssertEqual(shared.request.attachmentId, "v4")
+        XCTAssertEqual(shared.request.kind, .video)
+    }
+
+    func test_shareOutPayload_mediaBehindAPlace_isTheMedia() throws {
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.shareOutPayload(for: captioned([place("l1"), video("v1")]), caption: "")))
+        XCTAssertEqual(shared.request.attachmentId, "v1")
+    }
+
+    func test_shareOutPayload_textOnly_isTheDisplayedText() {
+        XCTAssertEqual(MessageExitTransport.shareOutPayload(for: captioned([], "Bonjour"), caption: "Hello"), .text("Hello"))
+    }
+
+    func test_shareOutPayload_nothingToShare_isNil() {
+        XCTAssertNil(MessageExitTransport.shareOutPayload(for: captioned([], ""), caption: ""))
+    }
+
+    func test_shareOutPayload_viewOncePiece_neverLeavesMeeshy() {
+        XCTAssertNil(sharedMedia(MessageExitTransport.shareOutPayload(for: captioned([photo("p1", isViewOnce: true)]), caption: "x")))
+    }
+
+    func test_shareOutPayload_blurredPiece_neverLeavesMeeshy() {
+        XCTAssertNil(sharedMedia(MessageExitTransport.shareOutPayload(for: captioned([photo("p1", isBlurred: true)]), caption: "x")))
+    }
+
+    func test_shareOutPayload_ephemeralMessage_sharesNothing() {
+        let message = captioned([photo("p1")], expiresAt: Date().addingTimeInterval(3600))
+        XCTAssertNil(MessageExitTransport.shareOutPayload(for: message, caption: "x"))
+    }
+
+    func test_shareOutPayload_encryptedMessage_sharesTheCaptionButNeverTheFile() {
+        let message = captioned([photo("p1")], isEncrypted: true)
+        XCTAssertEqual(MessageExitTransport.shareOutPayload(for: message, caption: "Légende"), .text("Légende"),
+                       "le fichier d'un message chiffré ne quitte pas Meeshy ; sa légende suit la loi de sortie")
+    }
+
+    func test_shareOutPayload_targetedPieceFromElsewhere_isNil() {
+        XCTAssertNil(MessageExitTransport.shareOutPayload(for: lotOfFive, caption: "x", piece: "ailleurs"))
+    }
+
+    func test_shareSheets_shareThePayload_neverTheBareText() throws {
+        let sheets = try source("Meeshy/Features/Main/Views/ConversationView+Forward.swift")
+        XCTAssertTrue(sheets.contains("MessageExitTransport.sendSheetShareOut("),
+                      "« Partager », dans la feuille d'envoi, passe par la loi qui emporte le média (#25184, #25346)")
+        XCTAssertFalse(sheets.contains("translatedContent ?? msg.content])"),
+                       "la feuille système ne reçoit plus la seule légende")
+    }
+
+    // MARK: - #25346 — le « Partager » de la feuille d'envoi emporte ce que le lecteur LIT
+
+    func test_sendSheetShareOut_translatedTextMessage_sharesTheDisplayedTranslation() {
+        let message = captioned([], "Hello")
+        XCTAssertEqual(MessageExitTransport.sendSheetShareOut(for: message, displayedText: "Bonjour", piece: nil, sharesAlone: true),
+                       .text("Bonjour"), "un lecteur qui lit « Bonjour » partage « Bonjour », jamais l'original")
+    }
+
+    func test_sendSheetShareOut_translatedCaption_travelsWithTheFile() throws {
+        let message = captioned([photo("p1")], "Hello")
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.sendSheetShareOut(
+            for: message, displayedText: "Bonjour", piece: nil, sharesAlone: true)))
+        XCTAssertEqual(shared.request.attachmentId, "p1")
+        XCTAssertEqual(shared.caption, "Bonjour", "la légende d'un média part dans la langue où la bulle l'affiche")
+    }
+
+    func test_sendSheetShareOut_targetedPiece_sharesTheFileWithoutTheMessageText() throws {
+        let shared = try XCTUnwrap(sharedMedia(MessageExitTransport.sendSheetShareOut(
+            for: lotOfFive, displayedText: "Bonjour", piece: "v4", sharesAlone: true)))
+        XCTAssertEqual(shared.request.attachmentId, "v4")
+        XCTAssertNil(shared.caption, "une pièce choisie dans un lot part seule")
+    }
+
+    func test_sendSheetShareOut_severalMessages_leavesTheSheetToItsOwnText() {
+        XCTAssertNil(MessageExitTransport.sendSheetShareOut(for: captioned([], "Hello"), displayedText: "Bonjour",
+                                                            piece: nil, sharesAlone: false))
+    }
+
+    func test_sendSheet_sharesTheDisplayedText_throughTheLaw() throws {
+        let sheets = try source("Meeshy/Features/Main/Views/ConversationView+Forward.swift")
+        XCTAssertTrue(sheets.contains("MessageExitTransport.sendSheetShareOut("),
+                      "la feuille d'envoi lit la loi, elle ne trie plus le texte hors du partage")
+        XCTAssertTrue(sheets.contains("displayedText: MessageExitTransport.displayedText(message, in: viewModel)"),
+                      "le texte partagé est celui que la bulle affiche (Prisme)")
+        XCTAssertFalse(sheets.contains("case .media = payload"),
+                       "un message texte ne retombe plus sur le texte original de la feuille")
+    }
+
+    // MARK: - #25188 — UN média offre les mêmes actions, sous les mêmes noms, partout
+
+    private func everyOffer() -> MediaPieceActionLaw.Offers {
+        MediaPieceActionLaw.Offers(react: true, reply: true, forward: true, imager: true,
+                                   save: true, keepInKernel: true, postIt: true)
+    }
+
+    func test_mediaPieceActions_everyOffer_followsTheCanonicalOrder() {
+        XCTAssertEqual(MediaPieceActionLaw.actions(everyOffer(), isProtected: false),
+                       [.react, .reply, .forward, .imager, .save, .keepInKernel, .postIt])
+    }
+
+    func test_mediaPieceActions_protectedPiece_offersNothing() {
+        XCTAssertEqual(MediaPieceActionLaw.actions(everyOffer(), isProtected: true), [],
+                       "une vue unique, un flou ou un chiffré ne sortent par aucune action")
+    }
+
+    func test_mediaPieceActions_closedOffer_isAbsent_neverGreyed() {
+        let offers = MediaPieceActionLaw.Offers(save: true, postIt: true)
+        XCTAssertEqual(MediaPieceActionLaw.actions(offers, isProtected: false), [.save, .postIt])
+    }
+
+    func test_mediaPieceActions_namesEveryActionWithTheMessageVerb() {
+        let verbs = MediaPieceAction.allCases.map(\.verb)
+        XCTAssertEqual(verbs, [nil, .reply, .forward, .imager, .saveMedia, .keepInKernel, .postIt],
+                       "« Créer avec ce média » n'existe plus : c'est « Post it », le verbe du menu du message")
+        XCTAssertEqual(MediaPieceAction.postIt.label, MessageActionVerb.postIt.label)
+        XCTAssertEqual(MediaPieceAction.postIt.symbol, MessageActionVerb.postIt.symbol)
+        XCTAssertEqual(MediaPieceAction.forward.label, MessageActionVerb.forward.label)
+    }
+
+    func test_pieceMenu_followsTheOrderOfTheMediaLaw() {
+        let ctx = MessagePieceMenu.Context(isProtected: false, exits: .unrestricted, canDelete: false,
+                                           offersKernel: true)
+        let media = MessagePieceMenu.actions(ctx).compactMap(MediaPieceAction.init(pieceMenuAction:))
+        XCTAssertEqual(media, [.reply, .forward, .save, .keepInKernel],
+                       "le menu d'une pièce de la bulle lit la même loi que le plein écran")
+    }
+
+    func test_everyMediaSurface_readsTheMediaLaw() throws {
+        for site in ["Meeshy/Features/Main/Views/ConversationMediaGalleryView+Actions.swift",
+                     "Meeshy/Features/Main/Views/AudioFullscreenPage.swift"] {
+            let code = try source(site)
+            XCTAssertTrue(code.contains("MediaPieceActionLaw.actions("), "\(site) ne lit pas la loi des actions d'un média")
+            XCTAssertFalse(code.contains("\"media.compose.title\""),
+                           "\(site) nomme encore « Post it » « Créer avec ce média »")
+        }
+        let hub = try source("Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubView.swift")
+        XCTAssertTrue(hub.contains("MessageActionVerb.goToMessage.symbol"),
+                      "« Aller au message » porte le glyphe du menu du message")
+        XCTAssertFalse(hub.contains("\"arrow.turn.up.left\""))
+    }
+
+    // MARK: - #25346 — « Envoyer » ouvre la feuille d'envoi, où vit « Partager »
+
+    func test_mediaPieceForward_saysForwardWithTheForwardArrow() {
+        XCTAssertEqual(MediaPieceAction.forward.label,
+                       String(localized: "forward.title", defaultValue: "Transférer", bundle: .main))
+        XCTAssertEqual(MediaPieceAction.forward.symbol, "arrowshape.turn.up.right")
+    }
+
+    func test_pieceMenu_forwardRefusedButShareAllowed_stillOffersSend() {
+        let ctx = MessagePieceMenu.Context(isProtected: false, exits: .unrestricted, canDelete: false, canForward: false)
+        XCTAssertTrue(MessagePieceMenu.actions(ctx).contains(.forwardPiece),
+                      "la pièce sortait par « Partager » : « Envoyer » mène à la feuille qui le porte")
+    }
+
+    func test_pieceMenu_protectedPiece_offersNoSend() {
+        let ctx = MessagePieceMenu.Context(isProtected: true, exits: .unrestricted, canDelete: false, canForward: false)
+        XCTAssertFalse(MessagePieceMenu.actions(ctx).contains(.forwardPiece), "un média protégé ne part ni dans Meeshy ni dehors")
+    }
+
+    func test_galleryMenu_sharesAtTheTopLevelOnlyWithoutASendSheet() throws {
+        let menu = try source("Meeshy/Features/Main/Views/ConversationMediaGalleryView+Menu.swift")
+        XCTAssertTrue(menu.contains("if subject.offersExternalShare(hasSendSheet: onForwardMedia != nil, piece: currentAttachment) {"),
+                      "dans une conversation, « Partager » vit dans la feuille d'envoi, pas dans le ⋯")
+        let piece = photo("p1")
+        let subject = GallerySaveSubject.media(MediaSaveRequest(kind: .image, origin: .transmitted,
+                                                                remoteURLString: piece.fileUrl))
+        XCTAssertFalse(subject.offersExternalShare(hasSendSheet: true, piece: piece), "la feuille d'envoi porte « Partager »")
+        XCTAssertTrue(subject.offersExternalShare(hasSendSheet: false, piece: piece), "sans feuille d'envoi, le ⋯ le garde")
+        XCTAssertFalse(subject.offersExternalShare(hasSendSheet: false, piece: photo("p2", isBlurred: true)),
+                       "jamais sur un média protégé")
+        XCTAssertTrue(menu.contains("MessageActionVerb.forward"), "le ⋯ garde « Envoyer », le verbe de la table")
     }
 }

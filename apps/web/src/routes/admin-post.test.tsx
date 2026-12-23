@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import type { AdminDeps } from '@/lib/api/admin';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { createRouter, navigate } from '@/lib/router';
-import { adminIdentityFixture, expectNoRawIdentifiers } from '@/test-support/admin-assertions';
+import { adminIdentityFixture, expectNoRawIdentifiers, expectSummariesSilentOnStrip } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { resultatServi } from '@/test-support/served-pagination';
 
@@ -124,10 +124,16 @@ const confirmer = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[
 const removals = (gateway: Gateway) => gateway.calls.filter((call) => call.method === 'DELETE');
 
 describe('AdminPostPanel — identité : le nom de la publication, son auteur, ses badges', () => {
+  test('les cartes ne redisent aucun chiffre du bandeau (#25402)', async () => {
+    const { host } = await ouvrir();
+    expectSummariesSilentOnStrip(host);
+  });
+
   test('« {type} de {auteur} » en titre de page et de carte', async () => {
     const { host } = await ouvrir();
     expect(text(host, '[data-admin-page-title]')).toBe('Story de Awa Diop');
-    expect(text(host, '[data-admin-identity] h2')).toBe('Story de Awa Diop');
+    expect(text(host, 'h1')).toBe('Story de Awa Diop');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
   });
 
   test('le secondaire dit QUAND elle a été publiée, en absolu et en relatif', async () => {
@@ -148,10 +154,12 @@ describe('AdminPostPanel — identité : le nom de la publication, son auteur, s
     expect(host.querySelector('[data-admin-trail-step="group"] a')?.getAttribute('href')).toBe('/admin?group=content');
   });
 
-  test('les six compteurs', async () => {
+  test('cinq compteurs au bandeau ; les commentaires se comptent dans leur carte', async () => {
     const { host } = await ouvrir();
-    const expected = { likes: '12', comments: '4', shares: '1', views: '300', bookmarks: '3', reposts: '2' };
+    const expected = { likes: '12', shares: '1', views: '300', bookmarks: '3', reposts: '2' };
     for (const [id, value] of Object.entries(expected)) expect(text(host, `[data-admin-stat="${id}"]`)).toContain(value);
+    expect(host.querySelector('[data-admin-stat="comments"]')).toBeNull();
+    expect(text(host, '[data-admin-summary="comments"]')).toContain('Commentaires');
     expect(text(host, '[data-admin-stat="bookmarks"]')).toContain('Enregistrements');
   });
 });
@@ -415,21 +423,34 @@ describe('AdminPostPanel — métadonnées interprétées', () => {
   });
 });
 
+const removeItem = async (host: ParentNode) => {
+  await click(host.querySelector('[data-admin-identity] [data-admin-overflow]'));
+  return document.querySelector<HTMLButtonElement>('[data-admin-overflow-sheet] [data-admin-action="remove"]');
+};
+
 describe('AdminPostPanel — « Retirer la publication »', () => {
-  test('une publication en ligne offre le geste', async () => {
+  test('une publication en ligne offre le geste derrière ⋯, en dernier et au ton du danger ; rien de destructif en clair (#25402)', async () => {
     const { host } = await ouvrir();
-    expect(text(host, '[data-admin-action="remove"]')).toBe('Retirer la publication');
+    expect(host.querySelector('[data-admin-identity] [data-admin-action="remove"]')).toBeNull();
+    expect(host.querySelector('[data-admin-identity] [data-admin-post-gesture="take-offline"]')).toBeNull();
+    const danger = [...host.querySelectorAll<HTMLButtonElement>('[data-admin-identity] button')].filter((button) => button.style.color === 'var(--color-danger)');
+    expect(danger).toHaveLength(0);
+    const item = await removeItem(host);
+    expect(item?.textContent).toBe('Retirer la publication');
+    expect(item?.style.color).toBe('var(--color-danger)');
+    const order = [...document.querySelectorAll('[data-admin-overflow-sheet] [data-admin-overflow-item]')].map((entry) => entry.getAttribute('data-admin-overflow-item'));
+    expect(order).toEqual(['take-offline', 'remove']);
   });
 
   test('une publication retirée ne l’offre plus et se dit « Retirée »', async () => {
     const { host } = await ouvrir([served({ deletedAt: '2026-09-30T10:00:00.000Z' })]);
-    expect(host.querySelector('[data-admin-action="remove"]') === null).toBe(true);
+    expect(host.querySelector('[data-admin-identity] [data-admin-overflow]')).toBeNull();
     expect(text(host, '[data-admin-identity]')).toContain('Retirée');
   });
 
   test('la feuille DIT l’effet (et qu’aucune restauration n’est offerte), demande un motif de 3 caractères, rien ne part avant', async () => {
     const { host, gateway } = await ouvrir([], `/admin/posts/${ID(9)}`, ADMIN);
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     expect(host.querySelector('dialog h2')?.textContent).toBe('Retirer cette publication ?');
     expect(text(host, '[data-admin-confirm]')).toContain('ne permet pas de la rétablir');
     /* L’ADMIN trouve le motif proposé déjà écrit (#10562) : la confirmation est offerte d’emblée. */
@@ -443,7 +464,7 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
 
   test('confirmer envoie DELETE {reason}, annonce le succès, ferme la feuille, relit la fiche — qui passe à « Retirée »', async () => {
     const { host, gateway } = await ouvrir([], `/admin/posts/${ID(9)}`, ADMIN);
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     mounter.type(host, '[data-admin-motive]', 'Propos haineux signalés');
     expect(confirmer(host)?.textContent).toBe('Retirer la publication');
     await click(confirmer(host));
@@ -453,14 +474,14 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
     expect(text(host, '[data-admin-announcement]')).toBe('Publication retirée');
     expect(host.querySelector('dialog')).toBeNull();
     expect(text(host, '[data-admin-identity]')).toContain('Retirée');
-    expect(host.querySelector('[data-admin-action="remove"]')).toBeNull();
+    expect(host.querySelector('[data-admin-identity] [data-admin-overflow]')).toBeNull();
     expect(gateway.calls.filter((call) => call.method === 'GET').length).toBeGreaterThan(1);
   });
 
   test('l’effet est IMMÉDIAT : « Retirée » avant la réponse de la passerelle', async () => {
     let release: () => void = () => undefined;
     const { host } = await ouvrir([served(), { remove: () => new Promise((resolve) => { release = () => resolve(resultatServi({ success: true, message: 'ok' })); }) }], `/admin/posts/${ID(9)}`, ADMIN);
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     mounter.type(host, '[data-admin-motive]', 'Propos haineux signalés');
     await click(confirmer(host));
     expect(text(host, '[data-admin-identity]')).toContain('Retirée');
@@ -471,7 +492,7 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
 
   test('un refus DÉFAIT l’effet immédiat, garde la feuille ouverte et le dit en mots', async () => {
     const { host } = await ouvrir([served(), { remove: () => ({ ok: false, status: 403, error: 'Permission insuffisante' }) }], `/admin/posts/${ID(9)}`, ADMIN);
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     mounter.type(host, '[data-admin-motive]', 'Propos haineux signalés');
     await click(confirmer(host));
     await mounter.settle();
@@ -482,7 +503,7 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
 
   test('« déjà retirée » (400) se dit en mots, et l’état n’est pas faussé', async () => {
     const { host } = await ouvrir([served(), { remove: () => ({ ok: false, status: 400, error: 'Le post est deja supprime' }) }], `/admin/posts/${ID(9)}`, ADMIN);
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     mounter.type(host, '[data-admin-motive]', 'Doublon de signalement');
     await click(confirmer(host));
     await mounter.settle();
@@ -491,7 +512,7 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
 
   test('le rang souverain retire SANS motif : aucun champ, DELETE sans `reason`', async () => {
     const { host, gateway } = await ouvrir();
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     expect(host.querySelector('[data-admin-motive]')).toBeNull();
     await click(confirmer(host));
     await mounter.settle();
@@ -500,7 +521,7 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
 
   test('annuler ferme la feuille sans rien envoyer', async () => {
     const { host, gateway } = await ouvrir();
-    await click(host.querySelector('[data-admin-action="remove"]'));
+    await click(await removeItem(host));
     await click(host.querySelector('[data-admin-action="cancel"]'));
     expect(host.querySelector('dialog')).toBeNull();
     expect(removals(gateway)).toHaveLength(0);
@@ -510,16 +531,17 @@ describe('AdminPostPanel — « Retirer la publication »', () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     const { host } = await ouvrir();
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-    expect(host.querySelector<HTMLButtonElement>('[data-admin-action="remove"]')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-admin-identity] [data-admin-overflow]')?.disabled).toBe(true);
     expect(host.querySelector('[data-admin-notice="warning"]')?.textContent).toContain('hors ligne');
   });
 });
 
 describe('AdminPostPanel — les états dessinés', () => {
-  test('squelette tant que la fiche n’est pas arrivée ; le titre de page est déjà là', async () => {
+  test('squelette tant que la fiche n’est pas arrivée ; le titre nomme le genre, le fil ne redit pas la section', async () => {
     const { host } = await ouvrir([served(), { get: () => new Promise(() => undefined) }]);
     expect(host.querySelector('[data-admin-fiche]') === null).toBe(true);
-    expect(text(host, '[data-admin-page-title]')).toBe('Publications');
+    expect(text(host, '[data-admin-page-title]')).toBe('Publication');
+    expect([...host.querySelectorAll('[data-admin-trail-step]')].map((step) => step.getAttribute('data-admin-trail-step'))).toEqual(['group', 'section']);
   });
 
   test('introuvable (404) : un état dessiné, pas une panne', async () => {
@@ -539,7 +561,8 @@ describe('AdminPostPanel — les états dessinés', () => {
     expect(host.querySelector('[data-admin-error]')).not.toBeNull();
     await click(host.querySelector('[data-admin-retry]'));
     await mounter.settle();
-    expect(text(host, '[data-admin-identity] h2')).toBe('Story de Awa Diop');
+    expect(text(host, 'h1')).toBe('Story de Awa Diop');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
   });
 
   test('l’écran est fermé à qui n’a pas la capacité de modérer', async () => {
@@ -559,7 +582,8 @@ describe('AdminPostScreen — servi par la table des routes, dans les deux espac
     seed();
     const host = await mountAdminAt(mounter, `/admin/posts/${ID(9)}`, BIGBOSS, '[data-admin-screen="post"]');
     expect(host.querySelector('[data-admin-stub]') === null).toBe(true);
-    expect(text(host, '[data-admin-identity] h2')).toBe('Story de Awa Diop');
+    expect(text(host, 'h1')).toBe('Story de Awa Diop');
+    expect(host.querySelector('[data-admin-identity] h2')).toBeNull();
     expect(host.querySelector('[data-admin-nav="posts"]')?.getAttribute('aria-current')).toBe('page');
     expect(host.querySelector('[data-admin-back]')?.getAttribute('href')).toBe('/admin/posts');
   });

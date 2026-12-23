@@ -112,7 +112,7 @@ struct TalkieIndicator: View {
     private func voiceBackground(ribbonEnd: CGFloat?) -> some View {
         let shape = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
         return ZStack(alignment: .leading) {
-            shape.fill(.ultraThinMaterial)
+            Color.clear.meeshyGlass(in: shape, tone: .theme)
             if isLive, let ribbonEnd, ribbonEnd > 0 {
                 TalkieVoiceRibbon(userId: speaker.fromUserId, direction: .incoming)
                     .frame(width: ribbonEnd)
@@ -121,17 +121,18 @@ struct TalkieIndicator: View {
         .clipShape(shape)
     }
 
+    /// Dessiné à 36 pt, cible de 44 pt gardée par le kit (#25705).
     private var muteButton: some View {
-        Button(action: onMute) {
-            Image(systemName: "speaker.slash.fill")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(MeeshyColors.brandPrimary)
-                .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(String(
-            format: String(localized: "talkie.incoming.muteNamed", defaultValue: "Couper la voix de %@", bundle: .main), name
-        ))
+        MeeshyGlassButton(
+            systemImage: "speaker.slash.fill",
+            label: String(
+                format: String(localized: "talkie.incoming.muteNamed", defaultValue: "Couper la voix de %@", bundle: .main), name
+            ),
+            size: .s36,
+            tone: .theme,
+            glyphTint: MeeshyColors.brandPrimary,
+            action: onMute
+        )
         .accessibilityInputLabels([String(localized: "talkie.incoming.mute", defaultValue: "Couper", bundle: .main)])
         .accessibilityIdentifier("talkie.incoming.mute")
     }
@@ -203,11 +204,10 @@ private struct TalkieBannerTalkButton: View {
             .foregroundStyle(live ? Color.white : MeeshyColors.brandPrimary)
             .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
             .background {
-                Capsule()
-                    .fill(live ? MeeshyColors.brandPrimary : Color.clear)
-                    .overlay { TalkieHoldOrb(userId: userId, shows: orbShows, geometry: Self.orb, direction: .outgoing) }
+                TalkieHoldOrb(userId: userId, shows: orbShows, geometry: Self.orb, direction: .outgoing)
             }
-            .overlay(Capsule().stroke(MeeshyColors.brandPrimary, lineWidth: 1.5))
+            // Le verre du kit, teinté de la marque quand la parole part (#25705).
+            .meeshyGlass(in: Capsule(), tone: .theme, tint: live ? MeeshyColors.brandPrimary : nil, isInteractive: true)
             .contentShape(Capsule())
             .modifier(TalkieHoldModifier(sender: sender, userId: userId, pressed: $holding, delivery: delivery))
             .modifier(PhoneUnreachableLastingReader(userId: userId, lasting: $unreachableLasting))
@@ -253,7 +253,7 @@ struct TalkieBannerRoot: View {
             }
             Spacer(minLength: 0)
         }
-        .animation(.easeOut(duration: 0.2), value: TalkieBannerLaw.speaker(active: live, replyingTo: presenter.replyingTo)?.id)
+        .meeshyMotion(.rise, value: TalkieBannerLaw.speaker(active: live, replyingTo: presenter.replyingTo)?.id)
         .onPreferenceChange(TalkieBannerFrameKey.self) { presenter.interactiveFrame = $0 }
         .adaptiveOnChange(of: holding) { _, pressed in
             presenter.replyingTo = TalkieBannerLaw.replyingTo(pressed: pressed, live: live, current: presenter.replyingTo,

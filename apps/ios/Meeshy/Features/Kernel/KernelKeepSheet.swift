@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// **D'où vient ce qu'on garde** (G4, G6) — DÉCLARÉ par le site appelant,
 /// jamais déduit de l'origine qui décide de la marque : une scène composée
 /// gardée depuis une conversation reste une pièce de conversation.
-enum KernelKeepSource: String {
+nonisolated enum KernelKeepSource: String {
     case conversation
     case publication
     /// La photothèque de l'appareil : la Galerie du panneau (G5).
@@ -34,16 +34,24 @@ enum KernelKeepSource: String {
     }
 }
 
-extension KernelIncoming {
+nonisolated extension KernelIncoming {
     /// Un média de Meeshy à garder (N15, #22453) : son nom d'origine, son type,
     /// la catégorie qui s'en déduit. Les octets restent en mémoire jusqu'au
     /// chiffrement : rien n'est réécrit sur disque. Le type MIME se SCELLE dans
     /// le manifeste et le lecteur aiguille sur lui : sans type déclaré ni
     /// extension (l'URL d'une publication), les octets le disent, puis la
     /// nature du média — jamais « application/octet-stream » pour un média.
+    @MainActor
     static func fromConversation(_ data: Data, request: MediaSaveRequest, fileExtension: String,
                                  source: KernelKeepSource, at date: Date) -> KernelIncoming {
-        keeping(data, kind: request.kind, declaredMimeType: request.mimeType, suggestedName: request.suggestedFileName,
+        fromConversation(data, kind: request.kind, declaredMimeType: request.mimeType, suggestedName: request.suggestedFileName,
+                         fileExtension: fileExtension, source: source, at: date)
+    }
+
+    /// La même chose depuis les seuls champs de la requête : la préparation se fait hors du fil principal (#25159).
+    static func fromConversation(_ data: Data, kind: AttachmentKind, declaredMimeType: String?, suggestedName: String?,
+                                 fileExtension: String, source: KernelKeepSource, at date: Date) -> KernelIncoming {
+        keeping(data, kind: kind, declaredMimeType: declaredMimeType, suggestedName: suggestedName,
                 fileExtension: fileExtension, source: source, at: date)
     }
 
@@ -154,7 +162,7 @@ nonisolated enum KernelPendingKeep {
     }
 }
 
-extension AttachmentKind {
+nonisolated extension AttachmentKind {
     /// La nature d'un média d'après son type MIME, pour le Kernel : image, vidéo, son, sinon un autre fichier.
     static func kernelKind(ofMimeType mime: String) -> AttachmentKind {
         if mime.hasPrefix("image/") { return .image }
@@ -164,7 +172,7 @@ extension AttachmentKind {
     }
 }
 
-extension KernelCategory {
+nonisolated extension KernelCategory {
     static func inferred(fromKind kind: AttachmentKind) -> KernelCategory {
         switch kind {
         case .image: .image
@@ -215,7 +223,7 @@ struct KernelKeepSheet: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 switch stage {
                 case .vault:
-                    KernelRootView(model: model, onLeave: { close() })
+                    KernelRootView(model: model, onLeave: { close() }, hostOwnsExit: true)
                         .environment(\.kernelUnlockIsForKeeping, true)
                 case .categoryCode(let category):
                     KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })

@@ -68,6 +68,12 @@ nonisolated enum ShareMySeeing {
     static func remainingMinutes(until: Date, now: Date) -> Int {
         max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
     }
+
+    /// Seule la ligne dont l'arrêt attend la passerelle attend (#25808) : les autres restent vivantes, et un second
+    /// toucher sur celle-ci ne repart pas.
+    static func isStopping(_ rowId: String, busyId: String?) -> Bool {
+        busyId == rowId
+    }
 }
 
 /// Les mots de « Me voient » (sept langues dans `Localizable.xcstrings`).
@@ -113,6 +119,10 @@ enum ShareMySeeingCopy {
                               bundle: .main), name)
     }
 
+    static var stopping: String {
+        String(localized: "locationMap.share.seeing.stopping", defaultValue: "Arrêt en cours", bundle: .main)
+    }
+
     /// « Depuis 14:05 · encore 1 h 20 », « encore 42 min » quand le début n'est pas connu d'ici, « En direct, sans
     /// terme » pour un Sang qui me voit sans partage.
     static func detail(_ row: ShareMySeeingRow, now: Date, locale: Locale) -> String {
@@ -129,9 +139,13 @@ struct ShareMySeeingList: View {
     let rows: [ShareMySeeingRow]
     let isGhost: Bool
     let sharesBattery: Bool
-    let isBusy: Bool
+    /// La ligne dont l'arrêt attend la passerelle : elle seule attend, les autres restent vivantes.
+    let busyId: String?
+    /// L'issue du dernier arrêt, dite sous sa ligne.
+    @Binding var note: AnchoredOutcomeNote?
     let onStop: (String) -> Void
 
+    @State private var notedId: String?
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -146,8 +160,13 @@ struct ShareMySeeingList: View {
                             ForEach(rows) { row in
                                 ShareMySeeingRowView(row: row,
                                                      detail: ShareMySeeingCopy.detail(row, now: context.date, locale: locale),
-                                                     sharesBattery: sharesBattery, isBusy: isBusy,
-                                                     onStop: { onStop(row.id) })
+                                                     sharesBattery: sharesBattery,
+                                                     isStopping: ShareMySeeing.isStopping(row.id, busyId: busyId),
+                                                     onStop: {
+                                                         notedId = row.id
+                                                         onStop(row.id)
+                                                     })
+                                if notedId == row.id { InlineOutcomeNote(note: $note) }
                             }
                         }
                     }
@@ -165,7 +184,7 @@ private struct ShareMySeeingRowView: View {
     let row: ShareMySeeingRow
     let detail: String
     let sharesBattery: Bool
-    let isBusy: Bool
+    let isStopping: Bool
     let onStop: () -> Void
 
     private var accentColor: String { ShareRecipientDetails.accentHex(of: row.person) }
@@ -195,20 +214,27 @@ private struct ShareMySeeingRowView: View {
                         .accessibilityLabel(UnifiedMapSelfCopy.battery)
                 }
                 Button(action: onStop) {
-                    Image(systemName: "location.slash")
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundStyle(MeeshyColors.error)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    ZStack {
+                        if isStopping {
+                            MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyIconSize.lg, showsPercent: false)
+                        } else {
+                            Image(systemName: "location.slash")
+                                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                                .foregroundStyle(MeeshyColors.error)
+                        }
+                    }
+                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(isBusy)
+                .disabled(isStopping)
                 .accessibilityLabel(ShareMySeeingCopy.stop(row.person.name))
+                .accessibilityValue(isStopping ? ShareMySeeingCopy.stopping : "")
                 .accessibilityIdentifier("sharedLocation.share.seeing.stop." + row.id)
             }
         }
         .padding(MeeshySpacing.sm)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous), tone: .theme)
         .overlay(
             RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
                 .strokeBorder(tint.opacity(0.55), lineWidth: 1)

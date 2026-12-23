@@ -187,8 +187,8 @@ final class CommentHeartLedgerTests: XCTestCase {
 
     private static let thumbsUp = "\u{1F44D}"
 
-    func test_quickReactions_areHeartLaughThumbsUpThumbsDown_inThatOrder() {
-        XCTAssertEqual(CommentQuickReactions.all, [MeeshyQuickReactions.heart, "\u{1F923}", "\u{1F44D}", "\u{1F44E}"])
+    func test_quickReactions_areHeartLaughThumbsUpMeh_inThatOrder() {
+        XCTAssertEqual(CommentQuickReactions.all, [MeeshyQuickReactions.heart, "\u{1F923}", "\u{1F44D}", "\u{1F610}"])
     }
 
     func test_begin_onAnotherEmoji_leavesTheHeartAlone() {
@@ -243,6 +243,30 @@ final class CommentHeartLedgerTests: XCTestCase {
         XCTAssertEqual(entries.map(\.count), [4, 0, 0, 0])
     }
 
+    // MARK: - Le pouce baissé n'est plus offert (#25961)
+
+    func test_tally_keepsAPostedThumbsDownAtTheEnd_withoutTurningItIntoMeh() {
+        var comment = makeComment(id: "c1", likes: 2)
+        comment.reactionSummary = ["👎": 2]
+
+        let entries = CommentHeartLedger().tally(of: comment).entries
+
+        XCTAssertEqual(entries.map(\.emoji), CommentQuickReactions.all + ["👎"])
+        XCTAssertEqual(entries.map(\.count), [0, 0, 0, 0, 2])
+    }
+
+    func test_tally_dropsTheThumbsDown_onceItsLastReactionIsRemoved() {
+        var comment = makeComment(id: "c1", likes: 1, reactions: ["👎"])
+        comment.reactionSummary = ["👎": 1]
+        var ledger = CommentHeartLedger()
+        ledger.seed(from: [comment])
+        XCTAssertEqual(ledger.tally(of: comment).entries.last?.isMine, true)
+
+        _ = ledger.begin("c1", emoji: "👎")
+
+        XCTAssertEqual(ledger.tally(of: comment).entries.map(\.emoji), CommentQuickReactions.all)
+    }
+
     func test_reconcile_onAnotherEmoji_marksItMineAndClearsOnlyItsDelta() {
         var ledger = CommentHeartLedger()
         _ = ledger.begin("c1")
@@ -272,34 +296,13 @@ final class CommentHeartLedgerTests: XCTestCase {
         XCTAssertEqual(comment.likes, 2)
     }
 
-    // MARK: - Les réactions se dessinent en glyphes (#24746)
+    // MARK: - Les réactions se peignent en emojis (#25759)
 
-    func test_glyph_drawsEachOfTheFourReactions_neverAnEmoji() {
-        for emoji in CommentQuickReactions.all {
-            XCTAssertNotNil(CommentReactionGlyph.symbol(for: emoji, isMine: false), "\(emoji) n'a pas de glyphe")
-            XCTAssertNotNil(CommentReactionGlyph.symbol(for: emoji, isMine: true), "\(emoji) n'a pas de glyphe plein")
-        }
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "❤️", isMine: false), "heart")
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "❤️", isMine: true), "heart.fill")
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "👍", isMine: true), "hand.thumbsup.fill")
-        XCTAssertEqual(CommentReactionGlyph.symbol(for: "👎", isMine: false), "hand.thumbsdown")
-    }
-
-    func test_glyph_mineIsFilled_othersAreOutlined() {
-        for emoji in CommentQuickReactions.all {
-            let outline = CommentReactionGlyph.symbol(for: emoji, isMine: false)
-            let filled = CommentReactionGlyph.symbol(for: emoji, isMine: true)
-            XCTAssertNotEqual(outline, filled, "\(emoji) : la mienne doit changer de FORME, pas seulement de couleur")
-        }
-    }
-
-    func test_glyph_onlyTheThumbsDown_isDiscreet() {
-        XCTAssertEqual(CommentQuickReactions.all.filter(CommentReactionGlyph.isDiscreet), ["👎"],
-                       "❤️ 🤣 👍 se dessinent aussi appuyés que le cœur ; seul 👎 reste discret (#24827)")
-    }
-
-    func test_glyph_anUnknownReaction_hasNoGlyph_andKeepsItsEmoji() {
-        XCTAssertNil(CommentReactionGlyph.symbol(for: "🦄", isMine: false))
+    func test_reactions_areHeartLaughThumbsUpAndMeh_paintedAsEmojis() throws {
+        XCTAssertEqual(CommentQuickReactions.all, ["❤️", "🤣", "👍", "😐"])
+        let parts = try AppSourceGuard.unit("Meeshy/Features/Main/Views/CommentRowParts.swift")
+        XCTAssertTrue(parts.contains("Text(entry.emoji)"))
+        XCTAssertFalse(parts.contains("hand.thumbsup"))
     }
 
     // MARK: - La taille d'un commentaire (#24744, #24745)

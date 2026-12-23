@@ -180,10 +180,10 @@ struct ProfileSendContentSheet: View {
             guard let outcome = await model.send(post) else { return }
             switch outcome {
             case .sent, .queued:
-                FeedbackToastManager.shared.showSuccess(ShareSheetCopy.sentTo(model.displayName))
+                GestureOutcomePill.show(ShareSheetCopy.sentTo(model.displayName), succeeded: true)
                 dismiss()
             case .failed(let reason):
-                FeedbackToastManager.shared.showError(reason)
+                GestureOutcomePill.show(reason, succeeded: false)
             }
         }
     }

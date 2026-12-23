@@ -30,6 +30,7 @@ import {
 import { depreciee, dateDeRetrait } from '../../utils/deprecation';
 import { handleGetMe, meRouteSharedOptions } from '../me/get-me';
 import { loadOwnCity, ownCityJsonSchemaProperties } from '../me/own-city';
+import { loadOwnProfileDecor, ownProfileDecorJsonSchemaProperties } from '../me/own-profile-decor';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { verifyEmailResponseSchema } from '@meeshy/shared/types';
 import { getRequestContext } from '../../services/GeoIPService';
@@ -92,6 +93,21 @@ const ALIAS_LECTURE_DE_SOI = {
   retraitLe: dateDeRetrait('2026-08-29'),
 } as const;
 
+const verifyEmailData = verifyEmailResponseSchema.properties.data;
+const verifyEmailWithOwnDecorSchema = {
+  ...verifyEmailResponseSchema,
+  properties: {
+    ...verifyEmailResponseSchema.properties,
+    data: {
+      ...verifyEmailData,
+      properties: {
+        ...verifyEmailData.properties,
+        user: { ...userSchema, properties: { ...userSchema.properties, ...ownProfileDecorJsonSchemaProperties } },
+      },
+    },
+  },
+} as const;
+
 /**
  * Register magic link, email/phone verification, session management, and /me routes
  */
@@ -137,7 +153,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             data: {
               type: 'object',
               properties: {
-                user: { ...userSchema, properties: { ...userSchema.properties, ...ownCityJsonSchemaProperties } },
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownCityJsonSchemaProperties, ...ownProfileDecorJsonSchemaProperties } },
                 token: { type: 'string', description: 'New JWT token' },
                 sessionToken: { type: 'string', description: 'Same session token (rotated forward in TTL)' },
                 expiresIn: { type: 'number', description: 'JWT expiration in seconds' }
@@ -406,6 +422,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
 
       // #19389 — la ville du propriétaire se relit pendant que la session glisse.
       const ownCityRead = loadOwnCity(context.prisma, user.id);
+      const ownDecorRead = loadOwnProfileDecor(context.prisma, user.id);
 
       // #23996 — une session utilisée ne se ferme plus : après toutes les
       // preuves, l'échéance de la session nommée (à défaut, de la session de
@@ -418,7 +435,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const permissions = authService.getUserPermissions(user as any);
 
       sendSuccess(reply, {
-        user: { ...formatUserResponse(user, permissions), ...(await ownCityRead) },
+        user: { ...formatUserResponse(user, permissions), ...(await ownCityRead), ...(await ownDecorRead) },
         token: newToken,
         sessionToken: sessionToken ?? undefined,
         expiresIn: 24 * 60 * 60
@@ -451,7 +468,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       summary: 'Verify email and sign in',
       body: verifyEmailRequestSchema,
       response: {
-        200: verifyEmailResponseSchema,
+        200: verifyEmailWithOwnDecorSchema,
         400: errorResponseSchema,
         403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
         409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
@@ -565,7 +582,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       return sendSuccess(reply, {
         ...verification,
         message: result.alreadyVerified ? 'Connexion réussie.' : 'Votre adresse email a été vérifiée avec succès !',
-        user: formatUserResponse(user, authService.getUserPermissions(user)),
+        user: { ...formatUserResponse(user, authService.getUserPermissions(user)), ...(await loadOwnProfileDecor(context.prisma, user.id)) },
         token: opened.token,
         sessionToken: opened.sessionToken,
         session: formatSessionResponse(opened.session, false),

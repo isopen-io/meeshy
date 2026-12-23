@@ -37,6 +37,9 @@ struct MyStoriesView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     // Réinjectés par le tray sur la sheet (même raison que ses covers : la
     // sheet interne SharePickerView crasherait sur un env object manquant).
@@ -197,36 +200,23 @@ struct MyStoriesView: View {
                 }
                 if !stories.isEmpty {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button {
-                            isSelecting.toggle()
-                            if !isSelecting { selectedIDs.removeAll() }
-                        } label: {
-                            Text(isSelecting
-                                 ? String(localized: "common.cancel", defaultValue: "Annuler")
-                                 : String(localized: "story.mine.select", defaultValue: "Sélectionner"))
-                                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                                .padding(.horizontal, MeeshySpacing.md)
-                                .padding(.vertical, MeeshySpacing.xsPlus)
-                                .adaptiveGlass(in: Capsule())
+                        MeeshyButton(isSelecting
+                                     ? String(localized: "common.cancel", defaultValue: "Annuler")
+                                     : String(localized: "story.mine.select", defaultValue: "Sélectionner"),
+                                     kind: .glass, size: .s36) {
+                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
+                                isSelecting.toggle()
+                                if !isSelecting { selectedIDs.removeAll() }
+                            }
                         }
-                        .buttonStyle(.plain)
                         .accessibilityLabel(isSelecting
                             ? String(localized: "story.mine.select.cancel", defaultValue: "Annuler la sélection")
                             : String(localized: "story.mine.select", defaultValue: "Sélectionner"))
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(String(localized: "common.ok", defaultValue: "OK"))
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                            .foregroundStyle(Color.white)
-                            .padding(.horizontal, MeeshySpacing.mdPlus)
-                            .padding(.vertical, MeeshySpacing.xsPlus)
-                            .adaptiveGlassProminent(in: Capsule(), tint: accentColor)
-                    }
-                    .buttonStyle(.plain)
+                    MeeshyButton(String(localized: "common.ok", defaultValue: "OK"),
+                                 kind: .accent, size: .s36, tint: accentColor) { dismiss() }
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -300,19 +290,9 @@ struct MyStoriesView: View {
     /// d'un `TabView` entre en concurrence avec le balayage de fermeture de la
     /// sheet, et les deux onglets y seraient instanciés en permanence.
     private var createStoryButton: some View {
-        Button {
-            onCreateStory()
-        } label: {
-            Image(systemName: "plus")
-                .font(MeeshyFont.fixedGlyph(MeeshyIconSize.sm, weight: .semibold))
-                .foregroundStyle(Color.white)
-                .frame(width: 32, height: 32)
-                .adaptiveGlassProminent(in: Circle(), tint: accentColor)
-                .meeshyTapTarget()
-                .padding(-MeeshyTapTarget.inset(forVisualSide: 32))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "story.mine.create", defaultValue: "Créer une story"))
+        MeeshyGlassButton(systemImage: "plus",
+                          label: String(localized: "story.mine.create", defaultValue: "Créer une story"),
+                          kind: .active, size: .s32, tint: accentColor, action: onCreateStory)
     }
 
     private var tabPicker: some View {
@@ -343,18 +323,11 @@ struct MyStoriesView: View {
     // MARK: - Bulk delete bar
 
     private var bulkDeleteBar: some View {
-        Button {
+        MeeshyButton(String(localized: "story.mine.delete.selected",
+                            defaultValue: "Supprimer (\(selectedStoryIDs.count))"),
+                     systemImage: "trash", kind: .danger, size: .s50, width: .fill) {
             isBulkDeleteConfirming = true
-        } label: {
-            Text(String(localized: "story.mine.delete.selected",
-                        defaultValue: "Supprimer (\(selectedStoryIDs.count))"))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.mdPlus)
-                .adaptiveGlassProminent(in: Capsule(), tint: MeeshyColors.error)
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
         .accessibilityLabel(String(localized: "story.mine.delete.selected",

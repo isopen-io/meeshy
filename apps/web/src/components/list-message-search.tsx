@@ -7,6 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { SearchState } from '@/lib/view/global-search-state';
 import { messageSearchRowModel, type MessageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereMessages } from '@/lib/view/use-global-search';
+import { useMinute } from '@/lib/view/use-minute';
 
 import type { MessageSearchReport } from './list-search-mounts';
 
@@ -35,8 +36,10 @@ export function MessageSearchSection({
   busy,
   onMore,
   onRetry,
+  query = '',
 }: {
   readonly language: InterfaceLanguage;
+  readonly query?: string;
   readonly state: SearchState;
   readonly rows: readonly MessageSearchRowModel[];
   readonly hasMore: boolean;
@@ -54,7 +57,7 @@ export function MessageSearchSection({
         {rows.length > 0 ? (
           <ul className="grid gap-0.5">
             {rows.map((model) => (
-              <MessageSearchRow key={model.messageId} model={model} language={language} />
+              <MessageSearchRow key={model.messageId} model={model} language={language} query={query} />
             ))}
           </ul>
         ) : null}
@@ -76,7 +79,9 @@ export function ListMessageSearch({
 }) {
   const ready = useGlobalSearchCatalog(language);
   const search = useEverywhereMessages(query);
-  const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language })), [search.hits, language]);
+  const minute = useMinute();
+  const now = useMemo(() => new Date(), [minute]);
+  const rows = useMemo(() => search.hits.map((hit) => messageSearchRowModel(hit, { locale: language, now })), [search.hits, language, now]);
   const settled = search.query === searchableQuery(query);
   const shows = !ready || !settled || messageSearchShows({ state: search.state, hitCount: search.hits.length });
   useEffect(() => {
@@ -92,6 +97,7 @@ export function ListMessageSearch({
       busy={search.busy}
       onMore={search.more}
       onRetry={search.retry}
+      query={search.query ?? ''}
     />
   );
 }

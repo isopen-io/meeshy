@@ -15,6 +15,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case activity
     case battery
     case batteryAsksByAskIdAnswer(askId: String)
+    case bloodBundle
     case byUserId(userId: String)
     case byUserIdActivitySettings(userId: String)
     case byUserIdBattery(userId: String)
@@ -23,6 +24,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdBatterySettings(userId: String)
     case byUserIdBloodBundle(userId: String)
     case byUserIdCallAvailabilitySettings(userId: String)
+    case byUserIdCheckAsk(userId: String)
     case byUserIdFallSettings(userId: String)
     case byUserIdInactivitySettings(userId: String)
     case byUserIdLevel(userId: String)
@@ -40,6 +42,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
     case byUserIdSosAck(userId: String)
     case byUserIdUnwellSettings(userId: String)
     case callAvailability
+    case checksByAskIdAnswer(askId: String)
     case config
     case distances
     case falls
@@ -63,6 +66,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .activity: return "/api/v1/relations/activity"
         case .battery: return "/api/v1/relations/battery"
         case .batteryAsksByAskIdAnswer(let askId): return "/api/v1/relations/battery/asks/\(askId)/answer"
+        case .bloodBundle: return "/api/v1/relations/blood-bundle"
         case .byUserId(let userId): return "/api/v1/relations/\(userId)"
         case .byUserIdActivitySettings(let userId): return "/api/v1/relations/\(userId)/activity/settings"
         case .byUserIdBattery(let userId): return "/api/v1/relations/\(userId)/battery"
@@ -71,6 +75,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdBatterySettings(let userId): return "/api/v1/relations/\(userId)/battery/settings"
         case .byUserIdBloodBundle(let userId): return "/api/v1/relations/\(userId)/blood-bundle"
         case .byUserIdCallAvailabilitySettings(let userId): return "/api/v1/relations/\(userId)/call-availability/settings"
+        case .byUserIdCheckAsk(let userId): return "/api/v1/relations/\(userId)/check/ask"
         case .byUserIdFallSettings(let userId): return "/api/v1/relations/\(userId)/fall/settings"
         case .byUserIdInactivitySettings(let userId): return "/api/v1/relations/\(userId)/inactivity/settings"
         case .byUserIdLevel(let userId): return "/api/v1/relations/\(userId)/level"
@@ -88,6 +93,7 @@ public enum RelationsEndpoint: MeeshyEndpoint, Sendable {
         case .byUserIdSosAck(let userId): return "/api/v1/relations/\(userId)/sos/ack"
         case .byUserIdUnwellSettings(let userId): return "/api/v1/relations/\(userId)/unwell/settings"
         case .callAvailability: return "/api/v1/relations/call-availability"
+        case .checksByAskIdAnswer(let askId): return "/api/v1/relations/checks/\(askId)/answer"
         case .config: return "/api/v1/relations/config"
         case .distances: return "/api/v1/relations/distances"
         case .falls: return "/api/v1/relations/falls"

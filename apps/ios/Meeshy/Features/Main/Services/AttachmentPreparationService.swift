@@ -346,6 +346,7 @@ final class AttachmentPreparationService {
         let thumbHash = thumb?.toThumbHash()
         let thumbnailData = thumb?.jpegData(compressionQuality: 0.8)
         let durationMs = await Self.videoDurationMs(url: compressedURL)
+        let displaySize = await Self.videoDisplaySize(url: compressedURL)
 
         let fileSize = Self.fileSize(at: compressedURL)
         let attachment = MessageAttachment(
@@ -355,6 +356,8 @@ final class AttachmentPreparationService {
             mimeType: "video/mp4",
             fileSize: fileSize,
             fileUrl: compressedURL.absoluteString,
+            width: displaySize.map { Int($0.width) },
+            height: displaySize.map { Int($0.height) },
             thumbHash: thumbHash,
             duration: durationMs,
             thumbnailColor: prep.accentColor
@@ -433,11 +436,12 @@ final class AttachmentPreparationService {
 
     // MARK: - Helpers
 
-    /// Extract a frame at t=0 from a video file. Mirrors the historical 200x200
-    /// budget used by the message and feed composers so the tray thumbnail
-    /// keeps the same on-disk footprint after the unification.
-    static func generateVideoThumbnail(url: URL) async -> UIImage? {
-        await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: url, maxDimension: 200))
+    /// Le côté de l'affiche d'une vidéo qui part : elle remplit la bulle, puis
+    /// devient l'affiche plein écran. À 200 px, elle s'y étirait (#25459).
+    nonisolated static let videoPosterMaxDimension: CGFloat = VideoPosterGrade.fullscreenMinDimension
+
+    static func generateVideoThumbnail(url: URL, maxDimension: CGFloat = videoPosterMaxDimension) async -> UIImage? {
+        await VideoThumbnailGenerator.shared.image(for: .firstFrame(of: url, maxDimension: maxDimension))
     }
 
     /// Feeds `ReelComposition`'s 3-second qualification floor (règle produit
@@ -455,6 +459,30 @@ final class AttachmentPreparationService {
         } catch {
             return nil
         }
+    }
+
+    /// Les dimensions TELLES QUE LA BULLE LES MONTRE : la piste vidéo et sa `preferredTransform`.
+    /// Une vidéo portrait filmée à l'iPhone stocke 1920×1080 et se fait pivoter à la lecture ;
+    /// sans la transformation, la bulle optimiste serait paysage puis sauterait à l'écho.
+    /// `nil` si la piste est illisible (la bulle retombe alors sur le 16:9 provisoire).
+    static func videoDisplaySize(url: URL) async -> CGSize? {
+        let asset = AVURLAsset(url: url)
+        do {
+            guard let track = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+            let naturalSize = try await track.load(.naturalSize)
+            let transform = try await track.load(.preferredTransform)
+            return displaySize(naturalSize: naturalSize, preferredTransform: transform)
+        } catch {
+            return nil
+        }
+    }
+
+    nonisolated static func displaySize(naturalSize: CGSize, preferredTransform: CGAffineTransform) -> CGSize? {
+        let transformed = naturalSize.applying(preferredTransform)
+        let width = abs(transformed.width).rounded()
+        let height = abs(transformed.height).rounded()
+        guard width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
     }
 
     private static func fileSize(at url: URL) -> Int {

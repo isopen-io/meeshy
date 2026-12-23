@@ -144,8 +144,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
         "Features/Main/Views/BubbleSwipeContainer.swift",
         // RELOCALISATION pure : le bandeau « en réponse à » quitte
         // `FeedCommentsSheet.swift` avec son glyphe de croix en CADRE FIXE 24×24
-        // (doctrine 82i). La POPULATION ne bouge pas ; le fichier d'origine en
-        // garde un (la croix de l'en-tête) et reste dans la liste.
+        // (doctrine 82i). La POPULATION ne bouge pas. La croix de l'en-tête est
+        // devenue un bouton de verre du kit (#21859) : le fichier d'origine
+        // sort de la liste.
         "Features/Main/Views/CommentSheetBanners.swift",
         "Features/Main/Views/ConversationAnimatedBackground.swift",
         "Features/Main/Views/ConversationBackgroundComponents.swift",
@@ -179,7 +180,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // n'en porte plus aucun et sort de la liste.
         "Features/Main/Components/ComposerAttachmentZone.swift",
         "Features/Main/Views/ConversationView+ComposerBanners.swift",
-        "Features/Main/Views/FeedCommentsSheet.swift",
         // #6040 — RELOCALISATION pure, même forme qu'au #4084 et au #4102 : la
         // FEUILLE de composition quitte `FeedView+Attachments.swift` (1 391
         // lignes pour une extension que son nom annonçait bien plus étroite) et
@@ -192,24 +192,7 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // inscrire sa DESTINATION dans le MÊME commit ». Inscrire la
         // destination ne suffit pas — la source VIDÉE doit sortir, sinon la
         // liste garde un nom sans site et cesse de dire la vérité (règle 4).
-        // #13132 — RELOCALISATION pure : le « + » du placeholder du fil (18 pt dans son cercle de 40) a quitté `FeedView.swift`.
-        "Features/Main/Views/FeedComposerPlaceholder.swift",
         "Features/Main/Views/FeedPostCard+Media.swift",
-        // #4096 — la vue `3f` remplace la mosaïque par un carrousel. Le fichier
-        // porte DEUX sites figés dont les origines sont opposées, et les
-        // confondre avalerait en silence le second :
-        //
-        //   · le glyphe de lecture d'une vidéo (12 pt) est une RELOCALISATION —
-        //     il vient de `galleryImageView`, dont le visuel est devenu
-        //     `FeedMediaTile` pour que le carrousel et l'aperçu d'une
-        //     republication rendent la même vignette. La population ne bouge
-        //     pas, seul le nom s'ajoute ;
-        //   · la chevronnette d'une flèche de pagination (14 pt) est un VRAI
-        //     ajout, et `totalCeiling` monte d'un cran pour lui, avec sa raison :
-        //     elle vit dans un cercle de 34 pt qu'elle déborderait si elle
-        //     scalait, exactement la doctrine 86i. La cible tactile reste à 44,
-        //     posée par-dessus.
-        "Features/Main/Views/FeedPostCardCarousel.swift",
         "Features/Main/Views/FeedView.swift",
         "Features/Main/Views/ReelAudioBackdrop.swift",
         // #7625 — RELOCALISATION pure : la couche audio d'un réel (glyphe héros de
@@ -224,8 +207,10 @@ final class FixedFontSizeGuardTests: XCTestCase {
         // le menu ⋯ `FullscreenMoreMenu` : il ne garde que le contour de participation,
         // posé sur le glyphe de l'atome à la MÊME taille figée. `ReelsPlayerView.swift`
         // sort de la liste (règle 4) : sa croix monte `FullscreenTopBar`.
-        "Features/Main/Views/ReelsPlayerView+ActionRail.swift",
-        "Features/Stories/Views/StoryTrayView.swift",
+        // #25461 — le contour de participation passe par `outlineTint` de l'atome :
+        // `ReelsPlayerView+ActionRail.swift` n'a plus de site figé et sort de la liste.
+        // #25565 — `StoryTrayView.swift` sort à son tour : l'envoi en cours du plateau
+        // monte l'anneau et la pastille du kit.
         "Features/Main/Views/WebRTCVideoView.swift",
     ]
 
@@ -249,7 +234,10 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // de la recherche globale montent `MeeshyBadge`.
     // 18 → 17 (#21691) : le micro-libellé de 9 pt de la rangée d'actions de la
     // barre de réaction rapide, jamais rendue, part avec elle.
-    private static let textCeiling = 17
+    // 17 → 15 (#25565) : le pourcentage et le « +N » de l'envoi en cours du
+    // plateau de stories passent à l'anneau et à la pastille du kit
+    // (`StoryTrayView.swift` sort de `bearingFiles`).
+    private static let textCeiling = 15
 
     /// Tous receveurs confondus. **Ne doit que DESCENDRE.** 247 avant le
     /// correctif du 264i, 245 après (le glyphe et le chiffre de la tuile de
@@ -382,7 +370,20 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // rapide part avec son glyphe et son libellé (`ConversationView+MessageRow.swift`
     // sort de `bearingFiles`), et les deux ✕ des bandeaux de réponse et d'édition
     // deviennent des boutons de verre du kit.
-    private static let totalCeiling = 81
+    // 81 → 79 (#21859) : le glyphe de lecture d'une vidéo devient la pastille
+    // `MeeshyPlayBadge` du SDK, et les flèches du carrousel des boutons de verre
+    // du kit (`FeedPostCardCarousel.swift` sort de `bearingFiles`).
+    // 79 → 78 (#21859) : le « + » du placeholder du fil devient le micro, un
+    // bouton de verre du kit (`FeedComposerPlaceholder.swift` sort).
+    // 78 → 77 (#21859) : la croix de la feuille des commentaires passe au
+    // bouton de verre du kit (`FeedCommentsSheet.swift` sort).
+    // 77 → 75 (#25461) : le contour de participation du rail des réels part ; l'atome
+    // `FullscreenActionButton(outlineTint:)` le dessine. `ReelsPlayerView+ActionRail.swift`
+    // sort de `bearingFiles`. Et le ▶ de la carte d'un réel repartagé devient la
+    // pastille `MeeshyPlayBadge` du kit.
+    // 75 → 73 (#25565) : les deux textes figés de l'envoi en cours du plateau de
+    // stories passent au kit (`StoryTrayView.swift` sort).
+    private static let totalCeiling = 73
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 
@@ -480,8 +481,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
     ]
 
     private static let exactSizeTextExceptions: Set<ExactSizeTextSite> = [
-        ExactSizeTextSite(file: "Features/Stories/Views/StoryTrayView.swift",
-                          head: #"Text("\(Int(displayedProgress * 100))%")"#),
         ExactSizeTextSite(file: "Features/Main/Views/ConversationHelperViews.swift",
                           head: "Text(Self.displayedUnread(unreadCount))"),
         ExactSizeTextSite(file: "Features/Main/Components/ConversationDashboardView.swift",
@@ -601,10 +600,12 @@ final class FixedFontSizeGuardTests: XCTestCase {
         let sites = try allSites().map { $0.1 }
         // #9125 — 148 : les glyphes figés de l'ancienne `CameraView` sont
         // partis avec elle ; #10947 — 139 : ceux des deux anciens sélecteurs de
-        // partage aussi ; #15628 — 125 : ceux de la feuille du fil. La borne
-        // garde un classifieur VIVANT, pas un compte.
-        XCTAssertGreaterThan(sites.filter { $0.receiver == .glyph }.count, 60,
-                             "les glyphes sont la population majoritaire (207 au 264i, 125 au #15628, 78 au #17297)")
+        // partage aussi ; #15628 — 125 : ceux de la feuille du fil ; #21859 —
+        // la lecture vidéo, les flèches du carrousel, le « + » du fil et la
+        // croix des commentaires passent au kit. La borne garde un classifieur
+        // VIVANT, pas un compte.
+        XCTAssertGreaterThan(sites.filter { $0.receiver == .glyph }.count, 45,
+                             "les glyphes sont la population majoritaire (207 au 264i, 125 au #15628, 78 au #17297, 59 au #21859)")
         // #23850 — 15 : le Kernel parcouru comme une photothèque a rendu un
         // texte figé à Dynamic Type. Une baisse est un PROGRÈS : la borne suit.
         XCTAssertGreaterThan(sites.filter { $0.receiver == .text }.count, 10,

@@ -10,20 +10,18 @@ import { withTextScaleStep } from '@meeshy/shared/types/message-text-scale';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { PostComment } from '@/lib/api/publication-comments';
-import { COMMENT_QUICK_REACTIONS } from '@/lib/view/comment-reactions';
+import { COMMENT_QUICK_REACTIONS, COMMENT_RETIRED_REACTIONS } from '@/lib/view/comment-reactions';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { COMMENT_REACTION_LOOK } from './comment-reaction-bar';
 import { CommentRow, type CommentGestureHandlers } from './comment-row';
-import { COMMENT_REACTION_GLYPHS } from './glyphs-comment-reactions';
 
 /**
  * LA BARRE DES QUATRE RÉACTIONS D'UNE RANGÉE DE COMMENTAIRE (#24720, #24746)
  * et LA TAILLE DE SON TEXTE (#24745) — la rangée que partagent le détail d'une
  * publication, la feuille des stories et celle des Réels.
  *
- * Directive porteur du 2026-12-19 : des GLYPHES, jamais des emojis, et un
- * rebond quand on réagit. La valeur qui voyage reste l'emoji.
+ * Des EMOJIS, plus des glyphes (#25759), et un rebond quand on réagit.
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -86,45 +84,44 @@ const render = async (value: PostComment, handlers: CommentGestureHandlers = ges
 const chips = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement>('[data-comment-reaction]')];
 const chip = (host: HTMLElement, emoji: string) => host.querySelector<HTMLButtonElement>(`[data-comment-reaction="${emoji}"]`);
 
-describe('la table emoji → glyphe', () => {
-  test('chaque réaction a un glyphe du kit, contour et plein, et rien d’autre', () => {
-    expect(Object.keys(COMMENT_REACTION_LOOK)).toEqual([...COMMENT_QUICK_REACTIONS]);
-    expect(COMMENT_REACTION_LOOK['❤️']).toMatchObject({ outline: COMMENT_REACTION_GLYPHS.heart, filled: COMMENT_REACTION_GLYPHS.heartFill });
-    expect(COMMENT_REACTION_LOOK['🤣']).toMatchObject({ outline: COMMENT_REACTION_GLYPHS.smiley, filled: COMMENT_REACTION_GLYPHS.smileyFill });
-    expect(COMMENT_REACTION_LOOK['👍']).toMatchObject({ outline: COMMENT_REACTION_GLYPHS.thumbsUp, filled: COMMENT_REACTION_GLYPHS.thumbsUpFill });
-    expect(COMMENT_REACTION_LOOK['👎']).toMatchObject({ outline: COMMENT_REACTION_GLYPHS.thumbsDown, filled: COMMENT_REACTION_GLYPHS.thumbsDownFill });
+describe('la table des réactions', () => {
+  test('chaque réaction offerte ou retirée a un nom, et rien d’autre n’en a', () => {
+    expect(Object.keys(COMMENT_REACTION_LOOK)).toEqual([...COMMENT_QUICK_REACTIONS, ...COMMENT_RETIRED_REACTIONS]);
   });
 });
 
 describe('la barre des réactions', () => {
-  test('quatre glyphes dans l’ordre ❤️ 🤣 👍 👎 — aucun emoji n’est peint', async () => {
+  test('quatre emojis dans l’ordre ❤️ 🤣 👍 😐 — aucun glyphe n’est peint', async () => {
     const host = await render(comment());
-    expect(chips(host).map((button) => button.getAttribute('data-comment-reaction'))).toEqual(['❤️', '🤣', '👍', '👎']);
-    chips(host).forEach((button) => expect(button.querySelector('svg')).not.toBeNull());
-    const painted = chips(host).map((button) => button.textContent ?? '').join('');
-    COMMENT_QUICK_REACTIONS.forEach((emoji) => expect(painted).not.toContain(emoji));
+    expect(chips(host).map((button) => button.querySelector('[role="img"]')?.textContent)).toEqual(['❤️', '🤣', '👍', '😐']);
+    chips(host).forEach((button) => expect(button.querySelector('svg')).toBeNull());
   });
 
   test('le compte de chaque emoji vient de `reactionSummary`, un compte nul ne s’écrit pas', async () => {
-    const host = await render(comment({ likeCount: 5, reactionSummary: { '❤️': 2, '👎': 3 } }));
+    const host = await render(comment({ likeCount: 5, reactionSummary: { '❤️': 2, '😐': 3 } }));
     expect(chips(host).map((button) => button.querySelector('[data-comment-reaction-count]')?.textContent ?? '')).toEqual(['2', '', '', '3']);
   });
 
-  test('ma réaction s’annonce pressée et se peint pleine', async () => {
+  test('ma réaction s’annonce pressée et se marque', async () => {
     const host = await render(comment({ likeCount: 1, reactionSummary: { '👍': 1 }, currentUserReactions: ['👍'], isLikedByMe: true }));
     expect(chip(host, '👍')?.getAttribute('aria-pressed')).toBe('true');
     expect(chip(host, '👍')?.hasAttribute('data-mine')).toBe(true);
     expect(chip(host, '❤️')?.getAttribute('aria-pressed')).toBe('false');
-    expect(chip(host, '👍')?.querySelector('svg')?.innerHTML).toContain(COMMENT_REACTION_GLYPHS.thumbsUpFill.body.slice(0, 40));
   });
 
-  test('chaque glyphe se nomme pour le lecteur d’écran — le compte reste du texte lu', async () => {
+  test('chaque emoji se nomme pour le lecteur d’écran — le compte reste du texte lu', async () => {
     const host = await render(comment({ likeCount: 4, reactionSummary: { '🤣': 4 } }));
-    expect(chip(host, '❤️')?.querySelector('svg')?.getAttribute('aria-label')).toBe('J’aime');
-    expect(chip(host, '🤣')?.querySelector('svg')?.getAttribute('aria-label')).toBe('Ça me fait rire');
-    expect(chip(host, '👍')?.querySelector('svg')?.getAttribute('aria-label')).toBe('Pouce levé');
-    expect(chip(host, '👎')?.querySelector('svg')?.getAttribute('aria-label')).toBe('Pouce baissé');
+    expect(chip(host, '❤️')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('J’aime');
+    expect(chip(host, '🤣')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Ça me fait rire');
+    expect(chip(host, '👍')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Pouce levé');
+    expect(chip(host, '😐')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Bof');
     expect(chip(host, '🤣')?.textContent).toContain('4');
+  });
+
+  test('un 👎 déjà posé reste peint et nommé (#25961)', async () => {
+    const host = await render(comment({ likeCount: 2, reactionSummary: { '👎': 2 } }));
+    expect(chip(host, '👎')?.textContent).toContain('2');
+    expect(chip(host, '👎')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Pouce baissé');
   });
 
   test('toucher une réaction envoie SON emoji et la direction voulue', async () => {

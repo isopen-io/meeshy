@@ -540,6 +540,21 @@ final class NotificationPayloadHelpersTests: XCTestCase {
         }
     }
 
+    // MARK: - askCategoryIdentifier (les demandes d'un proche, #25269)
+
+    func test_askCategoryIdentifier_mapsEachAskToItsButtons() {
+        XCTAssertEqual(NotificationPayloadHelpers.askCategoryIdentifier(type: "wellbeing_ask"), "MEESHY_WELLBEING_ASK")
+        XCTAssertEqual(NotificationPayloadHelpers.askCategoryIdentifier(type: "call_ask"), "MEESHY_CALL_ASK")
+        XCTAssertEqual(NotificationPayloadHelpers.askCategoryIdentifier(type: "location_ask"), "MEESHY_LOCATION_ASK")
+        XCTAssertEqual(NotificationPayloadHelpers.askCategoryIdentifier(type: "device_battery_ask"), "MEESHY_BATTERY_ASK")
+        XCTAssertEqual(NotificationPayloadHelpers.askCategoryIdentifier(type: "wellness_check"), "MEESHY_WELLNESS_CHECK")
+    }
+
+    func test_askCategoryIdentifier_answeredNotices_haveNoButtons() {
+        XCTAssertNil(NotificationPayloadHelpers.askCategoryIdentifier(type: "wellbeing_answered"))
+        XCTAssertNil(NotificationPayloadHelpers.askCategoryIdentifier(type: "call_ask_answered"))
+    }
+
     // MARK: - callCategoryIdentifier (G4d — no « Answer » on ended calls)
 
     func test_callCategoryIdentifier_incomingCall_returnsIncoming() {

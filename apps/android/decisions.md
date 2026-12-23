@@ -1422,3 +1422,118 @@ qui masquent une action selon leur ÉTAT (`NotificationListHeader`), jamais selo
   aucune cote de l'ancien montage ne revient.
 - Témoins Robolectric, prouvés par la CI seulement : `CollapsibleHeaderPinnedBandTest` (`:sdk-ui`), `FeedHeaderTest`,
   `FeedHeaderCollapseStateTest`, `ConversationListScreenScrollTest`, `PinnedStoryTrailBandTest`.
+
+## ADR-047 — Une colonne Room lue en enum se replie à la lecture, et le repli neutre dépend de ce que l'enum gouverne (2026-12-20, #25089, jumelle iOS #25049 / #25058)
+
+**Contexte.** Une colonne qui porte le `name` d'un cas d'enum devient indécodable dès qu'elle contient une
+valeur que ce build ne connaît pas : un cas retiré, ou un cas gravé par une version plus récente avant un
+retour en arrière. Le SDK Swift s'est donné la propriété aux cycles 316 et 317 ; côté Kotlin, rien ne la
+tenait, et la propriété valait pour une plateforme sur deux.
+
+**Ce que la mesure dit de Room.** Room ne décode AUCUN enum ici : zéro `@TypeConverter` dans tout
+`apps/android`, zéro colonne d'enum sur les 32 entités (198 colonnes, toutes scalaires ou optionnelles). Le
+risque n'est donc pas dans Room — **il est tout entier dans les MAPPEURS**, et c'est `valueOf` qui lève. La
+forme du remède iOS ne se transpose pas ; l'exigence, si.
+
+**Décision.**
+1. Dans un site qui lit une entité Room (receveur ou paramètre), aucune conversion qui LÈVE :
+   ni `E.valueOf(x)`, ni `enumValueOf<E>(x)`, ni `E.entries.first { … }`, ni `E.values().first { … }`.
+   Le remède est un repli de lecture (`fromDiskValue` rendant `null`) ou une purge déclarée.
+2. **Le repli ne RÉÉCRIT rien.** La valeur reste sur le disque telle quelle : réinstaller le build qui la
+   connaît la retrouve intacte. Un repli de lecture n'est pas une migration — il est réversible.
+3. **La valeur du repli dépend de ce que l'enum gouverne.** `sendState` DÉCORE une bulle : il se replie sur
+   `SYNCED`, ce que `null` signifie déjà, parce que `SENDING` ferait tourner la bulle sans fin et que `FAILED`
+   inviterait à RENVOYER — un doublon payé pour une décoration. `state` GOUVERNE une dépêche : il se replie
+   sur `EXHAUSTED`, le seul état qui ne prend aucune initiative, parce que `PENDING` ferait dépêcher une
+   ligne sous une sémantique illisible et qu'`INFLIGHT` la ferait remettre à `PENDING` par le balayage des
+   lignes rassises.
+4. **La propriété est DÉRIVÉE, pas listée** : `scripts/check-room-enum-column-fallback.mjs` croise les
+   entités `@Entity` et leurs colonnes avec les déclarations qui les lisent. Aucune colonne n'est nommée dans
+   la garde, et son auto-test (`--self-test`) exige qu'un relevé vide ROUGISSE — un relevé vide rend zéro
+   contrevenant, et zéro contrevenant a la forme d'une autorisation.
+
+**Ce que ça a coûté quand ça manquait.** Les deux seuls sites du dépôt étaient les deux qui comptent le plus.
+`MessageRecordMapper` décode une LISTE (`MessageCacheSource` la projette d'un coup, sans `runCatching` par
+ligne) : une bulle indécodable emportait **le fil entier**, et l'écran retombait sur le réseau pour un contenu
+qu'il tenait déjà en cache. `OutboxEntity.stateEnum` est lu par `OutboxDrainer.drainLane` dans le `filter` qui
+précède sa boucle : une ligne indécodable arrêtait **toute la lane** — et une lane de messages porte les
+envois d'une conversation, en FIFO strict. Dans les deux cas, le voisin immédiat était déjà protégé
+(`kindEnum` rend `null` et se dit « jamais `valueOf`, qui lève » deux lignes au-dessus de `stateEnum` ;
+`LocalMessageHydration` enveloppe son `toLocalMessage` dans un `runCatching`), ce qui est la signature d'un
+défaut qu'on ne trouve pas en cherchant « qui applique la règle ? ».
+
+**Ce qui le tient.** `scripts/check-room-enum-column-fallback.mjs` (+ `--self-test`), joué par le job
+« Graphe des modules Android » d'`android.yml` ; `MessageUnknownSendStateTest` et `OutboxUnknownStateTest`
+(`:sdk-core`, Robolectric, prouvés par la CI).
+
+## ADR-048 — Le filtre de la bannière d'un appel audio ne se dessine pas, et l'aperçu de l'appelant ouvre le plein écran (2026-12-21, #25501, jumelle iOS `CallInAppBannerView`)
+
+**Contexte.** Pour un appel audio, le tiroir « Filtre » ne contenait que la puce « Isolation vocale activée », posée sans geste (`onClick = null`) : un contrôle inerte. iOS y ouvre le sélecteur système des modes du micro, qu'Android n'a pas. L'en-tête de la bannière ne répondait à aucun toucher, alors qu'iOS ouvre le plein écran au toucher de l'aperçu.
+
+**Décision.**
+- **Appel audio : « Filtre » n'est pas dessiné** (`CallInAppBannerRule.controls/shown`). Rien n'y est réglable : la chaîne audio porte bruit, écho et gain sans sélecteur, et un réglage de suppression de bruit propre à la bannière serait une promesse sans effet mesuré. Si un réglage réel arrive, il revient avec son issue.
+- **Appel vidéo : le tiroir ne porte que les looks** (`filterTray` rend des `VideoFilterPreset`). La voix isolée se DIT en texte d'état (`statesVoiceIsolation`), jamais en puce touchable.
+- **L'aperçu de l'appelant (ou son avatar, quand aucun aperçu ne joue) est un bouton**, comme iOS `Button(action: actions.expand) { preview }` : il appelle `onExpand`, qui montre l'appel QUI SONNE ENCORE en plein écran (`IncomingCallScreen`) **sans le décrocher** — iOS `expand` ne fait que `displayMode = .fullScreen`. Il est lu « Plein écran » par TalkBack (`call_group_fullscreen_enter`, déjà traduit). Le nom et le bouton du son de l'aperçu restent hors de lui, comme sur iOS.
+- **Décrocher en grand reste un geste DÉCIDÉ** : seule la poignée tirée loin (iOS `openStep`) appelle `onOpen`, décroché puis plein écran. *Correction du 2026-12-21 (#25564, relecture Fable)* : la première version de cet ADR câblait le toucher sur `onOpen` — un toucher de 48 dp annoncé « Plein écran » ouvrait le micro. Le toucher (`expand`) et le tirage (`openStep`) sont deux gestes iOS distincts, et seul le second répond.
+
+**Preuve.** `CallInAppBannerRuleTest`, `CallInAppBannerSemanticsTest` (le toucher appelle `onExpand`, jamais `onOpen` ni `onAnswer`) ; compilation jugée par `android.yml` en `workflow_dispatch`.
+
+---
+
+## ADR-049 — L'atelier « Imager » offre ses réglages par une loi, et une seule porte l'ouvre (2026-12-23, #25967, ensemble #25964)
+
+**Contexte.** Huit onglets montraient des réglages sans effet sur la carte affichée, et chaque point d'entrée ouvrait la feuille
+à sa façon, le son du fil jouant encore dessous. Le contrat commun aux trois clients est `docs/product/imager-vue-finale.md`,
+ses vecteurs `packages/shared/fixtures/imager/`.
+
+**Décision.**
+- `ImagerFacets`, `ImagerParts`, `ImagerLink` et `CardFraming` (`:core:model`, purs) décident seuls de ce qui s'offre, de ce qui
+  reste visible, de l'adresse et du cadrage. L'écran dessine la facette ouverte et ne décide rien.
+- Le FORMAT (style, place, agencement, forme du lien) se garde d'une carte à l'autre. Les choix tenant au contenu (éléments
+  masqués, visuels retirés, cadrages) vivent dans `ImagerChoices` et ne s'enregistrent jamais.
+- `ImagerCard` est l'unique passage du contenu à l'entrée du peintre : aperçu, vignettes, galerie, image et vidéo la partagent.
+- `ImagerDoor` est l'unique porte. Elle appelle `PlaybackCoordinator.stopAll()` ; les surfaces de scène, de réel et de story, qui
+  ne sont pas inscrites à ce registre, se mettent en pause par `LocalImagerPresence` et reprennent à la fermeture.
+- La première peinture part de la mémoire. Un export attend l'aperçu d'une adresse deux secondes au plus.
+
+**Écarté.** Inscrire les lecteurs de scène au registre : `stopAll()` y serait sans reprise, et une story couverte doit reprendre.
+
+**Conséquences.** Un réglage nouveau s'ajoute dans la loi, avec son vecteur, avant l'écran. Android n'offre ni « Son » ni
+« Extrait » : sa carte ne peint aucun son et ne sort pas de vidéo jouée.
+
+**Preuve.** `ImagerVectorsTest`, `CardExportStateTest`, `CardExportStageTest`, `ImagerPresenceTest`, `CardExportViewModelTest`.
+
+---
+
+## ADR-050 — La vignette d'appel ne dit aucun état du lien, et « réseau perdu » garde son mot et son glyphe Android (2026-12-23, #25891, jumelles iOS #24308 et #26019)
+
+**Contexte.** #25891 relevait qu'un appel réduit sans réseau disait « reconnexion » dans sa vignette pendant que le plein
+écran disait « réseau perdu », et demandait que la vignette dise « réseau perdu » à son tour. La référence iOS tranche
+l'inverse : par décision du porteur (#24308, 2026-12-17), la vignette ne garde que le micro coupé de l'autre et l'icône
+du partage (`apps/ios/Meeshy/Features/Call/Models/CallReducedFrame.swift`, `abnormal: isPeerMuted ? .peerMuted : nil`).
+La qualité et le lien se lisent en plein écran et sur la bannière du haut. Android montrait encore dans sa vignette la
+reprise, le serveur perdu et la reconnexion de l'autre.
+
+**Décision.**
+- **La vignette ne lit aucun état du lien.** `CallReducedFrame.Input` ne reçoit plus que le micro coupé de l'autre, et
+  `abnormal` vaut `PEER_MUTED` ou rien. `CallStateIcons.mostSerious`, qui ne servait qu'à elle, est retiré. Son hôte
+  (`MinimizedCallVignette`) ne lit plus ni `signalingDegraded` ni `networkLost`. L'incohérence de #25891 se résout donc
+  par l'autre bout : l'appel réduit ne dit plus rien du lien, et ne peut plus contredire le plein écran. C'est la première
+  moitié de #24335. La réouverture sans trou reste à #24335.
+- **Le réseau perdu du plein écran garde « Réseau perdu » et `MeeshyIcons.WifiOff`**, au lieu de « Signal très faible » et
+  `wifi.exclamationmark`. Trois raisons :
+  - iOS déclare `networkLost` sans le produire, puisque `CallStateIcon.statusRow` ne le rend jamais. Il n'y a donc pas de
+    comportement iOS à copier, seulement une déclaration.
+  - Le mot qu'iOS lui prête est `call.quality.lost`, le libellé d'un NIVEAU de qualité. Il a été adouci exprès parce qu'un
+    appel seulement dégradé atteint ce niveau (`CallSignalGlyph.swift`, doc de `accessibilityLabel`). Sur un appareil qui
+    n'a plus de réseau, il dirait moins que la vérité.
+  - `wifi.exclamationmark` est déjà, dans la capsule, le glyphe du réseau faible de l'AUTRE (iOS
+    `CallView+Header+Capsule.swift`, Android `MeeshyIcons.WifiProblem` dans `CallHeaderBar.kt`). Le reprendre ferait dire
+    la même image à deux états. `WifiOff` est le pendant de `wifi.slash`, le glyphe hors ligne du SDK iOS.
+- **iOS produira l'état** : #26019. Si iOS y garde son mot et son glyphe en l'écrivant dans `apps/ios/decisions.md`,
+  Android s'aligne sur ce choix.
+
+**Preuve.** `CallReducedFrameTest` (seul le micro de l'autre fait l'icône), `CallVignetteLinkStateTest` (rendu : pendant
+une coupure, la vignette ne dit ni la reconnexion, ni le réseau perdu, ni le serveur perdu, ni la reprise de l'autre, et
+garde le micro coupé) et `CallVignetteWiringTest` (ni l'hôte ni la vignette ne lisent un état du lien). Compilation jugée
+par `android.yml`.

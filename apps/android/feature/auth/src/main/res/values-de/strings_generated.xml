@@ -139,6 +139,9 @@
     <string name="link_switch_title">Ein anderes Konto öffnen?</string>
     <string name="login_account_row_signed_in">Angemeldet</string>
     <string name="login_button">Anmelden</string>
+    <string name="login_error_locked">Dieses Konto ist vorübergehend gesperrt. Wende dich an den Support.</string>
+    <string name="login_error_locked_until">Dieses Konto ist vorübergehend gesperrt. Versuche es ab %1$s erneut.</string>
+    <string name="login_error_password_not_set">Dieses Konto hat noch kein Passwort. Erhalte einen Anmeldelink per E-Mail.</string>
     <string name="login_forgot_password">Passwort vergessen?</string>
     <string name="login_keep_signed_in">Auf diesem Gerät angemeldet bleiben</string>
     <string name="login_magic_link">Mit E-Mail anmelden</string>
@@ -146,6 +149,7 @@
     <string name="login_password_label">Passwort</string>
     <string name="login_remove_account">Dieses Konto entfernen</string>
     <string name="login_saved_accounts">Gespeicherte Konten</string>
+    <string name="login_send_email_link">Anmeldelink per E-Mail senden</string>
     <string name="login_server_origin">Verbunden mit: %1$s</string>
     <string name="login_signup_link">Ich möchte ein Konto erstellen!</string>
     <string name="logout_in_progress">Abmeldung läuft...</string>
@@ -296,7 +300,7 @@
     <string name="signup_email_taken">Mit dieser Adresse existiert bereits ein Konto.</string>
     <string name="signup_error_network">Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.</string>
     <string name="signup_error_rejected">Die Registrierung wurde abgelehnt — versuche es gleich noch einmal.</string>
-    <string name="signup_have_account">Ich habe schon ein Konto</string>
+    <string name="signup_have_account">Bei meinem Konto anmelden</string>
     <string name="signup_identity_display_name">Anzeigename</string>
     <string name="signup_identity_username">Benutzername</string>
     <string name="signup_language_picker_title">Lesesprache</string>

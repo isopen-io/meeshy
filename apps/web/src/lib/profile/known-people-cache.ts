@@ -75,13 +75,15 @@ export function knownPersonByIdInConversations(client: QueryClient, userId: stri
   return participantsInConversations(client).find((person) => person.id === userId) ?? knownPersonById(userId);
 }
 
+/** La présence servie et la date qui la porte, telle que servie (`null` quand le serveur la retient, #13928). */
+export type ServedPresenceSnapshot = { readonly status: UserPresenceStatus; readonly lastActiveAt: string | null };
+
 /**
- * La présence que la liste des conversations a DÉJÀ servie pour cette personne (#16984) :
- * `undefined` quand elle n'y est pas, ou que le serveur n'a servi ni `isOnline` ni
- * `lastActiveAt` (présence masquée par la loi d'amitié) — jamais déduite, jamais « hors
- * ligne » par défaut : une présence absente ne dessine rien.
+ * La présence que la liste des conversations a DÉJÀ servie pour cette personne (#16984), avec sa date (#25271) :
+ * `undefined` quand elle n'y est pas, ou que le serveur n'a servi ni `isOnline` ni `lastActiveAt` (présence masquée
+ * par la loi d'amitié) — jamais déduite, jamais « hors ligne » par défaut : une présence absente ne dessine rien.
  */
-export function servedPresenceByIdInConversations(client: QueryClient, userId: string, now: number = Date.now()): UserPresenceStatus | undefined {
+export function servedPresenceSnapshotByIdInConversations(client: QueryClient, userId: string, now: number = Date.now()): ServedPresenceSnapshot | undefined {
   if (userId === '') return undefined;
   const data = asRecord(client.getQueryData(CONVERSATIONS_QUERY_KEY));
   const users = asList(data?.pages).flatMap((page) =>
@@ -96,5 +98,5 @@ export function servedPresenceByIdInConversations(client: QueryClient, userId: s
   const served = users.find((user) => typeof user?.isOnline === 'boolean' || filled(user?.lastActiveAt) !== null);
   if (served === undefined || served === null) return undefined;
   const lastActiveAt = filled(served.lastActiveAt);
-  return getUserPresenceStatus({ isOnline: served.isOnline === true, ...(lastActiveAt === null ? {} : { lastActiveAt }) }, now);
+  return { status: getUserPresenceStatus({ isOnline: served.isOnline === true, ...(lastActiveAt === null ? {} : { lastActiveAt }) }, now), lastActiveAt };
 }

@@ -26,6 +26,26 @@ nonisolated enum ConversationSearchCommunitiesBandLaw {
     }
 }
 
+// MARK: - La recherche se fait petite au repos (#25385)
+
+/// **Au repos, la barre de recherche tient au plus la MOITIÉ de sa largeur** (#25385, directive porteur) ;
+/// elle ne s'agrandit qu'au focus, ou tant qu'une requête filtre la liste. Ouverte, elle porte
+/// ses communautés DANS le même verre, au-dessus du champ, comme la plaque de saisie porte ce qui accompagne
+/// le message.
+nonisolated enum ConversationSearchRestLaw {
+    static let restShare: CGFloat = 0.5
+
+    static func isExpanded(focused: Bool, queryIsEmpty: Bool) -> Bool {
+        focused || !queryIsEmpty
+    }
+
+    /// La largeur de la plaque : toute la place une fois agrandie, ou tant qu'elle n'est pas mesurée.
+    static func plateWidth(available: CGFloat, expanded: Bool) -> CGFloat {
+        guard !expanded, available > 0 else { return .infinity }
+        return available * restShare
+    }
+}
+
 // MARK: - La barre de recherche suit le SENS du défilement (#11036)
 
 /// Défiler vers le BAS escamote la barre ; un défilement vers le HAUT, même

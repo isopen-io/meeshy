@@ -5,7 +5,8 @@ import MeeshySDK
 /// « Rechercher », « Enregistrer le mot de passe ».
 ///
 /// Pleine largeur de SA colonne, jamais de l'écran : c'est la colonne qui se
-/// borne (`iPadFormWidth()`), et le bouton la suit. Pendant l'envoi le libellé
+/// borne (`iPadFormWidth()`), et le bouton la suit. L'atome ne pose aucune
+/// marge : c'est l'hôte qui fixe la colonne (#25800). Pendant l'envoi le libellé
 /// cède la place à un indicateur, mais VoiceOver garde le libellé : un bouton
 /// qui ne s'annonce plus que « en cours » ne dit plus ce qu'il fait.
 ///
@@ -46,8 +47,7 @@ struct AuthActionButton: View {
         }
         .disabled(isLoading)
         .accessibilityLabel(title)
-        .padding(.horizontal, MeeshySpacing.xxl)
-        .animation(MeeshyAnimation.springFast, value: isEnabled)
+        .meeshyMotion(.rise, value: isEnabled)
     }
 }
 

@@ -23,6 +23,9 @@ export type CallMedia = 'audio' | 'video';
 
 export type CallEndReason = 'local' | 'remote' | 'rejected' | 'missed' | 'connectionLost' | 'failed' | 'busy' | 'permission' | 'removed';
 
+/** Le motif LOCAL d'une fin `failed` par le guet de « Connexion… » (#24459) : « Délai d'appel dépassé » (`call.error.timeout`, iOS). */
+export const CONNECT_TIMEOUT = 'CALL_TIMEOUT';
+
 export type CallPhase =
   | { readonly kind: 'outgoing' }
   | { readonly kind: 'incoming' }
@@ -41,6 +44,8 @@ export type CallMember = {
   readonly screenSharing: boolean;
   /** La passerelle signale que SON lien reste dégradé (`call:quality-alert`, #8047) ; s'éteint seul. */
   readonly weakNetwork: boolean;
+  /** L'AUTRE se reconnecte (`call:peer-reconnecting`, #24471, #25359) : levé par `call:peer-reconnected`, son départ, la fin de l'appel ou la grâce de rejointe. Absent ⇒ faux (aucun événement reçu). */
+  readonly peerReconnecting?: boolean;
   /** Il capture l'écran de l'appel (`call:screen-capture-alert`, #8047). */
   readonly capturing: boolean;
   /** `ringing` : invité dans l'appel en cours (#8433), il sonne et n'a pas encore décroché. */
@@ -91,6 +96,8 @@ export type ActiveCall = {
   readonly endedDurationSec: number | null;
   readonly micMuted: boolean;
   readonly cameraOn: boolean;
+  /** Le système a repris le micro (appel GSM, alarme : piste `mute`, #18397) : « En attente ». Absent ⇒ faux. */
+  readonly onHold?: boolean;
   readonly facing: 'user' | 'environment';
   /** J'émets mon écran (#8063) : la caméra est éteinte le temps du partage et revient à son arrêt. */
   readonly screenSharing: boolean;
@@ -113,6 +120,10 @@ export type ActiveCall = {
   readonly preview: MediaStream | null;
   /** Appelant (#8480) : l'appelé me voit et m'entend pendant que ça sonne. */
   readonly previewed: boolean;
+  /** Appelant (#8796) : ce que l'appelé voit et entend avant de décrocher, retenu pour CE correspondant. Absent : pas encore lu. */
+  readonly previewConsent?: { readonly sendsAudio: boolean; readonly sendsVideo: boolean } | null;
+  /** Appelant (#8796) : l'appelé a activé le son de l'aperçu, et l'a dit par le canal de contrôle. */
+  readonly previewHeard?: boolean;
 };
 
 export type WaitingCall = {
@@ -217,6 +228,9 @@ export function patchMember(call: ActiveCall, userId: string, patch: Partial<Omi
   return current === undefined ? call : withMember(call, { ...current, ...patch });
 }
 
+/** La fin de l'appel lève la marque « se reconnecte » de chaque pair (#25359). */
+export const withoutPeerReconnecting = (members: Readonly<Record<string, CallMember>>): Readonly<Record<string, CallMember>> => Object.fromEntries(Object.entries(members).map(([id, member]) => [id, member.peerReconnecting === true ? { ...member, peerReconnecting: false } : member]));
+
 /** La phase d'ensemble d'un maillage : le meilleur lien l'emporte (connecté > reconnexion > connexion). */
 export function meshPhase(members: Readonly<Record<string, CallMember>>): 'connected' | 'reconnecting' | 'connecting' | null {
   const links = Object.values(members).map((member) => member.link);
@@ -225,3 +239,43 @@ export function meshPhase(members: Readonly<Record<string, CallMember>>): 'conne
   if (links.includes('connecting')) return 'connecting';
   return null;
 }
+
+/**
+ * **LA FORME D'UN APPEL ENTRANT** (#23184 ; iOS `CallInAppBannerRule.incomingRingingMode`) — au premier plan, la
+ * grande bannière ; onglet masqué, le plein écran (la sonnerie est alors celle de la notification du worker,
+ * `sw-push.js`). La forme se décide UNE fois, à l'arrivée de l'appel, et tient pendant qu'il sonne.
+ *
+ * Dans le magasin d'appel, lu par la couche de présentation et par l'overlay : un module de plus ajouterait une entrée à la
+ * liste de préchargement de `call_overlay` (`budgets.json`). La bannière elle-même (`call-incoming-banner`) vit dans son chunk.
+ */
+
+export type IncomingForm = 'banner' | 'full';
+
+type Ringing = Pick<ActiveCall, 'callId' | 'conversationId' | 'phase' | 'display'>;
+
+let decided: { readonly key: string; readonly form: IncomingForm } | null = null;
+
+export const forgetIncomingForm = (): void => {
+  decided = null;
+};
+
+const keyOf = (call: Ringing): string => call.callId ?? `conversation:${call.conversationId}`;
+
+const tabVisible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+
+/** `visible` : l'onglet est au premier plan. Sans appel qui sonne, la forme est le plein écran. */
+export function incomingFormOf(call: Ringing | null, visible: boolean = tabVisible()): IncomingForm {
+  if (call === null || call.phase.kind !== 'incoming') return 'full';
+  const key = keyOf(call);
+  if (decided?.key !== key) decided = { key, form: visible ? 'banner' : 'full' };
+  return decided.form;
+}
+
+/* Décidée à l'ARRIVÉE, pas à la première lecture : l'étage qui la lit est un chunk, qui peut venir après un retour sur l'onglet. */
+callStore.subscribe((state) => void incomingFormOf(state.call));
+
+/** La bannière se montre pour une sonnerie à décrocher, tant qu'on ne l'a pas rangée. */
+export const bannerShown = (call: Ringing | null, form: IncomingForm): boolean => call !== null && call.phase.kind === 'incoming' && call.display === 'full' && form === 'banner';
+
+/** Rangée, la sonnerie reste dans le bandeau d'appel réduit, quelle que soit la forme réduite demandée (aucune vignette ne sonne) ; le toucher y ramène la bannière. */
+export const stowedRinging = (call: Ringing | null, form: IncomingForm): boolean => call !== null && call.phase.kind === 'incoming' && call.display !== 'full' && form === 'banner';

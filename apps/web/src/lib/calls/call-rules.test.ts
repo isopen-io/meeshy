@@ -6,7 +6,7 @@ import type { Attachment } from '@/lib/api/types';
 import { callNoticeTarget } from './call-notice';
 import { formatCallJournalClock } from './call-journal-clock';
 import { formatCallClock, meshPhase, type CallMember } from './call-store';
-import { bindCallTransport, listenCallEvents, resetCallTransportForTests, setCallEngineWake } from './call-transport';
+import { bindCallTransport, forgetPendingRings, listenCallEvents, pendingCallMayRing, resetCallTransportForTests, setCallEngineWake } from './call-transport';
 import { callStateIcons, type CallStateContext } from './call-state-icon';
 import arCall from '@/lib/interface-catalogs/catalog-ar-call';
 import deCall from '@/lib/interface-catalogs/catalog-de-call';
@@ -27,7 +27,7 @@ afterEach(() => resetCallTransportForTests());
 
 const CALL_CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = { ar: arCall, de: deCall, en: enCall, es: esCall, fr: frCall, it: itCall };
 
-const quality = (level: 'good' | 'poor', survival: 'sending' | 'frozen' | 'suspended' = 'sending') => ({ level, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
+const quality = (level: 'good' | 'poor', survival: 'sending' | 'frozen' = 'sending') => ({ level, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
 
 const member = (overrides: Partial<CallMember> = {}): CallMember => ({ userId: 'u-a', name: 'Amina', avatar: null, micMuted: false, cameraOn: false, screenSharing: false, weakNetwork: false, capturing: false, link: 'connected', ...overrides });
 
@@ -145,7 +145,8 @@ describe('ce que l’écran dit', () => {
   });
 
   test('Réessayer après un échec passager, jamais après un raccroché ni en entrant', () => {
-    expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason: 'busy', detail: null } })).toBe(true);
+    for (const reason of ['failed', 'connectionLost'] as const) expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason, detail: null } })).toBe(true);
+    for (const reason of ['missed', 'busy', 'rejected', 'remote'] as const) expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason, detail: null } })).toBe(false);
     expect(canRetry({ direction: 'outgoing', phase: { kind: 'ended', reason: 'local', detail: null } })).toBe(false);
     expect(canRetry({ direction: 'incoming', phase: { kind: 'ended', reason: 'failed', detail: null } })).toBe(false);
   });
@@ -183,7 +184,7 @@ describe('ce que l’écran dit', () => {
 
   test('la survie de ma vidéo (#8047) n’est pas une icône de la rangée : c’est « Vidéo réduite », un maillon de la pile du haut (#18227, `call-service-pills.ts`)', () => {
     expect(icons({ micMuted: false, members: {}, quality: quality('poor', 'frozen'), isGroup: false })).toEqual(['weak-network']);
-    expect(icons({ micMuted: false, members: {}, quality: quality('good', 'suspended'), isGroup: false })).toEqual([]);
+    expect(icons({ micMuted: false, members: {}, quality: quality('good', 'frozen'), isGroup: false })).toEqual([]);
   });
 
   test('la grille suit l’ORDRE D’ARRIVÉE : un pair qui se reconnecte garde sa case, ma vignette reste en dernier (P11.3)', () => {
@@ -220,6 +221,34 @@ describe('la file des événements', () => {
     const seen: unknown[] = [];
     listenCallEvents((event, payload) => seen.push([event, payload]), () => undefined);
     expect(seen).toEqual([['call:initiated', 1], ['call:signal', 2]]);
+  });
+
+  test('la file dit si un appel peut encore sonner : un appel fini entre-temps ne sonne plus', () => {
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(true);
+    binding.dispatch('call:ended', { callId: 'b' });
+    expect(pendingCallMayRing()).toBe(true);
+    binding.dispatch('call:ended', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(false);
+  });
+
+  test('un appel décroché sur un autre appareil ou manqué ne sonne plus, et une sonnerie expirée sort de la file', () => {
+    const binding = bindCallTransport({ connected: () => true, emit: () => undefined, request: async () => null });
+    binding.dispatch('call:initiated', { callId: 'a' });
+    binding.dispatch('call:already-answered', { callId: 'a' });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'b' });
+    binding.dispatch('call:missed', { callId: 'b' });
+    expect(pendingCallMayRing()).toBe(false);
+    binding.dispatch('call:initiated', { callId: 'c' });
+    binding.dispatch('call:signal', { callId: 'c' });
+    forgetPendingRings();
+    expect(pendingCallMayRing()).toBe(false);
+    const seen: string[] = [];
+    listenCallEvents((event) => seen.push(event), () => undefined);
+    expect(seen).toEqual(['call:already-answered', 'call:missed', 'call:signal']);
   });
 
   test('une connexion remplacée ne livre plus rien', () => {

@@ -40,6 +40,7 @@ import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes.js';
 import { disconnectSession } from '../../socketio/disconnectSession';
 import { notifyIfLoginFromNewDevice } from './notify-new-device';
 import { announceNewSession } from './announce-new-session';
+import { loadOwnProfileDecor, ownProfileDecorJsonSchemaProperties } from '../me/own-profile-decor';
 import { currentSessionOf } from '../../services/auth/current-session';
 import { pendingSessionTokenFor } from '../../services/auth/email-verification-watch';
 import { sendEmailDomainNotAllowed } from '../../services/auth/email-domain-guard';
@@ -139,7 +140,7 @@ export function registerLoginRoutes(context: AuthRouteContext) {
               // le second facteur soit vérifié.
               properties: {
                 // Branche « connexion complète »
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownProfileDecorJsonSchemaProperties } },
                 token: { type: 'string', description: 'JWT access token for API authentication (absent when 2FA is required)' },
                 sessionToken: { type: 'string', description: 'Session token for device management (store securely; absent when 2FA is required)' },
                 session: sessionMinimalSchema,
@@ -312,7 +313,7 @@ export function registerLoginRoutes(context: AuthRouteContext) {
       const permissions = authService.getUserPermissions(user);
 
       return sendSuccess(reply, {
-        user: formatUserResponse(user, permissions),
+        user: { ...formatUserResponse(user, permissions), ...(await loadOwnProfileDecor(context.prisma, user.id)) },
         token: jwtToken,
         sessionToken,
         session: formatSessionResponse(session, rememberDevice || false),
@@ -365,7 +366,7 @@ export function registerLoginRoutes(context: AuthRouteContext) {
             data: {
               type: 'object',
               properties: {
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownProfileDecorJsonSchemaProperties } },
                 token: { type: 'string', description: 'JWT access token' },
                 sessionToken: { type: 'string', description: 'Session token' },
                 session: sessionMinimalSchema,
@@ -471,7 +472,7 @@ export function registerLoginRoutes(context: AuthRouteContext) {
       const twoFAPermissions = authService.getUserPermissions(user);
 
       return sendSuccess(reply, {
-        user: formatUserResponse(user, twoFAPermissions),
+        user: { ...formatUserResponse(user, twoFAPermissions), ...(await loadOwnProfileDecor(context.prisma, user.id)) },
         token: jwtToken,
         sessionToken,
         session: formatSessionResponse(session, rememberDevice || false),

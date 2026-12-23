@@ -61,13 +61,62 @@ describe('CallButton', () => {
     view.done();
   });
 
-  test('sans légende, le bouton rond garde sa forme et son infobulle', () => {
+  test('sans légende, le bouton rond garde son diamètre et son infobulle', () => {
     const view = mount(undefined);
     const button = view.host.querySelector('button');
     expect(button?.getAttribute('title')).toBe('Couper la caméra');
-    expect(button?.className).toContain('rounded-full');
-    expect(button?.getAttribute('style')).toContain('48px');
+    expect(button?.querySelector<HTMLElement>('.kit-btn')?.style.getPropertyValue('--kit-btn-d')).toBe('48px');
     view.done();
+  });
+
+  const discOf = (tone: 'disc' | 'glass' | 'active' | 'danger', prominent = false) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<CallButton label="Micro" glyph={<svg />} onPress={() => undefined} tone={tone} prominent={prominent} caption="Micro" />));
+    const disc = host.querySelector<HTMLElement>('button > .kit-btn');
+    const done = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    return { disc, done };
+  };
+
+  test('le rond est le bouton de verre du kit, une tenue par ton (#21990)', () => {
+    const kinds = (['disc', 'glass', 'active', 'danger'] as const).map((tone) => {
+      const view = discOf(tone);
+      const kind = view.disc?.getAttribute('data-kit-btn-kind');
+      view.done();
+      return kind;
+    });
+    expect(kinds).toEqual(['soft', 'normal', 'active', 'destructive']);
+  });
+
+  test('dans une pilule, le disque n’a pas de flou à lui : le seul verre est celui de la pilule (#17345)', () => {
+    const view = discOf('disc');
+    expect(view.disc?.getAttribute('data-kit-btn-glass')).toBe('none');
+    expect(view.disc?.className).not.toContain('glass-tone');
+    view.done();
+  });
+
+  test('isolé, le bouton porte le verre du kit, plus dense sur un écran clair', () => {
+    const regular = discOf('glass');
+    expect(regular.disc?.getAttribute('data-kit-btn-glass')).toBe('neutral');
+    expect(regular.disc?.getAttribute('data-glass-tone')).toBe('deep');
+    regular.done();
+    const prominent = discOf('glass', true);
+    expect(prominent.disc?.getAttribute('data-glass-tone')).toBe('onLight');
+    prominent.done();
+  });
+
+  test('Fin est le rouge destructif du kit, l’enclenché le disque blanc plein', () => {
+    const danger = discOf('danger');
+    expect(danger.disc?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--ios-error-strong)');
+    danger.done();
+    const active = discOf('active');
+    expect(active.disc?.style.getPropertyValue('--kit-btn-fill')).toBe('var(--color-on-media)');
+    expect(active.disc?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--ios-indigo-950)');
+    active.done();
   });
 
   test('l’appui répond d’un haptique léger, comme CallPressFeedback d’iOS', () => {
@@ -99,7 +148,7 @@ describe('CallButton', () => {
     const render = (pressed: boolean) =>
       act(() => root.render(<CallButton label="Micro" glyph={<svg />} onPress={() => undefined} pressed={pressed} caption="Micro" />));
     render(false);
-    const disc = host.querySelector<HTMLElement>('button > span');
+    const disc = host.querySelector<HTMLElement>('button > .kit-btn');
     if (disc === null) throw new Error('aucun disque');
     Object.defineProperty(disc, 'animate', { configurable: true, value: (keyframes: Keyframe[]) => (played.push(keyframes), { finished: Promise.resolve(), cancel: () => undefined }) });
     render(false);

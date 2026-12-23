@@ -20,6 +20,7 @@ import type {
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
   LocationAskNotificationMetadata,
+  RelationCheckNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 export type {
@@ -32,6 +33,7 @@ export type {
   LocationShareStartedNotificationMetadata,
   LocationShareRequestedNotificationMetadata,
   LocationAskNotificationMetadata,
+  RelationCheckNotificationMetadata,
   BloodProximityNotificationMetadata,
 } from './notification-circle-metadata.js';
 
@@ -104,6 +106,14 @@ export enum NotificationTypeEnum {
   LOCATION_ASK = 'location_ask',
   /** La réponse à « Tu es où ? », au demandeur : jamais une coordonnée dans la notification. */
   LOCATION_ASK_ANSWERED = 'location_ask_answered',
+  /** « Tu vas bien ? » (#25268) : un ami demande ; « Je vais bien » répond d'un geste. */
+  WELLBEING_ASK = 'wellbeing_ask',
+  /** « Je vais bien », au demandeur — ou à celui qui a sonné un Bring que son destinataire vient d'arrêter (#25268). */
+  WELLBEING_ANSWERED = 'wellbeing_answered',
+  /** « Dispo pour un appel ? » (#25268) : Oui, Appeler ou Pas maintenant. */
+  CALL_ASK = 'call_ask',
+  /** La réponse à « Dispo pour un appel ? », au demandeur (#25268). */
+  CALL_ASK_ANSWERED = 'call_ask_answered',
   /** Un Sang s'approche (#20540) : son nom et une distance arrondie, jamais une coordonnée ; le toucher ouvre sa carte. */
   BLOOD_PROXIMITY = 'blood_proximity',
 
@@ -759,6 +769,7 @@ export type NotificationMetadata =
   | LocationShareStartedNotificationMetadata
   | LocationShareRequestedNotificationMetadata
   | LocationAskNotificationMetadata
+  | RelationCheckNotificationMetadata
   | BloodProximityNotificationMetadata
   | ContentRemovedNotificationMetadata
   | GameDuoNotificationMetadata

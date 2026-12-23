@@ -1,11 +1,10 @@
 import { useId, useState } from 'react';
 
 import { AdminGlyph } from '@/components/admin/admin-glyph';
+import { AdminButton } from '@/components/admin/button';
 import { AdminFicheSection } from '@/components/admin/fiche';
 import { AdminNoted } from '@/components/admin/admin-glyph';
 import { AdminSwitch } from '@/components/admin/form';
-import { AdminInlineNotice } from '@/components/admin/states';
-import { BRAND } from '@/components/admin/tone';
 import { readSidebarFolded, writeSidebarFolded } from '@/lib/admin/admin-space';
 import { useAdminAction } from '@/lib/admin/use-admin-action';
 import type { AdminDeps } from '@/lib/api/admin';
@@ -22,8 +21,6 @@ import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
  * sert, et une page de réglages qui ne règle rien est pire qu'une page absente.
  */
 type Announce = (message: string, tone?: AnnouncementTone) => void;
-
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /**
  * **RECALCULER LES COMPTEURS** — la plateforme garde ceux du tableau de bord dix minutes ;
@@ -68,27 +65,12 @@ export function DashboardBlock({
     <AdminFicheSection id="settings-dashboard" title={translateAdmin(language, 'admin.settings.dash.title')}>
       <div className="flex flex-wrap items-center gap-3">
         <AdminNoted question={translateAdmin(language, 'admin.settings.dash.why')} text={translateAdmin(language, 'admin.settings.dash.body')}>
-          <button
-            type="button"
-            data-admin-action="recompute-dashboard"
-            disabled={!online || running}
-            aria-busy={running}
-            onClick={() => void recompute()}
-            className={`inline-flex items-center gap-2 rounded-chip px-5 text-body font-semibold text-ios-on-brand disabled:opacity-40 ${FOCUS}`}
-            style={{ minHeight: 44, backgroundColor: BRAND, outlineColor: BRAND }}
-          >
-            <AdminGlyph name="arrowClockwise" size={16} />
+          <AdminButton tone="primary" busy={running} disabled={!online} data={{ 'data-admin-action': 'recompute-dashboard' }} onClick={() => void recompute()}>
+            {running ? null : <AdminGlyph name="arrowClockwise" size={16} />}
             {translateAdmin(language, running ? 'admin.settings.dash.busy' : 'admin.settings.dash.action')}
-          </button>
+          </AdminButton>
         </AdminNoted>
-        {action.state.phase === 'done' ? (
-          <span data-admin-dashboard-done className="inline-flex items-center gap-1 text-caption font-medium" style={{ color: 'var(--color-success)' }}>
-            <AdminGlyph name="checkCircle" size={14} />
-            {action.state.message}
-          </span>
-        ) : null}
       </div>
-      {action.state.phase === 'error' ? <AdminInlineNotice tone="danger" text={action.state.message} /> : null}
     </AdminFicheSection>
   );
 }

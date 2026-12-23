@@ -55,6 +55,10 @@ struct ShareMyLocationSheet: View {
     /// Le partage montre un point choisi (#20087) : « Partager » demande avant d'y montrer la position réelle.
     /// La question « Montrer ta position réelle ? » en cours, et le partage qu'elle décrit (#20127).
     @State private var askedReplacement: SharedLocationPointReplacement?
+    /// L'issue d'un partage ou d'un arrêt refusé, feuille ouverte : dite au-dessus de la barre ou sous « Arrêter ».
+    @State private var outcomeNote: AnchoredOutcomeNote?
+    /// La personne dont l'arrêt attend la passerelle : seule sa ligne attend.
+    @State private var stoppingId: String?
     /// Ma position déjà connue, pour la seule pilule « De passage à » (#19560) : jamais un relevé de plus.
     @State private var me: SharedLocationFix?
     /// « Jusqu'à l'arrivée » (#24709) : la destination choisie, qui ne quitte jamais l'appareil.
@@ -111,7 +115,14 @@ struct ShareMyLocationSheet: View {
     var body: some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if layout.pinsActionBar(on: tab) { actionBar }
+                if layout.pinsActionBar(on: tab) {
+                    VStack(spacing: 0) {
+                        InlineOutcomeNote(note: $outcomeNote)
+                            .padding(.horizontal, MeeshySpacing.xl)
+                            .padding(.bottom, outcomeNote == nil ? 0 : MeeshySpacing.sm)
+                        actionBar
+                    }
+                }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -165,7 +176,8 @@ struct ShareMyLocationSheet: View {
                     }
                 case .seeing:
                     ShareMySeeingList(rows: seeing, isGhost: isGhost, sharesBattery: center.roster.sharesBattery,
-                                      isBusy: center.isBusy, onStop: { userId in Task { await stop(with: userId) } })
+                                      busyId: stoppingId, note: $outcomeNote,
+                                      onStop: { userId in Task { await stop(with: userId) } })
                 }
             }
         case .form(listsPeople: false):
@@ -337,6 +349,7 @@ struct ShareMyLocationSheet: View {
             MeeshyButton(ShareLocationWording.stop, systemImage: "location.slash", kind: .danger, width: .fill,
                          isDestructive: true, isPending: center.isBusy, action: { Task { await stop() } })
                 .accessibilityLabel(ShareLocationWording.stopAccessibility(name: chosenNames.first ?? ""))
+            InlineOutcomeNote(note: $outcomeNote)
         }
     }
 
@@ -373,7 +386,7 @@ struct ShareMyLocationSheet: View {
                     askedReplacement = question
                     return
                 }
-                FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
+                outcomeNote = .failed(ShareLocationWording.problem(problem))
                 return
             }
             sent.append(target)
@@ -447,16 +460,12 @@ struct ShareMyLocationSheet: View {
     }
 
     private func stop(with userId: String) async {
-        let outcome = await center.stopSharing(with: userId)
-        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: userId) }
-        switch outcome {
-        case nil:
-            HapticFeedback.success()
-        case .withdrawalPending:
-            FeedbackToastManager.shared.showNotice(ShareLocationWording.problem(.withdrawalPending))
-        case let problem?:
-            FeedbackToastManager.shared.showError(ShareLocationWording.problem(problem))
-        }
+        guard stoppingId == nil else { return }
+        stoppingId = userId
+        let note = await SharedLocationStop.run(userId, center: center)
+        stoppingId = nil
+        if note == nil { HapticFeedback.success() }
+        outcomeNote = note
     }
 }
 
@@ -627,266 +636,6 @@ struct ShareMyLocationRecipientAvatar: View {
                      presenceState: PresenceManager.shared.knownPresenceState(for: recipient.userId),
                      ring: KnownPeopleCache.shared.ring(for: recipient.userId),
                      circleUserId: recipient.userId) }
-    }
-}
-
-/// Les mots de « Partager ma position » (sept langues dans `Localizable.xcstrings`).
-enum ShareMyLocationCopy {
-    static var searchLabel: String { String(localized: "locationMap.share.search", defaultValue: "Chercher une personne", bundle: .main) }
-    static var searchPrompt: String { String(localized: "locationMap.share.search.prompt", defaultValue: "Nom ou identifiant", bundle: .main) }
-    static var searchNone: String { String(localized: "locationMap.share.search.none", defaultValue: "Personne ne correspond.", bundle: .main) }
-    static var railLabel: String { String(localized: "locationMap.share.rail.label", defaultValue: "Trier les personnes", bundle: .main) }
-    static var rowChosen: String { String(localized: "locationMap.share.row.chosen", defaultValue: "Choisi", bundle: .main) }
-
-    static func sectionTitle(_ section: ShareRecipientSection) -> String {
-        switch section {
-        case .recents: return String(localized: "locationMap.share.section.recents", defaultValue: "Récents", bundle: .main)
-        case .blood: return String(localized: "locationMap.share.section.blood", defaultValue: "Sang", bundle: .main)
-        case .close: return String(localized: "locationMap.share.section.close", defaultValue: "Proches", bundle: .main)
-        case .friend: return String(localized: "locationMap.share.section.friend", defaultValue: "Amis", bundle: .main)
-        case .acquaintance: return String(localized: "locationMap.share.section.acquaintance", defaultValue: "Connaissances", bundle: .main)
-        }
-    }
-
-    static var title: String { String(localized: "sharedLocation.share.action", defaultValue: "Partager ma position", bundle: .main) }
-    static var with: String { String(localized: "locationMap.share.with", defaultValue: "avec", bundle: .main) }
-    static var replacePointTitle: String {
-        String(localized: "locationMap.share.replacePoint.title", defaultValue: "Montrer ta position réelle ?", bundle: .main)
-    }
-    static var replacePointMessage: String {
-        String(localized: "locationMap.share.replacePoint.message",
-               defaultValue: "Ton partage montre un point choisi sur la carte. Tous ceux qui le voient verront ta position réelle à la place.",
-               bundle: .main)
-    }
-
-    /// Nomme ceux qui passeront du point à la position réelle (#20127) : trois noms au plus, puis « et N autres ».
-    static func replacePointMessage(_ audience: (named: [String], others: Int)) -> String {
-        let people = audience.named + (audience.others > 0 ? [replacePointOthers(audience.others)] : [])
-        guard !people.isEmpty else { return replacePointMessage }
-        let format = String(localized: "locationMap.share.replacePoint.messageNamed",
-                            defaultValue: "Ton partage montre un point choisi sur la carte. Ta position réelle le remplacera chez %@.",
-                            bundle: .main)
-        return String(format: format, ListFormatter.localizedString(byJoining: people))
-    }
-
-    static func replacePointOthers(_ count: Int) -> String {
-        String.localizedStringWithFormat(String(localized: "locationMap.share.replacePoint.others", bundle: .main), count)
-    }
-    static var replacePointConfirm: String {
-        String(localized: "locationMap.share.replacePoint.confirm", defaultValue: "Montrer ma position réelle", bundle: .main)
-    }
-    static var replacePointKeep: String {
-        String(localized: "locationMap.share.replacePoint.keep", defaultValue: "Garder le point choisi", bundle: .main)
-    }
-    static var chooseLabel: String { String(localized: "locationMap.share.choose", defaultValue: "Avec qui", bundle: .main) }
-    static var hourUnit: String { String(localized: "locationMap.share.hour", defaultValue: "heure", bundle: .main) }
-    static var hoursUnit: String { String(localized: "locationMap.share.hours", defaultValue: "heures", bundle: .main) }
-    static var untilStopped: String { String(localized: "locationMap.share.untilStopped", defaultValue: "Jusqu'à ce que j'arrête", bundle: .main) }
-    static var bloodOnly: String { String(localized: "locationMap.share.bloodOnly", defaultValue: "Sang seulement", bundle: .main) }
-    static var deniedTitle: String {
-        String(localized: "locationMap.share.denied.title", defaultValue: "Meeshy n'a pas accès à ta position", bundle: .main)
-    }
-    static var deniedMessage: String {
-        String(localized: "locationMap.share.denied.message", defaultValue: "Tu peux l'autoriser dans les réglages de ton téléphone.", bundle: .main)
-    }
-    static var deniedMessageOrMap: String {
-        String(localized: "locationMap.share.denied.messageOrMap",
-               defaultValue: "Tu peux l'autoriser dans les réglages de ton téléphone, ou choisir un lieu à la main.", bundle: .main)
-    }
-    static var chooseOnMap: String {
-        String(localized: "locationMap.share.denied.chooseOnMap", defaultValue: "Choisir sur la carte", bundle: .main)
-    }
-    static var pointLabel: String {
-        String(localized: "locationMap.share.point.label", defaultValue: "Le lieu que tu partages", bundle: .main)
-    }
-    static var pointHint: String {
-        String(localized: "locationMap.share.point.hint", defaultValue: "Fais glisser la carte pour placer l'épingle.", bundle: .main)
-    }
-    static var pointNote: String {
-        String(localized: "locationMap.share.point.note", defaultValue: "C'est ce lieu qui sera partagé, pas ta position.", bundle: .main)
-    }
-    static func pointMove(_ direction: ShareMyLocationPoint.Direction) -> String {
-        switch direction {
-        case .north: return String(localized: "locationMap.share.point.north", defaultValue: "Vers le nord", bundle: .main)
-        case .south: return String(localized: "locationMap.share.point.south", defaultValue: "Vers le sud", bundle: .main)
-        case .east: return String(localized: "locationMap.share.point.east", defaultValue: "Vers l'est", bundle: .main)
-        case .west: return String(localized: "locationMap.share.point.west", defaultValue: "Vers l'ouest", bundle: .main)
-        }
-    }
-    static var openSettings: String {
-        String(localized: "locationMap.share.denied.settings", defaultValue: "Ouvrir les réglages", bundle: .main)
-    }
-    static var precisionTitle: String { String(localized: "locationMap.share.precision", defaultValue: "Précision", bundle: .main) }
-    static var city: String { String(localized: "locationMap.share.city", defaultValue: "Ville", bundle: .main) }
-    static var neighborhood: String { String(localized: "locationMap.share.neighborhood", defaultValue: "Quartier", bundle: .main) }
-    static var exact: String { String(localized: "locationMap.share.exact", defaultValue: "Exact", bundle: .main) }
-    static var footnote: String {
-        String(localized: "locationMap.share.footnote", defaultValue: "Arrête quand tu veux. Ta dernière position reste 7 jours sur leur carte.", bundle: .main)
-    }
-
-    static var settingsTitle: String {
-        String(localized: "locationMap.share.settings", defaultValue: "Réglages du partage", bundle: .main)
-    }
-
-    /// La capsule de la barre (#24829) : « Quartier · Prévenus · Batterie ».
-    static func summary(_ parts: [ShareMyLocationSettingsSummary.Part]) -> String {
-        parts.map { part in
-            switch part {
-            case .precision(let precision): return LocationMapCopy.precisionWord(precision)
-            case .notify: return String(localized: "locationMap.share.summary.notify", defaultValue: "Prévenus", bundle: .main)
-            case .battery: return String(localized: "locationMap.share.summary.battery", defaultValue: "Batterie", bundle: .main)
-            }
-        }
-        .joined(separator: " · ")
-    }
-
-    /// « Partager », et le nombre de personnes cochées quand la feuille en liste plusieurs.
-    static func send(count: Int) -> String {
-        guard count > 0 else { return String(localized: "locationMap.share.send", defaultValue: "Partager", bundle: .main) }
-        return String(format: String(localized: "locationMap.share.sendCount", defaultValue: "Partager · %lld", bundle: .main), count)
-    }
-
-    static var battery: String {
-        String(localized: "locationMap.share.battery", defaultValue: "Partager aussi ma batterie", bundle: .main)
-    }
-    static var batteryDetail: String {
-        String(localized: "locationMap.share.battery.detail", defaultValue: "Ton niveau de batterie part avec ta position et s'arrête avec le partage.", bundle: .main)
-    }
-    static var optionsUnavailable: String {
-        String(localized: "locationMap.share.optionsUnavailable",
-               defaultValue: "Ta position est partagée, mais personne n'a été prévenu et ta batterie reste privée.", bundle: .main)
-    }
-
-    static func notify(names: [String]) -> String {
-        guard names.count == 1, let name = names.first else {
-            return String(localized: "locationMap.share.notify.many", defaultValue: "Les prévenir", bundle: .main)
-        }
-        return String(format: String(localized: "locationMap.share.notify", defaultValue: "Prévenir %@", bundle: .main), name)
-    }
-
-    static func notifyDetail(count: Int) -> String {
-        guard count == 1 else {
-            return String(localized: "locationMap.share.notify.detail.many",
-                          defaultValue: "Chacun reçoit une notification au début du partage, pas à chaque déplacement.", bundle: .main)
-        }
-        return String(localized: "locationMap.share.notify.detail",
-                      defaultValue: "Il reçoit une notification au début du partage, pas à chaque déplacement.", bundle: .main)
-    }
-
-    static func shareFor(_ term: SharedLocationShareTerm) -> String {
-        switch term {
-        case .bounded(.oneHour): return String(localized: "locationMap.share.forOneHour", defaultValue: "Partager pendant 1 heure", bundle: .main)
-        case .bounded(.eightHours): return String(localized: "locationMap.share.forEightHours", defaultValue: "Partager pendant 8 heures", bundle: .main)
-        case .untilStopped:
-            return String(localized: "locationMap.share.forUntilStopped", defaultValue: "Partager jusqu'à ce que j'arrête", bundle: .main)
-        }
-    }
-
-    static func visibleWithin(names: [String], meters: Double, locale: Locale) -> String {
-        let radius = LocationMapCopy.distance(meters, locale: locale)
-        guard names.count == 1, let name = names.first else {
-            return String(format: String(localized: "locationMap.share.visibleWithin.many", defaultValue: "On te verra dans un rayon d'environ %@", bundle: .main), radius)
-        }
-        return String(format: String(localized: "locationMap.share.visibleWithin", defaultValue: "%1$@ te verra dans un rayon d'environ %2$@", bundle: .main), name, radius)
-    }
-}
-
-/// « Jusqu'à ce que j'arrête » (#19616), en valeurs : la tuile s'ouvre quand la passerelle l'annonce et que CHAQUE
-/// personne choisie est Sang (un cercle inconnu ne l'ouvre pas) ; la passerelle rejuge le cercle à l'envoi.
-enum ShareMyLocationTermRule {
-    static let untilStoppedID = "untilStopped"
-
-    static func opensUntilStopped(served: Bool, circles: [RelationLevel?]) -> Bool {
-        served && !circles.isEmpty && circles.allSatisfy { $0 == .blood }
-    }
-
-    static func effective(_ chosen: SharedLocationShareTerm, opens: Bool) -> SharedLocationShareTerm {
-        chosen == .untilStopped && !opens ? .bounded(.oneHour) : chosen
-    }
-
-    static func id(of term: SharedLocationShareTerm) -> String {
-        switch term {
-        case .bounded(let duration): return String(duration.rawValue)
-        case .untilStopped: return untilStoppedID
-        }
-    }
-
-    static func term(id: String) -> SharedLocationShareTerm? {
-        guard id != untilStoppedID else { return .untilStopped }
-        return Int(id).flatMap(SharedLocationShareDuration.init(rawValue:)).map { .bounded($0) }
-    }
-}
-
-/// Le point choisi à la main (#19558), en valeurs : l'épingle désigne le centre de la carte, et VoiceOver la déplace d'un
-/// quart de carte par geste.
-enum ShareMyLocationPoint {
-    enum Direction: CaseIterable {
-        case north, south, east, west
-    }
-
-    /// Le point que l'épingle désigne : le centre de la carte, sans précision d'appareil (personne ne l'a mesuré).
-    static func fix(at viewport: LocationMapViewport) -> SharedLocationFix? {
-        SharedLocationFix(latitude: viewport.centerLatitude, longitude: viewport.centerLongitude)
-    }
-
-    /// La carte décalée d'un quart de son étendue : l'épingle, au centre, désigne le lieu voisin.
-    static func moved(_ viewport: LocationMapViewport, _ direction: Direction) -> LocationMapRegion {
-        let (dLat, dLon): (Double, Double) = switch direction {
-        case .north: (viewport.latitudeDelta / 4, 0)
-        case .south: (-viewport.latitudeDelta / 4, 0)
-        case .east: (0, viewport.longitudeDelta / 4)
-        case .west: (0, -viewport.longitudeDelta / 4)
-        }
-        let longitude = viewport.centerLongitude + dLon
-        return LocationMapRegion(
-            centerLatitude: min(max(viewport.centerLatitude + dLat, -85), 85),
-            centerLongitude: longitude > 180 ? longitude - 360 : (longitude < -180 ? longitude + 360 : longitude),
-            latitudeDelta: viewport.latitudeDelta,
-            longitudeDelta: viewport.longitudeDelta
-        )
-    }
-}
-
-/// La carte du point choisi (planche `Carte-Partage`) : le fond nu, le flou de la précision choisie, et MON épingle K36
-/// au centre — on fait glisser la carte sous elle. Rien ne demande où est l'appareil.
-struct ShareMyLocationPointCard: View {
-    let precision: SharedLocationPrecision
-    @Binding var viewport: LocationMapViewport?
-    @State private var focus: LocationMapFocus?
-
-    private static let height: CGFloat = 220
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            ZStack {
-                LocationMapCanvas(focus: focus, onViewport: { viewport = $0 })
-                if let viewport {
-                    MeeshyBlurDisc(radius: min(viewport.points(forMeters: LocationMapRules.visibleRadiusMeters(for: precision)), 2_000))
-                        .allowsHitTesting(false)
-                }
-                MeeshyMapPin(label: ShareMyLocationCopy.pointLabel, kind: .own) {
-                    MeeshyMapPinOwnContent()
-                }
-                .allowsHitTesting(false)
-            }
-            .frame(height: Self.height)
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ShareMyLocationCopy.pointLabel)
-            .accessibilityHint(ShareMyLocationCopy.pointHint)
-            .accessibilityActions {
-                ForEach(ShareMyLocationPoint.Direction.allCases, id: \.self) { direction in
-                    Button(ShareMyLocationCopy.pointMove(direction)) { move(direction) }
-                }
-            }
-            .accessibilityIdentifier("sharedLocation.share.point")
-            MeeshyNote(ShareMyLocationCopy.pointNote, lead: .systemImage(MeeshySymbol.pin))
-        }
-    }
-
-    private func move(_ direction: ShareMyLocationPoint.Direction) {
-        guard let viewport else { return }
-        focus = LocationMapFocus(region: ShareMyLocationPoint.moved(viewport, direction), token: (focus?.token ?? 0) + 1)
     }
 }
 

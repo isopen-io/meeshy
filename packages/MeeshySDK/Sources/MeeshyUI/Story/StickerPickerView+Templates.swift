@@ -112,6 +112,8 @@ extension StickerPickerView {
             // Sans mots, rien à poser : la grille est désactivée, ceci est la
             // ceinture.
             if family == .text, (slots[StickerSlotFiller.textSlot] ?? "").isEmpty { return }
+            // Un lien ne se pose qu'avec une adresse qui n'ouvre que le web (#25072).
+            if family == .link, SceneLink.safeURL(slots[SceneLink.urlSlot]) == nil { return }
             usage.noteUse(.template(gabarit))
             onTemplateSelected(gabarit, slots)
             return
@@ -142,6 +144,8 @@ extension StickerPickerView {
             return [:]
         case .text:
             return [StickerSlotFiller.textSlot: typedStickerTextTrimmed]
+        case .link:
+            return linkSlots
         case .location:
             // **Un SPÉCIMEN quand aucun lieu n'est encore connu**.
             // `[:]` rendait dix cadres vides — le dessinateur mesure sur son
@@ -298,55 +302,39 @@ extension StickerPickerView {
     /// utile à l'intérieur d'un bâtiment, en avion, ou quand on compose une
     /// story sur un lieu où l'on n'est pas — trois cas où le GPS ne répond
     /// rien et où la section était muette.
-    @ViewBuilder
     var placeChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                if storyLocationPicker != nil {
-                    Button {
-                        showsPlacePicker = true
-                    } label: {
-                        Label(String(localized: "sticker.place.pickExact",
-                                     defaultValue: "Ma position…", bundle: .module),
-                              systemImage: "location.magnifyingglass")
-                            .font(MeeshyFont.relative(12, weight: .semibold, design: .rounded))
-                            .labelStyle(.titleAndIcon)
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 32)
-                            .foregroundStyle(MeeshyColors.brandGradient)
-                            .background(Capsule().fill(MeeshyColors.indigo500.opacity(0.10)))
-                            .overlay(Capsule().stroke(MeeshyColors.indigo400.opacity(0.35), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(String(localized: "sticker.place.pickExact.hint",
-                                              defaultValue: "Choisit le lieu autour duquel chercher",
-                                              bundle: .module))
-                }
-                ForEach(Array(places.enumerated()), id: \.offset) { index, lieu in
-                    let choisi = index == selectedPlaceIndex
-                    Button {
-                        withAnimation(.spring(response: 0.22)) { selectedPlaceIndex = index }
-                    } label: {
-                        Text(Self.placeChipTitle(lieu))
-                            .font(MeeshyFont.relative(12, weight: choisi ? .semibold : .regular,
-                                          design: .rounded))
-                            .lineLimit(1)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 32)
-                            .background(
-                                Capsule().fill(choisi ? Color.primary.opacity(0.10) : Color.clear)
-                            )
-                            .overlay(
-                                Capsule().stroke(Color.primary.opacity(choisi ? 0.18 : 0.08),
-                                                 lineWidth: 1)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(choisi ? [.isSelected] : [])
-                }
-            }
+        MeeshyChipRow(
+            placeChipValues,
+            selection: [.found(selectedPlaceIndex)],
+            label: Self.tabTitle(.place),
+            surface: .theme,
+            onChange: { _, choisie in
+                guard case .found(let index) = choisie else { return }
+                selectedPlaceIndex = index
+            },
+            onAction: { _ in showsPlacePicker = true }
+        )
+    }
+
+    /// « Ma position… » DÉCLENCHE la carte, les lieux trouvés se CHOISISSENT.
+    nonisolated enum PlaceChip: Hashable, Sendable {
+        case pickExact
+        case found(Int)
+    }
+
+    private var placeChipValues: [MeeshyChip<PlaceChip>] {
+        let exacte = MeeshyChip(id: PlaceChip.pickExact,
+                                title: String(localized: "sticker.place.pickExact",
+                                              defaultValue: "Ma position…", bundle: .module),
+                                systemImage: "location.magnifyingglass",
+                                kind: .action,
+                                hint: String(localized: "sticker.place.pickExact.hint",
+                                             defaultValue: "Choisit le lieu autour duquel chercher",
+                                             bundle: .module))
+        let trouvees = places.enumerated().map { index, lieu in
+            MeeshyChip(id: PlaceChip.found(index), title: Self.placeChipTitle(lieu))
         }
+        return (storyLocationPicker == nil ? [] : [exacte]) + trouvees
     }
 
     static func placeChipTitle(_ lieu: SharedPlace) -> String {
@@ -369,7 +357,9 @@ extension StickerPickerView {
                                           slots: [String: String]) -> String {
         // Une VALEUR (« 14:32 ») comme une PROSE (« Bon anniversaire ») se
         // disent : les deux sont ce que la décoration montre.
+        // L'adresse d'un lien ne se dit pas : son titre et son hôte le nomment.
         let valeurs = template.slots
+            .filter { $0.name != SceneLink.urlSlot }
             .compactMap { slots[$0.name] }
             .filter { !$0.isEmpty }
         let nom = templateName(template.id)

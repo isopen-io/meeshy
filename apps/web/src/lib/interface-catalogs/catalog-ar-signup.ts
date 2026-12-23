@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const arSignup = {
-  'signup.emailTaken.message': 'يوجد حساب بهذا العنوان بالفعل.',
+  'signup.emailTaken.message': 'لا يمكن استخدام هذا العنوان. أدخل عنوانًا آخر أو سجّل الدخول.',
   'signup.emailTaken.sendLink': 'تلقي رابط تسجيل الدخول',
   'signup.emailTaken.forgotPassword': 'نسيت كلمة المرور؟',
   'signup.emailTaken.isItYou': 'هل هذا أنت؟',
@@ -40,7 +40,7 @@ const arSignup = {
   'signup.referral.checking': 'جارٍ التحقق من الرمز…',
   'signup.offline': 'غير متصل — لا يمكن إنشاء حساب الآن.',
   'signup.error.offline': 'لا يوجد اتصال. تحقّق من شبكتك وحاول مرة أخرى.',
-  'signup.error.phoneConflict': 'هذا الرقم مرتبط بالفعل بحساب. أدخل رقمًا آخر أو سجّل الدخول.',
+  'signup.error.phoneConflict': 'لا يمكن استخدام هذا الرقم. أدخل رقمًا آخر أو سجّل الدخول.',
   'signup.error.usernameRule': 'من {min} إلى {max} حرفًا: حروف لاتينية بدون تشكيل وأرقام و - و _.',
   'signup.error.rateLimited': 'محاولات تسجيل كثيرة جدًا. حاول مرة أخرى لاحقًا.',
   'signup.error.rateLimitedIn.one': 'محاولات تسجيل كثيرة جدًا. حاول مرة أخرى بعد دقيقة واحدة.',
@@ -49,7 +49,7 @@ const arSignup = {
   'signup.legal': 'بالمتابعة، فإنك توافق على {terms} و{privacy}.',
   'signup.legal.terms': 'شروط الاستخدام',
   'signup.legal.privacy': 'سياسة الخصوصية',
-  'signup.haveAccount': 'لديّ حساب بالفعل',
+  'signup.haveAccount': 'تسجيل الدخول إلى حسابي',
   'signup.country.title': 'البلد',
   'signup.country.search': 'ابحث عن بلد',
   'signup.country.none': 'لا يوجد بلد يطابق «{query}».',

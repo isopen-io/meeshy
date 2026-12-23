@@ -68,6 +68,10 @@ public struct APIRejection: Error, Sendable, Equatable {
     /// La raison machine d'un refus d'état qui en a plusieurs (`FLAME_PAUSE_NOT_ALLOWED` : `quarterly-limit`,
     /// `already-paused`, `no-flame`), posée à la racine par `sendError(..., { reason })` — `nil` sinon (#20510).
     public let reason: String?
+    /// La fin du verrou d'un compte (423 `USER_LOCKED`, #4138), servie à la
+    /// racine par la passerelle (`typedErrorResponse`) — `nil` quand elle ne la
+    /// sert pas, et pour tout autre refus (#25978).
+    public let lockedUntil: Date?
     /// Le corps était l'enveloppe de la passerelle (`success: false`, celle de
     /// `sendError`) : un refus qu'elle a DÉCIDÉ, et non le JSON d'un
     /// intermédiaire qui lui ressemble (#14693, #14708).
@@ -86,6 +90,7 @@ public struct APIRejection: Error, Sendable, Equatable {
         e2eeMismatch: E2EEDevicesMismatch? = nil,
         withoutDeviceUserIds: [String] = [],
         reason: String? = nil,
+        lockedUntil: Date? = nil,
         isGatewayEnvelope: Bool = false
     ) {
         self.statusCode = statusCode
@@ -100,6 +105,7 @@ public struct APIRejection: Error, Sendable, Equatable {
         self.e2eeMismatch = e2eeMismatch
         self.withoutDeviceUserIds = withoutDeviceUserIds
         self.reason = reason
+        self.lockedUntil = lockedUntil
         self.isGatewayEnvelope = isGatewayEnvelope
     }
 
@@ -150,10 +156,12 @@ struct APIRejectionEnvelope: Decodable {
     let reason: String?
     /// Le plafond servi à la racine (`COMMUNITY_ADDITION_TOO_MANY_ENTRANTS`, #22208).
     let limit: Int?
+    /// La fin d'un verrou de compte (`USER_LOCKED`, #25978), en ISO-8601.
+    let lockedUntil: Date?
 
     private enum CodingKeys: String, CodingKey {
         case success, error, message, code, field, suggestions, violations, emailOwner, missing, extra, stale, withoutDeviceUserIds
-        case reason, limit
+        case reason, limit, lockedUntil
     }
 
     init(from decoder: Decoder) throws {
@@ -173,6 +181,7 @@ struct APIRejectionEnvelope: Decodable {
         withoutDeviceUserIds = try? container.decodeIfPresent([String].self, forKey: .withoutDeviceUserIds)
         reason = (try? container.decodeIfPresent(String.self, forKey: .reason)) ?? nil
         limit = (try? container.decodeIfPresent(Int.self, forKey: .limit)) ?? nil
+        lockedUntil = ((try? container.decodeIfPresent(String.self, forKey: .lockedUntil)) ?? nil).flatMap(WireDate.date(from:))
     }
 
     /// L'écart Sesame est étalé à la RACINE par `sendError(..., { details })` :
@@ -198,6 +207,7 @@ struct APIRejectionEnvelope: Decodable {
             e2eeMismatch: e2eeMismatch,
             withoutDeviceUserIds: withoutDeviceUserIds ?? [],
             reason: reason,
+            lockedUntil: lockedUntil,
             isGatewayEnvelope: success == false
         )
     }

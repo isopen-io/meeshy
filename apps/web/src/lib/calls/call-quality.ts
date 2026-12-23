@@ -160,7 +160,7 @@ export function aggregateQuality(peers: readonly PeerQuality[]): PeerQuality | n
   return { level: foldLevel(ladder), ladder, packetLoss: worst('packetLoss'), rtt: worst('rtt'), jitter: worst('jitter'), audioKbps: total('audioKbps'), videoKbps: total('videoKbps'), bytesSent: total('bytesSent'), bytesReceived: total('bytesReceived') };
 }
 
-export type VideoTier = LadderLevel | 'frozen' | 'suspended';
+export type VideoTier = LadderLevel | 'frozen';
 
 export type TierEncoding = { readonly active: boolean; readonly maxBitrate: number; readonly scaleResolutionDownBy: number; readonly maxFramerate: number };
 
@@ -179,7 +179,6 @@ export const TIER_ENCODING: Readonly<Record<VideoTier, TierEncoding>> = {
   poor: { active: true, maxBitrate: 400_000, scaleResolutionDownBy: 2, maxFramerate: 15 },
   critical: { active: true, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 15 },
   frozen: { active: true, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 2 },
-  suspended: { active: false, maxBitrate: 100_000, scaleResolutionDownBy: 2, maxFramerate: 2 },
 };
 
 export type SteadyTier = LadderLevel;

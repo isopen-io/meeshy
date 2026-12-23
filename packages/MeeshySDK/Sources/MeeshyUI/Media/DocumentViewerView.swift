@@ -20,6 +20,9 @@ public struct DocumentViewerView: View {
     /// destinataire. Défaut `false` — comportement historique inchangé pour
     /// les appelants qui ne connaissent pas encore la propriété (aperçus).
     public var isMe: Bool = false
+    /// La porte de l'ouverture, posée par l'hôte : elle reçoit l'ouverture et la lance quand elle veut (après le
+    /// rebond de la carte, #25231). `nil` : la carte s'ouvre aussitôt.
+    public var openGate: ((@escaping () -> Void) -> Void)? = nil
 
     // Leaf view rendered per-bubble — do not @ObservedObject the ThemeManager
     // singleton (Zero Unnecessary Re-render). Dark/light comes reactively
@@ -36,16 +39,18 @@ public struct DocumentViewerView: View {
 
     public init(attachment: MeeshyMessageAttachment, context: MediaPlayerContext,
                 accentColor: String = MeeshyColors.brandPrimaryHex, onDelete: (() -> Void)? = nil,
-                onSaveRequested: (() -> Void)? = nil, isMe: Bool = false) {
+                onSaveRequested: (() -> Void)? = nil, isMe: Bool = false,
+                openGate: ((@escaping () -> Void) -> Void)? = nil) {
         self.attachment = attachment; self.context = context
         self.accentColor = accentColor; self.onDelete = onDelete
         self.onSaveRequested = onSaveRequested
         self.isMe = isMe
+        self.openGate = openGate
     }
 
     // MARK: - Body
     public var body: some View {
-        Button { showFullViewer = true } label: {
+        Button(action: open) {
             if context == .composerAttachment {
                 compactCard
             } else {
@@ -64,6 +69,11 @@ public struct DocumentViewerView: View {
             .contentExitGate(exitGate)
             .captureShield(isCaptureShielded)
         }
+    }
+
+    private func open() {
+        guard let openGate else { return showFullViewer = true }
+        openGate { showFullViewer = true }
     }
 
     // MARK: - Compact Card (composer attachment)
@@ -217,8 +227,7 @@ public struct DocumentFullSheet: View {
     public var body: some View {
         NavigationStack {
             Group {
-                if let urlStr = attachment.fileUrl.isEmpty ? nil : attachment.fileUrl,
-                   let url = MeeshyConfig.resolveMediaURL(urlStr) {
+                if let url = DocumentPreviewLaw.previewURL(for: attachment) {
                     DocumentWebView(url: url, mayLeave: exitGate.mayLeave(attachment.id))
                 } else {
                     noPreviewView
@@ -277,6 +286,17 @@ public struct DocumentFullSheet: View {
         .settling($saveState, to: .idle, after: .seconds(2), animation: .default, when: { $0 == .saved || $0 == .failed })
     }
 
+    /// Une copie que l'appelant peut déplacer : celle du cache si elle existe, sinon le réseau.
+    private static func temporaryCopy(of resolved: URL, at destination: URL) async throws {
+        let local = resolved.isFileURL ? resolved : CacheCoordinator.documentLocalFileURL(for: resolved.absoluteString)
+        if let local {
+            try FileManager.default.copyItem(at: local, to: destination)
+            return
+        }
+        let (downloaded, _) = try await URLSession.shared.download(from: resolved)
+        try FileManager.default.moveItem(at: downloaded, to: destination)
+    }
+
     /// #7362 — la fiche plein écran se PRÉSENTE : c'est l'ouverture, distincte
     /// de l'enregistrement explicite ci-dessous. Un document reçu qu'on se
     /// contente de lire (sans le sauver dans Fichiers) doit déjà compter dans
@@ -293,14 +313,13 @@ public struct DocumentFullSheet: View {
         saveState = .saving
         Task {
             do {
-                let (tempURL, _) = try await URLSession.shared.download(from: resolved)
                 let ext = resolved.pathExtension.isEmpty
                     ? (attachment.originalName as NSString).pathExtension
                     : resolved.pathExtension
                 let suffix = ext.isEmpty ? "" : ".\(ext)"
                 let tempFile = FileManager.default.temporaryDirectory
                     .appendingPathComponent("doc_\(UUID().uuidString)\(suffix)")
-                try FileManager.default.moveItem(at: tempURL, to: tempFile)
+                try await Self.temporaryCopy(of: resolved, at: tempFile)
                 defer { try? FileManager.default.removeItem(at: tempFile) }
 
                 let preferred = attachment.originalName.isEmpty ? nil : attachment.originalName
@@ -412,6 +431,8 @@ public struct DocumentWebView: UIViewRepresentable {
         let interaction = Interaction(mayLeave: mayLeave)
         let config = WKWebViewConfiguration()
         config.preferences.isTextInteractionEnabled = interaction.selectsText
+        // Le cache du navigateur garderait, hors de toute purge, ce qui vient d'être lu.
+        config.websiteDataStore = .nonPersistent()
         if let style = interaction.sealingStyle {
             let source = "var s=document.createElement('style');s.textContent=\"\(style)\";"
                 + "(document.head||document.documentElement).appendChild(s);"
@@ -438,9 +459,21 @@ public struct DocumentWebView: UIViewRepresentable {
         }
     }
 
+    @MainActor public final class Coordinator {
+        nonisolated deinit {}
+        private let reader = LocalDocumentReader()
+        func open(_ file: URL, in webView: WKWebView) { reader.open(file, in: webView) }
+    }
+
+    public func makeCoordinator() -> Coordinator { Coordinator() }
+
     public func makeUIView(context: Context) -> WKWebView {
         let webView = Self.makeWebView(mayLeave: mayLeave)
-        webView.load(URLRequest(url: url))
+        if url.isFileURL {
+            context.coordinator.open(url, in: webView)
+        } else {
+            webView.load(URLRequest(url: url))
+        }
         return webView
     }
 

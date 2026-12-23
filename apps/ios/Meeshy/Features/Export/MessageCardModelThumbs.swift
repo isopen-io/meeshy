@@ -73,7 +73,7 @@ struct MessageCardModelRow: View {
     let onCombinations: () -> Void
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        MeeshyFadingScrollView {
             HStack(alignment: .top, spacing: MeeshySpacing.smPlus) {
                 ForEach(models) { model in
                     MessageCardModelThumb(model: model, source: source, selected: model.id == selectedID, width: 64) {

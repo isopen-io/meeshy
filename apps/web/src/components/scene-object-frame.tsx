@@ -84,7 +84,9 @@ export function SceneObjectFrame({ object, kind, clock, children, className, lay
       data-scene-object-id={object.id}
       className={`pointer-events-none ${positionClass} ${className ?? ''}`.trim()}
     >
-      {children}
+      <span data-scene-object-body="" className={layout === 'fullBleed' ? 'block size-full' : 'block'}>
+        {children}
+      </span>
     </span>
   );
 }

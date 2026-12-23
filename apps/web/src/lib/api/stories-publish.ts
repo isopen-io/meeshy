@@ -141,6 +141,11 @@ export function fixtureStories(): readonly FixtureStory[] {
   return fixturePosts;
 }
 
+/** Rend le registre vide : un témoin qui publie en fixtures ne laisse rien au fichier suivant. */
+export function resetFixtureStories(): void {
+  fixturePosts.length = 0;
+}
+
 export async function publishStory(params: PublishStoryParams): Promise<ApiResult<PublishStoryResult>> {
   const unclaimed = unclaimedStoryMediaIds(params.storyEffects, params.mediaIds);
   if (unclaimed.length > 0) {
@@ -150,6 +155,7 @@ export async function publishStory(params: PublishStoryParams): Promise<ApiResul
   if (__FIXTURES__ && params.source === 'fixtures') {
     fixturePublications += 1;
     const id = `fx-story-${fixturePublications}`;
+    (await import('./fixture-story-removals')).forgetFixtureRemoval(id);
     if ((params.type ?? 'STORY') === 'STORY') recordFixtureStory({ id, authorId: FIXTURE_VIEWER_ID, createdAt: new Date().toISOString() });
     return { ok: true, data: { id } };
   }

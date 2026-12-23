@@ -100,7 +100,7 @@ describe('bascule du suivi exact (EXACT_READ_TRACKING_SINCE)', () => {
       participant: { id: testParticipantId2, displayName: 'User2' }
     }]);
 
-    const result = await service.getMessageReadStatus(testMessageId, testConversationId);
+    const result = await service.getMessageReadStatus(testMessageId, testConversationId, { viewerUserId: null });
 
     expect(result.readCount).toBe(0);
     expect(result.readBy).toHaveLength(0);

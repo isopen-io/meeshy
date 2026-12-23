@@ -1,5 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { act } from 'react';
+
+import { loadSessionsCatalog } from '@/lib/i18n-sessions-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { SessionEndReason } from '@/lib/session-end';
@@ -15,9 +19,12 @@ import { SessionEndNotice } from './session-end-notice';
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const { mount, unmountAll, click, settle } = createActMounter();
 
-beforeAll(() => {
+/* Le catalogue arrive par `import()` : le premier témoin du fichier le lisait après un seul tour de boucle, ce qu'une
+   suite chargée ne tient pas (#25826, #18644). Chargé ici, l'avis ne dépend plus que de sa promesse déjà résolue. */
+beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  await loadSessionsCatalog('fr');
 });
 
 afterAll(async () => {
@@ -73,7 +80,19 @@ describe('SessionEndNotice', () => {
     const ok = host.querySelector<HTMLButtonElement>('[data-session-end-dismiss]');
     if (ok !== null) await click(ok);
     expect(state.dismissed).toBe(1);
+    expect(host.querySelector('[data-session-end]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 20)));
     expect(host.querySelector('[data-session-end]')).toBeNull();
+  });
+
+  test('la carte entre en glissant, et ses deux gestes répondent au doigt (#25365)', async () => {
+    const host = await mount(<SessionEndNotice language="fr" memory={memoryOf('admin_revoke').memory} />);
+    await settle();
+    const notice = host.querySelector<HTMLElement>('[data-session-end]');
+    expect(notice?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(notice?.style.getPropertyValue('--layer-shift')).toBe('0 -6px');
+    expect(host.querySelector('[data-session-end-dismiss]')?.className).toContain('btn-press');
+    expect(host.querySelector('[data-session-end-contact]')?.className).toContain('btn-press');
   });
 
   test('rien à dire : rien n’est rendu', async () => {

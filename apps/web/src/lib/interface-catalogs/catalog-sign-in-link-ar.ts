@@ -11,6 +11,7 @@ const ar = {
   'signInLink.confirm.acceptClaim': 'ربط العنوان وتسجيل الدخول',
   'verifyEmail.bar.title': 'التحقق من البريد الإلكتروني',
   'verifyEmail.noAddress': 'لا يحتوي هذا الرابط على أي عنوان بريد إلكتروني للتحقق منه. افتحه من البريد الذي أرسلته إليك Meeshy.',
+  'verifyEmail.noAddress.enterAddress': 'إدخال عنواني',
   'verifyEmail.continue': 'متابعة',
   'verifyEmail.subtitle': 'أدخل الرمز المكوّن من 6 أرقام المرسل إلى {email}',
   'verifyEmail.subtitle.created': 'أنشأنا حسابك وأرسلنا رمزًا ورابطًا إلى {email}. أدخل الرمز أو افتح الرابط.',

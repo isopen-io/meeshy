@@ -16,7 +16,7 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { useViewer } from '@/lib/view/use-viewer';
 import { Link } from '@/routes/route-table';
 
-import { Avatar } from './avatar';
+import { AvatarFace } from './avatar-face';
 import { BUTTON } from './ui-chrome';
 
 /**
@@ -135,7 +135,7 @@ export function VisitorInvitationDialog({
     >
       <div className="grid justify-items-center gap-4 p-6 text-center">
         {named !== null ? (
-          <Avatar
+          <AvatarFace
             initials={initialsOf(sharerName(named))}
             color="var(--color-ios-brand)"
             size={64}

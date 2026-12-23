@@ -82,8 +82,8 @@ final class ImagerWandPlacementTests: XCTestCase {
     }
 
     /// #16676 — la carte d'un réel dans le fil porte la baguette, comme celle
-    /// d'un post : dernière action de la rangée, après « Enregistrer », et la
-    /// même action que l'entrée « Imager » de son menu.
+    /// d'un post : dernière action de la rangée, après « Enregistrer », et le
+    /// seul chemin d'« Imager » : le ⋯ ne la redit pas (#21864).
     func test_reelFeedCardRow_endsWithTheWand_afterSave() throws {
         let card = try source("Meeshy/Features/Main/Views/ReelFeedCard.swift")
         let row = try XCTUnwrap(card.range(of: "private var actionsRow: some View"))
@@ -93,6 +93,16 @@ final class ImagerWandPlacementTests: XCTestCase {
         XCTAssertLessThan(wand.lowerBound, menu.lowerBound, "la baguette est dans la rangée, pas dans le menu")
         XCTAssertTrue(card.contains("if let imagerAction"), "rien à imager ⇒ pas de baguette")
         XCTAssertTrue(card.contains("PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator)"))
+    }
+
+    /// #25461 (reels-15) — le rail du lecteur suit l'ordre des cartes du fil :
+    /// J'aime, Commenter, Repartager, Enregistrer, Envoyer, Imager.
+    func test_reelPlayerRail_followsTheCardOrder_saveAfterRepost() throws {
+        let rail = try source("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift")
+        let marks = ["\"reels.action.like\"", "\"reels.action.comment\"", "\"feed.post.repost\"",
+                     "\"reels.action.bookmark\"", "\"reels.action.send\"", "systemImage: FullscreenChromeSymbol.imager"]
+        let positions = try marks.map { try XCTUnwrap(rail.range(of: $0), $0).lowerBound }
+        XCTAssertEqual(positions, positions.sorted(), "ordre du rail : J'aime, Commenter, Repartager, Enregistrer, Envoyer, Imager")
     }
 
     func test_postDetailRow_endsWithTheWand_underTheSameLaw() throws {
@@ -152,10 +162,14 @@ final class ImagerWandPlacementTests: XCTestCase {
         XCTAssertNil(MessageCardMediaLoader.localURL("https://staging.meeshy.me/a.mp4"))
     }
 
-    func test_contentTab_comesFirst_onlyWhenThereIsAChoice() {
-        let offered = MessageCardExportTab.offered(hasMedia: true, languageCount: 1, offersContent: true)
-        XCTAssertEqual(offered.first, .content)
-        XCTAssertFalse(MessageCardExportTab.offered(hasMedia: true, languageCount: 1).contains(.content))
+    func test_composeFacet_opensTheContentSection_onlyWhenThereIsAChoice() {
+        func content(_ facts: ImagerFacts) -> [ImagerFacet] {
+            ImagerSectionOffer.offered(for: facts).first { $0.section == .content }?.facets ?? []
+        }
+        var composed = ImagerFacts()
+        composed.composes = true
+        XCTAssertEqual(content(composed).first, .compose)
+        XCTAssertFalse(content(ImagerFacts()).contains(.compose))
     }
 
     func test_contentChoices_liveInTheTray_neverAboveThePreview() throws {
@@ -163,6 +177,6 @@ final class ImagerWandPlacementTests: XCTestCase {
         XCTAssertFalse(sheet.contains("compositionBar"), "plus aucun contrôle isolé au-dessus de l'aperçu")
         XCTAssertTrue(sheet.contains("contentPanel: contentPanel"))
         let tray = try source("Meeshy/Features/Export/MessageCardExportTray.swift")
-        XCTAssertTrue(tray.contains("case .content:"))
+        XCTAssertTrue(tray.contains("case .compose: contentPanel"))
     }
 }

@@ -74,11 +74,32 @@ struct ReelMetaRow: View {
 
 // MARK: - Reel Scrub Bar
 
+/// Le dessin de la barre du réel vidéo, pur : celui de la barre de scène
+/// (`SceneScrubTrack`, #7878) — fine et sans poignée au repos, épaissie avec sa
+/// poignée sous le doigt. Même lecteur, même geste, un seul dessin (#25461).
+struct ReelScrubLook: Equatable {
+    static let restThickness: CGFloat = 4
+    static var thumbSize: CGFloat { SceneScrubTrack.thumbSize }
+
+    let isSeeking: Bool
+
+    var thickness: CGFloat { isSeeking ? SceneScrubTrack.activeThickness : Self.restThickness }
+    var showsThumb: Bool { isSeeking }
+
+    /// Le bord de début de la poignée, centrée sur la part jouée et gardée
+    /// dans la piste.
+    static func thumbOffset(progress: Double, width: CGFloat) -> CGFloat {
+        let filled = width * CGFloat(progress)
+        return min(max(filled - thumbSize / 2, 0), max(0, width - thumbSize))
+    }
+}
+
 /// Draggable seek bar for the active reel video — Instagram-reels style: just
-/// the track + thumb, no time numbers. Bound to the shared engine's
+/// the track, no time numbers. Bound to the shared engine's
 /// `currentTime` / `duration`; dragging seeks anywhere in the clip via
 /// `seek(to:)`. GeometryReader + a horizontal-only drag (`ReelScrubAxis`,
-/// #10354): the vertical pager keeps every vertical swipe.
+/// #10354): the vertical pager keeps every vertical swipe. Drawn like the
+/// scene's bar (`ReelScrubLook`); VoiceOver steps it by 10 %, like the scene.
 ///
 /// App-side (not an SDK atom): it is bound to the `SharedAVPlayerManager`
 /// singleton and placed by a product decision (reels-only, no skip, no
@@ -111,21 +132,27 @@ struct ReelScrubBar: View {
             // No on-screen time numbers (Instagram-reels style), but VoiceOver
             // still announces playback position as a percentage.
             .accessibilityValue(LocalizedNumber.percent(Int((progress * 100).rounded())))
+            .accessibilityAdjustableAction { direction in
+                guard manager.duration > 0 else { return }
+                let target = SceneScrubState.adjusted(manager.liveProgress(), direction: direction)
+                manager.seek(to: target * manager.duration)
+            }
     }
 
     private var track: some View {
         GeometryReader { geo in
-            let trackHeight: CGFloat = 4
-            let thumbSize: CGFloat = 14
+            let look = ReelScrubLook(isSeeking: isSeeking)
             let filledWidth = geo.size.width * CGFloat(progress)
 
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(MeeshyOpacity.medium)).frame(height: trackHeight)
-                Capsule().fill(accent).frame(width: max(0, filledWidth), height: trackHeight)
-                Circle().fill(MeeshyColors.mediaChromeForeground).frame(width: thumbSize, height: thumbSize)
-                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                    .scaleEffect(isSeeking ? 1.25 : 1.0)
-                    .offset(x: max(0, min(filledWidth - thumbSize / 2, geo.size.width - thumbSize)))
+                Capsule().fill(Color.white.opacity(MeeshyOpacity.medium)).frame(height: look.thickness)
+                Capsule().fill(accent).frame(width: max(0, filledWidth), height: look.thickness)
+                Circle().fill(MeeshyColors.mediaChromeForeground)
+                    .frame(width: ReelScrubLook.thumbSize, height: ReelScrubLook.thumbSize)
+                    .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 3, y: 1)
+                    .offset(x: ReelScrubLook.thumbOffset(progress: progress, width: geo.size.width))
+                    .opacity(look.showsThumb ? 1 : 0)
+                    .scaleEffect(look.showsThumb ? 1 : 0.4)
             }
             // 32pt target. Le glissement ne revendique que l'axe HORIZONTAL
             // (`ReelScrubAxis`, #10354) : un balayage vertical parti de la
@@ -157,7 +184,7 @@ struct ReelScrubBar: View {
             )
         }
         .frame(height: 32)
-        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: isSeeking)
+        .meeshyMotion(.rise, value: isSeeking)
     }
 }
 

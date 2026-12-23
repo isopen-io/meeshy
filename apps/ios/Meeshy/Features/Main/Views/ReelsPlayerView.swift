@@ -48,6 +48,10 @@ struct ReelsPlayerView: View {
     var quoteHost: QuoteComposerHost? = nil
 
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.mediaZoomFocus) private var zoomFocus
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     // `internal` (et non `private`) : `emptyState` vit dans
     // `ReelsPlayerView+EmptyState.swift`, et une propriété stockée `private`
@@ -68,12 +72,9 @@ struct ReelsPlayerView: View {
     /// action rail, scrub) is hidden for distraction-free viewing. Toggled on
     /// by a long-press; any tap restores it (mirrors the Story viewer).
     @State private var chromeHidden = false
-    /// « Partager » (menu « … ») : la feuille du système, avec le lien suivi.
-    @State private var shareableLink: ShareableLink?
-    /// « Envoyer » du rail (#14310) : la carte remise à la feuille Meeshy.
+    /// « Envoyer » du rail et du ⋯ (#14310) : la carte remise à la vue d'envoi,
+    /// qui porte aussi « Partager » hors de Meeshy (#21306).
     @State private var sentReel: SharedContentWrapper?
-    /// Reel ids whose share request is currently in flight, so a double-tap of the
-    /// share button can't fire two mints (mirrors the feed's `postShareInFlightIds`).
     /// Flux « Enregistrer en local » du menu « … » de la barre haute.
     @StateObject private var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
     /// La fenêtre de préchargement (#9702) : l'horloge des visites traverse
@@ -112,7 +113,7 @@ struct ReelsPlayerView: View {
             // La vitrine (#9904) : le passage au réel suivant, par la même liaison que le pager — comme le pouce.
             VitrineRendu.shared.lecteurDeReelsAffiche { [viewModel] in
                 guard let rang = viewModel.currentIndex, viewModel.reels.indices.contains(rang + 1) else { return }
-                withAnimation(.easeInOut(duration: 0.45)) { viewModel.currentId = viewModel.reels[rang + 1].id }
+                meeshyWithMotion(.travel, reduceMotion: false) { viewModel.currentId = viewModel.reels[rang + 1].id }
             }
             #endif
             elect(trigger: "seed") { $0.settled(viewModel.currentId) }
@@ -143,14 +144,14 @@ struct ReelsPlayerView: View {
         // est fait dans le `.onDisappear` plus bas (combiné avec la finalisation
         // d'engagement).
         .onAppear {
-            if let id = viewModel.currentId { SocialSocketManager.shared.joinPostRoom(postId: id) }
+            if let id = viewModel.currentId { SocialSocketManager.shared.joinPostRoom(postId: id); noteDisplayed(id) }
         }
         .adaptiveOnChange(of: viewModel.currentId) { old, newId in
             // Never carry immersive-hidden chrome into the next reel — the scrub
             // bar / action rail / info must reappear when you page.
             if chromeHidden { chromeHidden = false }
             elect(trigger: "settled") { $0.settled(newId) }
-            if let newId { ReelSwitchSignpost.settled(newId) }
+            if let newId { ReelSwitchSignpost.settled(newId); noteDisplayed(newId) }
             // Consommation des notifications du réel affiché (voir .task) —
             // fermeture conditionnelle à l'identité puis ouverture du suivant.
             if let old { NotificationToastManager.shared.onPostClosed(old) }
@@ -187,7 +188,7 @@ struct ReelsPlayerView: View {
                 onCommentSent: { viewModel.didSendComment(postId: $0) }, entity: .reel(reel.id)
             )
         }
-        .modifier(ReelShareSheets(outgoing: $shareableLink, sent: $sentReel, onClose: onClose, onSave: sentReelSave))
+        .modifier(ReelShareSheets(sent: $sentReel, onClose: onClose, onSave: sentReelSave))
         .mediaSaveFlow(mediaSaveCoordinator)
         .postEditCover(item: $editingReel) { reel, draft in
             await viewModel.updatePost(reel.id, content: draft.content, language: draft.language, type: draft.type, removeMediaIds: draft.removeMediaIds.isEmpty ? nil : draft.removeMediaIds, location: draft.location, visibility: draft.visibility, visibilityUserIds: draft.visibilityUserIds, known: draft.known, storyEffects: draft.storyEffects, additions: draft.additions)
@@ -298,7 +299,9 @@ struct ReelsPlayerView: View {
                 onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator),
                 onTapAuthorName: { openProfile(for: reel) },
                 onTapAvatar: { openAvatarDestination(for: reel) },
-                isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex)
+                isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex),
+                safeAreaTop: safeArea.top,
+                avatarOpensStory: opensStory(for: reel)
             )
             .equatable()
             .onAppear {
@@ -352,11 +355,15 @@ struct ReelsPlayerView: View {
     /// feed avatar's story-ring behavior), otherwise opens the profile.
     private func openAvatarDestination(for reel: FeedPost) {
         guard !reel.authorId.isEmpty else { return }
-        if authorHasStory?(reel.authorId) == true {
+        if opensStory(for: reel) {
             onOpenStory?(reel.authorId)
         } else {
             onOpenProfile?(reel.authorId, reel.authorUsername ?? reel.author)
         }
+    }
+
+    private func opensStory(for reel: FeedPost) -> Bool {
+        !reel.authorId.isEmpty && authorHasStory?(reel.authorId) == true
     }
 
     // MARK: Top bar (close + menu) and left-edge gesture
@@ -373,8 +380,41 @@ struct ReelsPlayerView: View {
         return { PostSaveAction.perform(reel, coordinator: mediaSaveCoordinator) }
     }
 
+    /// Le clavier d'un iPad (règle 8, #25461) : ↓ et ↑ passent au réel voisin,
+    /// Échap ferme, l'espace lit ou met en pause une vidéo.
+    private var keyCommands: some View {
+        ZStack {
+            Button(String(localized: "reels.key.next", defaultValue: "Réel suivant", bundle: .main)) { stepReel(.next) }
+                .keyboardShortcut(.downArrow, modifiers: [])
+            Button(String(localized: "reels.key.previous", defaultValue: "Réel précédent", bundle: .main)) { stepReel(.previous) }
+                .keyboardShortcut(.upArrow, modifiers: [])
+            Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main), action: onClose)
+                .keyboardShortcut(.cancelAction)
+            Button(String(localized: "reels.key.playPause", defaultValue: "Lire ou mettre en pause", bundle: .main)) { toggleVideoPlayback() }
+                .keyboardShortcut(.space, modifiers: [])
+        }
+        .opacity(0)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    private func stepReel(_ step: ReelKeyStep.Step) {
+        guard let target = ReelKeyStep.target(ids: viewModel.reels.map(\.id), currentId: viewModel.currentId, step: step)
+        else { return }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { viewModel.currentId = target }
+    }
+
+    /// Seule la vidéo passe par le moteur partagé ; une scène et un son se
+    /// pilotent depuis leur page.
+    private func toggleVideoPlayback() {
+        guard let reel = currentReel, ReelSceneRouting.sceneDocument(for: reel) == nil,
+              reel.primaryReelDisplayMedia?.type == .video else { return }
+        SharedAVPlayerManager.shared.togglePlayPause()
+    }
+
     private var backControls: some View {
         ZStack(alignment: .topLeading) {
+            keyCommands
             // Left-edge drag strip — "retour angle gauche". Confined to the
             // leading 18pt so it never competes with the vertical pager.
             Color.clear
@@ -402,7 +442,7 @@ struct ReelsPlayerView: View {
                             ) > 70 {
                                 onClose()
                             }
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { edgeDrag = 0 }
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { edgeDrag = 0 }
                         }
                 )
 
@@ -412,21 +452,41 @@ struct ReelsPlayerView: View {
                     ReelMoreOptionsMenu(
                         viewModel: viewModel,
                         reel: reel,
-                        onShare: { sentReel = ReelSend.open(reel) },
                         onEdit: { editingReel = reel },
                         onOpenDetail: onOpenDetail.map { handler in { handler(reel.id) } },
                         canSaveMedia: PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable,
-                        onSaveMedia: { requestSaveMedia(reel) },
-                        onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator)
+                        onSaveMedia: { requestSaveMedia(reel) }
                     )
                 }
             }
             // Sit clearly below the Dynamic Island. `safeArea.top` fluctuates
             // once the status bar hides, so floor it to clear the island reliably.
-            .padding(.top, max(safeArea.top, 50))
+            .padding(.top, ReelChromeGeometry.topBarTop(safeAreaTop: safeArea.top))
             // Part of the chrome — fades out in immersive mode (long-press).
             .fullscreenChromeVisibility(!chromeHidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private extension ReelsPlayerView {
+    /// Dit à ce qui a ouvert le lecteur vers quelle carte se refermer (#25934).
+    func noteDisplayed(_ reelId: String) {
+        ReelsPresenter.shared.noteDisplayed(reelId)
+        zoomFocus?.show(reelId)
+    }
+}
+
+/// Le réel voisin au clavier (#25461), pur : rien au-delà des bords.
+nonisolated enum ReelKeyStep {
+    nonisolated enum Step: Equatable, Sendable {
+        case next
+        case previous
+    }
+
+    nonisolated static func target(ids: [String], currentId: String?, step: Step) -> String? {
+        guard let currentId, let index = ids.firstIndex(of: currentId) else { return nil }
+        let neighbor = step == .next ? index + 1 : index - 1
+        return ids.indices.contains(neighbor) ? ids[neighbor] : nil
     }
 }

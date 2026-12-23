@@ -279,9 +279,6 @@ describe('Code reçu par e-mail (#10451)', () => {
       input.value = '123456';
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(async () => {
-      (el.querySelector('form') as HTMLFormElement).requestSubmit();
-    });
     await settle();
 
     expect(sessionStore.getState().session).toBe(before);

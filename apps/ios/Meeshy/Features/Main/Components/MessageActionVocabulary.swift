@@ -17,7 +17,7 @@ import MeeshySDK
 enum MessageActionVerb: CaseIterable {
     case reply, retry, forward, edit, select, compose, imager, exportQuick, create, postIt
     case translate, copy, saveMedia, keepInKernel, more, callDetail, wholeMessage, goToMessage
-    case delete, deleteMedia, share
+    case delete, deleteMedia
     case addSticker, favoriteSticker, unfavoriteSticker
     case openLink, copyLink, openInMaps, copyAddress, viewResults
     case thread, media, pin, unpin, star, unstar, pinSticker, unpinSticker
@@ -27,7 +27,10 @@ enum MessageActionVerb: CaseIterable {
         switch self {
         case .reply: return String(localized: "action.reply", defaultValue: "Répondre", bundle: .main)
         case .retry: return String(localized: "bubble.retry.resend", defaultValue: "Renvoyer le message", bundle: .main)
-        case .forward: return String(localized: "message-detail.tab.forward", defaultValue: "Transférer", bundle: .main)
+        // « Transférer » dans une conversation (#25759), le mot du web et d'Android ;
+        // « Partager » vit dans la feuille d'envoi que ce verbe ouvre (#25346),
+        // jamais au premier niveau d'un menu.
+        case .forward: return String(localized: "forward.title", defaultValue: "Transférer", bundle: .main)
         case .edit: return String(localized: "action.edit", defaultValue: "Modifier", bundle: .main)
         case .select: return String(localized: "action.select", defaultValue: "Sélectionner", bundle: .main)
         case .compose: return String(localized: "message.compose.title", defaultValue: "Composer", bundle: .main)
@@ -46,7 +49,6 @@ enum MessageActionVerb: CaseIterable {
         case .goToMessage: return String(localized: "action.go_to_message", defaultValue: "Aller au message", bundle: .main)
         case .delete: return String(localized: "common.delete", defaultValue: "Supprimer", bundle: .main)
         case .deleteMedia: return String(localized: "action.delete_media", defaultValue: "Supprimer le média", bundle: .main)
-        case .share: return String(localized: "action.share", defaultValue: "Partager", bundle: .main)
         case .addSticker: return String(localized: "message.sticker.add", defaultValue: "Ajouter à mes stickers", bundle: .main)
         case .favoriteSticker: return StickerFavoriteCopy.add
         case .unfavoriteSticker: return StickerFavoriteCopy.remove
@@ -96,7 +98,6 @@ enum MessageActionVerb: CaseIterable {
         // « Aller au message » : la bulle où l'on se rend, le glyphe du web (`chatText`).
         case .wholeMessage, .goToMessage: return "text.bubble"
         case .delete, .deleteMedia: return "trash"
-        case .share: return "square.and.arrow.up"
         case .addSticker: return "plus.rectangle.on.rectangle"
         case .favoriteSticker: return "star"
         case .unfavoriteSticker: return "star.slash"
@@ -180,7 +181,6 @@ extension MoreItem {
         case .delete: return .delete
         case .edit: return .edit
         case .copy: return .copy
-        case .share: return .share
         case .imager: return .imager
         case .language: return .translate
         case .views: return .views

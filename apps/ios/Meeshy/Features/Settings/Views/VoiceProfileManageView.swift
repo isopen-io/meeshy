@@ -78,8 +78,25 @@ struct VoiceProfileManageView: View {
             titleColor: theme.textPrimary,
             backArrowColor: accent,
             backgroundColor: theme.backgroundPrimary,
-            trailing: { EmptyView() }
+            trailing: { moreMenu }
         )
+    }
+
+    /// La suppression, geste rare et irréversible, vit derrière le ⋯ de
+    /// l'en-tête (l'alerte de confirmation reste) ; le ⋯ n'existe qu'avec un
+    /// profil, l'en-tête étant partagé avec les états chargement et vide.
+    @ViewBuilder
+    private var moreMenu: some View {
+        if viewModel.profile != nil {
+            SettingsMoreMenu(label: SettingsMoreMenu<EmptyView>.defaultLabel, tint: accent) {
+                Button(role: .destructive) {
+                    showDeleteConfirmation = true
+                } label: {
+                    Label(String(localized: "voice.profile.deleteProfile", defaultValue: "Supprimer le profil vocal", bundle: .main),
+                          systemImage: "trash")
+                }
+            }
+        }
     }
 
     // MARK: - Loading
@@ -116,15 +133,7 @@ struct VoiceProfileManageView: View {
 
                 infoCard(profile)
 
-                cloningToggle
-
-                if profile.isReady {
-                    voicePublicToggle
-                }
-
-                samplesSection
-
-                actionsSection
+                togglesCard(profile)
 
                 if let error = viewModel.error {
                     Text(error)
@@ -187,156 +196,83 @@ struct VoiceProfileManageView: View {
 
     // MARK: - Info Card
 
+    /// Les cartes groupées des Réglages (#25634) : les échantillons, avec leur
+    /// bouton d'ajout dans la rangée qu'il sert, puis la durée et les dates.
     private func infoCard(_ profile: VoiceProfile) -> some View {
-        VStack(spacing: MeeshySpacing.smPlus) {
-            infoRow(label: String(localized: "voice.profile.samples", defaultValue: "Échantillons", bundle: .main), value: "\(profile.sampleCount)")
-            infoRow(label: String(localized: "voice.profile.totalDuration", defaultValue: "Durée totale", bundle: .main), value: String(localized: "voice.profile.totalDuration.value", defaultValue: "\(profile.totalDurationSeconds) secondes", bundle: .main))
-            infoRow(label: String(localized: "voice.profile.createdAt", defaultValue: "Créé le", bundle: .main), value: profile.createdAt.formatted(date: .abbreviated, time: .shortened))
+        SettingsCard(tint: accentColor) {
+            SettingsRow(icon: "waveform", title: String(localized: "voice.profile.voiceSamples", defaultValue: "Échantillons vocaux", bundle: .main), color: accentColor) {
+                HStack(spacing: MeeshySpacing.sm) {
+                    Text(verbatim: "\(profile.sampleCount)")
+                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
+                        .foregroundStyle(theme.textSecondary)
+                    MeeshyButton(String(localized: "voice.profile.add", defaultValue: "Ajouter", bundle: .main),
+                                 systemImage: "plus", kind: .tinted, size: .s36, tint: accent,
+                                 action: { showAddSamples = true })
+                }
+            }
+            SettingsSeparator(tint: accentColor)
+            infoRow(icon: "timer", label: String(localized: "voice.profile.totalDuration", defaultValue: "Durée totale", bundle: .main),
+                    value: Self.durationText(seconds: profile.totalDurationSeconds))
+            SettingsSeparator(tint: accentColor)
+            infoRow(icon: "calendar", label: String(localized: "voice.profile.createdAt", defaultValue: "Créé le", bundle: .main),
+                    value: profile.createdAt.formatted(date: .abbreviated, time: .shortened))
             if let lastUsed = profile.lastUsedAt {
-                infoRow(label: String(localized: "voice.profile.lastUsed", defaultValue: "Dernière utilisation", bundle: .main), value: lastUsed.formatted(date: .abbreviated, time: .shortened))
+                SettingsSeparator(tint: accentColor)
+                infoRow(icon: "clock.arrow.circlepath", label: String(localized: "voice.profile.lastUsed", defaultValue: "Dernière utilisation", bundle: .main),
+                        value: lastUsed.formatted(date: .abbreviated, time: .shortened))
             }
         }
-        .padding(MeeshySpacing.lg)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                .fill(theme.backgroundSecondary)
-        )
         .padding(.horizontal, MeeshySpacing.lg)
     }
 
-    private func infoRow(label: String, value: String) -> some View {
-        HStack {
-            Text(label)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                .foregroundStyle(theme.textSecondary)
-            Spacer()
+    /// La durée dite par le système dans la langue de l'appareil (« 1 min 5 s »,
+    /// « 45 seconds ») : plus de nombre interpolé dans une valeur par défaut.
+    nonisolated static func durationText(seconds: Int, locale: Locale = .current) -> String {
+        MediaFormat.duration(seconds, style: .twoUnitsAbbreviated, locale: locale)
+    }
+
+    private func infoRow(icon: String, label: String, value: String) -> some View {
+        SettingsRow(icon: icon, title: label, color: accentColor) {
             Text(value)
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                .foregroundStyle(theme.textPrimary)
+                .foregroundStyle(theme.textSecondary)
         }
-    }
-
-    // MARK: - Cloning Toggle
-
-    private var cloningToggle: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                Text(String(localized: "voice.profile.cloningEnabled", defaultValue: "Clonage vocal actif", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text(String(localized: "voice.profile.cloningDescription", defaultValue: "Les traductions audio utiliseront votre voix", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                    .foregroundStyle(theme.textSecondary)
-            }
-            Spacer()
-            Toggle(String(localized: "voice.profile.cloningEnabled", defaultValue: "Clonage vocal actif", bundle: .main), isOn: Binding(
-                get: { viewModel.isCloningEnabled },
-                set: { newValue in
-                    Task { await viewModel.toggleCloning(enabled: newValue) }
-                }
-            ))
-            .labelsHidden()
-            .tint(accent)
-        }
-        .padding(MeeshySpacing.lg)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                .fill(theme.backgroundSecondary)
-        )
-        .padding(.horizontal, MeeshySpacing.lg)
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Voice Public Toggle
+    // MARK: - Toggles
 
-    private var voicePublicToggle: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                Text(String(localized: "voice.makePublic", defaultValue: "Rendre mon profil vocal public", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                Text(String(localized: "voice.makePublic.description", defaultValue: "Un échantillon de votre voix sera visible sur votre profil public", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                    .foregroundStyle(theme.textSecondary)
+    private func togglesCard(_ profile: VoiceProfile) -> some View {
+        SettingsCard(tint: accentColor) {
+            SettingsRow(icon: "person.wave.2.fill",
+                        title: String(localized: "voice.profile.cloningEnabled", defaultValue: "Clonage vocal actif", bundle: .main),
+                        subtitle: String(localized: "voice.profile.cloningDescription", defaultValue: "Les traductions audio utiliseront votre voix", bundle: .main),
+                        color: accentColor) {
+                Toggle(String(localized: "voice.profile.cloningEnabled", defaultValue: "Clonage vocal actif", bundle: .main), isOn: Binding(
+                    get: { viewModel.isCloningEnabled },
+                    set: { newValue in
+                        Task { await viewModel.toggleCloning(enabled: newValue) }
+                    }
+                ))
+                .labelsHidden()
+                .tint(accent)
             }
-            Spacer()
-            Toggle(String(localized: "voice.makePublic", defaultValue: "Rendre mon profil vocal public", bundle: .main), isOn: Binding(
-                get: { viewModel.isVoicePublic },
-                set: { newValue in
-                    Task { await viewModel.toggleVoicePublic(enabled: newValue) }
+            if profile.isReady {
+                SettingsSeparator(tint: accentColor)
+                SettingsRow(icon: "globe",
+                            title: String(localized: "voice.makePublic", defaultValue: "Rendre mon profil vocal public", bundle: .main),
+                            subtitle: String(localized: "voice.makePublic.description", defaultValue: "Un échantillon de votre voix sera visible sur votre profil public", bundle: .main),
+                            color: accentColor) {
+                    Toggle(String(localized: "voice.makePublic", defaultValue: "Rendre mon profil vocal public", bundle: .main), isOn: Binding(
+                        get: { viewModel.isVoicePublic },
+                        set: { newValue in
+                            Task { await viewModel.toggleVoicePublic(enabled: newValue) }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(accent)
                 }
-            ))
-            .labelsHidden()
-            .tint(accent)
-        }
-        .padding(MeeshySpacing.lg)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                .fill(theme.backgroundSecondary)
-        )
-        .padding(.horizontal, MeeshySpacing.lg)
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: - Samples
-
-    // Le gateway ne modélise pas de collection d'échantillons éditables (profil
-    // vocal unique) : la liste par-item et son bouton de suppression ont été
-    // retirés (UI morte — getSamples() renvoyait toujours []). Le nombre réel
-    // d'échantillons est affiché par infoCard (profile.sampleCount) ; l'ajout
-    // d'échantillons de calibration reste fonctionnel via « Ajouter ».
-    private var samplesSection: some View {
-        HStack {
-            Text(String(localized: "voice.profile.voiceSamples", defaultValue: "Échantillons vocaux", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundStyle(theme.textPrimary)
-            Spacer()
-            // Le (+) reste dans sa carte, à côté du titre qu'il sert, et
-            // porte le verre adaptatif des actions d'en-tête (#6481).
-            Button {
-                showAddSamples = true
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Image(systemName: "plus")
-                        .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    Text(String(localized: "voice.profile.add", defaultValue: "Ajouter", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                }
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.vertical, MeeshySpacing.sm)
-                .adaptiveGlass(in: Capsule(), tint: accent.opacity(0.14), interactive: true)
-                .foregroundColor(accent)
             }
-            .accessibilityLabel(String(localized: "voice.profile.add", defaultValue: "Ajouter", bundle: .main))
-        }
-        .padding(MeeshySpacing.lg)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                .fill(theme.backgroundSecondary)
-        )
-        .padding(.horizontal, MeeshySpacing.lg)
-        .accessibilityElement(children: .combine)
-    }
-
-    // MARK: - Actions
-
-    private var actionsSection: some View {
-        Button(role: .destructive) {
-            showDeleteConfirmation = true
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: "trash.fill")
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm))
-                Text(String(localized: "voice.profile.deleteProfile", defaultValue: "Supprimer le profil vocal", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-            }
-            .foregroundColor(MeeshyColors.error)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(MeeshyColors.error.opacity(MeeshyOpacity.subtle))
-            )
         }
         .padding(.horizontal, MeeshySpacing.lg)
     }

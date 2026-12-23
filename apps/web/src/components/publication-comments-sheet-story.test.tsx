@@ -55,6 +55,13 @@ const story: StoryPlaybackStory = {
   visibility: 'PUBLIC',
 };
 
+/** La facette « Composition » s'ouvre sous « Contenu » (#25965). */
+const openComposition = async () => {
+  for (let attempt = 0; attempt < 20 && document.querySelector('[data-export-section="content"]') === null; attempt += 1) await settle();
+  await act(async () => document.querySelector<HTMLElement>('[data-export-section="content"]')?.click());
+  await act(async () => document.querySelector<HTMLElement>('[data-export-facet="compose"]')?.click());
+};
+
 describe('la feuille des commentaires d’une story', () => {
   test('« Imager » un commentaire ouvre l’atelier sur « Post + commentaire », la story en tête', async () => {
     container = document.createElement('div');
@@ -70,7 +77,7 @@ describe('la feuille des commentaires d’une story', () => {
     await settle();
     /* « Imager » vit dans le rail de la rangée, en icône (#16541). */
     await act(async () => container?.querySelector<HTMLButtonElement>('[data-comment-row="cm-r2-3"] [data-comment-rail-image]')?.click());
-    for (let attempt = 0; attempt < 20 && document.querySelector('[data-export-compose-mode]') === null; attempt += 1) await settle();
-    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-pressed')).toBe('true');
+    await openComposition();
+    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
   });
 });

@@ -8,22 +8,31 @@ package me.meeshy.sdk.model
  * (la durée de la comète) pour qu'un défilement ultérieur la rende à l'état final.
  */
 public class ReactionAnimationGate(private val nowMillis: () -> Long = System::currentTimeMillis) {
-    private val expiries = HashMap<String, Long>()
+    private class Mark(val expiry: Long, val impact: Long)
+
+    private val marks = HashMap<String, Mark>()
+    private var sequence = 0L
 
     /** Enregistre une réaction réellement nouvelle ; purge au passage les entrées expirées. */
     @Synchronized
     public fun markAdded(messageId: String, emoji: String) {
         val now = nowMillis()
-        expiries.values.removeAll { it <= now }
-        expiries[key(messageId, emoji)] = now + WINDOW_MILLIS
+        marks.values.removeAll { it.expiry <= now }
+        sequence += 1
+        marks[key(messageId, emoji)] = Mark(expiry = now + WINDOW_MILLIS, impact = sequence)
     }
 
     /** Vrai seulement dans la fenêtre qui suit un [markAdded]. */
     @Synchronized
-    public fun shouldAnimate(messageId: String, emoji: String): Boolean {
-        val expiry = expiries[key(messageId, emoji)] ?: return false
-        return expiry > nowMillis()
-    }
+    public fun shouldAnimate(messageId: String, emoji: String): Boolean = impact(messageId, emoji) != null
+
+    /**
+     * Le NUMÉRO du dernier vrai ajout dans la fenêtre, `null` hors d'elle (iOS `impact`, #25456). Deux ajouts de
+     * suite du même emoji rendent deux numéros : une pastille déjà posée tremble aussi au second.
+     */
+    @Synchronized
+    public fun impact(messageId: String, emoji: String): Long? =
+        marks[key(messageId, emoji)]?.takeIf { it.expiry > nowMillis() }?.impact
 
     private fun key(messageId: String, emoji: String): String = "$messageId\u001F$emoji"
 

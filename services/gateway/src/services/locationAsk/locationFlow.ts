@@ -5,16 +5,20 @@
  * - la loi `location.temporary` (dès Ami, sans blocage, sans bouclier des mineurs, deux comptes
  *   utilisables) par `pairAccessAmong`, le site unique ; le consentement de la loi est réputé
  *   accordé, puisque la réponse « Oui » EST le consentement ;
- * - le fantôme global de l'émetteur (`User.locationGhostAt`) ;
+ * - le fantôme global de l'émetteur (`User.locationGhostAt`), qui n'atteint pas le Sang qui tient le
+ *   verrou et que la protection C7 n'écarte pas (#25222, juge unique `globalGhostSparedAmong`) ; le
+ *   juge est lu sans condition sur le fantôme, pour qu'un lecteur hors verrou ne distingue pas
+ *   « en fantôme » de « m'exclut » au nombre de lectures ;
  * - son exclusion de CE lecteur (`RelationFeatureSetting.locationWithdrawnAt`).
  *
  * `closed` : la loi refuse — la paire n'a rien à se dire. `excluded` : la loi ouvre mais l'émetteur
  * ne livre pas — l'appelant ne le trahit jamais. `flows` : la position peut partir.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { globalGhostSparedAmong, type VeilDb } from '../bloodLocation/bloodLocationVeil';
 import { pairAccessAmong, type PairAccessDb } from '../relations/pairAccess';
 
-export type LocationFlowDb = PairAccessDb & Pick<PrismaClient, 'relationFeatureSetting'>;
+export type LocationFlowDb = PairAccessDb & VeilDb & Pick<PrismaClient, 'relationFeatureSetting'>;
 export type LocationFlow = 'flows' | 'excluded' | 'closed';
 
 type FlowParams = {
@@ -31,7 +35,7 @@ export async function locationFlowAmong(prisma: LocationFlowDb, params: FlowPara
   if (otherIds.length === 0) return new Map();
   const emitterIds = params.subjectIs === 'emitter' ? [subjectId] : otherIds;
   const pairWhere = params.subjectIs === 'emitter' ? { ownerId: subjectId, otherId: { in: otherIds } } : { ownerId: { in: otherIds }, otherId: subjectId };
-  const [law, emitters, withdrawals] = await Promise.all([
+  const [law, emitters, withdrawals, spared] = await Promise.all([
     pairAccessAmong(prisma, {
       feature: 'location.temporary',
       subjectId,
@@ -42,6 +46,7 @@ export async function locationFlowAmong(prisma: LocationFlowDb, params: FlowPara
     }),
     prisma.user.findMany({ where: { id: { in: emitterIds } }, select: { id: true, locationGhostAt: true } }),
     prisma.relationFeatureSetting.findMany({ where: { ...pairWhere, locationWithdrawnAt: { not: null } }, select: { ownerId: true, otherId: true } }),
+    globalGhostSparedAmong(prisma, { subjectId, subjectIs: params.subjectIs === 'emitter' ? 'owner' : 'reader', otherIds }),
   ]);
   const ghosts = new Set(emitters.filter((emitter) => emitter.locationGhostAt != null).map((emitter) => emitter.id.toLowerCase()));
   const excluded = new Set(withdrawals.map((row) => (params.subjectIs === 'emitter' ? row.otherId : row.ownerId).toLowerCase()));
@@ -49,7 +54,8 @@ export async function locationFlowAmong(prisma: LocationFlowDb, params: FlowPara
     otherIds.map((other): [string, LocationFlow] => {
       if (law.get(other)?.allowed !== true) return [other, 'closed'];
       const emitterId = params.subjectIs === 'emitter' ? subjectId : other;
-      return [other, ghosts.has(emitterId) || excluded.has(other) ? 'excluded' : 'flows'];
+      const ghosted = ghosts.has(emitterId) && !spared.has(other);
+      return [other, ghosted || excluded.has(other) ? 'excluded' : 'flows'];
     }),
   );
 }

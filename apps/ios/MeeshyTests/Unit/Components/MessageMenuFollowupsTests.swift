@@ -1,5 +1,7 @@
 import XCTest
+import SwiftUI
 import GRDB
+import MeeshyUI
 import MeeshySDK
 @testable import Meeshy
 
@@ -185,8 +187,10 @@ final class MessageMenuFollowupsTests: XCTestCase {
         XCTAssertTrue(layer.contains("presentMenu(msg, pressed)"), "la couche Rivière présente le menu par l'hôte, avec la bulle pressée")
         XCTAssertTrue(layer.contains("overlayState.longPressEnabled"), "mêmes gardes que la liste")
         let host = try source("Features/Main/Views/ConversationView.swift")
-        XCTAssertTrue(host.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1.windowFrame, riverFace: $1.face) }"),
-                      "la Rivière ouvre le menu par `presentLongPressMenu`, le point d'entrée unique, à la place de la bulle (#12630)")
+        let gestures = try source("Features/Main/Views/ConversationView+MessageGestures.swift")
+        XCTAssertTrue(host.contains("presentMenu: { longPressDispatcher.handle($0, cellFrame: $1.windowFrame, pieceId: nil, riverFace: $1.face) }")
+                        && gestures.contains("presentMenu: { presentLongPressMenu(for: $0, cellFrame: $1, pieceId: $2, riverFace: $3) }"),
+                      "la Rivière ouvre le menu par `presentLongPressMenu`, le point d'entrée unique, à la place de la bulle (#12630), via l'aiguillage de l'appui long (#25117)")
     }
 
     func test_river_isReadableWithoutTheLongPress_byVoiceOver() throws {
@@ -318,5 +322,276 @@ final class MessageMenuFollowupsTests: XCTestCase {
         XCTAssertTrue(removal.contains("authority: authority).canDeleteForMe"), "chaque message passe par le verdict de la loi")
         let dialog = try source("Features/Main/Views/ConversationView+LongPressMenu.swift")
         XCTAssertTrue(dialog.contains("if selectionAllowsDeleteForMe"), "« pour moi » n'est offert que si un message au moins est admis")
+    }
+}
+
+/// La recette au simulateur du menu d'un message (#25177) : la barre de
+/// réactions sous la barre d'état (#25187), la feuille « Plus… » sous un voile
+/// gris (#25193), l'encre des actions et les libellés VoiceOver des médias (#25195).
+@MainActor
+final class MessageMenuRecetteTests: XCTestCase {
+
+    private func source(_ path: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/\(path)")
+        return AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+    }
+
+    private func window(top: CGFloat, bottom: CGFloat) -> WindowInsets {
+        WindowInsets(published: EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0), remembered: nil)
+    }
+
+    private func contrast(_ ink: String, isDark: Bool) -> Double {
+        let backdrop = ConversationMenuInk.glassBackdropHex(isDark: isDark)
+        guard let a = CanvasChromeScheme.relativeLuminance(hex: ink),
+              let b = CanvasChromeScheme.relativeLuminance(hex: backdrop) else { return 0 }
+        return CanvasChromeScheme.contrastRatio(a, b)
+    }
+
+    // MARK: - #25187 — la barre de réactions sous la zone sûre
+
+    func test_safeInsets_readerFlattenedByIgnoresSafeArea_takesTheWindowInsets() {
+        let insets = MessageOverlayMenu.safeInsets(reader: EdgeInsets(), window: window(top: 62, bottom: 34))
+        XCTAssertEqual(insets.top, 62, "sous .ignoresSafeArea() le lecteur rend 0 : la barre montait sous l'îlot")
+        XCTAssertEqual(insets.bottom, 34)
+    }
+
+    func test_safeInsets_readerKnowsMore_keepsTheLargerInset() {
+        let reader = EdgeInsets(top: 47, leading: 0, bottom: 20, trailing: 0)
+        let insets = MessageOverlayMenu.safeInsets(reader: reader, window: window(top: 0, bottom: 0))
+        XCTAssertEqual(insets.top, 47)
+        XCTAssertEqual(insets.bottom, 20)
+    }
+
+    func test_overlayBody_readsTheWindowInsets() throws {
+        let menu = try source("Features/Main/Components/MessageOverlayMenu.swift")
+        XCTAssertTrue(menu.contains("Self.safeInsets(reader: geometry.safeAreaInsets"),
+                      "le placement lit les marges de la fenêtre, pas seulement le lecteur aplati")
+        XCTAssertFalse(menu.contains("let safeTop = geometry.safeAreaInsets.top"))
+    }
+
+    // MARK: - #25193 — « Plus… » sans voile gris
+
+    func test_moreSheet_glassFollowsTheTheme_neverTheDeepTone() throws {
+        let sheet = try source("Features/Main/Components/MessageMoreSheet.swift")
+        XCTAssertTrue(sheet.contains(".meeshyGlassTone(.theme)"),
+                      "le ton par défaut (deep) force le verre en sombre : un voile gris sur une feuille claire")
+    }
+
+    // MARK: - #25195 — l'encre des actions au contraste AA
+
+    func test_actionInk_reachesAA_onTheGlass_forPaleAccentsAndDestructive() {
+        for isDark in [false, true] {
+            for accent in ["7A9AB0", "A5B4FC", "FBBF24", "E5E7EB", MeeshyColors.brandPrimaryHex] {
+                for destructive in [false, true] {
+                    let ink = MessageActionsMenu.inkHex(accentHex: accent, isDestructive: destructive, isDark: isDark)
+                    XCTAssertGreaterThanOrEqual(contrast(ink, isDark: isDark), 4.5,
+                                                "\(accent) destructif=\(destructive) sombre=\(isDark) → \(ink)")
+                }
+            }
+        }
+    }
+
+    func test_actionRows_paintTheInkOfTheLaw_neverTheRawAccent() throws {
+        let menu = try source("Features/Main/Components/MessageActionsMenu.swift")
+        XCTAssertTrue(menu.contains(".modifier(ConversationMenuInkModifier(baseHex: Self.inkBaseHex("),
+                      "chaque rangée reçoit l'encre AA de la loi, le destructif compris")
+        XCTAssertFalse(menu.contains(".foregroundStyle(tint)"), "l'accent brut tombait à 2:1 sur le verre clair")
+    }
+
+    func test_actionInk_destructiveStaysRed() {
+        let ink = MessageActionsMenu.inkHex(accentHex: "7A9AB0", isDestructive: true, isDark: false)
+        let rgb = stride(from: 0, to: 6, by: 2).compactMap { i -> Int? in
+            let start = ink.index(ink.startIndex, offsetBy: i)
+            return Int(ink[start..<ink.index(start, offsetBy: 2)], radix: 16)
+        }
+        XCTAssertEqual(rgb.count, 3)
+        XCTAssertGreaterThan(rgb[0], rgb[1] + 40, "le destructif reste rouge : \(ink)")
+    }
+
+    // MARK: - #25195 — la galerie et la grille se disent à VoiceOver
+
+    func test_galleryVideoSpeech_withoutCaption_saysVideoAndDuration() {
+        let label = MediaPieceSpeech.galleryVideo(caption: nil, durationMs: 12_000)
+        XCTAssertTrue(label.hasPrefix(MediaKindLabel.name(.video)), label)
+        XCTAssertTrue(label.contains("0:12"), label)
+    }
+
+    func test_galleryVideoSpeech_withCaption_saysTheCaption() {
+        XCTAssertEqual(MediaPieceSpeech.galleryVideo(caption: "Le chat", durationMs: 12_000), "Le chat")
+    }
+
+    func test_galleryVideoSpeech_unknownDuration_saysVideoAlone() {
+        XCTAssertEqual(MediaPieceSpeech.galleryVideo(caption: "", durationMs: nil), MediaKindLabel.name(.video))
+    }
+
+    func test_gridTileSpeech_inALot_saysItsRank() {
+        let label = MediaPieceSpeech.gridTile(isVideo: false, position: 1, count: 4, description: nil)
+        XCTAssertTrue(label.contains("2") && label.contains("4"), label)
+        XCTAssertEqual(label, MediaPieceSpeech.position(isVideo: false, index: 1, count: 4))
+    }
+
+    func test_gridTileSpeech_withDescription_saysRankThenDescription() {
+        let label = MediaPieceSpeech.gridTile(isVideo: true, position: 0, count: 2, description: "Un coucher de soleil")
+        XCTAssertEqual(label, MediaPieceSpeech.position(isVideo: true, index: 0, count: 2) + ", Un coucher de soleil")
+    }
+
+    func test_gridTileSpeech_alone_saysItsKind() {
+        XCTAssertEqual(MediaPieceSpeech.gridTile(isVideo: false, position: 0, count: 1, description: nil),
+                       MediaKindLabel.name(.photo))
+    }
+
+    func test_surfacesSpeakThroughTheSameLaw() throws {
+        let grid = try source("Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift")
+        XCTAssertTrue(grid.contains("MediaPieceSpeech.gridTile("), "chaque tuile de la grille se nomme")
+        let gallery = try source("Features/Main/Views/ConversationMediaGalleryView.swift")
+        XCTAssertTrue(gallery.contains("accessibilityLabel: videoAccessibilityLabel(attachment)"),
+                      "la page vidéo de la galerie reçoit son libellé")
+        let overlay = try source("Features/Main/Components/MessagePieceOverlay.swift")
+        XCTAssertTrue(overlay.contains("MediaPieceSpeech.position("), "l'aperçu d'une pièce dit son rang par la même loi")
+    }
+
+    // MARK: - #25346 — « Envoyer » dans Meeshy, « Partager » dans la feuille d'envoi (#21305)
+
+    private let encryptedExits = MessageExitOffer(law: .ordinary, holdsBlur: false, isEncrypted: true)
+    private let blurredExits = MessageExitOffer(law: .ordinary, holdsBlur: true, isEncrypted: false)
+    private let afterReadExits = MessageExitOffer(law: .afterReadFlame, holdsBlur: false, isEncrypted: false)
+
+    private func menu(exits: MessageExitOffer = .unrestricted, canForward: Bool = true) -> MessageMenuContext {
+        var ctx = MessageMenuContext(isMine: false, canEdit: false, canDelete: false, hasText: true, hasMedia: false,
+                                     hasTimebasedMedia: false, isPinned: false, isStarred: false, isEdited: false,
+                                     hasEditRevisions: false, exits: exits, isBlurred: exits.holdsBlur)
+        ctx.canForward = canForward
+        return ctx
+    }
+
+    private func moreActions(_ ctx: MessageMenuContext) -> [MoreItem] {
+        MessageActionResolver.moreSections(ctx).flatMap { section -> [MoreItem] in
+            if case .actions(let items) = section { return items }
+            return []
+        }
+    }
+
+    private var shareLabel: String { String(localized: "action.share", defaultValue: "Partager", bundle: .main) }
+
+    private func message() -> Message {
+        Message(id: "m1", conversationId: "c1", senderId: "u2", content: "Bonjour", originalLanguage: "fr")
+    }
+
+    func test_forwardVerb_ordinary_saysForwardWithTheForwardArrow() {
+        XCTAssertEqual(MessageActionVerb.forward.label,
+                       String(localized: "forward.title", defaultValue: "Transférer", bundle: .main),
+                       "le mot du web et d'Android (#25759)")
+        XCTAssertEqual(MessageActionVerb.forward.symbol, "arrowshape.turn.up.right", "et son icône")
+        XCTAssertEqual(MessageRowOffer.Action.forward.accessibilityName, MessageActionVerb.forward.label,
+                       "VoiceOver dit le même mot que le menu")
+    }
+
+    func test_sendSheetCopy_messageSource_saysSendLikeEveryOtherSource() {
+        XCTAssertEqual(ShareSheetCopy.title(.forward), ShareSheetCopy.title(.send))
+        XCTAssertEqual(ShareSheetCopy.sendButton(.forward, count: 2), ShareSheetCopy.sendButton(.send, count: 2))
+    }
+
+    func test_moreSections_ordinaryMessage_offersSendAndNoTopLevelShare() {
+        let ctx = menu()
+        XCTAssertTrue(moreActions(ctx).contains(.forward))
+        XCTAssertFalse(moreActions(ctx).map(\.verb.label).contains(shareLabel),
+                       "« Partager » vit dans la feuille d'envoi, jamais au premier niveau de « Plus… »")
+        XCTAssertTrue(ctx.sendsInMeeshy)
+    }
+
+    func test_moreSections_encryptedMessage_offersSendOutsideMeeshyOnly() {
+        let ctx = menu(exits: encryptedExits)
+        XCTAssertTrue(moreActions(ctx).contains(.forward),
+                      "le message sortait par « Partager » : « Envoyer » doit mener à la feuille qui le porte")
+        XCTAssertFalse(ctx.sendsInMeeshy, "… sans destinataire Meeshy : la loi de transfert ne change pas")
+    }
+
+    func test_moreSections_forwardRefusedByTheLaw_offersSendOutsideMeeshyOnly() {
+        let ctx = menu(canForward: false)
+        XCTAssertTrue(moreActions(ctx).contains(.forward))
+        XCTAssertFalse(ctx.sendsInMeeshy)
+    }
+
+    func test_moreSections_blurredMessage_sendsInMeeshyOnly() {
+        let ctx = menu(exits: blurredExits)
+        XCTAssertTrue(moreActions(ctx).contains(.forward), "D8 : un flouté se transfère, flou hérité")
+        XCTAssertTrue(ctx.sendsInMeeshy)
+        XCTAssertFalse(ctx.exits.offers(.share), "… et ne sort pas de Meeshy")
+    }
+
+    func test_moreSections_afterReadFlame_offersNoSend() {
+        XCTAssertFalse(moreActions(menu(exits: afterReadExits)).contains(.forward))
+    }
+
+    func test_rowOffer_messageLeavingOnlyOutside_neverArmsTheForwardSwipe() {
+        XCTAssertFalse(MessageRowOffer(menu: menu(exits: encryptedExits)).canForward,
+                       "le glissé et la sélection transfèrent DANS Meeshy : ils ne s'arment pas pour un « Partager » seul")
+        XCTAssertTrue(MessageRowOffer(menu: menu()).canForward)
+    }
+
+    func test_composerForward_singleMessageLeavingOnlyOutside_opensTheSendSheet() {
+        var state = ConversationComposerState()
+        var encrypted = message()
+        encrypted.isEncrypted = true
+        XCTAssertTrue(state.forward([encrypted]), "« Envoyer » ouvre la feuille où vit « Partager »")
+        XCTAssertEqual(state.forwardMessage?.id, encrypted.id)
+    }
+
+    func test_composerForward_selectionThatOnlyLeavesOutside_opensNothing() {
+        var state = ConversationComposerState()
+        var first = message()
+        first.isEncrypted = true
+        var second = Message(id: "m2", conversationId: "c1", senderId: "u2", content: "Salut", originalLanguage: "fr")
+        second.isEncrypted = true
+        XCTAssertFalse(state.forward([first, second]), "une sélection part dans Meeshy, ou ne part pas")
+        XCTAssertNil(state.forwardMessage)
+    }
+
+    func test_sendSheetHost_sendsInMeeshyByDefault() {
+        XCTAssertTrue(ShareSheetHostActions().sendsInMeeshy)
+    }
+
+    func test_sendSurfaces_readTheVerbAndOpenTheSendSheet() throws {
+        let bar = try source("Features/Main/Views/ConversationSelectionBar.swift")
+        XCTAssertTrue(bar.contains("MessageActionVerb.forward.label"), "la barre de sélection dit le verbe de la table")
+        XCTAssertFalse(bar.contains("\"message-detail.tab.forward\""))
+        let sheets = try source("Features/Main/Views/ConversationView+MessageSheets.swift")
+        XCTAssertTrue(sheets.contains("onForward: { actions.forward([msg]) }"),
+                      "« Envoyer » de « Plus… » ouvre la feuille d'envoi, comme le porteur l'a tranché le 2026-12-20")
+        XCTAssertFalse(sheets.contains("overlayState.shareMessage"), "plus de feuille système de premier niveau")
+        let forward = try source("Features/Main/Views/ConversationView+Forward.swift")
+        XCTAssertTrue(forward.contains("sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)"),
+                      "la feuille d'envoi sait quand le message ne part pas dans Meeshy")
+        let sheet = try source("Features/Share/ShareSheetView.swift")
+        XCTAssertTrue(sheet.contains("if actions.sendsInMeeshy"), "sans envoi Meeshy, ni destinataires ni barre d'envoi")
+    }
+
+    func test_focalAuthorBlockMenu_forward_saysTheMessageSendVerb() {
+        XCTAssertEqual(FocalAuthorBlock.menuTitle(.forward), MessageActionVerb.forward.label,
+                       "l'appui long de la ligne de l'auteur dit « Envoyer », le mot du menu du message")
+    }
+
+    func test_myStoryMenu_forward_saysSendWithThePaperPlane() throws {
+        let menu = try source("Features/Stories/Views/MyStoryActionMenu.swift")
+        XCTAssertFalse(menu.contains("\"story.mine.forward\""), "ma story ne dit plus « Transférer »")
+        XCTAssertTrue(menu.contains("String(localized: \"story.viewer.action.send\", defaultValue: \"Envoyer\", bundle: .main), systemImage: \"paperplane\""),
+                      "« Envoyer » de ma story : le mot et l'avion en papier du lecteur de stories")
+    }
+
+    /// #25759 — en conversation, « Transférer » et sa flèche, au menu comme au glissé.
+    func test_forwardSwipe_showsTheForwardArrowOfTheMenu() throws {
+        let swipe = try source("Features/Main/Views/BubbleSwipeContainer.swift")
+        XCTAssertTrue(swipe.contains("isReplyDir ? \"arrowshape.turn.up.left.fill\" : MessageActionVerb.forward.filledSymbol"),
+                      "le glissé « Transférer » montre la flèche pleine du menu")
+        XCTAssertFalse(swipe.contains("paperplane"), "plus d'avion en papier sur un transfert")
+    }
+
+    func test_composerOverflowShare_isAnOutsideShare_neverForward() {
+        XCTAssertEqual(ComposerOverflowCopy.label(.share),
+                       String(localized: "composer.rail.title.share", defaultValue: "Partager", bundle: .main),
+                       "l'export du composer sort de Meeshy : « Partager », jamais « Transférer »")
     }
 }

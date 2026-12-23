@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 
 import type { EditPostOutcome } from '@/lib/api/publication-actions';
 import type { PublicationImageRequest } from '@/lib/export/publication-image-store';
@@ -100,6 +100,9 @@ export function FeedPostMenu({
   onShare,
   onGesture,
   bookmarkInRail = false,
+  shareInRail = false,
+  imagerInRail = false,
+  face,
 }: {
   readonly postId: string;
   readonly authorId: string | undefined;
@@ -130,6 +133,12 @@ export function FeedPostMenu({
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
   readonly bookmarkInRail?: boolean;
+  /** « Partager » est dans la rangée ou le rail de l'hôte (#25982). */
+  readonly shareInRail?: boolean;
+  /** La baguette « Imager » est dans la rangée ou le rail de l'hôte (#21864). */
+  readonly imagerInRail?: boolean;
+  /** Le disque visible et la cible, fournis par l'hôte : la barre des Réels y pose le disque de ses visionneuses (#21863). */
+  readonly face?: PostMenuFace | undefined;
 }) {
   const [reporting, setReporting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -154,6 +163,8 @@ export function FeedPostMenu({
     canImage: imageRequest !== null && labelsLoaded,
     canToggleComments: menu.onToggleComments !== undefined,
     bookmarkInRail,
+    shareInRail,
+    imagerInRail,
   });
 
   const [box, setBox] = useState<{ top: number; right: number; width: number }>({ top: 0, right: 0, width: MENU_WIDTH });
@@ -210,10 +221,12 @@ export function FeedPostMenu({
         }}
         /* UNE VRAIE BOÎTE DE 44 (`check-profile.mjs` mesure la boîte, pas un
            débord `::after`) ; le DISQUE visible garde 34, la cote iOS. */
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:-outline-offset-2"
-        style={{ outlineColor: overlay ? 'var(--color-on-media)' : 'var(--color-ios-brand)' }}
+        className={face?.className ?? 'grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:-outline-offset-2'}
+        style={face === undefined ? { outlineColor: overlay ? 'var(--color-on-media)' : 'var(--color-ios-brand)' } : undefined}
       >
-        {overlay ? (
+        {face !== undefined ? (
+          face.disc
+        ) : overlay ? (
           <MeeshyGlass
             as="span"
             aria-hidden="true"
@@ -277,6 +290,9 @@ export function FeedPostMenu({
  * barre haute du plein écran des Réels (#11156) le montent toutes deux, aucune
  * ne recopie l'aiguillage (texte original, studio, signet).
  */
+/** La face du « ⋯ » quand l'hôte la dessine : la classe de la cible et le disque, enfant direct du bouton. */
+export type PostMenuFace = { readonly className: string; readonly disc: ReactNode };
+
 export function ModelPostMenu({
   model,
   isDetail,
@@ -285,6 +301,9 @@ export function ModelPostMenu({
   onShare,
   onGesture,
   bookmarkInRail = false,
+  shareInRail = false,
+  imagerInRail = false,
+  face,
 }: {
   readonly model: FeedCardModel;
   readonly isDetail: boolean;
@@ -293,6 +312,9 @@ export function ModelPostMenu({
   readonly onShare?: ((postId: string) => void) | undefined;
   readonly onGesture?: ((postId: string, kind: PostToggleKind) => void) | undefined;
   readonly bookmarkInRail?: boolean;
+  readonly shareInRail?: boolean;
+  readonly imagerInRail?: boolean;
+  readonly face?: PostMenuFace | undefined;
 }) {
   return (
     <FeedPostMenu
@@ -313,6 +335,9 @@ export function ModelPostMenu({
       onShare={onShare}
       onGesture={onGesture}
       bookmarkInRail={bookmarkInRail}
+      shareInRail={shareInRail}
+      imagerInRail={imagerInRail}
+      face={face}
     />
   );
 }

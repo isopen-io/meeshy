@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Le menu du double tap</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:12px 14px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:14px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:1180px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:36px">
+  <div style="display:flex;flex-direction:column;gap:14px;max-width:1120px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Double tap · version de test</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:44px;line-height:1.1;font-weight:700">Deux touchers ouvrent tout ce qu'on peut faire d'un message, rangé toujours au même endroit.</h1>
+    <p style="margin:0;font-size:18px;line-height:1.55;color:#374151">C'est l'overlay qu'ouvre aujourd'hui l'appui long : même voile, même bulle soulevée, mêmes lois de glissement. Sa liste plate devient des sections fixes. Une entrée absente est une entrée que la loi refuse (<code>MessageMenuContext.make</code>), jamais une entrée grisée.</p>
+  </div>
+
+  <div style="display:flex;gap:56px;align-items:flex-start">
+    <div style="flex:none;display:flex;flex-direction:column;gap:12px;align-items:center">
+      <div style="width:320px;height:680px;border-radius:46px;background:#111827;padding:10px;box-sizing:border-box">
+        <div style="width:100%;height:100%;border-radius:38px;background:#3B3A52;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:56px 18px 18px;box-sizing:border-box">
+          <div style="align-self:flex-start;display:flex;gap:3px;background:#FFFFFF;border-radius:999px;padding:6px 8px;font-size:19px;box-shadow:0 8px 24px rgba(0,0,0,.25)">
+            <span style="padding:2px 3px">👍</span><span style="padding:2px 3px">❤️</span><span style="padding:2px 3px">😂</span><span style="padding:2px 3px">😮</span><span style="padding:2px 3px">🙏</span><span style="padding:2px 3px">🔥</span><span style="width:26px;height:26px;border-radius:50%;background:#EEF2FF;color:#4338CA;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center">+</span>
+          </div>
+          <div style="align-self:flex-start;max-width:86%;background:#EEF2FF;font-size:13px;line-height:1.4;padding:10px 12px;border-radius:16px 16px 16px 4px;box-shadow:0 10px 30px rgba(0,0,0,.3)">Presque ! On se voit à 19 h devant le cinéma ?</div>
+          <div style="width:230px;background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.3)">
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:6px solid #F3F4F6">
+              <div style="padding:10px 4px;text-align:center;font-size:11px;font-weight:600;color:#1E1B4B;border-right:1px solid #F3F4F6">Répondre</div>
+              <div style="padding:10px 4px;text-align:center;font-size:11px;font-weight:600;color:#1E1B4B;border-right:1px solid #F3F4F6">Copier</div>
+              <div style="padding:10px 4px;text-align:center;font-size:11px;font-weight:600;color:#1E1B4B">Transférer</div>
+            </div>
+            <div style="padding:7px 12px;font-size:12px;color:#1E1B4B;border-bottom:1px solid #F3F4F6">Traduire</div>
+            <div style="padding:7px 12px;font-size:12px;color:#1E1B4B;border-bottom:6px solid #F3F4F6">Ajouter au Kernel</div>
+            <div style="padding:7px 12px;font-size:12px;color:#1E1B4B;border-bottom:1px solid #F3F4F6">Composer · Imager · Post it ›</div>
+            <div style="padding:7px 12px;font-size:12px;color:#1E1B4B;border-bottom:6px solid #F3F4F6">Sélectionner</div>
+            <div style="padding:7px 12px;font-size:12px;color:#1E1B4B;border-bottom:6px solid #F3F4F6">Détails…</div>
+            <div style="padding:7px 12px;font-size:12px;color:#1E1B4B;border-bottom:6px solid #F3F4F6">Signaler</div>
+            <div style="padding:7px 12px;font-size:12px;font-weight:600;color:#DC2626">Supprimer</div>
+          </div>
+        </div>
+      </div>
+      <p style="margin:0;font-size:14px;line-height:1.5;color:#4B5563;text-align:center;max-width:320px">Message reçu d'Awa, texte seul, lecteur membre. Glisser le menu vers le haut l'agrandit, vers le bas le ferme.</p>
+    </div>
+
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:18px">
+      <table class="t">
+        <thead>
+          <tr><th scope="col" style="width:22%">Section</th><th scope="col" style="width:42%">Entrées (table des verbes <code>MessageActionVerb</code>)</th><th scope="col" style="width:36%">Quand elles paraissent</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row" style="font-weight:600">Palette</th><td>Les emoji les plus utilisés, « + » vers le sélecteur complet.</td><td>Si la loi ouvre la réaction (<code>canReact</code>).</td></tr>
+          <tr><th scope="row" style="font-weight:600">Trois verbes</th><td>Répondre · Copier · Transférer. Un envoi raté met « Renvoyer le message » en premier.</td><td>Toujours ces trois places ; une place refusée se resserre.</td></tr>
+          <tr><th scope="row" style="font-weight:600">Ce message</th><td>Modifier · Traduire · Enregistrer · Ajouter au Kernel · Ouvrir le lien · Copier le lien · Ouvrir dans Plans · Ajouter à mes stickers</td><td>Modifier : mon message, encore modifiable. Enregistrer : un seul média. Le reste selon ce que le message contient.</td></tr>
+          <tr><th scope="row" style="font-weight:600">Créer</th><td>Composer · Imager · Post it</td><td>Hors conversation chiffrée pour ce qui sort le clair (<code>UnencryptedMessageGate</code>).</td></tr>
+          <tr><th scope="row" style="font-weight:600">Organiser</th><td>Sélectionner · Épingler · Étoile · Discussion</td><td>Épingler selon le rôle dans la conversation.</td></tr>
+          <tr><th scope="row" style="font-weight:600">Détails</th><td>« Détails… » ouvre la feuille : Langues, Réactions, Vu par, Historique, Transcription, Sentiment.</td><td>Toujours.</td></tr>
+          <tr><th scope="row" style="font-weight:600">Modération</th><td>Signaler · Retirer</td><td>Signaler : message d'un autre. Retirer : modérateur, administrateur ou équipe, par la loi des rôles.</td></tr>
+          <tr><th scope="row" style="font-weight:600">Supprimer</th><td>Supprimer, en rouge, en dernier. La confirmation garde ses trois verdicts : pour tous, retirer, pour moi.</td><td>Selon <code>canDeleteOnServer</code> et <code>canDeleteForMe</code>.</td></tr>
+        </tbody>
+      </table>
+      <div style="display:flex;gap:14px;align-items:flex-start;background:#FFFFFF;border:1px solid #C7D2FE;border-radius:14px;padding:16px 20px">
+        <span style="flex:none;background:#4F46E5;color:#FFFFFF;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">ORDRE DES LOTS</span>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#374151">La bêta ouvre d'abord le menu TEL QU'IL EST au double tap : aucune action ne bouge, seul le geste change. Le rangement en sections est un second lot, sous le même drapeau, pour pouvoir juger le geste avant la structure.</p>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

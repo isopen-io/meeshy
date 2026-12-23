@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -18,12 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,11 +41,11 @@ import me.meeshy.sdk.model.media.VideoDisplayAspectCache
 import me.meeshy.sdk.model.media.formatMediaDuration
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.R
+import me.meeshy.ui.component.media.rememberThumbHashPainter
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyGlassButtonFace
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.kit.MeeshyGlassTone
-import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.component.viewer.VideoFirstFrameExtractor
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.meeshyContentTransform
@@ -68,7 +71,8 @@ internal fun bubbleVideoRatio(video: BubbleVideo, cache: VideoDisplayAspectCache
 /**
  * La vidéo d'un message, dans la bulle (iOS `MeeshyVideoPlayer` `.inline`) : son poster (la vignette servie, ou la
  * première image d'un envoi local, tout de suite), sa durée, une barre de reprise, et — à la place du bouton lecture —
- * son état : « ↓ taille », anneau de téléchargement, ou « Vidéo indisponible. Réessayer. ». Un toucher ouvre la
+ * son état : anneau de transfert, ou « Vidéo indisponible. Réessayer. ». Une vidéo distante garde le bouton lecture, son
+ * poids écrit dessous : le toucher la lit en streaming, il ne la télécharge pas d'abord (#25952). Un toucher ouvre la
  * vidéo dans le lecteur de Meeshy (jamais un `ACTION_VIEW`). Une vidéo protégée ne montre aucun poster.
  */
 @Composable
@@ -121,26 +125,59 @@ internal fun BubbleVideoRow(
     }
 }
 
+/**
+ * L'affiche de la vidéo : sa vignette, la première image d'un envoi local, ou le flou servi. À l'accusé, l'affiche locale
+ * déjà peinte reste à l'écran jusqu'à ce que celle du serveur le soit, et reste tout court si le serveur n'en a pas (#25952).
+ */
 @Composable
 internal fun VideoPoster(video: BubbleVideo) {
-    val local = video.isOnDevice && video.thumbnailUrl == null
-    if (local) {
-        val frame by produceState<ImageBitmap?>(null, video.url) {
-            val path = video.url?.takeIf { it.startsWith("file://") }?.let { Uri.parse(it).path }
-            value = path?.let { VideoFirstFrameExtractor.extractFromFile(it)?.asImageBitmap() }
-        }
-        frame?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-    } else if (video.thumbnailUrl != null) {
-        AsyncImage(model = video.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    val continuity = remember { SentPieceContinuity() }
+    val painted = remember { PaintedPoster() }
+    val held = if (continuity.follows(video.isOnDevice, video.url)) painted.painter else null
+    val waiting = held ?: rememberThumbHashPainter(video.thumbHash)
+    if (video.thumbnailUrl != null) {
+        AsyncImage(
+            model = video.thumbnailUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            placeholder = waiting,
+            error = held,
+            onSuccess = { painted.painter = it.painter },
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val frame = if (video.isOnDevice) rememberLocalFirstFrame(video.url) else null
+    if (frame != null) painted.painter = frame
+    (frame ?: waiting)?.let {
+        Image(painter = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
-private enum class VideoBadgeFace { Play, Downloading, Failed, Idle }
+/** L'affiche peinte en dernier à cette place. Une première image extraite n'est dans aucun cache : on la tient ici. */
+private class PaintedPoster {
+    var painter: Painter? = null
+}
+
+@Composable
+private fun rememberLocalFirstFrame(url: String?): Painter? {
+    val frame by produceState<Painter?>(null, url) {
+        val path = url?.takeIf { it.startsWith("file://") }?.let { Uri.parse(it).path }
+        value = path?.let { VideoFirstFrameExtractor.extractFromFile(it)?.asImageBitmap() }?.let(::BitmapPainter)
+    }
+    return frame
+}
+
+private enum class VideoBadgeFace { Play, Transferring, Failed }
 
 /**
- * L'état de la vidéo, au centre du poster : le disque lecture de verre du kit, l'anneau de téléchargement du kit, ou la
- * pastille « à télécharger » / « indisponible ». Un état remplace l'autre par le rebond Meeshy. Décoratif : la bulle
+ * L'état de la vidéo, au centre du poster : le disque lecture de verre du kit — le poids d'une vidéo distante écrit
+ * dessous, sur le grand disque seulement —, l'anneau de transfert du kit, ou la pastille « indisponible ».
+ * Un état remplace l'autre par le rebond Meeshy. Décoratif : la bulle
  * entière est le bouton nommé. La case d'une grille le monte aussi, en [size] réduite sur une demi-hauteur.
+ *
+ * **Une vidéo qui PART montre l'anneau d'envoi, pas Play** (#25140) : les octets en vol de son téléversement se lisent
+ * ICI ([rememberPieceUpload]), si bien que seul ce badge recompose pendant l'envoi — jamais la bulle ni le poster.
  */
 @Composable
 internal fun BoxScope.VideoStateBadge(
@@ -149,11 +186,12 @@ internal fun BoxScope.VideoStateBadge(
     size: MeeshyGlassButtonSize = MeeshyGlassButtonSize.S44,
 ) {
     val reduceMotion = LocalReduceMotion.current
+    val upload = rememberPieceUpload(video.attachmentId)
+    val shown = if (upload != null) PieceBadge.Uploading(upload.sent, upload.total) else badge
     val face = when {
-        video.isOnDevice || badge is PieceBadge.None || badge is PieceBadge.Ready || badge is PieceBadge.Sealed -> VideoBadgeFace.Play
-        badge is PieceBadge.Downloading -> VideoBadgeFace.Downloading
-        badge is PieceBadge.Failed -> VideoBadgeFace.Failed
-        else -> VideoBadgeFace.Idle
+        shown is PieceBadge.Uploading || shown is PieceBadge.Downloading -> VideoBadgeFace.Transferring
+        shown is PieceBadge.Failed && !video.isOnDevice -> VideoBadgeFace.Failed
+        else -> VideoBadgeFace.Play
     }
     AnimatedContent(
         targetState = face,
@@ -161,28 +199,35 @@ internal fun BoxScope.VideoStateBadge(
         transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
         contentAlignment = Alignment.Center,
         label = "bubbleVideoStateBadge",
-    ) { shown ->
-        when (shown) {
+    ) { faceShown ->
+        when (faceShown) {
             VideoBadgeFace.Play -> MeeshyGlassButtonFace(
                 icon = MeeshyIcons.Play,
                 size = size,
                 tone = MeeshyGlassTone.Deep,
                 modifier = Modifier.clearAndSetSemantics { },
             )
-            VideoBadgeFace.Downloading -> {
-                val percent = (badge as? PieceBadge.Downloading)?.percent
-                MeeshyProgressRing(
-                    progress = percent?.let { it / 100f },
-                    label = null,
-                    diameter = size.diameterDp.dp,
-                    sweeps = percent == null,
-                    scrim = true,
-                    tone = MeeshyGlassTone.Deep,
-                )
-            }
+            VideoBadgeFace.Transferring -> PieceTransferRing(
+                badge = shown,
+                diameter = size.diameterDp.dp,
+                showsBytes = size == MeeshyGlassButtonSize.S44,
+            )
             VideoBadgeFace.Failed -> VideoBadgePill(stringResource(R.string.media_video_unavailable_retry))
-            VideoBadgeFace.Idle -> VideoBadgePill("↓ " + ((badge as? PieceBadge.Idle)?.sizeBytes?.let { formatFileSize(it) } ?: ""))
         }
+    }
+    val remoteBytes = (shown as? PieceBadge.Idle)?.sizeBytes?.takeIf { !video.isOnDevice && size == MeeshyGlassButtonSize.S44 }
+    if (remoteBytes != null) {
+        Text(
+            text = formatFileSize(remoteBytes),
+            color = MeeshyMediaChromeColors.OnMedia,
+            style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(y = (size.diameterDp / 2f).dp + MeeshySpacing.md)
+                .clip(CircleShape)
+                .background(MeeshyMediaChromeColors.Scrim)
+                .padding(horizontal = MeeshySpacing.xsPlus, vertical = MeeshySpacing.xxs),
+        )
     }
 }
 

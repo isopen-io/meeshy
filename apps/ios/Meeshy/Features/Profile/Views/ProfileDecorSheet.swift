@@ -21,7 +21,8 @@ final class ProfileDecorModel: ObservableObject {
     @Published private(set) var banners: [ProfileDecorOptions.OptionGroup<AppearanceDesign>]
     /// Les cadres posés SUR la bannière (#10936) : avant la lecture, les packs installés d'office (#11165).
     @Published private(set) var frames: [ProfileDecorOptions.OptionGroup<BannerFrameDesign>]
-    @Published private(set) var failed = false
+    /// Le côté dont le dernier choix a été refusé : son échec se dit sous SA section, près de la vignette touchée.
+    @Published private(set) var failedSide: ProfileDecorSide?
 
     private let service: any ProfileDecorProviding
     private let installedPacks: @Sendable @concurrent (PackDomain) async -> [ShopPack]?
@@ -111,7 +112,7 @@ final class ProfileDecorModel: ObservableObject {
 
     func equip(_ ref: ProfileDecorRef?, side: ProfileDecorSide) async {
         guard current(side) != ref else { return }
-        failed = false
+        failedSide = nil
         let choice = (latestChoice[side] ?? 0) + 1
         latestChoice[side] = choice
         let item = ref.map { served.servedItem($0, side: side) }
@@ -134,7 +135,7 @@ final class ProfileDecorModel: ObservableObject {
             state.confirm(served)
         case .failure:
             state.rollback(side: side, to: accepted[side])
-            failed = true
+            failedSide = side
         }
         publish(state.decor)
     }
@@ -157,7 +158,8 @@ struct ProfileDecorSheet: View {
     /// La photo de bannière actuelle (#11165) : la tuile « Image » la montre, et les cadres se posent dessus.
     let bannerURL: String?
     let bannerThumbHash: String?
-    let onOpenShop: (PackDomain) -> Void
+    /// `nil` ⇒ aucune entrée vers la boutique : l'hôte ne peut pas y mener (l'accueil, #25899).
+    let onOpenShop: ((PackDomain) -> Void)?
     /// L'image choisie par la tuile « Image » : le profil la retouche puis la téléverse, comme son bouton « Modifier ».
     let onPickBanner: (PhotosPickerItem) -> Void
 
@@ -173,7 +175,7 @@ struct ProfileDecorSheet: View {
         accentHex: String = MeeshyColors.brandPrimaryHex,
         bannerURL: String? = nil,
         bannerThumbHash: String? = nil,
-        onOpenShop: @escaping (PackDomain) -> Void,
+        onOpenShop: ((PackDomain) -> Void)?,
         onPickBanner: @escaping (PhotosPickerItem) -> Void = { _ in }
     ) {
         _model = StateObject(wrappedValue: ProfileDecorModel(decor: decor))
@@ -202,15 +204,9 @@ struct ProfileDecorSheet: View {
                     ringSection
                     bannerSection
                     frameSection
-                    if model.failed {
-                        Text(errorMessage)
-                            .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                            .foregroundStyle(MeeshyColors.error)
-                            .transition(.opacity)
-                    }
                 }
                 .padding(MeeshySpacing.lg)
-                .meeshyAnimation(MeeshyAnimation.springFast, value: model.failed)
+                .meeshyMotion(.rise, value: model.failedSide)
             }
             .background(theme.backgroundGradient.ignoresSafeArea())
             .navigationTitle(String(localized: "profile.decor.title", defaultValue: "Contour et bannière", bundle: .main))
@@ -226,8 +222,8 @@ struct ProfileDecorSheet: View {
             guard let item else { return }
             onPickBanner(item)
         }
-        .adaptiveOnChange(of: model.failed) { _, failed in
-            guard failed else { return }
+        .adaptiveOnChange(of: model.failedSide) { _, side in
+            guard side != nil else { return }
             UIAccessibility.post(notification: .announcement, argument: errorMessage)
         }
     }
@@ -236,19 +232,31 @@ struct ProfileDecorSheet: View {
         String(localized: "profile.decor.error", defaultValue: "Impossible d'enregistrer ce choix. Réessayez.", bundle: .main)
     }
 
+    /// L'échec d'un choix, sous la section du côté touché (#25583) ; rien sous les autres.
+    @ViewBuilder
+    private func failure(_ side: ProfileDecorSide) -> some View {
+        if model.failedSide == side {
+            MeeshyNote(errorMessage, kind: .warn, lead: .systemImage("exclamationmark.triangle"), announces: false)
+                .meeshyTransition(.opacity)
+                .accessibilityIdentifier("profile.decor.failed")
+        }
+    }
+
     // MARK: Contours
 
     private var ringSection: some View {
         let title = String(localized: "profile.decor.ring.section", defaultValue: "Contour d'avatar", bundle: .main)
+        let entries = ProfileDecorOptions.flattened(model.rings)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+            DecorZone(itemCount: entries.count + 1, minimumTile: 84, estimatedRow: 100) {
                 ringTile(ref: nil, design: nil, label: noneLabel)
-                ForEach(ProfileDecorOptions.flattened(model.rings)) { entry in
+                ForEach(entries) { entry in
                     ringTile(ref: entry.ref, design: entry.design, label: AvatarRingCatalog.shared.ringName(entry.design.key, language: language) ?? entry.design.key)
                 }
             }
             shopLink(.avatarRing)
+            failure(.avatarRing)
         }
         .decorSection(title)
     }
@@ -280,11 +288,12 @@ struct ProfileDecorSheet: View {
 
     private var bannerSection: some View {
         let title = String(localized: "profile.decor.banner.section", defaultValue: "Bannière", bundle: .main)
+        let entries = ProfileDecorOptions.flattened(model.banners)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+            DecorZone(itemCount: entries.count + 1, minimumTile: 140, estimatedRow: 80) {
                 imageTile
-                ForEach(ProfileDecorOptions.flattened(model.banners)) { entry in
+                ForEach(entries) { entry in
                     bannerTile(ref: entry.ref, design: entry.design, label: AppearanceCatalog.shared.designName(entry.design.key, language: language) ?? entry.design.key)
                 }
             }
@@ -294,6 +303,7 @@ struct ProfileDecorSheet: View {
                     .foregroundStyle(theme.textMuted)
             }
             shopLink(.banner)
+            failure(.banner)
         }
         .decorSection(title)
     }
@@ -344,15 +354,17 @@ struct ProfileDecorSheet: View {
     /// Le cadre se pose SUR la bannière, centre transparent : la tuile le montre sur le fond du profil.
     private var frameSection: some View {
         let title = String(localized: "profile.decor.frame.section", defaultValue: "Cadre de bannière", bundle: .main)
+        let entries = ProfileDecorOptions.flattened(model.frames)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             header(title)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+            DecorZone(itemCount: entries.count + 1, minimumTile: 140, estimatedRow: 80) {
                 frameTile(ref: nil, design: nil, label: noneLabel)
-                ForEach(ProfileDecorOptions.flattened(model.frames)) { entry in
+                ForEach(entries) { entry in
                     frameTile(ref: entry.ref, design: entry.design, label: BannerFrameCatalog.shared.frameName(entry.design.key, language: language) ?? entry.design.key)
                 }
             }
             shopLink(.bannerFrame)
+            failure(.bannerFrame)
         }
         .decorSection(title)
     }
@@ -409,18 +421,83 @@ struct ProfileDecorSheet: View {
             .accessibilityAddTraits(.isHeader)
     }
 
+    @ViewBuilder
     private func shopLink(_ domain: PackDomain) -> some View {
-        Button {
-            onOpenShop(domain)
-        } label: {
-            Label(String(localized: "profile.decor.shop", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.indigo500)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+        if let onOpenShop {
+            Button {
+                onOpenShop(domain)
+            } label: {
+                Label(String(localized: "profile.decor.shop", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                    .foregroundStyle(MeeshyColors.indigo500)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
         }
     }
 
+}
+
+// MARK: - La zone d'une section (#25988)
+
+/// Trois rangées au plus : au-delà, la zone défile pour elle-même et la section suivante reste à portée.
+nonisolated enum DecorZoneLayout {
+    static let maxRows = 3
+
+    static func columns(width: CGFloat, minimumTile: CGFloat, spacing: CGFloat) -> Int {
+        max(1, Int((width + spacing) / (minimumTile + spacing)))
+    }
+
+    static func rows(itemCount: Int, columns: Int) -> Int {
+        (itemCount + columns - 1) / columns
+    }
+
+    /// La hauteur montrée d'une grille de rangées égales, haute de `contentHeight` en entier.
+    static func visibleHeight(contentHeight: CGFloat, rows: Int, spacing: CGFloat) -> CGFloat {
+        guard rows > maxRows else { return contentHeight }
+        let row = (contentHeight - spacing * CGFloat(rows - 1)) / CGFloat(rows)
+        return row * CGFloat(maxRows) + spacing * CGFloat(maxRows - 1)
+    }
+}
+
+/// La grille de choix d'une section : un fond teinté et un liseré la détachent de la feuille.
+private struct DecorZone<Content: View>: View {
+    let itemCount: Int
+    let minimumTile: CGFloat
+    /// La hauteur d'une rangée avant la première mesure.
+    let estimatedRow: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    @State private var gridSize: CGSize = .zero
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var rows: Int {
+        DecorZoneLayout.rows(
+            itemCount: itemCount,
+            columns: DecorZoneLayout.columns(width: gridSize.width, minimumTile: minimumTile, spacing: MeeshySpacing.md)
+        )
+    }
+
+    private var height: CGFloat {
+        guard gridSize.height > 0 else { return estimatedRow * CGFloat(DecorZoneLayout.maxRows) }
+        return DecorZoneLayout.visibleHeight(contentHeight: gridSize.height, rows: rows, spacing: MeeshySpacing.md)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.lg)
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: minimumTile), spacing: MeeshySpacing.md)], spacing: MeeshySpacing.md) {
+                content()
+            }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { gridSize = $0 }
+            .padding(MeeshySpacing.sm)
+        }
+        .scrollDisabled(rows <= DecorZoneLayout.maxRows)
+        .frame(height: height + 2 * MeeshySpacing.sm)
+        .background(MeeshyColors.indigo500.opacity(colorScheme == .dark ? 0.18 : 0.08), in: shape)
+        .clipShape(shape)
+        .overlay(shape.stroke(MeeshyColors.indigo500.opacity(0.3), lineWidth: 1).allowsHitTesting(false))
+    }
 }
 
 private extension View {
@@ -439,8 +516,8 @@ private extension View {
 /// présentation : `ProfileView` n'y ajoute que la ligne qui la monte.
 struct ProfileDecorEntry: View {
     let user: MeeshyUser?
-    /// « Plus dans la boutique » : le profil décide de la navigation.
-    let onOpenShop: (PackDomain) -> Void
+    /// « Plus dans la boutique » : le profil décide de la navigation ; `nil` ⇒ l'entrée est absente.
+    let onOpenShop: ((PackDomain) -> Void)?
     /// L'image choisie par la tuile « Image » (#11165), remise au profil une fois la feuille FERMÉE :
     /// sa retouche plein écran ne peut pas se présenter par-dessus une feuille encore ouverte.
     var onPickBanner: (PhotosPickerItem) -> Void = { _ in }
@@ -473,6 +550,7 @@ struct ProfileDecorEntry: View {
                             accessory: .chevron, action: { showSheet = true })
                 .accessibilityIdentifier("profile.decor.entry")
         }
+        .meeshyGlassTone(.theme)
         .modifier(ProfileDecorSheetPresentation(isPresented: $showSheet, user: user, onOpenShop: onOpenShop,
                                                 onPickBanner: onPickBanner))
     }
@@ -484,7 +562,7 @@ struct ProfileDecorEntry: View {
 struct ProfileDecorSheetPresentation: ViewModifier {
     @Binding var isPresented: Bool
     let user: MeeshyUser?
-    let onOpenShop: (PackDomain) -> Void
+    let onOpenShop: ((PackDomain) -> Void)?
     let onPickBanner: (PhotosPickerItem) -> Void
 
     @State private var pendingBanner: PhotosPickerItem?
@@ -498,9 +576,11 @@ struct ProfileDecorSheetPresentation: ViewModifier {
                 accentHex: user?.profileAccentHex ?? MeeshyColors.brandPrimaryHex,
                 bannerURL: user?.banner,
                 bannerThumbHash: user?.bannerThumbHash,
-                onOpenShop: { domain in
-                    isPresented = false
-                    onOpenShop(domain)
+                onOpenShop: onOpenShop.map { open in
+                    { domain in
+                        isPresented = false
+                        open(domain)
+                    }
                 },
                 onPickBanner: { item in
                     pendingBanner = item

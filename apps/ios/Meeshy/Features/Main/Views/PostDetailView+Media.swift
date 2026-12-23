@@ -109,42 +109,17 @@ extension PostDetailView {
                 return CGFloat(w) / CGFloat(h)
             }()
             FeedMediaImage(media: media, contentMode: .fit)
-            .aspectRatio(aspectRatio, contentMode: .fit)
-            .frame(maxWidth: .infinity, maxHeight: 400)
+            .aspectRatio(aspectRatio, contentMode: .fit).frame(maxWidth: .infinity, maxHeight: 400)
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-            .onTapGesture { openMediaFullscreen(media) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
+            .modifier(OpensCard { openMediaFullscreen(media) })
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, media.id), cornerRadius: MeeshyRadius.smPlus))
+            .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
             .accessibilityLabel(String(localized: "a11y.post.media.image", defaultValue: "Image partagée", bundle: .main))
             .accessibilityHint(String(localized: "a11y.post.media.open.hint", defaultValue: "Ouvrir en plein écran", bundle: .main))
             .accessibilityAction { openMediaFullscreen(media) }
         case .video:
-            let attachment = media.toMessageAttachment()
-            VideoAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
-                MeeshyVideoPlayer(
-                    attachment: attachment,
-                    style: .inline,
-                    controls: .inlineDefault,
-                    accentColor: accentColor,
-                    frame: .card,
-                    availability: availability,
-                    // WS3.7 / D2 / F2 — detail media is a focused view: autoplay
-                    // the PRIMARY video (with sound) on appear. The feed and every
-                    // other call site keep the default (tap-to-play, muted). Only
-                    // the primary video (deterministic own > repost, see
-                    // `primaryAutoplayVideoId`) autoplays — a post + repost each
-                    // with a video would otherwise both hit the single
-                    // `SharedAVPlayerManager` and clobber each other.
-                    autoplayOnAppear: isPrimaryVideo,
-                    // F5 — detail = sound on. The mute intent is now an opaque SDK
-                    // param; the product decision lives here, app-side.
-                    autoplayMuted: false,
-                    onDownload: onDownload,
-                    onExpand: { openMediaFullscreen(media) }
-                )
-            }
-            .frame(maxWidth: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+            DetailVideoMediaCell(media: media, isPrimaryVideo: isPrimaryVideo, accentColor: accentColor,
+                                 onExpand: { openMediaFullscreen(media) })
         case .audio:
             let audioAttachment = media.toMessageAttachment()
             // Le PORTEUR réel de CE média (repost cité si `owner` vient de
@@ -173,7 +148,7 @@ extension PostDetailView {
                 ) { external, onPlay in
                     AudioPlayerView(
                         attachment: audioAttachment,
-                        context: .feedPost,
+                        context: .feedPost, showsProgressText: false,
                         accentColor: media.thumbnailColor,
                         transcription: media.transcription,
                         translatedAudios: media.translatedAudios,
@@ -202,6 +177,7 @@ extension PostDetailView {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+            .modifier(MediaZoomSource(id: MediaZoomLaw.id(.audio, audioAttachment.id), cornerRadius: MeeshyRadius.smPlus))
         case .document:
             HStack(spacing: MeeshySpacing.mdPlus) {
                 ZStack {
@@ -277,13 +253,13 @@ extension PostDetailView {
                                 detailGridCell(visualMedia[3])
                                 if count > 4 {
                                     Color.black.opacity(0.5)
+                                        .allowsHitTesting(false)
                                     Text("+\(count - 4)")
                                         .font(.headline.weight(.bold))
                                         .foregroundStyle(Color.white)
+                                        .allowsHitTesting(false)
                                 }
                             }
-                            .contentShape(Rectangle())
-                            .onTapGesture { openMediaFullscreen(visualMedia[3]) }
                             .accessibilityElement(children: .ignore)
                             .accessibilityAddTraits(.isButton)
                             .accessibilityLabel(count > 4
@@ -305,19 +281,12 @@ extension PostDetailView {
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .clipped()
             if media.type == .video {
-                ZStack {
-                    Circle().fill(.ultraThinMaterial).frame(width: 36, height: 36)
-                    Circle().fill(Color(hex: accentColor).opacity(0.85)).frame(width: 30, height: 30)
-                    Image(systemName: "play.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(Color.white)
-                        .offset(x: 1)
-                }
-                .shadow(color: .black.opacity(0.3), radius: 6, y: 3)
+                MeeshyPlayBadge(glassTint: Color(hex: accentColor))
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { openMediaFullscreen(media) }
+        .modifier(OpensCard { openMediaFullscreen(media) })
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, media.id), cornerRadius: MeeshyRadius.xs))
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(media.type == .video
@@ -330,5 +299,49 @@ extension PostDetailView {
         guard media.type == .image || media.type == .video else { return }
         fullscreenMediaId = media.id
         showFullscreenGallery = true
+    }
+}
+
+// MARK: - Detail video cell
+
+/// La vidéo du détail d'un post : la PRINCIPALE démarre avec le son, et l'agrandir passe par le rebond de la vignette
+/// (#25231).
+private struct DetailVideoMediaCell: View {
+    let media: FeedMedia
+    let isPrimaryVideo: Bool
+    let accentColor: String
+    let onExpand: () -> Void
+
+    var body: some View {
+        let attachment = media.toMessageAttachment()
+        CardBounceReader { bounce in
+            VideoAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
+                MeeshyVideoPlayer(
+                    attachment: attachment,
+                    style: .inline,
+                    controls: .inlineDefault,
+                    accentColor: accentColor,
+                    frame: .card,
+                    availability: availability,
+                    // WS3.7 / D2 / F2 — detail media is a focused view: autoplay
+                    // the PRIMARY video (with sound) on appear. The feed and every
+                    // other call site keep the default (tap-to-play, muted). Only
+                    // the primary video (deterministic own > repost, see
+                    // `primaryAutoplayVideoId`) autoplays — a post + repost each
+                    // with a video would otherwise both hit the single
+                    // `SharedAVPlayerManager` and clobber each other.
+                    autoplayOnAppear: isPrimaryVideo,
+                    // F5 — detail = sound on. The mute intent is now an opaque SDK
+                    // param; the product decision lives here, app-side.
+                    autoplayMuted: false,
+                    onDownload: onDownload,
+                    onExpand: { CardBounceAction.perform(onExpand, through: bounce) }
+                )
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+        .modifier(ElasticPress())
+        .modifier(MediaZoomSource(id: MediaZoomLaw.id(.detail, media.id), cornerRadius: MeeshyRadius.smPlus))
     }
 }

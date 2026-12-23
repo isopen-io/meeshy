@@ -3,7 +3,7 @@
  * VÉRIFIE LES ÉTATS DU FIL — ceux qu'on oublie parce qu'ils ne sont pas le cas
  * nominal, et qui sont pourtant le cas NOMINAL du réseau visé.
  *
- * LES ÉTATS 1-4 (vide, coupure, échec d'envoi, reprise honnête) SONT DANS
+ * LES ÉTATS 1-4 (vide, coupure, envoi en attente, retour du réseau) SONT DANS
  * `lib/check-offline-states.mjs` ET LE § 5 (la protection) DANS
  * `lib/check-protection-states.mjs` DEPUIS #7054 (l'hôte était hors du budget
  * de 1000-1200 lignes, § Code Style du `CLAUDE.md` — extrait AVANT
@@ -23,6 +23,7 @@ import { checkThreadMediaGrid } from './lib/check-media-grid.mjs';
 import { checkViewerVideoTransport } from './lib/check-media-transport.mjs';
 import { checkVideoFullscreen } from './lib/check-video-fullscreen.mjs';
 import { checkAudioFullscreen, checkMiniPlayerParity } from './lib/check-audio-fullscreen.mjs';
+import { checkAudioFullscreenNarrow } from './lib/check-audio-narrow.mjs';
 import { checkMessageStates } from './lib/check-message-states.mjs';
 import { checkMoreSheet } from './lib/check-more-sheet.mjs';
 import { checkStackedLayers } from './lib/check-stacked-layers.mjs';
@@ -77,7 +78,7 @@ const setScheme = (context, scheme) =>
 /** La barre AA (#5625) — la MÊME que `check-reading-mode.mjs`. */
 const AA_THRESHOLD = 4.5;
 
-// 1-4 — vide, coupure, échec d'envoi, reprise honnête : `lib/check-offline-
+// 1-4 — vide, coupure, envoi en attente, retour du réseau : `lib/check-offline-
 // states.mjs` (l'hôte était hors budget : on extrait AVANT d'ajouter, § Code
 // Style du CLAUDE.md — #7054, qui y a aussi remplacé chaque délai fixe par
 // une attente de fait, `await-fact.mjs`).
@@ -897,6 +898,9 @@ await checkVideoFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' })
  * pause, vocal suivant et Échap, sur les vraies pistes décodées par Chromium.
  */
 await checkAudioFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' });
+/* #21668 — à 360 × 740, au repos, aucun contrôle de la page audio n'est coupé ni recouvert, dans les deux sens d'écriture. */
+await checkAudioFullscreenNarrow({ browser, BASE, expect, setScheme, scheme: 'dark', locale: 'fr-FR' });
+await checkAudioFullscreenNarrow({ browser, BASE, expect, setScheme, scheme: 'dark', locale: 'ar' });
 /* #9294 — le mini-lecteur dans les DEUX schémas : son aplat et sa place se jugent sur chaque fond. */
 await checkMiniPlayerParity({ browser, BASE, expect, setScheme, scheme: 'light' });
 await checkMiniPlayerParity({ browser, BASE, expect, setScheme, scheme: 'dark' });
@@ -939,4 +943,4 @@ if (failures.length > 0) {
   console.error('');
   process.exit(1);
 }
-console.log('\n  Les états du fil tiennent : vide dessiné, coupure annoncée sans bloquer, échec attaché à sa bulle et reprise honnête,\n  et la protection (flou, vue unique, éphémère, supprimé) ne fuit jamais sur les deux peaux —\n  et une image s’affiche, un vocal se joue dans la langue du lecteur, un seul à la fois.\n');
+console.log('\n  Les états du fil tiennent : vide dessiné, coupure annoncée sans bloquer, envoi hors ligne en attente (sans faux échec) puis parti seul,\n  et la protection (flou, vue unique, éphémère, supprimé) ne fuit jamais sur les deux peaux —\n  et une image s’affiche, un vocal se joue dans la langue du lecteur, un seul à la fois.\n');

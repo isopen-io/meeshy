@@ -38,24 +38,24 @@ export const servicePillBanners = <N extends string>(pills: ServicePills<N>): re
   ...(pills.videoNotice === 'none' ? [] : (['video-notice'] as const)),
 ];
 
-/** Ce que le web sait dire de ma vidéo : gelée par un réseau faible (`reduced`), puis en pause (`paused`, l'audio continue). */
-export type WebVideoNotice = 'reduced' | 'paused';
+/** Ce que le web sait dire de ma vidéo : gelée à 2 i/s par un réseau faible, elle se dit « en pause » (`paused`, l'audio continue). */
+export type WebVideoNotice = 'paused';
 
 export const videoNoticeOf = (survival: SurvivalStage | undefined): WebVideoNotice | 'none' =>
-  survival === 'frozen' ? 'reduced' : survival === 'suspended' ? 'paused' : 'none';
+  survival === 'frozen' ? 'paused' : 'none';
 
 /**
- * Les signaux du web. Le moteur n'expose AUCUN état d'attente (ni l'interface téléphonique ni le focus
- * audio d'Android, ni CallKit) : `isOnHold` est faux, et « En attente » ne s'allume pas ici tant qu'il
- * ne le saura pas. L'appel établi l'est encore pendant une reconnexion APRÈS un média établi.
+ * Les signaux du web. Le web n'a ni interface téléphonique ni focus audio (Android), ni CallKit (iOS) :
+ * « En attente » s'allume quand le système reprend le MICRO, que la piste dit par `mute` (`engine-hold.ts`,
+ * #18397) — `ActiveCall.onHold`. L'appel établi l'est encore pendant une reconnexion APRÈS un média établi.
  */
 export const servicePillSignalsOf = (
-  call: Pick<ActiveCall, 'phase' | 'connectedAt' | 'media' | 'cameraOn' | 'quality'>,
+  call: Pick<ActiveCall, 'phase' | 'connectedAt' | 'media' | 'cameraOn' | 'quality' | 'onHold'>,
   isPictureInPicture: boolean,
 ): ServicePillSignals<WebVideoNotice> => ({
   isConnectedLayout: call.phase.kind === 'connected' || (call.phase.kind === 'reconnecting' && call.connectedAt !== null),
   isPictureInPicture,
-  isOnHold: false,
+  isOnHold: call.onHold === true,
   isVideoCall: call.media === 'video',
   isCameraOn: call.cameraOn,
   videoNotice: videoNoticeOf(call.quality?.survival),

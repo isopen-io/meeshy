@@ -301,8 +301,9 @@ final class MediaGalleryActionColumnTests: XCTestCase {
                       "l'auteur et sa date restent en bas du cadre")
         // #9075 : la légende porte ses adresses suivies (`/l/`) — l'appel a
         // gagné `links:`, la légende reste dans le bloc bas.
-        XCTAssertTrue(compact(blocBas).contains("captionOverlay(caption,links:captionLinks[att.id]??[:])"),
-                      "la légende dépliable aussi")
+        // #21858 : la rangée de langues rejoint l'emplacement de la légende.
+        XCTAssertTrue(compact(blocBas).contains("captionOverlay(caption,links:captionLinks[att.id]??[:],accessory:captionTranslationRow(att.id))"),
+                      "la légende dépliable aussi, avec ses langues à sa place")
         XCTAssertTrue(compact(ligneAuteur).contains("att.fileSizeFormatted"),
                       "et la ligne format / dimensions / poids avec elle")
         XCTAssertTrue(compact(code).contains("StoryReaderScrims(") || compact(code).contains("FullscreenScrims("),
@@ -324,16 +325,20 @@ final class MediaGalleryActionColumnTests: XCTestCase {
     /// pas un état interne.
     func test_chaqueAction_consommeToutSaCible_etNeLaisseRienPasserAuCadre() throws {
         let code = try unit()
-        guard let actions = corps("func mediaActions(", dans: code) else {
-            return XCTFail("`mediaActions` introuvable")
+        guard let actions = corps("struct GalleryRailActions", dans: code) else {
+            return XCTFail("`GalleryRailActions` introuvable — le rail de la loi des actions d'un média (#25188)")
         }
         let plat = compact(actions)
+        let boutons = ["FullscreenActionButton(", "FullscreenActionButton.react(", "FullscreenActionButton.reply("]
+            .map { plat.components(separatedBy: $0).count - 1 }
+            .reduce(0, +)
 
+        XCTAssertGreaterThan(boutons, 0, "le rail monte bien des boutons — sinon l'égalité ne prouverait rien")
         XCTAssertEqual(
             plat.components(separatedBy: "style:.disc(.adaptive)").count - 1,
-            3,
-            "les TROIS actions passent par le même disque du chrome plein écran — réagir, "
-                + "répondre, composer. Son cadre de `FullscreenChromeMetrics.tapTarget` et sa forme "
+            boutons,
+            "CHAQUE action passe par le même disque du chrome plein écran. "
+                + "Son cadre de `FullscreenChromeMetrics.tapTarget` et sa forme "
                 + "de contenu PLEINE sont ceux du SDK : sans eux l'anneau entre le verre et la "
                 + "cible laisse passer le doigt vers le cadre, qui ouvre le plein écran."
         )
@@ -350,11 +355,12 @@ final class MediaGalleryActionColumnTests: XCTestCase {
     func test_laColonne_neMonteAucunGesteDuPleinCadre() throws {
         let code = try unit()
         guard let colonne = corps("var cadreActionColumn: some View {", dans: code),
-              let actions = corps("func mediaActions(", dans: code) else {
-            return XCTFail("`cadreActionColumn` ou `mediaActions` introuvable")
+              let actions = corps("func mediaActions(", dans: code),
+              let rail = corps("struct GalleryRailActions", dans: code) else {
+            return XCTFail("`cadreActionColumn`, `mediaActions` ou `GalleryRailActions` introuvable")
         }
 
-        for site in [compact(colonne), compact(actions)] {
+        for site in [compact(colonne), compact(actions), compact(rail)] {
             XCTAssertFalse(site.contains("onEnterStage("),
                            "une action n'entre pas en plein cadre : elle FAIT quelque chose")
             XCTAssertFalse(site.contains(".onTapGesture"),
@@ -378,11 +384,11 @@ final class MediaGalleryRailActionsTests: XCTestCase {
     private static let window = CGSize(width: 402, height: 874)
 
     private static var react: String { String(localized: "media.react.title", defaultValue: "Réagir", bundle: .main) }
-    private static var reply: String { String(localized: "media.reply.title", defaultValue: "Répondre", bundle: .main) }
-    private static var compose: String {
-        String(localized: "media.compose.title", defaultValue: "Créer avec ce média", bundle: .main)
-    }
-    private static var save: String { String(localized: "media.save.title", defaultValue: "Enregistrer", bundle: .main) }
+    private static var reply: String { MessageActionVerb.reply.label }
+    /// #25188 — « Créer avec ce média » ouvrait l'atelier sur le porteur, comme
+    /// « Post it » du menu du message : UN acte, UN mot.
+    private static var postIt: String { MessageActionVerb.postIt.label }
+    private static var save: String { MessageActionVerb.saveMedia.label }
     private static var forward: String { MessageActionVerb.forward.label }
 
     private static func gallery(forwarding: Bool, exitGate: ContentExitGate) -> some View {
@@ -408,7 +414,7 @@ final class MediaGalleryRailActionsTests: XCTestCase {
         let screen = RenderedScreen(Self.gallery(forwarding: true, exitGate: .open), size: Self.window)
         defer { screen.dismount() }
 
-        let order = [Self.react, Self.reply, Self.compose, Self.save, Self.forward]
+        let order = [Self.react, Self.reply, Self.forward, Self.save, Self.postIt]
         let frames = order.map { frame($0, in: screen) }
         for (label, cadre) in zip(order, frames) {
             XCTAssertNotNil(cadre, "« \(label) » n'est pas dans le rail — annoncé : \(screen.labels)")
@@ -421,7 +427,9 @@ final class MediaGalleryRailActionsTests: XCTestCase {
             XCTAssertTrue(cadre.maxX <= Self.window.width && cadre.minX >= 0, "le rail reste dans l'écran")
         }
         XCTAssertEqual(posees.map(\.minY), posees.map(\.minY).sorted(),
-                       "Réagir, Répondre, Créer, puis Enregistrer et Transférer, de haut en bas")
+                       "l'ordre de la loi des actions d'un média (#25188), de haut en bas")
+        XCTAssertFalse(screen.labels.contains("Créer avec ce média"),
+                       "le plein écran ne nomme plus « Post it » autrement que le menu du message")
         XCTAssertGreaterThan(premier.midX, Self.window.width / 2, "le rail est au bord DROIT")
 
         if let data = screen.snapshotPNG() {

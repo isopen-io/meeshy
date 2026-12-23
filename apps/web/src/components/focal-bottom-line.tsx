@@ -1,8 +1,10 @@
 import { FLAG_LIMIT_PLAIN } from '@/lib/reading-mode/metrics';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { FlagMotionKind } from '@/lib/view/flag-handoff';
 import { useFreshReactions } from '@/lib/view/fresh-reactions';
 
 import { Flags, PrismPastille, ReactionChip } from './message-blocks';
+import { VanishingInPlace } from './vanishing-in-place';
 
 /**
  * LA LIGNE BASSE DE LA RANGÉE PLATE — extraite de `focal-row.tsx` (#8536),
@@ -40,7 +42,16 @@ import { Flags, PrismPastille, ReactionChip } from './message-blocks';
  * `data-loupe-follow` (#8536) — les deux formes SUIVENT le contenu grossi de
  * l'élue : quand la loupe le fait grandir, elles descendent avec la bande
  * qu'elles réservent (`thread-scene.css`).
+ *
+ * LE PASSAGE DES DRAPEAUX (#25180, `lib/view/flag-handoff.ts`) — `vanishing` :
+ * la rangée ne porte plus les drapeaux de sa suite, mais sa ligne reste PEINTE
+ * là où elle était le temps de s'effacer, sans tenir aucune place (hauteur
+ * nulle, la rangée suivante vient s'y poser), ni se lire, ni se toucher ; elle
+ * quitte le fil à la fin de son fondu. `appearing` : les drapeaux du nouveau
+ * porteur paraissent sur place, à la fin du mouvement.
  */
+const noPick = (): void => {};
+
 export function FocalBottomLine({
   mounts,
   elected,
@@ -54,6 +65,7 @@ export function FocalBottomLine({
   onPickLanguage,
   onReact,
   reactorsFor,
+  flagMotion,
 }: {
   readonly mounts: boolean;
   readonly elected: boolean;
@@ -69,13 +81,23 @@ export function FocalBottomLine({
   readonly onReact?: (emoji: string) => void;
   /** Le message dont une capsule maintenue ouvre « qui a réagi » (#10583). */
   readonly reactorsFor?: string;
+  readonly flagMotion?: FlagMotionKind;
 }) {
-  const fresh = useFreshReactions(messageId, reactions.map(([glyph]) => glyph));
-  if (!mounts) {
-    return elected ? (
+  const fresh = useFreshReactions(messageId, reactions);
+  if (!mounts && elected) {
+    return (
       <div data-loupe-follow className="flex items-center gap-1 pt-1" aria-hidden>
         <span data-focus-reserve className="size-[22px]" />
       </div>
+    );
+  }
+  if (!mounts) {
+    return flagMotion === 'vanishing' && footerLanguages.length > 0 ? (
+      <VanishingInPlace marker="data-flags-vanishing">
+        <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--color-meta)' }}>
+          <Flags languages={footerLanguages} active={activeLanguage} onPick={noPick} limit={FLAG_LIMIT_PLAIN} />
+        </div>
+      </VanishingInPlace>
     ) : null;
   }
   const flagged = onPickLanguage !== undefined && footerLanguages.length > 0;
@@ -101,7 +123,9 @@ export function FocalBottomLine({
         />
       )}
       {flagged && onPickLanguage !== undefined ? (
-        <Flags languages={footerLanguages} active={activeLanguage} onPick={onPickLanguage} limit={FLAG_LIMIT_PLAIN} />
+        <span className={flagMotion === 'appearing' ? 'thread-flags-appearing flex' : 'flex'} {...(flagMotion === 'appearing' ? { 'data-flags-appearing': '' } : {})}>
+          <Flags languages={footerLanguages} active={activeLanguage} onPick={onPickLanguage} limit={FLAG_LIMIT_PLAIN} />
+        </span>
       ) : null}
       {reactions.map(([glyph, count]) => {
         const mine = myReactions?.includes(glyph) ?? false;
@@ -111,7 +135,7 @@ export function FocalBottomLine({
             glyph={glyph}
             count={count}
             mine={mine}
-            fresh={fresh.has(glyph)}
+            impact={fresh.get(glyph)}
             {...(onReact === undefined ? {} : { onToggle: () => onReact(glyph), ...(reactorsFor === undefined ? {} : { reactorsFor }) })}
           />
         );

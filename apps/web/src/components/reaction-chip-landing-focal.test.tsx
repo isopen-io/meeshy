@@ -41,7 +41,7 @@ const mount = (node: ReactNode) => {
 };
 
 const freshGlyphs = (el: HTMLElement) =>
-  Array.from(el.querySelectorAll('[data-reaction-new]')).map((chip) => chip.querySelector('[aria-hidden]')?.textContent);
+  Array.from(el.querySelectorAll('[data-reaction-impact]')).map((chip) => chip.querySelector('[aria-hidden]')?.textContent);
 
 const bottomLine = (messageId: string, reactions: readonly (readonly [string, number])[]) => (
   <FocalBottomLine

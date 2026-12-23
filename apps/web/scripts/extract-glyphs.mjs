@@ -78,8 +78,10 @@ const OVERRIDES = {
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
   /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
   'eye-fill': join(CORE, 'fill/eye-fill.svg'),
-  /** `paper-plane-tilt-fill` (#21307) — « Envoyer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
-  'paper-plane-tilt-fill': join(CORE, 'fill/paper-plane-tilt-fill.svg'),
+  /** `arrow-bend-up-right-fill` (#25759) — « Transférer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
+  'arrow-bend-up-right-fill': join(CORE, 'fill/arrow-bend-up-right-fill.svg'),
+  /** `smiley-plus` (#25759) — « Ajouter une réaction » : un emoji et son « + » en haut. Phosphor n'en a pas, le tracé est le nôtre. */
+  'smiley-plus': join(HERE, 'glyphs/smiley-plus.svg'),
   /**
    * `coin-fill` (#6427) — la PIÈCE des Meeshes, PLEINE : à 18-20 px, à côté
    * d'un solde en gras, le contour de `coin` se perd, et c'est la silhouette
@@ -242,6 +244,16 @@ const PROGRESSION = [
   // Les gestes COMPTÉS du barème (#8906) : une réaction, une pièce jointe.
   'heart',
   'paperclip',
+  // Les portes et les rangées « Aller plus loin » (#25400) : chaque rangée a son pictogramme, comme iOS.
+  'book',
+  'question',
+  'gear',
+  'list-numbers',
+  'flag-checkered',
+  'trophy',
+  'target',
+  'seal-check',
+  'arrow-circle-right',
 ];
 
 function extract(ids) {
@@ -541,13 +553,13 @@ emit({
  * seul `mask-happy` y vit) — l'avis d'arrivee (`person.badge.plus` cote iOS)
  * en a besoin et n'a pas d'autre domicile dans le chunk du fil.
  */
-const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus'];
+const THREAD_STATES = ['arrow-bend-up-right', 'pencil-simple', 'map-pin', 'arrow-bend-up-left', 'video-camera', 'user-plus', 'smiley-plus'];
 
 emit({
   ids: THREAD_STATES,
   output: join(HERE, '../src/components/glyphs-thread-states.ts'),
   constant: 'THREAD_STATES_GLYPHS',
-  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee — charge avec le chunk du fil, jamais dans le socle.",
+  role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee, ajout d'une reaction — charge avec le chunk du fil, jamais dans le socle.",
 });
 
 /**
@@ -627,31 +639,13 @@ emit({
  * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
  * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye', 'hash'];
 
 emit({
   ids: FEED,
   output: join(HERE, '../src/components/glyphs-feed.ts'),
   constant: 'FEED_GLYPHS',
   role: "LE JEU D'ECRAN du fil des publications (#5893) : les cinq statistiques de la carte de post, charge avec la route /feed, jamais dans le socle.",
-});
-
-/**
- * LE JEU D'ECRAN DES REACTIONS D'UN COMMENTAIRE (#24746, directive porteur du
- * 2026-12-19 : « des glyphes au lieu d'emojis ») — les quatre reactions de la
- * rangee, chacune en contour (a poser) et en plein (posee), miroir des SF
- * Symbols de `CommentReactionBar` (iOS) : `heart` pour ❤️, `smiley` pour 🤣,
- * `thumbs-up` pour 👍, `thumbs-down` pour 👎. La valeur qui VOYAGE reste
- * l'emoji (`reactionSummary`, `currentUserReactions`) : seul le dessin change.
- * Charge avec la rangee de commentaire, jamais dans le socle.
- */
-const COMMENT_REACTIONS = ['heart', 'heart-fill', 'smiley', 'smiley-fill', 'thumbs-up', 'thumbs-up-fill', 'thumbs-down', 'thumbs-down-fill'];
-
-emit({
-  ids: COMMENT_REACTIONS,
-  output: join(HERE, '../src/components/glyphs-comment-reactions.ts'),
-  constant: 'COMMENT_REACTION_GLYPHS',
-  role: "LE JEU D'ECRAN des reactions d'un commentaire (#24746) : quatre glyphes, contour et plein, charge avec la rangee de commentaire, jamais dans le socle.",
 });
 
 /**
@@ -721,6 +715,8 @@ const PROFILE = [
   'user-plus',
   'caret-right',
   'frame-corners',
+  'flag',
+  'lock-simple',
 ];
 
 emit({
@@ -1291,18 +1287,18 @@ emit({
 });
 
 /**
- * LE JEU DU COMPOSER D'EXPORT EN IMAGE (#8667) — les onglets du plateau
- * (Contenu — #16393, Styles, Frame, Fond, Police, Liaison, Détails, Médias — #8693), « Au hasard », « Format par
- * défaut » et « Partager ». Chargé avec la feuille d'export, elle-même montée
- * à la demande depuis le menu du message : jamais dans le socle. `translate`
- * (Langue), `download-simple` (Sauvegarder), `magnifying-glass` et `x`
- * restent au socle, où ils vivent déjà.
+ * LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) — les sections (Style, Contenu,
+ * Médias, Format ; Lien porte `link-simple`, du socle), « Au hasard », les deux
+ * gestes du menu « ⋯ », « Partager », le fond choisi et les quatre directions du
+ * cadrage. Chargé avec la feuille d'export, elle-même montée à la demande :
+ * jamais dans le socle. `download-simple` (Enregistrer), `magnifying-glass`,
+ * `check` et `x` restent au socle, où ils vivent déjà.
  */
 emit({
-  ids: ['squares-four', 'palette', 'text-aa', 'arrow-elbow-down-right', 'sliders-horizontal', 'shuffle', 'bookmark-simple', 'export', 'frame-corners', 'images', 'list-checks'],
+  ids: ['palette', 'list-checks', 'images', 'frame-corners', 'shuffle', 'squares-four', 'bookmark-simple', 'export', 'arrow-up', 'arrow-down', 'arrow-left', 'arrow-right'],
   output: join(HERE, '../src/components/glyphs-export-card.ts'),
   constant: 'EXPORT_CARD_GLYPHS',
-  role: "LE JEU DU COMPOSER D'EXPORT EN IMAGE (#8667) : les onglets du plateau et les gestes de l'en-tete, charge avec la feuille d'export.",
+  role: "LE JEU DE L'ATELIER « IMAGER » (#8667, #25965) : les sections, le menu, le partage et les directions du cadrage, charge avec la feuille d'export.",
 });
 
 emit({
@@ -1326,10 +1322,10 @@ emit({
  * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
  */
 emit({
-  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'paper-plane-tilt-fill'],
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'arrow-bend-up-right-fill'],
   output: join(HERE, '../src/components/glyphs-content-card.ts'),
   constant: 'CONTENT_CARD_GLYPHS',
-  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Envoyer compris (#21307), charge avec la bulle et la carte du fil, jamais dans le socle.",
+  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Transférer compris (#25759), charge avec la bulle et la carte du fil, jamais dans le socle.",
 });
 
 /**
@@ -1472,6 +1468,11 @@ const UNIFIED_MAP = [
   'person-simple-run',
   'bicycle',
   'car',
+  // Ce que vit la personne (#25271, iso `UnifiedMapCardVital`) : pas du jour (`figure.walk`), dernière présence
+  // (`clock`), et le malaise sur l'épingle (`heart.fill`).
+  'footprints',
+  'clock',
+  'heart-fill',
 ];
 
 emit({
@@ -1479,4 +1480,13 @@ emit({
   output: join(HERE, '../src/components/glyphs-unified-map.ts'),
   constant: 'UNIFIED_MAP_GLYPHS',
   role: 'LE JEU de la carte unifiee (#22651) : les boutons flottants, charge avec la carte, jamais dans le socle.',
+});
+
+const GLOBAL_SEARCH = ['pencil-simple', 'play-circle', 'camera'];
+
+emit({
+  ids: GLOBAL_SEARCH,
+  output: join(HERE, '../src/components/glyphs-global-search.ts'),
+  constant: 'GLOBAL_SEARCH_GLYPHS',
+  role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
 });

@@ -53,12 +53,14 @@ enum MessageViewsReadStatusRules {
     /// Le dénominateur : le décompte serveur que la fiche charge, dès qu'il
     /// est là — une ligne d'origine socket porte `recipientCount == 0`, et le
     /// résolveur ferait alors confiance au brut. Avant son arrivée, celui du
-    /// message. La réciprocité (`showReadReceipts`) est celle de la bulle :
-    /// qui cache ses accusés ne voit « Lu » nulle part.
+    /// message. La réciprocité est celle de la bulle : qui retient ses accusés
+    /// de lecture ne voit « Lu » nulle part, et qui retient ses accusés de
+    /// remise s'arrête à « envoyé » (#25120).
     static func deliveryStatusLevel(
         for message: MeeshyMessage,
         tally: ReadStatusTally? = nil,
-        showReadReceipts: Bool = true
+        showReadReceipts: Bool = true,
+        showDeliveryReceipts: Bool = true
     ) -> Int {
         let counts = tally.flatMap { $0.recipientCount > 0 ? $0 : nil } ?? ReadStatusTally(
             recipientCount: message.recipientCount,
@@ -72,7 +74,8 @@ enum MessageViewsReadStatusRules {
             recipientCount: counts.recipientCount,
             deliveredToAllAt: message.deliveredToAllAt,
             readByAllAt: message.readByAllAt,
-            showReadReceipts: showReadReceipts
+            showReadReceipts: showReadReceipts,
+            showDeliveryReceipts: showDeliveryReceipts
         ) {
         case .failed: return -1
         case .sending, .invisible, .clock, .slow: return 0

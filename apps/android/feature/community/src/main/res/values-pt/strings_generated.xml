@@ -32,7 +32,6 @@
     <string name="community_create_title">Nova comunidade</string>
     <string name="community_detail_action_invite">Convidar</string>
     <string name="community_detail_action_join">Entrar</string>
-    <string name="community_detail_action_members">Membros</string>
     <string name="community_detail_action_settings">Configurações</string>
     <string name="community_detail_leave_button">Sair</string>
     <string name="community_detail_leave_confirm_message">Você não terá mais acesso às conversas desta comunidade.</string>

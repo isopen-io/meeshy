@@ -25,8 +25,15 @@ class LocationMapGroupingTest {
     }
 
     @Test
-    fun `en ligne, l'epingle ne dit aucun age`() {
-        assertThat(UnifiedMapPinStamp.of(now - 7 * minute, isOffline = false, nowMillis = now, zone = zone)).isNull()
+    fun `en ligne, une position en direct ne dit aucun age, l'onde le dit`() {
+        assertThat(UnifiedMapPinStamp.of(now - 30_000L, isOffline = false, nowMillis = now, zone = zone)).isNull()
+    }
+
+    /** #25270, iso `LocationMapPinsLayer.ageStamp` (#25267) : dès qu'elle n'est plus en direct, l'épingle dit son âge. */
+    @Test
+    fun `en ligne, une position posee dit son age`() {
+        assertThat(UnifiedMapPinStamp.of(now - 7 * minute - 10_000L, isOffline = false, nowMillis = now, zone = zone))
+            .isEqualTo(ProfileWhereStamp.MinutesAgo(7))
     }
 
     @Test

@@ -23,7 +23,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import me.meeshy.app.auth.AuthViewModel
@@ -32,6 +31,7 @@ import me.meeshy.app.auth.guest.GuestSessionEndViewModel
 import me.meeshy.app.auth.guest.GuestSessionEndedScreen
 import me.meeshy.app.calls.CallBannerReduction
 import me.meeshy.app.calls.CallInAppBannerRule
+import me.meeshy.app.calls.CallLaunchResumeViewModel
 import me.meeshy.app.calls.IncomingCallBanner
 import me.meeshy.app.calls.CallKeepScreenOn
 import me.meeshy.app.calls.CallPillPresenter
@@ -64,15 +64,9 @@ import me.meeshy.sdk.chrome.FloatingButtonPositionStore
 import me.meeshy.sdk.model.call.CallLinkRequest
 import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.rootnav.RootRoute
+import me.meeshy.ui.call.LocalActiveCallIdentity
+import me.meeshy.ui.call.LocalReturnToActiveCall
 import me.meeshy.ui.theme.MeeshyTheme
-
-/**
- * A call that ends while minimised leaves the full-screen [CallScreen] un-composed,
- * so its own auto-dismiss never fires. This app-level settle window brings the
- * Activity-scoped [CallViewModel] back to idle after the ended beat, so the next
- * call can start (parity with [CallScreen]'s CALL_ENDED_AUTO_DISMISS_MS).
- */
-private const val CALL_ENDED_MINIMISED_SETTLE_MS = 1500L
 
 @Composable
 fun MeeshyApp(
@@ -90,6 +84,7 @@ fun MeeshyApp(
     SheetReturnEffect(navController)
     val authViewModel: AuthViewModel = rememberActivityViewModel()
     val incomingCallViewModel: IncomingCallViewModel = rememberActivityViewModel()
+    val launchResumeViewModel: CallLaunchResumeViewModel = rememberActivityViewModel()
     // Hoisted to the MeeshyApp root → resolved against the Activity's ViewModelStore
     // (like [authViewModel] above), NOT the CALL destination's back-stack entry. This
     // is what lets the call survive minimisation: leaving the CALL screen clears only
@@ -149,16 +144,7 @@ fun MeeshyApp(
     val showMenuFab = floatingChromeVisible(currentRoute, isOnboardingPresented = onboardingCovers)
     val onCallScreen = currentRoute == CallRoute.PATTERN
 
-    // Settle a call that ended while minimised: [CallScreen]'s own auto-dismiss only
-    // runs while it is composed, so an ended call left in the pill would strand the
-    // Activity-scoped FSM in ENDED and block the next call. The pill has already
-    // vanished (ENDED is not a pill status); this only resets the state machine.
-    LaunchedEffect(callStatus, onCallScreen) {
-        if (callStatus == CallStatus.ENDED && !onCallScreen) {
-            delay(CALL_ENDED_MINIMISED_SETTLE_MS)
-            callViewModel.dismiss()
-        }
-    }
+    SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel, navController)
 
     val startDestination = remember(authState.isAuthenticated) { if (authState.isAuthenticated) Routes.CONVERSATIONS else Routes.LOGIN }
 
@@ -210,7 +196,20 @@ fun MeeshyApp(
     }
     LaunchedEffect(callStatus) { if (callStatus != CallStatus.INCOMING) bannerStowed = false }
 
-    CompositionLocalProvider(LocalAppNavigator provides navigator, floatingRestingHeadProvision()) {
+    CallLaunchResumeEffect(authState.isAuthenticated, launchResumeViewModel, callViewModel, navController)
+
+    // #24244 : l'appel de cet appareil descend à la ligne de liste et à la bulle du fil, qui disent « Vous êtes dans l'appel ».
+    // Seule l'IDENTITÉ (appel, conversation, phase) est lue : elle ne change pas au rythme du chrono.
+    val activeCallIdentity by callViewModel.activeCallIdentity.collectAsStateWithLifecycle()
+    val returnToActiveCall = remember(callViewModel, navController) {
+        { navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true } }
+    }
+    CompositionLocalProvider(
+        LocalAppNavigator provides navigator,
+        floatingRestingHeadProvision(),
+        LocalActiveCallIdentity provides activeCallIdentity,
+        LocalReturnToActiveCall provides returnToActiveCall,
+    ) {
     UpgradeGateHost(requirement = upgradeRequirement) {
     ShareLaunchHost(navController) {
     // #19701 — l'appel réduit a deux pas, la capsule puis la vignette ; rouvrir l'appel rend la capsule.
@@ -336,7 +335,7 @@ fun MeeshyApp(
         ArrivalCelebrationHost()
 
         // #23185 — la grande bannière de l'appel qui sonne : décroche en place (audio ⇒ bandeau, vidéo ⇒ vignette),
-        // glissé vers le bas ⇒ décroche en plein écran, vers le haut ⇒ range sans refuser.
+        // glissé vers le bas ⇒ décroche en plein écran, aperçu touché ⇒ plein écran sans décrocher (#25564), haut ⇒ range.
         IncomingCallBanner(
             viewModel = callViewModel,
             shown = CallInAppBannerRule.showsBanner(callStatus, onCallScreen, bannerStowed),
@@ -347,7 +346,7 @@ fun MeeshyApp(
         )
 
         // #19701 — la vignette de l'appel réduit, au-dessus de la navigation, des bannières et des calques de l'app.
-        if (callReduced && callVignette) MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })
+        CallReducedVignetteHost(callReduced, callVignette, callStatus, callViewModel, navController, callVignetteTier) { callVignetteTier = it }
 
         // #24265 — la demande d'enregistrement quand l'appel n'est pas en grand : feuille ici, notification en arrière-plan.
         val callParticipantNames by remember(callViewModel) { callViewModel.state.map { it.participantNames }.distinctUntilChanged() }

@@ -12,6 +12,8 @@ struct ThemedActionButton: View {
     /// Le point de coin sans chiffre (#18165) : « quelque chose t'attend ici ». Même coin et même blanc que la pastille,
     /// qu'il ne double jamais — une pastille de compte prend la place.
     var showsDot: Bool = false
+    /// L'anneau des actes du jour (#25931), autour du disque sans en changer la taille ; VoiceOver le lit en valeur.
+    var ring: GameActsRing? = nil
     var size: CGFloat = 46
     /// `false` = glow ET pulse ÉTEINTS. L'échelle de menu (`menuLadder`) reste
     /// MONTÉE menu fermé (opacité 0 via `menuAnimation`, zIndex −1) pour que le
@@ -45,6 +47,9 @@ struct ThemedActionButton: View {
                     )
                     .frame(width: size, height: size)
                     .shadow(color: Color(hex: color).opacity(0.45), radius: MeeshyShadow.medium.radius, y: 4)
+                    .overlay {
+                        if let ring { MenuActsRingView(ring: ring, diameter: size) }
+                    }
 
                 // #21692 — le halo du kit : un anneau qui s'éloigne et s'efface au jeton `pulse`,
                 // à la place d'une ombre re-rastérisée à chaque image ; immobile et absent sous réduction.
@@ -79,7 +84,7 @@ struct ThemedActionButton: View {
         // par `springFast`, et garde son voile sans échelle sous « Réduire les animations ».
         .buttonStyle(PressableButtonStyle())
         .accessibilityLabel(label)
-        .accessibilityValue(MeeshyBadgeCount.spoken(badge).map(String.init) ?? "")
+        .accessibilityValue(spokenValue)
         .accessibilityHint(hint)
         .onAppear { syncGlow() }
         // Le menu s'ouvre/se ferme SANS remonter les boutons (l'échelle reste
@@ -87,6 +92,17 @@ struct ThemedActionButton: View {
         // démarre et arrête réellement la respiration.
         .adaptiveOnChange(of: isGlowEnabled) { _, _ in syncGlow() }
         .onDisappear { stopGlow() }
+    }
+
+    /// Le compte de la pastille, ou les actes du jour de l'anneau.
+    private var spokenValue: String {
+        if let count = MeeshyBadgeCount.spoken(badge) { return String(count) }
+        return ring.map(Self.spokenActs) ?? ""
+    }
+
+    static func spokenActs(_ ring: GameActsRing) -> String {
+        String(format: String(localized: "a11y.floating.menu.acts", defaultValue: "Actes du jour : %1$lld sur %2$lld", bundle: .main),
+               ring.done, ring.total)
     }
 
     /// Reduce Motion: keep the static base shadow, no breathing glow.

@@ -67,8 +67,6 @@ const SANS_LECTEUR: ReadonlyMap<string, string> = new Map([
   ['community-link:entry', "ÉMIS — `announceCommunityLinkEntry` vers les intendants (`isCommunitySteward`) à une entrée `via: 'link'` (#19446). Lecteurs : le billet du lien de communauté (#18857)."],
   ['affiliate:referral-joined', "ÉMIS — `announceAffiliateReferral` vers la SEULE room du parrain à une relation neuve (#19446). Lecteurs : le billet Parrainage (#18857)."],
   ['friend-request:updated', "ÉMIS — `FriendRequestMessageTranslationService` (via `friend-requests-core.ts`) vers la SEULE room du destinataire quand le mot d'une demande vient d'être traduit (#19361), sans contenu. Lecteurs : la liste des demandes reçues (#18857), qui relit la demande ; d'ici là la relecture manuelle suffit."],
-  ['call:peer-reconnecting', "ÉMIS — `relayPeerReconnecting` (`socketio/call-peer-reconnection.ts`) vers la room de l'appel, émetteur exclu, quand un participant actif émet `call:reconnecting` et que le serveur admet la transition (#24471). Lecteurs : iOS d'abord (#24591, la référence), puis ses miroirs ; d'ici là chaque client attend la fin de la grâce comme avant."],
-  ['call:peer-reconnected', "ÉMIS — `relayPeerReconnected` (`socketio/call-peer-reconnection.ts`), la fin du précédent, sur `call:reconnected` admis (#24471). Lecteurs : iOS d'abord (#24591), puis ses miroirs."],
   ['e2ee:own-device-retired', 'ÉMIS — `own-device-announcements.ts` au retrait d\'une génération (#19156). Lecteurs : lots clients 4, 5 et 6.'],
 ]);
 

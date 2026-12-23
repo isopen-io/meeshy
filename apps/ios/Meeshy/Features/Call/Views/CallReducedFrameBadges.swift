@@ -42,7 +42,7 @@ struct CallReducedStateBadge: View {
             .font(.caption.weight(.bold))
             .foregroundStyle(CallStateIconColor.color(icon.tone))
             .padding(MeeshySpacing.xsPlus)
-            .background(Circle().fill(Color.black.opacity(MeeshyOpacity.strong)))
+            .meeshyGlass(in: Circle(), tone: .deep)
             .allowsHitTesting(false)
             .accessibilityLabel(icon.accessibilityLabel)
     }
@@ -53,43 +53,21 @@ struct CallReducedShareBadge: View {
     let isProposingStop: Bool
     let toggle: () -> Void
 
-    var body: some View {
-        Button(action: toggle) {
-            Image(systemName: "rectangle.on.rectangle")
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(Color.white)
-                .padding(MeeshySpacing.xsPlus)
-                .background(Circle().fill(MeeshyColors.error))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(CallReducedFrame.sharingLabel)
-        .accessibilityHint(CallReducedFrame.stopShareLabel)
-        .accessibilityAddTraits(isProposingStop ? .isSelected : [])
-    }
-}
-
-/// « Arrêter le partage », proposé sous la vignette après un toucher sur
-/// l'icône du partage. Le confirmer arrête le partage.
-struct CallReducedStopShareButton: View {
-    let stop: () -> Void
+    @Environment(\.callChromeInteraction) private var reportInteraction
 
     var body: some View {
-        Button {
-            stop()
-        } label: {
-            Label(CallReducedFrame.stopShareLabel, systemImage: "rectangle.on.rectangle.slash")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MeeshyColors.errorInk)
-                .lineLimit(1)
-                .padding(.horizontal, MeeshySpacing.md)
-                .frame(minHeight: 44)
-                .background(Capsule().fill(Color.white))
-        }
-        .pressable()
-        .fixedSize()
-        .accessibilityLabel(CallReducedFrame.stopShareLabel)
+        // Dessiné à 32 pt, cible de 44 pt gardée par le kit (#25705).
+        MeeshyGlassButton(
+            systemImage: "rectangle.on.rectangle",
+            label: CallReducedFrame.sharingLabel,
+            hint: CallReducedFrame.stopShareLabel,
+            kind: .destructive,
+            size: .s32,
+            activation: .selected(isProposingStop),
+            onPressChange: { reportInteraction?(.press($0)) },
+            action: toggle
+        )
+        .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
     }
 }
 

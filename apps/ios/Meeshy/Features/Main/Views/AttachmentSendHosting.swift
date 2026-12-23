@@ -11,6 +11,24 @@ protocol AttachmentSendHosting: AnyObject {
     func markOptimisticMediaFailed(tempId: String, reason: String) async
     /// Non nul dans une conversation chiffrée de bout en bout : aucune pièce ne s'y téléverse (#11379).
     var endToEndPieceRefusal: EndToEndSendRefusal? { get }
+    /// La ligne optimiste `tempId` pointe encore un fichier `file://` : tant que c'est vrai, le fichier
+    /// ne se supprime pas (la bulle le relit pour son aperçu et son lecteur). Une ligne absente
+    /// ou pointant l'URL serveur rend `false`.
+    func optimisticRowPointsToLocalFile(tempId: String) -> Bool
+}
+
+enum OptimisticRowLocality {
+    /// `serverId` : la ligne prend l'identifiant serveur dès l'accusé, et montre encore le fichier local.
+    static func pointsToLocalFile(_ tempId: String, serverId: String? = nil, in messages: [Message]) -> Bool {
+        messages.contains { message in
+            (message.id == tempId || message.clientMessageId == tempId || message.id == serverId)
+                && message.attachments.contains { $0.fileUrl.hasPrefix("file://") }
+        }
+    }
+}
+
+extension AttachmentSendHosting {
+    func optimisticRowPointsToLocalFile(tempId: String) -> Bool { false }
 }
 
 enum LocalTranscriptionPlacement {

@@ -110,6 +110,23 @@ struct MediaFormatDurationTests {
         }
     }
 
+    @Test(arguments: appLanguages)
+    func twoUnitsAbbreviated_saysAtMostTwoUnits_fromHoursDownToSeconds(_ identifier: String) {
+        let locale = Locale(identifier: identifier)
+        let expected = Self.dateComponents(.abbreviated, units: [.hour, .minute, .second], maximumUnitCount: 2,
+                                           locale: locale)
+        for seconds: TimeInterval in [30, 120, 7 * 3_600 + 15 * 60] {
+            #expect(MediaFormat.duration(seconds, style: .twoUnitsAbbreviated, locale: locale) == expected.string(from: seconds))
+        }
+    }
+
+    @Test func twoUnitsAbbreviated_keepsHoursAndMinutes_whereTheOtherStylesKeepOne() {
+        let french = Locale(identifier: "fr_FR")
+        let reading: TimeInterval = 7 * 3_600 + 15 * 60
+        _ = MediaFormat.duration(reading, style: .approximateAbbreviated, locale: french)
+        #expect(MediaFormat.duration(reading, style: .twoUnitsAbbreviated, locale: french).filter(\.isNumber) == "715")
+    }
+
     @Test func elapsedAbbreviated_andApproximateAbbreviated_doNotShareAFormatter() {
         let french = Locale(identifier: "fr_FR")
         let sixDays: TimeInterval = 6 * 86_400 + 3_600

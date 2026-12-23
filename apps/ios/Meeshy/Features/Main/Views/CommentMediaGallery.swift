@@ -116,6 +116,17 @@ nonisolated struct SocialMediaCaptionServing: Equatable {
     /// `langue → texte`. **VIDE ⇒ aucun contrôle de langue n'est peint**
     /// (loi 4 : un contrôle sans effet est ABSENT, jamais grisé).
     let alternatives: [String: String]
+
+    /// **Les langues que la galerie offre pour cette légende** (#21858) — ce que
+    /// `MediaCaptionTranslationRow` rend. Rien à basculer ⇒ `.none` (loi 4).
+    /// Ordre stable : un dictionnaire n'en a pas, et une rangée de drapeaux qui
+    /// se réarrange à chaque rendu serait illisible. L'active est celle qu'on a
+    /// choisie, sinon celle dont le texte est SERVI — jamais supposée.
+    func translationOffer(chosen: String?) -> CaptionTranslationOffer {
+        guard alternatives.count > 1 else { return .none }
+        let active = chosen ?? alternatives.first(where: { $0.value == text })?.key
+        return .languages(codes: alternatives.keys.sorted(), active: active)
+    }
 }
 
 nonisolated extension SocialMediaCaption {
@@ -395,6 +406,16 @@ extension EnvironmentValues {
         get { self[CommentMediaGalleryKey.self] }
         set { self[CommentMediaGalleryKey.self] = newValue }
     }
+
+    /// L'espace de noms des médias d'un fil : la galerie les feuillette tous, donc se referme sur chacun (#25934).
+    var commentMediaZoomSpace: Namespace.ID? {
+        get { self[CommentMediaZoomSpaceKey.self] }
+        set { self[CommentMediaZoomSpaceKey.self] = newValue }
+    }
+}
+
+private struct CommentMediaZoomSpaceKey: EnvironmentKey {
+    static let defaultValue: Namespace.ID? = nil
 }
 
 private struct CommentMediaGalleryModifier: ViewModifier {
@@ -403,10 +424,12 @@ private struct CommentMediaGalleryModifier: ViewModifier {
     let post: FeedPost?
     let postId: String?
     @StateObject private var context = CommentMediaGalleryContext()
+    @Namespace private var zoomSpace
 
     func body(content: Content) -> some View {
         content
             .environment(\.commentMediaGallery, context)
+            .environment(\.commentMediaZoomSpace, zoomSpace)
             .adaptiveOnChange(
                 of: CommentMediaGallery.signature(topLevel: topLevel, replies: replies),
                 initial: true

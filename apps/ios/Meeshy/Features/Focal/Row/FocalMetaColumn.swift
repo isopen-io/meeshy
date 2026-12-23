@@ -90,6 +90,8 @@ struct FocalMetaColumn: View, Equatable {
     /// Relayés à `FocalMetaRow` : l'envoi d'une vue unique reste visible au repos (#16130).
     var pinsPendingDelivery: Bool = false
     var sendStartedAt: Date? = nil
+    /// Relayé à `FocalMetaRow` : le sablier hors ligne (cf. `BubbleFooter`).
+    var isOffline: Bool = false
 
     /// `==` MANUEL, pour la même raison que `FocalMetaRow` : `onShowReadStatus`
     /// est une closure, donc la synthèse automatique ne s'applique plus. Elle
@@ -107,22 +109,17 @@ struct FocalMetaColumn: View, Equatable {
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.pinsPendingDelivery == rhs.pinsPendingDelivery
             && lhs.sendStartedAt == rhs.sendStartedAt
+            && lhs.isOffline == rhs.isOffline
     }
 
     /// **Une largeur FIXE, jamais un minimum (#16672).** La grille d'une photo
     /// se calcule pour cette réserve : une colonne plus large faisait déborder
     /// la rangée, que SwiftUI recentrait — la photo sautait de 20 pt à la
-    /// confirmation de l'envoi. Ce qui ne tient pas sur une ligne (l'anneau
-    /// « 0 % » à côté de l'heure) passe sous l'heure.
+    /// confirmation de l'envoi. La méta tient sur UNE ligne, l'accusé avant
+    /// l'heure (#25458) : la progression d'envoi n'est plus dans la méta mais
+    /// sur la pièce elle-même (#25460), et ce qui dépasserait déborde vers
+    /// l'intérieur, sans jamais passer sous l'heure.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(stacksDelivery: false)
-            row(stacksDelivery: true)
-        }
-        .frame(width: FocalMetrics.MetaColumn.reservedWidth, alignment: .trailing)
-    }
-
-    private func row(stacksDelivery: Bool) -> FocalMetaRow {
         FocalMetaRow(
             isMe: isMe,
             timeString: timeString,
@@ -138,7 +135,8 @@ struct FocalMetaColumn: View, Equatable {
             fillsWidth: false,
             pinsPendingDelivery: pinsPendingDelivery,
             sendStartedAt: sendStartedAt,
-            stacksDelivery: stacksDelivery
+            isOffline: isOffline
         )
+        .frame(width: FocalMetrics.MetaColumn.reservedWidth, alignment: .trailing)
     }
 }

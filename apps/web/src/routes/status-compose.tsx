@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
 
@@ -19,11 +19,13 @@ import { useMentionSource } from '@/lib/view/mention-source';
 import { moodPublishStep } from '@/lib/view/mood-bare-publish';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { ComposerEmojiSheet } from '@/components/composer-sheets-lazy';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Glyph } from '@/components/glyph';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
 import { selfRailEntry } from '@/lib/view/story-rail-self';
 import { Link, href } from '@/routes/route-table';
-import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { PopOn } from '@/components/toggle-pop';
 import { impact } from '@/lib/view/haptics';
 
@@ -78,23 +80,84 @@ export const MOOD_CHOICES: readonly string[] = [
   '🚀',
 ];
 
-export function StatusComposeHeader({ language }: { readonly language: InterfaceLanguage }) {
+/**
+ * **L'EN-TÊTE D'iOS** (#25763, `ComposerMoodSurface.swift:428-452`) : la
+ * croix dans le disque de verre du kit, la QUESTION en titre — la clé
+ * `status.composer.mood.question` d'iOS, qui a remplacé « Mon humeur » — et
+ * « Publier » à droite, à côté de ce qu'il publie. La croix reste un lien vers
+ * la liste : elle revient à l'origine quand l'entrée précédente est dans
+ * Meeshy, sinon elle remplace l'adresse.
+ */
+export function StatusComposeHeader({ language, publish }: { readonly language: InterfaceLanguage; readonly publish?: ReactNode }) {
   return (
-    <header className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-2">
+    <header className="flex shrink-0 items-center gap-2 px-4 pt-3 pb-2">
       <Link
         to="list"
         replace
         onClick={returnToOrigin}
-        aria-label={translate(language, 'reels.back')}
-        className="grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
+        aria-label={translate(language, 'common.close')}
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ outlineColor: 'var(--color-ios-brand)' }}
       >
-        <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />
+        <MeeshyGlassButtonFace size={36} glyph={<Glyph name="x" size={14} />} glyphTint="var(--color-ios-ink)" tone="theme" />
       </Link>
-      <h1 className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, 'status.compose.title')}
+      <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+        {moodComposeText(language, 'status.composer.mood.question')}
       </h1>
+      {publish}
     </header>
+  );
+}
+
+/**
+ * **« PUBLIER », LA CAPSULE DE VERRE PROÉMINENTE D'iOS** (#25763) —
+ * `adaptiveGlassProminent(in: Capsule(), tint: MeeshyColors.brandPrimary)`
+ * (`MeeshyComposerHost+Socle.swift:424`) : le verre dense du kit, teinté de la
+ * MARQUE, et l'opacité d'iOS (0,45) quand rien ne peut partir. Éteinte, elle
+ * reste focalisable et le dit par `aria-disabled` ; occupée, elle le dit par
+ * `aria-busy` et son libellé.
+ */
+const PUBLISH_TINT: CSSProperties & Readonly<Record<'--accent', string>> = { '--accent': 'var(--color-ios-brand)' };
+
+export function MoodPublishCapsule({
+  language,
+  enabled,
+  busy,
+  onPress,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly enabled: boolean;
+  readonly busy: boolean;
+  readonly onPress: () => void;
+}) {
+  return (
+    <MeeshyGlass
+      as="button"
+      type="button"
+      tone="theme"
+      density="dense"
+      tint="accent"
+      interactive={enabled}
+      data-mood-publish=""
+      aria-disabled={enabled ? undefined : true}
+      aria-busy={busy ? true : undefined}
+      onClick={() => {
+        if (enabled && !busy) onPress();
+      }}
+      className="shrink-0 rounded-full px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ ...PUBLISH_TINT, minHeight: 44, color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)', opacity: enabled ? 1 : 0.45 }}
+    >
+      {translate(language, busy ? 'status.compose.publishing' : 'status.compose.publish')}
+    </MeeshyGlass>
+  );
+}
+
+/** LE REFUS, dans le ton d'erreur sémantique déclaré (`--color-error`, #8936). */
+export function MoodRefusal({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <p role="alert" data-mood-error className="px-4 pb-2 text-check" style={{ color: 'var(--color-error)' }}>
+      {translate(language, 'status.compose.error')}
+    </p>
   );
 }
 
@@ -195,10 +258,11 @@ export function MoodMoreButton({
 }
 
 /**
- * **« SANS UN PETIT MOT ? »** (#10527) — la question prend la PLACE du bouton
- * Publier, là où le doigt se trouve déjà : chacune des deux réponses est à un
- * geste. Le focus va à « Ajouter un mot », la réponse qui ne publie rien, et
- * c'est lui qui fait lire la question au lecteur d'écran (`aria-labelledby`).
+ * **« SANS UN PETIT MOT ? »** (#10527, #25763) — l'alerte d'iOS
+ * (`ComposerMoodBarePublish.swift:106-121`) dans la feuille de confirmation
+ * partagée : « Ajouter un mot » est la réponse par défaut (le premier focus,
+ * et Échap y mène), « Publier quand même » publie. Le bas de l'écran ne
+ * change plus de contenu.
  */
 export function MoodBareQuestion({
   language,
@@ -209,43 +273,16 @@ export function MoodBareQuestion({
   readonly onAddWord: () => void;
   readonly onPublish: () => void;
 }) {
-  const titleId = useId();
-  const addRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    addRef.current?.focus();
-  }, []);
   return (
-    <div role="alertdialog" aria-labelledby={titleId} data-mood-bare className="mb-3 flex flex-col gap-2">
-      <p id={titleId} className="text-center text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {moodComposeText(language, 'status.compose.bare.ask')}
-      </p>
-      <div className="flex gap-2">
-        <button
-          ref={addRef}
-          type="button"
-          data-mood-bare-add
-          onClick={onAddWord}
-          className="grid flex-1 place-items-center rounded-chip px-4 py-3 text-body font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ minHeight: 44, background: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          {moodComposeText(language, 'status.compose.bare.add')}
-        </button>
-        <button
-          type="button"
-          data-mood-bare-publish
-          onClick={onPublish}
-          className="grid flex-1 place-items-center rounded-chip px-4 py-3 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{
-            minHeight: 44,
-            color: 'var(--color-ios-ink)',
-            backgroundColor: 'var(--color-ios-card)',
-            outlineColor: 'var(--color-ios-brand)',
-          }}
-        >
-          {moodComposeText(language, 'status.compose.bare.publish')}
-        </button>
-      </div>
-    </div>
+    <ConfirmDialog
+      name="mood-bare"
+      title={moodComposeText(language, 'status.compose.bare.ask')}
+      cancelLabel={moodComposeText(language, 'status.compose.bare.add')}
+      confirmLabel={moodComposeText(language, 'status.compose.bare.publish')}
+      tone="default"
+      onConfirm={onPublish}
+      onCancel={onAddWord}
+    />
   );
 }
 
@@ -333,7 +370,10 @@ export default function StatusComposeScreen() {
 
   return (
     <main className="flex h-dvh flex-col overflow-hidden pt-safe">
-      <StatusComposeHeader language={language} />
+      <StatusComposeHeader
+        language={language}
+        publish={<MoodPublishCapsule language={language} enabled={publiable} busy={enVol} onPress={valider} />}
+      />
 
       <div className="scrollbar-none flex-1 overflow-y-auto pb-safe">
         {/* L'APERÇU — ce qui sera posé, gros, avant de publier. Sans lui, le
@@ -391,39 +431,21 @@ export default function StatusComposeScreen() {
             {translate(language, 'status.compose.offline')}
           </p>
         )}
-        {refus ? (
-          <p role="alert" data-mood-error className="px-4 pb-2 text-check" style={{ color: 'var(--color-ios-danger, #f33)' }}>
-            {translate(language, 'status.compose.error')}
-          </p>
-        ) : null}
+        {refus ? <MoodRefusal language={language} /> : null}
       </div>
 
-      <div className="shrink-0 px-4 pb-safe">
-        {question ? (
-          <MoodBareQuestion
-            language={language}
-            onAddWord={() => {
-              setDemande(false);
-              noteRef.current?.focus();
-            }}
-            onPublish={() => {
-              void publier();
-            }}
-          />
-        ) : (
-          <MeeshyButton
-            title={translate(language, 'status.compose.publish')}
-            kind="primary"
-            width="fill"
-            isPending={enVol}
-            pendingLabel={translate(language, 'status.compose.publishing')}
-            disabled={!publiable}
-            onPress={valider}
-            className="mb-3"
-            data={{ 'data-mood-publish': '' }}
-          />
-        )}
-      </div>
+      {question ? (
+        <MoodBareQuestion
+          language={language}
+          onAddWord={() => {
+            setDemande(false);
+            noteRef.current?.focus();
+          }}
+          onPublish={() => {
+            void publier();
+          }}
+        />
+      ) : null}
 
       {feuille ? (
         <Suspense fallback={null}>

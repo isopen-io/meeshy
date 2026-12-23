@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+import { ROLL_MS } from '@/lib/game/rolling';
 
 import { detailStore } from '@/lib/view/detail-store';
 import { meeshCount } from '@/lib/view/game-copy';
@@ -102,5 +105,35 @@ describe('la ligne d’exigence', () => {
   test('le niveau compté peut être le RECORD (la ligue, le duo)', () => {
     const page = text(renderToStaticMarkup(<GameRequirementLine concept="league" current={8} required={10} record />));
     expect(page).toContain('Au plus haut 8');
+  });
+});
+
+describe('le solde d’une dépense roule', () => {
+  test('un solde qui change défile à l’écran, et le lecteur d’écran lit la valeur exacte tout de suite', async () => {
+    const holder: { set: (held: number) => void } = { set: () => undefined };
+    function Bench() {
+      const [held, setHeld] = useState(10);
+      holder.set = setHeld;
+      return <GameSpendLine concept="flame" held={held} cost={3} format={meeshCount} missing={forAFreeze} />;
+    }
+    const host = await mount(<Bench />);
+    const chip = () => host.querySelector('[data-chip="spend_held"]');
+    await act(async () => holder.set(50));
+    expect(chip()?.querySelector('[aria-hidden="true"]')?.textContent).toBe('10 Meeshes');
+    expect(chip()?.querySelector('.sr-only')?.textContent).toBe('50 Meeshes');
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, ROLL_MS + 100)));
+    expect(chip()?.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(chip()?.querySelector('.sr-only')).toBeNull();
+    expect(chip()?.textContent).toContain('50 Meeshes');
+  });
+});
+
+describe('une pastille de fait tient son texte au milieu de sa hauteur (#25400)', () => {
+  test('la cible de 44 px centre le libellé et la valeur, au lieu de les coller en haut', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<GameSpendLine concept="flame" held={5} cost={3} format={meeshCount} missing={forAFreeze} />);
+    const chips = [...host.querySelectorAll('[data-chip] > *')].map((chip) => chip.className.split(/\s+/));
+    expect(chips.length).toBe(2);
+    for (const classes of chips) expect({ tall: classes.includes('min-h-[44px]'), centered: classes.includes('items-center'), top: classes.includes('items-baseline') }).toEqual({ tall: true, centered: true, top: false });
   });
 });

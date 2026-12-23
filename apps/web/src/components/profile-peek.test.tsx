@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { resolveProfileCircleView } from '@meeshy/shared/utils/profile-circle-view';
 
 import { fixtureSendFriendRequest, resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
+import { sharedConversationsWith } from '@/lib/api/fixtures';
 import { profileCircleQueryKey } from '@/lib/api/profile-circle';
+import { sharedConversationsQueryKey } from '@/lib/api/shared-conversations';
 import { sessionStore } from '@/lib/api/session';
 import { GAME_V2_QUERY_PREFIX } from '@/lib/api/game-v2-queries';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -211,13 +213,24 @@ describe('la feuille montre la personne, ses gestes, et la porte vers la page', 
     expect(text(page)).toBe('Ouvrir le profil complet');
   });
 
-  test('sur un compte bloqué, la feuille montre le même état que la page : « Débloquer », « Signaler », « Ce qui reste » (#21806)', async () => {
+  test('sur un compte bloqué, la feuille montre le même état que la page : « Débloquer », « Signaler aussi », « Ce qui reste » (#21806)', async () => {
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), []);
     const el = await mount(<ProfilePeekSheet username="yann.legoff" onClose={() => {}} />);
     for (let round = 0; round < 10 && el.querySelector('[data-profile-blocked]') === null; round += 1) await settleRound();
     const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
     expect(block?.getAttribute('data-kind')).toBe('denied');
     expect([...(block?.querySelectorAll('[data-profile-action]') ?? [])].map((n) => n.getAttribute('data-profile-action'))).toEqual(['unblock', 'report']);
     expect(el.querySelector('[data-profile-blocked-remains] [data-profile-card-copy]')).not.toBeNull();
+  });
+
+  test('sur un compte bloqué, la feuille porte aussi la rangée « conversations en commun » de la page (#21915)', async () => {
+    const shared = sharedConversationsWith('u-kwame');
+    appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), shared);
+    const el = await mount(<ProfilePeekSheet username="yann.legoff" onClose={() => {}} />);
+    for (let round = 0; round < 10 && el.querySelector('[data-profile-blocked-shared]') === null; round += 1) await settleRound();
+    const row = el.querySelector('[data-profile-blocked-remains] [data-profile-blocked-shared]');
+    expect(row?.getAttribute('data-profile-blocked-shared')).toBe(String(shared.length));
+    expect(text(row?.querySelector('.kit-row__subtitle'))).toBe('Lecture seule');
   });
 
   test('écrire est le bouton rond « Parler » de la page, à côté de la porte vers elle', async () => {

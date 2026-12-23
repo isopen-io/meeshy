@@ -24,7 +24,7 @@ import {
 import { translateExportCard } from '@/lib/i18n-export-card-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 
-import { CommentComposeBar, type ComposeHeadChoice } from './comment-compose-bar';
+import { CommentComposeBar, offersComposition, type CommentComposition, type ComposeHeadChoice } from './comment-compose-bar';
 import { ExportCatalogGate } from './export-catalog-gate';
 import { MessageExportSheet } from './thread-export-sheet';
 
@@ -36,7 +36,7 @@ import { MessageExportSheet } from './thread-export-sheet';
  *
  * UN COMMENTAIRE DE POST (#9687, `composition`) : l'atelier compose la carte
  * — le post en tête, le fil jusqu'à une réponse, les réponses choisies — et
- * offre ses puces au-dessus de l'aperçu, qui se repeint aussitôt. Les règles
+ * offre ses choix dans la facette « Composition ». Les règles
  * sont la composition partagée (`@meeshy/shared/utils/comment-card-composition`).
  *
  * La feuille annonce ses issues dans SA région vivante — le fil de
@@ -60,11 +60,14 @@ export type CommentImageRequest = {
   readonly readerLanguages?: readonly string[] | null;
   /** Le commentaire d'un POST (#9687) — absent : une story, la carte du commentaire. */
   readonly composition?: PostCommentComposition;
+  /** « Imager rapide » (#25596) — la carte part au format par défaut dès qu'elle est peinte. */
+  readonly quick?: boolean;
 };
 
-type Painter = NonNullable<ComponentProps<typeof MessageExportSheet>['paint']>;
+/** Les portes de l'atelier — injectées par les témoins. */
+export type CommentSheetPorts = Partial<Pick<ComponentProps<typeof MessageExportSheet>, 'paint' | 'thumbnail' | 'loadSources' | 'deliver' | 'storage' | 'createObjectURL' | 'revokeObjectURL'>>;
 
-type SheetProps = { readonly handle: string | null; readonly onClose: () => void; readonly announce: (message: string) => void; readonly paint?: Painter };
+type SheetProps = { readonly handle: string | null; readonly onClose: () => void; readonly announce: (message: string) => void; readonly ports: CommentSheetPorts };
 
 const REPLY_EXCERPT = 24;
 
@@ -81,7 +84,7 @@ const replyLabelOf = (comment: PostCommentCardComment<PostCommentCardEntry>): st
   return `${name} · ${characters.length > REPLY_EXCERPT ? `${characters.slice(0, REPLY_EXCERPT).join('')}…` : flat}`;
 };
 
-function ComposedCommentImage({ request, composition, handle, onClose, announce, paint }: SheetProps & { readonly request: CommentImageRequest; readonly composition: PostCommentComposition }) {
+function ComposedCommentImage({ request, composition, handle, onClose, announce, ports }: SheetProps & { readonly request: CommentImageRequest; readonly composition: PostCommentComposition }) {
   const language = currentInterfaceLanguage();
   const source = useMemo(
     () =>
@@ -115,51 +118,61 @@ function ComposedCommentImage({ request, composition, handle, onClose, announce,
   const act = (action: PostCommentPickAction) => setPick((current) => postCommentPickAfter(source, current, action));
   const offersPostToggle = source.target.parentId !== null && postCommentCardOffersPost(source);
   const headMedia = postCommentCardHeadMedia(source);
-  const bar = (
-    <CommentComposeBar
-      language={language}
-      modes={postCommentCardModes(source)}
-      mode={choice.mode}
-      onMode={(mode) => act({ kind: 'mode', mode })}
-      postToggle={offersPostToggle ? { pressed: choice.showsPost, onToggle: () => act({ kind: 'togglePost' }) } : null}
-      replies={choice.mode === 'chosenReplies' ? { choices: postCommentCardChoosable(source).map((comment) => ({ id: comment.id, label: replyLabelOf(comment) })), chosen: choice.chosen } : null}
-      onReply={(id) => act({ kind: 'reply', id })}
-      heads={headMedia.length > 1 && choice.showsPost ? { choices: headMedia.map(headChoiceOf), selected: choice.headMediaIndex, onPick: (index) => act({ kind: 'head', index }) } : null}
-      withheld={postCommentCardWithheldByAudience(source)}
-    />
-  );
+  const composing: CommentComposition = {
+    language,
+    modes: postCommentCardModes(source),
+    mode: choice.mode,
+    onMode: (mode) => act({ kind: 'mode', mode }),
+    postToggle: offersPostToggle ? { pressed: choice.showsPost, onToggle: () => act({ kind: 'togglePost' }) } : null,
+    replies: choice.mode === 'chosenReplies' ? { choices: postCommentCardChoosable(source).map((comment) => ({ id: comment.id, label: replyLabelOf(comment) })), chosen: choice.chosen } : null,
+    onReply: (id) => act({ kind: 'reply', id }),
+    heads: headMedia.length > 1 && choice.showsPost ? { choices: headMedia.map(headChoiceOf), selected: choice.headMediaIndex, onPick: (index) => act({ kind: 'head', index }) } : null,
+    withheld: postCommentCardWithheldByAudience(source),
+  };
   return (
     <MessageExportSheet
       subject={subject}
-      subjectKey={subjectKey}
-      content={bar}
+      {...(offersComposition(composing) ? { content: <CommentComposeBar {...composing} /> } : {})}
       handle={handle}
       conversationTitle={null}
+      quick={request.quick === true}
       announce={announce}
       onClose={onClose}
-      {...(paint === undefined ? {} : { paint })}
+      {...ports}
     />
   );
 }
 
-export default function CommentImageSheet({ request, handle, onClose, paint }: { readonly request: CommentImageRequest; readonly handle: string | null; readonly onClose: () => void; readonly paint?: Painter }) {
-  const [announcement, setAnnouncement] = useState('');
+/**
+ * La voix de l'atelier vit chez l'HÔTE (`announce`, #25596, motif
+ * `PublicationImageHost`) : en mode rapide l'enregistrement referme l'atelier,
+ * et une région démontée avec lui tairait « Image enregistrée ».
+ */
+export default function CommentImageSheet({
+  request,
+  handle,
+  onClose,
+  announce,
+  ports = {},
+}: {
+  readonly request: CommentImageRequest;
+  readonly handle: string | null;
+  readonly onClose: () => void;
+  readonly announce: (message: string) => void;
+  readonly ports?: CommentSheetPorts;
+}) {
   const composition = request.composition;
   const subject = composition === undefined ? commentCardSubjectOf(request) : null;
-  return (
-    <>
-      <p role="status" aria-live="polite" className="sr-only" data-comment-image-status="">
-        {announcement}
-      </p>
-      {composition !== undefined ? (
-        <ExportCatalogGate>
-          <ComposedCommentImage request={request} composition={composition} handle={handle} onClose={onClose} announce={setAnnouncement} {...(paint === undefined ? {} : { paint })} />
-        </ExportCatalogGate>
-      ) : subject === null ? null : (
-        <ExportCatalogGate>
-          <MessageExportSheet subject={subject} handle={handle} conversationTitle={null} announce={setAnnouncement} onClose={onClose} {...(paint === undefined ? {} : { paint })} />
-        </ExportCatalogGate>
-      )}
-    </>
+  if (composition !== undefined) {
+    return (
+      <ExportCatalogGate>
+        <ComposedCommentImage request={request} composition={composition} handle={handle} onClose={onClose} announce={announce} ports={ports} />
+      </ExportCatalogGate>
+    );
+  }
+  return subject === null ? null : (
+    <ExportCatalogGate>
+      <MessageExportSheet subject={subject} handle={handle} conversationTitle={null} quick={request.quick === true} announce={announce} onClose={onClose} {...ports} />
+    </ExportCatalogGate>
   );
 }

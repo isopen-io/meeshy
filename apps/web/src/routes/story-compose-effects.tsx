@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { Glyph } from '@/components/glyph';
+import { GlyphSvg } from '@/components/glyph';
+import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { STORY_FILTERS, storyFilterCss, type StoryFilterId } from '@/lib/canvas/media-filter';
 import { SCENE_TRANSITIONS, type SceneTransition } from '@/lib/canvas/scene-transition';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -11,6 +13,7 @@ import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
 import { STUDIO_FILTER_KEYS } from '@/routes/story-compose-media-fields';
 import { StudioChip } from '@/routes/story-compose-parts';
 import { EffectMark } from '@/routes/story-compose-scene-marks';
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 
 /**
  * **LE CARROUSEL D'EFFETS, à la place de l'audience et de Publier** (#8715,
@@ -43,27 +46,26 @@ export function StudioEffectCarousel({
 }) {
   const title = translate(lang, STUDIO_EFFECT_LABEL_KEYS[effect]);
   return (
-    <section data-story-effect-carousel={effect} aria-label={title} className={`glass flex flex-col gap-2 rounded-[22px] ps-3.5 pe-2 pt-1 pb-2.5 ${STUDIO_PLATE}`}>
+    <MeeshyGlass as="section" tone="theme" data-story-effect-carousel={effect} aria-label={title} className={`studio-plaque-rise flex flex-col gap-2 rounded-[22px] ps-3.5 pe-2 pt-1 pb-2.5 ${STUDIO_PLATE}`}>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" style={{ color: 'var(--color-ios-ink)' }}>
           <EffectMark effect={effect} size={18} />
         </span>
-        <h2 className="flex-1 text-check font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+        <h2 className="flex-1 text-secondary font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
           {title}
         </h2>
-        <button
-          type="button"
-          data-story-effect-close
-          aria-label={translate(lang, 'story.studio.effect.close')}
-          onClick={onClose}
-          className="grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
-        >
-          <Glyph name="x" size={16} />
-        </button>
+        <MeeshyGlassButton
+          label={translate(lang, 'story.studio.effect.close')}
+          glyph={<GlyphSvg glyph={COMPOSER_GLYPHS.x} size={16} />}
+          onPress={onClose}
+          size={44}
+          tone="theme"
+          className="btn-press shrink-0"
+          data={{ 'data-story-effect-close': '' }}
+        />
       </div>
       {children}
-    </section>
+    </MeeshyGlass>
   );
 }
 
@@ -175,7 +177,7 @@ export function StudioVisualEffects({
         title={label}
         disabled={locked}
         onClick={() => onChoose({ kind: 'visual', filter: id })}
-        className="flex w-16 shrink-0 flex-col items-center gap-1 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press flex w-16 shrink-0 flex-col items-center gap-1 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ outlineColor: 'var(--color-ios-brand)', opacity: locked ? 0.4 : 1 }}
       >
         <span

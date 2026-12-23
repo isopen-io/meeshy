@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ComponentProps, type RefObject } from 'react';
+import { lazy, Suspense, type ComponentProps, type CSSProperties, type RefObject } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
+import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
 import { MEDIA_TRANSPORT_GLYPHS } from '@/components/glyphs-media-transport';
 import type { SceneClockHandle } from '@/components/scene-clock';
@@ -52,21 +53,29 @@ function StudioQuickCaptureHint({ lang, capture }: { readonly lang: InterfaceLan
         // gris sont fixes, jamais ceux du schéma. Les tailles suivent la
         // LARGEUR de la carte (`cqw`) : sur un petit écran, le bloc tient sous
         // l'invite d'écriture centrale, sans jamais descendre sous la légende
-        // d'avant (14 px) pour les gestes.
-        className="pointer-events-none absolute inset-x-4 flex flex-col items-center gap-1.5 text-center leading-snug"
-        style={{ color: 'rgba(156,163,175,0.95)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)' }}
+        // d'avant (14 px) pour les gestes. Sur une carte de moins de 16rem
+        // (écran de 320 px), l'invitation n'est plus que LUE : peinte, elle
+        // montait sur l'invite d'écriture (#25468). `--studio-invite-room`
+        // vaut 1px sur une carte assez large, 0 sinon — une bascule sans
+        // feuille de style, donc sans octet avant le premier pixel.
+        className="pointer-events-none absolute inset-x-4 flex flex-col items-center text-center leading-snug"
+        style={{ color: 'color-mix(in srgb, var(--ios-neutral-400) 95%, transparent)', zIndex: 2, bottom: 'clamp(24px, 15.2cqw, 56px)', '--studio-invite-room': 'clamp(0px, calc((100cqw - 16rem) * 1000), 1px)' } as CSSProperties}
       >
-        <p data-story-empty-scene-title className="font-bold" style={{ color: 'rgba(243,244,246,0.92)', fontSize: 'clamp(16px, 5.9cqw, 22px)' }}>
+        <p data-story-empty-scene-title className="font-bold" style={{ color: 'color-mix(in srgb, color-mix(in srgb, var(--color-on-media) 88%, var(--ios-neutral-400)) 92%, transparent)', fontSize: 'clamp(16px, 5.9cqw, 22px)' }}>
           {translate(lang, 'story.studio.scene.empty.title')}
         </p>
-        <p data-story-empty-scene-invite className="text-balance" style={{ fontSize: 'clamp(12px, 4cqw, 15px)' }}>
+        <p
+          data-story-empty-scene-invite
+          className="text-balance"
+          style={{ fontSize: 'clamp(12px, 4cqw, 15px)', marginTop: 'calc(var(--studio-invite-room) * 6)', maxHeight: 'calc(var(--studio-invite-room) * 1000)', overflow: 'hidden' }}
+        >
           {translate(lang, 'story.studio.scene.empty.invite')}
         </p>
         <div
           aria-hidden="true"
           data-story-quick-capture-hint
-          className="mt-2 flex flex-col items-center gap-1 font-semibold"
-          style={{ color: 'rgba(209,213,219,0.95)', fontSize: 'clamp(14px, 4.6cqw, 17px)' }}
+          className="flex flex-col items-center gap-1 font-semibold"
+          style={{ marginTop: 14, color: 'color-mix(in srgb, color-mix(in srgb, var(--color-on-media) 54%, var(--ios-neutral-400)) 95%, transparent)', fontSize: 'clamp(14px, 4.6cqw, 17px)' }}
         >
           {capture.hintLines.map((line) => (
             <p key={line.key} data-story-quick-capture-line={line.glyph} className="flex items-center gap-2">
@@ -101,7 +110,7 @@ function EntityImageRoundVeil() {
       data-entity-image-veil="round"
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 block rounded-full"
-      style={{ zIndex: 1, border: '1.5px solid #ffffffd9', boxShadow: '0 0 0 100vmax #0000008c' }}
+      style={{ zIndex: 1, border: '1.5px solid var(--color-on-media-2)', boxShadow: '0 0 0 100vmax color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)' }}
     />
   );
 }
@@ -213,17 +222,16 @@ export function StudioScene({
           <>
             {/* eslint-disable-next-line jsx-a11y/media-has-caption -- son de fond décoratif, aucun sous-titre à porter ici (P1) */}
             <audio ref={sound.audioRef} data-story-studio-sound src={sound.src} loop muted={sound.muted} />
-            <button
-              type="button"
-              data-story-studio-sound-toggle
-              aria-label={translate(lang, sound.muted ? 'story.studio.sound.unmute' : 'story.studio.sound.mute')}
-              aria-pressed={!sound.muted}
-              onClick={sound.onToggle}
-              className="absolute start-2 bottom-2 grid place-items-center rounded-full"
-              style={{ width: 44, height: 44, backgroundColor: 'rgba(0,0,0,0.45)', color: 'white', zIndex: 3 }}
-            >
-              <GlyphSvg glyph={sound.muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={20} />
-            </button>
+            <MeeshyGlassButton
+              label={translate(lang, sound.muted ? 'story.studio.sound.unmute' : 'story.studio.sound.mute')}
+              glyph={<GlyphSvg glyph={sound.muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={20} />}
+              onPress={sound.onToggle}
+              size={44}
+              tone="deep"
+              activation={{ toggle: !sound.muted }}
+              className="btn-press absolute start-2 bottom-2 z-[3]"
+              data={{ 'data-story-studio-sound-toggle': '' }}
+            />
           </>
         ) : null}
         {format === 'avatar' ? <EntityImageRoundVeil /> : null}

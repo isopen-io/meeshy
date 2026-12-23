@@ -202,10 +202,10 @@ export function MeeshySegmented<T extends MeeshySegmentedId = MeeshySegmentedId>
     body.getAnimations?.().forEach((running) => running.cancel());
     if (prefersReducedMotion()) {
       const reduced = meeshyMotionRecipe('morph', true);
-      body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced.durationMs, easing: reduced.easing });
+      body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced.durationMs, easing: reduced.easing }).finished.catch(() => undefined);
       return;
     }
-    body.animate([...dropFrames(boxOf(element, previous, rtl), to, dir)], { duration: meeshyMotionRecipe('morph').durationMs, easing: 'linear' });
+    body.animate([...dropFrames(boxOf(element, previous, rtl), to, dir)], { duration: meeshyMotionRecipe('morph').durationMs, easing: 'linear' }).finished.catch(() => undefined);
   }, []);
 
   const observe = useCallback(
@@ -390,11 +390,11 @@ export function MeeshySegmentedPages<T extends MeeshySegmentedId>({ selection, o
   return (
     <div className={className === undefined ? 'kit-seg-pages' : `kit-seg-pages ${className}`}>
       {state.leaving === null ? null : (
-        <div key={`out-${String(state.leaving)}-${state.generation}`} className="kit-seg-pages__page" data-phase="exit" data-travel={state.travel ?? undefined} aria-hidden="true" inert>
+        <div key={String(state.leaving)} className="kit-seg-pages__page" data-phase="exit" data-travel={state.travel ?? undefined} aria-hidden="true" inert>
           {children(state.leaving)}
         </div>
       )}
-      <div key={`in-${String(state.shown)}-${state.generation}`} className="kit-seg-pages__page" data-phase={state.travel === null ? undefined : 'enter'} data-travel={state.travel ?? undefined}>
+      <div key={String(state.shown)} className="kit-seg-pages__page" data-phase={state.travel === null ? undefined : 'enter'} data-travel={state.travel ?? undefined}>
         {children(state.shown)}
       </div>
     </div>

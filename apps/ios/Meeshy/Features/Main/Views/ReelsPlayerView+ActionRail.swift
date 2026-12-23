@@ -27,8 +27,8 @@ struct ReelActionRail: View {
     @ObservedObject var viewModel: ReelsViewModel
     let reel: FeedPost
     var onComment: () -> Void
-    /// « Envoyer » (#14310) : la feuille de partage MEESHY, avec le lien de
-    /// l'utilisateur. « Partager » (hors de Meeshy) vit dans le menu « … ».
+    /// « Envoyer » (#14310) : la vue d'envoi MEESHY, avec le lien de
+    /// l'utilisateur. « Partager » (hors de Meeshy) vit DANS cette vue (#21306).
     var onSend: () -> Void
     /// « Citer » du choix Repost (#15869) — `nil` = absent du choix.
     var onQuote: (() -> Void)? = nil
@@ -36,29 +36,33 @@ struct ReelActionRail: View {
     /// quand le réel n'a pas de scène à rendre.
     var onImager: (() -> Void)? = nil
 
-    @State private var showsReactionPalette = false
+    @State private var reactionPalette = ReactionPaletteState()
     @State private var showRepostOptions = false
     @State private var stripRoom: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     var body: some View {
         FullscreenActionRail {
             let isLiked = viewModel.isLiked(reel.id)
             ReelRailAction(
                 systemImage: isLiked ? FullscreenChromeSymbol.likeActive : FullscreenChromeSymbol.like,
-                outline: FullscreenChromeSymbol.like,
                 label: String(localized: "reels.action.like", defaultValue: "J'aime", bundle: .main),
                 count: viewModel.likeCount(reel),
                 isActive: isLiked,
                 activeTint: MeeshyColors.error,
                 accentHex: reel.authorColor,
-                action: { viewModel.toggleLike(reel) }
+                action: {
+                    guard !reactionPalette.hold.consumesTap() else { return }
+                    viewModel.toggleLike(reel)
+                }
             )
             // Appui bref = ❤️ ; appui long = la palette. Le GESTE est ici, le
             // CADRE sur le rail entier : un overlay ancré à un bouton s'y
             // trouve comprimé et la rangée d'émojis s'ouvre vide — mesuré au
             // simulateur sur le détail d'un post, et le rail est plus étroit
             // encore.
-            .reactionPaletteTrigger(isPresented: $showsReactionPalette)
+            .reactionPaletteTrigger($reactionPalette)
 
             // Vues/impressions : désormais privées (auteur-only) dans la ligne meta
             // sous le nom — plus de compteur de vues public ici.
@@ -68,18 +72,6 @@ struct ReelActionRail: View {
                 label: String(localized: "reels.action.comment", defaultValue: "Commenter", bundle: .main),
                 count: viewModel.commentCount(reel),
                 action: onComment
-            )
-
-            let isBookmarked = viewModel.isBookmarked(reel.id)
-            ReelRailAction(
-                systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
-                outline: "bookmark",
-                label: String(localized: "reels.action.bookmark", defaultValue: "Enregistrer", bundle: .main),
-                count: viewModel.bookmarkCount(reel),
-                isActive: isBookmarked,
-                activeTint: MeeshyColors.warning,
-                accentHex: reel.authorColor,
-                action: { viewModel.toggleBookmark(reel) }
             )
 
             spreadActions
@@ -98,7 +90,7 @@ struct ReelActionRail: View {
         // au niveau du cœur. Ancrée au bouton, elle s'ouvrait comprimée et
         // hors cadre — mesuré au simulateur sur le détail d'un post.
         .overlay(alignment: .topTrailing) {
-            if showsReactionPalette, stripRoom > 0 {
+            if reactionPalette.isPresented, stripRoom > 0 {
                 FullscreenReactionStrip(
                     onReact: { emoji in
                         viewModel.react(reel, emoji: emoji)
@@ -112,19 +104,20 @@ struct ReelActionRail: View {
                 .transition(.scale(scale: 0.85, anchor: .trailing).combined(with: .opacity))
             }
         }
+        // APRÈS l'overlay : posée dans sa fermeture, l'animation n'y verrait
+        // pas l'insertion de la rangée — seulement ce qui change dedans.
+        .meeshyMotion(.rise, value: reactionPalette.isPresented)
     }
 
-    /// Ce qui fait CIRCULER le réel : le republier, l'envoyer dans Meeshy.
+    /// Après J'aime et Commenter, l'ordre des cartes du fil (`FeedPostActionsBar`,
+    /// `ReelFeedCard`) : Repartager, Enregistrer, Envoyer, Imager.
     @ViewBuilder
     private var spreadActions: some View {
-        // Icône principale : Republier (Partager reste disponible dans le
-        // menu « … », parité avec `ReelFeedCard.actionsRow`). Repost
-        // append-only (pas d'un-repost) — `participated` reste vrai une
-        // fois posé, comme le feed.
+        // Repost append-only (pas d'un-repost) — `participated` reste vrai
+        // une fois posé, comme le feed.
         let isReposted = viewModel.isReposted(reel.id)
         ReelRailAction(
             systemImage: FullscreenChromeSymbol.repost,
-            outline: FullscreenChromeSymbol.repost,
             label: String(localized: "feed.post.repost", defaultValue: "Repartager", bundle: .main),
             count: viewModel.repostCount(reel),
             isActive: isReposted,
@@ -137,6 +130,17 @@ struct ReelActionRail: View {
             onRepost: { viewModel.repost(reel) },
             onQuote: onQuote
         ))
+
+        let isBookmarked = viewModel.isBookmarked(reel.id)
+        ReelRailAction(
+            systemImage: isBookmarked ? "bookmark.fill" : "bookmark",
+            label: String(localized: "reels.action.bookmark", defaultValue: "Enregistrer", bundle: .main),
+            count: viewModel.bookmarkCount(reel),
+            isActive: isBookmarked,
+            activeTint: MeeshyColors.warning,
+            accentHex: reel.authorColor,
+            action: { viewModel.toggleBookmark(reel) }
+        )
 
         ReelRailAction(
             systemImage: "paperplane.fill",
@@ -155,8 +159,8 @@ struct ReelActionRail: View {
     }
 
     private func closeReactionPalette() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            showsReactionPalette = false
+        meeshyWithMotion(.rise, reduceMotion: MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)) {
+            reactionPalette.isPresented = false
         }
     }
 }
@@ -171,13 +175,13 @@ nonisolated struct ReelStripRoomKey: PreferenceKey {
 // MARK: - More Options Menu (top bar)
 
 /// Menu « … » — mêmes actions/libellés/icônes que `FeedPostCard`/`ReelFeedCard`
-/// (copier/partager/enregistrer/épingler/modifier/supprimer/signaler), parité
-/// du lecteur plein écran avec les cartes du feed. Monté par la barre haute du
+/// (ouvrir/copier/sauvegarder/épingler/modifier/supprimer/signaler), parité
+/// du lecteur plein écran avec les cartes du feed. « Imager » et « Envoyer » sont
+/// au rail, leur seul chemin : le ⋯ ne les redit pas (#21864, #25982). Monté par la barre haute du
 /// lecteur (`FullscreenMoreMenu`, #8878), au bord de FIN comme dans la story.
 struct ReelMoreOptionsMenu: View {
     let viewModel: ReelsViewModel
     let reel: FeedPost
-    var onShare: () -> Void
     var onEdit: () -> Void
     var onOpenDetail: (() -> Void)?
     /// « Sauvegarder » est offert ssi `PostSaveRoute` a quelque chose à enregistrer
@@ -186,8 +190,6 @@ struct ReelMoreOptionsMenu: View {
     /// Flux « Enregistrer en local » sur le média du réel (coordinateur possédé
     /// par `ReelsPlayerView`, seul habilité à présenter la sheet de destination).
     var onSaveMedia: () -> Void
-    /// « Imager » (#13871), `nil` hors d'une œuvre composée.
-    var onImager: (() -> Void)? = nil
 
     private var isOwnReel: Bool {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
@@ -216,23 +218,12 @@ struct ReelMoreOptionsMenu: View {
         } label: {
             Label(String(localized: "feed.post.copy_text", defaultValue: "Copier le texte", bundle: .main), systemImage: "doc.on.doc")
         }
-        Button {
-            onShare()
-        } label: {
-            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
-        }
+        // « Envoyer » est au rail (`reels.action.send`) : le ⋯ ne le redit pas (#25982).
         if canSaveMedia {
             Button {
                 onSaveMedia()
             } label: {
                 Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: FullscreenChromeSymbol.save)
-            }
-        }
-        if let onImager {
-            Button {
-                onImager()
-            } label: {
-                Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
             }
         }
         if CommentSettingsToggle.isOffered(authorId: reel.authorId) {
@@ -273,12 +264,10 @@ struct ReelMoreOptionsMenu: View {
 
 /// La cellule du rail : l'atome flottant du plein écran, plus ce que le réel ajoute —
 /// le compteur, le schéma que la luminance du réel SOUS LE GLYPHE commande
-/// (#6693, #6704) et le contour de participation dans la couleur de l'auteur.
+/// (#6693, #6704) et, sur un geste déjà fait, le contour et le halo de l'atome
+/// (`outlineTint`) dans la couleur de l'auteur.
 private struct ReelRailAction: View {
     let systemImage: String
-    /// Outline variant overlaid in the accent colour when `isActive` — an
-    /// accent BORDER on the glyph (not a circle). Nil = no participation border.
-    var outline: String? = nil
     let label: String
     var count: Int = 0
     var isActive: Bool = false
@@ -286,6 +275,7 @@ private struct ReelRailAction: View {
     /// glyphe prend la teinte que la part du réel SOUS LUI commande (#6693, #6704). Il
     /// était blanc d'office, et la recette l'a mesuré à 2,00:1 sur une mire cyan.
     var activeTint: Color? = nil
+    /// La couleur de l'auteur : le contour d'un geste fait. Vide = aucun contour.
     var accentHex: String = ""
     let action: () -> Void
 
@@ -300,32 +290,10 @@ private struct ReelRailAction: View {
             accessibilityValue: count > 0 ? LocalizedNumber.exact(count) : nil,
             isActive: isActive,
             activeTint: activeTint,
+            outlineTint: isActive && !accentHex.isEmpty ? Color(hex: accentHex) : nil,
             action: action
         )
-        .overlay { participationOutline }
         .mediaChromeGlyph()
-    }
-
-    @ViewBuilder
-    private var participationOutline: some View {
-        if isActive, let outline {
-            VStack(spacing: MeeshySpacing.xxs) {
-                // Glyphe de la cellule flottante (56 pt de large, doctrine 86i) : même
-                // taille figée que celui de l'atome, pour que le contour le recouvre.
-                Image(systemName: outline)
-                    .font(.system(size: FullscreenChromeMetrics.floatingGlyphSize, weight: .semibold))
-                    .foregroundStyle(Color(hex: accentHex))
-                Text(caption)
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .hidden()
-            }
-            .frame(width: FullscreenChromeMetrics.floatingCellWidth)
-            .frame(minHeight: FullscreenChromeMetrics.tapTarget)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
     }
 }
 

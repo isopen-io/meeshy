@@ -34,7 +34,6 @@ struct MessageMoreSheet: View {
     var onDeleteMessage: (() -> Void)? = nil
     var onEdit: (() -> Void)? = nil
     var onCopy: (() -> Void)? = nil
-    var onShare: (() -> Void)? = nil
     /// « Imager » (#8692) — ouvre l'atelier « Imagine » une fois la feuille fermée.
     var onImagine: (() -> Void)? = nil
     /// Ajout d'une réaction depuis la vue « Réactions » de « Plus… » (voir + ajouter).
@@ -63,6 +62,8 @@ struct MessageMoreSheet: View {
     /// Confirmation avant suppression d'un média — action destructive, JAMAIS
     /// de suppression directe (feedback device 2026-07-14).
     @State private var showDeleteMediaConfirm = false
+    /// L'atelier « Imager » s'ouvre quand cette feuille est PARTIE, pas après un délai deviné (#25966).
+    @State private var opensImager = false
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var isDark: Bool { colorScheme == .dark }
@@ -106,8 +107,17 @@ struct MessageMoreSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundPrimary)
+        // Le verre de la feuille suit le thème (#25193) : au ton par défaut
+        // (`deep`), le Liquid Glass se rend en sombre et posait un voile gris,
+        // libellés compris, sur une feuille claire.
+        .meeshyGlassTone(.theme)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .onDisappear {
+            guard opensImager else { return }
+            opensImager = false
+            onImagine?()
+        }
         .onAppear {
             if let initialItem, isExploration(initialItem) { selectedItem = initialItem }
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
@@ -126,10 +136,7 @@ struct MessageMoreSheet: View {
                 }
             }
             if allMoreItems.contains(.forward) {
-                Button(MessageActionVerb.forward.label) {
-                    onForward?()
-                    dismiss()
-                }
+                Button(MessageActionVerb.forward.label) { handleMoreItemTap(.forward) }
             }
             // #9906 — un LOT sans pièce visée ne désigne rien : l'entrée
             // n'existe pas plutôt que d'effacer la première pièce.
@@ -282,10 +289,12 @@ struct MessageMoreSheet: View {
                 selectedItem = (selectedItem == item) ? nil : item
             }
         } else if item == .imager {
-            // L'atelier se présente APRÈS la fermeture de cette feuille : présenté
-            // pendant, il serait emporté avec elle (`MessageCardExportPresenter`
-            // attend la fin d'une fermeture en cours).
-            let open = onImagine
+            opensImager = true
+            dismiss()
+        } else if item == .forward {
+            // La feuille d'envoi (#25346) se présente APRÈS la fermeture de
+            // celle-ci : deux feuilles ne se présentent pas à la fois.
+            let open = onForward
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open?() }
         } else if item == .media {
@@ -295,7 +304,6 @@ struct MessageMoreSheet: View {
         } else {
             switch item {
             case .reply: onReply?()
-            case .forward: onForward?()
             case .thread: onThread?()
             case .pin, .unpin: onPin?()
             case .star, .unstar: onToggleStar?()
@@ -303,7 +311,6 @@ struct MessageMoreSheet: View {
             case .delete: onDeleteMessage?()
             case .edit: onEdit?()
             case .copy: onCopy?()
-            case .share: onShare?()
             default: break
             }
             dismiss()
@@ -378,7 +385,7 @@ struct MessageMoreSheet: View {
         // `pinSticker`/`unpinSticker` FONT et ferment, comme leurs voisins :
         // épingler une décoration n'ouvre rien à explorer.
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .share, .imager: return false
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager: return false
         case .views, .reactions, .language, .transcription, .sentiment, .history, .report: return true
         }
     }
@@ -398,7 +405,6 @@ struct MessageMoreSheet: View {
         case .delete: return MeeshyColors.error
         case .edit: return MeeshyColors.indigo500
         case .copy: return MeeshyColors.indigo400
-        case .share: return MeeshyColors.info
         case .imager: return MeeshyColors.indigo500
         case .language: return MeeshyColors.info
         case .views: return MeeshyColors.success
@@ -474,7 +480,7 @@ struct MessageMoreSheet: View {
         case .report:
             MessageReportDetailView(onReport: { onReport?($0, $1); dismiss() }, onDismiss: { dismiss() })
         case .reply, .forward, .thread, .media, .pin, .unpin, .star, .unstar,
-             .pinSticker, .unpinSticker, .delete, .edit, .copy, .share, .imager:
+             .pinSticker, .unpinSticker, .delete, .edit, .copy, .imager:
             EmptyView()
         }
     }

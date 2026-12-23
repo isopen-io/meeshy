@@ -19,7 +19,10 @@ struct MessageArrivalAnimator {
     /// La clé de l'escorte des rangées voisines (#24827).
     static let escortKey = "meeshy.messageArrival.escort"
 
-    private var pending: (item: MessageListItem, armedAt: Date)?
+    /// #25179 — le passage des drapeaux du groupe accompagne l'arrivée : même durée, même courbe.
+    var flagHandoff = MessageGroupFlagHandoffAnimator()
+
+    private var pending: (item: MessageListItem, armedAt: Date, motion: MessageSendLanding.Motion, site: MessageSendLanding.Site)?
 
     /// `previous` vide ⇒ premier rendu. Une pose sans arrivée ne désarme pas la
     /// précédente : sa cellule n'est peut-être pas encore réalisée.
@@ -27,6 +30,7 @@ struct MessageArrivalAnimator {
         previous: Set<MessageListItem>,
         newestFirst items: [MessageListItem],
         store: MessageStore,
+        landing site: MessageSendLanding.Site = MessageSendLanding.Site(),
         now: Date = Date()
     ) {
         arm(
@@ -40,7 +44,12 @@ struct MessageArrivalAnimator {
             reduceMotion: MeeshyMotion.shouldReduce(
                 system: UIAccessibility.isReduceMotionEnabled,
                 userForced: MeeshyAccessibilityPreferences.shared.reduceMotion
-            )
+            ),
+            isLocalSend: { item in
+                guard case .message(let localId) = item, let record = store.message(for: localId) else { return false }
+                return MessageSendLanding.isLocalSend(senderId: record.senderId, viewerId: site.senderId, state: record.state)
+            },
+            site: site
         )
     }
 
@@ -51,16 +60,20 @@ struct MessageArrivalAnimator {
         newestFirst items: [MessageListItem],
         createdAt: (MessageListItem) -> Date?,
         now: Date,
-        reduceMotion: Bool
+        reduceMotion: Bool,
+        isLocalSend: (MessageListItem) -> Bool = { _ in false },
+        site: MessageSendLanding.Site = MessageSendLanding.Site()
     ) {
         guard let arrival = MessageArrivalMotion.animated(
             previous: previous,
             newestFirst: items,
             createdAt: createdAt,
             now: now,
-            reduceMotion: reduceMotion
+            reduceMotion: false
         ) else { return }
-        pending = (item: arrival, armedAt: now)
+        let motion = MessageSendLanding.motion(isLocalSend: isLocalSend(arrival), reduceMotion: reduceMotion)
+        guard motion != .none else { return }
+        pending = (item: arrival, armedAt: now, motion: motion, site: site)
     }
 
     /// Joue l'arrivée armée sur SA cellule, une fois ; une réalisation hors de
@@ -74,15 +87,41 @@ struct MessageArrivalAnimator {
     /// l'entrée. L'animation est ADDITIVE sur la seule translation : une pose
     /// de layout en plein vol ne la coupe pas, et elle ne touche ni la hauteur
     /// ni l'offset.
+    ///
+    /// **La course est la hauteur FINALE de l'arrivée** (#25132) : `estimate` est
+    /// la hauteur que le layout suppose avant la mesure, `viewportHeight` celle
+    /// de la fenêtre du fil (`MessageArrivalMotion.escortShift`).
     mutating func play(on cell: UICollectionViewCell, item: MessageListItem?,
-                       escorting neighbors: [UICollectionViewCell] = [], now: Date = Date()) {
+                       escorting neighbors: [UICollectionViewCell] = [],
+                       estimate: CGFloat = 0, viewportHeight: CGFloat = 0, now: Date = Date()) {
         guard let armed = pending, item == armed.item else { return }
         pending = nil
         guard MessageArrivalMotion.playsOnDisplay(armedAt: armed.armedAt, now: now) else { return }
-        cell.layer.add(Self.entrance(), forKey: Self.animationKey)
-        let shift = cell.bounds.height
+        cell.layer.add(Self.entry(armed.motion, rowSize: cell.bounds.size, site: armed.site, viewportHeight: viewportHeight),
+                       forKey: Self.animationKey)
+        let escorted = armed.motion == .fade ? [] : neighbors.filter { $0 !== cell }
+        guard !escorted.isEmpty else { return }
+        let shift = MessageArrivalMotion.escortShift(
+            displayedHeight: cell.bounds.height,
+            estimatedHeight: estimate,
+            viewportHeight: viewportHeight,
+            fittedHeight: { Self.fittedHeight(of: cell) }
+        )
         guard shift > 0 else { return }
-        neighbors.filter { $0 !== cell }.forEach { $0.layer.add(Self.escort(shift: shift), forKey: Self.escortKey) }
+        escorted.forEach { $0.layer.add(Self.escort(shift: shift), forKey: Self.escortKey) }
+    }
+
+    /// La hauteur que le contenu de la cellule demande à SA largeur — la mesure
+    /// qu'UIKit prend pour le self-sizing, lue sur la cellule réelle : ni jumelle
+    /// hors écran, ni cache à périmer quand la largeur ou le mode change.
+    private static func fittedHeight(of cell: UICollectionViewCell) -> CGFloat {
+        let width = cell.bounds.width
+        guard width > 0 else { return 0 }
+        return cell.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
     }
 
     /// Le fil est renversé : une voisine qu'on vient de pousser VERS LE HAUT de
@@ -99,25 +138,70 @@ struct MessageArrivalAnimator {
         return slide
     }
 
+    private static func entry(
+        _ motion: MessageSendLanding.Motion,
+        rowSize: CGSize,
+        site: MessageSendLanding.Site,
+        viewportHeight: CGFloat
+    ) -> CAAnimation {
+        switch motion {
+        case .fade:
+            return timed([fade()])
+        case .flight:
+            return flight(MessageSendLanding.launch(rowSize: rowSize, site: site, viewportHeight: viewportHeight))
+        case .entrance, .none:
+            return flight(MessageSendLanding.rise(rowSize: rowSize, site: site, viewportHeight: viewportHeight))
+        }
+    }
+
     /// Le fil est renversé (`scaleY: -1`) : un décalage NÉGATIF dans son repère
-    /// place la cellule plus BAS à l'écran, d'où elle monte.
-    private static func entrance() -> CAAnimation {
+    /// place la cellule plus BAS à l'écran, d'où elle monte. Un envoi penche vers
+    /// son bord d'arrivée et naît d'un fondu ; une réception monte droit, pleine,
+    /// depuis le bas de la fenêtre (#25179, #25455).
+    private static func flight(_ launch: MessageSendLanding.Launch) -> CAAnimation {
         let start = CATransform3DConcat(
-            CATransform3DMakeScale(MessageArrivalMotion.startScale, MessageArrivalMotion.startScale, 1),
-            CATransform3DMakeTranslation(0, -MessageArrivalMotion.rise, 0)
+            CATransform3DMakeScale(launch.scale, launch.scale, 1),
+            CATransform3DMakeTranslation(launch.dx, -launch.drop, 0)
         )
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.0
-        fade.toValue = 1.0
         let lift = CABasicAnimation(keyPath: "transform")
         lift.fromValue = NSValue(caTransform3D: start)
         lift.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        guard launch.fades else { return timed([lift]) }
+        let reveal = CAKeyframeAnimation(keyPath: "opacity")
+        reveal.values = [0.0, 1.0, 1.0]
+        reveal.keyTimes = [0, NSNumber(value: MessageSendLanding.fadeShare), 1]
+        return timed([reveal, lift])
+    }
+
+    private static func fade() -> CAAnimation {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 0.0
+        animation.toValue = 1.0
+        return animation
+    }
+
+    private static func timed(_ animations: [CAAnimation]) -> CAAnimation {
         let group = CAAnimationGroup()
-        group.animations = [fade, lift]
+        group.animations = animations
         group.duration = MessageArrivalMotion.duration
         let points = MessageArrivalMotion.timingControlPoints
         group.timingFunction = CAMediaTimingFunction(controlPoints: points[0], points[1], points[2], points[3])
         group.fillMode = .backwards
         return group
+    }
+}
+
+extension MessageSendLanding.Site {
+
+    @MainActor
+    init(senderId: String, list: UIScrollView, usesFlatRow: Bool) {
+        self.init(
+            senderId: senderId,
+            composerHeight: list.contentInset.top,
+            edge: MessageSendLanding.edge(
+                usesFlatRow: usesFlatRow,
+                isRightToLeft: list.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            )
+        )
     }
 }

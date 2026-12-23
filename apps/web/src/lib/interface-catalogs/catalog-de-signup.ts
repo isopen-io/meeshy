@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const deSignup = {
-  'signup.emailTaken.message': 'Mit dieser Adresse existiert bereits ein Konto.',
+  'signup.emailTaken.message': 'Diese Adresse kann nicht verwendet werden. Gib eine andere ein oder melde dich an.',
   'signup.emailTaken.sendLink': 'Anmeldelink erhalten',
   'signup.emailTaken.forgotPassword': 'Passwort vergessen?',
   'signup.emailTaken.isItYou': 'Sind Sie das?',
@@ -40,7 +40,7 @@ const deSignup = {
   'signup.referral.checking': 'Code wird geprüft…',
   'signup.offline': 'Offline — gerade kann kein Konto erstellt werden.',
   'signup.error.offline': 'Keine Verbindung. Prüfe dein Netzwerk und versuche es erneut.',
-  'signup.error.phoneConflict': 'Diese Nummer ist bereits mit einem Konto verknüpft. Gib eine andere ein oder melde dich an.',
+  'signup.error.phoneConflict': 'Diese Nummer kann nicht verwendet werden. Gib eine andere ein oder melde dich an.',
   'signup.error.usernameRule': 'Von {min} bis {max} Zeichen: Buchstaben ohne Akzente, Ziffern, - und _.',
   'signup.error.rateLimited': 'Zu viele Registrierungsversuche. Versuche es später erneut.',
   'signup.error.rateLimitedIn.one': 'Zu viele Registrierungsversuche. Versuche es in einer Minute erneut.',
@@ -49,7 +49,7 @@ const deSignup = {
   'signup.legal': 'Wenn du fortfährst, stimmst du den {terms} und der {privacy} zu.',
   'signup.legal.terms': 'Nutzungsbedingungen',
   'signup.legal.privacy': 'Datenschutzerklärung',
-  'signup.haveAccount': 'Ich habe schon ein Konto',
+  'signup.haveAccount': 'Bei meinem Konto anmelden',
   'signup.country.title': 'Land',
   'signup.country.search': 'Land suchen',
   'signup.country.none': 'Kein Land passt zu „{query}“.',

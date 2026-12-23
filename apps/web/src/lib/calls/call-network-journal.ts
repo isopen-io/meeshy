@@ -18,6 +18,9 @@ import type { SurvivalStage } from './call-survival';
  * changé ; la fiche d'appel en lit le résumé et la chronologie.
  */
 
+/** `suspended` n'existe plus au moteur : un journal déjà gardé peut encore le porter, et se relit. */
+export type JournalStage = SurvivalStage | 'suspended';
+
 export type JournalPhase = 'connecting' | 'connected' | 'reconnecting' | 'ended';
 
 export type JournalEvent =
@@ -34,7 +37,7 @@ export type JournalEvent =
       readonly audioKbps: number;
       readonly videoKbps: number;
     }
-  | { readonly at: number; readonly kind: 'survival'; readonly stage: SurvivalStage }
+  | { readonly at: number; readonly kind: 'survival'; readonly stage: JournalStage }
   | { readonly at: number; readonly kind: 'profile'; readonly profile: DataProfile; readonly audioBitrate: number }
   | { readonly at: number; readonly kind: 'path'; readonly path: MediaPath };
 
@@ -43,7 +46,7 @@ const one = <T extends string>(values: Readonly<Record<T, true>>) => (value: unk
 const isLevel = one<ConnectionQualityLevel>({ excellent: true, good: true, fair: true, poor: true });
 const isReason = one<CallEndReason>({ local: true, remote: true, rejected: true, missed: true, connectionLost: true, failed: true, busy: true, permission: true, removed: true });
 const isLink = one<CallMember['link']>({ ringing: true, waiting: true, connecting: true, connected: true, reconnecting: true });
-const isStage = one<SurvivalStage>({ sending: true, frozen: true, suspended: true });
+const isStage = one<JournalStage>({ sending: true, frozen: true, suspended: true });
 const isProfile = one<DataProfile>({ wifi: true, cellular: true, economy: true, degraded: true });
 const isPath = one<MediaPath>({ direct: true, relay: true });
 const isLivePhase = one<Exclude<JournalPhase, 'ended'>>({ connecting: true, connected: true, reconnecting: true });

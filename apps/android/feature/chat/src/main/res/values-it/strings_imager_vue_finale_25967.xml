@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="imager_section_style">Stile</string>
+    <string name="imager_section_content">Contenuto</string>
+    <string name="imager_section_media">Media</string>
+    <string name="imager_section_link">Link</string>
+    <string name="imager_section_format">Formato</string>
+    <string name="imager_facet_models">Modelli</string>
+    <string name="imager_facet_palette">Colori</string>
+    <string name="imager_facet_backdrop">Sfondo</string>
+    <string name="imager_facet_typeface">Carattere</string>
+    <string name="imager_facet_connector">Raccordo</string>
+    <string name="imager_facet_decor">Decoro</string>
+    <string name="imager_facet_compose">Composizione</string>
+    <string name="imager_facet_parts">Elementi</string>
+    <string name="imager_facet_names">Nomi</string>
+    <string name="imager_facet_signature">Firma</string>
+    <string name="imager_facet_language">Lingua</string>
+    <string name="imager_facet_place">Posizione</string>
+    <string name="imager_facet_arrangement">Disposizione</string>
+    <string name="imager_facet_pick">Selezione</string>
+    <string name="imager_facet_framing">Inquadratura</string>
+    <string name="imager_facet_sound">Suono</string>
+    <string name="imager_facet_clip">Estratto</string>
+    <string name="imager_facet_link_form">Forma</string>
+    <string name="imager_facet_aspect">Dimensione</string>
+    <string name="imager_facet_header">Intestazione</string>
+    <string name="imager_facet_tilt">Rotazione</string>
+    <string name="imager_facet_scroll">Scorrimento</string>
+    <string name="imager_part_quote">Citazione</string>
+    <string name="imager_part_text">Testo</string>
+    <string name="imager_parts_last">Serve almeno un elemento</string>
+    <string name="imager_link_form_text">Nel testo</string>
+    <string name="imager_link_form_chip">Etichetta</string>
+    <string name="imager_link_form_card">Scheda</string>
+    <string name="imager_link_form_banner">Banner</string>
+    <string name="imager_place_backdrop">Come sfondo</string>
+    <string name="imager_place_above">Sopra</string>
+    <string name="imager_place_below">Sotto</string>
+    <string name="imager_framing_zoom">Zoom</string>
+    <string name="imager_framing_recenter">Centra</string>
+    <string name="imager_visual_item">Media %1$d</string>
+</resources>

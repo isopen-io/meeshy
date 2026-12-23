@@ -10,12 +10,18 @@ extension UniversalComposerBar {
               mentions: mentionSource != nil, camera: resolvedOnCamera != nil, language: true)
     }
 
+    /// Ce qui s'ouvre avec la ligne, donc ce qui appelle la plaque (#25712) ; la bande au-dessus se dit elle-même.
+    var plateContext: ComposerPlateLaw.Context { .init(recording: effectiveIsRecording, panelOpen: showAttachOptions, quoted: editBanner != nil || replyBanner != nil, attached: customAttachmentsPreview != nil || !allAttachments.isEmpty) }
+
     var linePlacement: ComposerOneLineLayout.Placement {
         ComposerOneLineLayout.placement(.init(
-            stage: oneLine.stage, fieldFocused: oneLine.menuFocus.engaged(fieldFocused: isFocused), wordCount: ComposerOneLineLayout.wordCount(text),
+            stage: oneLine.stage, fieldFocused: lineFocused, wordCount: ComposerOneLineLayout.wordCount(text),
             recording: effectiveIsRecording, audioAttached: hostHoldsVoice || allAttachments.contains { $0.type == .voice },
             hasText: hasText, editing: isEditMode, aboveAddRoom: oneLine.aboveAddRoom, offer: lineOffer))
     }
+
+    var lineFocused: Bool { oneLine.menuFocus.engaged(fieldFocused: isFocused) } // un menu de la ligne garde le focus (#24546)
+    var focusLift: CGFloat { ComposerBarMetrics.controlLift(focused: lineFocused) } // les contrôles restent centrés (#25933)
 
     /// Le rail des durées se montre tant que l'éphémère armé depuis la baguette le reste (#24574) : désarmé
     /// (« Désactivé » ou la baguette), il se retire, et ne revient qu'au prochain armement par la baguette.
@@ -53,13 +59,13 @@ extension UniversalComposerBar {
     func lineMenuPresented(_ open: Bool) {
         guard !open else { return oneLine.menuFocus.rowAppeared(fieldFocused: isFocused) }
         oneLine.menuFocus.rowDisappeared()
-        Task { @MainActor in
+        Task { @MainActor in do {
             try await Task.sleep(for: ComposerLineMenuFocus.settle)
             guard oneLine.menuFocus.handsFocusBack else { return }
             focusTextField()
             try await Task.sleep(for: ComposerLineMenuFocus.handBack)
             oneLine.menuFocus.release()
-        }
+        } catch {} }
     }
 
     /// Le focus du champ change : le rebond, le panneau qui laisse la place au clavier, l'hôte prévenu ; perdu,
@@ -71,29 +77,22 @@ extension UniversalComposerBar {
         onFocusChange?(focused)
         oneLine.menuFocus.focusChanged(focused)
         guard !focused else { return }
-        Task { @MainActor in
+        Task { @MainActor in do {
             try await Task.sleep(for: ComposerLineMenuFocus.echo)
             oneLine.menuFocus.echoEnded()
-        }
+        } catch {} }
     }
 
-    /// La fin du champ : la photo sans focus, la langue avec le focus (A2, A3), rien au-delà (A4, B3).
+    /// La fin du champ : la langue dès la première frappe (A3, #25933), rien au-delà (A4, B3). La caméra est à côté (#25386).
     @ViewBuilder
     var fieldEnd: some View {
-        switch linePlacement.fieldEnd {
-        case .photo:
-            // Pendant une prise, la caméra prendrait le micro : la photo vient de la photothèque (I5).
-            if ComposerVoiceBandLaw.photoDoor(recording: effectiveIsRecording) == .library, let library = onPhotoLibrary {
-                ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: library, onLongPress: library, symbol: "photo",
-                                         label: String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main))
-                    .padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)
-            } else if let openCamera = resolvedOnCamera {
-                ComposerCameraDoorButton(tint: iconTint, onInteraction: onAnyInteraction, onCamera: openCamera, onLongPress: onPhotoLibrary)
-                    .padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)
-            }
-        case .language: languageSelectorPill(onPresentationChange: lineMenuPresented)
-        case .none: EmptyView()
-        }
+        if linePlacement.fieldEnd == .language { languageSelectorPill(onPresentationChange: lineMenuPresented) }
+    }
+
+    /// Le micro à gauche du champ, la caméra à sa droite, hors de son verre (#25386, #25553).
+    func besideDoor(_ side: HorizontalEdge) -> ComposerFieldSideDoors {
+        ComposerFieldSideDoors(placement: linePlacement, recording: effectiveIsRecording, tint: iconTint, onInteraction: onAnyInteraction,
+                               onRecord: startRecording, onCamera: resolvedOnCamera, onLibrary: onPhotoLibrary, side: side)
     }
 
     /// Le panneau d'emojis en grand ; sans onglet emoji, la feuille de stickers de l'hôte (loi 1, #22113).

@@ -65,7 +65,7 @@ internal fun CardPill(label: String, selected: Boolean, onClick: () -> Unit, mod
 
 /** Une tuile du plateau : un contenu de 56 dp et son libellé, l'élue cernée. */
 @Composable
-internal fun CardTile(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+internal fun CardTile(label: String, selected: Boolean, onClick: () -> Unit, captioned: Boolean = true, content: @Composable () -> Unit) {
     val tokens = MeeshyTheme.tokens
     Column(
         modifier = Modifier
@@ -86,7 +86,7 @@ internal fun CardTile(label: String, selected: Boolean, onClick: () -> Unit, con
                 ),
             contentAlignment = Alignment.Center,
         ) { content() }
-        Text(
+        if (captioned) Text(
             label, color = tokens.textPrimary, textAlign = TextAlign.Center, maxLines = 2,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
         )
@@ -95,10 +95,10 @@ internal fun CardTile(label: String, selected: Boolean, onClick: () -> Unit, con
 
 /** La pastille d'une palette : son fond en dégradé, un point à son accent. */
 @Composable
-internal fun CardSwatch(palette: CardPalette, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = CircleShape) {
+internal fun CardSwatch(palette: CardPalette, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = CircleShape, dot: Boolean = true) {
     val colors = remember(palette) { palette.background.map { Color(it.color.toArgb()) } }
     Box(modifier.clip(shape).background(Brush.linearGradient(if (colors.size > 1) colors else colors + colors)), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(Color(palette.accent.toArgb())))
+        if (dot) Box(Modifier.size(10.dp).clip(CircleShape).background(Color(palette.accent.toArgb())))
     }
 }
 

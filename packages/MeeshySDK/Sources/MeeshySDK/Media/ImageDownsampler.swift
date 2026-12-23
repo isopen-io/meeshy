@@ -22,13 +22,22 @@ import ImageIO
 /// `keepsStoredOrientation`, pour un encodeur qui réécrit l'orientation EXIF à
 /// côté des pixels — une photo HDR dont la carte de gain est relative aux
 /// pixels STOCKÉS (#11847). Un affichage ne la demande jamais.
+///
+/// Et une seconde, DÉCLARÉE elle aussi : `allowsEmbeddedThumbnail`, pour la
+/// vignette scellée du Kernel (#25159), qui prend la vignette EMBARQUÉE d'une
+/// photo plutôt que de décoder l'image entière, et vérifie elle-même qu'elle est
+/// assez grande. Un affichage ne la demande jamais non plus.
 public enum ImageDownsampler {
     public static func options(maxPixelSize: CGFloat, decodeImmediately: Bool,
-                               keepsStoredOrientation: Bool = false) -> CFDictionary {
-        [
+                               keepsStoredOrientation: Bool = false,
+                               allowsEmbeddedThumbnail: Bool = false) -> CFDictionary {
+        let origin = allowsEmbeddedThumbnail
+            ? kCGImageSourceCreateThumbnailFromImageIfAbsent
+            : kCGImageSourceCreateThumbnailFromImageAlways
+        return [
             kCGImageSourceShouldCache: false,
             kCGImageSourceShouldCacheImmediately: decodeImmediately,
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            origin: true,
             kCGImageSourceCreateThumbnailWithTransform: !keepsStoredOrientation,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
         ] as CFDictionary
@@ -36,10 +45,12 @@ public enum ImageDownsampler {
 
     public static func thumbnail(source: CGImageSource, index: Int = 0,
                                  maxPixelSize: CGFloat, decodeImmediately: Bool,
-                                 keepsStoredOrientation: Bool = false) -> CGImage? {
+                                 keepsStoredOrientation: Bool = false,
+                                 allowsEmbeddedThumbnail: Bool = false) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, index,
                                             options(maxPixelSize: maxPixelSize, decodeImmediately: decodeImmediately,
-                                                    keepsStoredOrientation: keepsStoredOrientation))
+                                                    keepsStoredOrientation: keepsStoredOrientation,
+                                                    allowsEmbeddedThumbnail: allowsEmbeddedThumbnail))
     }
 
     public static func thumbnail(data: Data, maxPixelSize: CGFloat, decodeImmediately: Bool) -> CGImage? {

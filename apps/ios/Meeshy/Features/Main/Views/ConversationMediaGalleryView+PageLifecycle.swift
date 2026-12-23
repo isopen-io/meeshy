@@ -6,6 +6,7 @@ import MeeshyUI
 extension ConversationMediaGalleryView {
     func handlePageChange(from oldID: String?, to newID: String?) {
         guard let newID, let newIndex = indexByID[newID] else { return }
+        zoomFocus?.show(newID)
 
         // **Le repli se REMET à chaque média.** Feuilleter présente une
         // AUTRE légende ; la garder dépliée ouvrirait en grand un texte que
@@ -28,20 +29,27 @@ extension ConversationMediaGalleryView {
         // le lecteur sur la suivante.
         if oldID != newID, !scenePlaying { scenePlaying = true }
 
-        if let oldID, oldID != newID, let oldIndex = indexByID[oldID] {
-            let oldAtt = allAttachments[oldIndex]
-            if oldAtt.type == .video && videoManager.activeURL == oldAtt.fileUrl {
-                // BUG B (round 4) — `release(urlString:)` (URL-gated) clears
-                // `activeURL` so the underlying conversation bubble's footer
-                // reappears once the gallery closes. Bare `pause()` left
-                // `activeURL` set → `hasPlayingInlineVideo` stayed true.
-                videoManager.release(urlString: oldAtt.fileUrl)
-            }
+        if let oldID, oldID != newID, let oldAtt = indexByID[oldID].map({ allAttachments[$0] }),
+           oldAtt.type == .video, videoManager.activeURL == oldAtt.fileUrl {
+            // BUG B (round 4) — `release(urlString:)` (URL-gated) clears
+            // `activeURL` so the underlying conversation bubble's footer
+            // reappears once the gallery closes. Bare `pause()` left
+            // `activeURL` set → `hasPlayingInlineVideo` stayed true.
+            videoManager.release(urlString: oldAtt.fileUrl)
         }
 
         if oldID != newID { trackImageOpen(leaving: oldID, entering: newID) }
 
         prefetchNeighbors(around: newIndex)
+        syncPlayPauseFade()
+    }
+
+    /// Le bouton central suit la lecture de la page OUVERTE — la commande de la
+    /// galerie pour une scène, le player partagé pour une vidéo (#21858).
+    func syncPlayPauseFade() {
+        playPauseFade = GalleryPlayPauseDriver.resynced(playPauseFade, currentIsScene: currentScene != nil,
+                                                        scenePlaying: scenePlaying,
+                                                        videoIsPlaying: videoManagerIsPlaying)
     }
 
     func dismissGallery() {

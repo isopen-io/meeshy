@@ -45,9 +45,10 @@ const props = (patch: Partial<GameAtlasProps> = {}): GameAtlasProps => ({
 describe('un passeport', () => {
   const html = renderToStaticMarkup(<GameAtlas {...props()} />);
 
-  test('le compte et la barre — la jauge dit le reste, aucune ligne « à découvrir » ne le répète', () => {
+  test('le compte se lit une fois, sur la carte, au-dessus de la barre ; aucune ligne « à découvrir » ne le répète', () => {
     const t = text(html);
-    expect(t).not.toMatch(/4 langues sur \d+/);
+    expect(t.match(/4 langues sur \d+/g)).toHaveLength(1);
+    expect(html).toMatch(/data-game-atlas-count[^>]*>4 langues sur \d+</);
     expect(html).toMatch(/aria-label="4 langues sur \d+"/);
     expect(t).not.toMatch(/à découvrir/);
     expect(html).toContain('role="progressbar"');
@@ -109,5 +110,22 @@ describe('les états', () => {
     const full = atlas({ stamped: 5, total: 5 });
     const html = text(renderToStaticMarkup(<GameAtlas {...props({ atlas: full })} />));
     expect(html).not.toContain('à découvrir');
+  });
+});
+
+const glidingGauges = (html: string): readonly { readonly glides: boolean; readonly jumps: boolean }[] => {
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  return [...host.querySelectorAll('[role="progressbar"]')].map((bar) => ({
+    glides: bar.querySelector('[data-game-gauge-fill]') !== null,
+    jumps: /width:\s*\d/.test(bar.innerHTML),
+  }));
+};
+
+describe('l’Atlas : chaque jauge glisse depuis sa valeur d’avant, jamais un saut de largeur (#25400)', () => {
+  test('toutes les jauges sont la jauge du jeu, translatée', () => {
+    const gauges = glidingGauges(renderToStaticMarkup(<GameAtlas {...props()} />));
+    expect(gauges.length).toBeGreaterThan(0);
+    for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
   });
 });

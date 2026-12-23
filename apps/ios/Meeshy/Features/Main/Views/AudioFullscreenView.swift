@@ -13,12 +13,12 @@ import MeeshyUI
 /// bandeau de langues + sauvegarde) est ainsi la même partout.
 struct AudioFullscreenSource: Identifiable {
     let id: String                       // attachment.id
-    let attachment: MessageAttachment
-    let transcription: MessageTranscription?
+    @Indirect var attachment: MessageAttachment
+    @Indirect var transcription: MessageTranscription?
     let translatedAudios: [MessageTranslatedAudio]
     let originalLanguage: String
     let caption: String
-    let author: ProfileSheetUser
+    @Indirect var author: ProfileSheetUser
     let createdAt: Date
     /// Renseigné uniquement en conversation — permet de scroller vers le
     /// message d'origine à la fermeture. `nil` pour feed/commentaire/réel/post.
@@ -110,7 +110,9 @@ struct AudioFullscreenSource: Identifiable {
             durationMs: attachment.duration ?? 0,
             senderName: authorName,
             senderAvatarURL: authorAvatarURL,
-            receivedAt: createdAt
+            receivedAt: createdAt,
+            audioKind: attachment.audioKind,
+            fileName: attachment.originalName
         )
     }
 }
@@ -191,6 +193,7 @@ struct AudioFullscreenView: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.mediaZoomFocus) private var zoomFocus
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -245,9 +248,9 @@ struct AudioFullscreenView: View {
                     if let idx = AudioFullscreenPaging.index(of: currentPageID, in: newIds), idx != currentIndex { currentIndex = idx }
                 }
                 .adaptiveOnChange(of: currentPageID) { _, newID in
-                    guard let newID,
-                          let newIdx = allAudioItems.firstIndex(where: { $0.id == newID })
+                    guard let newID, let newIdx = allAudioItems.firstIndex(where: { $0.id == newID })
                     else { return }
+                    zoomFocus?.show(allAudioItems[newIdx].attachment.id)
                     if currentIndex != newIdx {
                         currentIndex = newIdx
                         // La rangée d'émojis et la barre visaient la pièce
@@ -582,6 +585,24 @@ extension AudioFullscreenSource {
             conversationId: conversationId
         )
     }
+
+    /// L'audio (legacy) d'une republication : même id que sa file, pour que le
+    /// plein écran reprenne la même session (#21831).
+    static func fromRepostAudio(_ repost: RepostContent, attachmentId: String, audioUrl: String) -> AudioFullscreenSource {
+        fromFeed(
+            media: FeedMedia(id: attachmentId, type: .audio, url: audioUrl, thumbnailColor: repost.authorColor),
+            author: ProfileSheetUser(
+                userId: repost.authorId.isEmpty ? nil : repost.authorId,
+                username: repost.authorUsername ?? repost.author,
+                displayName: repost.author,
+                avatarURL: repost.authorAvatarURL,
+                accentColor: repost.authorColor),
+            originalLanguage: repost.originalLanguage,
+            caption: repost.content,
+            createdAt: repost.timestamp,
+            conversationId: repost.id
+        )
+    }
 }
 
 extension View {
@@ -591,13 +612,13 @@ extension View {
     /// le callback `onFullscreen` de `AudioPlayerView`.
     func audioFullscreenCover(_ source: Binding<AudioFullscreenSource?>,
                               accentColor: String) -> some View {
-        fullScreenCover(item: source) { src in
+        modifier(ZoomCover(item: source, route: MediaZoomRoute(source: { MediaZoomLaw.id(.audio, $0.attachment.id) })) { src in
             AudioFullscreenView(
                 allAudioItems: [src],
                 startAttachmentId: src.attachment.id,
                 contactColor: accentColor
             )
             .contentExitGate(.open) // un son de publication sort ; le défaut est fermé (#9573)
-        }
+        })
     }
 }

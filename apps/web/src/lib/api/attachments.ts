@@ -131,7 +131,12 @@ export function reportAttachmentStatus(
 }
 
 export async function uploadAttachments(
-  params: ConversationsDeps & { readonly pending: readonly PendingUpload[]; readonly signal?: AbortSignal },
+  params: ConversationsDeps & {
+    readonly pending: readonly PendingUpload[];
+    readonly signal?: AbortSignal;
+    /** Les octets partis du lot (#25141) — le corps multipart part par `XMLHttpRequest`, qui les mesure. */
+    readonly onUploadProgress?: (sent: number, total: number) => void;
+  },
 ): Promise<ApiResult<{ readonly attachments: readonly Attachment[] }>> {
   if (params.pending.length === 0) return { ok: true, data: { attachments: [] } };
 
@@ -145,6 +150,7 @@ export async function uploadAttachments(
     body: formDataOf(params.pending),
     timeoutMs: UPLOAD_TIMEOUT_MS,
     ...(params.signal !== undefined ? { signal: params.signal } : {}),
+    ...(params.onUploadProgress !== undefined ? { onUploadProgress: params.onUploadProgress } : {}),
   });
 }
 

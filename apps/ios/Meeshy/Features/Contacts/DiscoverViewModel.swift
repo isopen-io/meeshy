@@ -13,7 +13,12 @@ final class DiscoverViewModel: ObservableObject {
     @Published var searchResults: [UserSearchResult] = []
     @Published var searchQuery: String = ""
     @Published var loadState: LoadState = .idle
-    @Published var emailText: String = ""
+    @Published var emailText: String = "" {
+        didSet { if !emailText.isEmpty { invitedEmail = nil } }
+    }
+    /// L'adresse que la dernière invitation a atteinte : la carte le dit sous son bouton
+    /// « Envoyer », jamais un toast en haut de l'écran. Effacée dès qu'on tape la suivante.
+    @Published private(set) var invitedEmail: String?
     /// La personne a quitté le champ (ou validé au clavier) : la ligne d'aide peut parler.
     @Published var hasLeftEmailField = false
     @Published private(set) var isSendingInvite = false
@@ -103,12 +108,13 @@ final class DiscoverViewModel: ObservableObject {
         guard !isSendingInvite, emailVerdict == .valid else { return }
         let email = EmailInvitationAddressRule.normalized(emailText)
         isSendingInvite = true
+        invitedEmail = nil
         lastInvitationRefusal = nil
         do {
             try await friendService.sendEmailInvitation(email: email)
-            FeedbackToastManager.shared.showSuccess(String(localized: "contacts.discover.invite.sent", defaultValue: "Invitation envoyée à \(email)", bundle: .main))
             emailText = ""
             hasLeftEmailField = false
+            invitedEmail = email
             HapticFeedback.success()
         } catch {
             let refusal = EmailInvitationRefusal.classify(error)

@@ -29,6 +29,8 @@ struct OptimisticMediaDraft {
     let originalLanguage: String
     let sticker: MessageSticker?
     let protection: MessageProtectionIntent
+    /// Le lieu qui part avec la bulle texte d'un lot de pièces : la carte se pose au tap, pas à l'écho.
+    var location: SharedPlace? = nil
 }
 
 typealias ThreadCacheMerge = @Sendable @concurrent (_ conversationId: String, _ mutate: @Sendable ([Message]) -> [Message]) async -> Void
@@ -256,6 +258,7 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
             replyToJson: draft.replyReference.flatMap(encodedReplyReference),
             attachmentsJson: attachmentsJson,
             stickerJson: OptimisticRecordColumns.stickerJson(draft.sticker, id: tempId),
+            locationJson: OptimisticRecordColumns.locationJson(draft.location, id: tempId),
             protection: draft.protection,
             sealedEndToEnd: author.writesEndToEnd,
             now: now
@@ -272,7 +275,8 @@ struct OptimisticMessageStager: OptimisticMessageStagerProviding {
             at: now,
             attachments: draft.attachments,
             ephemeralDuration: draft.protection.ephemeralDurationSeconds,
-            originalLanguage: draft.originalLanguage
+            originalLanguage: draft.originalLanguage,
+            location: draft.location
         )
         Task.detached(priority: .userInitiated) {
             do {

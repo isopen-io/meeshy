@@ -466,6 +466,16 @@ describe('appel de groupe', () => {
     expect(h.call()?.phase.kind).toBe('connected');
   });
 
+  test('les liens d’un appel de groupe reprennent avec les bornes du maillage, ceux d’un duo gardent les leurs (#25361)', async () => {
+    const group = harness();
+    await group.engine.start({ ...DIRECT, isGroup: true });
+    group.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: 'u-a', username: 'a' } });
+    expect(group.links[0]?.deps.cadence).toBe('mesh');
+    const duo = harness();
+    await duo.engine.start(DIRECT);
+    expect(duo.links[0]?.deps.cadence).toBeUndefined();
+  });
+
   test('un lien perdu dans un groupe retire le membre, pas l’appel', async () => {
     const h = harness();
     await h.engine.start({ ...DIRECT, isGroup: true });

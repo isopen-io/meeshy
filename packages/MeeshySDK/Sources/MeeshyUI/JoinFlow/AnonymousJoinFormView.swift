@@ -4,11 +4,13 @@ import MeeshySDK
 
 public struct AnonymousJoinFormView<ViewModel: JoinFlowModeling>: View {
     @ObservedObject var viewModel: ViewModel
+    let onClose: (() -> Void)?
     let onBack: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @FocusState private var focusedField: FormField?
+    @Environment(\.dismiss) private var dismiss
 
     private var isDark: Bool { theme.mode.isDark }
 
@@ -16,8 +18,12 @@ public struct AnonymousJoinFormView<ViewModel: JoinFlowModeling>: View {
         case firstName, lastName, username, email
     }
 
-    public init(viewModel: ViewModel, onBack: @escaping () -> Void) {
+    /// - Parameters:
+    ///   - onClose: ce que fait le ✕ de l'en-tête ; par défaut, la feuille se referme.
+    ///   - onBack: le retour vers l'accueil de l'invitation, offert seulement quand on en vient.
+    public init(viewModel: ViewModel, onClose: (() -> Void)? = nil, onBack: @escaping () -> Void) {
         self.viewModel = viewModel
+        self.onClose = onClose
         self.onBack = onBack
     }
 
@@ -31,34 +37,34 @@ public struct AnonymousJoinFormView<ViewModel: JoinFlowModeling>: View {
                 submitButton
             }
             .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.top, MeeshySpacing.sm)
+            .padding(.top, MeeshySpacing.lg)
             .padding(.bottom, MeeshySpacing.xxxl)
         }
     }
 
     // MARK: - Header
 
+    /// UNE rangée : le ✕ en tête à gauche, à la même place que sur les autres phases du flux, le titre, puis le
+    /// retour vers l'accueil — offert seulement quand on en vient : hors accueil, il fermerait la feuille comme le ✕.
     private var formHeader: some View {
-        VStack(spacing: MeeshySpacing.sm) {
-            HStack {
-                Button(action: onBack) {
-                    HStack(spacing: MeeshySpacing.xs + 2) {
-                        Image(systemName: "chevron.backward")
-                            .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                        Text(String(localized: "joinFlow.form.back", defaultValue: "Retour", bundle: .module))
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                    }
-                    .foregroundStyle(MeeshyColors.indigo400)
-                    .meeshyTapTarget()
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            HStack(spacing: MeeshySpacing.md) {
+                MeeshyGlassButton(systemImage: "xmark",
+                                  label: String(localized: "joinFlow.close.accessibilityLabel", defaultValue: "Fermer", bundle: .module),
+                                  size: .s36, tone: .theme, action: { close() })
+
+                Text(String(localized: "joinFlow.form.title", defaultValue: "Rejoindre la conversation", bundle: .module))
+                    .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold, design: .rounded))
+                    .foregroundStyle(theme.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if viewModel.entry == .landing {
+                    MeeshyGlassButton(systemImage: "chevron.backward",
+                                      label: String(localized: "joinFlow.form.back", defaultValue: "Retour", bundle: .module),
+                                      size: .s36, tone: .theme, action: onBack)
                 }
-
-                Spacer()
             }
-
-            Text(String(localized: "joinFlow.form.title", defaultValue: "Rejoindre la conversation", bundle: .module))
-                .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))
-                .foregroundStyle(theme.textPrimary)
-                .frame(maxWidth: .infinity, alignment: .leading)
 
             if let title = viewModel.linkInfo?.conversation.title {
                 Text(title)
@@ -67,6 +73,11 @@ public struct AnonymousJoinFormView<ViewModel: JoinFlowModeling>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func close() {
+        guard let onClose else { return dismiss() }
+        onClose()
     }
 
     // MARK: - Required Fields
@@ -302,43 +313,11 @@ public struct AnonymousJoinFormView<ViewModel: JoinFlowModeling>: View {
     // MARK: - Submit Button
 
     private var submitButton: some View {
-        Button {
-            Task { await viewModel.submitJoin() }
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                if viewModel.isSubmitting {
-                    ProgressView()
-                        .tint(.white)
-                } else {
-                    Image(systemName: "arrow.forward.circle.fill")
-                        .font(MeeshyFont.relative(MeeshyIconSize.lg))
-                    Text(String(localized: "joinFlow.form.submit", defaultValue: "Rejoindre", bundle: .module))
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
-                }
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.lg)
-            .background(
-                Group {
-                    if viewModel.isFormValid {
-                        MeeshyColors.brandGradient
-                    } else {
-                        LinearGradient(
-                            colors: [Color.gray.opacity(0.4), Color.gray.opacity(0.3)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    }
-                }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
-            .shadow(
-                color: viewModel.isFormValid ? MeeshyColors.indigo500.opacity(0.3) : .clear,
-                radius: MeeshyShadow.strong.radius, x: 0, y: 6
-            )
-        }
-        .disabled(!viewModel.isFormValid || viewModel.isSubmitting)
-        .padding(.top, MeeshySpacing.sm)
+        let isSubmitting = viewModel.isSubmitting
+        return MeeshyButton(String(localized: "joinFlow.form.submit", defaultValue: "Rejoindre", bundle: .module),
+                            systemImage: "arrow.forward.circle.fill", kind: .primary, size: .s56, width: .fill,
+                            isPending: isSubmitting, action: { Task { await viewModel.submitJoin() } })
+            .disabled(!viewModel.isFormValid || isSubmitting)
+            .padding(.top, MeeshySpacing.sm)
     }
 }

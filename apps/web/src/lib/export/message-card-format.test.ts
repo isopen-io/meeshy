@@ -96,6 +96,15 @@ describe('le format par défaut d’une carte d’export', () => {
     expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, null)).toBe(false);
   });
 
+  test('la forme et la place du lien se relisent ; un défaut d’avant prend la carte, sous le texte', () => {
+    const kept = parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, linkForm: 'banner', linkPlace: 'above' }));
+    expect([kept?.linkForm, kept?.linkPlace]).toEqual(['banner', 'above']);
+    const { linkForm: _form, linkPlace: _place, ...before } = INITIAL_MESSAGE_CARD_FORMAT;
+    const older = parseMessageCardFormat(JSON.stringify(before));
+    expect([older?.linkForm, older?.linkPlace]).toEqual(['card', 'below']);
+    expect(sameMessageCardFormat(INITIAL_MESSAGE_CARD_FORMAT, { ...INITIAL_MESSAGE_CARD_FORMAT, linkForm: 'chip' })).toBe(false);
+  });
+
   test('par défaut, les auteurs sont nommés et personne n’est anonymisé', () => {
     expect(INITIAL_MESSAGE_CARD_FORMAT.showAuthors).toBe(true);
     expect(INITIAL_MESSAGE_CARD_FORMAT.anonymizeQuoted || INITIAL_MESSAGE_CARD_FORMAT.anonymizeReply).toBe(false);

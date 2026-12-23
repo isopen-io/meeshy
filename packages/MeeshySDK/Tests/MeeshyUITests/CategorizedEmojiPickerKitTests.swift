@@ -1,4 +1,5 @@
 import XCTest
+@testable import MeeshyUI
 
 /// La feuille de réactions catégorisée (ouverte depuis le « + » des réactions
 /// rapides du fil) suit le kit : verre `meeshyGlass`, mouvements par les jetons
@@ -26,7 +27,15 @@ final class CategorizedEmojiPickerKitTests: XCTestCase {
         let sheet = try sheetSource()
         XCTAssertFalse(sheet.contains(".adaptiveGlass("))
         XCTAssertFalse(sheet.contains(".spring("))
-        XCTAssertTrue(sheet.contains(".meeshyGlass(in: Rectangle())"))
+        XCTAssertTrue(sheet.contains(".meeshyGlass(in: Rectangle(), tone: Self.glassTone(for: style))"))
+    }
+
+    /// #25193 — au ton par défaut (`deep`), le Liquid Glass se rend en sombre :
+    /// la feuille claire ouverte par « Plus de réactions » montait sous un
+    /// voile gris. Le style clair suit le thème, le sombre garde le verre profond.
+    func test_glassTone_lightStyleFollowsTheTheme_darkStyleStaysDeep() {
+        XCTAssertEqual(CategorizedEmojiPickerSheet.glassTone(for: .light), .theme)
+        XCTAssertEqual(CategorizedEmojiPickerSheet.glassTone(for: .dark), .deep)
     }
 
     func test_sheet_readsBothReduceMotionSwitches() throws {

@@ -11,20 +11,20 @@ final class ContentLinkCardActionTests: XCTestCase {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     func test_tapGate_francTap_opens() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
 
         XCTAssertTrue(gate.tapOpens(at: Self.now))
     }
 
     func test_tapGate_pressHeldToTheLongPressDelay_opensNothingAtRelease() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
         gate.held(at: Self.now)
 
         XCTAssertFalse(gate.tapOpens(at: Self.now.addingTimeInterval(1.2)))
     }
 
     func test_tapGate_theHoldIsConsumed_theNextFrancTapOpens() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
         gate.held(at: Self.now)
         _ = gate.tapOpens(at: Self.now.addingTimeInterval(0.6))
 
@@ -32,15 +32,15 @@ final class ContentLinkCardActionTests: XCTestCase {
     }
 
     func test_tapGate_aStaleHoldNeverSwallowsALaterTap() {
-        var gate = ContentLinkCardTapGate()
+        var gate = CardTapGate()
         gate.held(at: Self.now)
 
-        XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(ContentLinkCardTapGate.staleAfter + 1)))
+        XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(CardTapGate.staleAfter + 1)))
     }
 
     func test_tapGate_holdsNoLongerThanTheShortestLongPressOfTheThread() {
-        XCTAssertEqual(ContentLinkCardTapGate.holdDuration, MessagePressClaim.pieceMinimumDuration)
-        XCTAssertLessThan(ContentLinkCardTapGate.holdDuration, MessagePressClaim.rowMinimumDuration)
+        XCTAssertEqual(CardTapGate.holdDuration, MessagePressClaim.pieceMinimumDuration)
+        XCTAssertLessThan(CardTapGate.holdDuration, MessagePressClaim.rowMinimumDuration)
     }
 
     func test_card_mediaTapsGoThroughTheGate_andTheCaptionNoLongerNavigates() throws {
@@ -155,7 +155,8 @@ final class ContentLinkCardActionTests: XCTestCase {
         XCTAssertTrue(actions.contains("[ShareAction.shareOut, .save, .copyLink, .copyText, .imager]"))
     }
 
-    /// Plus aucun « Partager » de premier niveau sur un post, un réel ou une story : leurs ⋯ disent « Envoyer ».
+    /// Plus aucun « Partager » de premier niveau sur un post, un réel ou une story : ils disent « Envoyer ».
+    /// La carte du fil et le détail le disent par le bouton de leur barre d'action, que le ⋯ ne redit pas (#21859).
     func test_contentMenus_sayEnvoyer_neverPartager() throws {
         let menus = [
             "Meeshy/Features/Main/Views/FeedPostCard+Header.swift",
@@ -164,11 +165,30 @@ final class ContentLinkCardActionTests: XCTestCase {
             "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift",
             "Meeshy/Features/Main/Views/PostDetailView+ShareLink.swift",
         ]
-        for path in menus {
+        let senders = [
+            "Meeshy/Features/Main/Views/FeedPostActionsBar.swift",
+            "Meeshy/Features/Main/Views/ReelFeedCard.swift",
+            "Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift",
+            "Meeshy/Features/Stories/Views/StoryViewerView+Header.swift",
+            "Meeshy/Features/Main/Views/PostDetailView+Actions.swift",
+        ]
+        for path in menus + senders {
             let source = try AppSourceGuard.unit(path)
             XCTAssertFalse(source.contains(#""feed.post.share", defaultValue: "Partager""#), path)
             XCTAssertFalse(source.contains(#""feed.post.detail.share", defaultValue: "Partager""#), path)
-            XCTAssertTrue(source.contains(#""feed.post.send", defaultValue: "Envoyer""#), path)
         }
+        for path in senders {
+            let source = try AppSourceGuard.unit(path)
+            XCTAssertTrue(source.contains(#""feed.post.send", defaultValue: "Envoyer""#)
+                || source.contains(#""reels.action.send", defaultValue: "Envoyer""#), path)
+        }
+    }
+
+    /// #25759 — la carte d'un contenu se transfère : le mot et la flèche du menu d'un message.
+    func test_cardSendButton_saysForwardWithTheForwardArrow() throws {
+        XCTAssertEqual(ContentLinkCardCopy.send, MessageActionVerb.forward.label)
+        let face = try AppSourceGuard.unit("Meeshy/Features/Main/Components/ContentCard/ContentLinkCardFaceOverlay.swift")
+        XCTAssertTrue(face.contains("Image(systemName: MessageActionVerb.forward.filledSymbol)"))
+        XCTAssertFalse(face.contains("paperplane"))
     }
 }

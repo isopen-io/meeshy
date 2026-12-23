@@ -23,6 +23,7 @@ import {
 import type { ActiveMember } from '@/lib/view/top-active-members';
 import { useHeaderMemory } from '@/lib/view/use-header-memory';
 import { createActMounter } from '@/test-support/act-mount';
+import { createManualClock } from '@/test-support/manual-clock';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { EngagementPill } from './engagement-pill';
@@ -332,14 +333,16 @@ describe('HeaderFlame — « 🔥 M » et son effet', () => {
   });
 
   test('la valeur d’avant l’envoi tient jusqu’à ce que la lueur rejoigne la flamme, puis monte (#9044)', async () => {
+    const clock = createManualClock();
     const at = (today: number, replay: number) => (
-      <HeaderFlame snapshot={snapshot({ todayPoints: today })} replay={replay} releaseAfterMs={30} onDismiss={() => undefined} />
+      <HeaderFlame snapshot={snapshot({ todayPoints: today })} replay={replay} releaseAfterMs={30} schedule={clock.schedule} onDismiss={() => undefined} />
     );
     const host = await mounter.mount(at(12, 0));
     await mounter.rerender(host, at(12, 1));
     await mounter.rerender(host, at(15, 1));
+    await act(async () => clock.advance(29));
     expect(host.querySelector('[data-header-flame]')?.getAttribute('data-header-flame')).toBe('12');
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await act(async () => clock.advance(1));
     await mounter.settle();
     expect(host.querySelector('[data-header-flame]')?.getAttribute('data-header-flame')).toBe('15');
   });

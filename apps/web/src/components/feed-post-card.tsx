@@ -368,14 +368,37 @@ const hostsOf = ({ onGesture, onShare, onComment, onRepost }: CardHosts, model: 
   ...(onRepost !== undefined && model.repostClosed !== true ? { onRepost } : {}),
 });
 
+/** LA BAGUETTE « IMAGER » (#16393, #21836) — le toucher ouvre l'atelier,
+ * l'appui long l'export rapide. Les deux natures de carte la posent pareil. */
+const imagerHandlersOf = (hosts: CardHosts, model: FeedCardModel): { readonly onImager?: () => void; readonly onImagerQuick?: () => void } =>
+  hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model), onImagerQuick: () => void imagerReel(model, { quick: true }) } : {};
+
 /** LE « ⋯ » D'UNE CARTE (#7533) — la MÊME pose pour les deux natures, seul le
- * fond change (`tone`). `null` sans hôte de menu. */
+ * fond change (`tone`). `null` sans hôte de menu. Ce que la rangée porte quitte
+ * le ⋯ : « Imager » (#21864), « Partager » et le signet (#25982). */
 function CardMenu({ model, isDetail, tone, hosts }: { readonly model: FeedCardModel; readonly isDetail: boolean; readonly tone: 'card' | 'overlay'; readonly hosts: CardHosts }) {
   if (hosts.menu === undefined) return null;
   return (
-    <ModelPostMenu model={model} isDetail={isDetail} tone={tone} menu={hosts.menu} onShare={hosts.onShare} onGesture={hosts.onGesture} />
+    <ModelPostMenu
+      model={model}
+      isDetail={isDetail}
+      tone={tone}
+      menu={hosts.menu}
+      onShare={hosts.onShare}
+      onGesture={hosts.onGesture}
+      {...railActionsOf(hosts, model)}
+    />
   );
 }
+
+/** CE QUE LA RANGÉE DE LA CARTE PORTE DÉJÀ (#25982) — les mêmes conditions que
+ * `FeedActionsRow` : « Partager » avec son hôte, le signet avec `onGesture`, la
+ * baguette avec `imagerHandlersOf`. */
+const railActionsOf = (hosts: CardHosts, model: FeedCardModel): { readonly shareInRail: boolean; readonly bookmarkInRail: boolean; readonly imagerInRail: boolean } => ({
+  shareInRail: hosts.onShare !== undefined,
+  bookmarkInRail: hosts.onGesture !== undefined,
+  imagerInRail: imagerHandlersOf(hosts, model).onImager !== undefined,
+});
 
 function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly model: FeedCardModel; readonly impressionRef: (node: Element | null) => void; readonly openOrigin: OpenOrigin | null } & CardHosts) {
   const poster = reelPosterOf(model);
@@ -466,7 +489,14 @@ function FeedReelCard({ model, impressionRef, openOrigin, ...hosts }: { readonly
           </div>
         ) : null}
         <div className="pointer-events-auto">
-          <FeedActionsRow postId={model.id} stats={model.stats} viewer={model.viewer} tone="onDark" {...hostsOf(hosts, model)} />
+          <FeedActionsRow
+            postId={model.id}
+            stats={model.stats}
+            viewer={model.viewer}
+            tone="onDark"
+            {...hostsOf(hosts, model)}
+            {...imagerHandlersOf(hosts, model)}
+          />
         </div>
       </div>
     </div>
@@ -783,7 +813,7 @@ export function FeedPostCard({ model, preferredLanguages, onOpenScene, registerS
           viewer={model.viewer}
           tone="onLight"
           {...hostsOf(hosts, model)}
-          {...(hosts.menu !== undefined && publicationImageable(model) ? { onImager: () => void imagerReel(model) } : {})}
+          {...imagerHandlersOf(hosts, model)}
         />
       </div>
       {isDetail ? null : <FeedCommentsPreview model={model} onComment={hosts.onComment} />}

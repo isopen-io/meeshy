@@ -117,6 +117,9 @@ struct ReelAudioControl: View {
     /// Shared engine (owned by `ReelPageView`) so the hero transcript
     /// (`ReelAudioView` → `MediaTranscriptionView`) tracks the SAME playback.
     let player: AudioPlaybackManager
+    /// La couleur de contexte de la page (l'auteur), la même que le transcript :
+    /// une seule couleur d'accent par écran (#25461).
+    let accentColor: String
     var onFullscreen: () -> Void = {}
 
     private var attachment: MeeshyMessageAttachment { media.toMessageAttachment() }
@@ -125,8 +128,8 @@ struct ReelAudioControl: View {
         AudioAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
             AudioPlayerView(
                 attachment: attachment,
-                context: .messageBubble,
-                accentColor: media.thumbnailColor,
+                context: .messageBubble, showsProgressText: false,
+                accentColor: accentColor,
                 translatedAudios: media.translatedAudios,
                 onFullscreen: onFullscreen,
                 externalLanguage: $selectedLanguage,

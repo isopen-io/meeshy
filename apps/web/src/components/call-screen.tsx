@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { CallRowsKit } from '@/components/call-control-actions';
 import { CallControlPill, loadDeck } from '@/components/call-control-pill';
 import { CallButton } from '@/components/call-glass-button';
+import { OptionalChunk } from '@/components/optional-chunk';
 import { CallLiveFrameStatusSlot, CallLiveFrameSurfaceSlot, liveFrameHold, liveFrameShown, liveFrameStatusPresent, useLiveFrameState } from '@/components/call-live-frame-slots';
 import { PeerSpeechRing } from '@/components/call-camera-off';
 import { Portrait } from '@/components/call-portrait';
@@ -15,7 +16,9 @@ import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPrev
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
+import { CallPreviewConsentToggles } from '@/components/call-preview-consent';
 import { callActions } from '@/lib/calls/call-actions';
+import { PREVIEW_EXPOSURE_KEY, previewExposure } from '@/lib/calls/call-preview-exposure';
 import type { EffectsCategory } from '@/lib/calls/call-effects-mode-rule';
 import { once, preloadedView } from '@/lib/calls/preloaded-view';
 import { callControlSet, cameraSwitchOf, isVideoScene, tapStowsChrome, type CameraSwitch } from '@/lib/calls/call-controls';
@@ -29,7 +32,7 @@ import { selfTileCornerFor, selfTileFootprint, selfTileScaleFor, selfTileStore }
 import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color';
 import { autoSharer, resolveSpotlight, type FullScreenLevel } from '@/lib/calls/call-spotlight';
 import type { CallCaption } from '@/lib/calls/call-captions';
-import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
+import { formatCallClock, type ActiveCall, type CallPhase } from '@/lib/calls/call-store';
 import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
@@ -153,6 +156,12 @@ const CallPeerAlerts = peerAlerts.View;
 /* Les icônes d'état (#24129) ont leur chunk (#18528) : chargées dès que l'appel vit, car un réseau perdu ne les chargerait plus. */
 const stateIconRow = preloadedView(() => import('./call-state-icon-row').then((module) => module.CallStateIconRow));
 const CallStateIconRow = stateIconRow.View;
+
+/** L'appel VIT — tout sauf la sonnerie et la fin : l'écran y peint sa pilule, et la rangée des icônes d'état avec elle. */
+export const isLivePhase = (phase: CallPhase['kind']): boolean => phase !== 'ended' && phase !== 'incoming';
+
+/** Les icônes d'état, prêtes avant le premier rendu de l'écran : un échec de chargement se tait, la rangée s'effacera d'elle-même (`OptionalChunk`). */
+export const loadStateIcons = (): Promise<void> => stateIconRow.load().then(() => undefined, () => undefined);
 const CallPreview = lazy(() => loadPreview().then((module) => ({ default: module.CallPreview })));
 const CallPreviewSound = lazy(() => loadPreview().then((module) => ({ default: module.CallPreviewSound })));
 
@@ -378,20 +387,20 @@ export function CallTopBannerStack({ call, present, language, hidden, liveFrame,
   const item: Readonly<Partial<Record<TopBanner, ReactNode>>> = {
     'screen-share': null,
     recording: <div key="recording" aria-hidden style={{ height: recordingSlotHeight(card) }} data-call-banner-slot="recording" />,
-    /* La capsule de capture, puis les pastilles de service : toujours montées à leur place d'ordre, elles entrent par le haut et y repartent comme le bandeau de partage (R1.6), et se retiennent le temps de repartir. Voisines dans l'ordre, un seul maillon du chunk les pose ; « Vidéo réduite » se range avec les commandes, la capture non (R1) ; « En attente » ne s'allume pas sur le web (aucun état d'attente). */
+    /* La capsule de capture, puis les pastilles de service : toujours montées à leur place d'ordre, elles entrent par le haut et y repartent comme le bandeau de partage (R1.6), et se retiennent le temps de repartir. Voisines dans l'ordre, un seul maillon du chunk les pose ; « Vidéo réduite » se range avec les commandes, la capture non (R1) ; « En attente » (le micro repris par le système, #18397) se range de même. */
     capture: (
-      <Suspense key="capture" fallback={null}>
+      <OptionalChunk key="capture">
         <CallServiceBanners call={call} capturing={present.capture === true} hidden={hidden} language={language} />
-      </Suspense>
+      </OptionalChunk>
     ),
     'live-frame': <CallLiveFrameStatusSlot key="live-frame" language={language} state={liveFrame} load={loadFrameStudio} />,
   };
   return (
     <div ref={stack} className="relative z-30 flex flex-col items-center gap-2 empty:hidden [&>*]:max-w-[var(--call-banner-max)]" style={maxWidth === null ? reserveEnd : ({ ...reserveEnd, '--call-banner-max': `${maxWidth}px` } as CSSProperties)} data-call-banner-stack="" {...reserve}>
       {sharedOnce.current ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallScreenShareBanner sharing={present['screen-share'] === true} language={language} hidden={hidden} />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {orderedTopBanners({ ...present, capture: true }).map((banner) => item[banner])}
     </div>
@@ -422,7 +431,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const statusKey = callStatusKey(call);
   const hintKey = callStatusHintKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
-  const live = phase !== 'ended' && phase !== 'incoming';
+  const live = isLivePhase(phase);
   const rang = useRef(phase === 'incoming');
   if (phase === 'incoming') rang.current = true;
   const endedClock = phase === 'ended' && call.endedDurationSec !== null && call.endedDurationSec > 0 ? formatCallClock(call.endedDurationSec) : null;
@@ -483,12 +492,17 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const pillPanel = chrome.panel !== null && panelInThePill(chrome.panel) ? chrome.panel : null;
   const grown = unfoldsPill(disposition, shown);
 
+  /* Les icônes d'état se chargent au MONTAGE, avant `live` : un appel sortant qui sonne les a déjà, et le « micro coupé » du premier rendu connecté se peint avec l'écran, comme sur iOS (#24632). */
+  useEffect(() => {
+    void stateIconRow.load().catch(() => undefined);
+    void peerAlerts.load().catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     if (!live) return undefined;
     void loadActions().catch(() => undefined);
     void loadRails().catch(() => undefined);
     void loadFloatingPill().catch(() => undefined);
-    void stateIconRow.load().catch(() => undefined);
     return whenIdle(prefetchCallChunks);
   }, [live]);
 
@@ -530,6 +544,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const clock = statusKey === null ? <CallClock call={call} active={joined} /> : endedClock;
   /* P17.2, P17.13 : un appel VIDÉO qui sonne se lit dans l'ordre de la planche — la puce de verre « Appel vidéo entrant » (caméra), le nom, puis la puce « Activer le son » quand l'appelant s'écoute. */
   const videoRinging = phase === 'incoming' && call.media === 'video';
+  const exposure = previewExposure(call);
   const status = (
     <span role="status" aria-live="polite">
       {statusKey === null ? null : t(statusKey)}
@@ -557,9 +572,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         {call.title}
       </h2>
       {phase === 'incoming' ? <CallIncomingNote call={call} language={language} /> : null}
-      {phase === 'outgoing' && call.previewed ? (
+      {phase === 'outgoing' && exposure !== 'nothing' ? (
         <p className={STAGE_CHIP} data-call-previewed="">
-          {translate(language, call.media === 'video' ? 'call.preview.seenBy' : 'call.preview.heardBy', { name: call.title })}
+          {translate(language, PREVIEW_EXPOSURE_KEY[exposure], { name: call.title })}
         </p>
       ) : null}
       {videoRinging ? null : (
@@ -580,19 +595,23 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         </p>
       )}
       {videoRinging && call.preview !== null ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallPreviewSound language={language} kit={PREVIEW_KIT} audible={audible} onAudible={setAudible} />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       </div>
     </div>
   );
 
   const pillRow = live ? (
-    <Suspense fallback={null}>
-      <CallStateIconRow call={call} layout={layout} language={language} />
-      <CallPeerAlerts members={call.members} language={language} />
-    </Suspense>
+    <>
+      <OptionalChunk>
+        <CallStateIconRow call={call} layout={layout} language={language} />
+      </OptionalChunk>
+      <OptionalChunk>
+        <CallPeerAlerts members={call.members} language={language} />
+      </OptionalChunk>
+    </>
   ) : null;
 
   const present = usePresentBanners(call, live, liveFrame);
@@ -643,9 +662,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const incomingControls = <CallIncomingAnswer call={call} language={language} onAccept={callActions.accept} onDecline={callActions.decline} onDeclineMessage={() => setDeclineOpen(true)} colorOf={personColor} />;
 
   const endedView = (
-    <Suspense fallback={null}>
+    <OptionalChunk>
       <CallEndedControls call={call} language={language} />
-    </Suspense>
+    </OptionalChunk>
   );
 
   const overlayVideo = layout === 'video-duo' || layout === 'screen';
@@ -661,9 +680,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     panels.toggle('journal');
   };
   const captionsOf = (slot: 'captions' | 'captionsAlone', visible: boolean): ReactNode => (
-    <Suspense fallback={null}>
+    <OptionalChunk>
       <CallCaptionsSlot slot={slot} shown={visible} call={call} language={language} colorOf={colorOf} onOpenJournal={joined && slot === 'captions' ? openJournalFromCaptions : undefined} />
-    </Suspense>
+    </OptionalChunk>
   );
   const standaloneCaptions = (): ReactNode => (
     <div className={`${PILL_TEXT_WIDTH_CLASS} relative z-10 mx-auto`} data-call-captions-band="">
@@ -720,6 +739,8 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     ) : held.mode === 'montage' ? (
       <CallMontageMode language={language} onExit={exitMode} stage={() => root.current} call={call} loadFrames={loadFrameStudio} hold={liveFrameHold(call, liveFrame)} leaving={held.leaving} onGone={held.gone} colorAvailable={support.color} blurAvailable={support.blur} onAddLook={offer.effects ? openEffectsOn : undefined} />
     ) : null;
+  /* Le mode qui se charge, ou qui ne viendra pas : sa coquille garde « Fermer », car le mode range la pilule et ne doit jamais enfermer (#24632). */
+  const modeShell = held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />;
   /* LE CHROME SE RANGE VERS SES BORDS, ET REVIENT PAR LE MÊME CHEMIN (G1.11, G2.8, #17406) : l'en-tête par le haut, la pilule par le bas, les bandeaux en fondu (`data-call-stow`, `call-motion.css`). Il ne retire JAMAIS le doigt à un bouton encore visible (#8735) : rangés d'un toucher, ils deviennent `invisible` à la FIN du mouvement, et reviennent d'un coup. Sous « Réduire les animations » : un fondu court, sans déplacement (`useStowFade`). */
   useStowFade(root, hidden);
   useViewMotion(root, motion);
@@ -745,9 +766,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
       {...(motion?.leaving ? LEAVING : {})}
     >
       {call.preview === null ? null : (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <CallPreview stream={call.preview} language={language} kit={PREVIEW_KIT} audible={audible} onAudible={setAudible} soundInHeader={videoRinging} />
-        </Suspense>
+        </OptionalChunk>
       )}
       {overlayVideo ? (
         <div ref={stageRef} className="absolute inset-0" style={bleedEnd === 0 ? undefined : { insetInlineEnd: bleedEnd }} data-call-stage-surface="" {...reserve}>
@@ -795,24 +816,27 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
             {mode !== null && text === 'captionsAlone' ? standaloneCaptions() : null}
             <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" appear={rang.current} className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
               {() => (
-                <CallControlPill
-                  call={call}
-                  language={language}
-                  rows={pillRows(disposition, set, shown)}
-                  expanded={expanded}
-                  grown={grown}
-                  onToggle={() => send({ type: 'toggle-menu' })}
-                  prominent={sharedScreenShown}
-                  text={text}
-                  captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
-                  panels={panels}
-                  kit={ROWS_KIT}
-                  panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
-                  stowed={stowedWithCaptions}
-                />
+                <>
+                  {phase === 'outgoing' && !call.isGroup ? <CallPreviewConsentToggles call={call} language={language} /> : null}
+                  <CallControlPill
+                    call={call}
+                    language={language}
+                    rows={pillRows(disposition, set, shown)}
+                    expanded={expanded}
+                    grown={grown}
+                    onToggle={() => send({ type: 'toggle-menu' })}
+                    prominent={sharedScreenShown}
+                    text={text}
+                    captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
+                    panels={panels}
+                    kit={ROWS_KIT}
+                    panel={pillPanel === null ? null : <OptionalChunk>{panelOf(pillPanel)}</OptionalChunk>}
+                    stowed={stowedWithCaptions}
+                  />
+                </>
               )}
             </HeldSwap>
-            {mode === null ? null : <Suspense fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</Suspense>}
+            {mode === null ? null : <OptionalChunk fallback={modeShell} failed={modeShell}>{mode}</OptionalChunk>}
           </div>
         ) : (
           <div className="pb-6">
@@ -822,7 +846,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           </div>
         )}
         {live && chrome.mode === null ? (
-          <Suspense fallback={null}>
+          <OptionalChunk>
             <CallRails
               call={call}
               rails={railsBySide(rails)}
@@ -835,20 +859,20 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
               inset={bleedEnd}
               tile={selfTileFootprint({ layout, cameraOn: selfCameraShown(call), swapped: selfFull, framed, immersive, corner: tileCorner, scale: tileScale, viewport, topInset: selfTopInset, bleed: bleedEnd, railsOpen: railsShown })}
             />
-          </Suspense>
+          </OptionalChunk>
         ) : null}
         <HeldSwap value={column.shown ? true : null} shape="end" className="glass-call-prominent absolute z-30 flex flex-col rounded-[28px] p-2 text-on-media" style={JOURNAL_COLUMN_PLACE} data-call-journal-column="" data-call-chrome-keep="">
           {() => (
-            <Suspense fallback={null}>
+            <OptionalChunk>
               <CallJournalInColumn id={CALL_PANEL_ID.journal} callId={call.callId ?? ''} language={language} onClose={column.close} captions={call.captions} notes={call.journalNotes ?? []} colorOf={colorOf} startedAt={call.connectedAt} listening={call.captionsMode !== 'off'} onListen={callActions.toggleCaptions} />
-            </Suspense>
+            </OptionalChunk>
           )}
         </HeldSwap>
-        {chrome.panel !== null && !panelInThePill(chrome.panel) ? <Suspense fallback={null}>{panelOf(chrome.panel)}</Suspense> : null}
+        {chrome.panel !== null && !panelInThePill(chrome.panel) ? <OptionalChunk>{panelOf(chrome.panel)}</OptionalChunk> : null}
         {declineLayer.value === null ? null : (
-          <Suspense fallback={null}>
+          <OptionalChunk>
             <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} leaving={declineLayer.leaving} />
-          </Suspense>
+          </OptionalChunk>
         )}
       </div>
     </div>

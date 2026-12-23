@@ -53,7 +53,7 @@ struct MessagePieceLongPress: ViewModifier {
                     }
                 )
                 .accessibilityAction(named: Text(String(localized: "message.piece.a11y.options", defaultValue: "Options de cette pièce", bundle: .main))) {
-                    open(attachmentId)
+                    MessagePressIntent.openMenu { open(attachmentId) }
                 }
         } else {
             content
@@ -86,6 +86,8 @@ enum MessagePressClaim {
         case avatar
         /// La baguette en face de l'auteur (Focal, #24725) : son menu est l'effet.
         case wand
+        /// Le bouton lecture ou la puce de vitesse : tenir puis glisser règle l'écoute (#25948).
+        case playback
     }
 
     static func claim(_ claimant: Claimant = .piece, at now: Date = Date()) {

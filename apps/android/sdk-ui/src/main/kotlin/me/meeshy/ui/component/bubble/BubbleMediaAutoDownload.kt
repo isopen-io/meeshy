@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.bubble
 
 import androidx.annotation.OptIn
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
@@ -23,6 +24,7 @@ import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.ui.component.media.MeeshyMediaCache
+import me.meeshy.ui.component.media.rememberThumbHashPainter
 
 /**
  * La politique de téléchargement automatique des médias du fil (#14639) : le réseau du moment et
@@ -65,6 +67,9 @@ internal fun bubbleAutoDownloadsVideo(policy: BubbleMediaAutoDownload?, file: Bu
 /** Met la vidéo de [url] dans le cache de lecture ; rend `true` quand elle y est entière. */
 public fun interface BubbleVideoPrefetcher {
     public suspend fun prefetch(url: String): Boolean
+
+    /** La vidéo de [url] est-elle déjà ENTIÈRE sur l'appareil ? Une lecture du disque, jamais du réseau (#25952). */
+    public suspend fun isOnDevice(url: String): Boolean = false
 }
 
 /** `null` : le cache vidéo Media3 de l'app ([MeeshyMediaCache]), celui que le lecteur relit. */
@@ -75,7 +80,14 @@ public val LocalBubbleVideoPrefetcher = staticCompositionLocalOf<BubbleVideoPref
 internal fun rememberBubbleVideoPrefetcher(): BubbleVideoPrefetcher {
     val provided = LocalBubbleVideoPrefetcher.current
     val context = LocalContext.current.applicationContext
-    return provided ?: remember(context) { BubbleVideoPrefetcher { url -> MeeshyMediaCache.get(context).prefetch(MediaCacheCategory.VIDEO, url) } }
+    return provided ?: remember(context) { MediaCacheVideoPrefetcher(context) }
+}
+
+@OptIn(UnstableApi::class)
+private class MediaCacheVideoPrefetcher(private val context: Context) : BubbleVideoPrefetcher {
+    override suspend fun prefetch(url: String): Boolean = MeeshyMediaCache.get(context).prefetch(MediaCacheCategory.VIDEO, url)
+
+    override suspend fun isOnDevice(url: String): Boolean = MeeshyMediaCache.get(context).isOnDevice(MediaCacheCategory.VIDEO, url)
 }
 
 /** La politique (absente ⇒ libre) laisse-t-elle la bulle chercher ce média sur le réseau ? */
@@ -93,6 +105,8 @@ internal fun BubblePolicyImage(
     sizeBytes: Long?,
     contentDescription: String,
     modifier: Modifier = Modifier,
+    thumbHash: String? = null,
+    contentScale: ContentScale = ContentScale.Crop,
 ) {
     val fetches = bubbleFetchesFromNetwork(LocalBubbleMediaAutoDownload.current, sizeBytes)
     val context = LocalContext.current
@@ -108,7 +122,8 @@ internal fun BubblePolicyImage(
     AsyncImage(
         model = request,
         contentDescription = contentDescription,
-        contentScale = ContentScale.Crop,
+        contentScale = contentScale,
+        placeholder = rememberThumbHashPainter(thumbHash),
         error = fallback,
         onSuccess = { painted.key = it.result.memoryCacheKey },
         modifier = modifier,

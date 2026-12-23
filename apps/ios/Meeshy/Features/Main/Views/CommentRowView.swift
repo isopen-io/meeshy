@@ -192,18 +192,8 @@ struct CommentRowView: View, Equatable {
                 postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
             )
         }
-        .fullScreenCover(item: $rowFullscreenPlace) { item in
-            // Même surface plein écran que la bulle et la card feed :
-            // carte + « Ouvrir dans Plans » / « Itinéraire ».
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: accentColor,
-                senderName: comment.author
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $rowFullscreenPlace, accentColor: accentColor, senderName: comment.author))
+        .modifier(MediaZoomScope())
         .sheet(isPresented: $translationSheetOpen) {
             CommentTranslationSheet(
                 comment: comment, readerLanguages: readerLanguages,
@@ -331,8 +321,8 @@ extension CommentRowView {
         )
         .tint(Color(hex: accentColor))
         .fixedSize(horizontal: false, vertical: true)
-        .animation(.easeInOut(duration: 0.2), value: showOriginal)
-        .meeshyAnimation(.easeInOut(duration: 0.2), value: chosenLanguage)
+        .meeshyMotion(.morph, value: showOriginal)
+        .meeshyMotion(.morph, value: chosenLanguage)
         .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
     }
 

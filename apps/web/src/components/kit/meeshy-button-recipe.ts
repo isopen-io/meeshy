@@ -18,7 +18,7 @@ export type MeeshyButtonScheme = 'dark' | 'light';
 export type MeeshyButtonHoldState = 'idle' | 'held' | 'live' | 'refused';
 
 export type MeeshyButtonBackground = 'brand' | 'accent' | 'tint16' | 'glass' | 'err13' | 'none';
-export type MeeshyButtonInk = 'onBrand' | 'onSolid' | 'accent' | 'accentDeep' | 'onMedia' | 'themeInk' | 'neutral' | 'err' | 'errDeep';
+export type MeeshyButtonInk = 'onBrand' | 'onSolid' | 'tintInk' | 'accent' | 'accentDeep' | 'onMedia' | 'themeInk' | 'glassTint' | 'neutral' | 'err' | 'errDeep';
 export type MeeshyButtonShade = 'rest' | 'pressed' | 'hovered';
 
 export const MEESHY_BUTTON_KINDS: readonly MeeshyButtonKind[] = ['primary', 'accent', 'tinted', 'glass', 'outline', 'danger', 'text'];
@@ -72,6 +72,9 @@ export type MeeshyButtonRecipeInput = {
   readonly isPending?: boolean | undefined;
   readonly isDeferred?: boolean | undefined;
   readonly isDestructive?: boolean | undefined;
+  readonly isTinted?: boolean | undefined;
+  /** L'hôte donne l'encre lisible sur la teinte du fond (#25804, extension du web : l'accent d'une conversation peut être clair, `--accent-ink` le sait). Seul le fond plein de l'accent la prend. */
+  readonly hasTintInk?: boolean | undefined;
 };
 
 export type MeeshyButtonRecipe = {
@@ -107,6 +110,13 @@ const shapeBox = (shape: MeeshyButtonShape, size: MeeshyButtonSize) => {
   return { height: size, width: null, paddingInline, glyph };
 };
 
+const inkOf = (kind: MeeshyButtonKind, looked: MeeshyButtonInk, scheme: MeeshyButtonScheme, input: MeeshyButtonRecipeInput): MeeshyButtonInk => {
+  if (kind === 'text' && input.isDestructive === true) return scheme === 'light' ? 'errDeep' : 'err';
+  if (kind === 'glass' && input.isTinted === true) return 'glassTint';
+  if (kind === 'accent' && input.hasTintInk === true) return 'tintInk';
+  return looked;
+};
+
 /** La recette d'un bouton : genre, taille, forme et états deviennent des nombres. */
 export const meeshyButtonRecipe = (input: MeeshyButtonRecipeInput): MeeshyButtonRecipe => {
   const shape = input.shape ?? 'capsule';
@@ -120,7 +130,7 @@ export const meeshyButtonRecipe = (input: MeeshyButtonRecipeInput): MeeshyButton
   const isActionEnabled = isEnabled && !isBusy;
   const box = shapeBox(shape, size);
   const targetHeight = Math.max(box.height, TAP_TARGET);
-  const ink = kind === 'text' && input.isDestructive === true ? (scheme === 'light' ? 'errDeep' : 'err') : look[scheme];
+  const ink = inkOf(kind, look[scheme], scheme, input);
   return {
     kind,
     shape,
@@ -182,16 +192,18 @@ const BACKGROUND_TOKEN: Readonly<Record<MeeshyButtonBackground, string>> = {
 const INK_TOKEN: Readonly<Record<MeeshyButtonInk, string>> = {
   onBrand: 'var(--color-ios-on-brand)',
   onSolid: 'var(--ios-indigo-950)',
+  tintInk: 'var(--ios-indigo-950)',
   accent: 'var(--kit-button-tint, var(--accent, var(--color-ios-brand)))',
   accentDeep: 'color-mix(in srgb, var(--kit-button-tint, var(--accent, var(--color-ios-brand))) 55%, var(--ios-indigo-950))',
   onMedia: 'var(--color-on-media)',
   themeInk: 'var(--color-ios-ink)',
+  glassTint: 'var(--kit-button-tint, var(--color-ios-ink))',
   neutral: 'var(--kit-button-tint, var(--color-ios-ink))',
   err: 'var(--color-error)',
   errDeep: 'var(--ios-error-ink)',
 };
 
-export const meeshyButtonStyle = (recipe: MeeshyButtonRecipe, tint: string | undefined, width: MeeshyButtonWidth): CSSProperties =>
+export const meeshyButtonStyle = (recipe: MeeshyButtonRecipe, tint: string | undefined, width: MeeshyButtonWidth, tintInk?: string | undefined): CSSProperties =>
   ({
     '--kit-button-h': rem(recipe.height),
     '--kit-button-w': recipe.width === null ? 'auto' : rem(recipe.width),
@@ -202,7 +214,7 @@ export const meeshyButtonStyle = (recipe: MeeshyButtonRecipe, tint: string | und
     '--kit-button-gap': rem(recipe.gap),
     '--kit-button-slack': rem(recipe.hitSlack),
     '--kit-button-fill': BACKGROUND_TOKEN[recipe.background],
-    '--kit-button-ink': INK_TOKEN[recipe.ink],
+    '--kit-button-ink': recipe.ink === 'tintInk' && tintInk !== undefined ? tintInk : INK_TOKEN[recipe.ink],
     '--kit-button-border': rem(recipe.borderWidth),
     '--kit-button-scale-pressed': MEESHY_BUTTON_MEASURE.pressedScale,
     '--kit-button-opacity': recipe.opacity,

@@ -183,6 +183,7 @@ extension StickerPickerView {
     func stickerSectionContent(_ onglet: StickerPaletteTab) -> some View {
         switch onglet {
         case .text:    textTab
+        case .link:    linkTab
         case .place:
             // **La permission de position se demande quand l'auteur ARRIVE sur
             // la section**, pas à l'ouverture de la palette.

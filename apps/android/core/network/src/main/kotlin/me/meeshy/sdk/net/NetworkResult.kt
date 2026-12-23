@@ -47,6 +47,8 @@ data class ApiError(
     val emailOwner: MaskedEmailOwner? = null,
     /** L'instant de remise à zéro d'une limite du jour (`DAILY_*_LIMIT`), en millisecondes epoch. */
     val resetAtEpochMillis: Long? = null,
+    /** La fin du verrou d'un compte (423 `USER_LOCKED`, #25978), en millisecondes epoch ; `null` quand elle n'est pas servie. */
+    val lockedUntilEpochMillis: Long? = null,
     /** Les secondes avant de pouvoir réessayer (`NEWCOMER_SLOW_MODE`, plancher d'une seconde ; limites du jour). */
     val retryAfterSeconds: Int? = null,
     /** Les consentements qu'un 403 demande (null = refus ordinaire). */

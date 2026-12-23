@@ -97,6 +97,12 @@ export type ReceiptReader = {
   readonly conversationId: string;
   readonly membership: { id: string; role: string };
   /**
+   * Mode fantôme (#25120) — le compte de l'appelant (nul pour un invité de lien),
+   * pour la RÉCIPROCITÉ des accusés nominatifs : un lecteur qui tait les siens
+   * ne voit que sa propre ligne.
+   */
+  readonly accountUserId: string | null;
+  /**
    * PARESSEUX et mémoïsé : le plancher coûte une lecture `Participant` (parfois
    * plus une de lien), et le chemin FENÊTRE — corps vide des clients déjà
    * distribués — n'a aucun id à lui confronter.

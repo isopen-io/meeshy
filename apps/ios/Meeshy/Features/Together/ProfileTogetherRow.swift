@@ -97,10 +97,10 @@ struct ProfileTogetherPicker: View {
             let outcome = await center.invite(toUserId: userId, conversationId: conversationId, attachmentId: piece.id)
             let text = TogetherWording.outcome(outcome, name: displayName)
             if case .invited = outcome {
-                FeedbackToastManager.shared.showSuccess(text)
+                GestureOutcomePill.show(text, succeeded: true)
                 dismiss()
             } else {
-                FeedbackToastManager.shared.showError(text)
+                GestureOutcomePill.show(text, succeeded: false)
             }
         }
     }

@@ -39,6 +39,11 @@ final class RecentMediaStripModelHolder: ObservableObject {
     private(set) lazy var gallery = ComposerGalleryIndex()
     /// Les fichiers déjà passés par Meeshy (#22447) : seule la page Fichiers les observe.
     private(set) lazy var files = ComposerRecentFilesModel()
+    /// La sélection, la densité et la recherche de la Galerie (#25154, #25156) :
+    /// la grille et la bande au-dessus des puces les partagent.
+    private(set) lazy var grid = RecentMediaGridSession()
+    /// La vidéo jouée en ligne à une image par rangée (#25156).
+    private(set) lazy var inline = RecentMediaInlinePlayer()
 
     init(make: @escaping () -> RecentMediaStripModel = { RecentMediaStripModel() }) {
         self.make = make
@@ -100,11 +105,23 @@ struct RecentMediaStrip: View {
     /// (« Poser (n) ») : chaque nouvelle valeur de `commitRequest` le joue.
     var confirmsWithHostVerb = false
     var commitRequest = 0
+    /// La sélection, la densité et la recherche, partagées avec la bande du panneau (#25154, #25156).
+    @ObservedObject var session: RecentMediaGridSession
+    /// La vidéo jouée en ligne à une image par rangée (#25156) ; `nil`, pas de lecture en ligne.
+    var inline: RecentMediaInlinePlayer? = nil
+    /// Le panneau pose la bande au-dessus de ses puces : la grille ne rend plus sa barre de sélection.
+    var servesBand = false
+    /// La détente qu'une sélection demande au panneau (au moins 4/5 de la fenêtre, #25154).
+    var selectionDetent: ComposerPanelDetent? = nil
+    /// « Envoyer (n) » : la sélection jointe, l'hôte envoie le message ; `nil`, l'option est absente.
+    var onSendSelection: (() -> Void)? = nil
 
     @State private var resolvingId: String?
-    @State private var selection = RecentMediaSelection()
-    @State private var isBatchResolving = false
     @State private var pendingJump: RecentMediaJump?
+    @State private var pinchScale: CGFloat = 1
+    @State private var pinchAnchor: RecentMediaPinchAnchor?
+    @State private var rankFrames = RecentMediaRankFrames()
+    @Environment(\.composerPanelNeeds) private var panelNeeds
     @State private var visible = RecentMediaVisibleWindowBox()
     /// G5 (#22800) : les médias résolus que la feuille « Ajouter au Kernel » attend.
     @State private var kernelPending: [RecentMediaAsset]?
@@ -119,36 +136,37 @@ struct RecentMediaStrip: View {
         KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
     }
 
-    nonisolated static let columnCount = 4
-    private let columns = RecentMediaStrip.columnCount
     private let spacing: CGFloat = 8
     private let hPadding: CGFloat = 12
+
+    /// La densité montrée : celle de la session, et pendant un pincement le palier sous les doigts (#25156).
+    private var columns: Int { RecentMediaDensity.columns(from: session.columns, scale: pinchScale) }
 
     /// Cells are sized from the REAL container width, never the window: the
     /// composer panel is inset from the window edges (and a comments sheet on
     /// iPad is far narrower), so window-sized cells overflowed the panel.
     private func cell(forContainerWidth width: CGFloat) -> CGFloat {
-        max(40, ((width - hPadding * 2) - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+        max(24, ((width - hPadding * 2) - spacing * CGFloat(columns - 1)) / CGFloat(columns))
     }
 
-    /// Échantillon de tête : TOUT ce que le modèle va chercher, 40 médias
-    /// (#8869). Le plafond de 19 masquait 21 médias déjà chargés, et la bande
-    /// horizontale de deux rangées n'en montrait que 7 sans défiler.
+    /// La tête que montre Récents en sections, section dépliée comprise :
+    /// 40 médias (#8869). La grille de la Galerie, elle, porte toute la
+    /// pellicule (#25155).
     ///
     /// `nonisolated static` pour être vérifiable telle quelle par un test, sans
     /// photothèque ni contexte d'acteur — même précédent que
     /// `RecentMediaStripModel.thumbnailRequestOptions()`.
     nonisolated static let headSampleCount = 40
 
-    /// Tout ce que le modèle a lu : la tête s'étend à mesure qu'on descend (`extendIfNeeded`).
-    private var samples: [PHAsset] { model.assets }
+    /// Toute la pellicule de la portée (#25155) : la grille la porte en entier et ne lit que les rangs montrés.
+    private var samples: RecentMediaRoll { model.assets }
 
     var body: some View {
         let kernel = offersKernel
         VStack(spacing: 0) {
             RecentMediaStripHeaderBar(
                 header: RecentMediaStripHeader.of(confirmsWithHostVerb: confirmsWithHostVerb,
-                                                  selectionActive: selection.isActive),
+                                                  selectionActive: session.selection.isActive, servesBand: servesBand),
                 selectionBar: { selectionBar(offersKernel: kernel) }
             )
             Group {
@@ -168,18 +186,19 @@ struct RecentMediaStrip: View {
         }
         .onDisappear {
             model.suspend()
+            inline?.stop()
             kernelPresence.isShown = false
         }
         .onAppear {
             kernelPresence.isShown = true
-            selection.cap = selectionCap
-            selection.committed = attachedAssetIds
-            if confirmsWithHostVerb { selection.activate() }
+            session.reset(cap: selectionCap, committed: attachedAssetIds, activated: confirmsWithHostVerb)
         }
-        .adaptiveOnChange(of: selection.ids) { _, ids in onSelectionChanged?(ids) }
+        .adaptiveOnChange(of: session.request) { _, request in request.map { perform($0.option) } }
+        .adaptiveOnChange(of: session.columns) { _, columns in inline?.columnsChanged(to: columns) }
+        .adaptiveOnChange(of: session.selection.ids) { _, ids in onSelectionChanged?(ids) }
         .adaptiveOnChange(of: attachedAssetIds) { _, attached in
-            selection.committed = attached
-            selection.discard(Set(attached))
+            session.selection.committed = attached
+            session.selection.discard(Set(attached))
         }
         .adaptiveOnChange(of: commitRequest) { _, _ in confirmSelection() }
         .overlay {
@@ -269,7 +288,7 @@ struct RecentMediaStrip: View {
 
                 if offersKernel {
                     Button {
-                        keepInKernel(selection.ids.compactMap { id in model.assets.first { $0.localIdentifier == id } }, from: .selectionBar)
+                        keepSelectionInKernel()
                     } label: {
                         Label(String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
                               systemImage: MessageActionVerb.keepInKernel.symbol)
@@ -279,8 +298,8 @@ struct RecentMediaStrip: View {
                             .padding(.vertical, MeeshySpacing.xsPlus)
                     }
                     .buttonStyle(.plain)
-                    .meeshyGlass(in: Capsule(), isInteractive: true)
-                    .disabled(selection.isEmpty || isBatchResolving)
+                    .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
+                    .disabled(session.selection.isEmpty || session.isBusy)
                     .accessibilityLabel(String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main))
                 }
 
@@ -288,7 +307,7 @@ struct RecentMediaStrip: View {
                     confirmSelection()
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
-                        if isBatchResolving {
+                        if session.isBusy {
                             ProgressView()
                                 .tint(.white)
                                 .scaleEffect(0.7)
@@ -296,7 +315,7 @@ struct RecentMediaStrip: View {
                             Image(systemName: "plus.circle.fill")
                                 .font(.caption)
                         }
-                        Text(String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(selection.count))", bundle: .main))
+                        Text(String(localized: "composer.recent.addSelected", defaultValue: "Ajouter (\(session.selection.count))", bundle: .main))
                             .font(.caption.weight(.bold))
                     }
                     .foregroundStyle(Color.white)
@@ -305,8 +324,8 @@ struct RecentMediaStrip: View {
                 }
                 .buttonStyle(.plain)
                 .adaptiveGlassProminent(in: Capsule(), tint: Color(hex: accentColor))
-                .disabled(selection.isEmpty || isBatchResolving)
-                .opacity(selection.isEmpty ? 0.5 : 1)
+                .disabled(session.selection.isEmpty || session.isBusy)
+                .opacity(session.selection.isEmpty ? 0.5 : 1)
                 .accessibilityLabel(String(localized: "composer.a11y.addSelection", defaultValue: "Ajouter la sélection", bundle: .main))
             }
             .padding(.horizontal, hPadding)
@@ -315,10 +334,10 @@ struct RecentMediaStrip: View {
         }
     }
 
-    /// One layout for every idiom (#8869): a four-column vertical grid sized to
-    /// the REAL container width and scrolling inside the height the panel
-    /// gives it. The former iPhone strip — two fixed rows scrolling sideways —
-    /// sat mid-panel with a void above and below, and showed 7 media.
+    /// One layout for every idiom (#8869): a vertical grid sized to the REAL
+    /// container width and scrolling inside the height the panel gives it — de
+    /// 1 à 8 colonnes (#25156), sur TOUTE la pellicule (#25155) : chaque rang
+    /// est une tuile, et seuls les rangs montrés créent un média.
     private func grid(offersKernel: Bool) -> some View {
         GeometryReader { geo in
             let c = cell(forContainerWidth: geo.size.width)
@@ -327,28 +346,43 @@ struct RecentMediaStrip: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVGrid(columns: cols, alignment: .leading, spacing: spacing) {
                         openLibraryTile(c)
-                        ForEach(samples, id: \.localIdentifier) { asset in
-                            cellView(asset, size: c, offersKernel: offersKernel)
-                                .onAppear { if asset.localIdentifier == samples.last?.localIdentifier { model.extendIfNeeded() } }
-                                .onGeometryChange(for: Bool.self) { proxy in
-                                    let frame = proxy.frame(in: .named(Self.gridSpace))
-                                    return frame.maxY > 0 && frame.minY < geo.size.height
-                                } action: { shown in track(asset, shown: shown) }
-                                .onDisappear { track(asset, shown: false) }
+                        ForEach(0..<samples.count, id: \.self) { rank in
+                            tile(rank, size: c, viewport: geo.size.height, offersKernel: offersKernel)
                         }
                     }
                     .padding(.horizontal, hPadding)
                     .padding(.vertical, MeeshySpacing.smPlus)
                 }
                 .coordinateSpace(name: Self.gridSpace)
+                .modifier(RecentMediaPinch(
+                    onStart: { pinchAnchor = anchor(at: $0, in: geo.size) },
+                    onScale: { pinchScale = $0 },
+                    onEnd: { final in commitPinch(final) }))
+                .adaptiveOnChange(of: columns) { _, _ in keepAnchor(proxy) }
                 .adaptiveOnChange(of: jump) { _, next in
                     guard let next else { return }
                     pendingJump = next
-                    if !land(proxy) { model.anchor(before: next.end) }
+                    land(proxy)
                 }
-                .adaptiveOnChange(of: RecentMediaHeadKey(samples)) { _, _ in land(proxy) }
+                .adaptiveOnChange(of: samples.count) { _, _ in land(proxy) }
             }
         }
+    }
+
+    private func tile(_ rank: Int, size: CGFloat, viewport: CGFloat, offersKernel: Bool) -> some View {
+        let asset = samples[rank]
+        return cellView(asset, rank: rank, size: size, offersKernel: offersKernel)
+            .onGeometryChange(for: CGRect.self) { proxy in proxy.frame(in: .named(Self.gridSpace)) } action: { frame in
+                let shown = frame.maxY > 0 && frame.minY < viewport
+                rankFrames.set(rank, frame: shown ? frame : nil)
+                track(asset, shown: shown)
+            }
+            .onDisappear {
+                rankFrames.set(rank, frame: nil)
+                track(asset, shown: false)
+            }
+            .accessibilityAction(named: Text(RecentMediaGridBand.moreImagesLabel)) { session.showMoreImages() }
+            .accessibilityAction(named: Text(RecentMediaGridBand.fewerImagesLabel)) { session.showFewerImages() }
     }
 
     private static let gridSpace = "recentMedia.grid"
@@ -364,32 +398,78 @@ struct RecentMediaStrip: View {
         if changed { onTopDate(visible.top) }
     }
 
-    /// Le mois tiré se pose dès que la grille porte son premier média.
-    @discardableResult
-    private func land(_ proxy: ScrollViewProxy) -> Bool {
-        guard let target = pendingJump,
-              let index = target.landing(in: samples.map(\.creationDate)) else { return false }
+    /// Le mois tiré se pose sur son premier média, trouvé par dichotomie dans
+    /// toute la pellicule : aucune fenêtre à relire, aucun média hors d'atteinte.
+    private func land(_ proxy: ScrollViewProxy) {
+        guard let target = pendingJump, let rank = samples.landing(for: target) else { return }
         pendingJump = nil
-        proxy.scrollTo(samples[index].localIdentifier, anchor: .top)
-        return true
+        proxy.scrollTo(rank, anchor: .top)
     }
 
-    private func cellView(_ asset: PHAsset, size: CGFloat, offersKernel: Bool) -> some View {
+    /// La tuile sous les doigts ; sans point (iOS 16), celle du milieu de la fenêtre.
+    private func anchor(at point: CGPoint?, in size: CGSize) -> RecentMediaPinchAnchor? {
+        RecentMediaPinchAnchor.at(point ?? CGPoint(x: size.width / 2, y: size.height / 2),
+                                  frames: rankFrames.frames, viewport: size.height)
+    }
+
+    /// Chaque palier franchi recompose la grille autour de la tuile visée, à la même hauteur.
+    private func keepAnchor(_ proxy: ScrollViewProxy) {
+        guard let pinchAnchor else { return }
+        proxy.scrollTo(pinchAnchor.rank, anchor: UnitPoint(x: 0.5, y: pinchAnchor.height))
+    }
+
+    private func commitPinch(_ final: CGFloat) {
+        let landed = RecentMediaDensity.columns(from: session.columns, scale: final)
+        session.setColumns(landed)
+        pinchScale = 1
+        pinchAnchor = nil
+    }
+
+    private func cellView(_ asset: PHAsset, rank: Int, size: CGFloat, offersKernel: Bool) -> some View {
         RecentMediaCell(
             asset: asset,
+            rank: rank,
+            columns: columns,
             model: model,
             cell: size,
             accentColor: accentColor,
             isResolving: resolvingId == asset.localIdentifier,
             isAttached: attachedAssetIds.contains(asset.localIdentifier),
-            badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: selection.ids),
+            badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: session.selection.ids),
             canEdit: onEdit != nil,
             onTap: { tap(asset) },
             onAdd: { addSingle(asset) },
             onToggleSelect: { toggleSelection(asset) },
             onEditTap: { edit(asset) },
-            onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil
+            onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil,
+            onCircle: confirmsWithHostVerb ? nil : { tapCircle(asset) },
+            inline: RecentMediaDensity.servesVideoControls(columns: columns, isVideo: asset.mediaType == .video) ? inline : nil
         )
+    }
+
+    /// **Le cercle sélectionne, il ne joint rien** (#25154) : il entre en
+    /// sélection avec ce média ou le bascule, et monte le panneau à au moins 4/5.
+    private func tapCircle(_ asset: PHAsset) {
+        guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
+        let entering = !session.selection.isActive
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+            if !session.selection.tapCircle(asset.localIdentifier) { HapticFeedback.warning() }
+        }
+        if entering, let selectionDetent { panelNeeds?(selectionDetent) }
+    }
+
+    /// Une option touchée dans la bande du panneau.
+    private func perform(_ option: RecentMediaSelectionOption) {
+        switch option {
+        case .send: confirmSelection(then: onSendSelection)
+        case .add: confirmSelection()
+        case .kernel: keepSelectionInKernel()
+        case .cancel: exitSelection()
+        }
+    }
+
+    private func keepSelectionInKernel() {
+        keepInKernel(session.selection.ids.compactMap { samples.asset(withId: $0) }, from: .selectionBar)
     }
 
     /// Plain tap: stages the media in normal mode, toggles membership while
@@ -399,9 +479,9 @@ struct RecentMediaStrip: View {
             refuseAttached()
             return
         }
-        if selection.isActive {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                if !selection.toggle(asset.localIdentifier) { HapticFeedback.warning() }
+        if session.selection.isActive {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                if !session.selection.toggle(asset.localIdentifier) { HapticFeedback.warning() }
             }
             return
         }
@@ -442,7 +522,7 @@ struct RecentMediaStrip: View {
 
     /// The "Ajouter" path.
     private func addSingle(_ asset: PHAsset) {
-        guard resolvingId == nil, !isBatchResolving,
+        guard resolvingId == nil, !session.isBusy,
               !attachedAssetIds.contains(asset.localIdentifier) else { return }
         resolvingId = asset.localIdentifier
         Task {
@@ -457,42 +537,43 @@ struct RecentMediaStrip: View {
     private func toggleSelection(_ asset: PHAsset) {
         guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            if selection.isActive {
-                selection.toggle(asset.localIdentifier)
+            if session.selection.isActive {
+                session.selection.toggle(asset.localIdentifier)
             } else {
-                selection.begin(with: asset.localIdentifier)
+                session.selection.begin(with: asset.localIdentifier)
             }
         }
     }
 
     private func exitSelection() {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            selection.clear()
+            session.selection.clear()
         }
     }
 
     /// Stages every selected item in tap order, then leaves selection mode.
     /// Sequential resolution keeps `resolvingId` meaningful (the spinner walks
     /// through the cells as each one lands in the attachment tray).
-    private func confirmSelection() {
-        guard !selection.isEmpty, !isBatchResolving else { return }
-        isBatchResolving = true
-        let ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding: Set(attachedAssetIds))
+    private func confirmSelection(then finish: (() -> Void)? = nil) {
+        guard !session.selection.isEmpty, !session.isBusy else { return }
+        session.isBusy = true
+        let ids = RecentMediaAttachmentLink.fresh(session.selection.ids, excluding: Set(attachedAssetIds))
         Task {
             var failures = 0
             for id in ids {
-                guard let asset = model.assets.first(where: { $0.localIdentifier == id }) else { continue }
+                guard let asset = samples.asset(withId: id) else { continue }
                 resolvingId = id
                 let delivered = await deliver(asset)
                 if !delivered { failures += 1 }
             }
             resolvingId = nil
-            isBatchResolving = false
+            session.isBusy = false
             exitSelection()
-            if confirmsWithHostVerb { selection.activate() }
+            if confirmsWithHostVerb { session.selection.activate() }
             // Un seul message pour le lot : un toast par échec noierait les
             // médias qui, eux, sont bien arrivés dans la barre de pièces jointes.
             if failures > 0 { announceResolutionFailure(count: failures) }
+            finish?()
         }
     }
 
@@ -500,8 +581,8 @@ struct RecentMediaStrip: View {
     /// vers la feuille « Ajouter au Kernel », tous ou aucun. Ce qu'il reste de
     /// la sélection, `RecentMediaKernelKeepExit` le dit.
     private func keepInKernel(_ assets: [PHAsset], from origin: RecentMediaKernelKeepExit.Origin) {
-        guard !assets.isEmpty, resolvingId == nil, !isBatchResolving else { return }
-        isBatchResolving = true
+        guard !assets.isEmpty, resolvingId == nil, !session.isBusy else { return }
+        session.isBusy = true
         Task {
             var resolved: [RecentMediaAsset] = []
             for asset in assets {
@@ -509,10 +590,10 @@ struct RecentMediaStrip: View {
                 if let media = await model.resolveForAttachment(asset) { resolved.append(media) }
             }
             resolvingId = nil
-            isBatchResolving = false
+            session.isBusy = false
             let exit = RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,
                                                        succeeded: resolved.count == assets.count)
-            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { selection = exit.applied(to: selection) }
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { session.selection = exit.applied(to: session.selection) }
             switch RecentMediaKernelKeepDelivery.after(resolved: resolved.count, requested: assets.count,
                                                        stripShown: kernelPresence.isShown, portShown: kernelPresence.portIsShown) {
             case .hand:
@@ -529,7 +610,7 @@ struct RecentMediaStrip: View {
     /// "Éditer" from the context menu: resolves the asset then hands it to the
     /// host's editor flow (only reachable when `onEdit` is wired).
     private func edit(_ asset: PHAsset) {
-        guard let onEdit, resolvingId == nil, !isBatchResolving else { return }
+        guard let onEdit, resolvingId == nil, !session.isBusy else { return }
         resolvingId = asset.localIdentifier
         Task {
             let pick = await model.resolve(asset)
@@ -540,7 +621,7 @@ struct RecentMediaStrip: View {
 
     private func openLibraryTile(_ size: CGFloat) -> some View {
         Button {
-            onOpenLibrary(selection.ids)
+            onOpenLibrary(session.selection.ids)
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)

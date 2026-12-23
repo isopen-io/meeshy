@@ -7,7 +7,6 @@
 const frStudioChrome = {
   'story.studio.more': 'Plus d’options',
   'story.studio.preview': 'Aperçu',
-  'story.studio.page.remove.current': 'Supprimer cette scène',
   'story.studio.postText': 'Texte du post',
   'story.studio.postText.placeholder': 'Écrivez le texte du post…',
   'story.studio.postText.done': 'Terminé',
@@ -75,7 +74,7 @@ const frStudioChrome = {
   'composer.reelOffer.reel': 'C’est un Réel',
   'composer.reelOffer.post': 'C’est un Post',
   // L'outil ouvert et la capture rapide (#8654).
-  'story.studio.tool.close': 'Fermer l’outil',
+  'story.studio.tool.done': 'OK',
   'story.studio.camera.quick.holdFilm': 'Maintenir : filmer',
   'story.studio.camera.quick.videoOnly': 'Maintenir pour filmer',
   'story.studio.camera.quick.photo': 'Prendre une photo',
@@ -97,12 +96,10 @@ const frStudioChrome = {
   'story.studio.camera.openSettings': 'Réglages',
   'story.studio.camera.recording': 'Enregistrement en cours',
   'story.studio.scene.empty.title': 'Ceci est votre scène',
-  'story.studio.scene.empty.invite': 'Ajoutez-y un texte, un dessin, une image ou une vidéo — et faites-la vôtre.',
+  'story.studio.scene.empty.invite': 'Ajoutez-y un texte, une image ou une vidéo — et faites-la vôtre.',
   'story.studio.camera.locked': 'Enregistrement verrouillé',
   'story.studio.camera.dropSegment': 'Retirer le dernier segment',
   'story.studio.camera.validate': 'Poser dans la scène',
-  'story.studio.camera.hint.holding': 'Glisser vers le cadenas pour verrouiller · vers le haut pour zoomer',
-  'story.studio.camera.hint.locked': 'Mains libres — glisser vers le haut ou le bas pour zoomer',
   'story.studio.camera.flash.intensity': 'Intensité du flash',
   'story.studio.camera.flash.intensityValue': '{percent} %',
   'story.studio.camera.quick.tapArm': 'Toucher : ouvrir l’objectif',
@@ -157,8 +154,10 @@ const frStudioChrome = {
   // « Aussi en réel » (#9476) — la capsule nomme les DEUX formats qui partent.
   'story.studio.publish.as.storyAndReel': 'Publier la story et le réel',
   'story.studio.unsent': 'Publication non envoyée.',
-  'story.studio.unsent.retry': 'Réessayer',
   'story.studio.unsent.discard': 'Supprimer',
+  'story.studio.unsent.offline': 'Publication non envoyée — hors ligne.',
+  'story.studio.sound.posed': 'Son posé',
+  'story.studio.publish.waiting.short': 'En attente…',
   'story.studio.volatile': 'Cet appareil ne garde pas les médias : ne rechargez pas la page avant la publication.',
 } as const;
 

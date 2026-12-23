@@ -78,7 +78,7 @@ function makeHarness(overrides: { unreadCount?: number } = {}) {
       measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: overrides.unreadCount ?? 0, complete: true }),
     },
     privacyPreferencesService: {
-      shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(true),
+      readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(true),
     },
     bridgeService: { buildBridgeData: jest.fn<any>().mockResolvedValue(new Map()) },
   };

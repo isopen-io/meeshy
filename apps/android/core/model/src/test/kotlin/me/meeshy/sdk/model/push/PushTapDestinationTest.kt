@@ -106,6 +106,13 @@ class PushTapDestinationTest {
     }
 
     @Test
+    fun `une demande de proche et sa reponse ouvrent le profil de qui l a posee (#25270)`() {
+        listOf("wellbeing_ask", "call_ask", "wellbeing_answered", "call_ask_answered").forEach { type ->
+            assertThat(resolve(PushPayload(type = type, senderId = "u6"))).isEqualTo(PushTapDestination.Profile("u6"))
+        }
+    }
+
+    @Test
     fun `l alerte d inactivite d un Sang ouvre le profil de la personne`() {
         assertThat(resolve(PushPayload(type = "inactivity_alert", senderId = "u5")))
             .isEqualTo(PushTapDestination.Profile("u5"))

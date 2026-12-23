@@ -9,9 +9,11 @@ import { gemDetail, playerDetail } from '@/lib/view/game-detail';
 
 import { CHOSEN_PSEUDONYM_OPEN, GameLeagueConsent, PseudonymField } from './game-league-consent';
 import { GAME_BRAND, GAME_ERROR, GAME_GOOD, GAME_INK, GAME_INK_2, GameCard, GameChip } from './game-surface';
+import { MeeshyButton } from './kit/meeshy-button';
 import { LeagueGem } from './game/league-gem';
 import { GameRequirementLine, GameTouch } from './game-touch';
 import { Trophy } from './game/trophy';
+import { GameSkeletonRows } from './game-skeleton';
 
 /**
  * LA LIGUE PUBLIQUE (#9384, conception II.7) — la gemme et le rang de la
@@ -103,16 +105,6 @@ export function LeagueStandings({ entries, league }: { readonly entries: readonl
         );
       })}
     </ol>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div role="status" aria-busy="true" data-game-skeleton="" className="flex flex-col gap-1">
-      {[0, 1, 2, 3, 4].map((row) => (
-        <div key={row} className="rounded-chip" style={{ height: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }} />
-      ))}
-    </div>
   );
 }
 
@@ -209,7 +201,7 @@ export function GameLeague(props: GameLeagueProps) {
   return (
     <>
       <GameCard id="game-league" labelledBy="game-league-title" tint={GAME_BRAND}>
-        <h2 id="game-league-title" className="text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
+        <h2 id="game-league-title" className="text-body font-bold" style={{ color: GAME_INK }}>
           {weekLabel(league.weekKey)}
         </h2>
         <PlacedHeader league={league} now={now} />
@@ -232,15 +224,13 @@ export function GameLeague(props: GameLeagueProps) {
             {gameText('game.league.empty')}
           </p>
         ) : null}
-        {week.status === 'loading' ? <Skeleton /> : null}
+        {week.status === 'loading' ? <GameSkeletonRows count={5} /> : null}
         {week.status === 'error' ? (
           <div role="alert" className="flex flex-col gap-2">
             <p className="text-caption" style={{ color: GAME_ERROR }}>
               {week.message}
             </p>
-            <button type="button" onClick={onRetryWeek} className="rounded-chip px-4 text-body font-bold" style={{ minHeight: 44, color: GAME_BRAND }}>
-              {gameText('game.retry')}
-            </button>
+            <MeeshyButton kind="glass" tint={GAME_BRAND} title={gameText('game.retry')} onPress={onRetryWeek} />
           </div>
         ) : null}
         <p className="text-caption" style={{ color: GAME_INK_2 }}>
@@ -268,17 +258,15 @@ export function GameLeague(props: GameLeagueProps) {
             onSubmit={onPseudonym}
           />
         ) : null}
-        <button
-          type="button"
-          data-game-league-leave=""
-          disabled={!online || consent.pending}
-          aria-busy={consent.pending}
-          onClick={() => onConsent(false)}
-          className="rounded-chip px-4 text-body font-semibold disabled:opacity-60"
-          style={{ minHeight: 44, color: GAME_ERROR }}
-        >
-          {gameText('game.league.consent.leave')}
-        </button>
+        <MeeshyButton
+          kind="text"
+          isDestructive
+          title={gameText('game.league.consent.leave')}
+          isPending={consent.pending}
+          disabled={!online}
+          onPress={() => onConsent(false)}
+          data={{ 'data-game-league-leave': '' }}
+        />
         {consent.error === undefined ? null : (
           <p role="alert" className="text-caption" style={{ color: GAME_ERROR }}>
             {consent.error}

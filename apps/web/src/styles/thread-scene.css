@@ -187,13 +187,16 @@ ol > li:has([data-elected='true']) ~ li {
    l'entrée), et le défilement automatique non plus. La durée est `ARRIVAL_MOTION_MS` (`arrival-motion.ts`), le temps
    pendant lequel l'hôte TIENT la classe. */
 .thread-row-arrival {
-  animation: thread-row-arrive 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: thread-row-arrive 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: 50% 100%;
 }
 @keyframes thread-row-arrive {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(var(--arrival-course, 12px));
+  }
+  40% {
+    opacity: 1;
   }
   to {
     opacity: 1;
@@ -210,6 +213,47 @@ ol > li:has([data-elected='true']) ~ li {
 }
 @media (prefers-reduced-motion: reduce) {
   .thread-row-arrival {
+    animation-name: thread-row-fade;
+  }
+}
+
+/* LES DRAPEAUX D'UNE SUITE CHANGENT DE PORTEUR SUR PLACE (#25180,
+   `lib/view/flag-handoff.ts`) — ceux de l'ancien porteur s'effacent là où ils
+   sont (première part de la durée, `FLAG_HANDOFF_OUT_END`), ceux du nouveau
+   paraissent là où ils seront (dernière part, `FLAG_HANDOFF_IN_START`) :
+   l'opacité seule, jamais un glissement. Durée et courbe de l'arrivée, que
+   suivent aussi les rangées décalées (`row-settle-flip.ts`). */
+.thread-flags-vanishing {
+  pointer-events: none;
+  animation: thread-flags-vanish 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.thread-flags-appearing {
+  animation: thread-flags-appear 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes thread-flags-vanish {
+  from {
+    opacity: 1;
+  }
+  40%,
+  to {
+    opacity: 0;
+  }
+}
+@keyframes thread-flags-appear {
+  from,
+  60% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread-flags-vanishing {
+    animation: none;
+    opacity: 0;
+  }
+  .thread-flags-appearing {
     animation-name: thread-row-fade;
   }
 }
@@ -376,25 +420,8 @@ button.focus-stamp::after {
   pointer-events: none;
 }
 /*
- * CETTE BANDE N'A AUCUN MATÉRIAU, ET C'EST UNE DETTE SUIVIE (#7143) — pas
- * une sobriété voulue. #6213 a fait FLOTTER les deux bords du fil
- * (`thread.tsx`, `absolute inset-x-0 bottom-0`) pour que le contenu sorte
- * par l'arête ; en haut, la bande était DÉJÀ habillée du verre du site unique
- * (`thread-header.tsx`, `glass` — D-51) et son flou a enfin eu quelque chose
- * à flouter. En bas, rien ne l'habillait, et rien ne l'habille : mesuré au
- * navigateur, `.thread-composer-chrome` rend `background: rgba(0,0,0,0)` et
- * `backdrop-filter: none`, sur ses trois couches jusqu'au `[data-composer]`.
- *
- * Conséquence AU REPOS (le chrome revenu, 2,5 s après le geste, et après un
- * saut à la citation qui ne l'escamote même pas) : le rail, la pilule
- * « Message… » et le ＋ se peignent par-dessus des bulles qui restent
- * lisibles dessous — deux textes entrelacés, ce que D-50 interdit déjà pour
- * tout le chrome flottant de la v2.0 (« aucun flottant ne recouvre un texte
- * au repos »), et que `check-day-pill-rest.mjs` ne garde que pour la pilule.
- *
- * Le remède est le VERRE du site (`styles/glass.css`), jamais un dégradé de
- * masquage : le porteur a fait retirer ces voiles le 2026-09-14 (#6537,
- * « supprimer ces voiles, non pas simplement les rendre invisible »).
+ * Sa matière : `thread-composer.css` (§ plaque, #25712). Transparente, elle laisse le champ et les portes occulter
+ * chacun ce qu'ils couvrent ; jamais un dégradé de masquage (#6537).
  */
 .thread-composer-chrome {
   transition:
@@ -429,29 +456,6 @@ button.focus-stamp::after {
 [data-day-pill='revealed'] .thread-day-pill[data-hidden],
 .thread-day-pill[data-hidden] {
   opacity: 0;
-}
-
-/* L'ACTE QUI AVANCE (#17367) — sous la pilule de jour, jamais sur elle ni sur le
-   composeur ; entrée en `opacity`/`transform` seulement (aucune image perdue
-   pendant la frappe), immobile sous « réduire les animations ». */
-.thread-act-pill {
-  top: calc(var(--day-pill-top) + 2.5rem);
-  animation: thread-act-pill-in 220ms ease-out both;
-}
-@keyframes thread-act-pill-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .thread-act-pill {
-    animation: none;
-  }
 }
 
 /* LE BOUTON « DÉFILER VERS LE BAS » — cible tactile ≥ 44 px
@@ -490,7 +494,7 @@ button.focus-stamp::after {
     animation: thread-scroll-to-bottom-fade var(--motion-reduced-duration) var(--motion-reduced) backwards;
   }
 }
-.thread-scroll-to-bottom:active {
+button.thread-scroll-to-bottom:active {
   transform: scale(0.96);
 }
 
@@ -698,23 +702,113 @@ button.focus-stamp::after {
   }
 }
 
-[data-reaction-new] {
-  animation: reaction-land var(--motion-morph-duration) var(--motion-morph) backwards;
+[data-reaction-impact='land'] {
+  animation: reaction-land 620ms backwards;
+}
+[data-reaction-impact='hit-a'] {
+  animation: reaction-hit-a 620ms;
+}
+[data-reaction-impact='hit-b'] {
+  animation: reaction-hit-b 620ms;
 }
 
+/* L'IMPACT (miroir iOS `CometPillModifier`) — la pastille tombe à 2,6 fois sa
+   taille, s'écrase à 200 ms, puis tremble (9°, 3 px) en s'amortissant. Posée
+   déjà, elle gonfle d'un quart au lieu de tomber. Les deux `hit` sont le même
+   geste sous deux noms : `lib/view/fresh-reactions.ts` alterne pour rejouer. */
 @keyframes reaction-land {
-  from {
+  0% {
     opacity: 0;
-    transform: scale(2.6) translateY(-18px);
+    transform: translateY(-18px) scale(2.6);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
   }
-  to {
+  12% {
     opacity: 1;
+  }
+  32% {
+    transform: scale(0.82);
+  }
+  42% {
+    transform: translateX(-3px) rotate(-9deg) scale(1.14);
+  }
+  52% {
+    transform: translateX(3px) rotate(8deg) scale(1.08);
+  }
+  64% {
+    transform: translateX(-2px) rotate(-5deg) scale(1.04);
+  }
+  76% {
+    transform: translateX(1px) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes reaction-hit-a {
+  0% {
+    transform: none;
+  }
+  16% {
+    transform: scale(1.28);
+  }
+  32% {
+    transform: scale(0.9);
+  }
+  42% {
+    transform: translateX(-3px) rotate(-9deg) scale(1.1);
+  }
+  52% {
+    transform: translateX(3px) rotate(8deg) scale(1.06);
+  }
+  64% {
+    transform: translateX(-2px) rotate(-5deg);
+  }
+  76% {
+    transform: translateX(1px) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes reaction-hit-b {
+  0% {
+    transform: none;
+  }
+  16% {
+    transform: scale(1.28);
+  }
+  32% {
+    transform: scale(0.9);
+  }
+  42% {
+    transform: translateX(-3px) rotate(-9deg) scale(1.1);
+  }
+  52% {
+    transform: translateX(3px) rotate(8deg) scale(1.06);
+  }
+  64% {
+    transform: translateX(-2px) rotate(-5deg);
+  }
+  76% {
+    transform: translateX(1px) rotate(3deg);
+  }
+  88% {
+    transform: rotate(-1deg);
+  }
+  100% {
     transform: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-reaction-new] {
+  [data-reaction-impact] {
     animation: none;
   }
 }

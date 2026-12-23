@@ -47,6 +47,12 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     @StateObject private var catalog: ConversationMediaCatalog
     /// #9617 — la surface que ce plein écran présente au rapporteur de capture.
     @State private var fullscreenCapture: FullscreenCaptureSurface?
+    /// Le fil (`.thread`) ou la fiche de la conversation (`.infoSheet`, #25189).
+    let host: ConversationGalleryHost
+    /// La pièce d'ouverture : celle du fil, ou celle que la fiche tient.
+    @Binding var start: MessageAttachment?
+    /// « Répondre » a armé la citation dans le fil : la fiche doit lui céder.
+    @State private var repliedInThread = false
 
     init(viewModel: ConversationViewModel,
          scrollState: Binding<ConversationScrollState>,
@@ -54,8 +60,12 @@ struct ConversationMediaGalleryLayer: ViewModifier {
          accentColor: String,
          authority: ConversationMenuAuthority,
          onReply: @escaping (Message) -> Void,
-         onImager: @escaping (Message) -> Void) {
+         onImager: @escaping (Message) -> Void,
+         start: Binding<MessageAttachment?>? = nil,
+         host: ConversationGalleryHost = .thread) {
         self.viewModel = viewModel
+        self.host = host
+        self._start = start ?? scrollState.galleryStartAttachment
         self._scrollState = scrollState
         self._composerState = composerState
         self.accentColor = accentColor
@@ -66,8 +76,12 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.conversationCover(item: $scrollState.galleryStartAttachment,
-                                onDismiss: handleGalleryDismiss) { startAttachment in
+        // La vignette vit dans une cellule du fil (ou dans la grille de la
+        // fiche) : le plein écran grandit d'elle et s'y referme (#25934).
+        content.conversationCover(item: $start,
+                                  zoom: MediaZoomRoute(source: { MediaZoomLaw.id(host.zoomSurface, $0.id) },
+                                                       surface: host.zoomSurface, sharesLot: sharesMessage, standsIn: true),
+                                  onDismiss: handleGalleryDismiss) { startAttachment in
             // Un vocal (cité, #8230) a son propre plein écran ; la galerie ne
             // sait rendre que l'image et la vidéo.
             Group {
@@ -87,6 +101,13 @@ struct ConversationMediaGalleryLayer: ViewModifier {
             // #9617 — une capture déclare la pièce à l'écran, pas le fil dessous.
             .onAppear { registerFullscreenCapture(start: startAttachment) }
             .onDisappear(perform: unregisterFullscreenCapture)
+        }
+    }
+
+    /// La pièce montrée appartient-elle au message d'où l'on est entré ?
+    private func sharesMessage(_ start: MessageAttachment, _ pieceId: String) -> Bool {
+        host == .thread && viewModel.messages.contains { message in
+            message.attachments.contains { $0.id == start.id } && message.attachments.contains { $0.id == pieceId }
         }
     }
 
@@ -215,7 +236,7 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     /// et le plein écran se referme simplement.
     private func armCompose(_ attachment: MessageAttachment) {
         composerState.pendingComposeTarget = carrier(of: attachment).flatMap(ComposerSeedTarget.init(message:))
-        scrollState.galleryStartAttachment = nil
+        closeGallery()
     }
 
     /// **Répondre au média, c'est répondre à son PORTEUR** (#4013).
@@ -227,7 +248,8 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     private func replyToCarrier(_ attachment: MessageAttachment) {
         guard let porteur = carrier(of: attachment) else { return }
         onReply(porteur)
-        scrollState.galleryStartAttachment = nil
+        repliedInThread = true
+        closeGallery()
     }
 
     /// **Répondre à la pièce SANS quitter son plein écran** (#6165).
@@ -347,23 +369,11 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     private func forwardFromGallery(_ attachment: MessageAttachment) {
         guard let porteur = carrier(of: attachment) else { return }
         composerState.pendingForward = (porteur, attachment.id)
-        scrollState.galleryStartAttachment = nil
+        closeGallery()
     }
 
-    /// La galerie est DÉMONTÉE : l'écran de partage prend la pièce transférée.
-    private func promotePendingForward() {
-        guard let attendu = composerState.pendingForward else { return }
-        composerState.pendingForward = nil
-        composerState.forwardAdditionalMessages = []
-        composerState.forwardPieceId = attendu.pieceId
-        composerState.forwardMessage = attendu.message
-    }
-
-    /// La galerie est DÉMONTÉE : le meuble peut prendre sa place.
-    private func promotePendingCompose() {
-        guard let attendue = composerState.pendingComposeTarget else { return }
-        composerState.pendingComposeTarget = nil
-        composerState.composeMediaTarget = attendue
+    private func closeGallery() {
+        start = nil
     }
 
     /// **C'est en SORTANT qu'on a vu** (#7499).
@@ -393,8 +403,45 @@ struct ConversationMediaGalleryLayer: ViewModifier {
     /// au `onDismiss` évite qu'un ajout futur en oublie une.
     private func handleGalleryDismiss() {
         consumeOpenedViewOnce()
-        promotePendingCompose()
-        promotePendingForward()
+        let handsOff = composerState.hasDeferredHandoff || repliedInThread
+        repliedInThread = false
+        switch host.exit(handsOffToThread: handsOff) {
+        case .promote: composerState.promoteDeferredHandoffs()
+        case .closeInfoSheet: composerState.showConversationInfo = false
+        case .stay: break
+        }
+    }
+}
+
+// MARK: - D'où la galerie s'ouvre, et ce que sa fermeture rend (#25189)
+
+/// **La galerie a deux hôtes.** Le fil la présente sur lui-même ; la fiche de
+/// la conversation la présente PAR-DESSUS elle, depuis son onglet Médias —
+/// comme le web (`MediaHubViewerHost`) et Android (`ConversationMediaHubSheet`).
+/// La fermer rend alors la fiche, à son onglet et à sa position.
+enum ConversationGalleryHost: Equatable {
+    case thread
+    case infoSheet
+
+    /// La famille de vignettes d'où cette galerie grandit.
+    var zoomSurface: MediaZoomLaw.Surface { self == .thread ? .conversation : .hub }
+
+    /// Ce que la fermeture de la galerie fait d'un geste à reprendre dans le
+    /// fil (composer, transférer, citer).
+    enum Exit: Equatable {
+        /// Le fil reprend aussitôt : la galerie était son seul modal.
+        case promote
+        /// La fiche se referme d'abord ; sa propre fermeture promeut.
+        case closeInfoSheet
+        /// Rien à reprendre : la fiche reste à l'écran.
+        case stay
+    }
+
+    func exit(handsOffToThread: Bool) -> Exit {
+        switch self {
+        case .thread: return .promote
+        case .infoSheet: return handsOffToThread ? .closeInfoSheet : .stay
+        }
     }
 }
 

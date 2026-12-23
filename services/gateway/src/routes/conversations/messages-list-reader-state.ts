@@ -11,16 +11,16 @@ import type { CurrentUserConsumption } from './messages-list-query-types';
 
 /**
  * Charge les accusés de lecture agrégés (`MessageReadStatusService`) pour une
- * page de `GET /conversations/:id/messages`. `hasAuthenticatedUserId` reflète
- * `authRequest.authContext?.userId` au site d'appel — un anonyme ou un
- * appelant sans messages reçoit une carte vide, sans requête.
+ * page de `GET /conversations/:id/messages`. `reader` est l'`authContext` du
+ * site d'appel : sans `userId`, ou sans messages, la carte est vide, sans
+ * requête. Un inscrit est le LECTEUR des compteurs (réciprocité, #25121).
  */
 export async function loadMessageReadStatusMap(
   prisma: PrismaClient,
   conversationId: string,
   // `unknown[]` : l'appelant (`messages-list.ts`) construit `messages` via un `select` typé `any` — préexistant.
   messages: readonly unknown[],
-  hasAuthenticatedUserId: boolean
+  reader: { readonly userId?: string | null; readonly isAnonymous?: boolean } | null | undefined
 ): Promise<Map<string, {
   deliveredCount: number;
   readCount: number;
@@ -47,13 +47,15 @@ export async function loadMessageReadStatusMap(
         deliveredToAllAt: Date | null;
         readByAllAt: Date | null;
       }>();
-      if (messages.length > 0 && hasAuthenticatedUserId) {
+      if (messages.length > 0 && reader?.userId) {
         try {
           const { MessageReadStatusService } = await import('../../services/MessageReadStatusService');
           const readStatusService = new MessageReadStatusService(prisma);
           const statuses = await readStatusService.getConversationReadStatuses(
             conversationId,
-            (messages as ReadonlyArray<{ readonly id: string }>).map((m) => m.id)
+            (messages as ReadonlyArray<{ readonly id: string }>).map((m) => m.id),
+            null,
+            { viewerUserId: reader.isAnonymous ? null : reader.userId }
           );
           for (const [messageId, status] of statuses) {
             readStatusMap.set(messageId, {

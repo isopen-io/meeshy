@@ -184,7 +184,7 @@ extension ConversationView {
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
-        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tint: Color(hex: accentColor).opacity(MeeshyOpacity.light))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.lg), tone: .theme, tint: Color(hex: accentColor).opacity(MeeshyOpacity.light))
         .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 4, y: 2)
         .padding(.horizontal, MeeshySpacing.sm)
         .padding(.top, MeeshySpacing.xs)
@@ -210,7 +210,7 @@ extension ConversationView {
         .foregroundColor(theme.textSecondary)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.xsPlus)
-        .meeshyGlass(in: Capsule())
+        .meeshyGlass(in: Capsule(), tone: .theme)
         .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 3, y: 1)
         .padding(.top, MeeshySpacing.xsPlus)
     }
@@ -294,102 +294,60 @@ extension ConversationView {
         }
     }
 
-    // MARK: - Quick Reaction Bar + Actions
+    // MARK: - Quick Reaction Bar
 
-    func quickReactionBar(for messageId: String) -> some View {
-        let topReactions = EmojiUsageTracker.topEmojis(count: 15, defaults: defaultReactionEmojis)
-
-        return quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)
+    /// La barre de réaction rapide (`ConversationQuickReactionLayer`). `AnyView`
+    /// à la DÉCLARATION : son type entrait dans le mangled name de `bodyContent`
+    /// MÊME quand la barre n'est pas affichée. Voir la note d'en-tête de
+    /// `ConversationView.bodyContent`.
+    func quickReactionBarOverlay(for messageId: String) -> AnyView {
+        let arming = overlayState.quickReactionArming
+        return AnyView(ConversationQuickReactionLayer(
+            isMe: viewModel.messageIndex(for: messageId).map { viewModel.messages[$0].isMe },
+            anchor: overlayState.quickReactionAnchorFrame,
+            arming: arming,
+            metrics: .init(composerHeight: composerHeight, keyboardHeight: keyboardHeight, safeAreaBottom: windowInsets.bottom),
+            emojis: EmojiUsageTracker.topEmojis(count: 15, defaults: defaultReactionEmojis),
+            isDark: isDark,
+            composerText: composerText,
+            onReact: { reactFromQuickBar($0, messageId: messageId, arming: arming) },
+            onExpandFullPicker: { expandQuickBarToFullPicker(messageId: messageId) },
+            onClose: { closeReactionBar() },
+            onRequestRoom: { requestThreadRoom($0) }
+        ))
     }
 
-    private func quickReactionEmojiStrip(messageId: String, emojis: [String]) -> some View {
-        // Shared `EmojiReactionPicker` (MeeshyUI) — the same strip the
-        // long-press `MessageOverlayMenu` uses, so the two surfaces stay
-        // visually identical. Capped at 280pt to hold the pill silhouette;
-        // scrollable with the trailing "+" expand button. All the contextual
-        // behaviour (toggle reaction, close bar, promote to the full detail
-        // sheet) lives here in the call-site closures.
-        EmojiReactionPicker(
-            quickEmojis: emojis,
-            style: isDark ? .dark : .light,
-            scrollable: true,
-            onReact: { emoji in
-                viewModel.toggleReaction(messageId: messageId, emoji: emoji)
-                EmojiUsageTracker.recordUsage(emoji: emoji)
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    overlayState.quickReactionMessageId = nil
-                }
-            },
-            onExpandFullPicker: {
-                // Same behaviour as the previous inline "+" button: close the
-                // quick bar, then promote to the full detail sheet on the
-                // react tab. The slight delay lets the transition complete
-                // before the sheet animates in. If the message is no longer
-                // resolvable (scrolled out of the loaded window, deleted),
-                // there is no safe fallback — NEVER default to
-                // `messages.first` (the oldest loaded message): that would
-                // silently open the sheet to react on the wrong message.
-                closeReactionBar()
-                guard let msg = viewModel.messageIndex(for: messageId).map({ viewModel.messages[$0] }) else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    overlayState.fullReactionPickerMessage = msg
-                }
-            }
-        )
-        .frame(maxWidth: 280)
+    /// Un emoji de la barre. Armée par l'appui long (#25117), elle réagit à la
+    /// pièce visée, et la réaction ÉTAIT la réponse : la citation et le clavier
+    /// se retirent avec la barre (D2).
+    private func reactFromQuickBar(_ emoji: String, messageId: String, arming: QuickReactionArming?) {
+        if let pieceId = arming?.pieceId {
+            viewModel.toggleAttachmentReaction(attachmentId: pieceId, messageId: messageId, emoji: emoji)
+        } else {
+            viewModel.toggleReaction(messageId: messageId, emoji: emoji)
+        }
+        EmojiUsageTracker.recordUsage(emoji: emoji)
+        closeReactionBar()
+        guard arming != nil else { return }
+        composerState.pendingReplyReference = nil
+        composerState.pendingReplyPieceId = nil
+        MessageMenuKeyboard.dismiss()
+    }
+
+    /// « + » : ferme la barre, puis promeut vers la feuille de réaction
+    /// complète. Message introuvable (sorti de la fenêtre chargée, supprimé) :
+    /// aucun repli — JAMAIS `messages.first`, qui réagirait au mauvais message.
+    /// Dans la MÊME passe : la barre est un calque, rien n'a à finir avant (#25984).
+    private func expandQuickBarToFullPicker(messageId: String) {
+        closeReactionBar()
+        guard let msg = viewModel.messageIndex(for: messageId).map({ viewModel.messages[$0] }) else { return }
+        overlayState.fullReactionPickerMessage = msg
     }
 
     func closeReactionBar() {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             overlayState.quickReactionMessageId = nil
         }
-    }
-
-    /// Floating quick-reaction bar anchored to the bubble that opened it.
-    /// The bar sits just below the tapped bubble and flips above when the
-    /// message hugs the composer — see `QuickReactionBarPlacement`. The
-    /// full-screen `Color.clear` backdrop dismisses the bar on tap and also
-    /// blocks the list from scrolling, so the captured anchor never drifts.
-    /// `AnyView` à la DÉCLARATION: c'était le chemin le PLUS
-    /// PROFOND du type concret de `bodyContent` (GeometryReader → ZStack →
-    /// VStack → EmojiReactionPicker + HStack de `Button<VStack<Image,Text>>`,
-    /// ~30 niveaux). Ce type entrait dans le mangled name de `bodyContent`
-    /// MÊME quand la barre n'est pas affichée — une branche non prise reste
-    /// dans le type. Voir la note d'en-tête de `ConversationView.bodyContent`.
-    func quickReactionBarOverlay(for messageId: String) -> AnyView {
-        let side = QuickReactionBarPlacement.horizontal(
-            isMe: viewModel.messageIndex(for: messageId).map { viewModel.messages[$0].isMe },
-            isRightToLeft: layoutDirection == .rightToLeft
-        )
-        return AnyView(
-        GeometryReader { proxy in
-            let container = proxy.frame(in: .global)
-            let placement = QuickReactionBarPlacement.compute(
-                anchor: overlayState.quickReactionAnchorFrame,
-                container: container,
-                barHeight: QuickReactionBarPlacement.estimatedEmojiBarHeight,
-                topLimit: QuickReactionBarPlacement.headerClearance,
-                composerHeight: composerHeight,
-                gap: QuickReactionBarPlacement.bubbleGap
-            )
-            ZStack(alignment: .top) {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { closeReactionBar() }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(String(localized: "common.close", bundle: .main))
-                    .accessibilityAction { closeReactionBar() }
-
-                quickReactionBar(for: messageId)
-                    .padding(.horizontal, QuickReactionBarPlacement.screenMargin)
-                    .padding(.top, placement.inset)
-                    .frame(maxWidth: .infinity, alignment: side.side == .trailing ? .trailing : .leading)
-            }
-            .frame(width: container.width, height: container.height)
-        }
-        .ignoresSafeArea()
-        .meeshyPopTransition(scale: 0.9, anchor: UnitPoint(x: side.scaleAnchorX, y: 0.5))
-        )
     }
 
     // MARK: - Reply Count
@@ -409,84 +367,4 @@ extension ConversationView {
     // a des réponses) est une vraie question produit — mais c'en est une, pas
     // une dette de traduction. Elle se tranche au simulateur, sous une bulle
     // dont les stickers de réaction débordent déjà de quelques points.
-}
-
-// MARK: - Quick Reaction Bar Placement
-
-/// Pure geometry helper deciding where the floating quick-reaction bar sits
-/// relative to the bubble that opened it. Kept free of SwiftUI/UIKit view
-/// types (only `CGRect`/`CGFloat`) so it is unit-testable in isolation.
-enum QuickReactionBarPlacement {
-    /// Vertical gap between the bubble cell and the reaction bar. Generous on
-    /// purpose so the message's own reaction stickers — which bleed a few
-    /// points below the bubble — stay fully visible above the bar.
-    static let bubbleGap: CGFloat = 16
-    /// Rough height of the emoji-only quick-reaction bar, used to clamp the
-    /// bar so it never clips past the screen's bottom edge.
-    static let estimatedEmojiBarHeight: CGFloat = 56
-    /// Clearance kept below the floating conversation header so the bar never
-    /// tucks under the header chrome for a message near the top.
-    static let headerClearance: CGFloat = 96
-
-    /// La marge qui borne la barre à l'écran, des deux côtés.
-    static let screenMargin: CGFloat = MeeshySpacing.lg
-
-    enum Side: Equatable { case leading, trailing }
-
-    /// Le côté de la barre et l'abscisse (0…1, physique) d'où part son rebond.
-    struct Horizontal: Equatable {
-        let side: Side
-        let scaleAnchorX: CGFloat
-    }
-
-    /// La barre paraît près de la bulle qui l'ouvre (#21691) : au DÉBUT de la
-    /// bulle pour un message reçu, à sa FIN pour un envoyé. Le côté est logique
-    /// (la mise en page le reflète en lecture de droite à gauche) ; l'ancre du
-    /// rebond est physique, donc reflétée ici. Message introuvable : le début.
-    static func horizontal(isMe: Bool?, isRightToLeft: Bool) -> Horizontal {
-        let side: Side = isMe == true ? .trailing : .leading
-        let isPhysicalRight = (side == .trailing) != isRightToLeft
-        return Horizontal(side: side, scaleAnchorX: isPhysicalRight ? 1 : 0)
-    }
-
-    struct Result: Equatable {
-        /// Top padding inside the placement container — positions the bar
-        /// just below the tapped bubble.
-        let inset: CGFloat
-    }
-
-    /// Computes the top inset that places the floating quick-reaction bar
-    /// just below the tapped bubble. The bar ALWAYS sits below the bubble;
-    /// for a message pinned to the bottom it simply floats over the composer
-    /// zone (the full-screen backdrop dismisses it on tap). The inset is
-    /// clamped so the bar stays fully on-screen — never under the header,
-    /// never clipped past the bottom edge.
-    /// - Parameters:
-    ///   - anchor: bubble cell frame, same coordinate space as `container`
-    ///     (`nil` → bar pinned just above the composer, legacy fallback).
-    ///   - container: the placement container frame.
-    ///   - barHeight: estimated bar height, for the bottom-edge clamp.
-    ///   - topLimit: clearance kept below the container's top edge.
-    ///   - composerHeight: composer height — used only by the no-anchor fallback.
-    ///   - gap: spacing between the bubble and the bar.
-    static func compute(
-        anchor: CGRect?,
-        container: CGRect,
-        barHeight: CGFloat,
-        topLimit: CGFloat,
-        composerHeight: CGFloat,
-        gap: CGFloat
-    ) -> Result {
-        guard let anchor, container.height > 0 else {
-            // No realised cell — fall back to just above the composer.
-            let fallback = container.height - composerHeight - gap - barHeight
-            return Result(inset: max(topLimit, fallback))
-        }
-        let belowTop = anchor.maxY + gap
-        // Clamp so the bar stays fully on-screen: never under the header,
-        // never clipped past the bottom edge.
-        let maxTop = container.maxY - barHeight
-        let clamped = min(max(belowTop, container.minY + topLimit), maxTop)
-        return Result(inset: clamped - container.minY)
-    }
 }

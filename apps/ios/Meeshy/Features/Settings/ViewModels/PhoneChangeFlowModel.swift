@@ -138,7 +138,7 @@ final class PhoneChangeFlowModel: ObservableObject {
     }
 
     private func animate(_ change: () -> Void) {
-        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reducesMotion, change)
+        meeshyWithMotion(.rise, reduceMotion: reducesMotion, change)
     }
 
     private static var genericError: String {

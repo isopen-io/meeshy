@@ -9,7 +9,7 @@ import { Bubble } from '@/components/bubble';
 import { FocalRow } from '@/components/focal-row';
 import { MessageEffectsHost } from '@/components/message-effects-host';
 import { MessageSwipe } from '@/components/message-swipe';
-import { ReactionAddCapsule } from '@/components/reaction-quick-bar';
+import { ReactionCapsuleSlot } from '@/components/reaction-capsule-slot';
 import { SummarySkeleton } from '@/components/summary/summary-skeleton';
 import { TypingRosterCell } from '@/components/typing-roster-cell';
 import { UnreadSeparator } from '@/components/unread-separator';
@@ -34,7 +34,8 @@ import { UnfoldStoreContext, createUnfoldStore } from '@/lib/view/unfold-store';
 import { keepReadingInPlaceExceptUnfolding } from '@/lib/view/thread-resize-compensation';
 import { composeMessageLabel } from '@/lib/view/message-a11y-label';
 import { isSystemMessage, takesMessageGestures } from '@/lib/view/message-badges';
-import { reactionCapsuleInset, reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
+import { reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
+import { useCapsuleHandoff } from '@/lib/view/use-capsule-handoff';
 import { served } from '@/lib/api/prism';
 import type { SelectionState } from '@/lib/view/selection';
 import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
@@ -49,6 +50,7 @@ import type { SwipeOutcome } from '@/lib/view/swipe';
 import type { StoryRingOf } from '@/lib/view/use-author-story-rings';
 import { useScreenCaptureReports } from '@/lib/capture/use-screen-capture-reports';
 import { captureProps, sealedProps } from '@/lib/view/content-exit';
+import { flagMotionOf } from '@/lib/view/flag-handoff';
 import { threadRowKeyOf, useArrivalMotion } from '@/lib/view/use-arrival-motion';
 import type { RowExitState } from '@/lib/view/row-exit-motion';
 import { useThreadRowExit } from '@/lib/view/use-thread-row-exit';
@@ -416,8 +418,14 @@ export function ThreadModes({
      anticipé du Résumé, qui doit voir passer les rendus pour ne pas prendre son
      retour au fil pour une arrivée. */
   const arrivingKey = useArrivalMotion(placedMessages);
+  const capsuleTarget = capsuleTargetId === null ? undefined : placedMessages.find((m) => m.id === capsuleTargetId);
+  const capsuleMotion = useCapsuleHandoff(capsuleTarget === undefined ? null : threadRowKeyOf(capsuleTarget), arrivingKey);
   /* UN MESSAGE MASQUÉ « POUR MOI » SORT EN SE REPLIANT (#12634, `use-thread-row-exit.ts`). */
-  const { exit: rowExit, listRef: rowListRef, settling: rowsSettling } = useThreadRowExit({ placed, virtualizer });
+  const { exit: rowExit, listRef: rowListRef, settling: rowsSettling, flagMotion: rowFlagMotion } = useThreadRowExit({
+    placed,
+    virtualizer,
+    arrival: { key: arrivingKey, mine: arrivingKey !== null && placedMessages.some((m) => threadRowKeyOf(m) === arrivingKey && isMineOf(m, viewerId)) },
+  });
 
   /**
    * LE REGISTRE DES PHASES DE RÉVÉLATION (#7142) — déclaré ICI, avant le
@@ -886,6 +894,7 @@ export function ThreadModes({
                           onJumpToMessage={jumpToMessage}
                           highlighted={highlightedId === p.message.id}
                           elected={isElected}
+                          {...flagMotionOf(rowFlagMotion, threadRowKeyOf(p.message))}
                           expired={rowExpired}
                           ephemeralDeadline={rowDeadline}
                           revealable={!rowWithheld}
@@ -934,20 +943,14 @@ export function ThreadModes({
                     </MessageEffectsHost>
                   </MessageSwipe>
                 </div>
-                {/* LA CAPSULE « + » (#10583) — sous le dernier message reçu, HORS de
-                    la rangée : un appui long dessus n'ouvre pas le menu du message. */}
-                {p.message.id === capsuleTargetId && rowOffersReactionCapsule ? (
-                  <div
-                    data-reaction-add-for={p.message.id}
-                    className="flex pt-1.5 pb-0.5"
-                    style={{ paddingInlineStart: reactionCapsuleInset({ flat: usesFlatRow(mode) }) }}
-                  >
-                    <ReactionAddCapsule
-                      onReact={(emoji) => rowReact?.(p.message.id, emoji)}
-                      onExpand={() => onExpandReactions?.(p.message.id)}
-                    />
-                  </div>
-                ) : null}
+                <ReactionCapsuleSlot
+                  messageId={p.message.id}
+                  carries={p.message.id === capsuleTargetId && rowOffersReactionCapsule}
+                  flat={usesFlatRow(mode)}
+                  motion={rowOffersReactionCapsule ? flagMotionOf(capsuleMotion, threadRowKeyOf(p.message)).flagMotion : undefined}
+                  onReact={(emoji) => rowReact?.(p.message.id, emoji)}
+                  onExpand={() => onExpandReactions?.(p.message.id)}
+                />
                 {rowNoteOf?.(p.message.id) ?? null}
               </li>
             );

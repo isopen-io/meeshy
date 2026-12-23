@@ -79,6 +79,9 @@
  *     la MÊME adresse SANS fragment laisse le focus où il est — sans elle,
  *     une page qui saisirait toujours le fil passerait à l'identique.
  *
+ * 12. **LA VIDÉO D'UN COMMENTAIRE SE PEINT, SE LIT ET S'OUVRE** (#21662), étroit et
+ *     large, dans les deux schémas : `lib/check-comment-video.mjs`.
+ *
  * Et il PRODUIT les captures de recette (`CAPTURE_DIR`) : sans elles, les
  * images de l'écran étaient prises par un script ad hoc jamais versé — la
  * recette de demain ne pouvait pas les refaire, et rien ne rougissait quand la
@@ -92,6 +95,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
+import { checkCommentVideo, videoComment } from './lib/check-comment-video.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
 
@@ -214,6 +218,15 @@ const isCommentsList = (url) => url.pathname === `/api/v1/posts/${POST_ID}/comme
 const isPostDetail = (url) => url.pathname === `/api/v1/posts/${POST_ID}`;
 const likePathOf = (commentId) => `/api/v1/posts/${POST_ID}/comments/${commentId}/like`;
 
+/** LE FIL AVEC UNE VIDÉO (#21662) — le corpus et un commentaire de plus, qui porte la WebM du corpus. */
+const withCommentVideo = async (page) => {
+  const fil = [...COMMENTS, videoComment()];
+  await page.route('**/socket.io/**', (route) => route.abort());
+  await page.route('**/api/v1/**', (route) => json(route, envelope([])));
+  await page.route(isCommentsList, (route) => json(route, envelope(fil, { limit: 20, hasMore: false, nextCursor: null })));
+  await page.route(isPostDetail, (route) => json(route, envelope({ ...POST, commentCount: fil.length })));
+};
+
 async function main() {
   await rm(OUT, { recursive: true, force: true });
   if (CAPTURE_DIR !== null) await mkdir(CAPTURE_DIR, { recursive: true });
@@ -240,6 +253,7 @@ async function main() {
   try {
     for (const scheme of ['light', 'dark']) {
       await runScheme({ browser, base: served.base, scheme, check });
+      await checkCommentVideo({ browser, base: served.base, scheme, check, session: SESSION, postId: POST_ID, routes: withCommentVideo });
     }
   } finally {
     await browser.close();
@@ -251,7 +265,7 @@ async function main() {
     for (const f of failures) console.error(`    · ${f}`);
     process.exit(1);
   }
-  console.log('\n  Aimer, modifier et supprimer un commentaire : offert à qui en a le droit, immédiat, et repris au refus.\n');
+  console.log('\n  Aimer, modifier et supprimer un commentaire : offert à qui en a le droit, immédiat, et repris au refus ; sa vidéo se peint, se lit et s’ouvre sous le nom de son auteur.\n');
 }
 
 /**
@@ -589,7 +603,7 @@ async function runScheme({ browser, base, scheme, check }) {
   );
 
   // ------------------------------------------------ 3. l'optimiste SE PEINT
-  const compteDe = (id) => page.$eval(`[data-comment-row="${id}"] [data-comment-gesture="like"]`, (b) => (b.textContent ?? '').trim());
+  const compteDe = (id) => page.$eval(`[data-comment-row="${id}"] [data-comment-gesture="like"] [data-comment-reaction-count]`, (c) => (c.textContent ?? '').trim());
   const presseDe = (id) =>
     page.$eval(`[data-comment-row="${id}"] [data-comment-gesture="like"]`, (b) => b.getAttribute('aria-pressed'));
 

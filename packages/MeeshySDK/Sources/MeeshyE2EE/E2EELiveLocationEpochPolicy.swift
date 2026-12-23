@@ -53,6 +53,18 @@ public enum E2EELiveLocationEpochPolicy {
     public static let maxIterations = 3_600
     public static let leadMs: Int64 = 2 * 60_000
     public static let leadIterations = 240
+    /// Les numéros d'époque qu'un partage tire au plus, remises ratées et relances comprises (#25065). Ce plafond est la
+    /// SEULE borne qui ne dépend ni de la mémoire de l'émetteur ni de son horloge : la marque du coffre compte chaque
+    /// numéro, d'une instance à l'autre. Il borne ce qu'un partage laisse chez le destinataire (une clé, donc une marque
+    /// de signal, par numéro), et le partage qui l'atteint s'arrête comme sous `stop()` (#25098).
+    ///
+    /// Ce que le délai entre deux distributions (`E2EELiveLocationDistributionBackoff`, #25097) en laisse : un usage
+    /// honnête tire un numéro par heure et par changement de membres, plus un par remise ratée, au plus un toutes les 64 s
+    /// (moins de 460 sur la plus longue fenêtre pour un réseau qui perd toutes les remises). Un relais hostile, qui accepte
+    /// ou refuse chaque point et chaque remise à sa guise, en tire au plus deux par 64 s, soit environ 910. Le plafond
+    /// n'est donc atteint que par ce qui fait oublier le délai : une app relancée en boucle, ou une horloge locale qui
+    /// saute.
+    public static let maxEpochsPerShare: UInt32 = 1_024
 
     public static func decide(
         current: E2EELiveLocationEpochUsage?,
@@ -79,6 +91,21 @@ public enum E2EELiveLocationEpochPolicy {
         now - usage.distributedAt >= maxAgeMs - leadMs || usage.sealedPoints >= maxIterations - leadIterations
     }
 
+    // MARK: - La séquence d'un point (#25002)
+
+    /// L'écart entre les `seq` de deux époques consécutives : au-dessus de `maxIterations`, donc aucune `seq` d'une époque
+    /// n'atteint celles de la suivante.
+    public static let sequenceStride: Int64 = 4_096
+
+    /// La `seq` d'un point : son époque fois `sequenceStride`, plus le nombre de points déjà scellés sous elle. Un numéro
+    /// d'époque ne servant qu'une fois et reprenant au-dessus de tout numéro consommé après une relance (#24992), la `seq`
+    /// d'une instance relancée dépasse toute `seq` de la précédente, sans écriture de plus et sans dépendre de l'horloge.
+    /// `nil` hors de `0..<sequenceStride` points scellés : le point ne part pas.
+    public static func sequence(epoch: UInt32, sealedPoints: Int) -> Int64? {
+        guard sealedPoints >= 0, Int64(sealedPoints) < sequenceStride else { return nil }
+        return Int64(epoch) * sequenceStride + Int64(sealedPoints)
+    }
+
     // MARK: - La rétention chez un destinataire (#25000)
 
     /// Les époques d'un partage qu'un destinataire garde au plus, au registre comme au coffre. Une époque plus ancienne
@@ -95,5 +122,15 @@ public enum E2EELiveLocationEpochPolicy {
         guard older.count > room else { return [] }
         guard room > 0 else { return older }
         return Array(older[1..<(older.count - room + 1)])
+    }
+
+    /// Ce qu'une clé neuve évince parmi TOUTES les époques gardées de son partage (`kept`, de la plus ancienne à la plus
+    /// récente, sans elle), quand il n'en reste de place que pour `room`. La borne est DURE (#25041, constat F4) : une clé
+    /// qui arrive sous toutes les gardées (`arrivingFirst`, un auteur qui rejoue des numéros bas après la relance du
+    /// registre) n'a aucune plus ancienne à protéger, et ce sont les plus basses des gardées qui partent. Sinon, la règle
+    /// de `evictedOnOverflow`.
+    static func evictedOnArrival<Element>(_ kept: [Element], arrivingFirst: Bool, room: Int) -> [Element] {
+        guard arrivingFirst else { return evictedOnOverflow(kept, room: room) }
+        return Array(kept.prefix(max(kept.count - max(room, 0), 0)))
     }
 }

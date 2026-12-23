@@ -64,6 +64,25 @@ struct ConversationComposerState {
     @Indirect var pendingComposeTarget: ComposerSeedTarget? = nil
     var showConversationInfo = false
 
+    /// Un geste du plein écran attend d'être repris par le FIL (#25189).
+    var hasDeferredHandoff: Bool { pendingComposeTarget != nil || pendingForward != nil }
+
+    /// Le plein écran est DÉMONTÉ : le meuble et l'écran de partage peuvent
+    /// prendre sa place. Appelé par la fermeture de la galerie du fil, ou par
+    /// celle de la fiche quand la galerie s'ouvrait par-dessus elle.
+    mutating func promoteDeferredHandoffs() {
+        if let attendue = pendingComposeTarget {
+            pendingComposeTarget = nil
+            composeMediaTarget = attendue
+        }
+        if let attendu = pendingForward {
+            pendingForward = nil
+            forwardAdditionalMessages = []
+            forwardPieceId = attendu.pieceId
+            forwardMessage = attendu.message
+        }
+    }
+
     // Popup consentement vocal à l'envoi d'audio: proposé UNE
     // fois par session de conversation ; quelle que soit la décision, l'envoi
     // repart — le refus envoie l'audio sans transcription/traduction.
@@ -347,14 +366,26 @@ extension ConversationComposerState {
         return issue.staleURL
     }
 
+    /// **La loi de transfert, relue au moment d'ouvrir l'écran** (#25346) : un
+    /// message seul qui ne part pas DANS Meeshy (E2EE, avis, envoi raté) ouvre
+    /// l'écran sans destinataire, pour son « Partager ». Une sélection part dans
+    /// Meeshy ou ne s'ouvre pas.
+    func sendsInMeeshy(authority: ConversationMenuAuthority) -> Bool {
+        guard let message = forwardMessage, forwardAdditionalMessages.isEmpty else { return true }
+        return MessageRowOffer.of(message, authority: authority).canForward
+    }
+
     /// **L'écran de partage reçoit ces messages, dans l'ordre du fil** : le
     /// premier ouvre la feuille, les autres l'accompagnent. Le site unique de la
-    /// barre de sélection et de la ligne de l'auteur d'un bloc (#24913). Rien ne
-    /// s'ouvre quand aucun ne sort (#9573) ; une pièce d'un transfert précédent
-    /// ne survit pas.
+    /// barre de sélection, de la ligne de l'auteur d'un bloc (#24913) et de
+    /// « Envoyer » dans « Plus… » (#25346). Rien ne s'ouvre quand aucun ne sort
+    /// (#9573) ; un message SEUL qui ne sort que hors de Meeshy ouvre la feuille
+    /// pour son « Partager ». Une pièce d'un transfert précédent ne survit pas.
     @discardableResult
     mutating func forward(_ messages: [Message]) -> Bool {
-        guard let first = messages.first, MessageExitOffer.selectionOffersForward(messages) else { return false }
+        guard let first = messages.first else { return false }
+        let sharesAlone = messages.count == 1 && first.exitOffer.offers(.share)
+        guard MessageExitOffer.selectionOffersForward(messages) || sharesAlone else { return false }
         forwardPieceId = nil
         forwardAdditionalMessages = Array(messages.dropFirst())
         forwardMessage = first

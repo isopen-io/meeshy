@@ -6,6 +6,7 @@ import { StreamVideo } from '@/components/call-media-elements';
 import { RoundButton } from '@/components/call-round-button';
 import { CallTileNameplate } from '@/components/call-tile-nameplate';
 import { Glyph, GlyphSvg } from '@/components/glyph';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { sessionStore } from '@/lib/api/session';
 import type { ActiveCall } from '@/lib/calls/call-store';
@@ -32,8 +33,6 @@ import { prefersReducedMotion } from '@/lib/view/reduced-motion';
  */
 
 const INK = 'var(--color-on-media)';
-
-const ON = { background: 'var(--color-on-media)', color: 'var(--ios-indigo-950)' } as const;
 
 type Props = {
   readonly call: ActiveCall;
@@ -79,8 +78,8 @@ function SelfTile({ stream, label, colorOf }: { readonly stream: MediaStream; re
 }
 
 /**
- * Une bascule de la barre : ALLUMÉE (`active`), elle se remplit de blanc, glyphe sombre — la caméra qui filme, le micro COUPÉ (P17.8) ; `aria-pressed` suit cet état.
- * Au repos, c'est le disque de verre dessiné de tout bouton posé DANS un verre (P17.13 ; la surface `drawn-disc` de `callButtonGlassTreatment('disc')`, comme `CallPillButton` d'iOS) : la barre porte le seul flou. La classe s'écrit ici, la loi vivant dans `call_overlay`, que ce chunk n'importe pas.
+ * Une bascule de la barre : ALLUMÉE (`active`), elle est le disque blanc plein du kit, glyphe sombre — la caméra qui filme, le micro COUPÉ (P17.8) ; `aria-pressed` suit cet état.
+ * Au repos, c'est le disque `soft` du kit, celui de tout bouton posé DANS un verre (P17.13 ; `callButtonGlassTreatment('disc')`, comme `CallPillButton` d'iOS, #21990) : sans flou à lui, la barre porte le seul flou.
  */
 function Toggle({ active, label, glyph, onPress, data }: { readonly active: boolean; readonly label: string; readonly glyph: ReactNode; readonly onPress: () => void; readonly data: Readonly<Record<`data-${string}`, string>> }) {
   const disc = useRef<HTMLButtonElement>(null);
@@ -88,15 +87,15 @@ function Toggle({ active, label, glyph, onPress, data }: { readonly active: bool
   useEffect(() => {
     if (shown.current === active) return;
     shown.current = active;
-    playMeeshyRebound(disc.current, prefersReducedMotion());
+    playMeeshyRebound(disc.current?.querySelector<HTMLElement>(':scope > .kit-btn') ?? null, prefersReducedMotion());
   }, [active]);
   const press = () => {
     impact('light');
     onPress();
   };
   return (
-    <button ref={disc} type="button" aria-pressed={active} aria-label={label} onClick={press} className={`call-button-press grid size-11 shrink-0 place-items-center rounded-full ${active ? '' : 'glass-call-disc'}`} style={active ? ON : { color: INK }} {...data}>
-      {glyph}
+    <button ref={disc} type="button" aria-pressed={active} aria-label={label} onClick={press} className="call-button-press grid shrink-0 place-items-center rounded-full" {...data}>
+      <MeeshyGlassButtonFace glyph={glyph} kind={active ? 'active' : 'soft'} size={44} />
     </button>
   );
 }
@@ -127,7 +126,7 @@ function ConsentBar({ name, choice, filming, language, onMic, onCamera }: { read
 
 export function CallIncomingAnswer({ call, language, onAccept, onDecline, onDeclineMessage, colorOf, selfPreview = browserSelfPreview }: Props) {
   const video = call.media === 'video';
-  const [choice, setChoice] = useState<IncomingChoice>({ micOn: true, cameraOn: video });
+  const [choice, setChoice] = useState<IncomingChoice>({ micOn: !call.micMuted, cameraOn: video });
   const [answered, setAnswered] = useState(false);
   const preview = useSelfPreview(video && choice.cameraOn && !answered && call.localStream === null, selfPreview);
   const mine = call.localStream ?? preview.stream;

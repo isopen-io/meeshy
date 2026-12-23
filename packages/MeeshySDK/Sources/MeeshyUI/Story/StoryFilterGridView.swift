@@ -7,6 +7,7 @@ import MeeshySDK
 /// `MeeshyComposerHost+SceneColumns`) sans rien réécrire.
 public struct StoryFilterGridView: View {
     @ObservedObject var viewModel: StoryComposerViewModel
+    @MeeshyReduceMotion private var reduceMotion
     var previewImage: UIImage?
     /// **L'objet dont la grille règle le filtre** (retour porteur 2026-09-28 :
     /// les réglages d'un objet ne touchent que lui). `nil` ⇒ le filtre de la
@@ -157,6 +158,6 @@ public struct StoryFilterGridView: View {
         }
         let rendered = await StoryFilterThumbnails.tiles(for: source, sourceKey: key)
         guard !Task.isCancelled else { return }
-        withAnimation(.easeOut(duration: 0.2)) { tiles = rendered }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { tiles = rendered }
     }
 }

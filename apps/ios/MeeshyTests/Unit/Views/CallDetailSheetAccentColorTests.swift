@@ -47,7 +47,7 @@ final class CallDetailSheetAccentColorTests: XCTestCase {
         )
     }
 
-    func test_redialButton_capsuleUsesAccentColor() throws {
+    func test_redialButton_kitButtonTintsWithAccentColor() throws {
         let source = try callDetailSheetSource()
         guard let range = source.range(of: "private func redialButton") else {
             XCTFail("redialButton must exist")
@@ -56,8 +56,8 @@ final class CallDetailSheetAccentColorTests: XCTestCase {
         let end = source.index(range.lowerBound, offsetBy: 1100, limitedBy: source.endIndex) ?? source.endIndex
         let body = String(source[range.lowerBound ..< end])
         XCTAssertTrue(
-            body.contains("Capsule().fill(accentColor)"),
-            "redialButton's background must fill with the shared accentColor property, " +
+            body.contains("tint: accentColor"),
+            "redialButton (the kit's MeeshyButton) must tint with the shared accentColor property, " +
             "matching the avatar tint above it."
         )
     }

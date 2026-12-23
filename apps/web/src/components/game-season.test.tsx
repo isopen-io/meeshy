@@ -8,11 +8,12 @@ import { formatCount } from '@/lib/view/game-copy';
 import { gameBlockWithExtrasFixture } from '@/lib/api/game-fixture';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { recordRebounds } from '@/test-support/record-rebounds';
 
 import { GameSeason, type GameSeasonProps } from './game-season';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, rerender, unmountAll, click } = createActMounter();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me/progression/saison' });
@@ -140,7 +141,7 @@ describe('le Sceau', () => {
 
   test('pas assez de Meeshes : le bouton se tait en disant combien il manque', async () => {
     const host = await mount(<GameSeason {...props({ held: 3 })} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-seal-buy]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-seal-buy]')?.getAttribute('aria-disabled')).toBe('true');
     const page = text(host.innerHTML);
     expect(page).toContain('Tu as 3 Meeshes');
     expect(page).toContain('Il faut 10 Meeshes');
@@ -175,10 +176,150 @@ describe('les autres états', () => {
 
   test('avant le lundi 21 décembre 2026 : la saison 1 s’annonce, avec son thème, jamais un vide (#10014)', () => {
     const upcoming = { number: 1, themeKey: 'language:fr', startDay: '2026-12-21', endDay: '2027-02-14' };
-    const html = renderToStaticMarkup(<GameSeason {...props({ season: null, upcoming })} />);
+    // #25246 — « avant » se fige, sans quoi l'horloge réelle finit par dépasser cette date et le
+    // témoin échoue sans régression du code produit (fermeture de la semaine, dimanche 20 h).
+    const moment = { dayKey: '2026-12-01', minuteOfDay: 600 };
+    const html = renderToStaticMarkup(<GameSeason {...props({ season: null, upcoming, moment })} />);
     expect(html).toContain('data-game-season-upcoming="2026-12-21"');
     expect(text(html)).toContain('Le voyage 1 part le 21 décembre 2026');
     expect(text(html)).not.toContain('Aucun voyage n’est en cours');
     expect(html).not.toContain('data-game-season-step=');
+  });
+});
+
+describe('réclamer et prendre le Sceau répondent au geste (#25400)', () => {
+  test('« Réclamer » et « Prendre le Sceau » sont des boutons de verre du kit, sur toute la largeur', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    for (const marker of ['data-game-season-claim', 'data-game-seal-buy']) {
+      const button = host.querySelector(`[${marker}]`);
+      expect({ marker, kit: button?.getAttribute('data-kit-button'), kind: button?.getAttribute('data-kind'), width: button?.getAttribute('data-width') }).toEqual({ marker, kit: '', kind: 'glass', width: 'fill' });
+    }
+  });
+
+  test('une étape qui passe à « réclamée » rebondit, elle seule, sans s’éteindre', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameSeason {...props()} />);
+    expect(played.targets).toEqual([]);
+    const before = season();
+    await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
+    played.restore();
+    expect(played.targets.map((node) => node.getAttribute('data-game-season-step'))).toEqual(['4']);
+    expect(played.frames[0]?.every((frame) => !('opacity' in frame))).toBe(true);
+    expect(host.querySelector('[data-game-season-step] [data-game-pop], [data-game-season-step][data-game-pop]')).toBeNull();
+  });
+
+  test('l’étape réclamée au clavier garde le focus : le rebond ne remonte pas le bouton', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameSeason {...props()} />);
+    const step = host.querySelector<HTMLButtonElement>('[data-game-season-step="4"]');
+    step?.focus();
+    const before = season();
+    await rerender(host, <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />);
+    played.restore();
+    const after = host.querySelector('[data-game-season-step="4"]');
+    expect({ same: after === step, focused: document.activeElement === after, rebounded: played.targets.includes(after as Element) }).toEqual({ same: true, focused: true, rebounded: true });
+  });
+
+  test('réclamer de nouveau une étape rendue à « prête » rejoue le rebond sur le même bouton', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameSeason {...props()} />);
+    const before = season();
+    const claimed = <GameSeason {...props({ season: { ...before, claimedSteps: [...before.claimedSteps, 4] } })} />;
+    await rerender(host, claimed);
+    const step = host.querySelector('[data-game-season-step="4"]');
+    await rerender(host, <GameSeason {...props({ season: before })} />);
+    await rerender(host, claimed);
+    played.restore();
+    expect(host.querySelector('[data-game-season-step="4"]')).toBe(step);
+    expect(played.targets.filter((node) => node === step)).toHaveLength(2);
+  });
+
+  test('le Sceau pris : sa rangée rebondit, sans se remonter', async () => {
+    const played = recordRebounds();
+    const host = await mount(<GameSeason {...props()} />);
+    const row = host.querySelector('[data-game-seal-row]');
+    await rerender(host, <GameSeason {...props({ season: season({ sealOwned: true }) })} />);
+    played.restore();
+    expect(host.querySelector('[data-game-seal-row]')).toBe(row);
+    expect(played.targets).toContain(row as Element);
+  });
+
+  test('pendant l’envoi, le bouton montre déjà la halte suivante, au repos et suspendu', async () => {
+    const before = season();
+    const host = await mount(<GameSeason {...props({ claimingStep: 4, season: { ...before, claimedSteps: [...before.claimedSteps, 4], nextReward: { step: 5, reward: { kind: 'points', amount: 100 } } } })} />);
+    const button = host.querySelector('[data-game-season-claim]');
+    expect(button?.textContent).toContain('Réclamer la halte 5');
+    expect(button?.getAttribute('aria-busy')).toBeNull();
+    expect(button?.getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('une halte prête se distingue d’une halte verrouillée, comme iOS (#25400)', () => {
+  const html = renderToStaticMarkup(<GameSeason {...props()} />);
+  const host = (): HTMLElement => {
+    const node = document.createElement('div');
+    node.innerHTML = html;
+    return node;
+  };
+
+  test('une halte prête est teintée de la marque, une halte verrouillée reste nue', () => {
+    const ready = host().querySelector<HTMLElement>('[data-game-season-state="ready"]');
+    const locked = host().querySelector<HTMLElement>('[data-game-season-state="locked"]');
+    expect(ready?.getAttribute('style')).toContain('background-color:color-mix(in srgb, var(--color-ios-brand) 20%, transparent)');
+    expect(ready?.style.color).toBe('var(--color-ios-brand)');
+    expect(locked?.getAttribute('style')).toContain('background-color:transparent');
+  });
+
+  test('une halte réclamée garde un fond plus léger que la halte prête', () => {
+    const claimed = host().querySelector<HTMLElement>('[data-game-season-state="claimed"]');
+    expect(claimed?.getAttribute('style')).toContain('12%');
+  });
+});
+
+describe('la rangée du Sceau est UN élément (#25400)', () => {
+  test('un seul arrêt clavier ouvre ses précisions ; les pastilles sont décoratives, en deux rangées de cinq', () => {
+    const html = renderToStaticMarkup(<GameSeason {...props()} />);
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    const row = host.querySelector('[data-game-seal-row]');
+    expect(row?.querySelectorAll('button')).toHaveLength(1);
+    expect(row?.querySelector('button')?.getAttribute('aria-label')).toContain('Sceau');
+    expect(row?.querySelector('ul')?.getAttribute('aria-hidden')).toBe('true');
+    expect(row?.querySelector('ul')?.className).toContain('grid-cols-5');
+  });
+});
+
+const glidingGauges = (html: string): readonly { readonly glides: boolean; readonly jumps: boolean }[] => {
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  return [...host.querySelectorAll('[role="progressbar"]')].map((bar) => ({
+    glides: bar.querySelector('[data-game-gauge-fill]') !== null,
+    jumps: /width:\s*\d/.test(bar.innerHTML),
+  }));
+};
+
+describe('la Saison : chaque jauge glisse depuis sa valeur d’avant, jamais un saut de largeur (#25400)', () => {
+  test('toutes les jauges sont la jauge du jeu, translatée', () => {
+    const gauges = glidingGauges(renderToStaticMarkup(<GameSeason {...props()} />));
+    expect(gauges.length).toBeGreaterThan(0);
+    for (const gauge of gauges) expect(gauge).toEqual({ glides: true, jumps: false });
+  });
+});
+
+describe('la jauge du voyage dit les haltes parcourues, comme iOS (#25400)', () => {
+  test('« Halte 14 sur 40 » se lit à 35 %, même quand la halte suivante n’est pas entamée', () => {
+    const host = document.createElement('div');
+    host.innerHTML = renderToStaticMarkup(<GameSeason {...props({ season: season({ steps: 14, stepsTotal: 40, progress: 0 }) })} />);
+    const bar = host.querySelector('[role="progressbar"]');
+    expect({ label: bar?.getAttribute('aria-label'), now: bar?.getAttribute('aria-valuenow') }).toEqual({ label: 'Halte 14 sur 40', now: '35' });
+  });
+});
+
+describe('le Sceau pris : le focus passe à la ligne qui remplace le bouton (#25400)', () => {
+  test('la ligne « possédé » prend le focus', async () => {
+    const host = await mount(<GameSeason {...props()} />);
+    host.querySelector<HTMLElement>('[data-game-seal-buy]')?.focus();
+    await rerender(host, <GameSeason {...props({ season: season({ sealOwned: true }) })} />);
+    expect(document.activeElement).toBe(host.querySelector('[data-game-seal-owned]'));
   });
 });

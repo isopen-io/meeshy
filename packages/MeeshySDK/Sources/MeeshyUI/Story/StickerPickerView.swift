@@ -91,6 +91,10 @@ public struct StickerPickerView: View {
     @Environment(\.stickerGifShelf) var gifShelf
     @Environment(\.stickerPaletteClock) var clock
     @Environment(\.stickerWeather) var stickerWeather
+    @Environment(\.stickerSceneLinkPreview) var sceneLinkPreview
+    /// L'adresse que l'auteur tape ou colle, et le titre de sa page (#25072).
+    @State var typedLink: String = ""
+    @State var linkTitle: String?
 
     @State var libraryItems: [StoryStickerLibraryItem] = []
     /// La photo choisie pour un DÉTOURAGE (#3955) — remise à `nil` dès que
@@ -130,7 +134,8 @@ public struct StickerPickerView: View {
     /// que son propre témoin exerce (`StickerPaletteTab.offered`).
     var offeredTabs: [StickerPaletteTab] {
         StickerPaletteTab.offered(hasLibrary: stickerLibrary != nil,
-                                  hasNearbyPlaces: nearbyPlaces != nil)
+                                  hasNearbyPlaces: nearbyPlaces != nil,
+                                  hasSceneLinks: sceneLinkPreview != nil)
     }
 
     /// **La feuille est PLATE, et elle a l'anatomie de la fiche de création
@@ -272,27 +277,15 @@ public struct StickerPickerView: View {
     /// c'est aussi ce qui laisse la place à une action future sans rien
     /// déplacer.
     ///
-    /// **`adaptiveGlass` et non `glassEffect`** : l'enrobage du SDK rend le vrai
-    /// Liquid Glass sur iOS 26 et un matériau translucide en dessous. Le
-    /// plancher du projet est iOS 16, et un appel direct ne compilerait pas
-    /// sans une garde de version que ce site n'a pas à porter.
+    /// **La croix est le bouton rond du kit** (`MeeshyGlassButton`), au ton du
+    /// thème : 32 pt de dessin dans une cible de 44.
     private var panelHeader: some View {
         HStack(spacing: 10) {
-            Button(action: { dismiss() }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(colorScheme == .dark ? .white : MeeshyColors.indigo950)
-                    // 32 pt de DESSIN dans une cible de 44 — le plancher
-                    // tactile (dimension 5) porte sur ce que le doigt vise,
-                    // jamais sur ce que l'œil voit.
-                    .frame(width: 32, height: 32)
-                    .adaptiveGlass(in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "sticker.sheet.close",
-                                       defaultValue: "Fermer", bundle: .module))
+            MeeshyGlassButton(systemImage: "xmark",
+                              label: String(localized: "sticker.sheet.close",
+                                            defaultValue: "Fermer", bundle: .module),
+                              size: .s32, tone: .theme) { dismiss() }
+                .frame(width: 44, height: 44)
 
             Image(systemName: Self.sheetSymbolName)
                 .font(.system(size: 16, weight: .semibold))
@@ -310,53 +303,6 @@ public struct StickerPickerView: View {
 
     // MARK: - Les onglets
 
-    static func tabTitle(_ onglet: StickerPaletteTab) -> String {
-        switch onglet {
-        case .emoji:
-            return String(localized: "sticker.tab.emoji", defaultValue: "Emoji", bundle: .module)
-        case .text:
-            return String(localized: "sticker.tab.text", defaultValue: "Texte", bundle: .module)
-        case .love:
-            return String(localized: "sticker.tab.love", defaultValue: "Amour", bundle: .module)
-        case .time:
-            return String(localized: "sticker.tab.time", defaultValue: "Heure", bundle: .module)
-        case .weather:
-            return String(localized: "sticker.tab.weather", defaultValue: "Météo", bundle: .module)
-        case .joy:
-            return String(localized: "sticker.tab.joy", defaultValue: "Joie", bundle: .module)
-        case .surprise:
-            return String(localized: "sticker.tab.surprise", defaultValue: "Stupeur", bundle: .module)
-        case .mood:
-            return String(localized: "sticker.tab.mood", defaultValue: "Humeur", bundle: .module)
-        case .greeting:
-            return String(localized: "sticker.tab.greeting", defaultValue: "Salut", bundle: .module)
-        case .reaction:
-            return String(localized: "sticker.tab.reaction", defaultValue: "Réactions", bundle: .module)
-        case .party:
-            return String(localized: "sticker.tab.party", defaultValue: "Fête", bundle: .module)
-        case .availability:
-            return String(localized: "sticker.tab.availability", defaultValue: "Dispo", bundle: .module)
-        case .nature:
-            return String(localized: "sticker.tab.nature", defaultValue: "Nature", bundle: .module)
-        case .cheer:
-            return String(localized: "sticker.tab.cheer", defaultValue: "Bravo", bundle: .module)
-        case .answer:
-            return String(localized: "sticker.tab.answer", defaultValue: "Réponses", bundle: .module)
-        case .food:
-            return String(localized: "sticker.tab.food", defaultValue: "Gourmand", bundle: .module)
-        case .sport:
-            return String(localized: "sticker.tab.sport", defaultValue: "Sport", bundle: .module)
-        case .travel:
-            return String(localized: "sticker.tab.travel", defaultValue: "Voyage", bundle: .module)
-        case .work:
-            return String(localized: "sticker.tab.work", defaultValue: "Travail", bundle: .module)
-        case .music:
-            return String(localized: "sticker.tab.music", defaultValue: "Musique", bundle: .module)
-        case .place:
-            return String(localized: "sticker.tab.place", defaultValue: "Lieu", bundle: .module)
-        case .library:
-            return String(localized: "story.sticker.library.title",
-                          defaultValue: "Mes stickers", bundle: .module)
-        }
-    }
+    /// Le nom d'un onglet est celui de l'onglet (`StickerPaletteTab.title`).
+    static func tabTitle(_ onglet: StickerPaletteTab) -> String { onglet.title }
 }

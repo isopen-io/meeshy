@@ -21,6 +21,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 type AnimateCall = { readonly element: Element; readonly keyframes: readonly Keyframe[]; readonly duration: number };
 
 const animateCalls: AnimateCall[] = [];
+const finishedListened: { value: boolean }[] = [];
 let reducedMotion = false;
 let rendreMouvement: RendreGlobal | undefined;
 let originalAnimate: typeof Element.prototype.animate | undefined;
@@ -32,7 +33,18 @@ beforeAll(() => {
   Element.prototype.animate = function animate(this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
     const duration = typeof options === 'number' ? options : Number(options?.duration ?? 0);
     animateCalls.push({ element: this, keyframes: Array.isArray(keyframes) ? keyframes : [], duration });
-    return { cancel() {}, finished: Promise.resolve() } as unknown as Animation;
+    const finished = Promise.resolve();
+    const listened = { value: false };
+    finishedListened.push(listened);
+    const observe = <R,>(run: () => Promise<R>): Promise<R> => {
+      listened.value = true;
+      return run();
+    };
+    const watched = Object.assign(finished, {
+      then: (...args: Parameters<Promise<void>['then']>) => observe(() => Promise.prototype.then.apply(finished, args)),
+      catch: (...args: Parameters<Promise<void>['catch']>) => observe(() => Promise.prototype.catch.apply(finished, args)),
+    });
+    return { cancel() {}, finished: watched } as unknown as Animation;
   };
   rendreMouvement = stubReducedMotion(() => reducedMotion);
 });
@@ -56,6 +68,7 @@ afterEach(() => {
   unmount();
   installHapticsDriver(null);
   animateCalls.length = 0;
+  finishedListened.length = 0;
   reducedMotion = false;
 });
 
@@ -343,6 +356,16 @@ describe('MeeshySegmented, la pastille voyage en goutte', () => {
     expect(calls[0]?.keyframes.every((frame) => typeof frame.transform === 'string' && !('width' in frame) && !('left' in frame))).toBe(true);
   });
 
+  test('une goutte interrompue n’échoue pas en silence : la fin de chaque mouvement est écoutée', () => {
+    mount(<MeeshySegmented<string> label="Gras" value="o0" options={STABLE} onChange={() => undefined} />);
+    rerender('o2');
+    rerender('o1');
+    reducedMotion = true;
+    rerender('o0');
+    expect(finishedListened.length).toBe(3);
+    expect(finishedListened.every((listened) => listened.value)).toBe(true);
+  });
+
   test('sous « réduire les animations », la pastille paraît en fondu sur place', () => {
     reducedMotion = true;
     mount(<MeeshySegmented<string> label="Gras" value="o0" options={STABLE} onChange={() => undefined} />);
@@ -424,6 +447,24 @@ describe('MeeshySegmentedPages', () => {
       await new Promise((resolve) => setTimeout(resolve, 260));
     });
     expect(shown(container)).toEqual([['liens', 'enter', 'backward', null]]);
+  });
+
+  /* LA PAGE QUITTÉE SORT AVEC L'ARBRE QU'ELLE AVAIT (#25254) : la remonter pour l'animer reconstruisait toute la Vitrine
+     d'un profil — cartes, textes, images — dans le geste même du toucher (BUTTON.onclick de 122 ms, processeur ÷4). */
+  test('la page quittée n’est pas remontée pour sortir, ni la page rappelée pendant sa sortie', () => {
+    reducedMotion = true;
+    const container = mount(pages('vitrine'));
+    const vitrine = container.querySelector('[data-page="vitrine"]');
+    act(() => mounted?.root.render(pages('actions')));
+    expect(container.querySelector('[data-page="vitrine"]')).toBe(vitrine);
+    const actions = container.querySelector('[data-page="actions"]');
+    act(() => mounted?.root.render(pages('vitrine')));
+    expect(shown(container)).toEqual([
+      ['actions', 'exit', 'backward', 'true'],
+      ['vitrine', 'enter', 'backward', null],
+    ]);
+    expect(container.querySelector('[data-page="vitrine"]')).toBe(vitrine);
+    expect(container.querySelector('[data-page="actions"]')).toBe(actions);
   });
 });
 

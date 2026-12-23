@@ -45,6 +45,22 @@ export type OutboxEntry = {
      la bulle optimiste est rendue depuis `message`, pas depuis l'entrée. */
 };
 
+/**
+ * UN ENVOI POSÉ HORS LIGNE EST EN FILE, PAS EN ÉCHEC (#25131) — `performSend`
+ * l'enregistre `failed`, jamais tenté (`attempts: 0`), sans erreur : c'est le
+ * marqueur que la file durable rejoue seule au retour du réseau
+ * (`outbox-durability.ts`, `neverReachedServer`). L'interface le lit « en
+ * attente » (sablier) ; le magasin, lui, garde `failed`, parce que `retrySend`
+ * et le rejeu en dépendent. Dès la première tentative (`attempts ≥ 1`) ou la
+ * première erreur, c'est un vrai échec, et il se dit comme tel.
+ */
+export const isQueuedOffline = (entry: Pick<OutboxEntry, 'delivery' | 'attempts' | 'lastError'>): boolean =>
+  entry.delivery === 'failed' && entry.attempts === 0 && entry.lastError === undefined;
+
+/** Ce que l'interface lit de l'entrée : « en file » compte pour « en attente ». */
+export const shownDeliveryOf = (entry: Pick<OutboxEntry, 'delivery' | 'attempts' | 'lastError'>): LocalDelivery =>
+  isQueuedOffline(entry) ? 'pending' : entry.delivery;
+
 export type OutboxState = {
   readonly entries: Readonly<Record<string, readonly OutboxEntry[]>>;
   /**

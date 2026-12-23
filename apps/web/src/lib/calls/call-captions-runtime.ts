@@ -10,6 +10,9 @@ import { quickReplyAllowed } from '@/lib/send/served-regime';
 import { monotonicClock } from './call-captions';
 import { createCaptions, type CaptionsContext, type CaptionsDeps, type CaptionsPort } from './call-captions-controller';
 import { recognitionFor } from './call-shell-speech';
+import { askTranscription, cancelTranscriptionAsk } from './call-control-state';
+import { transcriptionConsentScope, transcriptionConsentStorage } from './call-transcription-consent-scope';
+import { browserTranscriptionConsent } from './call-transcription-permission';
 import { browserSpeech, recognitionOf, type RecognitionConstructor } from './call-speech';
 
 /**
@@ -55,6 +58,7 @@ function utteranceId(): string {
 
 /** Ce que le navigateur remet au contrôleur ; son horloge est `monotonicClock`, celle que le panneau lit par défaut (#20320). */
 export function browserCaptionsDeps(): CaptionsDeps {
+  const consent = browserTranscriptionConsent({ storage: transcriptionConsentStorage(), scope: transcriptionConsentScope() });
   return {
     speech: browserSpeech(recognition()),
     language: spokenLanguage,
@@ -64,6 +68,12 @@ export function browserCaptionsDeps(): CaptionsDeps {
     elapsed: monotonicClock,
     // #13720 — fail-closed : régime connu du cache ET en clair, comme la réponse rapide d'un refus d'appel.
     serverMayHearCaptions: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
+    // #24380 — la demande de transcrire MA voix : l'accord retenu (D-270), la plaque le demande quand seul l'autre lit.
+    permission: consent.read,
+    requestPermission: consent.request,
+    ask: askTranscription,
+    cancelAsk: cancelTranscriptionAsk,
+    permissionKnown: consent.known,
   };
 }
 

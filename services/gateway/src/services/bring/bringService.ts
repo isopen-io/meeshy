@@ -99,6 +99,11 @@ export type BringDeps = {
   /** L'interrupteur du SERVICE (`BRING_ENABLED`, éteint par défaut) : coupé, personne ne sonne personne. */
   readonly enabled: boolean;
   readonly report: (message: string, error: unknown) => void;
+  /**
+   * Le destinataire a arrêté LUI-MÊME un Bring qui a sonné (#25268) : c'est un « Je vais bien » pour celui
+   * qui l'a sonné. Jamais appelé pour une coupure, un blocage ou un arrêt de l'expéditeur. Détaché.
+   */
+  readonly onRecipientStop?: (pair: { readonly fromUserId: string; readonly toUserId: string }) => void;
 };
 
 /**
@@ -676,6 +681,9 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   const rooms = audience === 'both' ? [state.toUserId, state.fromUserId] : [...new Set([state.toUserId, audience.blockerId])];
   rooms.forEach((userId) => safely(() => deps.io?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.BRING_STOPPED, stopped)));
   dispatch(deps, buildBringStoppedPushes({ bringId: state.bringId, toUserId: state.toUserId, reason, language: await stopLanguage(deps, state.toUserId) }));
+  if (reason === 'recipient' && audience === 'both') {
+    safely(() => deps.onRecipientStop?.({ fromUserId: state.fromUserId, toUserId: state.toUserId }));
+  }
   if (verdict.unsealed === undefined) return;
   if (audience === 'both') return deps.report('Bring stop not sealed', verdict.unsealed);
   throw verdict.unsealed;

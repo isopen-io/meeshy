@@ -128,10 +128,7 @@ extension CacheCoordinator {
             await store.evictL1()
         }
 
-        await images.evictExpired()
-        await audio.evictExpired()
-        await video.evictExpired()
-        await thumbnails.evictExpired()
+        for store in allMediaStores { await store.evictExpired() }
 
         // cache-06 — le trio de traduction TEXTE est plafonné à 500 entrées
         // (quelques centaines de Ko) : le vider ici ne libère presque rien

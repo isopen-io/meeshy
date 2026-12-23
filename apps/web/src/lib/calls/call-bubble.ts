@@ -33,15 +33,24 @@ export const BUBBLE_KEY = 'meeshy.call.bubble.v1';
 export const PILL_COLLAPSE_DISTANCE = 64;
 
 /**
+ * La capsule se replie-t-elle en bulle (iOS `CallReturnPoint.mayCollapseToBubble`) ? Non pendant MON partage
+ * d'écran (P18.10) : la bulle n'offrirait pas « Arrêter ». Non pour une sonnerie rangée (#25889) : aucune bulle
+ * ne sonne (`bubbleShows`), « replier » n'y aurait aucun effet. Une loi pour le bouton ET le glissé.
+ */
+export function pillMayCollapse(call: { readonly screenSharing: boolean; readonly phase: { readonly kind: string } }): boolean {
+  return !call.screenSharing && call.phase.kind !== 'incoming';
+}
+
+/**
  * Ce que fait un glissé horizontal de la capsule : plus court que `PILL_COLLAPSE_DISTANCE`, c'est un toucher ;
- * au-delà, il la replie en bulle — sauf pendant MON partage d'écran (P18.10), où la bulle n'offrirait pas
- * « Arrêter » : la capsule reste, et le glissé n'est pas non plus le toucher qui rouvrirait l'appel.
+ * au-delà, il la replie en bulle quand elle le peut (`pillMayCollapse`) — sinon la capsule reste, et le glissé
+ * n'est pas non plus le toucher qui rouvrirait l'appel.
  */
 export type PillSwipeOutcome = 'tap' | 'collapse' | 'stay';
 
-export function pillSwipeOutcome({ travelled, sharing }: { readonly travelled: number; readonly sharing: boolean }): PillSwipeOutcome {
+export function pillSwipeOutcome({ travelled, mayCollapse }: { readonly travelled: number; readonly mayCollapse: boolean }): PillSwipeOutcome {
   if (Math.abs(travelled) < PILL_COLLAPSE_DISTANCE) return 'tap';
-  return sharing ? 'stay' : 'collapse';
+  return mayCollapse ? 'collapse' : 'stay';
 }
 
 const MARGIN = 12;

@@ -158,6 +158,27 @@ struct MeeshyStepperTests {
         #expect(MeeshyStepperTrackLaw.segments(width: 60, diameters: [56, 56], selectedIndex: 0).map(\.length) == [0])
     }
 
+    @Test("un jalon arrête le trait à son bord, avec un jour : le trait ne traverse jamais un médaillon")
+    func milestones_segmentsStopAtThePeripheryWithAGap() {
+        let segments = MeeshyStepperTrackLaw.milestoneSegments(width: 300, count: 3, disc: 44, selectedIndex: 1)
+        let reach = 22 + MeeshyStepperTrackLaw.milestoneGap
+        #expect(segments.count == 2)
+        #expect(segments[0].start == 50 + reach)
+        #expect(segments[0].length == 100 - 2 * reach)
+        #expect(segments[0].isFilled)
+        #expect(!segments[1].isFilled)
+        #expect(MeeshyStepperTrackLaw.milestoneGap > 0)
+    }
+
+    @Test("garde de source : les jalons tracent par tronçons, plus un trait continu de centre à centre")
+    func milestones_drawSegmentsNotACenterToCenterCapsule() throws {
+        let source = try KitAtomVectors.code("MeeshyStepper.swift")
+        let body = source.components(separatedBy: "private func milestones(").last ?? ""
+        let milestones = body.components(separatedBy: "private func milestone(").first ?? ""
+        #expect(milestones.contains("MeeshyStepperTrackLaw.milestoneSegments("))
+        #expect(!milestones.contains("fillFraction"))
+    }
+
     @Test("garde de source : aucun type du domaine, aucun singleton, aucune ombre ni flou")
     func source_isAnAgnosticAtom() throws {
         for file in ["MeeshyStepper.swift", "MeeshyStepperRecipe.swift"] {

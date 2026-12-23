@@ -85,17 +85,12 @@ struct TwoFactorSetupView: View {
 
     private func secretView(_ setup: TwoFactorSetup) -> some View {
         VStack(spacing: MeeshySpacing.lg) {
-            Image(systemName: "qrcode")
-                .font(MeeshyFont.relative(80))
-                .foregroundStyle(tfaColor)
-                .padding(.top, MeeshySpacing.xl)
-                .accessibilityHidden(true)
-
             Text(String(localized: "2fa_scan_instruction", defaultValue: "Scannez ce QR code avec votre application d'authentification"))
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xl)
+                .padding(.top, MeeshySpacing.xl)
 
             if let base64String = setup.qrCodeDataUrl.components(separatedBy: ",").last,
                let data = Data(base64Encoded: base64String),
@@ -138,6 +133,9 @@ struct TwoFactorSetupView: View {
                         Image(systemName: copiedKey ? "checkmark" : "doc.on.doc")
                             .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
                             .foregroundStyle(copiedKey ? MeeshyColors.success : tfaColor)
+                            .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
+                            .meeshyTapTarget()
+                            .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact))
                     }
                     .accessibilityLabel(copiedKey ? String(localized: "a11y_copied", defaultValue: "Copié") : String(localized: "a11y_copy_key", defaultValue: "Copier la clé secrète"))
                 }
@@ -153,16 +151,8 @@ struct TwoFactorSetupView: View {
                 )
             }
 
-            Button {
-                animate { step = .enterCode(setup) }
-            } label: {
-                Text(String(localized: "2fa_next_button", defaultValue: "Suivant"))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.md)
-                    .background(Capsule().fill(tfaColor))
-            }
+            MeeshyButton(String(localized: "2fa_next_button", defaultValue: "Suivant"),
+                         kind: .primary, width: .fill, action: { animate { step = .enterCode(setup) } })
             .accessibilityIdentifier("twoFactor.setup.next")
             .padding(.top, MeeshySpacing.sm)
         }
@@ -209,27 +199,8 @@ struct TwoFactorSetupView: View {
                     .foregroundStyle(MeeshyColors.error)
             }
 
-            Button {
-                submitVerification()
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    if verifying {
-                        ProgressView().scaleEffect(0.7).tint(.white)
-                    }
-                    Text(String(localized: "2fa_verify_button", defaultValue: "Vérifier et activer"))
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                }
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.md)
-                .background(
-                    Capsule().fill(
-                        verificationCode.count == 6 && !verifying
-                            ? tfaColor
-                            : tfaColor.opacity(0.4)
-                    )
-                )
-            }
+            MeeshyButton(String(localized: "2fa_verify_button", defaultValue: "Vérifier et activer"),
+                         kind: .primary, width: .fill, isPending: verifying, action: submitVerification)
             .disabled(verificationCode.count != 6 || verifying)
 
             Button {
@@ -264,39 +235,20 @@ struct TwoFactorSetupView: View {
 
             backupCodesList(codes)
 
-            Button {
+            MeeshyButton(copiedCodes
+                         ? String(localized: "a11y_copied", defaultValue: "Copié")
+                         : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"),
+                         systemImage: copiedCodes ? "checkmark" : "doc.on.doc.fill",
+                         kind: .tinted, size: .s44, tint: copiedCodes ? MeeshyColors.success : tfaColor,
+                         action: {
                 ExpiringClipboard.write(codes.joined(separator: "\n"))
                 HapticFeedback.success()
                 copiedCodes = true
                 delays.run(after: .seconds(2)) { copiedCodes = false }
-            } label: {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: copiedCodes ? "checkmark" : "doc.on.doc.fill")
-                        .font(MeeshyFont.relative(MeeshyIconSize.xs))
-                    Text(copiedCodes
-                        ? String(localized: "a11y_copied", defaultValue: "Copié")
-                        : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"))
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                }
-                .foregroundColor(copiedCodes ? MeeshyColors.success : tfaColor)
-                .padding(.horizontal, MeeshySpacing.xl)
-                .padding(.vertical, MeeshySpacing.smPlus)
-                .background(
-                    Capsule().fill((copiedCodes ? MeeshyColors.success : tfaColor).opacity(MeeshyOpacity.light))
-                )
-            }
-            .accessibilityLabel(copiedCodes ? String(localized: "a11y_copied", defaultValue: "Copié") : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"))
+            })
 
-            Button {
-                onComplete()
-            } label: {
-                Text(String(localized: "2fa_done_button", defaultValue: "Terminer"))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.md)
-                    .background(Capsule().fill(tfaColor))
-            }
+            MeeshyButton(String(localized: "2fa_done_button", defaultValue: "Terminer"),
+                         kind: .primary, width: .fill, action: onComplete)
             .padding(.top, MeeshySpacing.xs)
         }
     }
@@ -326,26 +278,11 @@ struct TwoFactorSetupView: View {
     // MARK: - Error Step
 
     private func errorView(_ message: String) -> some View {
-        VStack(spacing: MeeshySpacing.lg) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(MeeshyFont.relative(MeeshyIconSize.hero))
-                .foregroundStyle(MeeshyColors.error)
-                .padding(.top, MeeshySpacing.xxxl + MeeshySpacing.sm)
-                .accessibilityHidden(true)
-
-            Text(message)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
-
-            Button {
-                initiateSetup()
-            } label: {
-                Text(String(localized: "2fa_retry", defaultValue: "Réessayer"))
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    .foregroundStyle(tfaColor)
-            }
-        }
+        MeeshyStateBlock(kind: .error, title: message,
+                         primary: MeeshyStateBlockAction(title: String(localized: "2fa_retry", defaultValue: "Réessayer"),
+                                                         systemImage: "arrow.clockwise", perform: initiateSetup),
+                         art: .none, size: .compact)
+            .padding(.top, MeeshySpacing.xxxl)
     }
 
     // MARK: - Actions
@@ -353,7 +290,15 @@ struct TwoFactorSetupView: View {
     /// Un changement d'étape se fond ; sous « Réduire les animations », un
     /// fondu court remplace le ressort.
     private func animate(_ change: () -> Void) {
-        meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion, change)
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion, change)
+    }
+
+    /// Le succès se célèbre (rebond franc de K26) ; sous « Réduire les
+    /// animations », le fondu court du morph.
+    private func celebrate(_ change: () -> Void) {
+        meeshyWithAnimation(MeeshyMotion.animation(named: .celebrate, reduce: false),
+                            reduced: MeeshyMotion.animation(.morph, reduce: true),
+                            reduceMotion: reduceMotion, change)
     }
 
     private func initiateSetup() {
@@ -373,7 +318,7 @@ struct TwoFactorSetupView: View {
             await viewModel.enable(code: verificationCode)
             if !viewModel.recoveryCodes.isEmpty {
                 HapticFeedback.success()
-                animate { step = .showBackupCodes(viewModel.recoveryCodes) }
+                celebrate { step = .showBackupCodes(viewModel.recoveryCodes) }
             } else {
                 HapticFeedback.error()
                 let message = viewModel.error ?? String(localized: "twofactor.error.invalidCode", defaultValue: "Code invalide. Vérifiez et réessayez.", bundle: .main)
@@ -414,11 +359,6 @@ struct TwoFactorDisableView: View {
                         .foregroundStyle(MeeshyColors.error)
                         .padding(.top, MeeshySpacing.xxxl + MeeshySpacing.sm)
                         .accessibilityHidden(true)
-
-                    Text(String(localized: "2fa_disable_title", defaultValue: "Désactiver l'authentification à deux facteurs"))
-                        .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
-                        .foregroundStyle(theme.textPrimary)
-                        .multilineTextAlignment(.center)
 
                     Text(String(localized: "2fa_disable_warning", defaultValue: "Votre compte sera moins sécurisé sans 2FA. Entrez votre mot de passe et votre code pour confirmer."))
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
@@ -472,27 +412,8 @@ struct TwoFactorDisableView: View {
                             .foregroundStyle(MeeshyColors.error)
                     }
 
-                    Button {
-                        submitDisable()
-                    } label: {
-                        HStack(spacing: MeeshySpacing.sm) {
-                            if disabling {
-                                ProgressView().scaleEffect(0.7).tint(.white)
-                            }
-                            Text(String(localized: "2fa_confirm_disable", defaultValue: "Confirmer la désactivation"))
-                                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                        }
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, MeeshySpacing.md)
-                        .background(
-                            Capsule().fill(
-                                disableCode.count == 6 && !disablePassword.isEmpty && !disabling
-                                    ? MeeshyColors.error
-                                    : MeeshyColors.error.opacity(0.4)
-                            )
-                        )
-                    }
+                    MeeshyButton(String(localized: "2fa_confirm_disable", defaultValue: "Confirmer la désactivation"),
+                                 kind: .danger, width: .fill, isPending: disabling, action: submitDisable)
                     .disabled(disableCode.count != 6 || disablePassword.isEmpty || disabling)
                     .accessibilityIdentifier("twoFactor.disable.submit")
                     .padding(.horizontal, MeeshySpacing.lg)
@@ -563,27 +484,11 @@ struct TwoFactorBackupCodesView: View {
                                 .scaleEffect(1.2)
                                 .padding(.top, MeeshySpacing.xxxl + MeeshySpacing.xxxl)
                         } else if let error = viewModel.error {
-                            VStack(spacing: MeeshySpacing.md) {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(MeeshyFont.relative(40))
-                                    .foregroundStyle(MeeshyColors.error)
-                                    .padding(.top, MeeshySpacing.xxxl + MeeshySpacing.sm)
-                                    .accessibilityHidden(true)
-
-                                Text(error)
-                                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                                    .foregroundStyle(theme.textSecondary)
-
-                                Button {
-                                    codeSubmitted = false
-                                    verificationCode = ""
-                                    viewModel.clearError()
-                                } label: {
-                                    Text(String(localized: "2fa_retry", defaultValue: "Réessayer"))
-                                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                                        .foregroundStyle(tfaColor)
-                                }
-                            }
+                            MeeshyStateBlock(kind: .error, title: error,
+                                             primary: MeeshyStateBlockAction(title: String(localized: "2fa_retry", defaultValue: "Réessayer"),
+                                                                             systemImage: "arrow.clockwise", perform: retryCodes),
+                                             art: .none, size: .compact)
+                                .padding(.top, MeeshySpacing.xxxl)
                         } else {
                             Image(systemName: "key.fill")
                                 .font(MeeshyFont.relative(40))
@@ -617,28 +522,17 @@ struct TwoFactorBackupCodesView: View {
                             }
                             .padding(.horizontal, MeeshySpacing.sm)
 
-                            Button {
+                            MeeshyButton(copiedCodes
+                                         ? String(localized: "a11y_copied", defaultValue: "Copié")
+                                         : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"),
+                                         systemImage: copiedCodes ? "checkmark" : "doc.on.doc.fill",
+                                         kind: .tinted, size: .s44, tint: copiedCodes ? MeeshyColors.success : tfaColor,
+                                         action: {
                                 ExpiringClipboard.write(viewModel.recoveryCodes.joined(separator: "\n"))
                                 HapticFeedback.success()
                                 copiedCodes = true
                                 delays.run(after: .seconds(2)) { copiedCodes = false }
-                            } label: {
-                                HStack(spacing: MeeshySpacing.sm) {
-                                    Image(systemName: copiedCodes ? "checkmark" : "doc.on.doc.fill")
-                                        .font(MeeshyFont.relative(MeeshyIconSize.xs))
-                                    Text(copiedCodes
-                                        ? String(localized: "a11y_copied", defaultValue: "Copié")
-                                        : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"))
-                                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                                }
-                                .foregroundColor(copiedCodes ? MeeshyColors.success : tfaColor)
-                                .padding(.horizontal, MeeshySpacing.xl)
-                                .padding(.vertical, MeeshySpacing.smPlus)
-                                .background(
-                                    Capsule().fill((copiedCodes ? MeeshyColors.success : tfaColor).opacity(MeeshyOpacity.light))
-                                )
-                            }
-                            .accessibilityLabel(copiedCodes ? String(localized: "a11y_copied", defaultValue: "Copié") : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"))
+                            })
                         }
                     }
                     .padding(.horizontal, MeeshySpacing.lg)
@@ -693,25 +587,17 @@ struct TwoFactorBackupCodesView: View {
                     verificationCode = String(newValue.prefix(6).filter(\.isNumber))
                 }
 
-            Button {
-                loadCodes()
-            } label: {
-                Text(String(localized: "2fa_generate_codes", defaultValue: "Générer les codes"))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.md)
-                    .background(
-                        Capsule().fill(
-                            verificationCode.count == 6
-                                ? tfaColor
-                                : tfaColor.opacity(0.4)
-                        )
-                    )
-            }
+            MeeshyButton(String(localized: "2fa_generate_codes", defaultValue: "Générer les codes"),
+                         kind: .primary, width: .fill, action: loadCodes)
             .disabled(verificationCode.count != 6)
             .accessibilityIdentifier("twoFactor.backupCodes.submit")
         }
+    }
+
+    private func retryCodes() {
+        codeSubmitted = false
+        verificationCode = ""
+        viewModel.clearError()
     }
 
     private func loadCodes() {

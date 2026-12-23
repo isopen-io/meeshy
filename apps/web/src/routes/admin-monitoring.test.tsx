@@ -341,6 +341,19 @@ describe('les états dessinés', () => {
     expect(host.querySelector('[data-admin-stat="gateway-uptime"]')).not.toBeNull();
   });
 
+  test('la mesure en cache qui ne se relit pas le dit, sans second « Réessayer » à côté de « Actualiser » (#25402)', async () => {
+    let failing = false;
+    const { deps } = scripted(() => (failing ? { ok: false, status: 500, error: 'panne' } : healthy()));
+    const host = await open(deps);
+    failing = true;
+    await mounter.click(host.querySelector('[data-admin-action="refresh"]'));
+    await mounter.settle();
+
+    expect(host.querySelector('[data-admin-notice="warning"]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-retry]')).toBeNull();
+    expect(host.querySelectorAll('[data-admin-action="refresh"]')).toHaveLength(1);
+  });
+
   test('une charge illisible est une erreur — jamais un écran de zéros', async () => {
     const { deps } = scripted(() => ({ ok: true, status: 200, data: null }));
     const host = await open(deps);

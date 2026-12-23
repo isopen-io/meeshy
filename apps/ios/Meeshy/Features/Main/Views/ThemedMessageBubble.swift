@@ -89,21 +89,44 @@ nonisolated enum QuickReactionGesture {
 /// dans un `@ViewBuilder` change l'IDENTITÉ de la vue, ce qui recrée son état à
 /// chaque bascule. Ici l'identité est stable et seule la reconnaissance du geste
 /// s'éteint.
+///
+/// Le double toucher d'une pièce ouvre le menu de CETTE pièce (`piece`,
+/// #25118, #25301) ; d'une pièce qui n'a pas d'aperçu à elle (seule ou
+/// protégée), il passe à la rangée, qui ouvre le menu du message entier. Hors
+/// du fil, sans menu à ouvrir, il garde le sélecteur de réaction de la pièce.
 struct QuickReactionDoubleTap: ViewModifier {
 
     let isEnabled: Bool
+    var piece: String? = nil
     let onOpen: () -> Void
+    @Environment(\.messagePieceLongPress) private var openPiece
+
+    private var pieceMenu: (() -> Void)? {
+        guard let piece, let openPiece else { return nil }
+        return { MessagePressIntent.openMenu { openPiece(piece) } }
+    }
 
     func body(content: Content) -> some View {
-        content.onTapGesture(count: 2) {
-            guard isEnabled else { return }
-            onOpen()
-        }
+        let menu = pieceMenu
+        return content.gesture(
+            TapGesture(count: 2).onEnded {
+                if let menu { return menu() }
+                guard isEnabled else { return }
+                onOpen()
+            },
+            including: QuickReactionDoubleTap.claimsDoubleTap(piece: piece) ? .all : .subviews
+        )
         .accessibilityActions {
             if isEnabled {
                 Button(String(localized: "a11y.main.bubble.quickReact", bundle: .main)) { onOpen() }
             }
         }
+    }
+
+    /// La tuile garde le double toucher seulement pour une pièce qui a son
+    /// aperçu : sinon il revient à la rangée et à son menu.
+    static func claimsDoubleTap(piece: String?) -> Bool {
+        piece != nil
     }
 }
 

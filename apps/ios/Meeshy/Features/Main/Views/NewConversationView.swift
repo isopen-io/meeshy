@@ -134,7 +134,7 @@ struct NewConversationView: View {
             // Une feuille se ferme par (X), en haut à gauche, en verre — jamais par
             // un retour « < » (#14646) ; même ✕ que la recherche globale (#21692).
             MeeshyGlassButton(systemImage: "xmark", label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                              size: .s32, action: { dismiss() })
+                              size: .s32, tone: .theme, action: { dismiss() })
                 .accessibilityIdentifier("new-conversation-close")
 
             Spacer()

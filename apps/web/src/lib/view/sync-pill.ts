@@ -1,4 +1,6 @@
-import type { OutboxEntry } from '@/lib/send/outbox-store';
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
+import { shownDeliveryOf, type OutboxEntry } from '@/lib/send/outbox-store';
 
 /**
  * **LA PASTILLE DE SYNCHRONISATION — LA LOI** (#6080).
@@ -57,7 +59,7 @@ const HIDDEN: SyncPillState = { kind: 'hidden', entries: [] };
  * le seul état terminal — et `permanent` (le refus définitif) s'y confond déjà
  * dans `use-send.ts`.
  */
-const estTerminale = (entry: OutboxEntry): boolean => entry.delivery === 'failed';
+const estTerminale = (entry: OutboxEntry): boolean => shownDeliveryOf(entry) === 'failed';
 
 /**
  * **La péremption est par ENTRÉE, jamais par pastille** (#4660) : une ligne
@@ -125,18 +127,25 @@ export function nextSyncPillExpiry({
  *
  * Et une ligne terminale perd le verbe actif : « elle peut traîner des jours
  * après un échec définitif », donc lui laisser « Envoi de… » serait faux.
+ *
+ * Les mots viennent du catalogue de la langue d'INTERFACE (`syncPill.*`, #25467) :
+ * la pastille vit dans la coquille, une interface arabe y lisait « Hors ligne ».
  */
-export function syncPillLabel(state: SyncPillState): string {
+export function syncPillLabel(state: SyncPillState, language: InterfaceLanguage): string {
   const n = state.entries.length;
+  const count = { count: String(n) };
   switch (state.kind) {
     case 'failed': {
       const echoues = state.entries.filter(estTerminale).length;
-      return echoues > 1 ? `${echoues} envois ont échoué` : 'Envoi échoué';
+      return echoues > 1
+        ? translate(language, 'syncPill.failed.other', { count: String(echoues) })
+        : translate(language, 'syncPill.failed.one');
     }
     case 'offline':
-      return n === 0 ? 'Hors ligne' : n > 1 ? `Hors ligne — ${n} en attente` : 'Hors ligne — 1 en attente';
+      if (n === 0) return translate(language, 'syncPill.offline');
+      return translate(language, 'syncPill.offline.pending', count);
     case 'syncing':
-      return n > 1 ? `Envoi de ${n} messages` : 'Envoi de message';
+      return n > 1 ? translate(language, 'syncPill.syncing.other', count) : translate(language, 'syncPill.syncing.one');
     case 'hidden':
       return '';
   }

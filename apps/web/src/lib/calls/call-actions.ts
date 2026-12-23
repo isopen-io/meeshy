@@ -1,7 +1,10 @@
 import { appQueryClient } from '@/lib/api/query-client';
 import { holdIfMaybeDriving } from '@/lib/motion/maybe-driving';
 
+import { createEngineLoader, gestureRunner } from './call-engine-load';
+import { callEngineFailureStore, forgetCallEngineFailure } from './call-engine-failure-store';
 import { callsAvailable } from './calls-availability';
+import { warmCallScreen } from './call-screen-warm';
 import { primeTones } from './call-tones';
 import type { CallFeedbackIssue, CallFeedbackRating } from './call-feedback';
 import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
@@ -33,18 +36,25 @@ export {
  * appel reçu.
  */
 
-let pending: Promise<CallEngine> | null = null;
-
-export function loadCallEngine(): Promise<CallEngine> {
-  pending ??= import('./engine').then((module) => module.defaultCallEngine());
-  return pending;
-}
+export const loadCallEngine: () => Promise<CallEngine> = createEngineLoader(() => import('./engine').then((module) => module.defaultCallEngine()));
 
 /* `primeTones` DANS le geste : un contexte audio ne démarre qu'à l'intérieur
    d'un clic, et le moteur n'arrive qu'après un `import()`. */
-const run = (fn: (engine: CallEngine) => unknown): void => {
-  primeTones();
-  void loadCallEngine().then(fn);
+const run = gestureRunner({
+  load: loadCallEngine,
+  prime: primeTones,
+  fail: (retry) => callEngineFailureStore.setState({ retry }),
+  recovered: forgetCallEngineFailure,
+});
+
+/* La rangée des icônes d'état d'un appel qui VIT (#25500) : son chunk part dès l'intention d'appel, AVANT le moteur et l'écran,
+   qui ne l'attend plus derrière le sien (`call-overlay.tsx` › `readyForFirstRender`, borné). Même module que `call-screen.tsx`
+   › `stateIconRow` : le navigateur ne le charge qu'une fois. Un échec se tait.
+   L'ÉCRAN lui-même et son catalogue partent aussi dès l'intention (#25561, `call-screen-warm.ts`), en parallèle du moteur. */
+const dial = (fn: (engine: CallEngine) => unknown): void => {
+  warmCallScreen();
+  void import('@/components/call-state-icon-row').catch(() => undefined);
+  run(fn);
 };
 
 /* Aucune porte d'appel n'est montée là où les appels sont coupés ; une porte
@@ -54,15 +64,18 @@ export const callActions = {
      avertissement (`maybe-driving-layer.tsx`) ; toutes les portes d'appel passent ici. */
   start: (request: StartCallRequest): void => {
     if (!callsAvailable() || holdIfMaybeDriving({ request, client: appQueryClient, now: Date.now() })) return;
-    run((engine) => engine.start(request));
+    dial((engine) => engine.start(request));
   },
   /** « Appeler quand même » : l'appel retenu part, dans le geste, sans second avertissement. */
-  startAnyway: (request: StartCallRequest): void => (callsAvailable() ? run((engine) => engine.start(request)) : undefined),
-  join: (request: JoinCallRequest): void => (callsAvailable() ? run((engine) => engine.join(request)) : undefined),
+  startAnyway: (request: StartCallRequest): void => (callsAvailable() ? dial((engine) => engine.start(request)) : undefined),
+  join: (request: JoinCallRequest): void => (callsAvailable() ? dial((engine) => engine.join(request)) : undefined),
   accept: (options?: AcceptOptions): void => run((engine) => engine.accept(options)),
   decline: (): void => run((engine) => engine.decline()),
-  /** Entendre l'appelant avant de décrocher fait taire la sonnerie (#8627). */
-  hearPreview: (): void => run((engine) => engine.hearPreview()),
+  /** Entendre l'appelant avant de décrocher fait taire la sonnerie (#8627) ; l'appelant apprend le choix (#8796). */
+  hearPreview: (audible: boolean): void => run((engine) => engine.hearPreview(audible)),
+  /** L'appelant décide si l'appelé l'entend / le voit avant de décrocher (#8796). */
+  setPreviewAudio: (sends: boolean): void => run((engine) => engine.setPreviewAudio(sends)),
+  setPreviewVideo: (sends: boolean): void => run((engine) => engine.setPreviewVideo(sends)),
   hangup: (): void => run((engine) => engine.hangup()),
   toggleMic: (): void => run((engine) => engine.toggleMic()),
   toggleCamera: (): void => run((engine) => engine.toggleCamera()),

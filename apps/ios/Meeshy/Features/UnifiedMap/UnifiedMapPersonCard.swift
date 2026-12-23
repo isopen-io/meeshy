@@ -32,6 +32,7 @@ struct UnifiedMapPersonCard: View, Equatable {
 
     @StateObject private var bring: ProfileBringViewModel
     @State private var talkieHeldAt: Date?
+    @State private var talkieNote: AnchoredOutcomeNote?
     @State private var directionsApps: [DirectionsApp] = []
     @Environment(\.locale) private var locale
 
@@ -87,6 +88,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                     }
                 }
                 whereAndWhenLine(now: now)
+                vitalsLine(now: now)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
@@ -184,6 +186,36 @@ struct UnifiedMapPersonCard: View, Equatable {
         }
     }
 
+    // MARK: - Ce qu'elle vit (#25267)
+
+    /// Le malaise en tête et en couleur d'alerte, puis la disponibilité pour un appel, les pas du jour et la dernière
+    /// présence : chacun son glyphe et une valeur courte, seulement servis. VoiceOver les dit dans la phrase de la fiche.
+    @ViewBuilder
+    private func vitalsLine(now: Date) -> some View {
+        let vitals = model.vitalSigns(now: now)
+        if !vitals.isEmpty {
+            HStack(spacing: MeeshySpacing.sm) {
+                ForEach(Array(vitals.enumerated()), id: \.offset) { _, vital in
+                    Label(UnifiedMapPeopleCopy.vitalShown(vital, now: now, locale: locale),
+                          systemImage: UnifiedMapPeopleCopy.vitalSymbol(vital))
+                        .labelStyle(UnifiedMapInlineSignalStyle())
+                        .foregroundStyle(vitalTone(vital))
+                }
+            }
+            .font(.footnote.weight(.semibold))
+            .lineLimit(1)
+            .accessibilityIdentifier("unifiedMap.card.vitals")
+        }
+    }
+
+    private func vitalTone(_ vital: UnifiedMapCardVital) -> Color {
+        switch vital {
+        case .unwell: return MeeshyColors.warning
+        case .callAvailable: return MeeshyColors.success
+        case .steps, .lastSeen: return theme.textSecondary
+        }
+    }
+
     // MARK: - Les actions sous le pouce
 
     private var buttonsRow: some View {
@@ -229,6 +261,7 @@ struct UnifiedMapPersonCard: View, Equatable {
                                     tint: tint, hint: ProfileTalkieWording.hold, action: { talkieTapped() })
                 .modifier(TalkieLongHoldModifier(sender: talkie, userId: model.id, displayName: model.name,
                                                  onHold: { talkieHeldAt = $0 ? .distantFuture : Date() }))
+                .modifier(AnchoredOutcomeNoteModifier(note: $talkieNote))
                 .accessibilityIdentifier("unifiedMap.card.talkie")
         case .bring:
             ProfileBringAction(viewModel: bring, displayName: model.name, tint: tint, hidesWhenExhausted: true,
@@ -236,10 +269,10 @@ struct UnifiedMapPersonCard: View, Equatable {
         }
     }
 
-    /// Un toucher simple dit le geste ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
+    /// Un toucher simple dit le geste en note au-dessus du disque ; le relâchement d'un appui long, déjà parlé, ne le redit pas.
     private func talkieTapped() {
-        guard !TalkieLongHold.justEnded(at: talkieHeldAt, now: Date()) else { return }
-        FeedbackToastManager.shared.showNotice(ProfileTalkieWording.hold)
+        guard let note = TalkieTapHint.note(heldAt: talkieHeldAt, now: Date()) else { return }
+        talkieNote = note
     }
 
     // MARK: - Derrière ⋯
@@ -296,6 +329,8 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .history: return LocationMapCopy.history
         case .pullBattery: return BatteryAskWording.action
         case .askWhere: return LocationAskWording.action
+        case .askWellbeing: return RelationCheckWording.menuTitle(.wellbeing)
+        case .askCall: return RelationCheckWording.menuTitle(.call)
         case .withdrawMine: return LocationKnownWording.withdraw
         }
     }
@@ -307,6 +342,8 @@ struct UnifiedMapPersonCard: View, Equatable {
         case .history: return "clock.arrow.circlepath"
         case .pullBattery: return "battery.50"
         case .askWhere: return "location.magnifyingglass"
+        case .askWellbeing: return "heart.text.square"
+        case .askCall: return "phone.arrow.up.right"
         case .withdrawMine: return "location.slash"
         }
     }

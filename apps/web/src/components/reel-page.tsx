@@ -27,6 +27,8 @@ import { publicationImageable } from '@/lib/feed/publication-imageable';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { reelStageOf } from '@/lib/reels/scene';
+import { useInterrupted } from '@/lib/view/use-interrupted';
+import type { ReelImagerOptions } from '@/lib/reels/reel-imager';
 import { reelPreloadOf, type ReelPageMode } from '@/lib/reels/thread';
 import { useFrameProgress } from '@/lib/view/frame-progress';
 import type { ViewAttribution } from '@/lib/view/content-open';
@@ -94,8 +96,9 @@ export type ReelPageProps = {
   /** « Imager » le réel (#16333, #16393) — la baguette du rail, le même geste
    * que l'entrée du menu « … » : l'atelier de carte. Absent, ou réel qui ne
    * s'image pas (`publicationImageable`) ⇒ pas de baguette (loi 4). Stable
-   * chez l'hôte : la page reste mémoïsée. */
-  readonly onImager?: (model: FeedCardModel) => unknown;
+   * chez l'hôte : la page reste mémoïsée. L'appui long demande l'export
+   * rapide (`{ quick: true }`, #25596), comme `ReelFeedCard.swift`. */
+  readonly onImager?: (model: FeedCardModel, options?: ReelImagerOptions) => unknown;
   /** Un `play()` SONORE de la SCÈNE refusé par la politique de lecture
    * automatique (#6903) — même politique que le réel vidéo (`soundOn =
    * false`), câblée par l'écran (`routes/reels.tsx`). */
@@ -200,7 +203,7 @@ function ReelPlayable({
             ne l'a pas été par le lecteur, et il glisserait dans le champ à
             chaque balayage. */}
         {active && !held && status === 'paused' ? (
-          <span aria-hidden="true" className={`${VIEWER_GLASS} grid size-18 place-items-center rounded-full`}>
+          <span aria-hidden="true" {...VIEWER_GLASS.attributes} className={`${VIEWER_GLASS.className} grid size-18 place-items-center rounded-full`}>
             <Glyph name="fillPlay" size={34} className="text-on-media" />
           </span>
         ) : null}
@@ -420,6 +423,7 @@ function reelActions({
       label: translate(language, 'media.viewer.imager'),
       glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.magicWand} size={GLYPH_SIZE.lg} />,
       onPress: onImager === undefined || !publicationImageable(model) ? undefined : () => void onImager(model),
+      onPressQuick: onImager === undefined ? undefined : () => void onImager(model, { quick: true }),
       probe: { 'data-reel-gesture': 'imager' },
     },
     {
@@ -487,6 +491,8 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
     [noteMutes, soundOn, onToggleSound],
   );
   const chromeHidden = props.chromeHidden === true;
+  /* « IMAGER » TIENT LE RÉEL (#25965) — en pause et NET tant que l'atelier le recouvre ; il reprend à la fermeture. */
+  const interrupted = useInterrupted();
   const underSheet = reelUnderSheet({ yieldTo: props.sceneYield ?? 'full', active: mode === 'active' });
   /* LES TAPS D'IDENTITÉ (#10502) — le même écouteur que la carte du fil. */
   const postId = model.id;
@@ -520,7 +526,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
         preferredLanguages={props.preferredLanguages}
         onSoundBlocked={props.onSoundBlocked}
         onSoundUnavailable={setSoundUnavailable}
-        held={underSheet.held}
+        held={underSheet.held || (interrupted && mode === 'active')}
         {...(props.mediaDeps !== undefined ? { mediaDeps: props.mediaDeps } : {})}
       />
       {underSheet.veiled ? <ReelVeil src={stagePosterOf(stage)} /> : null}

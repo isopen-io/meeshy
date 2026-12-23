@@ -19,12 +19,14 @@ class CallVignetteWiringTest {
     fun `the pill collapses into the vignette and the two never show together`() {
         assertThat(app).contains("onCollapse = { callVignette = true }")
         assertThat(app).contains("val showsCallPill = callReduced && !callVignette")
-        assertThat(app).contains("if (callReduced && callVignette) MinimizedCallVignette(")
+        assertThat(app).contains("CallReducedVignetteHost(callReduced, callVignette,")
+        assertThat(source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt"))
+            .contains("if (vignetteShown || farewell.shown) {")
     }
 
     @Test
     fun `the vignette is mounted above the navigation and the in-app banners`() {
-        val vignetteAt = app.indexOf("MinimizedCallVignette(callViewModel")
+        val vignetteAt = app.indexOf("CallReducedVignetteHost(callReduced")
         assertWithMessage("après la navigation").that(vignetteAt).isGreaterThan(app.indexOf("NavHost("))
         assertWithMessage("après la bannière in-app").that(vignetteAt).isGreaterThan(app.indexOf("NotificationBannerHost("))
     }
@@ -38,6 +40,20 @@ class CallVignetteWiringTest {
         assertWithMessage("ni nom ni durée écrits").that(vignette).doesNotContain("CallReducedCaption.caption(")
         assertThat(vignette).contains("CallReducedFrame.resolve(")
         assertThat(vignette).contains("CallVignetteGlide.landing(")
+    }
+
+    @Test
+    fun `the vignette reads no link state, so a reduced call never contradicts the full screen (#24308, #25891)`() {
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        val vignetteHost = host.substring(host.indexOf("internal fun MinimizedCallVignette("))
+        val frame = source("../core/model/src/main/kotlin/me/meeshy/sdk/model/call/CallReducedFrame.kt")
+        listOf("signalingDegraded", "networkLost", "connectionQuality").forEach {
+            assertWithMessage("l'hôte de la vignette ne lit pas : $it").that(vignetteHost).doesNotContain(it)
+            assertWithMessage("la vignette ne reçoit pas : $it").that(vignette).doesNotContain(it)
+        }
+        listOf("isReconnecting", "isSignalingDegraded", "isPeerReconnecting", "isNetworkLost").forEach {
+            assertWithMessage("la vignette ne décide rien du lien : $it").that(frame).doesNotContain(it)
+        }
     }
 
     @Test
@@ -71,10 +87,34 @@ class CallVignetteWiringTest {
     fun `the chosen size holds for the whole call, across a reopen (#24472)`() {
         val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
         assertThat(app).contains("callVignetteTier by rememberSaveable { mutableStateOf(CallVignetteTier.SMALL) }")
-        assertThat(app).contains("MinimizedCallVignette(callViewModel, navController, callVignetteTier, onTierChange = { callVignetteTier = it })")
+        assertThat(app).contains("callVignetteTier) { callVignetteTier = it }")
         assertThat(host).contains("sizeTier = sizeTier")
         assertThat(host).contains("onSizeTierChange = onTierChange")
         assertWithMessage("la taille ne vit pas dans la vignette, qui quitte la composition à la réouverture")
             .that(vignette).doesNotContain("var tierIndex")
+    }
+
+    @Test
+    fun `the vignette that ends keeps its place, says the end, then resorbs (#24395)`() {
+        val farewell = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt")
+        val host = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallPillHost.kt")
+        assertThat(farewell).contains("CallReducedEnding.keepsFarewell(wasShowing, vignetteShown, ended, endProposes)")
+        assertThat(farewell).contains("delay(CallReducedEnding.HOLD_MILLIS)")
+        assertThat(farewell).contains("CallReducedEnding.exitMillis(reduceMotion)")
+        assertWithMessage("la remise à zéro de l'appel réduit lit la tenue de ENDED que la loi d'adieu respecte, pas une copie")
+            .that(farewell).contains("CALL_ENDED_MINIMISED_SETTLE_MS: Long = CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS")
+        assertThat(host).contains("farewell = farewell?.let { CallVignetteFarewell(callState.endReason, callState.durationLabel, it.leaving) }")
+        assertThat(vignette).contains("CallReducedEnding.motive(it.reason)")
+        assertThat(vignette).contains("callVignetteResorbs(")
+    }
+
+    @Test
+    fun `a minimised end that proposes reopens the end screen once, otherwise settles (25692)`() {
+        val farewell = source("src/main/kotlin/me/meeshy/app/navigation/MinimizedCallFarewell.kt")
+        assertThat(farewell).contains("if (!reopened && endProposes()) {")
+        assertThat(farewell).contains("endProposes = { callViewModel.endProposes() },")
+        assertThat(farewell).contains("onReopen = { navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true } },")
+        assertThat(farewell).contains("val endProposes = callStatus == CallStatus.ENDED && callViewModel.endProposes()")
+        assertThat(app).contains("SettleEndedMinimisedCall(callStatus, onCallScreen, callViewModel, navController)")
     }
 }

@@ -90,6 +90,12 @@ class CallPermissionGate internal constructor(
         }
     }
 
+    /**
+     * #24381 — le micro demandé EN PLEIN appel (« Transcrire » dans la plaque, mon panneau de sous-titres) : la même
+     * porte unique, explication et carte « Ouvrir les Réglages » comprises. `true` quand il est accordé.
+     */
+    suspend fun microphone(): Boolean = preflight?.microphone() ?: isMicGranted()
+
     /** The one action waiting for the permission prompt's answer. */
     internal class PendingAction {
         private var action: (() -> Unit)? = null

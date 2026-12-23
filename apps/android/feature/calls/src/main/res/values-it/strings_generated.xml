@@ -1,5 +1,8 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="call_a11y_connected">Chiamata connessa</string>
+    <string name="call_a11y_connecting">Connessione in corso</string>
+    <string name="call_a11y_ended">Chiamata terminata</string>
     <string name="call_action_accept">Accetta</string>
     <string name="call_action_camera">Fotocamera</string>
     <string name="call_action_close">Chiudi</string>
@@ -12,10 +15,15 @@
     <string name="call_actions_label">Azioni della chiamata</string>
     <string name="call_actions_my_image">La mia immagine</string>
     <string name="call_actions_the_call">La chiamata</string>
+    <string name="call_audio_button">Uscita</string>
+    <string name="call_audio_sheet_title">Uscita audio</string>
+    <string name="call_audio_speaker">Altoparlante</string>
     <string name="call_banner_answer_label">Rispondi alla chiamata</string>
     <string name="call_banner_decline_label">Rifiuta la chiamata</string>
+    <string name="call_banner_filter">Filtro</string>
     <string name="call_banner_stow">Riduci la chiamata</string>
     <string name="call_banner_stow_hint">Trascina giù per rispondere a schermo intero, su per riporre la chiamata</string>
+    <string name="call_banner_voice_isolation_on">Isolamento voce attivo</string>
     <string name="call_captions_journal">Registro</string>
     <string name="call_capture_alert_recording">%1$s sta registrando lo schermo</string>
     <string name="call_capture_alert_screenshot">%1$s ha fatto uno screenshot</string>
@@ -51,6 +59,7 @@
     <string name="call_capture_style_strip">Cabina foto</string>
     <string name="call_capture_video_saved">Video salvato</string>
     <string name="call_capture_working">Salvataggio…</string>
+    <string name="call_connecting_label">Connessione…</string>
     <string name="call_control_add_people">Aggiungi persone alla chiamata</string>
     <string name="call_control_add_people_caption">Aggiungi</string>
     <string name="call_control_camera">Scegli la fotocamera</string>
@@ -59,6 +68,7 @@
     <string name="call_control_camera_rail">Opzioni della mia fotocamera</string>
     <string name="call_control_capture">Cattura la chiamata</string>
     <string name="call_control_capture_caption">Cattura</string>
+    <string name="call_control_end_caption">Riaggancia</string>
     <string name="call_control_end_hint">Termina la chiamata in corso</string>
     <string name="call_control_flip_camera">Passa dalla fotocamera anteriore a quella posteriore</string>
     <string name="call_control_flip_camera_caption">Gira</string>
@@ -96,6 +106,7 @@
     <string name="call_detail_type">Tipo</string>
     <string name="call_detail_type_audio">Chiamata vocale</string>
     <string name="call_detail_type_video">Videochiamata</string>
+    <string name="call_duration_a11y">Durata della chiamata</string>
     <string name="call_effects_add_look_full">Al massimo tre effetti</string>
     <string name="call_effects_add_look_full_hint">Annulla un effetto per aggiungerne un altro; tieni premuto per vederli</string>
     <string name="call_effects_applied_title">Effetti applicati</string>
@@ -163,9 +174,14 @@
     <string name="call_history_retry">Riprova</string>
     <string name="call_history_title">Chiamate</string>
     <string name="call_history_yesterday">Ieri</string>
+    <string name="call_incoming_accept">Rispondi</string>
+    <string name="call_incoming_accept_hint">Risponde alla chiamata in arrivo</string>
     <string name="call_incoming_answer_no_video">Senza video</string>
     <string name="call_incoming_answer_no_video_hint">Risponde con la fotocamera spenta: chi chiama vede il tuo avatar</string>
     <string name="call_incoming_answer_no_video_label">Rispondi senza video</string>
+    <string name="call_incoming_audio">Chiamata in arrivo</string>
+    <string name="call_incoming_decline">Rifiuta</string>
+    <string name="call_incoming_decline_hint">Rifiuta la chiamata in arrivo</string>
     <string name="call_incoming_pre_answer_camera_hint">Decide se %1$s ti vede quando rispondi</string>
     <string name="call_incoming_pre_answer_heard_only">%1$s ti sentirà senza vederti</string>
     <string name="call_incoming_pre_answer_mic_hint">Decide se %1$s ti sente quando rispondi</string>
@@ -173,6 +189,7 @@
     <string name="call_incoming_pre_answer_seen_and_heard">%1$s ti vedrà quando rispondi</string>
     <string name="call_incoming_pre_answer_seen_muted">%1$s ti vedrà, microfono disattivato</string>
     <string name="call_incoming_self_preview_label">La tua fotocamera, non inviata prima di rispondere</string>
+    <string name="call_incoming_video">Videochiamata in arrivo</string>
     <string name="call_invite_already_in">%1$s è già nella chiamata</string>
     <string name="call_invite_declined">%1$s ha rifiutato</string>
     <string name="call_invite_denied">Non hai questo diritto in questa chiamata</string>
@@ -221,6 +238,8 @@
     <string name="call_montage_settings_hint">Mostra «Ogni volto» al posto delle cornici</string>
     <string name="call_open_conversation">Conversazione</string>
     <string name="call_open_conversation_hint">Apre la conversazione mantenendo la chiamata attiva</string>
+    <string name="call_outgoing_ringing">Chiamata…</string>
+    <string name="call_outgoing_waiting">In attesa dell\'altra persona…</string>
     <string name="call_panel_back">Torna alle azioni</string>
     <string name="call_participants_more">%1$s +%2$d</string>
     <string name="call_preview_camera_a11y">Fotocamera prima della risposta</string>
@@ -233,6 +252,7 @@
     <string name="call_preview_sound_hint">Ascolta chi chiama prima di rispondere</string>
     <string name="call_preview_sound_off">Disattiva l’audio</string>
     <string name="call_preview_sound_on">Attiva l’audio</string>
+    <string name="call_projection_stop">Interrompi</string>
     <string name="call_quality_audio_rate">Bitrate audio</string>
     <string name="call_quality_close">Chiudi i dettagli della qualità</string>
     <string name="call_quality_detail">Qualità della chiamata</string>
@@ -293,6 +313,16 @@
     <string name="call_signal_fair">Segnale medio</string>
     <string name="call_signal_lost">Segnale molto debole</string>
     <string name="call_signal_poor">Segnale debole</string>
+    <string name="call_stage_peer_muted">Contatto silenziato</string>
+    <string name="call_stage_peer_network">Rete debole (contatto)</string>
+    <string name="call_stage_remote_live">Video in diretta</string>
+    <string name="call_stage_remote_off">Fotocamera disattivata</string>
+    <string name="call_stage_signaling">Server disconnesso</string>
+    <string name="call_stage_tile_large">Miniatura grande</string>
+    <string name="call_stage_tile_medium">Miniatura media</string>
+    <string name="call_stage_tile_small">Miniatura piccola</string>
+    <string name="call_stage_tile_swap">Scambia i video</string>
+    <string name="call_stage_tile_swap_hint">Tocca per scambiare il video piccolo con quello grande; trascina per spostarlo</string>
     <string name="call_start_audio">Chiamata audio</string>
     <string name="call_start_video">Videochiamata</string>
     <string name="call_starter_busy">È già in corso una chiamata</string>
@@ -304,13 +334,20 @@
     <string name="call_transcript_show_translated">Mostra la traduzione</string>
     <string name="call_transcript_toggle_show_original">Vedi l\'originale</string>
     <string name="call_transcript_toggle_show_translation">Vedi la traduzione</string>
+    <string name="call_transcription_permission_accept">Trascrivi</string>
+    <string name="call_transcription_permission_decline">Non ora</string>
+    <string name="call_transcription_permission_peer">L\'altra persona sta leggendo i sottotitoli. Trascrivere la tua voce?</string>
+    <string name="call_type_audio">Chiamata audio</string>
+    <string name="call_type_video">Videochiamata</string>
     <string name="call_unknown_peer">Sconosciuto</string>
     <string name="call_video_hold_blocked">Video non disponibile durante la messa in attesa della chiamata</string>
     <string name="call_video_permission_denied">Fotocamera: accesso negato — tocca per aprire Impostazioni</string>
     <string name="call_vignette_size_large">Grande</string>
     <string name="call_vignette_size_medium">Medio</string>
     <string name="call_vignette_size_small">Piccolo</string>
+    <string name="call_waiting_answer">Rispondi</string>
     <string name="call_waiting_banner_a11y">Chiamata in arrivo da %1$s</string>
+    <string name="call_waiting_reject">Rifiuta</string>
     <string name="call_waiting_subtitle">Chiamata in arrivo…</string>
     <string name="call_zoom_cycle_hint">Tocca per passare al fattore di zoom successivo</string>
     <string name="call_zoom_label">Zoom della mia fotocamera</string>

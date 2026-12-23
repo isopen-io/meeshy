@@ -2,11 +2,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { communitiesQueryKey, type CommunitySummary } from '@/lib/api/communities';
 import { appQueryClient } from '@/lib/api/query-client';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadGlobalSearchCatalog } from '@/lib/i18n-global-search-catalog';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { recentSearchesKey, readRecentSearches, writeRecentSearches } from '@/lib/search/recent-searches';
+import { communitySearchKey } from '@/lib/view/use-global-search';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -41,9 +44,9 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-const screen = (initialQuery: string, initialTab: string | null, onClose: () => void = noop) => (
+const screen = (initialQuery: string, initialTab: string | null, onClose: () => void = noop, leaving = false) => (
   <QueryClientProvider client={appQueryClient}>
-    <GlobalSearchScreen initialQuery={initialQuery} initialTab={initialTab} onClose={onClose} />
+    <GlobalSearchScreen initialQuery={initialQuery} initialTab={initialTab} onClose={onClose} leaving={leaving} />
   </QueryClientProvider>
 );
 
@@ -72,6 +75,57 @@ describe('la recherche générale se ferme et s’efface comme sur iOS', () => {
   });
 });
 
+/**
+ * #25904 — `GlobalSearchView` est un `fullScreenCover` sur iOS : il couvre la racine ET ses surimpressions,
+ * le bandeau du haut compris. Le web le dit par la couche supérieure du navigateur (`showModal()`), pas par un
+ * `z-index` disputé à celui du bandeau : tout ce qui est hors du dialogue y devient inerte, au doigt comme au
+ * clavier, et l'appel garde de quoi passer au-dessus (`use-call-presentation.ts`).
+ */
+describe('la recherche couvre le bandeau du haut, comme le fullScreenCover d’iOS', () => {
+  const dialogOf = (host: ParentNode) => host.querySelector<HTMLDialogElement>('[data-global-search]');
+
+  test('elle s’ouvre en modale : un dialogue dans la couche supérieure, dès la première peinture', async () => {
+    const opened: HTMLDialogElement[] = [];
+    const original = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      opened.push(this);
+      original.call(this);
+    };
+    try {
+      const host = await mounter.mount(screen('', null));
+      const dialog = dialogOf(host);
+      expect(dialog?.tagName).toBe('DIALOG');
+      expect(dialog?.open).toBe(true);
+      expect(opened).toEqual([dialog as HTMLDialogElement]);
+    } finally {
+      HTMLDialogElement.prototype.showModal = original;
+    }
+  });
+
+  test('elle couvre le bandeau, donc elle ne lui réserve pas sa hauteur : son haut est l’encoche nue', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(dialogOf(host)?.style.getPropertyValue('--safe-top')).toBe('env(safe-area-inset-top, 0px)');
+  });
+
+  test('Échap passe par la fermeture de l’hôte, qui tient l’adresse ; le navigateur ne la ferme pas seul', async () => {
+    let closed = 0;
+    const host = await mounter.mount(screen('', null, () => (closed += 1)));
+    const cancel = new Event('cancel', { cancelable: true });
+    await act(async () => {
+      dialogOf(host)?.dispatchEvent(cancel);
+    });
+    expect(cancel.defaultPrevented).toBe(true);
+    expect(closed).toBe(1);
+  });
+
+  test('en sortie, elle quitte la couche supérieure : le bandeau revient au premier toucher', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(dialogOf(host)?.open).toBe(true);
+    await mounter.rerender(host, screen('', null, noop, true));
+    expect(dialogOf(host)?.open).toBe(false);
+  });
+});
+
 describe('les recherches récentes', () => {
   test('mémoire vide : la phrase d’aide reste', async () => {
     const host = await mounter.mount(screen('', null));
@@ -94,9 +148,11 @@ describe('les recherches récentes', () => {
     const host = await mounter.mount(screen('', null));
     await mounter.click(host.querySelector<HTMLButtonElement>('[aria-label="Retirer de l’historique, lina"]'));
     expect(readRecentSearches(ME)).toEqual(['deploiement']);
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 700)));
     expect(host.querySelectorAll('[data-search-recent-query]').length).toBe(1);
     await mounter.click(host.querySelector<HTMLButtonElement>('[data-search-recent-clear]'));
     expect(readRecentSearches(ME)).toEqual([]);
+    await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 700)));
     expect(host.querySelector('[data-search-state="hint"]')).not.toBeNull();
   });
 
@@ -125,6 +181,11 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
     expect(frame?.style.outlineColor).toBe('var(--color-ios-brand)');
   });
 
+  test('le contre-anneau ne reste pas sur la saisie : le couple de focus vit sur la boîte (#5816)', async () => {
+    const host = await mounter.mount(screen('', null));
+    expect(field(host)?.closest('label')?.classList.contains('field-box')).toBe(true);
+  });
+
   test('le ✕ d’effacement est une cible pressable et focalisable, et rend le focus au champ', async () => {
     const host = await mounter.mount(screen('lina', null));
     const clear = host.querySelector<HTMLButtonElement>('[aria-label="Effacer la recherche"]');
@@ -139,15 +200,20 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
   test('les onglets sont le segmenté du kit : un seul arrêt de tabulation, les flèches changent d’onglet', async () => {
     const host = await mounter.mount(screen('lina', null));
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"][data-search-tab]')];
-    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people']);
+    expect(tabs.map((tab) => tab.getAttribute('data-search-tab'))).toEqual(['messages', 'posts', 'people', 'communities']);
     expect(host.querySelector('[role="tablist"]')?.classList.contains('kit-seg')).toBe(true);
-    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1]);
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([0, -1, -1, -1]);
     const panel = host.querySelector('[role="tabpanel"]');
     expect(tabs[0]?.getAttribute('aria-controls')).toBe(panel?.id ?? 'absent');
     await act(async () => {
       tabs[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     });
     expect(host.querySelector('[data-search-tab="posts"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('posés sur la surface de l’app, les onglets prennent le ton du thème : lisibles en clair comme en sombre', async () => {
+    const host = await mounter.mount(screen('lina', null));
+    expect(host.querySelector('[role="tablist"].kit-seg')?.getAttribute('data-tone')).toBe('theme');
   });
 
   test('« Effacer » l’historique entier se peint à l’encre d’erreur, comme iOS', async () => {
@@ -158,16 +224,162 @@ describe('le champ et ses onglets se manient comme GlobalSearchView', () => {
     expect(clearAll?.style.outlineColor).toBe('var(--color-ios-brand)');
   });
 
-  test('en sortie, l’écran reste peint mais inerte et caché aux lecteurs d’écran', async () => {
+  test('en sortie, l’écran n’est plus une modale : fermé, il n’est ni atteignable ni lu, et ne tient plus rien inerte (#25904)', async () => {
     const host = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} />
+      </QueryClientProvider>,
+    );
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[data-global-search]');
+    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(dialog?.open).toBe(true);
+    await mounter.rerender(
+      host,
       <QueryClientProvider client={appQueryClient}>
         <GlobalSearchScreen initialQuery="" initialTab={null} onClose={noop} leaving />
       </QueryClientProvider>,
     );
-    const dialog = host.querySelector<HTMLElement>('[data-global-search][role="dialog"]');
-    expect(dialog?.hasAttribute('data-layer-motion')).toBe(true);
-    expect(dialog?.hasAttribute('data-leaving')).toBe(true);
-    expect(dialog?.getAttribute('aria-hidden')).toBe('true');
-    expect(dialog?.hasAttribute('inert')).toBe(true);
+    expect(dialog?.open).toBe(false);
+    expect(dialog?.className).not.toMatch(/(?:^|\s)flex(?:\s|$)/);
+  });
+});
+
+describe('les résultats paraissent en montée décalée, comme staggeredAppear sur iOS', () => {
+  ['messages', 'posts', 'people'].forEach((tab) => {
+    test(`onglet ${tab} : la liste monte en décalé`, async () => {
+      const host = await mounter.mount(screen('plage', tab));
+      expect(host.querySelector('[role="tabpanel"] ul[data-discover-rise]')).not.toBeNull();
+    });
+  });
+});
+
+describe('affiner une requête garde les résultats et signale la relecture', () => {
+  const pending = () => new Promise<never>(() => undefined);
+  const wait = (ms: number) => act(async () => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const pill = (host: ParentNode) => host.querySelector<HTMLElement>('[data-revalidating-pill]');
+
+  test('personnes : les rangées restent et une pastille de verre annonce la relecture', async () => {
+    appQueryClient.setQueryData(['global-search', 'people', 'plage'], [{ id: 'u-ada', username: 'ada', displayName: 'Ada', avatar: null }]);
+    void appQueryClient.prefetchQuery({ queryKey: ['global-search', 'people', 'plages'], queryFn: pending });
+    const host = await mounter.mount(screen('plage', 'people'));
+    expect(host.querySelectorAll('[role="tabpanel"] ul li').length).toBe(1);
+    expect(pill(host)?.dataset.revalidatingPill).toBe('hidden');
+    mounter.type(host, 'input[type="search"]', 'plages');
+    await wait(340);
+    expect(host.querySelectorAll('[role="tabpanel"] ul li').length).toBe(1);
+    expect(pill(host)?.dataset.revalidatingPill).toBe('shown');
+    expect(pill(host)?.querySelector('[role="status"]')?.textContent).toBe('Recherche en cours');
+    expect(host.querySelector('[data-search-state="loading"]')).toBeNull();
+    appQueryClient.clear();
+  });
+});
+
+describe('une recherche récente oubliée se replie, comme une rangée iOS', () => {
+  const restorers: (() => void)[] = [];
+  afterEach(() => {
+    installHapticsDriver(null);
+    restorers.splice(0).reverse().forEach((restore) => restore());
+  });
+  const animated = () => {
+    const proto = HTMLElement.prototype;
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('no-preference'), media: query, addEventListener: noop, removeEventListener: noop })) as unknown as typeof window.matchMedia;
+    proto.animate = function () {
+      return { finished: new Promise<void>(noop), cancel: noop } as unknown as Animation;
+    } as typeof proto.animate;
+    restorers.push(() => {
+      window.matchMedia = realMatchMedia;
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
+    });
+  };
+  const recordCues = (): HapticCue[] => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    return cues;
+  };
+
+  test('retirer une entrée : sa rangée sort en se repliant, avec un retour haptique léger', async () => {
+    animated();
+    const cues = recordCues();
+    writeRecentSearches(ME, ['lina', 'deploiement']);
+    const host = await mounter.mount(screen('', null));
+    await mounter.click(host.querySelector<HTMLButtonElement>('[aria-label="Retirer de l’historique, lina"]'));
+    const rows = [...host.querySelectorAll('[data-search-recent] li')];
+    expect(rows.length).toBe(2);
+    expect(rows[0]?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('tout effacer : la section se replie, et la phrase d’aide n’arrive qu’après', async () => {
+    animated();
+    const cues = recordCues();
+    writeRecentSearches(ME, ['lina']);
+    const host = await mounter.mount(screen('', null));
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-search-recent-clear]'));
+    expect(host.querySelector('[data-search-recent]')?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(host.querySelector('[data-search-state="hint"]')).toBeNull();
+    expect(cues).toEqual(['light']);
+  });
+});
+
+const community = (id: string, name: string, over: Partial<CommunitySummary> = {}): CommunitySummary => ({
+  id,
+  identifier: id,
+  name,
+  description: null,
+  avatar: null,
+  banner: null,
+  isPrivate: false,
+  createdBy: null,
+  memberCount: 2,
+  conversationCount: 0,
+  ...over,
+});
+
+const mine = (communities: readonly CommunitySummary[]) =>
+  appQueryClient.setQueryData(communitiesQueryKey(''), { pages: [{ communities, nextOffset: null }], pageParams: [0] });
+
+describe('#25788 — l’onglet Communautés de la recherche générale', () => {
+  afterEach(() => appQueryClient.clear());
+
+  test('dernier onglet, ouvert par ?tab=communities', async () => {
+    mine([]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), []);
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const tabs = [...host.querySelectorAll('[data-search-tab]')].map((tab) => tab.getAttribute('data-search-tab'));
+    expect(tabs.at(-1)).toBe('communities');
+    expect(host.querySelector('[data-search-tab="communities"]')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  test('mes communautés puis les publiques, chacune un lien vers son détail', async () => {
+    mine([community('c-club', 'Club Plage', { isPrivate: true, memberCount: 1 })]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), [community('c-club', 'Club Plage', { isPrivate: true }), community('c-pub', 'Plage publique', { memberCount: 12 })]);
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const rows = [...host.querySelectorAll<HTMLAnchorElement>('a[data-search-community]')];
+    expect(rows.map((row) => row.getAttribute('data-search-community'))).toEqual(['c-club', 'c-pub']);
+    expect(rows.map((row) => new URL(row.href).pathname)).toEqual(['/communities/c-club', '/communities/c-pub']);
+    expect(rows[0]?.getAttribute('aria-label')).toBe('Club Plage, Privée, 1 membre');
+    expect(rows[1]?.getAttribute('aria-label')).toBe('Plage publique, 12 membres');
+    expect(rows[0]?.className).toContain('min-h-11');
+  });
+
+  test('sans rien en cache, la recherche se dit par des rangées squelettes', async () => {
+    mine([]);
+    void appQueryClient.prefetchQuery({ queryKey: communitySearchKey('plage'), queryFn: () => new Promise<never>(noop) });
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const loading = host.querySelector('[data-search-state="loading"]');
+    expect(loading?.getAttribute('aria-busy')).toBe('true');
+    expect(loading?.querySelectorAll('[data-kit-skeleton]').length).toBeGreaterThan(0);
+  });
+
+  test('aucune communauté : le bloc d’état du kit le dit', async () => {
+    mine([]);
+    appQueryClient.setQueryData(communitySearchKey('plage'), []);
+    const host = await mounter.mount(screen('plage', 'communities'));
+    const block = host.querySelector('[data-search-state="empty"] [data-kit-state-block]');
+    expect(block?.getAttribute('data-kind')).toBe('empty');
+    expect(block?.textContent).toContain('Aucune communauté ne correspond');
   });
 });

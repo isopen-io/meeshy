@@ -3,6 +3,9 @@ package me.meeshy.app.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -16,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.ComposerCounterState
+import me.meeshy.ui.theme.MeeshyRadius
+import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /** Le compteur à l'écran : un témoin le désigne sans dépendre de ce qu'il affiche. */
@@ -42,7 +47,12 @@ internal fun ComposerCharacterCounter(state: ComposerCounterState, modifier: Mod
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                modifier = Modifier.testTag(COMPOSER_CHARACTER_COUNTER_TAG).semantics { contentDescription = spoken },
+                modifier = Modifier
+                    // La barre est transparente : le compteur porte son fond (#25712).
+                    .background(MeeshyTheme.tokens.backgroundSecondary, RoundedCornerShape(MeeshyRadius.sm))
+                    .padding(horizontal = MeeshySpacing.xs)
+                    .testTag(COMPOSER_CHARACTER_COUNTER_TAG)
+                    .semantics { contentDescription = spoken },
             )
         }
     }

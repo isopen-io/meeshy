@@ -78,10 +78,9 @@ extension BubbleStandardLayout {
                 shareURL = url
                 showShareSheet = true
             },
-            onTapLocation: { att in
-                fullscreenLocationAttachment = att
-            },
-            onPlayAudio: onPlayAudio, contactCardScope: content.contactCardScope
+            onTapLocation: { att in fullscreenLocationAttachment = att },
+            onPlayAudio: onPlayAudio, contactCardScope: content.contactCardScope,
+            messageDeliveryStatus: content.meta.deliveryStatus ?? .sent
         )
     }
 

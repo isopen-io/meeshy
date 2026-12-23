@@ -7,6 +7,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { translate } from '@/lib/i18n-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { preloadable } from '@/lib/view/preloadable';
+import type { IdleScheduler } from '@/lib/view/screen-preload';
 
 const row = <P extends object>(load: () => Promise<ComponentType<P>>) => preloadable<P>(() => load().then((component) => ({ default: component })));
 
@@ -61,7 +62,23 @@ const ROWS = [
   ProfileStepsRow,
 ];
 
-export const preloadRelationRows = (): Promise<unknown> => Promise.all(ROWS.map((row) => row.preload()));
+/**
+ * **UNE RANGÉE PAR MOMENT LIBRE** (#25254) — les dix-huit `import()` partaient ensemble dans l'effet qui suit
+ * l'ouverture de la page : 61 ms d'un seul tenant (processeur ÷4, `scripts/measure-profile-main-thread.mjs`), chaque
+ * appel relisant les `<link>` du document pour y poser ses préchargements. Chaque moment d'inactivité en lance UN et
+ * appelle le suivant sans attendre la réponse : les fichiers se chargent ensemble, le fil principal les lance un à un.
+ */
+export const preloadRelationRowsWhenIdle = (idle: IdleScheduler): void => {
+  const next = (index: number): void => {
+    const row = ROWS[index];
+    if (row === undefined) return;
+    idle(() => {
+      void row.preload().catch(() => undefined);
+      next(index + 1);
+    });
+  };
+  next(0);
+};
 
 export type RelationRowPerson = PersonSummary;
 

@@ -61,12 +61,22 @@ struct FocalFocusChrome {
     }
 
     /// Sur la ligne BASSE de la carte du message en focus, dans CET ordre
-    /// l'icône de traduction (détails), les
-    /// drapeaux (afficher le contenu dans cette langue), le (+) emoji, puis
+    /// le (+) emoji tout à gauche (#25759), l'icône de traduction (détails),
+    /// les drapeaux (afficher le contenu dans cette langue), puis
     /// les réactions — fond PLEIN quand j'ai réagi. Superposition : aucune
     /// hauteur réservée, donc affichage instantané au tick d'élection.
     private var focusStrip: some View {
         HStack(alignment: .center, spacing: 4) {
+            Button {
+                actions.onOpenReactPicker?(content.messageId)
+            } label: {
+                focusChip {
+                    AddReactionGlyph()
+                        .foregroundStyle(focusAccent)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "focal.focus.add_reaction", defaultValue: "Ajouter une réaction", bundle: .main))
             if let translation = content.translation, !content.requiresVeil {
                 Button {
                     actions.onShowTranslationDetail?(content.messageId)
@@ -108,17 +118,6 @@ struct FocalFocusChrome {
                     )
                 }
             }
-            Button {
-                actions.onOpenReactPicker?(content.messageId)
-            } label: {
-                focusChip {
-                    Image(systemName: "face.smiling")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(focusAccent)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "focal.focus.add_reaction", defaultValue: "Ajouter une réaction", bundle: .main))
             ForEach(content.reactions, id: \.emoji) { reaction in
                 focusReactionChip(reaction)
             }
@@ -129,12 +128,21 @@ struct FocalFocusChrome {
 
     /// Réaction sur la ligne : fond PLEIN (accent) si j'ai réagi, sans cercle
     /// autour (#24943), sinon la chip neutre ; toucher = basculer, maintenir =
-    /// qui a réagi. VoiceOver le dit par le libellé de la bulle.
+    /// qui a réagi. VoiceOver le dit par le libellé de la bulle. L'appui long
+    /// réclame la pression (la rangée n'ouvre pas aussi son menu) et son
+    /// relâcher ne bascule pas la réaction (#25984).
     private func focusReactionChip(_ reaction: MeeshyReactionSummary) -> some View {
         let mine = reaction.includesMe
-        return Button {
-            actions.onToggleReaction?(reaction.emoji)
-        } label: {
+        return ComposerHoldButton(
+            label: BubbleReactionsOverlay.pillAccessibilityLabel(reaction),
+            holdName: String(localized: "bubble.reactions.viewAll.hint", defaultValue: "Voir toutes les réactions", bundle: .main),
+            onTap: { actions.onToggleReaction?(reaction.emoji) },
+            onHold: {
+                MessagePressClaim.claim()
+                actions.onShowReactions?(content.messageId)
+            },
+            minimumDuration: MessagePressClaim.pieceMinimumDuration
+        ) {
             focusChip(filled: mine) {
                 HStack(spacing: MeeshySpacing.xxs) {
                     Text(reaction.emoji).font(.caption2)
@@ -146,12 +154,6 @@ struct FocalFocusChrome {
                 }
             }
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
-            HapticFeedback.medium()
-            actions.onShowReactions?(content.messageId)
-        })
-        .accessibilityLabel(BubbleReactionsOverlay.pillAccessibilityLabel(reaction))
     }
 
     /// Le CADRE de l'élu Focal (#8506), fond de la colonne du message : il
@@ -263,7 +265,7 @@ struct FocalFocusChrome {
                         .foregroundStyle(metaTint)
                         .lineLimit(1)
                     if content.isMe, let status = content.meta.deliveryStatus {
-                        BubbleDeliveryCheck(status: status, isOffline: false, tint: metaTint, readTint: readTint)
+                        BubbleDeliveryCheck(status: status, isOffline: !NetworkMonitor.shared.isOnline, tint: metaTint, readTint: readTint)
                     }
                 }
             }

@@ -73,6 +73,49 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(Policy.leadIterations < Policy.maxIterations)
     }
 
+    /// #25002 : la `seq` d'une époque plus récente dépasse toute `seq` d'une plus ancienne, et reste un entier sûr du
+    /// contrat partagé. Mutation qui le fait tomber : un écart d'époque sous `maxIterations` (deux époques se recouvrent).
+    @Test func theSequenceOfANewerEpoch_exceedsEverySequenceOfAnOlderOne_andStaysASafeInteger() {
+        #expect(Int64(Policy.maxIterations) < Policy.sequenceStride)
+        #expect(Policy.sequence(epoch: 0, sealedPoints: 0) == 0)
+        #expect(Policy.sequence(epoch: 1, sealedPoints: 0) == Policy.sequenceStride)
+        let lastOfSeven = Policy.sequence(epoch: 7, sealedPoints: Policy.maxIterations - 1) ?? .max
+        let firstOfEight = Policy.sequence(epoch: 8, sealedPoints: 0) ?? .min
+        #expect(lastOfSeven < firstOfEight)
+        let highest = Policy.sequence(epoch: .max, sealedPoints: Int(Policy.sequenceStride) - 1) ?? -1
+        #expect((0...E2EELiveLocationContract.maxSafeInteger).contains(highest))
+        #expect(Policy.sequence(epoch: 0, sealedPoints: Int(Policy.sequenceStride)) == nil)
+        #expect(Policy.sequence(epoch: 0, sealedPoints: -1) == nil)
+    }
+
+    /// #25003 (constat R5) : le délai entre deux tentatives de distribution part de 2 s, double à chaque échec, plafonne à
+    /// 64 s et ne se prolonge pas quand l'horloge recule. Réécrit pour #25097 : aucun succès ne le remet à zéro ; il se
+    /// relâche d'un palier par 64 s sans échec, et une horloge qui recule ne relâche rien. Mutations qui le font tomber :
+    /// un délai qui ne se relâche jamais, ou qui se relâche en entier d'un coup.
+    @Test func theDistributionBackoff_doublesFromTwoSeconds_capsAtSixtyFour_andRelaxesOneStepPerSixtyFourSeconds() {
+        var backoff = E2EELiveLocationDistributionBackoff()
+        #expect(backoff.allowsAttempt(at: Self.start))
+        var delays: [Int64] = []
+        for _ in 0..<8 {
+            backoff.failed(at: Self.start)
+            delays.append(backoff.delayMs)
+        }
+        #expect(delays == [2_000, 4_000, 8_000, 16_000, 32_000, 64_000, 64_000, 64_000])
+        #expect(!backoff.allowsAttempt(at: Self.start + 63_999))
+        #expect(backoff.allowsAttempt(at: Self.start + 64_000))
+        #expect(backoff.allowsAttempt(at: Self.start - 1), "une horloge qui recule ne prolonge pas l'attente")
+        let step = E2EELiveLocationDistributionBackoff.maxDelayMs
+        #expect(backoff.relaxed(at: Self.start + step - 1) == 6)
+        #expect(backoff.relaxed(at: Self.start + 2 * step - 1) == 5)
+        #expect(backoff.relaxed(at: Self.start - step) == 6, "une horloge qui recule ne relâche rien")
+        backoff.failed(at: Self.start + 4 * step)
+        #expect(backoff.delayMs == 8_000, "quatre paliers relâchés, puis un échec : le troisième palier")
+        backoff.failed(at: Self.start + 4 * step + 1_000)
+        #expect(backoff.delayMs == 16_000)
+        backoff.failed(at: Self.start + 20 * step)
+        #expect(backoff.delayMs == 2_000, "après assez de temps sans échec, le délai repart du premier palier")
+    }
+
     /// #25000 : au-delà de la borne, la plus ancienne (celle que l'auteur scelle encore) et la plus récente restent ;
     /// celles du milieu partent d'abord. Mutation qui le fait tomber : l'éviction des plus anciennes.
     @Test func onOverflow_theOldestStays_andTheOnesInTheMiddleLeaveFirst() {
@@ -82,5 +125,16 @@ struct E2EELiveLocationEpochPolicyTests {
         #expect(Policy.evictedOnOverflow([0, 1, 2], room: 1) == [1, 2])
         #expect(Policy.evictedOnOverflow([0, 1], room: 0) == [0, 1])
         #expect(Policy.receiverEpochsKept == 3)
+    }
+
+    /// #25041 (constat F4) : une clé qui arrive sous toutes les époques gardées n'a aucune plus ancienne à protéger ; les
+    /// plus basses des gardées partent, et la borne est dure. Mutation qui le fait tomber : une clé plus basse que toutes
+    /// qui n'évince rien.
+    @Test func aKeyArrivingBelowEveryKeptEpoch_evictsTheLowestKept_soTheBoundIsHard() {
+        #expect(Policy.evictedOnArrival([10, 11], arrivingFirst: true, room: 2) == [Int]())
+        #expect(Policy.evictedOnArrival([10, 11, 12], arrivingFirst: true, room: 2) == [10])
+        #expect(Policy.evictedOnArrival([10, 11, 12, 13], arrivingFirst: true, room: 2) == [10, 11])
+        #expect(Policy.evictedOnArrival([0, 1, 2], arrivingFirst: false, room: 2) == [1])
+        #expect(Policy.evictedOnArrival([0, 1], arrivingFirst: true, room: 0) == [0, 1])
     }
 }

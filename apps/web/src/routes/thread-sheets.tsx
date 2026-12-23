@@ -12,6 +12,8 @@ import { StickerBuildGate } from '@/components/sticker-build-gate';
 import type { Attachment, Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import { servedMediaFile } from '@/lib/media/served-media';
+import { preloadImager } from '@/components/imager-wand';
+import { useImagerSilence } from '@/lib/export/imager-door';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { closeReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
@@ -21,7 +23,9 @@ import type { MessageMenuController } from '@/lib/view/use-message-menu';
 
 import { ExportCatalogGate } from './export-catalog-gate';
 import { href, navigate } from './route-table';
-import { MessageExportSheet } from './thread-export-sheet';
+
+/** « IMAGER » se charge dès que le menu d'un message s'ouvre (#25965, `preloadImager`), jamais au premier rendu du fil. */
+const MessageExportSheet = lazy(() => import('./thread-export-sheet').then((m) => ({ default: m.MessageExportSheet })));
 
 /** « PLUS… » se charge au geste (#10149) : la fiche détail et sa section
  * d'accusés nominatifs ne servent qu'au message visé, jamais au premier rendu
@@ -128,6 +132,11 @@ export function ThreadMessageSheets({
      survit pas au fil qui l'a posée. */
   const reactorsFor = useStore(reactorsSheetStore, (state) => state.messageId);
   useEffect(() => closeReactorsSheet, []);
+  useImagerSilence(messageMenu.exportFor !== null);
+  const menuOpen = messageMenu.menuTarget !== null;
+  useEffect(() => {
+    if (menuOpen) preloadImager();
+  }, [menuOpen]);
   const reactorsMessage = reactorsFor === null ? undefined : messages.find((m) => m.id === reactorsFor);
   return (
     <>
@@ -316,17 +325,19 @@ export function ThreadMessageSheets({
           : subjectIn(null);
         if (subject === null) return null;
         return (
-          <ExportCatalogGate>
-            <MessageExportSheet
-              subject={subject}
-              {...(discussion ? {} : { exportLanguages: { codes: messageCardLanguagesOf(exportMessage), subjectIn } })}
-              handle={viewerHandle}
-              conversationTitle={conversationTitle}
-              quick={request.quick}
-              announce={announce}
-              onClose={() => messageMenu.setExportFor(null)}
-            />
-          </ExportCatalogGate>
+          <Suspense fallback={null}>
+            <ExportCatalogGate>
+              <MessageExportSheet
+                subject={subject}
+                {...(discussion ? {} : { exportLanguages: { codes: messageCardLanguagesOf(exportMessage), subjectIn } })}
+                handle={viewerHandle}
+                conversationTitle={conversationTitle}
+                quick={request.quick}
+                announce={announce}
+                onClose={() => messageMenu.setExportFor(null)}
+              />
+            </ExportCatalogGate>
+          </Suspense>
         );
       })(messageMenu.exportFor)}
       <StickerBuildGate announce={announce} />

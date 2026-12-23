@@ -16,6 +16,7 @@ import { ROUTES } from '@/routes/route-table';
 
 import type { PostMenuHost } from '@/components/feed-post-menu';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 
 import { ReelsBackButton, ReelsEmpty, ReelsFailure, ReelsFrame, ReelsMoreMenu, ReelsSkeleton } from './reels';
 
@@ -818,6 +819,19 @@ describe('Réels — le menu « … » de la barre haute (#11156)', () => {
     return [...window.document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')];
   };
 
+  test('le « … » a le disque du retour : même cible, même face de verre des visionneuses (#21863)', () => {
+    const view = mountBar(hostOf([]));
+    const bar = view.container.querySelector('[data-viewer-top-bar]');
+    const button = bar?.querySelector<HTMLButtonElement>('[data-feed-post-menu]');
+    const back = bar?.querySelector<HTMLButtonElement>('[data-reels-back]');
+    expect(button?.className).toBe(back?.className ?? 'absent');
+    const disc = button?.firstElementChild;
+    const backDisc = back?.firstElementChild;
+    expect(disc?.hasAttribute('data-viewer-disc')).toBe(true);
+    expect(disc?.className).toBe(backDisc?.className ?? 'absent');
+    view.unmount();
+  });
+
   test('le « … » est dans la barre haute, APRÈS « Retour », nommé et annoncé comme un menu', () => {
     const view = mountBar(hostOf([]));
     const bar = view.container.querySelector('[data-viewer-top-bar]');
@@ -835,7 +849,9 @@ describe('Réels — le menu « … » de la barre haute (#11156)', () => {
     const entries = await open(view.container);
     const ids = entries.map((entry) => entry.dataset.feedPostAction);
     expect(ids).toContain('open');
-    expect(ids).toContain('share');
+    /* Le rail porte « Partager » et le signet : le « … » ne les redit pas (#25982). */
+    expect(ids).not.toContain('share');
+    expect(ids).not.toContain('save');
     expect(ids.slice(-2)).toEqual(['remove', 'report']);
     view.unmount();
   });
@@ -855,6 +871,18 @@ describe('Réels — le menu « … » de la barre haute (#11156)', () => {
     act(() => window.document.querySelector<HTMLButtonElement>('[data-content-removal="confirm"]')?.click());
     expect(journal).toEqual([`remove:${REEL_SUNSET_EN.id}:Contenu violent`]);
     view.unmount();
+  });
+
+  test('le rail porte la baguette : le « … » n’offre pas « Imager » une seconde fois (#21864)', async () => {
+    await Promise.all([import('@/lib/export/publication-image'), loadSceneExportCatalog('fr')]);
+    const view = mountBar(hostOf([]));
+    const entries = await open(view.container);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const ids = [...window.document.querySelectorAll<HTMLButtonElement>('[data-feed-post-action]')].map((entry) => entry.dataset.feedPostAction);
+    view.unmount();
+    expect(entries.length).toBeGreaterThan(0);
+    expect(ids).toContain('copyText');
+    expect(ids).not.toContain('imager');
   });
 
   test('sans le rôle, aucun « Retirer » ; sur son propre réel, « Supprimer »', async () => {

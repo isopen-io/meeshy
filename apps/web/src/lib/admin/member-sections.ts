@@ -31,7 +31,6 @@ export type IdentityDraft = {
 
 export type ContactDraft = { readonly email: string; readonly phoneNumber: string };
 
-export type RoleDraft = { readonly role: string; readonly isActive: boolean };
 
 export const identityDraftOf = (m: AdminUserDetail): IdentityDraft => ({
   username: m.username,
@@ -45,8 +44,6 @@ export const identityDraftOf = (m: AdminUserDetail): IdentityDraft => ({
 });
 
 export const contactDraftOf = (m: AdminUserDetail): ContactDraft => ({ email: m.email, phoneNumber: m.phoneNumber });
-
-export const roleDraftOf = (m: AdminUserDetail): RoleDraft => ({ role: m.role, isActive: m.isActive });
 
 const orNull = (valeur: string): string | null => (valeur === '' ? null : valeur);
 
@@ -71,13 +68,6 @@ export function contactEditOf(m: AdminUserDetail, d: ContactDraft): AdminUserEdi
   const phoneNumber = d.phoneNumber.trim();
   if (email !== m.email) edit.email = email;
   if (phoneNumber !== m.phoneNumber) edit.phoneNumber = orNull(phoneNumber);
-  return edit;
-}
-
-export function roleEditOf(m: AdminUserDetail, d: RoleDraft): AdminUserEdit {
-  const edit: Mutable<AdminUserEdit> = {};
-  if (d.role !== m.role) edit.role = d.role;
-  if (d.isActive !== m.isActive) edit.isActive = d.isActive;
   return edit;
 }
 

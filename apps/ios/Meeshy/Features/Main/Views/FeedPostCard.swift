@@ -48,7 +48,6 @@ struct FeedPostCard: View {
     var onLike: ((String) -> Void)? = nil
     var onRepost: ((String) -> Void)? = nil
     var onQuote: ((String) -> Void)? = nil
-    var onShare: ((String) -> Void)? = nil
     var onBookmark: ((String) -> Void)? = nil
     var onSelectLanguage: ((String, String) -> Void)? = nil // (postId, language)
     var onTapPost: ((FeedPost) -> Void)? = nil
@@ -87,7 +86,11 @@ struct FeedPostCard: View {
     @State var showCommentsSheet = false
     /// Commentaire auquel la feuille s'ouvre EN RÉPONSE — posé par le glissé
     /// d'un commentaire de l'aperçu (#8582), effacé à la fermeture.
-    @State var commentsReplyTarget: FeedComment?
+    @State private var commentsReplyTargetCell = Indirect<FeedComment?>(wrappedValue: nil)
+    var commentsReplyTarget: FeedComment? {
+        get { commentsReplyTargetCell.wrappedValue }
+        nonmutating set { commentsReplyTargetCell = Indirect(wrappedValue: newValue) }
+    }
     @State var showTranslationSheet = false
     /// La feuille « Vues » de l'auteur — qui a vu, et ce que chacun a fait (#9727).
     @State var showViewersSheet = false
@@ -102,6 +105,9 @@ struct FeedPostCard: View {
     @State var fullscreenSceneIndex: Int = 0
     @State var showFullscreenGallery = false
     @State private var isTextExpanded = false
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Lieu du post ouvert plein écran (tap sur le sticker ou la carte).
     @State var fullscreenPlace: BubbleFullscreenPlace?
     /// Flux « Enregistrer en local » du menu « … » — déclenché uniquement
@@ -209,9 +215,7 @@ struct FeedPostCard: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundColor(theme.textMuted)
                             .onTapGesture {
-                                withAnimation(.easeInOut(duration: 0.25)) {
-                                    isTextExpanded = false
-                                }
+                                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = false }
                             }
                             .accessibilityAddTraits(.isButton)
                             .accessibilityHint(String(localized: "a11y.feed.post.see_less.hint", defaultValue: "Réduit le texte", bundle: .main))
@@ -239,9 +243,7 @@ struct FeedPostCard: View {
                                 .highPriorityGesture(
                                     TapGesture()
                                         .onEnded {
-                                            withAnimation(.easeInOut(duration: 0.25)) {
-                                                isTextExpanded = true
-                                            }
+                                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = true }
                                             onSeeMore?()
                                         }
                                 )
@@ -251,41 +253,10 @@ struct FeedPostCard: View {
                         }
                     }
 
-                    // Inline secondary translation panel
                     if let content = secondaryContent, let code = secondaryLangCode {
-                        let langColor = Color(hex: LanguageDisplay.colorHex(for: code))
-                        let display = LanguageDisplay.from(code: code)
-
-                        VStack(spacing: 0) {
-                            HStack(spacing: MeeshySpacing.xsPlus) {
-                                Rectangle().fill(langColor.opacity(0.4)).frame(height: 1)
-                                Circle().fill(langColor).frame(width: 4, height: 4)
-                                Rectangle().fill(langColor.opacity(0.4)).frame(height: 1)
-                            }
-
-                            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                                if let display {
-                                    HStack(spacing: MeeshySpacing.xs) {
-                                        Text(display.flag).font(.caption)
-                                        Text(display.name)
-                                            .font(.caption2.weight(.semibold))
-                                            .foregroundStyle(langColor)
-                                    }
-                                }
-                                Text(content)
-                                    .font(.footnote)
-                                    .foregroundStyle(theme.textPrimary.opacity(0.8))
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .padding(.vertical, MeeshySpacing.sm)
-                            .padding(.horizontal, MeeshySpacing.smPlus)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(langColor.opacity(0.08))
-                            .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-                        }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(String(format: String(localized: "a11y.feed.post.translation", defaultValue: "Traduction : %@", bundle: .main), content))
+                        FeedPostSecondaryTranslationPanel(
+                            content: content, code: code, textFont: .footnote, horizontalInset: 0
+                        )
                     }
 
                 }
@@ -480,13 +451,7 @@ struct FeedPostCard: View {
                     shareCount: displayShareCount ?? post.shareCount,
                     isShareInFlight: isShareInFlight,
                     onLike: onLike,
-                    onOpenCommentsTap: {
-                        if let onOpenComments {
-                            onOpenComments()
-                        } else {
-                            showCommentsSheet = true
-                        }
-                    },
+                    onOpenCommentsTap: { openCommentsSheet() },
                     onRepost: onRepost,
                     onQuote: onQuote,
                     onBookmark: onBookmark,
@@ -511,6 +476,8 @@ struct FeedPostCard: View {
                         .stroke(theme.border(tint: accentColor, intensity: 0.25), lineWidth: 1)
                 )
         )
+        // Le détail du post grandit depuis la carte touchée (#25934).
+        .modifier(MediaZoomSource.publication(post.id, cornerRadius: MeeshyRadius.xl))
         .padding(.horizontal, MeeshySpacing.lg)
         .sheet(isPresented: $showCommentsSheet, onDismiss: { commentsReplyTarget = nil }) {
             CommentsSheetView(post: post, accentColor: accentColor, initialReplyTarget: commentsReplyTarget)
@@ -523,7 +490,7 @@ struct FeedPostCard: View {
                     let isOriginal = langLower == post.originalLanguage?.lowercased()
                     let hasTranslation = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == langLower }) == true
                     if hasTranslation {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             activeDisplayLangCode = langLower
                             secondaryLangCode = nil
                         }
@@ -557,18 +524,7 @@ struct FeedPostCard: View {
             )
             .closesForConversationOpening(.sheet)
         }
-        .fullScreenCover(item: $fullscreenPlace) { item in
-            // Même surface plein écran que la bulle de message : carte +
-            // « Ouvrir dans Plans » / « Itinéraire » (`LocationPlaceMapScreen`).
-            LocationPlaceMapScreen(
-                latitude: item.place.latitude,
-                longitude: item.place.longitude,
-                placeName: item.place.name,
-                address: item.place.address,
-                accentColor: accentColor,
-                senderName: post.author
-            ).closesForConversationOpening(.place)
-        }
+        .modifier(PlaceZoomCover(item: $fullscreenPlace, accentColor: accentColor, senderName: post.author))
         .socialMediaGallery(
             post: post,
             isPresented: $showFullscreenGallery,
@@ -580,6 +536,7 @@ struct FeedPostCard: View {
                                                             startMediaId: fullscreenMediaId)
         )
         .audioFullscreenCover($audioFullscreen, accentColor: accentColor)
+        .modifier(MediaZoomScope())
         .mediaSaveFlow(mediaSaveCoordinator)
         #if DEBUG
         .onAppear { VitrineRendu.shared.signaler(.fil) }

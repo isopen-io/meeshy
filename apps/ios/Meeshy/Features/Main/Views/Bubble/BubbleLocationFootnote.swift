@@ -4,27 +4,26 @@ import MeeshyUI
 
 // MARK: - La loi
 
-/// **Ce que dit le pied d'une carte de position dans le fil** (#25010) : quand la position montrée a été relevée,
-/// en heure courte, et, tant qu'un partage en direct court, combien de temps il reste.
-struct BubbleLocationFootnote: Equatable {
-    /// L'heure du relevé montré ; nil pour ma propre carte en direct, dont je suis la source à l'instant.
-    let updatedAt: Date?
-    /// Les minutes restantes, arrondies à la minute supérieure ; nil hors d'un partage qui court.
-    let remainingMinutes: Int?
-    let isEnded: Bool
+/// **Ce que dit le pied d'une carte de position dans le fil** (#25086) : il ne vit que là où vivent les actions du
+/// partage. Ma carte en direct dit le temps qu'il reste, à côté d'« Arrêter » ; un partage terminé dit quand il a pris
+/// fin. Une position fixe et le partage d'un autre qui court n'ont pas de pied : la ligne sous le titre dit déjà depuis
+/// quand, et l'heure du relevé n'y était qu'une redite.
+enum BubbleLocationFootnote: Equatable {
+    case remaining(minutes: Int)
+    /// L'échéance du partage, passée.
+    case endedAt(Date)
+    /// Mon partage arrêté avant son échéance : le message ne porte pas l'heure de l'arrêt.
+    case ended
 
-    /// `phase` nil : une position fixe, relevée à l'envoi du message.
-    static func of(phase: BubbleLiveLocationPhase?, sentAt: Date, now: Date) -> BubbleLocationFootnote {
-        guard let phase else { return BubbleLocationFootnote(updatedAt: sentAt, remainingMinutes: nil, isEnded: false) }
+    /// `phase` nil : une position fixe. `endsAt` : l'échéance que le message annonce.
+    static func of(phase: BubbleLiveLocationPhase?, isMe: Bool, endsAt: Date, now: Date) -> BubbleLocationFootnote? {
         switch phase {
-        case .live(let until, let updatedAt):
-            return BubbleLocationFootnote(updatedAt: updatedAt.map { min($0, now) },
-                                          remainingMinutes: remainingMinutes(until: until, now: now), isEnded: false)
-        case .waiting(let until):
-            return BubbleLocationFootnote(updatedAt: sentAt, remainingMinutes: remainingMinutes(until: until, now: now),
-                                          isEnded: false)
-        case .ended:
-            return BubbleLocationFootnote(updatedAt: sentAt, remainingMinutes: nil, isEnded: true)
+        case nil:
+            return nil
+        case .live(let until, _)?, .waiting(let until)?:
+            return isMe ? .remaining(minutes: remainingMinutes(until: until, now: now)) : nil
+        case .ended?:
+            return endsAt <= now ? .endedAt(endsAt) : .ended
         }
     }
 
@@ -32,22 +31,30 @@ struct BubbleLocationFootnote: Equatable {
         max(1, Int((until.timeIntervalSince(now) / 60).rounded(.up)))
     }
 
-    func text(locale: Locale = .current) -> String {
-        let head = updatedAt.map { BubbleLocationFootnoteCopy.updated(at: $0, locale: locale) }
-            ?? BubbleLocationFootnoteCopy.live
-        let tail: String? = isEnded
-            ? BubbleLocationFootnoteCopy.ended
-            : remainingMinutes.map { BubbleLocationFootnoteCopy.remaining(minutes: $0, locale: locale) }
-        return [head, tail].compactMap { $0 }.joined(separator: " · ")
+    var isRunning: Bool {
+        if case .remaining = self { return true }
+        return false
+    }
+
+    func text(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        switch self {
+        case .remaining(let minutes):
+            return BubbleLocationFootnoteCopy.remaining(minutes: minutes, locale: locale)
+        case .endedAt(let date):
+            return BubbleLocationFootnoteCopy.ended(at: LocationDayTime.text(date, now: now, calendar: calendar,
+                                                                              locale: locale))
+        case .ended:
+            return BubbleLocationFootnoteCopy.ended
+        }
     }
 }
 
 // MARK: - Les mots
 
 enum BubbleLocationFootnoteCopy {
-    static func updated(at date: Date, locale: Locale) -> String {
-        String(format: String(localized: "location.live.peers.updated", defaultValue: "Mise à jour %@", bundle: .main),
-               date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)))
+    static func ended(at when: String) -> String {
+        String(format: String(localized: "location.card.endedAt", defaultValue: "Fin du partage %@", bundle: .main),
+               when)
     }
 
     static func remaining(minutes: Int, locale: Locale) -> String {
@@ -139,31 +146,20 @@ nonisolated private struct BubbleLocationPinTip: Shape {
 
 // MARK: - Le pied
 
-/// Le pied d'une carte de position, posé DANS la carte : l'état, l'heure du relevé, le temps restant, et pour ma
-/// carte en direct, l'arrêt.
+/// Le pied d'une carte de position, posé DANS la carte : le temps qui reste et l'arrêt de mon partage, ou la fin d'un
+/// partage terminé.
 struct BubbleLocationFooter: View {
-    let phase: BubbleLiveLocationPhase?
     let footnote: BubbleLocationFootnote
+    let now: Date
     let onStop: (() -> Void)?
-
-    private var dotColor: Color? {
-        switch phase {
-        case .live?: return MeeshyColors.success
-        case .waiting?: return MeeshyColors.warning
-        case .ended?: return Color.secondary
-        case nil: return nil
-        }
-    }
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            if let dotColor {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-            }
-            Text(footnote.text())
+            Circle()
+                .fill(footnote.isRunning ? MeeshyColors.success : Color.secondary)
+                .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
+            Text(footnote.text(now: now))
                 .meeshyScaledFont(MeeshyFont.captionSize)
                 .foregroundStyle(Color.secondary)
                 .lineLimit(1)
@@ -182,6 +178,6 @@ struct BubbleLocationFooter: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(phase == nil ? "location.card" : "location.live.card")
+        .accessibilityIdentifier("location.live.card")
     }
 }

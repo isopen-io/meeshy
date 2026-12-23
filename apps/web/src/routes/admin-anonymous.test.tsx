@@ -137,10 +137,11 @@ describe('AdminAnonymousPanel — des invités, nommés (#8876)', () => {
     expect(clone.innerHTML).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
-  test('les nombres sont formatés et le total servi se dit en mots', async () => {
+  test('les nombres sont formatés et le total servi n’est dit qu’une fois, par le pied de liste', async () => {
     const { host } = await open();
     expect(textOf(rowOf(host, AWA))).toContain('1 204');
-    expect(textOf(host.querySelector('[data-admin-toolbar-count]'))).toBe('57 anonymes');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
+    expect(textOf(host.querySelector('[data-admin-list-range]'))).toContain('57');
   });
 
   test('l’arrivée se dit en relatif, avec l’absolu en infobulle — jamais un ISO', async () => {

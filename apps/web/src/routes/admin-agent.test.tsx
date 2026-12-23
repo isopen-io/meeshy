@@ -355,6 +355,15 @@ describe('L’ÉCRAN EST COMPOSÉ DU KIT — deux sections nommées, des chiffre
     expect(host.querySelector('[data-agent-log-open="log-1"]')).not.toBe(null);
   });
 
+  test('chaque liste ne dit son total servi qu’une fois, par son pied de liste', async () => {
+    const host = await monter(transportAgent());
+
+    for (const section of ['tracked', 'logs']) {
+      expect(host.querySelector(`[data-admin-fiche-section="${section}"] [data-admin-toolbar-count]`)).toBeNull();
+      expect(host.querySelector(`[data-admin-fiche-section="${section}"] [data-admin-list-range]`)?.textContent).toContain('1');
+    }
+  });
+
   test('les trois chiffres de la vue d’ensemble sont des cartes, formatés', async () => {
     const host = await monter(transportAgent());
 

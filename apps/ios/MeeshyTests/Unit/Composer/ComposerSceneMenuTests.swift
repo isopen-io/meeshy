@@ -64,9 +64,9 @@ final class ComposerSceneMenuTests: XCTestCase {
 
     // MARK: - Le câblage : du verre, et plus aucun menu système
 
-    func test_leMenu_estPeintParAdaptiveGlass() throws {
+    func test_leMenu_estPeintParLaPlaqueDuComposer() throws {
         let code = try AppSourceGuard.unit("Meeshy/Features/Composer/ComposerSceneMenu.swift")
-        XCTAssertTrue(AppSourceGuard.stripComments(code).contains(".adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl"),
+        XCTAssertTrue(AppSourceGuard.stripComments(code).contains(".modifier(ComposerScenePlate(cornerRadius: MeeshyRadius.xl, "),
                       "le verre du menu passe par l'unique implémentation du dépôt")
         XCTAssertTrue(code.contains(".dismissOnEscape { onDismiss() }"), "VoiceOver et la touche Échap doivent pouvoir le refermer")
     }

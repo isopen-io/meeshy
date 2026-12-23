@@ -23,6 +23,7 @@ import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
 import { mediaDownloadStore } from '@/lib/media/media-download-preferences';
 
 import { MediaGrid } from './media-grid';
+import { resetMediaAcceptedForTests } from './media-download-ask';
 
 /**
  * P0 — LA GRILLE 2/3/4+ (#6169, #6221) : le POC livrait l'implémentation
@@ -501,6 +502,7 @@ describe('MediaGrid — le téléchargement automatique des images (#6333)', () 
 
   afterEach(() => {
     mediaDownloadStore().setPolicy('image', 'wifiAndGoodCellular');
+    resetMediaAcceptedForTests();
   });
 
   test('par défaut (Wi-Fi + bon cellulaire, réseau sans indice) : l’image se télécharge comme avant', () => {

@@ -1,10 +1,11 @@
 import XCTest
 import SwiftUI
+import MeeshySDK
 @testable import MeeshyUI
 
 /// **L'avancement d'un son est un anneau autour de lecture / arrêt** (#21526,
-/// directive porteur du 2026-12-04) : il part de midi, tourne dans le sens
-/// horaire, et son pourcentage, posé à midi, ouvre le plein écran. La règle est
+/// directive porteur du 2026-12-04) : il part de six heures, tourne dans le sens
+/// horaire, et son pourcentage, posé là où le parcours commence et finit, ouvre le plein écran. La règle est
 /// pure ; les vues la consomment.
 final class AudioProgressRingRuleTests: XCTestCase {
 
@@ -13,20 +14,20 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     // MARK: - L'angle
 
-    func test_ringAngleDegrees_atZero_startsAtNoon() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0), -90, accuracy: 0.0001)
+    func test_ringAngleDegrees_atZero_startsAtSixOClock() {
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0), 90, accuracy: 0.0001)
     }
 
     func test_ringAngleDegrees_advances_clockwiseByFractionOfTheCircle() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.25), 0, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.5), 90, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 1), 270, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.25), 180, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 0.5), 270, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 1), 450, accuracy: 0.0001)
     }
 
     func test_ringAngleDegrees_outOfBoundsOrNotANumber_staysOnTheCircle() {
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: -2), -90, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 7), 270, accuracy: 0.0001)
-        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: .nan), -90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: -2), 90, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: 7), 450, accuracy: 0.0001)
+        XCTAssertEqual(AudioWaveformChipLaw.ringAngleDegrees(fraction: .nan), 90, accuracy: 0.0001)
     }
 
     // MARK: - Le pourcentage
@@ -45,7 +46,7 @@ final class AudioProgressRingRuleTests: XCTestCase {
                 progress: fraction, diameter: 44, sweeps: false, showsPercent: true, hasCenter: false,
                 tone: nil, reduceMotion: false, increasedContrast: false).percent
             XCTAssertEqual(AudioWaveformChipLaw.ringPercent(fraction: fraction, total: 65), kit,
-                           "le pourcentage écrit à midi est celui que l'anneau du kit calcule (\(fraction))")
+                           "le pourcentage écrit sous le bouton est celui que l'anneau du kit calcule (\(fraction))")
         }
     }
 
@@ -101,7 +102,7 @@ final class AudioProgressRingRuleTests: XCTestCase {
 
     func test_shownPercent_knownTransfer_isTheTransferPercent_atRestOrLive() {
         XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: false, playbackPercent: 0, transferFraction: 0.6), 60,
-                       "un anneau à 60 % de téléchargement ne porte pas « 0 % » à midi")
+                       "un anneau à 60 % de téléchargement ne porte pas « 0 % »")
         XCTAssertEqual(AudioProgressRingRecipe.shownPercent(voice: .transfer, isLive: true, playbackPercent: 37, transferFraction: 2), 100)
     }
 
@@ -167,16 +168,18 @@ final class AudioProgressRingRuleTests: XCTestCase {
         }
     }
 
-    func test_percentTop_sitsUnderTheRing_neverInsideItsCircle() {
+    func test_percentTop_sitsUnderTheButton_overlappingTheRingStroke() {
         for disc in [18.0, 20, 26, 36, 40, 44, 60] {
             let recipe = AudioProgressRingRecipe.resolve(discDiameter: disc)
-            XCTAssertEqual(recipe.percentTop, disc / 2 + recipe.overhang + AudioProgressRingRecipe.percentGap,
+            XCTAssertEqual(recipe.percentTop, disc / 2 + AudioProgressRingRecipe.percentGap,
                            accuracy: 0.0001, "disque de \(disc)")
-            XCTAssertGreaterThan(recipe.percentTop - Double(AudioOutlineRule.width), recipe.ringDiameter / 2,
-                                 "disque de \(disc) : le contour du pourcentage reste hors du cercle de l'anneau")
+            XCTAssertLessThan(recipe.percentTop, recipe.ringDiameter / 2,
+                              "disque de \(disc) : le pourcentage mord sur le trait de l'anneau (#25948)")
+            XCTAssertGreaterThanOrEqual(recipe.percentTop - Double(AudioOutlineRule.width), disc / 2,
+                                        "disque de \(disc) : son contour n'entre pas dans le bouton")
         }
-        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 36).percentTop, 24, accuracy: 0.0001)
-        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 40).percentTop, 26, accuracy: 0.0001)
+        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 36).percentTop, 19, accuracy: 0.0001)
+        XCTAssertEqual(AudioProgressRingRecipe.resolve(discDiameter: 40).percentTop, 21, accuracy: 0.0001)
     }
 
     func test_percentTouchTopInset_reachesTheDiscFrame_neverEntersIt() {
@@ -216,18 +219,19 @@ final class AudioProgressRingRuleTests: XCTestCase {
         }
     }
 
-    // MARK: - L'arc du kit part bien du midi de la règle
+    // MARK: - L'arc du kit, tourné, part de six heures
 
-    func test_kitArc_startsWhereTheRuleSaysNoonIs_andSweepsClockwise() throws {
+    func test_kitArc_startsAtNoon_andTheRotationBringsItToSixOClock() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let ring = try String(contentsOf: root.appendingPathComponent("Sources/MeeshyUI/Kit/MeeshyProgressRing.swift"), encoding: .utf8)
-        let start = Int(AudioWaveformChipLaw.ringStartDegrees)
+        let start = Int(AudioWaveformChipLaw.kitRingStartDegrees)
         XCTAssertEqual(start, -90)
+        XCTAssertEqual(AudioWaveformChipLaw.ringRotationDegrees, 180)
         XCTAssertTrue(ring.contains(".trim(from: 0, to: fraction)"), "l'arc grandit depuis son origine, dans le sens du tracé (horaire)")
         XCTAssertTrue(ring.contains(".rotationEffect(.degrees(\(start)))"),
-                      "l'origine de l'arc de K09 est le midi de la règle : c'est lui que les lecteurs dessinent")
+                      "l'arc de K09 part de midi : les lecteurs audio le tournent d'un demi-tour")
     }
 
     // MARK: - La cible du pourcentage
@@ -264,9 +268,66 @@ final class AudioProgressRingRuleTests: XCTestCase {
         XCTAssertEqual(AudioProgressRingRecipe.progressStep, 0.02, accuracy: 0.0001)
     }
 
-    func test_percentIsTappable_onlyWithAFullscreenHost() {
-        XCTAssertTrue(AudioProgressRingRecipe.percentIsTappable(hasFullscreen: true))
-        XCTAssertFalse(AudioProgressRingRecipe.percentIsTappable(hasFullscreen: false))
+    func test_percentIsInteractive_outsideFullscreen_isAButton() {
+        XCTAssertTrue(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true))
+    }
+
+    func test_percentIsInteractive_onlyWithAFullscreenHost_andNeverInFullscreen() {
+        XCTAssertTrue(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false, hasFullscreen: true))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: false, hasFullscreen: false))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true, hasFullscreen: true))
+        XCTAssertFalse(AudioProgressRingRecipe.percentIsInteractive(inFullscreen: true, hasFullscreen: false))
+    }
+
+    // MARK: - La porte du plein écran
+
+    func test_fullscreenDoor_percentWritten_isThePercent() {
+        XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: true,
+                                                             hasFullscreen: true, inFullscreen: false), .percent)
+    }
+
+    func test_fullscreenDoor_percentSilent_isTheTitleWhenItCanOpen() {
+        XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: false,
+                                                             hasFullscreen: true, inFullscreen: false), .title)
+        XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: false, percentIsWritten: false,
+                                                             hasFullscreen: true, inFullscreen: false), .absent)
+    }
+
+    func test_fullscreenDoor_withoutHostOrInFullscreen_isNone() {
+        for written in [true, false] {
+            XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: written,
+                                                                 hasFullscreen: false, inFullscreen: false), .absent)
+            XCTAssertEqual(AudioProgressRingRecipe.fullscreenDoor(titleCanOpen: true, percentIsWritten: written,
+                                                                 hasFullscreen: true, inFullscreen: true), .absent)
+        }
+    }
+
+    // MARK: - La voix et le pourcentage écrit, lus depuis la disponibilité
+
+    func test_voice_fromAvailability_transferWhileDownloadingOrLoading() {
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .ready, isLoading: false), .playback)
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .ready, isLoading: true), .transfer)
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .downloading(progress: 0.3), isLoading: false), .transfer)
+        XCTAssertEqual(AudioProgressRingRecipe.voice(availability: .needsDownload, isLoading: true), .playback)
+    }
+
+    func test_transferFraction_onlyForACountingDownload() {
+        XCTAssertNil(AudioProgressRingRecipe.transferFraction(availability: .ready))
+        XCTAssertNil(AudioProgressRingRecipe.transferFraction(availability: .needsDownload))
+        XCTAssertNil(AudioProgressRingRecipe.transferFraction(availability: .downloading(progress: 0)))
+        XCTAssertEqual(AudioProgressRingRecipe.transferFraction(availability: .downloading(progress: 0.4)) ?? 0, 0.4, accuracy: 0.0001)
+    }
+
+    func test_writtenPercent_restingIsSilent_liveIsWritten() {
+        XCTAssertNil(AudioProgressRingRecipe.writtenPercent(availability: .ready, isLoading: false, isLive: false,
+                                                            percent: 40, showsPlaybackRing: true))
+        XCTAssertEqual(AudioProgressRingRecipe.writtenPercent(availability: .ready, isLoading: false, isLive: true,
+                                                              percent: 40, showsPlaybackRing: true), 40)
+        XCTAssertEqual(AudioProgressRingRecipe.writtenPercent(availability: .downloading(progress: 0.25), isLoading: false,
+                                                              isLive: false, percent: 40, showsPlaybackRing: true), 25)
+        XCTAssertNil(AudioProgressRingRecipe.writtenPercent(availability: .ready, isLoading: false, isLive: true,
+                                                            percent: nil, showsPlaybackRing: true))
     }
 
     func test_restingTintOpacity_isAttenuated_andLiveIsFull() {

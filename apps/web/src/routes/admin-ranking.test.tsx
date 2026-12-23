@@ -156,11 +156,11 @@ describe('le podium et le tableau — des noms, jamais des identifiants', () => 
     expect(podiumText(host, 1)).not.toContain('Dernière activité');
   });
 
-  test('le compteur dit la taille du classement', async () => {
+  test('le classement ne redit pas sa taille : ses rangs la disent (#25445)', async () => {
     const { deps } = scripted(() => served(USERS));
     const host = await open(deps);
 
-    expect(host.querySelector('[data-admin-toolbar-count]')?.textContent).toBe('5 dans ce classement');
+    expect(host.querySelector('[data-admin-toolbar-count]')).toBeNull();
   });
 });
 
@@ -373,7 +373,9 @@ describe('les états dessinés', () => {
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Aucun résultat pour ce classement');
     expect(host.querySelector('[data-admin-empty]')?.textContent).toContain('Aucune activité n’a été comptée sur cette période.');
 
-    await mounter.click(host.querySelector('[data-admin-action="widen-period"]'));
+    const widen = host.querySelector<HTMLElement>('[data-admin-action="widen-period"]');
+    expect(widen?.className.split(' ')).toContain('btn-press');
+    await mounter.click(widen);
     await mounter.settle();
 
     expect(rankingPaths(paths).at(-1)).toBe(`${adminEndpoints.ranking}?entityType=users&criterion=messages_sent&period=all&limit=25`);

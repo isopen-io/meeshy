@@ -27,6 +27,7 @@ import me.meeshy.sdk.model.call.CallSound
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.TelecomConnectionUpdate
+import me.meeshy.sdk.model.call.ActiveCallIdentity.Presence
 import me.meeshy.sdk.model.call.group.GroupCallTitle
 import me.meeshy.sdk.model.ongoing.CallActivityLaw
 import me.meeshy.sdk.session.SessionRepository
@@ -41,7 +42,9 @@ import org.junit.Test
  * - #13768 — le principal parti, le nom servi (en-tête, pilule, notification d'appel en cours) suit le titre du
  *   groupe, comme iOS `groupCallTitleDidChange` réécrit `remoteUsername` ;
  * - #13773 — les identifiants TURN se renouvellent : l'échéance s'arme sur le TTL de l'ACK, le jeu reçu est posé
- *   par `setConfiguration` puis relance ICE sur un appel établi, et le retour du socket réarme l'échéance.
+ *   par `setConfiguration` puis relance ICE sur un appel établi, et le retour du socket réarme l'échéance ;
+ * - #24244 — l'identité de l'appel de l'appareil (ligne de liste, bulle du fil) porte l'id que l'ACK de `call:initiate`
+ *   vient de nommer, dès la sonnerie sortante : la bulle de l'appelant dit « Vous êtes dans l'appel », jamais « Rejoindre ».
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CallViewModelGroupTitleAndTurnTest {
@@ -219,4 +222,15 @@ class CallViewModelGroupTitleAndTurnTest {
         assertThat(timer.live).containsExactly(69_120_000L)
         verify(exactly = 0) { signalManager.emitRequestIceServers(any()) }
     }
+
+    @Test
+    fun `the initiate ACK's call id names the device's call while the caller's phone still rings`() {
+        val vm = vm()
+        vm.start(outgoing)
+
+        assertThat(vm.state.value.status).isEqualTo(CallStatus.OUTGOING_RINGING)
+        assertThat(vm.activeCallIdentity.value.presenceInCall("call-1")).isEqualTo(Presence.InTheCall)
+        assertThat(vm.activeCallIdentity.value.presenceInConversation("conv-1")).isEqualTo(Presence.InTheCall)
+    }
 }
+

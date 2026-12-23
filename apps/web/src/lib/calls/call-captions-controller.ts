@@ -15,6 +15,7 @@ import {
   type TranscriptionState,
   type Utterance,
 } from './call-captions';
+import { transcriptionPermissionRoute, type TranscriptionPermission } from './call-transcription-permission';
 import type { ActiveCall } from './call-store';
 
 /**
@@ -94,6 +95,20 @@ export type CaptionsDeps = {
    * segment ne part — le panneau dit pourquoi (`sealed`).
    */
   readonly serverMayHearCaptions: (conversationId: string) => boolean;
+  /**
+   * L'autorisation de transcrire MA voix (#24380) : l'accord retenu par le lecteur (D-270, jamais la permission du
+   * micro), sa demande, et la demande posée dans la plaque de l'appel (`ask` rend la réponse du lecteur). Absentes :
+   * autorisée d'emblée. Un refus du moteur de reconnaissance remonte par `onFailure` de la capture.
+   */
+  readonly permission?: () => TranscriptionPermission;
+  readonly requestPermission?: () => Promise<TranscriptionPermission>;
+  readonly ask?: (answer: (accepted: boolean) => void) => void;
+  readonly cancelAsk?: () => void;
+  /**
+   * Résolue quand `permission` porte sa réponse, si elle arrive APRÈS le premier besoin (le contrôleur naît d'un
+   * segment ou d'un geste) : d'ici là, rien ne se demande, ni dans la plaque ni au système. Absente : connue.
+   */
+  readonly permissionKnown?: Promise<unknown>;
 };
 
 export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): CaptionsPort {
@@ -103,6 +118,10 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   let utterance: { readonly id: string; readonly startMs: number; readonly at: number } | null = null;
   let ping: unknown = null;
   let stopped = false;
+  let asking = false;
+  let requesting = false;
+  let permissionKnown = deps.permissionKnown === undefined;
+  let waitingPermission = false;
 
   const live = (): ActiveCall | null => {
     const call = ctx.read();
@@ -165,6 +184,26 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
     utterance = null;
   };
 
+  const requestSystem = (): void => {
+    if (requesting || deps.requestPermission === undefined) return;
+    requesting = true;
+    void deps.requestPermission().then((permission) => {
+      requesting = false;
+      if (stopped) return;
+      if (permission === 'authorized') reconcile();
+      if (permission === 'denied') setState('denied');
+    });
+  };
+
+  const askInPlaque = (): void => {
+    if (asking || deps.ask === undefined) return;
+    asking = true;
+    deps.ask((accepted) => {
+      asking = false;
+      if (accepted && !stopped) requestSystem();
+    });
+  };
+
   const reconcile = (): void => {
     const call = live();
     if (call !== null && !serverMayHear(call)) {
@@ -180,10 +219,20 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       return;
     }
     if (action !== 'start' || call === null) return;
-    if (deps.speech === null || call.transcription === 'denied' || call.transcription === 'unsupported') {
-      if (deps.speech === null) setState('unsupported');
+    const route = transcriptionPermissionRoute({
+      permission: call.transcription === 'denied' ? 'denied' : (deps.permission?.() ?? 'authorized'),
+      localPanelOpen: call.captionsMode !== 'off',
+      supported: deps.speech !== null && call.transcription !== 'unsupported',
+    });
+    if ((route === 'askInPlaque' || route === 'askSystem') && !permissionKnown) {
+      waitingPermission = true;
       return;
     }
+    if (route === 'unsupported') setState('unsupported');
+    if (route === 'askInPlaque') askInPlaque();
+    if (route === 'askSystem') requestSystem();
+    if (route !== 'capture') return;
+    if (deps.speech === null) return;
     captureStartedAt = ctx.now();
     let started: SpeechCapture | null = null;
     let failed = false;
@@ -234,6 +283,12 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
   };
 
   if (deps.speech === null) setState('unsupported');
+  void deps.permissionKnown?.then(() => {
+    permissionKnown = true;
+    if (!waitingPermission || stopped) return;
+    waitingPermission = false;
+    reconcile();
+  });
 
   return {
     receive: (event, payload) => {
@@ -266,6 +321,7 @@ export function createCaptions(ctx: CaptionsContext, deps: CaptionsDeps): Captio
       if (stopped) return;
       if (bye) broadcast({ type: 'bye', reason: 'completed' });
       stopped = true;
+      deps.cancelAsk?.();
       stopCapture();
       if (ping !== null) ctx.stopRepeat(ping);
       ping = null;

@@ -9,10 +9,10 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     private typealias Law = ComposerOneLineLayout
 
     private func place(stage: Law.Stage = .short, focused: Bool = false, words: Int = 0,
-                       recording: Bool = false, audioAttached: Bool = false, hasText: Bool = false,
+                       recording: Bool = false, audioAttached: Bool = false, hasText: Bool? = nil,
                        editing: Bool = false, room: Int = 0, offer: Law.Offer = .everything) -> Law.Placement {
         Law.placement(Law.Context(stage: stage, fieldFocused: focused, wordCount: words, recording: recording,
-                                  audioAttached: audioAttached, hasText: hasText, editing: editing, aboveAddRoom: room, offer: offer))
+                                  audioAttached: audioAttached, hasText: hasText ?? focused, editing: editing, aboveAddRoom: room, offer: offer))
     }
 
     // MARK: - A. La ligne au repos
@@ -23,14 +23,21 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertEqual(rest.wand, .field)
         XCTAssertEqual(rest.mention, .field)
         XCTAssertTrue(rest.aboveAdd.isEmpty, "A1 : une seule ligne, rien au-dessus de (+).")
-        XCTAssertFalse(rest.stickerOnRight)
+        XCTAssertTrue(rest.stickerOnRight, "#25386 : (+) à gauche, le sticker à droite, dès le repos.")
     }
 
-    func test_placement_withoutFocus_fieldEndsWithThePhotoIcon() {
-        XCTAssertEqual(place(focused: false).fieldEnd, .photo, "A2")
+    /// #25386 — la caméra et le micro sortent du champ : deux boutons ronds à côté de lui, au repos comme au focus.
+    func test_placement_cameraAndMicSitBesideTheField_atRestAndOnFocus() {
+        for focused in [false, true] {
+            let line = place(focused: focused, words: 1, hasText: focused)
+            XCTAssertTrue(line.camera, "la caméra à côté du champ")
+            XCTAssertTrue(line.mic, "le micro à côté du champ")
+            XCTAssertEqual(line.besideDoors, 2)
+        }
+        XCTAssertEqual(place(focused: false).fieldEnd, .none, "le bout du champ ne porte plus la caméra")
     }
 
-    func test_placement_withFocus_languagePillReplacesThePhotoIcon() {
+    func test_placement_withFocus_languagePillEndsTheField() {
         XCTAssertEqual(place(focused: true, words: 3).fieldEnd, .language, "A3")
     }
 
@@ -49,14 +56,15 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertEqual(place(stage: .veryLong, focused: true, words: 40, editing: true).fieldEnd, .language)
     }
 
-    func test_placement_editingWithoutFocus_keepsThePhotoIcon() {
-        XCTAssertEqual(place(focused: false, words: 40, editing: true).fieldEnd, .photo)
+    func test_placement_editingWithoutFocus_keepsTheCameraBeside() {
+        XCTAssertTrue(place(focused: false, words: 40, editing: true).camera)
     }
 
-    func test_placement_hostWithoutCamera_putsNoPhotoIcon() {
+    func test_placement_hostWithoutCamera_putsNoCamera() {
         var offer = Law.Offer.everything
         offer.camera = false
-        XCTAssertEqual(place(offer: offer).fieldEnd, .none, "Une icône sans action n'est pas posée.")
+        XCTAssertFalse(place(offer: offer).camera, "Une icône sans action n'est pas posée.")
+        XCTAssertEqual(place(offer: offer).besideDoors, 1)
     }
 
     func test_sendVisible_alphabeticKeyboard_returnSendsSoSendHides() {
@@ -99,12 +107,26 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         }
     }
 
-    // MARK: - Le focus simplifie la ligne (retour porteur du 2026-12-18)
+    // MARK: - Le focus seul ne change aucun contrôle (#25933)
+
+    func test_placement_focusedEmptyField_keepsTheRestLine() {
+        XCTAssertEqual(place(focused: true, hasText: false), place(), "@, baguette, photo et micro restent au focus")
+    }
+
+    func test_placement_firstCharacter_opensTheWritingLine_andClearingItBringsTheIconsBack() {
+        let typing = place(focused: true, hasText: true)
+        XCTAssertEqual(typing.wand, .absent)
+        XCTAssertEqual(typing.mention, .absent)
+        XCTAssertEqual(typing.fieldEnd, .language)
+        XCTAssertEqual(place(focused: true, hasText: false).mention, .field, "le champ vidé rend ses icônes")
+    }
+
+    // MARK: - La frappe simplifie la ligne (retour porteur du 2026-12-18)
 
     /// Au focus, le champ ne porte plus que FR/EN : ni micro, ni baguette, ni emoji, ni @.
     func test_placement_focused_fieldHoldsOnlyTheLanguage() {
         let typing = place(focused: true, words: 2, hasText: true)
-        XCTAssertFalse(typing.mic)
+        XCTAssertTrue(typing.mic, "#25386 : le micro reste à portée, à côté du champ et hors de lui")
         XCTAssertEqual(typing.wand, .absent, "une ligne, aucune place au-dessus de (+)")
         XCTAssertEqual(typing.mention, .absent)
         XCTAssertEqual(typing.fieldEnd, .language)
@@ -175,7 +197,9 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     func test_offersSticker_suggestedWordOrLongText() {
         XCTAssertTrue(Law.offersSticker(suggested: true, placement: place()), "C1 : un mot appelle un emoji.")
         XCTAssertTrue(Law.offersSticker(suggested: false, placement: place(stage: .long)), "C1 : palier B2.")
-        XCTAssertFalse(Law.offersSticker(suggested: false, placement: place()))
+        var noEmoji = Law.Offer.everything
+        noEmoji.emoji = false
+        XCTAssertFalse(Law.offersSticker(suggested: false, placement: place(offer: noEmoji)), "sans emoji servi, pas de sticker")
     }
 
     func test_sendVisible_yieldsTheStickerPlaceWithoutKeyboard() {
@@ -200,7 +224,8 @@ final class ComposerOneLineLayoutTests: XCTestCase {
 
     func test_placement_recording_micLeavesTheField() {
         XCTAssertFalse(place(recording: true).mic, "I2")
-        XCTAssertEqual(place(focused: true, recording: true).fieldEnd, .photo, "I5 : la photo accompagne le vocal.")
+        XCTAssertTrue(place(focused: true, recording: true).camera, "I5 : la photo accompagne le vocal, à côté du champ.")
+        XCTAssertEqual(place(focused: true, recording: true).fieldEnd, .none)
     }
 
     func test_placement_audioAttachedWithText_micDoesNotReturn() {
@@ -391,6 +416,76 @@ final class ComposerOneLineLayoutTests: XCTestCase {
     @MainActor func test_stickerDoor_holdOpensTheLargeEmojiPanel() {
         let opened = ComposerDrawerSelection.emojis(keeping: ComposerDrawerSelection())
         XCTAssertEqual(opened.tab, .emoji, "C3, F2 : le panneau d'emojis en grand")
+    }
+
+    // MARK: - #25712 — transparente au repos comme au focus, une plaque sous une bande
+
+    private typealias Plate = ComposerPlateLaw
+
+    func test_plate_nothingOpenWithTheLine_isHidden() {
+        XCTAssertFalse(Plate.isShown(.init()))
+    }
+
+    func test_plate_anythingOpenWithTheLine_isShown() {
+        let opened: [Plate.Context] = [.init(recording: true), .init(panelOpen: true), .init(quoted: true),
+                                       .init(attached: true), .init(bandOpen: true)]
+        for context in opened {
+            XCTAssertTrue(Plate.isShown(context), "\(context)")
+        }
+    }
+
+    func test_plate_bandKey_oneOpenBandIsEnough() {
+        var value = ComposerBandOpenKey.defaultValue
+        XCTAssertFalse(value)
+        ComposerBandOpenKey.reduce(value: &value) { true }
+        ComposerBandOpenKey.reduce(value: &value) { false }
+        XCTAssertTrue(value)
+    }
+
+    /// Ni le focus ni le texte tapé n'appellent la plaque : la barre ne les lui dit pas.
+    func test_plate_ignoresFocusAndTypedText() throws {
+        let line = try source("UniversalComposerBar+OneLine.swift")
+        let context = try XCTUnwrap(line.components(separatedBy: "var plateContext: ComposerPlateLaw.Context {").dropFirst().first?.components(separatedBy: "\n").first)
+        XCTAssertFalse(context.contains("isFocused"))
+        XCTAssertFalse(context.contains("hasText"))
+        XCTAssertFalse(context.contains("hasContent"))
+    }
+
+    /// #25553 : (+), micro, champ, caméra, sticker ; le champ prend toute la largeur restante, au repos comme au focus.
+    func test_bar_micLeadsTheField_andTheFieldTakesTheRemainingWidth() throws {
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        let order = ["attachButton.modifier(plusHold)", "besideDoor(.leading)", "textInputField", "besideDoor(.trailing)", "ComposerTrailingActions("]
+        let places = order.compactMap { layout.range(of: $0)?.lowerBound }
+        XCTAssertEqual(places.count, order.count)
+        XCTAssertEqual(places, places.sorted())
+        XCTAssertTrue(layout.contains("oneLine.aboveAddRoom = $0 }.frame(maxWidth: .infinity)"))
+        XCTAssertTrue(layout.contains(".padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing)"))
+        XCTAssertFalse(try source("ComposerPlate.swift").contains("fieldShare"), "le champ ne se resserre plus au repos")
+    }
+
+    /// #25491 : le sticker suggéré joue son film quand il est animé (la vue le fige sous Réduire les animations).
+    func test_suggestedSticker_playsItsAnimation() throws {
+        let sticker = try source("ComposerSuggestedStickerButton.swift")
+        XCTAssertTrue(sticker.contains("animates: true"))
+        XCTAssertFalse(sticker.contains("animates: false"))
+    }
+
+    /// La barre lit la loi : la plaque s'efface sans bande, et le sticker est un bouton rond de verre comme (+).
+    func test_bar_readsThePlateLaw_andTheStickerFloatsAsAGlassDisc() throws {
+        XCTAssertTrue(try source("UniversalComposerBar+Layout.swift").contains("ComposerPlate(context: plateContext"))
+        XCTAssertTrue(try source("ComposerFieldBand.swift").contains(".preference(key: ComposerBandOpenKey.self, value: occupant != .empty)"))
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("aboveAddColumn.modifier(ComposerFloatingGlass())"), "les portes au-dessus de (+) restent lisibles sans plaque")
+        let field = try source("UniversalComposerBar+Recording.swift")
+        XCTAssertFalse(field.contains("ComposerMicHoldDoor("), "#25386 : le micro n'est plus dans le champ")
+        XCTAssertFalse(try source("UniversalComposerBar+OneLine.swift").contains("case .photo"), "#25386 : la caméra n'est plus au bout du champ")
+        let side = try source("ComposerFieldSideDoors.swift")
+        XCTAssertTrue(side.contains("case .trailing: if placement.camera { cameraDoor") && side.contains("case .leading: if placement.mic { ComposerMicHoldDoor("))
+        XCTAssertTrue(layout.contains("besideDoor(.trailing)"), "la caméra se pose dans la rangée, entre le champ et le sticker")
+        let trailing = try source("ComposerSendButton.swift")
+        XCTAssertTrue(trailing.contains("ComposerStickerDisc(symbol:"))
+        XCTAssertTrue(trailing.contains(".meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)"))
+        XCTAssertTrue(trailing.contains("MeeshyControlSize.tapTarget"), "la cible reste de 44 pt")
     }
 
     private func source(_ name: String) throws -> String {

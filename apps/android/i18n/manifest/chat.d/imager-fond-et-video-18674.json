@@ -54,12 +54,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "export.card.scroll.title",
-          "androidName": "export_card_scroll_title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "export.card.scroll.speed",
           "androidName": "export_card_scroll_speed",
           "status": "adopted"

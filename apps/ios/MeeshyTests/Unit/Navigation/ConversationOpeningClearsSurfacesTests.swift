@@ -449,12 +449,18 @@ final class ConversationOpeningClearsSurfacesTests: XCTestCase {
 
     func test_remainingFullScreens_declareThemselvesAtTheirMountPoint() throws {
         let place = ").closesForConversationOpening(.place)"
+        let hosted = ".modifier(PlaceZoomCover(item: "
         let mounts: [(String, String, Int)] = [
-            ("Features/Main/Views/Bubble/BubbleStandardLayout.swift", place, 2),
-            ("Features/Main/Views/FeedPostCard.swift", place, 1),
-            ("Features/Main/Views/PostDetailView.swift", place, 1),
-            ("Features/Main/Views/ReelFeedCard.swift", place, 1),
-            ("Features/Main/Views/CommentRowView.swift", place, 1),
+            // #25934 — la carte d'un lieu a UN hôte, que chaque surface monte.
+            ("Features/Main/Views/MediaZoom/PlaceZoomCover.swift", place, 1),
+            ("Features/Main/Views/Bubble/BubbleStandardLayout.swift", hosted, 2),
+            ("Features/Main/Views/FeedPostCard.swift", hosted, 1),
+            ("Features/Main/Views/PostDetailView.swift", hosted, 1),
+            ("Features/Main/Views/ReelFeedCard.swift", hosted, 1),
+            ("Features/Main/Views/CommentRowView.swift", hosted, 1),
+            ("Features/Main/Views/ReelPageView.swift", hosted, 1),
+            ("Features/Stories/Views/StoryCommentRowView.swift", hosted, 1),
+            ("Features/Stories/Views/StoryViewerSheets.swift", place, 1),
             ("Features/Main/Views/GlobalSearchView.swift", ".closesForConversationOpening(.search)", 1),
             ("Features/Profile/Views/ProfileView.swift", ").closesForConversationOpening(.profilePhoto)", 1),
             ("Features/Main/Components/ContactCardView.swift", ".closesForConversationOpening(.contactCard)", 1),

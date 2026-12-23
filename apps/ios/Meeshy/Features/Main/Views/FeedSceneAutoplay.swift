@@ -214,7 +214,7 @@ struct PostSceneCard: View {
         // (l'aperçu d'un repost, une liste de profil) doivent garder un geste
         // qui mène quelque part. Un tap sans effet serait pire que le mauvais
         // effet — c'est la loi 4.
-        .onTapGesture { (onTapScene ?? { onTapPost?(post) })() }
+        .modifier(OpensCard { (onTapScene ?? { onTapPost?(post) })() })
         .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { (onTapScene ?? { onTapPost?(post) })() }
     }
 }
@@ -457,7 +457,7 @@ struct StoryRepostSurface: View {
     var body: some View {
         surface
             .contentShape(Rectangle())
-            .onTapGesture { onTap?() }
+            .modifier(OpensCard(isEnabled: onTap != nil) { onTap?() })
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap?() }
     }

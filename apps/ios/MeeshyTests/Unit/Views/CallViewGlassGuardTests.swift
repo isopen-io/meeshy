@@ -355,7 +355,10 @@ final class CallViewGlassGuardTests: XCTestCase {
     func test_plusButton_listsTheAppliedEffects_byLongPress_andByANamedAction() throws {
         let barFile = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallEffectsBar.swift"))
         let add = try block("struct CallEffectsAddButton: View {", until: "struct CallEffectsPanel<Content: View>: View {", in: barFile)
-        XCTAssertTrue(add.contains(".onLongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration"), "L'appui long sur (+) liste les effets")
+        XCTAssertTrue(add.contains("LongPressGesture(minimumDuration: CallModeGestureRule.longPressDuration"), "L'appui long sur (+) liste les effets")
+        XCTAssertTrue(add.contains("Button(action: add)") && add.contains(".buttonStyle(CallPressButtonStyle())"),
+                      "#25705 — (+) est un vrai bouton : clavier, pointeur d'iPad, retour d'appui des voisins")
+        XCTAssertFalse(add.contains(".onTapGesture("), "plus de toucher monté à la main")
         XCTAssertTrue(add.contains(".accessibilityActions {"), "VoiceOver : la liste par une action nommée")
         XCTAssertTrue(add.contains("Button(CallEffectsCopy.appliedTitle, action: onShowApplied)"), "L'action porte le titre de la liste")
         XCTAssertTrue(add.contains("CallModeCopy.addLookFull"), "Pile pleine : l'étiquette le dit")
@@ -605,10 +608,10 @@ final class CallViewGlassGuardTests: XCTestCase {
     /// sous-titres du duo, le micro coupé du correspondant et le cadre en direct passent par un
     /// fondu court.
     func test_connectedCall_underReduceMotion_neverSnaps() throws {
-        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift"))
+        let connected = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Connected.swift", alsoIncluding: ["Meeshy/Features/Call/Views/CallView+AudioStage.swift"]))
         XCTAssertFalse(connected.contains("reduceMotion ? nil"), "une bascule sèche n'est pas un fondu court")
-        XCTAssertTrue(connected.contains(".animation(.easeInOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2), value: showTranscript)"))
-        XCTAssertTrue(connected.contains(".animation(.easeInOut(duration: reduceMotion ? CallChromeStow.reducedFadeDuration : 0.2), value: showsPeerMutedBadge)"))
+        XCTAssertTrue(connected.contains(".animation(CallChromeStow.shortFade(reduceMotion: reduceMotion), value: showTranscript)"))
+        XCTAssertTrue(connected.contains(".animation(CallChromeStow.shortFade(reduceMotion: reduceMotion), value: showsPeerMutedBadge)"))
         XCTAssertTrue(connected.contains(".animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: isLiveFrameShown)"))
     }
 
@@ -650,11 +653,9 @@ final class CallViewGlassGuardTests: XCTestCase {
         let controls = try recordingControls()
         XCTAssertFalse(controls.contains("\"stop.fill\""), "Plus d'icône seule")
         let stop = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func stopButton(", in: controls))
-        XCTAssertTrue(stop.contains("Text(word)"))
-        XCTAssertTrue(stop.contains("MeeshyColors.error"))
-        XCTAssertTrue(stop.contains("Color.white, in: Capsule()"))
-        XCTAssertTrue(stop.contains("minHeight: 44"))
-        XCTAssertTrue(stop.contains(".accessibilityLabel(label)"), "le libellé accessible garde la phrase entière")
+        XCTAssertTrue(stop.contains("CallStopButton("), "#25705 — le « Arrêter » de l'app, blanc plein et encre rouge")
+        XCTAssertTrue(stop.contains("caption: word"))
+        XCTAssertTrue(stop.contains("accessibilityLabel: label"), "le libellé accessible garde la phrase entière")
         XCTAssertTrue(controls.contains("call.recording.stop.word"))
     }
 
@@ -679,6 +680,9 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertFalse(source.contains("ultraThinMaterial"), "aucun matériau système posé à côté du verre")
         let card = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallLiveFrameProposalCard: View", in: source))
         XCTAssertTrue(card.contains(".modifier(CallBannerGlass(shape:"))
+        XCTAssertFalse(card.contains("brandGradient"), "#25705 — « Appliquer » est l'actif de la loi 1, blanc plein")
+        XCTAssertTrue(card.contains("Capsule().fill(Color.white)") && card.contains("MeeshyColors.indigo950"))
+        XCTAssertEqual(card.components(separatedBy: ".buttonStyle(CallPressButtonStyle())").count - 1, 2, "les deux réponses ont le retour d'appui")
         let notice = try XCTUnwrap(DeclarationBodyScanner.body(containing: "struct CallLiveFrameNotice: View", in: source))
         XCTAssertTrue(notice.contains(".modifier(CallBannerGlass(shape:"))
         _ = try bannerGlass()
@@ -723,7 +727,7 @@ final class CallViewGlassGuardTests: XCTestCase {
         let transcript = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallView+Transcript.swift"))
         XCTAssertTrue(transcript.contains("onOpenJournal: opensJournal ? { togglePanel(.journal) } : nil"))
         let views = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallCaptionsViews.swift"))
-        let footer = try block("private var footer: some View {", until: "private var fade: Animation {", in: views)
+        let footer = try block("private var footer: some View {", until: "private var fade: Animation? {", in: views)
         XCTAssertTrue(footer.contains("CallCaptionsFooter.resolve(lines: settledLines)"), "le pied se compose sans le bouton")
         XCTAssertTrue(footer.contains("if showsFooter, note != nil || onOpenJournal != nil {"), "#24255 — une plaque prend cette ligne")
         XCTAssertTrue(footer.contains("if let onOpenJournal {"), "« Journal » n'est posé que si un journal peut s'ouvrir")
@@ -887,4 +891,34 @@ final class CallViewGlassGuardTests: XCTestCase {
         XCTAssertTrue(source.contains("struct CallTextOnMediaOutline: ViewModifier"))
         XCTAssertTrue(source.contains("MeeshyColors.mediaBackdrop"), "le contour vient de la palette, jamais d'une couleur codée en dur")
     }
+
+    /// #25705 — la puce choisie a UNE recette : le bandeau et les ambiances du cadre l'appellent tous deux.
+    func test_selectedChip_hasOneRecipe_sharedByTheBannerAndTheMoods() throws {
+        for path in ["Meeshy/Features/Call/Views/CallInAppBannerView.swift", "Meeshy/Features/Call/Views/CallFrameMoodChips.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertTrue(source.contains(".modifier(CallSelectableChip(isSelected: isSelected"), "\(path) appelle la recette")
+            XCTAssertFalse(source.contains("Capsule().fill(isSelected ? Color.white : Color.clear)"), "\(path) ne redessine pas la puce choisie")
+        }
+    }
+
+    /// #25705 — le chrono du mode caméra est du verre du kit, et son point rouge est celui de la plaque d'enregistrement.
+    func test_cameraRecordingClock_isKitGlass_andSharesTheRecordingDot() throws {
+        let carousel = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallModeCarousel.swift"))
+        XCTAssertTrue(carousel.contains("CallRecordingDot(diameter: 8)"))
+        XCTAssertTrue(carousel.contains(".meeshyGlass(in: Capsule(), tone: .deep)"))
+        XCTAssertFalse(carousel.contains(".background(Capsule().fill(Color.black.opacity(MeeshyOpacity.strong)))"), "aucune capsule sombre faite main")
+        let recording = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallRecordingControls.swift"))
+        XCTAssertTrue(recording.contains("CallRecordingDot()"))
+    }
+
+    /// #25705 — les pastilles d'état de l'appel sont du kit : le verre sur la vignette réduite, la pastille K41 dans le détail de la qualité.
+    func test_statePills_areKitSurfaces() throws {
+        let badges = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallReducedFrameBadges.swift"))
+        XCTAssertTrue(badges.contains(".meeshyGlass(in: Circle(), tone: .deep)"))
+        XCTAssertFalse(badges.contains("Circle().fill(Color.black.opacity("), "aucun disque sombre fait main")
+        let quality = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallQualitySheet.swift"))
+        XCTAssertTrue(quality.contains("MeeshyBadge(.label(overall.label), surface: .tonal, tint: overall.tint)"))
+        XCTAssertFalse(quality.contains("Capsule().fill(overall.tint.opacity("), "aucune capsule teintée faite main")
+    }
 }
+

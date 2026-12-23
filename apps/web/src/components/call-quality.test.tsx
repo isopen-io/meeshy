@@ -235,13 +235,10 @@ describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#
   /* E4 (#18227) : la survie de ma vidéo n'est plus une pastille de la rangée (`data-call-pill`) mais « Vidéo réduite », un maillon de verre partagé de la pile du haut, annoncé poliment. */
   const stackOf = (html: string): string => html.slice(html.indexOf('data-call-banner-stack'));
 
-  test('ma vidéo gelée puis suspendue se dit par la pastille « Vidéo réduite », en verre du kit, dans la pile du haut', async () => {
+  test('ma vidéo gelée se dit par la pastille « Vidéo réduite », en verre du kit, dans la pile du haut', async () => {
     await loadColdCallViews();
-    const frozen = renderToStaticMarkup(<CallScreen call={call({ quality: quality({ level: 'poor', survival: 'frozen' }) })} canShare={false} />);
-    expect(frozen).not.toContain('data-call-pill="video-frozen"');
-    expect(stackOf(frozen)).toContain('data-call-video-notice="reduced"');
-    expect(stackOf(frozen)).toContain('Réseau faible : votre vidéo est ralentie');
-    const paused = renderToStaticMarkup(<CallScreen call={call({ quality: quality({ level: 'poor', survival: 'suspended' }) })} canShare={false} />);
+    const paused = renderToStaticMarkup(<CallScreen call={call({ quality: quality({ level: 'poor', survival: 'frozen' }) })} canShare={false} />);
+    expect(paused).not.toContain('data-call-pill="video-frozen"');
     expect(paused).not.toContain('data-call-pill="video-suspended"');
     expect(stackOf(paused)).toContain('data-call-video-notice="paused"');
     expect(stackOf(paused)).toContain('Réseau faible : votre vidéo est en pause, l’audio continue');
@@ -280,6 +277,15 @@ describe('les alertes d’un pair (#8047)', () => {
     expect(icon?.[1]).toMatch(/^<svg[\s\S]*<\/svg>$/);
     expect(capture).toContain('Karim enregistre l’écran');
     expect(capture).toMatch(/role="alert"[^>]*data-call-alert="capturing"|data-call-alert="capturing"[^>]*role="alert"/);
+  });
+
+  test('#25359 — le pair qui se reconnecte est dit par une phrase dans la région vivante, et plus rien une fois levé', () => {
+    const html = renderToStaticMarkup(<CallPeerAlerts members={{ a: member({ peerReconnecting: true }) }} language="fr" />);
+    expect(html).toContain('Nadia Benali se reconnecte…');
+    expect(html).toContain('data-call-alert="peer-reconnecting"');
+    expect(html).toMatch(/aria-live="polite"[^]*data-call-alert="peer-reconnecting"/);
+    expect(html).not.toContain('role="status"');
+    expect(renderToStaticMarkup(<CallPeerAlerts members={{ a: member({ peerReconnecting: false }) }} language="fr" />)).not.toContain('data-call-alert=');
   });
 
   test('sans alerte, la région vivante reste montée mais vide', () => {
@@ -336,5 +342,25 @@ describe('les alertes d’un pair (#8047)', () => {
 
   test('l’écran d’appel les montre', () => {
     expect(renderToStaticMarkup(<CallScreen call={call({ members: { 'u-peer': member({ weakNetwork: true }) } })} canShare={false} />)).toContain('data-call-alert="weak-network"');
+  });
+
+  /* E3 (#18227, #18397) : le système a repris le micro, l'appel se dit « En attente » — même mot qu'Android, même rang dans la pile. */
+  test('le micro repris par le système se dit « En attente », en verre du kit, annoncé poliment, rangé avec les commandes', async () => {
+    await loadColdCallViews();
+    const held = renderToStaticMarkup(<CallScreen call={call({ onHold: true })} canShare={false} />);
+    const stack = held.slice(held.indexOf('data-call-banner-stack'));
+    expect(stack).toContain('data-call-hold=""');
+    expect(stack).toContain('En attente');
+    const tag = /<[^>]*data-call-hold=""[^>]*>/.exec(held)?.[0] ?? '';
+    expect(tag).toContain('role="status"');
+    expect(tag).toContain('data-glass-tone=');
+    expect(/<[^>]*data-call-hold-slot[^>]*>/.exec(held)?.[0] ?? '').toContain('data-call-stow="top"');
+  });
+
+  test('« En attente » se tait sans attente, et se montre en appel audio comme en vidéo', async () => {
+    await loadColdCallViews();
+    expect(renderToStaticMarkup(<CallScreen call={call()} canShare={false} />)).not.toContain('data-call-hold=');
+    expect(renderToStaticMarkup(<CallScreen call={call({ onHold: false })} canShare={false} />)).not.toContain('data-call-hold=');
+    expect(renderToStaticMarkup(<CallScreen call={call({ onHold: true, media: 'audio', cameraOn: false })} canShare={false} />)).toContain('data-call-hold=""');
   });
 });

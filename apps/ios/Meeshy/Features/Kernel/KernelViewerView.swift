@@ -17,21 +17,14 @@ struct KernelViewerView: View {
     @State private var data: Data?
     @State private var failed = false
     @State private var attempt = 0
+    @State private var progress: Double?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
-                if let data { KernelContentView(data: data, manifest: entry.manifest, onClose: { dismiss() }) }
-                else if failed {
-                    MeeshyStateBlock(kind: .error, title: String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier"),
-                                     primary: MeeshyStateBlockAction(title: String(localized: "kernel.retry", defaultValue: "Réessayer"),
-                                                                     systemImage: "arrow.clockwise") { attempt += 1 },
-                                     secondary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
-                                                                       systemImage: "xmark") { dismiss() },
-                                     art: .none)
-                }
-                else { ProgressView() }
+                if let data { KernelContentView(data: data, manifest: entry.manifest) }
+                else { transfer }
             }
             .navigationTitle(entry.manifest.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -51,21 +44,49 @@ struct KernelViewerView: View {
         .modifier(KernelPrivacyShield())
     }
 
-    /// Le déchiffrement du contenu ; « Réessayer » le rejoue en changeant `attempt`.
+    /// La lecture se lit sur UN contrôle du kit (règle 9) : l'anneau qui avance, puis ↻ qui la rejoue, la taille
+    /// scellée au manifeste en légende. Un seul visage monté ; l'échec garde sa phrase sous lui.
+    private var transfer: some View {
+        VStack(spacing: MeeshySpacing.md) {
+            MeeshyMediaTransferControl(state: failed ? .failed : .downloading(progress: progress), isPlayable: false,
+                                       caption: MediaFormat.bytes(Int64(entry.manifest.plainSize)), size: .s48,
+                                       onRetry: { attempt += 1 })
+                .accessibilityIdentifier("kernel.viewer.transfer")
+            if failed {
+                Text(KernelViewerCopy.failed)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .transition(.opacity)
+            }
+        }
+        .padding(MeeshySpacing.xl)
+    }
+
+    /// Le déchiffrement du contenu ; ↻ le rejoue en changeant `attempt`.
     private func load() async {
         failed = false
-        do { data = try await model.content(of: entry) } catch {
+        progress = nil
+        do {
+            data = try await model.content(of: entry) { progress = $0 }
+        } catch {
             guard !Task.isCancelled else { return }
             failed = true
+            UIAccessibility.post(notification: .announcement, argument: KernelViewerCopy.failed)
             model.handle(error)
         }
+    }
+}
+
+enum KernelViewerCopy {
+    static var failed: String {
+        String(localized: "kernel.viewer.error", defaultValue: "Impossible d'ouvrir ce fichier")
     }
 }
 
 private struct KernelContentView: View {
     let data: Data
     let manifest: KernelManifest
-    let onClose: () -> Void
 
     var body: some View {
         let mime = manifest.mimeType
@@ -79,9 +100,7 @@ private struct KernelContentView: View {
             ScrollView { Text(text).font(.body.monospaced()).padding() }
         } else {
             MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"),
-                             primary: MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer"),
-                                                             systemImage: "xmark", perform: onClose),
-                             art: .none)
+                             art: .none, size: .compact)
         }
     }
 }
@@ -108,8 +127,7 @@ private struct KernelMemoryPlayer: View {
         VideoPlayer(player: player)
             .onAppear {
                 let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType)
-                let asset = AVURLAsset(url: URL(string: "kernel-memory://item")!)
-                asset.resourceLoader.setDelegate(loader, queue: .main)
+                guard let asset = loader.asset(scheme: "kernel-memory") else { return }
                 self.loader = loader
                 let item = AVPlayerItem(asset: asset)
                 MediaPolicyMonitor.shared.adopt(item, role: .watched)
@@ -123,28 +141,3 @@ private struct KernelMemoryPlayer: View {
     }
 }
 
-nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Sendable {
-    private let data: Data
-    private let contentType: String
-
-    init(data: Data, mimeType: String) {
-        self.data = data
-        self.contentType = UTType(mimeType: mimeType)?.identifier ?? UTType.data.identifier
-    }
-
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        if let info = loadingRequest.contentInformationRequest {
-            info.contentType = contentType
-            info.contentLength = Int64(data.count)
-            info.isByteRangeAccessSupported = true
-        }
-        if let request = loadingRequest.dataRequest {
-            let start = Int(request.requestedOffset)
-            let length = request.requestsAllDataToEndOfResource ? data.count - start : request.requestedLength
-            let end = min(data.count, start + max(0, length))
-            if start < end { request.respond(with: data.subdata(in: start..<end)) }
-        }
-        loadingRequest.finishLoading()
-        return true
-    }
-}

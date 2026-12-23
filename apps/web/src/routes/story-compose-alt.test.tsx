@@ -89,19 +89,17 @@ describe('le texte alternatif d’un média part en `mediaAlt`', () => {
   });
 });
 
-describe('le filtre du FOND se choisit dans son outil « Filtre »', () => {
-  test('choisi dans l’outil du fond, il part sur le fond seul, jamais sur le calque', async () => {
+describe('le filtre du FOND se choisit dans l’« Effet visuel » de la scène', () => {
+  test('choisi dans le carrousel, il part sur le fond seul, jamais sur le calque', async () => {
     const bench = seeded();
     const el = mount(bench.deps, 'STORY');
-    await flush(() => el.querySelector('[data-story-option="frame"]') !== null);
-    click(el.querySelector('[data-story-option="frame"]'));
-    await flush(() => el.querySelector('[data-story-option="background:filter"]') !== null);
-    click(el.querySelector('[data-story-option="background:filter"]'));
-    await flush(() => el.querySelector('[data-story-background-tool="filter"] [data-story-option="filter:warm"]') !== null);
-    expect(el.querySelector('[data-story-background-tool="filter"] [data-story-option="filter:none"]')?.getAttribute('aria-pressed')).toBe('true');
-    click(el.querySelector('[data-story-background-tool="filter"] [data-story-option="filter:warm"]'));
-    expect(el.querySelector('[data-story-background-tool="filter"] [data-story-option="filter:warm"]')?.getAttribute('aria-pressed')).toBe('true');
-    click(el.querySelector('[data-story-option="background:exit"]'));
+    await flush(() => el.querySelector('[data-story-option="effect:visual"]') !== null);
+    click(el.querySelector('[data-story-option="effect:visual"]'));
+    await flush(() => el.querySelector('[data-story-visual-effects] [data-story-option="filter:warm"]') !== null);
+    expect(el.querySelector('[data-story-visual-effects] [data-story-option="filter:none"]')?.getAttribute('aria-pressed')).toBe('true');
+    click(el.querySelector('[data-story-visual-effects] [data-story-option="filter:warm"]'));
+    expect(el.querySelector('[data-story-visual-effects] [data-story-option="filter:warm"]')?.getAttribute('aria-pressed')).toBe('true');
+    click(el.querySelector('[data-story-effect-close]'));
     click(publishButton(el));
     await flush(() => bench.posts.length === 1);
     const objects = sentObjects(bench.posts[0]);

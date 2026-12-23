@@ -140,6 +140,7 @@ fun NotificationSettingsScreen(
                     chosen = notifications.circleAudience,
                     onChoose = viewModel::setCircleAudience,
                 )
+                SyncPillSettingsSection()
                 NotificationTypesEditor(
                     notifications = notifications,
                     query = state.notificationTypeQuery,

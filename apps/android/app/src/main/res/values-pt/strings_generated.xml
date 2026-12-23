@@ -18,6 +18,8 @@
     <string name="call_channel_name">Chamadas</string>
     <string name="call_incoming_audio">Chamada recebida</string>
     <string name="call_incoming_video">Chamada de vídeo recebida</string>
+    <string name="call_join_ended">A chamada terminou</string>
+    <string name="call_join_failed">Não foi possível entrar na chamada</string>
     <string name="call_link_confirm_audio">Fazer chamada de voz para %1$s?</string>
     <string name="call_link_confirm_call">Ligar</string>
     <string name="call_link_confirm_cancel">Cancelar</string>
@@ -56,6 +58,16 @@
     <string name="mini_player_next">Próximo</string>
     <string name="push_action_comment">Comentar</string>
     <string name="push_action_comment_hint">Comentar…</string>
+    <string name="relation_check_answer_available">Sim, disponível</string>
+    <string name="relation_check_answer_call_back">Ligar</string>
+    <string name="relation_check_answer_fine">Estou bem</string>
+    <string name="relation_check_answer_not_now">Agora não</string>
+    <string name="relation_check_failed">Pedido não enviado, tente de novo</string>
+    <string name="relation_check_forbidden">Não é possível perguntar a esta pessoa</string>
+    <string name="relation_check_offline">Sem conexão: tente de novo quando a rede voltar</string>
+    <string name="relation_check_requested">Pedido enviado</string>
+    <string name="relation_check_too_soon">Já perguntado há menos de 10 minutos</string>
+    <string name="relation_check_unavailable">Pedido indisponível no momento</string>
     <string name="root_pending_changes">Alterações pendentes</string>
     <string name="root_sync_on_reconnect">Sincroniza ao voltar a ficar online</string>
     <string name="route_title_affiliate">Indicação</string>

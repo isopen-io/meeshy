@@ -7,7 +7,7 @@
 import type { SharedLocationKv } from '../../services/sharedLocation/sharedLocationKv';
 
 type Entry = { value: string; ttl?: number; until?: number };
-type Ecriture = 'set' | 'claim' | 'setIfCurrent' | 'advance' | 'markSeen';
+type Ecriture = 'set' | 'claim' | 'setIfCurrent' | 'advance' | 'markSeen' | 'swap';
 
 /** `horloge` fournie : une clé posée avec une durée de vie disparaît à son terme, comme dans Redis. */
 export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => number } = {}) {
@@ -124,6 +124,14 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
     members: async (key) => {
       panne();
       return [...(sets.get(key) ?? [])];
+    },
+    swap: async (key, expected, next, options) => {
+      await ecriture('swap');
+      if (options?.barredBy !== undefined && vivante(options.barredBy) !== undefined) return false;
+      if ((vivante(key)?.value ?? null) !== expected) return false;
+      if (next === null) entries.delete(key);
+      else poser(key, next.value, next.ttlSeconds);
+      return true;
     },
     hold: async (key, entries, args) => {
       panne();

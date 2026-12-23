@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.activity.compose.BackHandler
+import me.meeshy.app.chat.export.LocalLinkPreviews
 import me.meeshy.sdk.model.media.MediaPresentation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
+import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
 import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import androidx.compose.ui.Modifier
@@ -91,6 +94,7 @@ internal fun ChatListHost(
     val state = host.state
     val actions = host.actions
     val accentColor = host.accentColor
+    val callIdentity = LocalActiveCallIdentity.current
     val bubbleFrames = host.bubbleFrames
     val listState = rememberLazyListState()
     // Le fond suit le fil au quart (#24363) : la distance se lit au dessin de la couche, jamais en composition.
@@ -120,11 +124,11 @@ internal fun ChatListHost(
     }
     // Script / Focal : la rangée plate d'iOS (`FocalRow`) ; Bulles, Résumé, Rivière : la bulle.
     val flatRows = ThreadRowMux.rendering(host.readingMode?.state?.mode) == ThreadRowRendering.Flat
+    val threadSettle = remember(listState) { ThreadSettleState(listState) }
     val scope = rememberCoroutineScope()
-    // Async OpenGraph link previews: one screen-scoped store dedupes fetches across bubbles and
-    // dies with the screen (its cache is discarded on logout/leave — nothing leaks to the next
-    // user). Each bubble projects a pure outcome from this collected cache.
-    val linkPreviewStore = remember { LinkPreviewStore(scope) }
+    // One screen-scoped store (see ChatScreen) dedupes fetches across bubbles and the card workshop.
+    // Each bubble projects a pure outcome from this collected cache.
+    val linkPreviewStore = LocalLinkPreviews.current ?: remember { LinkPreviewStore(scope) }
     val audioPlayer = LocalChatVoicePlayback.current
     androidx.compose.runtime.SideEffect {
         audioPlayer?.bind(ChatVoiceThread(state.conversationId, state.conversationTitle.orEmpty(), host.header.avatarUrl, accentColor.voiceHex(), state.messages))
@@ -174,7 +178,7 @@ internal fun ChatListHost(
     // Auto-scroll on a new message only when the user is already at the
     // bottom — or when the message is their own. Reading history must never
     // be yanked down; the scroll-to-bottom control covers that case.
-    LaunchedEffect(state.messages.lastOrNull()?.messageId) {
+    LaunchedEffect(state.messages.lastOrNull()?.let { ChatScrollGeometry.arrivalKey(it.clientMessageId, it.messageId) }) {
         // A window anchored on an old message does not end at the present: its last row is no arrival.
         if (listItems.isEmpty() || host.landing.hasMoreNewer) return@LaunchedEffect
         val isOwnMessage = state.messages.lastOrNull()?.isOutgoing == true
@@ -188,9 +192,14 @@ internal fun ChatListHost(
             orientation = orientation,
         )
         if (isOwnMessage || nearBottom) {
-            listState.animateScrollToItem(
-                ChatScrollGeometry.bottomIndex(listItems.lastIndex, orientation),
-            )
+            val bottom = ChatScrollGeometry.bottomIndex(listItems.lastIndex, orientation)
+            // #25181 — un message arrivé en temps réel se cale par la pose : le fil le rejoint d'un coup.
+            if (threadSettle.landsArrival) {
+                listState.scrollToItem(bottom)
+                threadSettle.remeasured()
+            } else {
+                listState.animateScrollToItem(bottom)
+            }
         }
     }
 
@@ -337,8 +346,18 @@ internal fun ChatListHost(
             onOpenJoinProfile = { bubble -> bubble.joinNotice?.toProfileSheetUser()?.let(profileTap) },
             onGreetArrivals = actions.greetArrivals,
             onCallBack = { bubble ->
-                val isVideo = bubble.callSummary?.callType == me.meeshy.sdk.model.CallSummaryMetadata.MediaType.VIDEO
-                host.navigation.onStartCall(state.conversationTitle.orEmpty(), isVideo)
+                // #24244 : un appel dans lequel l'appareil est déjà ramène l'écran d'appel, jamais un nouvel appel ;
+                // un appel qui sonne ici laisse le bandeau entrant répondre (iOS `LiveCallJoiner`, branches 1 et 2).
+                val summary = bubble.callSummary
+                val prompt = FocalCallLivePrompt.of(summary?.callId, summary?.isLive == true, callIdentity)
+                when {
+                    prompt.returnsToCall -> host.navigation.localCall.onReturn()
+                    prompt.ignoresGesture -> Unit
+                    else -> {
+                        val isVideo = summary?.callType == me.meeshy.sdk.model.CallSummaryMetadata.MediaType.VIDEO
+                        host.navigation.onStartCall(state.conversationTitle.orEmpty(), isVideo)
+                    }
+                }
             },
             onAddReaction = { messageId ->
                 val quick = state.quickReactions.firstOrNull()
@@ -568,6 +587,8 @@ internal fun ChatListHost(
                     modifier = Modifier.weight(1f),
                     topInset = listTopInset,
                     bottomInset = bottomInset + typingReserve,
+                    settle = threadSettle,
+                    flatRows = flatRows,
                 ) { item ->
                     val row: @Composable (Boolean, Float) -> Unit = { elected, scale -> ChatListRow(
                         item = item,

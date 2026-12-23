@@ -72,7 +72,8 @@ export function CallCaptureAlerts({ members, notes = [], language }: { readonly 
 }
 
 /**
- * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, une ICÔNE nommée (#24129) dans une région
+ * Les alertes d'un pair (`call:quality-alert`, #8047) : son lien instable, une ICÔNE nommée (#24129) ; qu'il se
+ * reconnecte (`call:peer-reconnecting`, #25359), une PHRASE, que la région vivante annonce seule. Dans une région
  * vivante, sous l'en-tête, sur le verre partagé du kit (loi 18.1). Elles vivent avec les bandeaux du haut (`call_top_banners`), que l'appel vivant
  * précharge : l'écran d'appel n'en paie que l'`import()`.
  */
@@ -86,15 +87,23 @@ export function CallPeerAlerts({ members, language }: { readonly members: Readon
             <GlyphSvg glyph={CALL_SCREEN_GLYPHS.cellSignalLow} size={16} />
           </MeeshyGlass>
         ))}
+      {Object.values(members)
+        .filter((member) => member.peerReconnecting === true)
+        .map((member) => (
+          <MeeshyGlass key={`reconnecting-${member.userId}`} density="dense" className="flex min-h-8 max-w-full items-center rounded-full px-3.5 text-mini font-semibold leading-4 text-on-media" data-call-alert="peer-reconnecting">
+            <span className="truncate">{translate(language, 'call.alert.peerReconnecting', { name: member.name })}</span>
+          </MeeshyGlass>
+        ))}
     </div>
   );
 }
 
-const VIDEO_NOTICE_KEY = { reduced: 'call.video.frozen', paused: 'call.video.suspended' } as const;
+const VIDEO_NOTICE_KEY = { paused: 'call.video.suspended' } as const;
 
 /**
- * « Vidéo réduite » (E4, #18227 ; `CallVideoNoticePill` d'Android) : ma vidéo gelée puis mise en pause
- * par un réseau faible, dite dans une capsule du verre partagé, maillon de la pile du haut. Annoncée
+ * « Vidéo réduite » (E4, #18227 ; `CallVideoNoticePill` d'Android) : ma vidéo gelée à 2 i/s par un réseau
+ * faible se dit « en pause » (#11513, le mot d'iOS « Vidéo en pause (connexion faible) »), dans une capsule
+ * du verre partagé, maillon de la pile du haut. Annoncée
  * poliment (`role="status"`), deux lignes au plus dans ses 44 px : la phrase tient en allemand ou en
  * arabe. Quand elle se montre, c'est la loi des pastilles de service qui le dit.
  */
@@ -102,6 +111,19 @@ export function CallVideoNoticePill({ notice, language }: { readonly notice: Web
   return (
     <MeeshyGlass role="status" density="dense" className="flex min-h-11 max-w-full items-center rounded-full px-4 py-1.5 text-center text-mini font-semibold leading-4 text-on-media" data-call-video-notice={notice}>
       <span className="line-clamp-2">{translate(language, VIDEO_NOTICE_KEY[notice])}</span>
+    </MeeshyGlass>
+  );
+}
+
+/**
+ * « En attente » (E3, #18227, #18397 ; `CallHoldBadge` d'Android) : le système a repris le micro (appel
+ * GSM, alarme), l'appel se tait — c'est elle qui dit pourquoi on n'entend plus rien. Une capsule du verre
+ * partagé, maillon de la pile du haut, annoncée poliment (`role="status"`) ; le même mot qu'Android.
+ */
+export function CallHoldPill({ language }: { readonly language: InterfaceLanguage }) {
+  return (
+    <MeeshyGlass role="status" density="dense" className="flex min-h-11 max-w-full items-center rounded-full px-4 py-1.5 text-center text-body font-semibold text-on-media" data-call-hold="">
+      <span className="line-clamp-2">{translate(language, 'call.hold')}</span>
     </MeeshyGlass>
   );
 }
@@ -121,15 +143,19 @@ export const servicePresence = (call: ActiveCall, live: boolean): PresentBanners
  * chacune entre par le haut et repart vers le haut (`HeldSwap`, forme `top` ; un fondu seul sous Réduire les
  * animations), toujours montée à son rang pour se retenir le temps de repartir. Toutes deux se rangent au premier
  * toucher avec les autres bannières et reviennent au second (loi 11 ; R1.6, #17963, comme iOS #18364 et
- * Android #18376 ; « Vidéo réduite », comme iOS #18396). « En attente » ne
- * s'allume pas sur le web : son moteur n'expose aucun état d'attente (#18397).
+ * Android #18376 ; « Vidéo réduite », comme iOS #18396). « En attente » s'allume quand le système
+ * reprend le micro (#18397) et se range avec les commandes, comme « Vidéo réduite ».
  */
 export function CallServiceBanners({ call, capturing, hidden, language }: { readonly call: ActiveCall; readonly capturing: boolean; readonly hidden: boolean; readonly language: InterfaceLanguage }) {
-  const notice = pillsOf(call).videoNotice;
+  const pills = pillsOf(call);
+  const notice = pills.videoNotice;
   return (
     <>
       <HeldSwap value={capturing ? call : null} shape="top" className="flex w-full justify-center" data-call-stow="top" aria-hidden={hidden ? true : undefined} data-call-capture-slot="">
         {(held) => <CallCaptureAlerts members={held.members} notes={held.journalNotes ?? []} language={language} />}
+      </HeldSwap>
+      <HeldSwap value={pills.isHoldShown ? true : null} shape="top" className="flex w-full justify-center px-3" data-call-stow="top" aria-hidden={hidden ? true : undefined} data-call-hold-slot="">
+        {() => <CallHoldPill language={language} />}
       </HeldSwap>
       <HeldSwap value={notice === 'none' ? null : notice} shape="top" className="flex w-full justify-center px-3" data-call-stow="top" aria-hidden={hidden ? true : undefined} data-call-video-notice-slot="">
         {(held) => <CallVideoNoticePill notice={held} language={language} />}

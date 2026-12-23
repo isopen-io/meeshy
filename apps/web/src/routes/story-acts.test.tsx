@@ -48,7 +48,7 @@ function Probe({ isMine, visitor = false, journal, reportOutcome = 'done', delet
     visitor,
     authorName: 'Amie',
     announce: (message) => journal.push(`announce:${message}`),
-    onDeleted: () => journal.push('closed'),
+    onDeleted: (notice) => journal.push(`closed:${notice}`),
     report: async (id: string, reason: ReportReason) => {
       journal.push(`report:${id}:${reason}`);
       return reportOutcome;
@@ -102,14 +102,14 @@ describe('useStoryActs — signaler la story d’autrui, supprimer la sienne', (
     expect(host.ownerDocument.querySelector('[data-report-reason]')).toBeNull();
   });
 
-  test('supprimer passe par une confirmation destructive, puis ferme le lecteur une fois la suppression faite', async () => {
+  test('supprimer passe par une confirmation destructive, puis ferme le lecteur en emportant « Story supprimée » (#21855)', async () => {
     const journal: string[] = [];
     const host = await mounter.mount(<Probe isMine journal={journal} />);
     await mounter.click(host.querySelector('[data-probe-delete]'));
     expect(journal).toEqual([]);
     await touchInSheet(host, '[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
     await mounter.settle();
-    expect(journal).toEqual(['delete:s-1', 'announce:Story supprimée', 'closed']);
+    expect(journal).toEqual(['delete:s-1', 'closed:Story supprimée']);
   });
 
   test('une suppression refusée laisse le lecteur ouvert et dit le refus', async () => {

@@ -1,11 +1,13 @@
-import { memo } from 'react';
+import { memo, useCallback, useRef, useState } from 'react';
 
 import { backgroundCss } from '@/lib/canvas/background';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { STORY_PLAIN_BACKGROUND } from '@/lib/stories/story-document';
 import { isStudioPagePublishable, type StudioPage } from '@/lib/stories/studio-page';
-import { Glyph } from '@/components/glyph';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { MeeshyDeleteDot } from '@/components/kit/meeshy-delete-dot';
+import { useArrivalRebound } from '@/routes/studio-rebound';
 
 /**
  * **LE RAIL DES SCÈNES — LA RANGÉE HAUTE** (#7684, §1.2) — miroir de
@@ -31,7 +33,8 @@ const TARGET = 44;
 const TILE_HEIGHT = 44;
 const TILE_VISUAL_WIDTH = TILE_HEIGHT * (9 / 16);
 const RAIL_GAP = 8;
-const BADGE = 14;
+
+const pageSelector = (id: string): string => `[data-story-studio-page="${CSS.escape(id)}"]`;
 const BADGE_BITE = 10;
 
 export function StudioPageRail({
@@ -61,9 +64,23 @@ export function StudioPageRail({
    */
   readonly locked?: boolean;
 }) {
-  if (pages.length <= 1) return null;
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const [asking, setAsking] = useState<{ readonly id: string; readonly index: number } | null>(null);
+  useArrivalRebound(
+    railRef,
+    'pages',
+    pages.map((page) => page.id),
+    pageSelector,
+  );
+  const ask = useCallback((id: string, index: number) => setAsking({ id, index }), []);
+  const settle = () => {
+    setAsking(null);
+    requestAnimationFrame(() => railRef.current?.querySelector<HTMLElement>('[data-story-studio-page][aria-current="true"]')?.focus());
+  };
+  if (pages.length <= 1) return <span aria-hidden="true" className="min-w-0 flex-1" />;
   return (
     <div
+      ref={railRef}
       role="group"
       aria-label={locked ? undefined : translate(lang, 'story.studio.pages.label')}
       data-story-studio-page-rail
@@ -88,9 +105,23 @@ export function StudioPageRail({
           />
         );
         return current && !locked && onDelete !== undefined
-          ? [tile, <StudioPageDelete key={`${page.id}:delete`} lang={lang} id={page.id} index={index} onDelete={onDelete} />]
+          ? [tile, <StudioPageDelete key={`${page.id}:delete`} lang={lang} id={page.id} index={index} onAsk={ask} />]
           : [tile];
       })}
+      {asking === null || onDelete === undefined ? null : (
+        <ConfirmDialog
+          name="studio-page-delete"
+          title={translate(lang, 'story.studio.page.remove', { index: String(asking.index + 1) })}
+          cancelLabel={translate(lang, 'common.cancel')}
+          confirmLabel={translate(lang, 'rowActions.delete')}
+          tone="destructive"
+          onConfirm={() => {
+            onDelete(asking.id);
+            settle();
+          }}
+          onCancel={settle}
+        />
+      )}
     </div>
   );
 }
@@ -162,35 +193,21 @@ const StudioPageDelete = memo(function StudioPageDelete({
   lang,
   id,
   index,
-  onDelete,
+  onAsk,
 }: {
   readonly lang: InterfaceLanguage;
   readonly id: string;
   readonly index: number;
-  readonly onDelete: (id: string) => void;
+  readonly onAsk: (id: string, index: number) => void;
 }) {
   return (
-    <button
-      type="button"
+    <MeeshyDeleteDot
       data-story-studio-page-delete
-      aria-label={translate(lang, 'story.studio.page.remove', { index: String(index + 1) })}
-      onClick={() => onDelete(id)}
-      className="relative shrink-0 focus-visible:outline-2"
-      style={{ width: TARGET, height: TARGET, marginInlineStart: -RAIL_GAP, outlineColor: 'var(--color-ios-brand)' }}
-    >
-      <span
-        aria-hidden="true"
-        className="absolute grid place-items-center rounded-full text-white"
-        style={{
-          width: BADGE,
-          height: BADGE,
-          top: 0,
-          insetInlineStart: -((TARGET - TILE_VISUAL_WIDTH) / 2 + BADGE_BITE),
-          backgroundColor: 'rgba(0,0,0,0.55)',
-        }}
-      >
-        <Glyph name="x" size={8} />
-      </span>
-    </button>
+      label={translate(lang, 'story.studio.page.remove', { index: String(index + 1) })}
+      onPress={() => onAsk(id, index)}
+      dotTop={0}
+      dotInsetInlineStart={-((TARGET - TILE_VISUAL_WIDTH) / 2 + BADGE_BITE)}
+      style={{ marginInlineStart: -RAIL_GAP }}
+    />
   );
 });

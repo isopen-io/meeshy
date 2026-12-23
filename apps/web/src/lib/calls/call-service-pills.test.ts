@@ -76,15 +76,14 @@ describe('la loi des pastilles de service (miroir de `CallServicePillLaw`, #1822
  * allume pas.
  */
 describe('les signaux du web', () => {
-  test('ma vidéo gelée ⇒ « reduced » ; en pause ⇒ « paused » ; émise ou sans relevé ⇒ rien', () => {
-    expect(videoNoticeOf('frozen')).toBe('reduced');
-    expect(videoNoticeOf('suspended')).toBe('paused');
+  test('ma vidéo gelée à 2 i/s ⇒ la pastille dit la pause (« paused ») ; émise ou sans relevé ⇒ rien', () => {
+    expect(videoNoticeOf('frozen')).toBe('paused');
     expect(videoNoticeOf('sending')).toBe('none');
     expect(videoNoticeOf(undefined)).toBe('none');
   });
 
-  const quality = (survival: 'sending' | 'frozen' | 'suspended') => ({ level: 'poor' as const, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
-  const call = (overrides: Partial<ActiveCall> = {}): Pick<ActiveCall, 'phase' | 'connectedAt' | 'media' | 'cameraOn' | 'quality'> => ({
+  const quality = (survival: 'sending' | 'frozen') => ({ level: 'poor' as const, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
+  const call = (overrides: Partial<ActiveCall> = {}): Pick<ActiveCall, 'phase' | 'connectedAt' | 'media' | 'cameraOn' | 'quality' | 'onHold'> => ({
     phase: { kind: 'connected' },
     connectedAt: 1,
     media: 'video',
@@ -94,8 +93,8 @@ describe('les signaux du web', () => {
   });
 
   test('l’appel établi, en vidéo, caméra allumée, hors image dans l’image : ma vidéo gelée se dit', () => {
-    expect(servicePillSignalsOf(call(), false)).toEqual({ isConnectedLayout: true, isPictureInPicture: false, isOnHold: false, isVideoCall: true, isCameraOn: true, videoNotice: 'reduced' });
-    expect(callServicePills(servicePillSignalsOf(call({ quality: quality('suspended') }), false)).videoNotice).toBe('paused');
+    expect(servicePillSignalsOf(call(), false)).toEqual({ isConnectedLayout: true, isPictureInPicture: false, isOnHold: false, isVideoCall: true, isCameraOn: true, videoNotice: 'paused' });
+    expect(callServicePills(servicePillSignalsOf(call({ quality: quality('frozen') }), false)).videoNotice).toBe('paused');
   });
 
   test('la reconnexion APRÈS un média établi garde l’écran établi ; avant, non (`isConnectedLayout` d’Android)', () => {
@@ -110,7 +109,13 @@ describe('les signaux du web', () => {
     expect(callServicePills(servicePillSignalsOf(call(), true)).videoNotice).toBe('none');
   });
 
-  test('le web n’a aucun état d’attente : « En attente » ne s’allume jamais', () => {
-    expect(servicePillSignalsOf(call({ phase: { kind: 'reconnecting' } }), true).isOnHold).toBe(false);
+  test('le micro repris par le système (`onHold`) allume « En attente », quel que soit l’écran', () => {
+    expect(servicePillSignalsOf(call({ phase: { kind: 'reconnecting' }, onHold: true }), true).isOnHold).toBe(true);
+    expect(callServicePills(servicePillSignalsOf(call({ onHold: true, cameraOn: false }), false)).isHoldShown).toBe(true);
+  });
+
+  test('sans attente (absent ou faux), « En attente » reste éteinte', () => {
+    expect(servicePillSignalsOf(call(), false).isOnHold).toBe(false);
+    expect(servicePillSignalsOf(call({ onHold: false }), false).isOnHold).toBe(false);
   });
 });

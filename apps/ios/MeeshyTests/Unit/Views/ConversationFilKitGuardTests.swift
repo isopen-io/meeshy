@@ -25,6 +25,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationLayers/ConversationHeaderCallButton.swift",
         views + "ConversationHelperViews.swift",
         views + "ConversationView+MessageRow.swift",
+        views + "ConversationLayers/ConversationQuickReactionLayer.swift",
         views + "ConversationView+MessageListLayer.swift",
         views + "ConversationView+ErrorBanner.swift",
         views + "ConversationLayers/ConversationBodyStage.swift",
@@ -96,7 +97,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
 
     func test_callPills_keepTheSemanticGreen_notTheAccent() throws {
         let call = try source(Self.views + "ConversationLayers/ConversationHeaderCallButton.swift")
-        XCTAssertTrue(call.contains(".meeshyGlass(in: Capsule(), tint: MeeshyColors.success"),
+        XCTAssertTrue(call.contains(".meeshyGlass(in: Capsule(), tone: .theme, tint: MeeshyColors.success"),
                       "la pastille d'un appel en cours est du verre du kit teinté du vert sémantique")
         XCTAssertTrue(call.contains("CallHeaderDurationLabel()"), "la puce « revenir à l'appel » garde sa durée (§104)")
     }
@@ -107,19 +108,22 @@ final class ConversationFilKitGuardTests: XCTestCase {
     /// long, au glissé et aux actions VoiceOver.
     func test_quickReactionBar_carriesNoDeadActionRow() throws {
         XCTAssertFalse(try source(Self.views + "ConversationView+MessageRow.swift").contains("QuickReactionActionsRow"))
+        XCTAssertFalse(try source(Self.views + "ConversationLayers/ConversationQuickReactionLayer.swift").contains("QuickReactionActionsRow"))
         XCTAssertFalse(try source(Self.views + "ConversationOverlayState.swift").contains("emojiOnlyMode"))
     }
 
     func test_quickReactionBar_sitsBesideTheBubble_notCentered() throws {
-        let row = try source(Self.views + "ConversationView+MessageRow.swift")
-        XCTAssertTrue(row.contains("QuickReactionBarPlacement.horizontal("), "la barre lit la loi de placement horizontal")
-        XCTAssertFalse(row.contains(".frame(maxWidth: .infinity, alignment: .center)"), "la barre ne se centre plus sur l'écran")
-        XCTAssertTrue(row.contains(".accessibilityAction { closeReactionBar() }"), "le fond qui ferme la barre garde son action VoiceOver")
+        let bar = try source(Self.views + "ConversationLayers/ConversationQuickReactionLayer.swift")
+        XCTAssertTrue(bar.contains("QuickReactionBarPlacement.horizontal("), "la barre lit la loi de placement horizontal")
+        XCTAssertFalse(bar.contains(".frame(maxWidth: .infinity, alignment: .center)"), "la barre ne se centre plus sur l'écran")
+        XCTAssertTrue(bar.contains(".accessibilityAction { onClose() }"), "le fond qui ferme la barre garde son action VoiceOver")
+        XCTAssertTrue(try source(Self.views + "ConversationView+MessageRow.swift").contains("onClose: { closeReactionBar() }"),
+                      "fermer la barre passe par l'unique fermeture de l'hôte")
     }
 
     func test_searchResultsBanner_isKitGlass_andStaysOutOfTheTouch() throws {
         let row = try source(Self.views + "ConversationView+MessageRow.swift")
-        XCTAssertTrue(row.contains(".meeshyGlass(in: Capsule())"), "le bandeau de résultats est du verre du kit, non interactif")
+        XCTAssertTrue(row.contains(".meeshyGlass(in: Capsule(), tone: .theme)"), "le bandeau de résultats est du verre du kit, non interactif")
         XCTAssertTrue(row.contains(".allowsHitTesting(false)"), "le bandeau laisse passer le toucher vers les bulles filtrées")
     }
 
@@ -165,9 +169,44 @@ final class ConversationFilKitGuardTests: XCTestCase {
         let overlay = try source(Self.views + "Bubble/BubbleReactionsOverlay.swift")
         XCTAssertTrue(overlay.contains(".frame(width: Self.chipDiameter, height: Self.chipDiameter)"),
                       "le disque est dimensionné par la constante que la loi de pose lit")
-        XCTAssertTrue(overlay.contains(".meeshyGlass(in: Circle(), tint: accent"), "le disque est du verre du kit teinté à l'accent")
+        XCTAssertTrue(overlay.contains(".meeshyGlass(in: Circle(), tone: .theme, tint: accent"), "le disque est du verre du kit teinté à l'accent")
         XCTAssertFalse(overlay.contains(".spring("), "la comète atterrit par la recette celebrate")
         XCTAssertFalse(overlay.contains(".easeOut("), "le tremblement s'amortit par un jeton")
+    }
+
+    // MARK: - #25984 — le « + » répond au contact, un appui long n'ouvre qu'une chose
+
+    func test_reactionStrip_answersOnContact_andClaimsItsHold() throws {
+        let overlay = try source(Self.views + "Bubble/BubbleReactionsOverlay.swift")
+        XCTAssertEqual(overlay.components(separatedBy: ".modifier(ElasticPress())").count - 1, 2,
+                       "le « + » et la pastille répondent dès le contact")
+        XCTAssertEqual(overlay.components(separatedBy: ".onLongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration)").count - 1, 2,
+                       "leur appui long part avant celui de la rangée")
+        XCTAssertTrue(overlay.contains("MessagePressClaim.claim()"), "sinon la rangée ouvre aussi le menu du message")
+        let focus = try source("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
+        XCTAssertTrue(focus.contains("ComposerHoldButton("), "le relâcher de l'appui long ne bascule pas la réaction")
+        XCTAssertTrue(focus.contains("MessagePressClaim.claim()"))
+    }
+
+    func test_quickBarPlus_opensTheFullPicker_withoutWaiting() throws {
+        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        let start = try XCTUnwrap(row.range(of: "private func expandQuickBarToFullPicker("))
+        let end = try XCTUnwrap(row.range(of: "func closeReactionBar()", range: start.upperBound..<row.endIndex))
+        let door = row[start.lowerBound..<end.lowerBound]
+        XCTAssertTrue(door.contains("overlayState.fullReactionPickerMessage = msg"))
+        XCTAssertFalse(door.contains("asyncAfter"))
+    }
+
+    /// Le `Button` du cœur se déclenche aussi au relâcher de l'appui long qui
+    /// ouvre la palette : sans loquet, l'ouvrir posait un ❤️.
+    func test_heartHold_opensThePalette_withoutAlsoLiking() throws {
+        let trigger = try source(Self.views + "ReactionPaletteModifier.swift")
+        XCTAssertTrue(trigger.contains("hold.fire()"))
+        for file in ["PostDetailView+Actions.swift", "ReelsPlayerView+ActionRail.swift"] {
+            let code = try source(Self.views + file)
+            XCTAssertTrue(code.contains("guard !reactionPalette.hold.consumesTap()"), file)
+            XCTAssertTrue(code.contains(".reactionPaletteTrigger($reactionPalette)"), file)
+        }
     }
 
     /// Le nom accessible d'une pastille de réaction vient du catalogue, au
@@ -201,7 +240,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
 
     func test_daySeparator_isNonInteractiveKitGlass_withoutHardcodedIndigo() throws {
         let separator = try source(Self.views + "Bubble/MessageDaySeparator.swift")
-        XCTAssertTrue(separator.contains(".meeshyGlass(in: Capsule())"))
+        XCTAssertTrue(separator.contains(".meeshyGlass(in: Capsule(), tone: .theme)"))
         XCTAssertFalse(separator.contains("indigo"), "texte et liseré portent l'accent de la conversation")
     }
 
@@ -278,7 +317,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         let toolbar = try source(Self.components + "UniversalComposerBar+Toolbar.swift")
         guard let start = toolbar.range(of: "func foldButton(") else { return XCTFail("foldButton introuvable") }
         let fold = String(toolbar[start.lowerBound...].prefix(900))
-        XCTAssertTrue(fold.contains(".meeshyGlass(in: Circle(), isInteractive: true)"))
+        XCTAssertTrue(fold.contains(".meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)"))
         XCTAssertTrue(fold.contains(".buttonStyle(MeeshyGlassPressStyle())"))
         XCTAssertTrue(fold.contains("Image(systemName: fold.symbol)"))
     }
@@ -324,8 +363,9 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(sheet.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
     }
 
-    /// La flamme et la pastille d'acte : verre du kit, neutre (ni teinte ni
-    /// accent) et hors du toucher ; ressorts remplacés par les jetons.
+    /// La flamme : verre du kit, neutre (ni teinte ni accent) ; ressorts
+    /// remplacés par les jetons. L'acte qui avance n'a plus de capsule à lui :
+    /// il passe par la pastille de synchronisation (#25336).
     func test_headerFlame_andActPill_animateThroughTheKit_withNeutralGlass() throws {
         let flame = try source(Self.views + "ConversationHeaderFlame.swift")
         for token in Self.handDrawnGlass + [".spring(", ".easeInOut"] {
@@ -335,9 +375,9 @@ final class ConversationFilKitGuardTests: XCTestCase {
         XCTAssertTrue(flame.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
         guard let pill = flame.range(of: "struct ConversationActAdvancePill") else { return XCTFail("pastille d'acte introuvable") }
         let body = String(flame[pill.lowerBound...].prefix(1800))
-        XCTAssertTrue(body.contains(".meeshyGlass(in: Capsule())"), "verre neutre : ni teinte ni accent")
-        XCTAssertTrue(body.contains(".allowsHitTesting(false)"), "la pastille reste insensible au toucher")
-        XCTAssertTrue(body.contains(".meeshyMotion(.rise, value: watch.shown)"))
+        XCTAssertFalse(body.contains("Capsule()"), "l'acte ne peint plus sa capsule : la pastille de synchronisation le dit")
+        XCTAssertTrue(body.contains(".allowsHitTesting(false)"), "l'ancre reste insensible au toucher")
+        XCTAssertTrue(body.contains("SyncPillAnnouncements.shared.post("), "l'acte passe par la pastille de synchronisation")
     }
 
     /// « Hors ligne » est dit une fois, par le bandeau de connexion : la

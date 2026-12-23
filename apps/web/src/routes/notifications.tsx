@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'reac
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
+import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { MeeshyStateBlock } from '@/components/kit/meeshy-state-block';
 import { LiveAnnouncement } from '@/components/live-announcement';
@@ -18,6 +19,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
 import { NOTIFICATION_CATEGORIES, categoryHue, type NotificationCategory } from '@/lib/notifications/categories';
+import { notificationChipCount, notificationEmptyExit } from '@/lib/notifications/list-recipe';
 import type { NotificationRecord } from '@/lib/notifications/record';
 import { notificationQuickActions, type NotificationQuickAction } from '@/lib/notifications/row-presentation';
 import { useSearch } from '@/lib/router';
@@ -46,9 +48,10 @@ import { Link } from '@/routes/route-table';
 /**
  * **LA CLOCHE** (#6288) — deuxième barreau de l'échelle, miroir de
  * `NotificationListView` (`packages/MeeshySDK/Sources/MeeshyUI/Notifications/
- * NotificationListView.swift`) : en-tête avec retour, compte de non-lues et
- * « Tout lire » ; rail de onze catégories ; liste paginée, tirer pour
- * rafraîchir. Remplace l'écran d'attente de #6214.
+ * NotificationListView.swift`) : en-tête avec retour, titre et « Tout lire » ;
+ * rail de onze catégories, dont « Non lues » porte le compte (#25786, miroir de
+ * #25399 : une seule place à l'écran) ; liste paginée, tirer pour rafraîchir ;
+ * un vide a sa sortie (`list-recipe.ts`). Remplace l'écran d'attente de #6214.
  *
  * **La catégorie vit dans l'ADRESSE** (`?categorie=`), jamais dans un état
  * local : le retour arrière la rend, un lien la partage, et la mémoire de
@@ -105,11 +108,6 @@ export function NotificationsHeader({
   readonly unread: number;
   readonly onMarkAllRead: () => void;
 }) {
-  const count =
-    unread > 0
-      ? translate(language, unread === 1 ? 'notifications.unreadCount.one' : 'notifications.unreadCount.other', { count: String(unread) })
-      : null;
-
   return (
     <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: NOTIFICATIONS_HEADER_HEIGHT }}>
       <Link
@@ -122,16 +120,9 @@ export function NotificationsHeader({
           <Glyph name="caretLeft" size={16} className="rtl:-scale-x-100" />
         </ChromeActionDisc>
       </Link>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <h1 data-notifications-title tabIndex={-1} className="truncate text-body font-semibold outline-none" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(language, 'root.menu.notifications')}
-        </h1>
-        {count === null ? null : (
-          <p data-unread-count className={`text-chip font-medium ${BRAND_INK}`}>
-            {count}
-          </p>
-        )}
-      </div>
+      <h1 data-notifications-title tabIndex={-1} className="min-w-0 flex-1 truncate text-body font-semibold outline-none" style={{ color: 'var(--color-ios-ink)' }}>
+        {translate(language, 'root.menu.notifications')}
+      </h1>
       {unread > 0 ? (
         <button
           type="button"
@@ -170,7 +161,9 @@ function CategoryPill({
   expanded,
   withGlyph = true,
   popped,
+  bump = 0,
   riseRank,
+  count = null,
   onPress,
 }: {
   readonly label: string;
@@ -181,7 +174,9 @@ function CategoryPill({
   readonly expanded?: boolean;
   readonly withGlyph?: boolean;
   readonly popped?: boolean;
+  readonly bump?: number;
   readonly riseRank?: number;
+  readonly count?: number | null;
   readonly onPress: () => void;
 }) {
   const hue = categoryHue(category);
@@ -198,7 +193,9 @@ function CategoryPill({
       style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...(rises ? ({ '--list-chip-rank': String(riseRank) } as CSSProperties) : {}) }}
     >
       <span
-        className="flex items-center gap-1.5 rounded-chip px-2.5 text-caption font-semibold"
+        key={bump}
+        {...(bump > 0 ? { 'data-popped': '' } : {})}
+        className={`flex items-center gap-1.5 rounded-chip px-2.5 text-caption font-semibold${bump > 0 ? ' chip-pop' : ''}`}
         style={{
           height: 30,
           color: 'var(--color-ios-ink)',
@@ -212,31 +209,46 @@ function CategoryPill({
           </span>
         ) : null}
         {label}
+        {count === null ? null : (
+          <span data-unread-count aria-hidden="true" className="grid place-items-center">
+            <MeeshyBadge content={{ count }} surface="tonal" tint="var(--color-ios-ink)" size={18} />
+          </span>
+        )}
       </span>
     </button>
   );
 }
 
+const unreadCountLabel = (language: InterfaceLanguage, unread: number): string =>
+  translate(language, unread === 1 ? 'notifications.unreadCount.one' : 'notifications.unreadCount.other', { count: String(unread) });
+
 export function NotificationCategoryRail({
   language,
   selected,
+  unread = 0,
   onSelect,
 }: {
   readonly language: InterfaceLanguage;
   readonly selected: NotificationCategory;
+  readonly unread?: number;
   readonly onSelect: (category: NotificationCategory) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [popped, setPopped] = useState<NotificationCategory | null>(null);
+  const [moreBump, setMoreBump] = useState(0);
   const hiddenSelected = RAIL_SECONDARY.includes(selected);
   const moreLabel = translate(language, 'action.more');
-  const pill = (category: NotificationCategory, riseRank?: number) => (
+  const pill = (category: NotificationCategory, riseRank?: number) => {
+    const count = notificationChipCount(category, unread);
+    return (
     <CategoryPill
       key={category}
       category={category}
       label={categoryLabel(language, category)}
       pressed={category === selected}
       popped={popped === category}
+      count={count}
+      {...(count === null ? {} : { ariaLabel: unreadCountLabel(language, count) })}
       {...(riseRank === undefined ? {} : { riseRank })}
       dataAttributes={{ 'data-category': category }}
       onPress={() => {
@@ -246,7 +258,8 @@ export function NotificationCategoryRail({
         setOpen(false);
       }}
     />
-  );
+    );
+  };
   return (
     <div
       role="group"
@@ -263,7 +276,12 @@ export function NotificationCategoryRail({
         withGlyph={hiddenSelected && !open}
         dataAttributes={{ 'data-category-more': true }}
         {...(hiddenSelected && !open ? { ariaLabel: translate(language, 'notifications.categories.moreActive', { category: categoryLabel(language, selected) }) } : {})}
-        onPress={() => setOpen(!open)}
+        bump={moreBump}
+        onPress={() => {
+          impact('light');
+          setMoreBump((count) => count + 1);
+          setOpen(!open);
+        }}
       />
       {open ? RAIL_SECONDARY.map((category, rank) => pill(category, rank)) : null}
     </div>
@@ -276,15 +294,34 @@ function emptyTitle(language: InterfaceLanguage, category: NotificationCategory)
   return translate(language, 'notifications.empty.category', { category: categoryLabel(language, category) });
 }
 
-export function NotificationsEmpty({ language, category }: { readonly language: InterfaceLanguage; readonly category: NotificationCategory }) {
+/** Le vide du kit, teinté de sa catégorie, avec sa sortie (`notificationEmptyExit`). */
+export function NotificationsEmpty({
+  language,
+  category,
+  refreshing = false,
+  onExit,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly category: NotificationCategory;
+  readonly refreshing?: boolean;
+  readonly onExit: () => void;
+}) {
+  const exit = notificationEmptyExit(category);
   return (
-    <li data-notifications-empty className="grid flex-1 content-center justify-items-center gap-3 px-6 py-10 text-center">
-      <span style={{ color: `color-mix(in srgb, ${categoryHue(category)} 60%, var(--color-ios-ink-2))` }}>
-        <CategoryGlyphView category={category} size={44} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {emptyTitle(language, category)}
-      </p>
+    <li data-notifications-empty className="grid flex-1 content-center px-6 py-10">
+      <MeeshyStateBlock
+        kind="empty"
+        title={emptyTitle(language, category)}
+        art="glyph"
+        glyph={<CategoryGlyphView category={category} size={44} />}
+        tint={categoryHue(category)}
+        primary={{
+          title: translate(language, exit === 'refresh' ? 'notifications.empty.refresh' : 'notifications.empty.showAll'),
+          perform: onExit,
+          isPending: exit === 'refresh' && refreshing,
+          data: { 'data-notifications-empty-exit': exit },
+        }}
+      />
     </li>
   );
 }
@@ -380,6 +417,10 @@ export default function NotificationsScreen() {
   const onDelete = useCallback((id: string) => void deleteNotificationAction(id).then(announceFailure), [announceFailure]);
   const onMarkAllRead = useCallback(() => void markAllNotificationsReadAction().then(announceFailure), [announceFailure]);
   const onRefresh = useCallback(() => refreshNotificationsAction(category), [category]);
+  const onEmptyExit = useCallback(
+    () => (notificationEmptyExit(category) === 'refresh' ? void onRefresh() : onSelect('all')),
+    [category, onRefresh, onSelect],
+  );
 
   /* Les paniers d'amitié ne sont lus que si une ligne propose un geste (#8727). */
   const offersQuickActions = notifications.some((n) => notificationQuickActions(n, { isFriend: false }).length > 0);
@@ -414,11 +455,9 @@ export default function NotificationsScreen() {
       <li>
         <NotificationsSkeleton />
       </li>
-    ) : notifications.length === 0 ? (
-      <NotificationsEmpty language={language} category={category} />
     ) : (
       <>
-        <ExitPresence scope={category}>
+        <ExitPresence scope={category} fallback={<NotificationsEmpty language={language} category={category} refreshing={list.isFetching} onExit={onEmptyExit} />}>
         {notifications.map((notification) => (
           <NotificationRow
             key={notification.id}
@@ -439,20 +478,22 @@ export default function NotificationsScreen() {
           />
         ))}
         </ExitPresence>
-        <LensPaginationFooter
-          state={paginationState}
-          showsAllLoadedHint={showsAllLoadedHint(notifications.length, NOTIFICATIONS_PAGE_SIZE)}
-          exhaustedLabel={translate(language, 'notifications.allLoaded')}
-          onRetry={() => void list.fetchNextPage()}
-          sentinelRef={observeTail}
-        />
+        {notifications.length === 0 ? null : (
+          <LensPaginationFooter
+            state={paginationState}
+            showsAllLoadedHint={showsAllLoadedHint(notifications.length, NOTIFICATIONS_PAGE_SIZE)}
+            exhaustedLabel={translate(language, 'notifications.allLoaded')}
+            onRetry={() => void list.fetchNextPage()}
+            sentinelRef={observeTail}
+          />
+        )}
       </>
     );
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <NotificationsHeader language={language} unread={unread} onMarkAllRead={onMarkAllRead} />
-      <NotificationCategoryRail language={language} selected={category} onSelect={onSelect} />
+      <NotificationCategoryRail language={language} selected={category} unread={unread} onSelect={onSelect} />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <ul
         ref={attachFrame}

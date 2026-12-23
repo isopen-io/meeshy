@@ -128,6 +128,27 @@ describe('le saver de la coque ne réécrit jamais un média déjà enregistré'
   });
 });
 
+describe('une COPIE demandée est écrite, et elle seule (#25951)', () => {
+  test('les mêmes octets avec `copy` : un second fichier, sous un autre nom ; sans `copy`, le refus reste', async () => {
+    const { shell, writes } = shellWithAlbum();
+    const saver = shellGallerySaver(shell, { saved: memoryGallerySavedRegistry() });
+    expect(await saver.save(photo('pixels'))).toBe('saved');
+    expect(await saver.save({ ...photo('pixels'), copy: true })).toBe('saved');
+    expect(new Set(writes().map((call) => call.options.fileName)).size).toBe(2);
+    expect(await saver.save(photo('pixels'))).toBe('already-saved');
+    expect(writes()).toHaveLength(2);
+  });
+
+  test('le registre garde le PREMIER fichier : c’est lui que la galerie vérifie', async () => {
+    const { shell, writes, probes } = shellWithAlbum({ probe: () => true });
+    const saver = shellGallerySaver(shell, { saved: memoryGallerySavedRegistry() });
+    await saver.save(photo('pixels'));
+    await saver.save({ ...photo('pixels'), copy: true });
+    await saver.save(photo('pixels'));
+    expect(probes()).toEqual([`/p/Meeshy/${String(writes()[0]?.options.fileName)}.jpg`]);
+  });
+});
+
 describe('un média supprimé de la galerie peut être réenregistré (#14654)', () => {
   test('entrée du registre dont le fichier a disparu → réenregistrement permis, et l’entrée suit le nouveau fichier', async () => {
     const deleted = new Set<string>();

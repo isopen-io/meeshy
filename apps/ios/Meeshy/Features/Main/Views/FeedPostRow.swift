@@ -99,6 +99,9 @@ struct FeedPostRow: View {
     private var isDark: Bool { colorScheme == .dark }
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.routerCommands) private var router
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         // On iPad/Mac (regular width) the feed lives in a narrow column where a
@@ -116,7 +119,7 @@ struct FeedPostRow: View {
     /// the feed's reels, never the detail page.
     private func openTappedPost(_ post: FeedPost) {
         guard post.isReel else { return router.openPostDetail(post, from: .feed) }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
         }
     }
@@ -151,9 +154,9 @@ struct FeedPostRow: View {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
                 // feed pour éviter un conflit de moteur.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
                     ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
                 }
             },
@@ -195,6 +198,8 @@ struct FeedPostRow: View {
             } : nil,
             onToggleComments: commentSettingsToggle
         )
+        // Le lecteur et le détail grandissent depuis la carte touchée (#25934).
+        .modifier(MediaZoomSource.publication(post.id, cornerRadius: MeeshyRadius.lgPlus))
         // Marge latérale volontairement plus serrée que les posts standards
         // (`FeedPostCard` = 16) → la carte Réel est un peu plus large, tout en
         // gardant une séparation nette des bords et des boutons flottants.
@@ -231,9 +236,6 @@ struct FeedPostRow: View {
             },
             onQuote: { postId in
                 actions.onQuote(postId)
-            },
-            onShare: { postId in
-                actions.onShare(postId)
             },
             onBookmark: { postId in
                 actions.onBookmark(postId)

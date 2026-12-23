@@ -62,6 +62,8 @@ struct AudioFullscreenPage: View, Equatable {
     /// le lit par `playback { }`, et seulement sur la page qu'on regarde.
     let player: AudioPlaybackManager
     @StateObject var waveformAnalyzer = AudioWaveformAnalyzer()
+    /// Le spectre d'un talkie, analysé sur la piste jouée (#21694).
+    @StateObject var spectrogram = AudioSpectrogram()
 
     @StateObject var saveCoordinator = MediaSaveCoordinator()
     @Environment(\.contentExitGate) var exitGate
@@ -363,7 +365,40 @@ struct AudioFullscreenPage: View, Equatable {
     /// n'a pas d'image : la voix, c'est quelqu'un. Le cadran (`AudioFullscreenDial`)
     /// porte le spectre, la progression et le curseur ; le portrait, dessous,
     /// ouvre le profil.
+    @ViewBuilder
     private func hero(diameter: CGFloat) -> some View {
+        switch heroTrack {
+        case .progressCapsule:
+            fileHero(diameter: diameter)
+        case .waveform, .spectrum:
+            dialHero(diameter: diameter)
+        }
+    }
+
+    /// La forme du héros, par la loi de la bulle (#21694) : le cadran d'onde d'un vocal, le spectre radial d'un
+    /// talkie, la capsule d'un fichier son.
+    private var heroTrack: AudioKindPresentation.Track { AudioKindPresentation.track(for: attachment.audioKind) }
+
+    private func fileHero(diameter: CGFloat) -> some View {
+        playback { snapshot, _ in
+            AudioFullscreenFileHero(
+                title: AudioKindPresentation.Heading.file(name: attachment.originalName).fileName
+                    ?? String(localized: "audio.fullscreen.file", defaultValue: "Fichier audio", bundle: .main),
+                fraction: snapshot.progress,
+                total: metadataDuration > 0 ? metadataDuration : snapshot.duration,
+                width: diameter + AudioFullscreenDialRule.band * 2,
+                accent: accent,
+                isDark: isDark,
+                onSeek: { fraction in
+                    onChromeInteraction()
+                    player.seek(to: fraction)
+                },
+                carousel: AudioFullscreenCarouselActions(onNext: onNext, onPrevious: onPrevious)
+            )
+        }
+    }
+
+    private func dialHero(diameter: CGFloat) -> some View {
         let authorColor = item.author.accentColor.isEmpty ? contactColor : item.author.accentColor
         return ZStack {
             Button {
@@ -382,21 +417,17 @@ struct AudioFullscreenPage: View, Equatable {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.authorName)
-            .accessibilityAction(named: Text(String(localized: "feed.carousel.next", defaultValue: "Média suivant", bundle: .main))) {
-                onNext?()
-            }
-            .accessibilityAction(named: Text(String(localized: "feed.carousel.previous", defaultValue: "Média précédent", bundle: .main))) {
-                onPrevious?()
-            }
+            .modifier(AudioFullscreenCarouselActions(onNext: onNext, onPrevious: onPrevious))
             playback { snapshot, _ in
                 // Là où part le curseur : la durée totale à gauche de midi, le
-                // temps écoulé à droite.
+                // temps qui RESTE à droite, qui décroît comme dans la bulle (#21694).
                 let total = metadataDuration > 0 ? metadataDuration : snapshot.duration
                 HStack {
                     AudioOutlinedText(text: MediaFormat.duration(total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
                         .equatable()
                     Spacer(minLength: MeeshySpacing.xxl)
-                    AudioOutlinedText(text: MediaFormat.duration(snapshot.progress * total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
+                    AudioOutlinedText(text: AudioWaveformChipLaw.remainingLabel(total: total, elapsed: snapshot.progress * total) ?? "",
+                                      size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
                         .equatable()
                 }
                 .frame(width: diameter + AudioFullscreenDialRule.band * 2,
@@ -405,8 +436,16 @@ struct AudioFullscreenPage: View, Equatable {
                 .allowsHitTesting(false)
             }
             playback { snapshot, _ in
+                if heroTrack == .spectrum {
+                    AudioFullscreenRadialSpectrum(
+                        spectrum: AudioFullscreenSpectrumInput(
+                            frames: spectrogram.frames, restingFrame: spectrogram.restingFrame, hop: spectrogram.hop,
+                            currentTime: snapshot.currentTime, isPlaying: snapshot.isPlaying, rate: Double(player.speed.rawValue)),
+                        innerRadius: diameter / 2 + AudioFullscreenDialRule.spectrumInset,
+                        band: AudioFullscreenDialRule.barLength)
+                }
                 AudioFullscreenDial(
-                    samples: waveformAnalyzer.samples,
+                    samples: heroTrack == .waveform ? waveformAnalyzer.samples : AudioFullscreenDialRule.silentTrack,
                     progress: snapshot.progress,
                     isPlaying: snapshot.isPlaying,
                     portraitDiameter: diameter,
@@ -465,35 +504,39 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
+    /// Lecture / pause : l'atome du kit, celui de la bulle (#21831). En plein
+    /// écran, son pourcentage est une valeur affichée, jamais un bouton ; la
+    /// piste (capsule, cadran, spectre) reste ce qu'on frotte.
     private func playButton(_ playback: AudioFullscreenPlaybackSnapshot) -> some View {
-        Button {
-            onChromeInteraction()
-            if player.attachmentId == attachment.id, player.isPlaying || player.progress > 0 {
-                player.togglePlayPause()
-            } else {
-                playThroughCoordinator(urlString: currentAudioUrl)
-            }
-        } label: {
-            ZStack {
-                if playback.isLoading {
-                    MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyControlSize.compact,
-                                       tint: .solid(MeeshyColors.textPrimary(isDark: isDark)), showsPercent: false, tone: .theme)
-                } else {
-                    Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 24, height: 24)
-                        .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
-                        .offset(x: playback.isPlaying ? 0 : 2)
-                }
-            }
-            .frame(width: 56, height: 56)
-            .meeshyGlass(in: Circle(), tone: .theme, tint: accent.opacity(0.45), isInteractive: true)
+        let total = metadataDuration > 0 ? metadataDuration : playback.duration
+        return AudioPlayerPlayControl(
+            availability: .ready,
+            isCompact: false,
+            isDark: isDark,
+            accent: accent,
+            isPlaying: playback.isPlaying,
+            isLoading: playback.isLoading,
+            fileSize: attachment.fileSize,
+            playbackFraction: playback.progress,
+            isLive: playback.isPlaying || playback.progress > 0,
+            percent: AudioWaveformChipLaw.ringPercent(fraction: playback.progress, total: total),
+            anchorAttachmentId: attachment.id,
+            onPlay: { togglePlayback() },
+            onDownload: nil,
+            onOpenFullscreen: nil,
+            size: .s48,
+            inFullscreen: true,
+            adjustment: player.playbackAdjustment
+        )
+    }
+
+    private func togglePlayback() {
+        onChromeInteraction()
+        if player.attachmentId == attachment.id, player.isPlaying || player.progress > 0 {
+            player.togglePlayPause()
+        } else {
+            playThroughCoordinator(urlString: currentAudioUrl)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(playback.isPlaying
-            ? String(localized: "media.pauseAudio", defaultValue: "Mettre en pause", bundle: .main)
-            : String(localized: "media.playAudio", defaultValue: "Lire l'audio", bundle: .main))
     }
 
     private func transportButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
@@ -534,6 +577,11 @@ struct AudioFullscreenPage: View, Equatable {
             @unknown default: break
             }
         }
+        .playbackHoldAdjust(
+            PlaybackAdjustment(speed: speed, onSpeed: { onChromeInteraction(); player.setSpeed($0) }),
+            isDark: isDark, showsReadout: false,
+            onTap: { onChromeInteraction(); player.setSpeed(AudioFullscreenSpeed.next(after: player.speed)) }
+        )
     }
 
     @ViewBuilder
@@ -555,7 +603,7 @@ struct AudioFullscreenPage: View, Equatable {
 
     /// **La géographie de la galerie** : ce qui DIT la pièce à gauche (légende,
     /// langues), ce qu'on en FAIT dans la colonne de droite — Réagir, Répondre,
-    /// Créer avec ce média, dans l'ordre de la charte § 6.
+    /// Kernel, Post it, dans l'ordre de la loi des actions d'un média (#25188).
     private var bottomBar: some View {
         HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
             captionAndLanguages
@@ -607,11 +655,27 @@ struct AudioFullscreenPage: View, Equatable {
 
     private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep }
 
-    @ViewBuilder
+    /// L'ordre et les noms viennent de la loi des actions d'un média (#25188) :
+    /// les mêmes que la galerie et que le menu d'une pièce de la bulle. Les
+    /// verdicts de protection sont déjà dans `offer` et `offersKernelKeep`.
+    private var railActions: [MediaPieceAction] {
+        MediaPieceActionLaw.actions(MediaPieceActionLaw.Offers(react: offer.react, reply: offer.reply,
+                                                              keepInKernel: offersKernelKeep, postIt: offer.compose),
+                                    isProtected: false)
+    }
+
     private var actionButtons: some View {
-        if offer.react {
+        ForEach(railActions, id: \.self) { action in
+            actionButton(action)
+        }
+    }
+
+    @ViewBuilder
+    private func actionButton(_ action: MediaPieceAction) -> some View {
+        switch action {
+        case .react:
             FullscreenActionButton.react(
-                label: String(localized: "media.react.title", defaultValue: "Réagir", bundle: .main),
+                label: action.label,
                 hint: String(localized: "media.react.hint",
                              defaultValue: "Affiche la rangée d'émojis pour réagir à ce média.", bundle: .main),
                 style: .disc(.adaptive),
@@ -619,10 +683,9 @@ struct AudioFullscreenPage: View, Equatable {
             ) {
                 onReact()
             }
-        }
-        if offer.reply {
+        case .reply:
             FullscreenActionButton.reply(
-                label: String(localized: "media.reply.title", defaultValue: "Répondre", bundle: .main),
+                label: action.label,
                 hint: String(localized: "media.reply.hint.inPlace",
                              defaultValue: "Ouvre la zone de saisie au-dessus de ce média, en le citant.", bundle: .main),
                 style: .disc(.adaptive),
@@ -630,22 +693,20 @@ struct AudioFullscreenPage: View, Equatable {
             ) {
                 onReply()
             }
-        }
-        if offer.compose {
+        case .postIt:
             FullscreenActionButton(
-                systemImage: FullscreenChromeSymbol.compose,
-                label: String(localized: "media.compose.title", defaultValue: "Créer avec ce média", bundle: .main),
+                systemImage: action.symbol,
+                label: action.label,
                 hint: String(localized: "media.compose.hint",
                              defaultValue: "Ouvre le composer avec ce média posé.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
                 onCompose()
             }
-        }
-        if offersKernelKeep {
+        case .keepInKernel:
             FullscreenActionButton(
-                systemImage: MessageActionVerb.keepInKernel.symbol,
-                label: MessageActionVerb.keepInKernel.label,
+                systemImage: action.symbol,
+                label: action.label,
                 hint: String(localized: "kernel.keep.audio.hint",
                              defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
                 style: .disc(.adaptive)
@@ -653,6 +714,8 @@ struct AudioFullscreenPage: View, Equatable {
                 saveCoordinator.exitGate = exitGate
                 Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
             }
+        case .forward, .imager, .save:
+            EmptyView()
         }
     }
 
@@ -702,6 +765,10 @@ struct AudioFullscreenPage: View, Equatable {
     }
 
     func loadWaveform() {
+        guard heroTrack == .waveform else {
+            if heroTrack == .spectrum { spectrogram.analyze(urlString: currentAudioUrl) }
+            return
+        }
         let url = currentAudioUrl
         let resolved = MeeshyConfig.resolveMediaURL(url)?.absoluteString ?? url
         Task {

@@ -34,6 +34,9 @@ nonisolated enum RecentMediaBadge: Equatable {
 
 struct RecentMediaCell: View {
     let asset: PHAsset
+    /// Son rang dans la pellicule et la densité de la grille : la fenêtre de vignettes préparées se lit en rangs (#25155).
+    let rank: Int
+    let columns: Int
     let model: RecentMediaStripModel
     let cell: CGFloat
     let accentColor: String
@@ -47,12 +50,16 @@ struct RecentMediaCell: View {
     let onEditTap: () -> Void
     /// G5 (#22800) : « Ajouter au Kernel » sous la rangée compacte ; `nil` ⇒ absent.
     var onKeepInKernel: (() -> Void)? = nil
+    /// Le cercle (o) SÉLECTIONNE sans joindre (#25154) ; `nil`, il n'est qu'un repère.
+    var onCircle: (() -> Void)? = nil
+    /// À une image par rangée, la vidéo se joue dans sa tuile (#25156) ; `nil`, pas de contrôles.
+    var inline: RecentMediaInlinePlayer? = nil
 
     @State private var thumbnail: UIImage?
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Button(action: onTap) {
+        CardBounceButton(action: onTap) {
             ZStack {
                 if let thumbnail {
                     Image(uiImage: thumbnail)
@@ -115,7 +122,32 @@ struct RecentMediaCell: View {
                 thumbnail = box.image
             }
         }
-        .onAppear { model.cacheThumbnails(around: asset.localIdentifier, pixelSide: cell * displayScale) }
+        .overlay {
+            if let inline {
+                RecentMediaInlineVideo(asset: asset, model: model, player: inline)
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+            }
+        }
+        .overlay(alignment: .topTrailing) { circleButton }
+        .modifier(ElasticPress())
+        .onAppear { model.cacheThumbnails(aroundRank: rank, columns: columns, pixelSide: cell * displayScale) }
+    }
+
+    /// La cible du cercle : 44 pt dès que la tuile le permet, posée sur le cercle dessiné.
+    @ViewBuilder private var circleButton: some View {
+        if let onCircle, !isAttached {
+            let side = RecentMediaDensity.circleTarget(cell: cell)
+            CardBounceButton(action: onCircle) {
+                Color.clear
+                    .frame(width: side, height: side)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(badge.number != nil
+                ? String(localized: "composer.gallery.deselect", defaultValue: "Désélectionner", bundle: .main)
+                : String(localized: "composer.recent.select", defaultValue: "Sélectionner", bundle: .main))
+            .accessibilityIdentifier("composer.gallery.circle")
+        }
     }
 
     private var accessibilityState: String {

@@ -169,7 +169,9 @@ final class ProfileShareLocationLineTests: XCTestCase {
         XCTAssertFalse(row.contains(".font("), "aucune police posée sur place")
         XCTAssertFalse(row.contains("RoundedRectangle"), "aucun fond dessiné sur place")
         XCTAssertTrue(row.contains("ShareMyLocationSheet("), "la feuille de choix reste")
-        XCTAssertTrue(row.contains("center.stopSharing(with: userId)"), "l'arrêt reste celui du centre")
+        XCTAssertTrue(row.contains("SharedLocationStop.run(userId, center: center)"), "l'arrêt passe par le site unique")
+        let stop = try code("Features/SharedLocation/AnchoredOutcomeNote.swift")
+        XCTAssertTrue(stop.contains("center.stopSharing(with: userId)"), "l'arrêt reste celui du centre")
     }
 
     func test_row_takesTheProfileAccent() throws {
@@ -239,7 +241,7 @@ final class LocationMapScreensKitTests: XCTestCase {
 
     func test_shareSheet_titleNotesAndOptions_areK44_K46_andK43() throws {
         let sheet = try slice("Features/SharedLocation/Map/ShareMyLocationSheet.swift",
-                              from: "struct ShareMyLocationSheet: View", to: "enum ShareMyLocationCopy")
+                              from: "struct ShareMyLocationSheet: View", to: "nonisolated struct ShareMyLocationDenial")
         XCTAssertTrue(sheet.contains("MeeshySectionHeader(title: ShareMyLocationCopy.title"), "le titre est un en-tête K44")
         XCTAssertTrue(sheet.contains("MeeshyNote(ShareMyLocationCopy.footnote"), "la note sous le bouton est K46")
         XCTAssertTrue(sheet.contains("MeeshyNote(ShareLocationWording.explain(name: name)"), "la phrase d'échéance est K46")

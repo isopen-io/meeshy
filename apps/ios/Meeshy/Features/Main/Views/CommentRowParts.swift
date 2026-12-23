@@ -195,14 +195,13 @@ enum CommentTextLaw {
     }
 }
 
-/// **The reactions of a comment** — four tight reactions (#24713), drawn as
-/// GLYPHS (#24746), one control for the post sheet, the post detail and the
-/// story viewer. A reaction of mine wears the accent and a FILLED glyph, with
-/// no ring around it (#24943); one
-/// nobody used stays discreet. The value that travels is still the emoji. The
+/// **The reactions of a comment** — four tight reactions (#24713), painted as
+/// EMOJIS (#25759), one control for the post sheet, the post detail and the
+/// story viewer. A reaction of mine wears the accent on its capsule and its
+/// count, with no ring around it (#24943). The
 /// heart keeps the like's vocabulary: the ACTION is its name ("Like" /
 /// "Unlike"), the COUNT its value. A reaction locks while its tap is in flight,
-/// and its glyph bounces when tapped; only the look follows the surface.
+/// and its emoji bounces when tapped; only the look follows the surface.
 struct CommentReactionBar: View {
     struct Look {
         let accentColor: String
@@ -229,44 +228,25 @@ struct CommentReactionBar: View {
     }
 }
 
-/// **Quel glyphe dessine une réaction de commentaire** (#24746, directive
-/// porteur) : un SF Symbol, plein quand la réaction est la mienne — la
-/// forme change, pas seulement la couleur. `nil` : une réaction hors des quatre
-/// garde son emoji.
-nonisolated enum CommentReactionGlyph {
-    private static let symbols: [String: (outline: String, filled: String)] = [
-        MeeshyQuickReactions.heart: ("heart", "heart.fill"),
-        "🤣": ("face.smiling", "face.smiling.inverse"),
-        "👍": ("hand.thumbsup", "hand.thumbsup.fill"),
-        "👎": ("hand.thumbsdown", "hand.thumbsdown.fill"),
-    ]
-
-    static func symbol(for emoji: String, isMine: Bool) -> String? {
-        symbols[emoji].map { isMine ? $0.filled : $0.outline }
-    }
-
-    /// Le contour se dessine aussi appuyé que le cœur pour ❤️ 🤣 👍 ; le pouce
-    /// négatif reste DISCRET (#24827) : il a un vrai effet sur le commentaire,
-    /// et on ne le touche pas par mégarde.
-    static func isDiscreet(_ emoji: String) -> Bool { emoji == "👎" }
-}
-
-/// Une réaction : son glyphe, son compte, et le rebond qui répond au doigt.
+/// Une réaction : son emoji, son compte, et le rebond qui répond au doigt.
 private struct CommentReactionChip: View {
     let entry: CommentReactionTally.Entry
     let look: CommentReactionBar.Look
     let onReact: (String) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Chaque toucher fait rebondir le glyphe une fois — l'effet de symbole se tait seul sous « Réduire les animations ».
-    @State private var taps = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+    /// Chaque toucher fait rebondir l'emoji une fois, sauf sous « Réduire les animations ».
+    @State private var isBouncing = false
 
     var body: some View {
         let accent = Color(hex: look.accentColor)
         let isHeart = entry.emoji == MeeshyQuickReactions.heart
         return Button(action: react) {
             HStack(spacing: MeeshySpacing.xxs) {
-                glyph(accent: accent)
-                    .scaleEffect(entry.isMine ? 1.1 : 1.0)
+                Text(entry.emoji)
+                    .font(MeeshyFont.relative(look.glyphSize))
+                    .scaleEffect(isBouncing ? 1.35 : (entry.isMine ? 1.1 : 1.0))
                 if entry.count > 0 {
                     Text(LocalizedNumber.exact(entry.count))
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
@@ -278,7 +258,6 @@ private struct CommentReactionChip: View {
             .padding(.horizontal, MeeshySpacing.xs)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule(style: .continuous).fill(accent.opacity(entry.isMine ? MeeshyOpacity.light : 0)))
-            .opacity(entry.isMine || entry.count > 0 || !CommentReactionGlyph.isDiscreet(entry.emoji) ? 1 : MeeshyOpacity.strong)
             .shadow(color: .black.opacity(look.shadowed ? MeeshyOpacity.medium : 0), radius: 2)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -296,21 +275,13 @@ private struct CommentReactionChip: View {
         .accessibilityHint(isHeart ? String(localized: "a11y.comment.like.hint", defaultValue: "Aimer ce commentaire", bundle: .main) : "")
     }
 
-    @ViewBuilder
-    private func glyph(accent: Color) -> some View {
-        if let symbol = CommentReactionGlyph.symbol(for: entry.emoji, isMine: entry.isMine) {
-            Image(systemName: symbol)
-                .font(MeeshyFont.relative(look.glyphSize, weight: CommentReactionGlyph.isDiscreet(entry.emoji) ? .regular : .bold))
-                .foregroundStyle(entry.isMine ? accent : look.countColor)
-                .adaptiveSymbolBounce(value: taps)
-        } else {
-            Text(entry.emoji)
-                .font(MeeshyFont.relative(look.glyphSize))
-        }
-    }
-
     private func react() {
-        taps += 1
-        withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.6)) { onReact(entry.emoji) }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { onReact(entry.emoji) }
+        guard !reduceMotion else { return }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isBouncing = true }
+        Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isBouncing = false }
+        }
     }
 }

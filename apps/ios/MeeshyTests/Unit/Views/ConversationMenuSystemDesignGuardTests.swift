@@ -560,10 +560,10 @@ final class ConversationMenuSystemDesignGuardTests: XCTestCase {
             overlaySource.contains("MessageActionsMenu("),
             "MessageOverlayMenu doit composer la liste d'actions restylée MessageActionsMenu."
         )
-        XCTAssertTrue(
+        XCTAssertFalse(
             overlaySource.contains("chrome: .none"),
-            "La barre d'émojis de l'appui long se pose nue sur le voile, comme " +
-            "celle d'une story (#9043) — aucune capsule autour."
+            "Sous le voile léger (#25182), le fil se lit derrière le menu : la " +
+            "barre d'émojis retrouve sa capsule pour trancher sur lui."
         )
     }
 
@@ -777,7 +777,7 @@ final class ConversationMenuSystemDesignGuardTests: XCTestCase {
         let dialog = String(src[dialogStart.upperBound..<dialogEnd.lowerBound])
 
         XCTAssertTrue(dialog.contains("onSaveMedia?()"), "Le bouton Enregistrer doit appeler onSaveMedia?().")
-        XCTAssertTrue(dialog.contains("onForward?()"), "Le bouton Transférer doit appeler onForward?() (réutilisé, pas de nouveau paramètre).")
+        XCTAssertTrue(dialog.contains("handleMoreItemTap(.forward)"), "Le bouton Envoyer passe par l'entrée « Envoyer » de « Plus… » (#25346), pas par un nouveau paramètre.")
         XCTAssertTrue(dialog.contains("onDeleteMedia?()"), "Le bouton Supprimer doit appeler onDeleteMedia?().")
         XCTAssertEqual(
             dialog.components(separatedBy: "role: .destructive").count - 1, 1,
@@ -853,7 +853,7 @@ final class ConversationMenuSystemDesignGuardTests: XCTestCase {
         let code = try flat("Meeshy/Features/Main/Views/ConversationListHelpers.swift")
         XCTAssertFalse(code.contains(".adaptiveGlass(in:Circle()"),
                        "un disque de verre posé à la main ne répond pas à l'appui")
-        XCTAssertTrue(code.contains(".meeshyGlass(in:Circle(),tint:Color(hex:accentColor).opacity(MeeshyOpacity.medium),isInteractive:true)"),
+        XCTAssertTrue(code.contains(".meeshyGlass(in:Circle(),tone:bannerURL==nil?.theme:.deep,tint:Color(hex:accentColor).opacity(MeeshyOpacity.medium),isInteractive:true)"),
                       "le disque des boutons de l'aperçu est le verre interactif du kit, teinté de l'accent")
         XCTAssertTrue(code.contains(".buttonStyle(MeeshyGlassPressStyle())"),
                       "le bouton remet l'état pressé au verre du kit")

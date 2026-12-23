@@ -100,6 +100,7 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
                 recorder.cancelRecording()
             }
         }
+        .recordingHaptics(isRecording: recorder.isRecording)
     }
 
     // MARK: - Sample Text
@@ -153,43 +154,19 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
     private var languagePicker: some View {
         let codes = VoiceProfilePrompts.supportedLanguageCodes
         if codes.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: MeeshySpacing.xsPlus) {
-                    ForEach(codes, id: \.self) { code in
-                        languageChip(code)
-                    }
-                }
-                .padding(.horizontal, MeeshySpacing.xxs)
-            }
+            MeeshyChipRow(
+                codes.map { VoiceRecordingWords.languageChip($0) },
+                selection: [spokenLanguage],
+                label: String(localized: "voiceProfile.recording.languagePicker",
+                              defaultValue: "Langue d'enregistrement", bundle: .module),
+                surface: .theme,
+                size: .compact,
+                onChange: { _, tapped in spokenLanguage = tapped }
+            )
             // Changer de langue en cours d'enregistrement produirait un profil
             // mi-figue mi-raisin : le choix se fige au premier échantillon.
             .disabled(!recordedSamples.isEmpty || recorder.isRecording)
-            .opacity(recordedSamples.isEmpty && !recorder.isRecording ? 1 : 0.4)
-            .accessibilityLabel(
-                String(localized: "voiceProfile.recording.languagePicker",
-                       defaultValue: "Langue d'enregistrement", bundle: .module)
-            )
         }
-    }
-
-    private func languageChip(_ code: String) -> some View {
-        let info = LanguageData.allLanguages.first { $0.code == code }
-        let isSelected = code == spokenLanguage
-        return Button {
-            spokenLanguage = code
-        } label: {
-            Text("\(info?.flag ?? "") \(info?.nativeName ?? code.uppercased())")
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: isSelected ? .bold : .medium))
-                .foregroundStyle(isSelected ? Color(hex: accentColor) : Color.secondary)
-                .padding(.horizontal, MeeshySpacing.smPlus)
-                .padding(.vertical, 5)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(Color(hex: accentColor).opacity(isSelected ? 0.14 : 0.05))
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
     // MARK: - Recording Controls
@@ -232,7 +209,7 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
                 if recorder.isRecording {
                     Spacer()
 
-                    Text(String(localized: "voiceProfile.recording.min_duration", defaultValue: "min \(minimumDurationSeconds) s", bundle: .module))
+                    Text(VoiceRecordingWords.minimumDurationText(minimumDurationSeconds))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                         .foregroundStyle(Color.secondary)
                 }
@@ -243,17 +220,11 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
 
     // MARK: - Waveform
 
+    /// Les barres du kit, nourries des niveaux réels du micro : leur mouvement
+    /// vient du son, jamais d'un ressort local (Réduire les animations compris).
     private var waveformIndicator: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<15, id: \.self) { i in
-                let level: CGFloat = i < recorder.audioLevels.count ? recorder.audioLevels[i] : 0
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: accentColor).opacity(0.6))
-                    .frame(width: 4, height: max(8, 8 + 30 * level))
-                    .animation(.spring(response: 0.08, dampingFraction: 0.6), value: level)
-            }
-        }
-        .frame(height: 38)
+        MeeshyWaveBars(samples: recorder.audioLevels.map { Float($0) }, progress: 1,
+                       tint: Color(hex: accentColor), height: 38)
     }
 
     // MARK: - Samples List
@@ -266,7 +237,7 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
                         .meeshyScaledFont(MeeshyIconSize.md)
                         .foregroundStyle(MeeshyColors.success)
 
-                    Text(String(localized: "voiceProfile.recording.sample", defaultValue: "Échantillon \(index + 1)", bundle: .module))
+                    Text(VoiceRecordingWords.sampleTitle(index + 1))
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
                         .foregroundStyle(Color.primary)
 
@@ -284,8 +255,9 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
                         Image(systemName: "xmark.circle.fill")
                             .meeshyScaledFont(MeeshyIconSize.md)
                             .foregroundStyle(MeeshyColors.tileCoral.opacity(0.7))
+                            .contentShape(Rectangle().inset(by: -MeeshyTapTarget.inset(forVisualSide: MeeshyIconSize.md)))
                     }
-                    .accessibilityLabel(String(localized: "common.delete", bundle: .module))
+                    .accessibilityLabel(VoiceRecordingWords.removeSampleLabel(index + 1))
                 }
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.vertical, MeeshySpacing.sm)
@@ -300,24 +272,10 @@ public struct VoiceRecordingView<Recorder: AudioRecordingProviding>: View {
     // MARK: - Submit
 
     private var submitButton: some View {
-        Button {
-            let data = recordedSamples.compactMap { $0.data }
-            onSamplesReady?(data)
-        } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: "arrow.forward.circle.fill")
-                    .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                Text(String(localized: "voiceProfile.recording.createProfile", defaultValue: "Créer le profil vocal", bundle: .module))
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-            }
-            .foregroundStyle(Color.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(Color(hex: accentColor))
-            )
-        }
+        MeeshyButton(String(localized: "voiceProfile.recording.createProfile", defaultValue: "Créer le profil vocal", bundle: .module),
+                     systemImage: "arrow.forward.circle.fill", kind: .accent, width: .fill,
+                     tint: Color(hex: accentColor),
+                     action: { onSamplesReady?(recordedSamples.compactMap { $0.data }) })
     }
 
     // MARK: - Helpers
@@ -375,4 +333,27 @@ struct RecordedSample: Identifiable {
     let duration: TimeInterval
     let data: Data?
     let url: URL?
+}
+
+/// Les mots de l'enregistreur de profil vocal : le nombre passe par le format
+/// du catalogue, jamais par une valeur interpolée sous une clé explicite.
+enum VoiceRecordingWords {
+    static func minimumDurationText(_ seconds: Int) -> String {
+        String(format: String(localized: "voiceProfile.recording.min_duration", defaultValue: "min %lld s", bundle: .module), seconds)
+    }
+
+    static func sampleTitle(_ number: Int) -> String {
+        String(format: String(localized: "voiceProfile.recording.sample", defaultValue: "Échantillon %lld", bundle: .module), number)
+    }
+
+    /// « Supprimer l'échantillon 2 » : la croix nomme ce qu'elle retire.
+    static func removeSampleLabel(_ number: Int) -> String {
+        String(format: String(localized: "voiceProfile.recording.sample.remove", defaultValue: "Supprimer l'échantillon %lld", bundle: .module), number)
+    }
+
+    /// La puce d'une langue : son drapeau et son nom DANS sa langue.
+    static func languageChip(_ code: String) -> MeeshyChip<String> {
+        let info = LanguageData.allLanguages.first { $0.code == code }
+        return MeeshyChip(id: code, title: "\(info?.flag ?? "") \(info?.nativeName ?? code.uppercased())")
+    }
 }

@@ -44,7 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
-import { relayPeerReconnected, relayPeerReconnecting } from './call-peer-reconnection';
+import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
@@ -78,7 +78,8 @@ import { isInvitedToCall } from '../services/calls/callInvitation';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
-import { sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
+import { leaveIsRefusal, silenceDecliningAccountDevices } from './call-group-decline';
+import { mayEndBeforePickup, sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
 import { validateSocketEvent, isValidationFailure } from '../middleware/validation';
@@ -260,6 +261,7 @@ export class CallEventsHandler {
    */
   private isShuttingDown = false;
   private disconnectGraceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly peerReconnection = new PeerReconnectionAnnouncer();
   // Pre-answer disconnects: long enough to absorb a socket churn / transport
   // blip of the caller mid-ring, short enough that a real crash still resolves
   // the ring quickly (the 60s ringing timeout remains the hard cap).
@@ -455,7 +457,7 @@ export class CallEventsHandler {
     endedEvent: Omit<CallEndedEvent, 'endedBy'> & { endedBy?: string }
   ): Promise<void> {
     if (!this.pushService || !conversationId) return;
-    if (endedEvent.reason !== 'missed' && endedEvent.reason !== 'rejected') return;
+    if (!mayEndBeforePickup(endedEvent.reason)) return;
 
     const sentAt = this.callCancellationPushSentAt.get(callId);
     if (sentAt !== undefined && Date.now() - sentAt < CallEventsHandler.CALL_CANCELLATION_PUSH_DEDUP_TTL_MS) {
@@ -463,7 +465,7 @@ export class CallEventsHandler {
       return;
     }
     this.callCancellationPushSentAt.set(callId, Date.now());
-    await sendNeverJoinedCancellationPushes({ prisma: this.prisma, pushService: this.pushService }, { callId, conversationId, endedBy: endedEvent.endedBy });
+    await sendNeverJoinedCancellationPushes({ prisma: this.prisma, pushService: this.pushService }, { callId, conversationId, endedBy: endedEvent.endedBy, reason: endedEvent.reason });
   }
 
   private buildRingingTimeoutHandler(io: SocketIOServer, callId: string): () => Promise<void> {
@@ -692,6 +694,7 @@ export class CallEventsHandler {
       }
 
       logger.info('📞 Reconnect grace expired without re-join — ending call', { callId, userId });
+      this.peerReconnection.forget(callId, userId);
       await this.leaveParticipationAndBroadcast({ io, participation, userId });
     } catch (error) {
       logger.error('📞 Error handling disconnect grace expiry', { callId, error });
@@ -2148,6 +2151,7 @@ export class CallEventsHandler {
         // Join call room
         await socket.join(ROOMS.call(data.callId));
 
+        this.peerReconnection.rejoined(socket, { callId: data.callId, participantId: joinParticipantId, userId });
         // C8 — evict our own stale sockets; the remaining room feeds the broadcast below (#9087).
         const roomAfterEviction = calleeStillRinging
           ? null
@@ -3340,10 +3344,9 @@ export class CallEventsHandler {
         // that here and stop: no call:ended broadcast, no summary post, no
         // missed-call notification, no signal/buffer teardown — none of
         // which are correct for a decline that left the session running for
-        // the other invitees. The decliner still gets a clean ack so their
-        // own UI dismisses the incoming-call sheet.
+        // the other invitees. Clean ack; the decliner's other devices go quiet (#25563).
         if (preJoinDecline && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
-          await this.callInvitations.decline(io, { callId: data.callId, userId });
+          if (!(await this.callInvitations.decline(io, { callId: data.callId, userId }))) await silenceDecliningAccountDevices({ io, pushService: () => this.pushService }, { callId: data.callId, userId });
           ack?.({ success: true });
           logger.info('Pre-join decline acknowledged — group call continues for other invitees', {
             callId: data.callId, declinedBy: userId
@@ -3351,9 +3354,8 @@ export class CallEventsHandler {
           return;
         }
 
-        // Group hang-up (calling-stack audit 2026-08-16) — mirrors the
-        // preJoinDecline branch above. `endCall()` delegated to
-        // `leaveCall()` (see its doc comment) because other participants
+        // Group hang-up (calling-stack audit 2026-08-16) — mirrors the preJoinDecline branch
+        // above. `endCall()` delegated to `leaveCall()` (see its doc comment) because other participants
         // were still active when we snapshotted the call; re-check the
         // AUTHORITATIVE post-transaction status rather than trusting the
         // pre-call `willContinueAsGroupLeave` flag alone — a race where every
@@ -3361,8 +3363,8 @@ export class CallEventsHandler {
         // must still fall through to the normal call:ended path below.
         // Cleanup here mirrors call:leave's own non-terminal branch exactly
         // (this participant's socket only — not the whole room; no
-        // call:ended broadcast, no summary, no missed-call notification):
-        // the PARTICIPANT_LEFT the fast path already sent covers the room.
+        // call:ended broadcast, no summary, no missed-call notification): the
+        // PARTICIPANT_LEFT covers the room; a ring-joined REFUSAL also quiets the leaver's devices (#25563).
         if (willContinueAsGroupLeave && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
           this.invalidateSignalSession(data.callId);
           // Group-calls gap analysis S3 regression fix: `ringingTimeouts` is
@@ -3381,6 +3383,7 @@ export class CallEventsHandler {
           // must survive this one participant hanging up on themselves.
           this.clearBufferedOfferFor(data.callId, userId, endParticipantId);
           await socket.leave(ROOMS.call(data.callId));
+          if (leaveIsRefusal(data.reason, endParticipantDetail)) await silenceDecliningAccountDevices({ io, pushService: () => this.pushService }, { callId: data.callId, userId });
           ack?.({ success: true });
           logger.info('✅ Socket: call:end treated as a leave — group call continues for other participants', {
             callId: data.callId, userId
@@ -3643,13 +3646,9 @@ export class CallEventsHandler {
 
         // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
         // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
-        if (settled?.status === CallStatus.reconnecting) relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
+        if (settled?.status === CallStatus.reconnecting) this.peerReconnection.clientReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt, settled);
 
-        logger.info('Call reconnecting', {
-          callId: data.callId,
-          participantId: data.participantId,
-          attempt: data.attempt
-        });
+        logger.info('Call reconnecting', { callId: data.callId, participantId: data.participantId, attempt: data.attempt });
       } catch (error) {
         logger.error('Error handling reconnecting', { error });
       }
@@ -3696,12 +3695,9 @@ export class CallEventsHandler {
 
         const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
 
-        if (reopened?.status === CallStatus.active) relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
+        if (reopened?.status === CallStatus.active) this.peerReconnection.clientReconnected(socket, { callId: data.callId, participantId: membership, userId }, reopened);
 
-        logger.info('Call reconnected', {
-          callId: data.callId,
-          participantId: data.participantId
-        });
+        logger.info('Call reconnected', { callId: data.callId, participantId: data.participantId });
       } catch (error) {
         logger.error('Error handling reconnected', { error });
       }
@@ -3997,6 +3993,7 @@ export class CallEventsHandler {
               ? DISCONNECT_GRACE_MS
               : CallEventsHandler.PRE_ANSWER_GRACE_MS
           );
+          if (isAnswered) this.peerReconnection.socketDropped(io, { callId, participantId: participation.participantId, userId });
         }
       } catch (error) {
         logger.error('❌ Socket: Error handling disconnect for calls', error);

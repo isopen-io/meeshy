@@ -155,7 +155,7 @@ private fun WaitingCapsule(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Medium,
-            color = Color.White,
+            color = CallPalette.inkOn(background),
             maxLines = 1,
         )
     }

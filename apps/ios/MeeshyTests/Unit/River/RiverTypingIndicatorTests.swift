@@ -190,11 +190,17 @@ final class RiverTypingIndicatorTests: XCTestCase {
             "tenue PLATE — la capsule reste le rendu du mode bulles (matrice §5)."
         )
         XCTAssertTrue(
-            overlay.contains(".background(.ultraThinMaterial, in: Capsule())"),
+            overlay.contains(".meeshyGlass(in: Capsule(), tone: .theme)"),
             "le bandeau doit porter sa PROPRE surface (F3, revue adversariale 2026-08-25) : sans " +
             "elle, la tenue plate (pastille d'avatar + trois points) se peint à nu sur la dernière " +
             "bulle — le curseur ancré en bas (`landingAnchor`) la fait reposer exactement là. Corps " +
             "lu : \(overlay)"
+        )
+        XCTAssertTrue(
+            overlay.contains(".meeshyMotion(.rise, value: typingParticipants.isEmpty)")
+                && host.components(separatedBy: ".meeshyMotion(.rise, value: typingParticipants.isEmpty)").count == 2,
+            "le bandeau bouge par le jeton `rise` de K26, porté par SA pile : posé sur le pane, il animerait tout " +
+            "ce qui change dans la même transaction que le roster. Corps lu : \(overlay)"
         )
         XCTAssertTrue(
             overlay.contains(".padding(.bottom, bottomInset)"),
@@ -243,9 +249,9 @@ final class RiverTypingIndicatorTests: XCTestCase {
         let host = try normalizedSkin("RiverStreamHost.swift")
         let overlay = try Self.block(after: ".overlay(alignment: .bottom) {", in: host)
         XCTAssertTrue(
-            overlay.hasPrefix(" if !typingParticipants.isEmpty {"),
+            overlay.hasPrefix(" ZStack(alignment: .bottom) { if !typingParticipants.isEmpty {"),
             "le montage est GARDÉ sur un roster non vide, et cette garde est la PREMIÈRE chose " +
-            "que fait l'overlay. Corps lu : \(overlay)"
+            "que fait la pile de l'overlay (elle porte le mouvement). Corps lu : \(overlay)"
         )
     }
 
@@ -267,6 +273,12 @@ final class RiverTypingIndicatorTests: XCTestCase {
             "…et le montage gardé, lui, doit passer"
         )
         XCTAssertFalse(
+            Self.bannerIsGatedOnAnEmptyRoster(
+                " ZStack(alignment: .bottom) { TypingIndicatorBubble( participants: typingParticipants ) } "
+            ),
+            "la pile qui porte le mouvement ne dispense pas de la garde du roster vide"
+        )
+        XCTAssertFalse(
             Self.bottomSafeAreaInsetStaysEmpty(
                 ".safeAreaInset(edge: .bottom, spacing: 0) { TypingIndicatorBubble(participants: typingParticipants) }"
             ),
@@ -282,9 +294,11 @@ final class RiverTypingIndicatorTests: XCTestCase {
 
     // MARK: - Prédicats partagés par les gardes et leur contre-épreuve
 
+    /// Le bandeau est l'UNIQUE contenu de l'overlay, directement ou dans la pile qui porte son mouvement.
     private static func bannerIsGatedOnAnEmptyRoster(_ overlayBody: String) -> Bool {
-        overlayBody.hasPrefix(" if !typingParticipants.isEmpty {")
-            && overlayBody.contains("TypingIndicatorBubble(")
+        let gated = overlayBody.hasPrefix(" if !typingParticipants.isEmpty {")
+            || overlayBody.hasPrefix(" ZStack(alignment: .bottom) { if !typingParticipants.isEmpty {")
+        return gated && overlayBody.contains("TypingIndicatorBubble(")
     }
 
     private static func bottomSafeAreaInsetStaysEmpty(_ code: String) -> Bool {

@@ -4,6 +4,7 @@ import { reportAttachmentStatus, type PlaybackStretch } from '@/lib/api/attachme
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 
+import { followDucking } from './interruption-duck';
 import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
 import { shellVideoFloat } from './shell-video-float';
 import { setVideoSoundMuted, subscribeVideoSound, videoSoundMuted } from './video-sound-preference';
@@ -89,6 +90,8 @@ const PROGRESS_UPDATE_STEP = 1 / 50;
  */
 export type MediaPlaybackReport = {
   readonly kind: 'listened' | 'watched';
+  /** La pièce à nommer au serveur, quand le LECTEUR garde l'identité d'avant l'écho d'un envoi (#25951). */
+  readonly attachmentId?: string;
   /** La durée CONNUE côté serveur (ms) — repli quand l'élément n'a pas
    * encore chargé ses métadonnées (`preload="none"`) ; l'élément gagne dès
    * qu'il la connaît. */
@@ -346,6 +349,7 @@ export function useMediaPlayback(params: {
   const listenersRef = useRef<Listeners | null>(null);
   const fractionWatchersRef = useRef(new Set<() => void>());
   const soundUnsubscribeRef = useRef<(() => void) | null>(null);
+  const duckUnsubscribeRef = useRef<(() => void) | null>(null);
   // Toujours la dernière valeur de `params.report`, sans entrer dans les
   // dépendances des `useCallback` ci-dessous — le même besoin que
   // `use-floating-drag.ts` (`onLongPressRef`) : un objet reconstruit à
@@ -400,7 +404,7 @@ export function useMediaPlayback(params: {
       const language = reportableLanguage(reportConfig.language);
       void reportAttachmentStatus({
         ...deps,
-        attachmentId,
+        attachmentId: reportConfig.attachmentId ?? attachmentId,
         report: {
           action: reportConfig.kind,
           playPositionMs: options.positionMs,
@@ -425,6 +429,8 @@ export function useMediaPlayback(params: {
     listenersRef.current = null;
     soundUnsubscribeRef.current?.();
     soundUnsubscribeRef.current = null;
+    duckUnsubscribeRef.current?.();
+    duckUnsubscribeRef.current = null;
   }, []);
 
   const readFraction = useCallback((): number | null => {
@@ -632,6 +638,7 @@ export function useMediaPlayback(params: {
           setMutedState(element.muted);
         });
       }
+      duckUnsubscribeRef.current = followDucking(element, coordinator);
       setMutedState(element.muted);
       setPictureInPicture(pictureInPictureSupport(element));
     },

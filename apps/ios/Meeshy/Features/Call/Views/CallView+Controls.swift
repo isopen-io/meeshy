@@ -27,11 +27,13 @@ extension CallView {
             enterMode(.effects)
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: "camera.filters")
-                    // Doctrine 86i : glyphe de contrôle dans un cercle glass fixe → figé.
-                    .font(MeeshyFont.fixedGlyph(24, weight: .medium))
-                    .foregroundStyle(hasActiveEffects ? MeeshyColors.indigo500 : Color.white.opacity(MeeshyOpacity.intense))
-                    .callControlGlass(diameter: CallRingingButtonMetrics.diameter, isActive: hasActiveEffects, tint: MeeshyColors.indigo500)
+                // Doctrine 86i : glyphe de contrôle dans un cercle fixe → figé.
+                // Loi 1 : effets actifs = disque blanc plein à glyphe sombre.
+                CallPillGlyph(
+                    symbol: "camera.filters",
+                    kind: CallPreviewToggleRule.kind(lightsUp: hasActiveEffects),
+                    diameter: CallRingingButtonMetrics.diameter
+                )
 
                 Text(CallControlsCopy.effectsCaption)
                     .font(.caption2.weight(.medium))
@@ -73,4 +75,6 @@ extension CallView {
 enum CallRingingButtonMetrics {
     static let diameter: CGFloat = 64
     static let column: CGFloat = 72
+    /// UN espacement pour la rangée de sonnerie et celle de connexion (#25705).
+    static let rowSpacing: CGFloat = MeeshySpacing.xl
 }

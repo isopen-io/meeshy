@@ -2,7 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - « Transférer » : l'écran de partage unique et ses portes (#9039, #10947)
+// MARK: - « Envoyer » : l'écran de partage unique et ses portes (#9039, #10947, #25346)
 
 extension ConversationView {
 
@@ -34,7 +34,8 @@ extension ConversationView {
                 // rien à peindre — ou cite un contenu protégé (#9573).
                 onImageDiscussion: MessageCardDiscussion.offers(messages: viewModel.messages, endingAt: msgToForward.id)
                     ? { beginDiscussionExport(endingAt: msgToForward) } : nil,
-                onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil
+                onSave: msgToForward.exitOffer.offers(.save) ? { saveForwarded(msgToForward, piece: pieceId) } : nil,
+                onShareOut: shareOut(of: msgToForward, piece: pieceId), sendsInMeeshy: composerState.sendsInMeeshy(authority: menuAuthority)
             ),
             onDismiss: {
                 composerState.forwardMessage = nil
@@ -49,6 +50,17 @@ extension ConversationView {
     /// message, par la loi de sortie (`MessageExitTransport`).
     private func saveForwarded(_ message: Message, piece pieceId: String?) {
         if MessageExitTransport.save(message, piece: pieceId, through: mediaSaveCoordinator) { HapticFeedback.light() }
+    }
+
+    /// « Partager » depuis l'écran de partage (#25184, #25346) : quand ce qui
+    /// part est UN message, la feuille système reçoit ce que la bulle affiche —
+    /// son texte servi par le Prisme, ou le fichier et sa légende affichée.
+    private func shareOut(of message: Message, piece pieceId: String?) -> (@MainActor () async -> [Any]?)? {
+        guard let payload = MessageExitTransport.sendSheetShareOut(
+            for: message, displayedText: MessageExitTransport.displayedText(message, in: viewModel),
+            piece: pieceId, sharesAlone: composerState.forwardAdditionalMessages.isEmpty) else { return nil }
+        let coordinator = mediaSaveCoordinator
+        return { await MessageExitTransport.shareOutItems(payload, of: message, through: coordinator) }
     }
 
     /// **« Imager la discussion »** (#9039) : la discussion chargée jusqu'au

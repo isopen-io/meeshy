@@ -80,6 +80,13 @@ const railImage = async (host: HTMLElement, rowId: string) => {
 
 const notice = (host: HTMLElement) => host.querySelector('[data-comments-announce]')?.textContent ?? '';
 
+/** La facette « Composition » s'ouvre sous « Contenu » (#25965). */
+const openComposition = async () => {
+  for (let attempt = 0; attempt < 20 && document.querySelector('[data-export-section="content"]') === null; attempt += 1) await settle();
+  await act(async () => document.querySelector<HTMLElement>('[data-export-section="content"]')?.click());
+  await act(async () => document.querySelector<HTMLElement>('[data-export-facet="compose"]')?.click());
+};
+
 describe('le fil exécute le menu « … » et en annonce l’issue', () => {
   test('« Copier » écrit le texte affiché dans le presse-papiers, et le dit', async () => {
     const written: string[] = [];
@@ -150,8 +157,17 @@ describe('le commentaire d’un POST compose sa carte (#9687)', () => {
     const host = await mountThread('post-text-rank2');
     expect(await entriesOf(host, 'cm-r2-3')).toEqual(['copy', 'report']);
     await railImage(host, 'cm-r2-3');
-    for (let attempt = 0; attempt < 20 && document.querySelector('[data-export-compose-mode]') === null; attempt += 1) await settle();
-    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-pressed')).toBe('true');
+    await openComposition();
+    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('« Imager rapide » sans format par défaut ouvre l’atelier comme le toucher (#25596)', async () => {
+    seedPost('POST');
+    const host = await mountThread('post-text-rank2');
+    const target = host.querySelector<HTMLButtonElement>('[data-comment-row="cm-r2-3"] [data-comment-rail-image]');
+    await act(async () => target?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true })));
+    await openComposition();
+    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
   });
 
   test('une STORY connue compose comme un post, comme iOS : un seul « Imager », sans « avec les réponses »', async () => {
@@ -189,7 +205,7 @@ describe('le commentaire de la STORY que le lecteur joue compose sa carte, son v
 
   const openImager = async (host: HTMLElement) => {
     await railImage(host, 'cm-r2-3');
-    for (let attempt = 0; attempt < 20 && document.querySelector('[data-export-compose-mode]') === null; attempt += 1) await settle();
+    await openComposition();
   };
 
   test('« Imager » ouvre l’atelier sur « Post + commentaire » : la story en tête, comme `StoryCommentRowView`', async () => {
@@ -199,7 +215,7 @@ describe('le commentaire de la STORY que le lecteur joue compose sa carte, son v
     await act(async () => host.querySelector<HTMLButtonElement>('[data-comment-row="cm-r2-3"] [data-comment-gesture="more"]')?.click());
     expect(entries).toEqual(['copy', 'report']);
     await openImager(host);
-    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
   });
 
   test('une story réservée à ses amis ne se fige pas en tête, et l’atelier le dit', async () => {

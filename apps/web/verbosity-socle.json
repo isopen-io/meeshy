@@ -313,7 +313,7 @@
       "firstScreen": 16
     },
     "settings-notifications-volet": {
-      "total": 188,
+      "total": 220,
       "firstScreen": 92
     },
     "settings-confidentialite": {
@@ -337,19 +337,19 @@
       "firstScreen": 61
     },
     "stories": {
-      "total": 20,
-      "firstScreen": 20
+      "total": 21,
+      "firstScreen": 21
     },
     "stories-mine": {
-      "total": 8,
-      "firstScreen": 8
+      "total": 10,
+      "firstScreen": 10
     },
     "story-post": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 14,
+      "firstScreen": 14
     },
     "terms": {
-      "total": 1318,
+      "total": 1588,
       "firstScreen": 120
     },
     "welcome": {
@@ -359,6 +359,26 @@
     "world": {
       "total": 25,
       "firstScreen": 25
+    },
+    "positions": {
+      "total": 23,
+      "firstScreen": 23
+    },
+    "positions-person": {
+      "total": 37,
+      "firstScreen": 37
+    },
+    "positions-search": {
+      "total": 13,
+      "firstScreen": 13
+    },
+    "u-username": {
+      "total": 123,
+      "firstScreen": 42
+    },
+    "u-username-actions": {
+      "total": 61,
+      "firstScreen": 44
     }
   },
   "releves": {
@@ -532,15 +552,15 @@
     },
     "terms": {
       "de": {
-        "total": 1196,
-        "firstScreen": 120
-      },
-      "a": {
         "total": 1318,
         "firstScreen": 120
       },
-      "motif": "Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, que l'avant-épure ne portait pas — la règle n'était pas écrite ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 630 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
-      "issue": 24976
+      "a": {
+        "total": 1588,
+        "firstScreen": 120
+      },
+      "motif": "Les CGU (§ « Cercle de Sang », version 2026-12-20) disent ce qu'on accepte en entrant dans un cercle de Sang : toute ouverture et tout partage avec les personnes de ce cercle, le mode fantôme qui n'y retient aucune trace (remise, lecture, vues de stories, présence dans la conversation, frappe, médias consultés), la position masquée qu'un Sang ne reçoit que sur accord, la façon d'en sortir (redescendre de cercle, bloquer) et l'interdit d'y pousser quelqu'un (directives porteur des 2026-12-20 et 2026-12-21, #25217, #25220). Ces partages ne s'annoncent par aucun avertissement dans l'application : ce sont donc les conditions qui les disent, une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Mesuré par le gate sur `dev` d1d49818 : 1588 mots. Relèvement précédent (#24976, 1196 → 1318) : Les CGU (§ « Position partagée avec vos amis », version 2026-12-19) disent ce que garde l'appareil d'un ami quand un partage de position s'arrête — la dernière position reçue, à la précision donnée, 7 jours, sur son appareil seulement — et ce qui l'efface jusqu'au prochain partage : mode fantôme, blocage, fin d'amitié, descente de cercle (décisions porteur 2026-12-19, #24954 et #24979). Le partageur n'en est pas prévenu au moment de l'usage, ce sont donc les conditions qui le disent : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#24033, 900 → 1196) : Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, que l'avant-épure ne portait pas — la règle n'était pas écrite ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 630 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, que l'avant-épure ne portait pas — la feature n'existait pas. Moitié manquante du relèvement #22384 : 4daa3b3af a relevé le budget sans relever le plafond, et le plafond n'étant alors interrogé qu'au franchissement (#22433), aucun run ne l'a dit. Le premier écran ne bouge pas. Relèvement précédent (#21170, 587/97 → 630/120) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 25220
     },
     "discover": {
       "de": {
@@ -556,15 +576,15 @@
     },
     "settings-notifications-volet": {
       "de": {
-        "total": 0,
-        "firstScreen": 0
-      },
-      "a": {
         "total": 188,
         "firstScreen": 92
       },
-      "motif": "Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure) : ses bascules en sortent. Son plafond est celui de la parité avec NotificationSettingsView d'iOS — vingt-huit bascules nommées sous quatre titres de section, aucune phrase d'explication — et le premier écran garde celui de sa naissance",
-      "issue": 21807
+      "a": {
+        "total": 220,
+        "firstScreen": 92
+      },
+      "motif": "La parité avec NotificationSettingsView d'iOS porte désormais la section « Pastille de synchronisation » (SyncPillSettingsSection, #25336 ; web #25339) : sept bascules nommées et un titre de section, aucune phrase d'explication. Plafond précédent (#21807) : Vue née après l'épure, d'une partie de l'accueil des réglages (387/106 avant l'épure) : ses bascules en sortent. Son plafond est celui de la parité avec NotificationSettingsView d'iOS — vingt-huit bascules nommées sous quatre titres de section, aucune phrase d'explication — et le premier écran garde celui de sa naissance",
+      "issue": 25339
     },
     "settings-confidentialite": {
       "de": {
@@ -601,6 +621,102 @@
       },
       "motif": "L’avant-épure ne portait pas les titres comptés « Mes filleuls » et « Mes liens » d’AffiliateView sur iOS : deux repères de section, pas un retour du bavardage",
       "issue": 21955
+    },
+    "positions": {
+      "de": {
+        "total": 0,
+        "firstScreen": 0
+      },
+      "a": {
+        "total": 23,
+        "firstScreen": 23
+      },
+      "motif": "Vue née après l'épure (la carte unifiée) : son plafond est celui de la parité avec la carte d'iOS (UnifiedMapPin), où chaque épingle dit de quand date sa position (#25271) — un repère de temps par épingle, aucune phrase d'explication",
+      "issue": 25271
+    },
+    "positions-person": {
+      "de": {
+        "total": 0,
+        "firstScreen": 0
+      },
+      "a": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "motif": "Vue née après l'épure (la plaque d'une personne sur la carte unifiée) : son plafond est celui de la parité avec UnifiedMapPersonCard d'iOS, où la plaque porte malaise, dispo pour un appel, pas et dernière présence (#25271) — des valeurs courtes, aucune phrase d'explication",
+      "issue": 25271
+    },
+    "positions-search": {
+      "de": {
+        "total": 0,
+        "firstScreen": 0
+      },
+      "a": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "motif": "Vue née après l'épure (la recherche de la carte unifiée) : même plafond que « positions », ses épingles disant de quand date leur position (#25271)",
+      "issue": 25271
+    },
+    "stories": {
+      "de": {
+        "total": 20,
+        "firstScreen": 20
+      },
+      "a": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "motif": "Le rail et la liste de stories portent l'humeur de l'auteur sur son avatar (🎉 servi, un caractère lu comme un mot) — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "story-post": {
+      "de": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "a": {
+        "total": 14,
+        "firstScreen": 14
+      },
+      "motif": "L'avatar de l'auteur porte son humeur servie (un caractère lu comme un mot) — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "u-username": {
+      "de": {
+        "total": 0,
+        "firstScreen": 0
+      },
+      "a": {
+        "total": 123,
+        "firstScreen": 42
+      },
+      "motif": "Vue née après l'épure : son plafond est sa mesure, avatar de la fiche compris — L'avatar de la fiche porte la batterie servie (« 18 »), un chiffre lu comme un mot — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "u-username-actions": {
+      "de": {
+        "total": 0,
+        "firstScreen": 0
+      },
+      "a": {
+        "total": 61,
+        "firstScreen": 44
+      },
+      "motif": "Vue née après l'épure : son plafond est sa mesure, avatar de la fiche compris — L'avatar de la fiche porte la batterie servie (« 18 »), un chiffre lu comme un mot — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 25388
+    },
+    "stories-mine": {
+      "de": {
+        "total": 8,
+        "firstScreen": 8
+      },
+      "a": {
+        "total": 10,
+        "firstScreen": 10
+      },
+      "motif": "L'avant-épure ne portait pas les compteurs de réactions et de commentaires de chaque story, que MyStoryActionBar.swift:63 d'iOS affiche à côté des vues : deux repères repris d'iOS, pas un retour du bavardage (décision porteur du 2026-12-21)",
+      "issue": 21852
     }
   }
 }

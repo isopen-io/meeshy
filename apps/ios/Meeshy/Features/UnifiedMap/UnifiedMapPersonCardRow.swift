@@ -35,8 +35,10 @@ final class UnifiedMapCardRowCalm: ObservableObject {
 /// carte vole vers elle —, ou ma fiche quand on balaie au-delà du premier ami. Un choix fait ailleurs (rail, épingle)
 /// y amène sa page. Seules la page centrée et ses voisines sont montées ; les autres gardent leur place. Tirer vers le
 /// bas rend la main (`onDismiss`).
-struct UnifiedMapPersonCardRow<MyCard: View>: View {
+struct UnifiedMapPersonCardRow<MyCard: View, KnownCard: View>: View {
     let cards: [UnifiedMapPersonCardModel]
+    /// Les amis dont je connais la dernière position, dans l'ordre du rail : leurs pages suivent celles des localisés.
+    let known: [String]
     let faces: [String: UnifiedMapPersonFace]
     /// La page au centre : une personne, ou ma fiche (`UnifiedMapCardPages.me`).
     let selectedId: String
@@ -50,6 +52,8 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
     @ObservedObject var talkie: TalkieSender
     /// Ma fiche, la première page.
     @ViewBuilder let myCard: () -> MyCard
+    /// La fiche d'un ami dont je connais la dernière position.
+    @ViewBuilder let knownCard: (String) -> KnownCard
 
     @StateObject private var calm = UnifiedMapCardRowCalm()
     /// La hauteur commune : celle de la plus haute fiche montée (elle suit Dynamic Type).
@@ -63,7 +67,9 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
     static var minimumHeight: CGFloat { CGFloat(UnifiedMapCardRow.minimumCardHeight) }
     private static var space: String { "unifiedMap.cards" }
 
-    private var rail: [String] { UnifiedMapCardPages.ids(people: cards.map(\.id)) }
+    private var rail: [String] { UnifiedMapCardPages.ids(people: cards.map(\.id), known: known) }
+    /// Les pages d'amis connus : ni la mienne, ni celle d'une personne localisée.
+    private var knownPages: [String] { rail.filter { $0 != UnifiedMapCardPages.me && byId[$0] == nil } }
     private var byId: [String: UnifiedMapPersonCardModel] {
         Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
@@ -101,7 +107,9 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
         .opacity(1 - 0.4 * UnifiedMapPull.progress(offset: pull))
         .onPreferenceChange(UnifiedMapCardHeightKey.self) { measuredHeight = $0 }
         .simultaneousGesture(dismissGesture)
-        .adaptiveOnChange(of: mounted, initial: true) { _, now in onMounted(UnifiedMapCardPages.people(in: now)) }
+        .adaptiveOnChange(of: mounted, initial: true) { _, now in
+            onMounted(UnifiedMapCardPages.people(in: now).subtracting(knownPages))
+        }
         .accessibilityIdentifier("unifiedMap.cards")
     }
 
@@ -122,8 +130,12 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
                 .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
                 .background { spectrum(card) }
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme, isInteractive: true)
-        } else {
+        } else if id == UnifiedMapCardPages.me {
             myCard()
+                .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme, isInteractive: true)
+        } else {
+            knownCard(id)
                 .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme, isInteractive: true)
         }
@@ -165,7 +177,7 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
         guard let id = UnifiedMapCardRow.settledId(scrolled: scrolled, metrics: metrics, rail: rail) else { return }
         center(id, with: proxy, animated: true)
         guard id != selectedId else { return }
-        onSettle(UnifiedMapCardPages.settled(on: id))
+        onSettle(UnifiedMapCardPages.settled(on: id, known: knownPages))
     }
 
     /// Amène la fiche au centre ; « Réduire les animations » la pose sans glissement.
@@ -175,7 +187,7 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
             proxy.scrollTo(id, anchor: .center)
             return
         }
-        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(id, anchor: .center) }
     }
 
     /// Tirer vers le bas : la rangée suit le doigt ; relâchée au-delà des trois quarts, elle rend la main, sinon elle

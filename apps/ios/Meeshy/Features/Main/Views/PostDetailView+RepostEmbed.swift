@@ -33,9 +33,9 @@ extension PostDetailView {
     /// vers l'original. Remplace l'embed canvas complet (qui doublait le
     /// contenu sous le canvas principal — IMG_1161).
     func storyRepostAttributionRow(_ repost: RepostContent) -> some View {
-        Button {
+        CardBounceButton(action: {
             router.openReposted(id: repost.id, of: repost, from: .citation)
-        } label: {
+        }) {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Image(systemName: "arrow.2.squarepath")
                     .font(.caption.weight(.semibold))
@@ -51,7 +51,8 @@ extension PostDetailView {
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.smPlus)
         }
-        .buttonStyle(ElasticPressButtonStyle())
+        .buttonStyle(.plain)
+        .modifier(ElasticPress())
         .accessibilityLabel(String(format: String(localized: "a11y.post.repost_author", defaultValue: "Publication repartagée de %@", bundle: .main), repost.author))
         .accessibilityHint(String(localized: "a11y.post.repost_author.hint", defaultValue: "Ouvre la publication d'origine", bundle: .main))
     }
@@ -61,10 +62,9 @@ extension PostDetailView {
         let isStoryRepost = (repost.type ?? "").uppercased() == "STORY"
 
         VStack(alignment: .leading, spacing: 0) {
-            // Author header — always tappable to navigate
-            Button {
+            CardBounceButton(action: {
                 router.openReposted(id: repost.id, of: repost, from: .citation)
-            } label: {
+            }) {
                 HStack(spacing: MeeshySpacing.sm) {
                     LivePresence { MeeshyAvatar(
                         name: repost.author,
@@ -93,7 +93,8 @@ extension PostDetailView {
                     Spacer()
                 }
             }
-            .buttonStyle(ElasticPressButtonStyle())
+            .buttonStyle(.plain)
+            .modifier(ElasticPress())
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.top, MeeshySpacing.smPlus)
             .padding(.bottom, MeeshySpacing.xsPlus)
@@ -246,9 +247,9 @@ extension PostDetailView {
                     ) { external, onPlay in
                         AudioPlayerView(
                             attachment: repostAudio,
-                            context: .feedPost,
+                            context: .feedPost, showsProgressText: false,
                             accentColor: repost.authorColor,
-                            transcription: nil,
+                            onFullscreen: { audioFullscreen = .fromRepostAudio(repost, attachmentId: repostAudio.id, audioUrl: audioUrl) },
                             availability: availability,
                             onDownload: onDownload,
                             externalPlayer: external,
@@ -330,14 +331,12 @@ extension PostDetailView {
             ForEach(flags, id: \.self) { code in
                 LanguageFlagChip(code: code, isActive: code == repostSecondaryLangCode) {
                     if code == origLang {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
                             repostActiveDisplayLangCode = code
                             repostSecondaryLangCode = nil
                         }
                     } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            repostSecondaryLangCode = repostSecondaryLangCode == code ? nil : code
-                        }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { repostSecondaryLangCode = repostSecondaryLangCode == code ? nil : code }
                     }
                 }
             }

@@ -140,7 +140,6 @@ private struct ShareMyLocationRecipientList: View {
     let chosen: Set<String>
     let onToggle: (String) -> Void
 
-    @State private var sendingTo: ShareMyLocationRecipient?
     @State private var profileUser: ProfileSheetUser?
 
     var body: some View {
@@ -150,21 +149,12 @@ private struct ShareMyLocationRecipientList: View {
             ForEach(people) { person in
                 ShareMyLocationRecipientTile(person: person, isChosen: chosen.contains(person.userId),
                                              onToggle: { onToggle(person.userId) },
-                                             onSend: { sendingTo = person },
+                                             onSend: { minutes in
+                                                 Task { await LiveLocationDirectSend.run(to: person.userId, durationMinutes: minutes) }
+                                             },
                                              onOpenProfile: { profileUser = ShareMyLocationRecipientTileCopy.profile(of: person) })
                     .equatable()
             }
-        }
-        .confirmationDialog(sendingTo.map { ShareMyLocationRecipientTileCopy.sendTitle(name: $0.name) } ?? "",
-                            isPresented: Binding(get: { sendingTo != nil }, set: { if !$0 { sendingTo = nil } }),
-                            titleVisibility: .visible, presenting: sendingTo) { person in
-            ForEach(LiveLocationShareOffer.durations, id: \.self) { minutes in
-                Button(LiveLocationShareCopy.durationAccessibility(minutes: minutes)) {
-                    Task { await LiveLocationDirectSend.run(to: person.userId, durationMinutes: minutes) }
-                }
-            }
-        } message: { _ in
-            Text(ShareMyLocationRecipientTileCopy.sendMessage)
         }
         .profileCover(item: $profileUser) { user in
             UserProfileSheet(user: user,
@@ -180,7 +170,8 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
     let person: ShareMyLocationRecipient
     let isChosen: Bool
     let onToggle: () -> Void
-    let onSend: () -> Void
+    /// Envoyer ma position en direct, pour la durée choisie dans le menu ancré sur ✈ (#25808, règle 4).
+    let onSend: (Int) -> Void
     let onOpenProfile: () -> Void
 
     nonisolated static func == (lhs: ShareMyLocationRecipientTile, rhs: ShareMyLocationRecipientTile) -> Bool {
@@ -221,8 +212,7 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
             .accessibilityHint(isChosen ? ShareMyLocationCopy.rowChosen : "")
             .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + ".choose." + person.userId)
             HStack(spacing: 0) {
-                gesture("paperplane", label: ShareMyLocationRecipientTileCopy.send(person.name), id: "send", tint: tint,
-                        action: onSend)
+                sendMenu(tint: tint)
                 Spacer(minLength: 0)
                 gesture("chevron.forward", label: ShareMyLocationRecipientTileCopy.openProfile(person.name),
                         id: "profile", tint: Color.secondary, action: onOpenProfile)
@@ -230,7 +220,7 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
         }
         .padding(MeeshySpacing.sm)
         .background(shape.fill(tint.opacity(isChosen ? ShareRecipientTileLaw.chosenWash : 0)))
-        .meeshyGlass(in: shape, isInteractive: true)
+        .meeshyGlass(in: shape, tone: .theme, isInteractive: true)
         .overlay(
             shape.strokeBorder(tint.opacity(ShareRecipientTileLaw.borderOpacity(isChosen: isChosen)),
                                lineWidth: ShareRecipientTileLaw.borderWidth(isChosen: isChosen))
@@ -239,14 +229,34 @@ private struct ShareMyLocationRecipientTile: View, Equatable {
         .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + ".row." + person.userId)
     }
 
-    private func gesture(_ symbol: String, label: String, id: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+    /// ✈ ouvre ses durées SUR lui : un menu ancré, jamais une fiche au bas de la grille.
+    private func sendMenu(tint: Color) -> some View {
+        Menu {
+            Section {
+                Text(ShareMyLocationRecipientTileCopy.sendMessage)
+                ForEach(LiveLocationShareOffer.durations, id: \.self) { minutes in
+                    Button(LiveLocationShareCopy.durationAccessibility(minutes: minutes)) { onSend(minutes) }
+                }
+            } header: {
+                Text(ShareMyLocationRecipientTileCopy.sendTitle(name: person.name))
+            }
+        } label: {
+            gestureGlyph("paperplane", tint: tint)
         }
+        .accessibilityLabel(ShareMyLocationRecipientTileCopy.send(person.name))
+        .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + ".send." + person.userId)
+    }
+
+    private func gestureGlyph(_ symbol: String, tint: Color) -> some View {
+        Image(systemName: symbol)
+            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+    }
+
+    private func gesture(_ symbol: String, label: String, id: String, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) { gestureGlyph(symbol, tint: tint) }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityIdentifier(ShareMyLocationRecipientPickerID.root + "." + id + "." + person.userId)

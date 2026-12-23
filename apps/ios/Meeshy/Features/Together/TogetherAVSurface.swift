@@ -91,6 +91,13 @@ final class TogetherAVSurface: ObservableObject, TogetherPlayerSurface {
         MediaSessionCoordinator.shared.deactivatePlaybackDeferred()
     }
 
+    /// Après un échec, le lecteur repart de zéro : la reprise recharge la pièce jointe.
+    func reset() {
+        phase = .loading
+        progressMs = 0
+        durationMs = 0
+    }
+
     // MARK: - TogetherPlayerSurface
 
     var currentMs: Double {

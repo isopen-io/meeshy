@@ -68,12 +68,25 @@ class AuthViewModelLoginDoorTest {
         )
 
     @Test
-    fun `the button waits for an identifier and nothing else`() = runTest(dispatcher) {
+    fun `an email alone announces the link, a username waits for its password`() = runTest(dispatcher) {
         val vm = viewModel(repository())
         assertThat(vm.state.value.canContinue).isFalse()
+        assertThat(vm.state.value.continueLabelRes).isEqualTo(R.string.login_continue)
+
+        vm.onUsernameChange("ada@meeshy.me")
+        assertThat(vm.state.value.canContinue).isTrue()
+        assertThat(vm.state.value.continueLabelRes).isEqualTo(R.string.login_send_email_link)
+
+        vm.onPasswordChange("abc")
+        assertThat(vm.state.value.canContinue).isFalse()
+        assertThat(vm.state.value.continueLabelRes).isEqualTo(R.string.login_continue)
 
         vm.onUsernameChange("ada")
+        vm.onPasswordChange("")
+        assertThat(vm.state.value.canContinue).isFalse()
+        assertThat(vm.state.value.continueLabelRes).isEqualTo(R.string.login_continue)
 
+        vm.onPasswordChange("abcd")
         assertThat(vm.state.value.canContinue).isTrue()
     }
 

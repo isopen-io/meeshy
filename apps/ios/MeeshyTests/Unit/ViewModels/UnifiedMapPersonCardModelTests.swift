@@ -114,6 +114,38 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
                        ProfileWhereStamp.justNow.text(now: t0))
     }
 
+    /// Un Sang garde sa position au serveur : son dernier relevé se date en jour et heure (#25070).
+    func test_whereAndWhen_aBloodReadingOlderThanAnHour_saysTheDayAndTime() {
+        let model = card(pin(circle: .blood))
+        let now = t0.addingTimeInterval(26 * 3_600)
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                       "Bastille · \(LocationDayTime.text(t0, now: now))")
+    }
+
+    func test_whereAndWhen_aBloodReadingOfMinutes_keepsTheRelativeAge() {
+        let model = card(pin(circle: .blood))
+        let now = t0.addingTimeInterval(11 * 60)
+
+        XCTAssertEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                       "Bastille · \(ProfileWhereStamp.minutesAgo(11).text(now: now))")
+    }
+
+    func test_whereAndWhen_aFriendsOldReading_neverSaysTheDayAndTime() {
+        let model = card(pin(circle: .friend))
+        let now = t0.addingTimeInterval(26 * 3_600)
+
+        XCTAssertNotEqual(UnifiedMapPeopleCopy.whereAndWhen(model, now: now),
+                          "Bastille · \(LocationDayTime.text(t0, now: now))")
+    }
+
+    func test_knownAge_bloodSaysTheDayAndTime_othersTheRelativeAge() {
+        let now = t0.addingTimeInterval(26 * 3_600)
+
+        XCTAssertEqual(UnifiedMapKnownCopy.age(at: t0, now: now, isBlood: true), LocationDayTime.text(t0, now: now))
+        XCTAssertEqual(UnifiedMapKnownCopy.age(at: t0, now: now, isBlood: false), LocationKnownAge.text(since: t0, now: now))
+    }
+
     func test_whereAndWhen_neverSaysTheLiveSentence() {
         let model = card(pin(circle: .friend))
         let now = t0.addingTimeInterval(12)
@@ -293,16 +325,28 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
 
     // MARK: - Derrière ⋯
 
-    func test_make_friendCircle_overflowHoldsShareMineAndAskWhere() {
+    func test_make_friendCircle_overflowHoldsShareMineAskWhereAndBothChecks() {
         let model = card(pin(circle: .friend))
 
-        XCTAssertEqual(model.overflow, [.shareMine, .askWhere])
+        XCTAssertEqual(model.overflow, [.shareMine, .askWhere, .askWellbeing, .askCall])
     }
 
     func test_make_askExtendOffered_overflowHoldsIt() {
         let model = card(pin(circle: .friend), served: UnifiedMapCardServed(canAskExtend: true))
 
-        XCTAssertEqual(model.overflow, [.shareMine, .askExtend, .askWhere])
+        XCTAssertEqual(model.overflow, [.shareMine, .askExtend, .askWhere, .askWellbeing, .askCall])
+    }
+
+    // MARK: - « Tu vas bien ? » et « Dispo pour un appel ? » (#25269)
+
+    func test_make_checks_offeredFromFriend_neverOfflineNorWithoutCircle() {
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.askWellbeing))
+        XCTAssertTrue(card(pin(circle: .blood)).overflow.contains(.askCall))
+        XCTAssertFalse(card(pin(circle: nil)).overflow.contains(.askWellbeing), "sans cercle servi, rien")
+        XCTAssertFalse(card(pin(circle: nil)).overflow.contains(.askCall), "sans cercle servi, rien")
+        let offline = card(pin(circle: .friend), isOffline: true).overflow
+        XCTAssertFalse(offline.contains(.askWellbeing), "une demande ne part pas hors ligne")
+        XCTAssertFalse(offline.contains(.askCall), "une demande ne part pas hors ligne")
     }
 
     // MARK: - « Tu es où ? » (#23175)
@@ -479,5 +523,128 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         sut.follow(["awa"])
 
         XCTAssertEqual(subscriptions, 1)
+    }
+
+    // MARK: - Les signaux de vie de la plaque (#25267)
+
+    private func unwell(since: Date? = nil, expiresAt: Date? = nil) -> UnwellState {
+        UnwellState(userId: "awa", since: since ?? t0.addingTimeInterval(-1_800),
+                    expiresAt: expiresAt ?? t0.addingTimeInterval(3_600))
+    }
+
+    private func available(until: Date? = nil) -> CallAvailabilityState {
+        CallAvailabilityState(userId: "awa", since: t0.addingTimeInterval(-600), until: until ?? t0.addingTimeInterval(3_600))
+    }
+
+    private func steps(_ count: Int) -> DailyActivityState {
+        DailyActivityState(userId: "awa", day: "2027-01-15", steps: count, distanceMeters: nil, updatedAt: t0,
+                           expiresAt: t0.addingTimeInterval(DailyActivityContract.graceAfterMidnight + 3_600))
+    }
+
+    func test_vitals_bloodWithEverythingServed_saysUnwellFirstThenCallThenStepsThenLastSeen() {
+        let seen = t0.addingTimeInterval(-720)
+        let vitals = UnifiedMapCardVitals(unwell: unwell(), callAvailability: available(), activity: steps(6_400),
+                                          presence: UserPresence(isOnline: false, lastActiveAt: seen))
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [
+            .unwell(since: t0.addingTimeInterval(-1_800)),
+            .callAvailable(until: t0.addingTimeInterval(3_600)),
+            .steps(6_400),
+            .lastSeen(seen)
+        ])
+    }
+
+    func test_vitals_friendCircle_showsOnlyWhatTheFriendCircleOpens() {
+        let vitals = UnifiedMapCardVitals(unwell: unwell(), callAvailability: available(), activity: steps(6_400))
+        let model = card(pin(circle: .friend), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [.callAvailable(until: t0.addingTimeInterval(3_600))],
+                       "le malaise et les pas sont du Sang : un Ami n'en voit rien, même resté en cache")
+    }
+
+    func test_vitals_unservedCircle_showsNothing() {
+        let vitals = UnifiedMapCardVitals(unwell: unwell(), callAvailability: available(), activity: steps(6_400))
+        let model = card(pin(circle: nil), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [])
+    }
+
+    func test_vitals_expiredStates_disappearOnTheirOwn() {
+        let vitals = UnifiedMapCardVitals(unwell: unwell(expiresAt: t0.addingTimeInterval(-1)),
+                                          callAvailability: available(until: t0.addingTimeInterval(-1)))
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [])
+    }
+
+    func test_vitals_zeroSteps_saysNothing() {
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(vitals: UnifiedMapCardVitals(activity: steps(0))))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [])
+    }
+
+    func test_vitals_onlinePerson_hasNoLastSeen() {
+        let vitals = UnifiedMapCardVitals(presence: UserPresence(isOnline: true, lastActiveAt: t0.addingTimeInterval(-30)))
+        let model = card(pin(circle: .close), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [], "« vu il y a » ne double pas le point vert")
+    }
+
+    func test_vitals_presenceWithoutServedDate_hasNoLastSeen() {
+        let vitals = UnifiedMapCardVitals(presence: UserPresence(isOnline: false, lastActiveAt: nil))
+        let model = card(pin(circle: .friend), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertEqual(model.vitalSigns(now: t0), [],
+                       "un Ami ne reçoit que « en ligne ou rien » : sans date servie, la plaque ne fabrique rien")
+    }
+
+    func test_vitalCopy_shortValuesAndFullSpokenSentences() {
+        let fr = Locale(identifier: "fr_FR")
+        let since = t0.addingTimeInterval(-1_800)
+
+        XCTAssertFalse(UnifiedMapPeopleCopy.vitalShown(.unwell(since: since), now: t0, locale: fr).isEmpty)
+        XCTAssertEqual(UnifiedMapPeopleCopy.vitalSpoken(.unwell(since: since), name: "Awa", now: t0, locale: fr),
+                       UnwellWording.headline(unwell(), now: t0, locale: fr))
+        XCTAssertTrue(UnifiedMapPeopleCopy.vitalShown(.steps(6_400), now: t0, locale: fr).contains("6"))
+        XCTAssertEqual(UnifiedMapPeopleCopy.vitalSpoken(.lastSeen(t0.addingTimeInterval(-720)), name: "Awa", now: t0, locale: fr),
+                       FriendRowDetail.lastSeenText(t0.addingTimeInterval(-720)))
+    }
+
+    func test_cardSpoken_saysTheVitalsAfterThePosition() {
+        let vitals = UnifiedMapCardVitals(unwell: unwell())
+        let model = card(pin(circle: .blood), served: UnifiedMapCardServed(vitals: vitals))
+
+        XCTAssertTrue(UnifiedMapPeopleCopy.spoken(model, now: t0, locale: Locale(identifier: "fr_FR"))
+            .contains(UnwellWording.headline(unwell(), now: t0, locale: Locale(identifier: "fr_FR"))))
+    }
+
+    func test_signals_followedPerson_publishesServedVitals() {
+        let vitals = UnifiedMapCardVitals(callAvailability: available())
+        let sut = UnifiedMapPeopleSignals(battery: { _ in Just<BatteryReaderState?>(nil).eraseToAnyPublisher() },
+                                          listening: { _ in Just<AvatarListening?>(nil).eraseToAnyPublisher() },
+                                          vitals: { _ in Just(vitals).eraseToAnyPublisher() })
+
+        sut.follow(["awa"])
+
+        XCTAssertEqual(sut.served("awa").vitals, vitals)
+    }
+
+    // MARK: - L'épingle (#25267)
+
+    func test_pinAgeStamp_settledOnline_datesThePosition() {
+        let pin = pin(circle: .close)
+        let now = t0.addingTimeInterval(420)
+
+        XCTAssertEqual(LocationMapPinsLayer.ageStamp(of: pin, isOffline: false, now: now),
+                       ProfileWhereStamp.minutesAgo(7).text(now: now))
+    }
+
+    func test_pinAgeStamp_live_saysNothing() {
+        XCTAssertNil(LocationMapPinsLayer.ageStamp(of: pin(circle: .close), isOffline: false, now: t0.addingTimeInterval(30)))
+    }
+
+    func test_pinSpoken_settled_saysTheAge() {
+        XCTAssertEqual(LocationMapPinsLayer.spoken("Alice", freshness: .settled, stamp: "il y a 7 min"), "Alice · il y a 7 min")
     }
 }

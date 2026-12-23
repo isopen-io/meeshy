@@ -20,13 +20,32 @@ final class LoginDoorTests: XCTestCase {
     }
 
     func test_resolve_passwordWithPhone_isPassword() {
-        XCTAssertEqual(LoginDoor.resolve(identifier: "+33612345678", password: "x"), .password)
+        XCTAssertEqual(LoginDoor.resolve(identifier: "+33612345678", password: "motdepasse"), .password)
     }
 
-    /// « Non vide » se lit à la lettre : la passerelle juge un mot de passe fait
+    /// Les espaces comptent : la passerelle juge un mot de passe fait
     /// d'espaces, l'écran ne le requalifie pas en demande de code.
     func test_resolve_whitespaceOnlyPassword_isStillPassword() {
-        XCTAssertEqual(LoginDoor.resolve(identifier: "awa@example.com", password: " "), .password)
+        XCTAssertEqual(LoginDoor.resolve(identifier: "awa@example.com", password: "      "), .password)
+    }
+
+    /// #25911 — un mot de passe COMMENCÉ dit qu'on veut entrer par lui : même
+    /// avec une adresse, aucun lien ne part, et la porte attend le minimum du
+    /// serveur moins deux caractères.
+    func test_resolve_startedPassword_waitsForTheServerMinimumMinusTwo() {
+        XCTAssertEqual(LoginDoor.passwordUnlockLength, SignupForm.passwordMinLength - 2)
+        for identifier in ["awa", "awa@example.com", "+33612345678"] {
+            XCTAssertEqual(LoginDoor.resolve(identifier: identifier, password: "abc"), .needsPasswordOrEmail, identifier)
+            XCTAssertEqual(LoginDoor.resolve(identifier: identifier, password: "abcd"), .password, identifier)
+        }
+    }
+
+    /// Le serveur, le web et Android comptent en unités UTF-16 : deux emojis
+    /// en font quatre, partout.
+    func test_acceptsPassword_countsLikeTheServer() {
+        XCTAssertTrue(LoginDoor.acceptsPassword("🔐🔐"))
+        XCTAssertFalse(LoginDoor.acceptsPassword("🔐"))
+        XCTAssertFalse(LoginDoor.acceptsPassword(""))
     }
 
     // MARK: - Mot de passe vide
@@ -69,13 +88,21 @@ final class LoginDoorTests: XCTestCase {
     // MARK: - « Continuer »
 
     func test_canContinue_emptyIdentifier_isFalse() {
-        XCTAssertFalse(LoginDoor.canContinue(identifier: ""))
-        XCTAssertFalse(LoginDoor.canContinue(identifier: "  \n"))
+        XCTAssertFalse(LoginDoor.canContinue(identifier: "", password: "motdepasse"))
+        XCTAssertFalse(LoginDoor.canContinue(identifier: "  \n", password: "motdepasse"))
     }
 
-    func test_canContinue_anyIdentifier_isTrue_withoutPassword() {
-        for identifier in ["awa", "awa@example.com", "+33612345678", "a"] {
-            XCTAssertTrue(LoginDoor.canContinue(identifier: identifier), identifier)
+    func test_canContinue_withoutPassword_onlyForAnEmail() {
+        XCTAssertTrue(LoginDoor.canContinue(identifier: "awa@example.com", password: ""))
+        for identifier in ["awa", "+33612345678", "awa@"] {
+            XCTAssertFalse(LoginDoor.canContinue(identifier: identifier, password: ""), identifier)
+        }
+    }
+
+    func test_canContinue_withAPassword_forEveryIdentifier() {
+        for identifier in ["awa", "awa@example.com", "+33612345678"] {
+            XCTAssertFalse(LoginDoor.canContinue(identifier: identifier, password: "abc"), identifier)
+            XCTAssertTrue(LoginDoor.canContinue(identifier: identifier, password: "abcd"), identifier)
         }
     }
 

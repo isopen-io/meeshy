@@ -12,13 +12,11 @@ extension StoryViewerView {
     func triggerStoryReaction(_ emoji: String, from originFrame: CGRect? = nil) {
 
         if showFullEmojiPicker {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                showFullEmojiPicker = false
-            }
+            withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showFullEmojiPicker = false }
         }
         // La barre disparaît VITE (~120 ms) pour laisser la scène au vol
         // l'ancien écho de 0.5 s est supprimé.
-        withAnimation(.easeOut(duration: 0.12)) {
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
             showEmojiStrip = false
         }
 

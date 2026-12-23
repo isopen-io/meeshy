@@ -4,7 +4,7 @@
  * REQUIS par l'écran (#9343) : ce qui manque, ou ce qui cloche.
  */
 const enSignup = {
-  'signup.emailTaken.message': 'An account already exists with this address.',
+  'signup.emailTaken.message': 'This address can’t be used. Enter another, or sign in.',
   'signup.emailTaken.sendLink': 'Get a sign-in link',
   'signup.emailTaken.forgotPassword': 'Forgot password?',
   'signup.emailTaken.isItYou': 'Is this you?',
@@ -40,7 +40,7 @@ const enSignup = {
   'signup.referral.checking': 'Checking the code…',
   'signup.offline': 'Offline — you can’t create an account right now.',
   'signup.error.offline': 'No connection. Check your network and try again.',
-  'signup.error.phoneConflict': 'This number is already linked to an account. Enter another, or sign in.',
+  'signup.error.phoneConflict': 'This number can’t be used. Enter another, or sign in.',
   'signup.error.usernameRule': 'From {min} to {max} characters: unaccented letters, digits, - and _.',
   'signup.error.rateLimited': 'Too many sign-up attempts. Try again later.',
   'signup.error.rateLimitedIn.one': 'Too many sign-up attempts. Try again in one minute.',
@@ -49,7 +49,7 @@ const enSignup = {
   'signup.legal': 'By continuing, you agree to the {terms} and the {privacy}.',
   'signup.legal.terms': 'terms of use',
   'signup.legal.privacy': 'privacy policy',
-  'signup.haveAccount': 'I already have an account',
+  'signup.haveAccount': 'Sign in to my account',
   'signup.country.title': 'Country',
   'signup.country.search': 'Search for a country',
   'signup.country.none': 'No country matches “{query}”.',

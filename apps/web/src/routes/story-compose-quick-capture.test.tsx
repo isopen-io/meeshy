@@ -72,7 +72,7 @@ describe('la scène vide dit ses gestes', () => {
     const el = mount({ ...harness({}).deps, camera: camera().engine });
     await flush(() => emptyScene(el) !== null);
     expect(el.querySelector('[data-story-empty-scene-title]')?.textContent).toBe('Ceci est votre scène');
-    expect(el.querySelector('[data-story-empty-scene-invite]')?.textContent).toBe('Ajoutez-y un texte, un dessin, une image ou une vidéo — et faites-la vôtre.');
+    expect(el.querySelector('[data-story-empty-scene-invite]')?.textContent).toBe('Ajoutez-y un texte, une image ou une vidéo — et faites-la vôtre.');
     expect(emptyScene(el)?.contains(hint(el))).toBe(true);
   });
 
@@ -109,6 +109,7 @@ describe('toucher arme, toucher encore = photo, appui long = vidéo (#8711)', ()
     act(() => document.querySelector<HTMLElement>('[data-story-camera-preview]')?.click());
     await flush(() => el.querySelector('[data-story-option="frame"]') !== null);
     expect(journal).toEqual(['photo']);
+    await flush(() => document.querySelector('[data-story-camera]') === null);
     expect(document.querySelector('[data-story-camera]')).toBeNull();
     expect(el.querySelector('[data-story-option="frame"]')).not.toBeNull();
     expect(hint(el)).toBeNull();
@@ -127,6 +128,7 @@ describe('toucher arme, toucher encore = photo, appui long = vidéo (#8711)', ()
     act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-validate]')?.click());
     await flush(() => el.querySelector('[data-story-option="frame"]') !== null);
     expect(journal).toEqual(['record', 'stop']);
+    await flush(() => document.querySelector('[data-story-camera]') === null);
     expect(document.querySelector('[data-story-camera]')).toBeNull();
   });
 
@@ -139,7 +141,7 @@ describe('toucher arme, toucher encore = photo, appui long = vidéo (#8711)', ()
     press(el, 'pointermove', { dx: 0, dy: -140 });
     expect(journal).toContain('zoom:2.0');
     press(el, 'pointermove', { dx: -120, dy: -140 });
-    expect(document.querySelector('[data-story-camera-recording]')?.textContent).toBe('Enregistrement verrouillé');
+    expect(document.querySelector('[data-story-camera-recording-status]')?.textContent).toBe('Enregistrement verrouillé');
     press(el, 'pointerup', { dx: -120, dy: -140 });
     await flush(() => document.querySelector('[data-story-camera-shutter]') !== null);
     expect(journal).not.toContain('stop');

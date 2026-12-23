@@ -56,7 +56,7 @@ struct ConversationListHeaderOverlay: View {
                         )
                         .padding(.horizontal, MeeshySpacing.smPlus)
                         .padding(.vertical, MeeshySpacing.xs)
-                        .meeshyGlass(in: Capsule(), isInteractive: true)
+                        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
                         .meeshyTouchMargin(vertical: MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight))
                     }
                     .buttonStyle(PressableButtonStyle())

@@ -11,6 +11,9 @@ struct ThemedFeedOverlay: View {
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.colorScheme) private var colorScheme
     private var isDark: Bool { colorScheme == .dark }
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @StateObject var viewModel = FeedViewModel()
     /// Élit le réel le plus centré dans le viewport et pilote sa lecture muette
     /// (source UNIQUE de "quel réel joue"). Call-aware via son init par défaut.
@@ -211,7 +214,7 @@ struct ThemedFeedOverlay: View {
                 // Handoff : le viewer prend la session via son propre usage de
                 // SharedAVPlayerManager ; on stoppe d'abord la lecture muette du
                 // feed pour éviter un conflit de moteur.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
@@ -224,7 +227,7 @@ struct ThemedFeedOverlay: View {
             onComment: { _ in
                 // Les commentaires d'un réel vivent dans le viewer plein écran :
                 // même handoff que le tap média.
-                reelAutoplay.clear()
+                reelAutoplay.yieldToReader()
                 SharedAVPlayerManager.shared.pause()
                 ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
             },
@@ -255,6 +258,8 @@ struct ThemedFeedOverlay: View {
             } : nil,
             onToggleComments: CommentSettingsToggle.feedAction(for: post, in: viewModel)
         )
+        // Le lecteur et le détail grandissent depuis la carte touchée (#25934).
+        .modifier(MediaZoomSource.publication(post.id, cornerRadius: MeeshyRadius.lgPlus))
         // Marge latérale plus serrée que les posts standards (`FeedPostCard` = 16)
         // → la carte Réel est un peu plus large sur iPhone, tout en gardant une
         // séparation nette des bords.
@@ -290,9 +295,6 @@ struct ThemedFeedOverlay: View {
             },
             onQuote: { postId in
                 quoteOriginalPost = viewModel.posts.first(where: { $0.id == postId })
-            },
-            onShare: { postId in
-                sendPost(postId: postId)
             },
             onBookmark: { postId in
                 togglePostBookmark(postId: postId)
@@ -634,7 +636,7 @@ extension ThemedFeedOverlay {
         }
         viewModel.posts = FeedFocus.placing(post, in: viewModel.posts)
         await Task.yield()
-        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(postId, anchor: .top) }
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) { proxy.scrollTo(postId, anchor: .top) }
     }
 
     /// La porte du composeur. Sortie de `body` pour qu'il reste lisible. Une

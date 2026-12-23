@@ -5,6 +5,7 @@
  * #4284. Point d'entrée : messages.ts.
  */
 import { FastifyInstance } from 'fastify';
+import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
@@ -37,6 +38,7 @@ import {
 } from '../services/messaging/messageEditContent';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { loadPrivacyPreferencesCached } from '../services/preferences/privacy-cache';
+import { conversationBloodReaders } from '../services/traces/conversationBloodReaders';
 import { broadcastMessageMutation } from '../socketio/broadcastMessageMutation';
 import { isServerAtRestUnavailable, queuedEventSealsAtRest } from '../services/messaging/serverAtRest';
 import { editedLinksFor, editSealsAtRest, gatewayEditCrypto, prepareEditedText, servedEditedRow } from '../services/messaging/atRestEdit';
@@ -79,8 +81,8 @@ interface UpdateMessageBody {
  * deux n'envoient pas chercher au même endroit quand on relit le journal.
  */
 type AudienceStatutPiece =
-  | { readonly kind: 'lue'; readonly room: string }
-  | { readonly kind: 'repli'; readonly room: string; readonly cause: unknown };
+  | { readonly kind: 'lue'; readonly rooms: readonly string[] }
+  | { readonly kind: 'repli'; readonly rooms: readonly string[]; readonly cause: unknown };
 
 /**
  * Choisit la room de `attachment-status:updated` — et ne LÈVE JAMAIS (#4530).
@@ -117,21 +119,31 @@ type AudienceStatutPiece =
  * L'absence de préférence stockée reste PERMISSIVE (`!== false`) : ne rien
  * avoir réglé n'est pas un refus, et seul l'ÉCHEC de la lecture déclenche le
  * repli.
+ *
+ * Le Sang n'est pas un fantôme (#25217) : quand la trace ne part pas vers la
+ * conversation — retenue, ou réglage illisible — elle part aussi vers les Sangs
+ * du sujet qui en sont participants (`conversationBloodReaders`), comme la
+ * feuille relue à la demande les sert déjà (`readerTraceGate`).
  */
 const resolveAudienceStatutPiece = async (
   prisma: MessagesRouteDeps['prisma'],
   userId: string,
   conversationId: string
 ): Promise<AudienceStatutPiece> => {
+  const withBlood = async () => {
+    const blood = await conversationBloodReaders(prisma, {
+      subjectUserId: userId,
+      conversationId,
+      onError: (error) => logger.warn('Liens de Sang illisibles — le statut reste aux appareils du sujet', { error }),
+    });
+    return [ROOMS.user(userId), ...[...blood].map((id) => ROOMS.user(id))];
+  };
   try {
     const prefs = await loadPrivacyPreferencesCached(prisma, [userId]);
-    const diffuseAuxAutres = prefs.get(userId)?.showReadReceipts !== false;
-    return {
-      kind: 'lue',
-      room: diffuseAuxAutres ? ROOMS.conversation(conversationId) : ROOMS.user(userId),
-    };
+    if (sharesTrace(prefs.get(userId), 'mediaConsumption')) return { kind: 'lue', rooms: [ROOMS.conversation(conversationId)] };
+    return { kind: 'lue', rooms: await withBlood() };
   } catch (cause) {
-    return { kind: 'repli', room: ROOMS.user(userId), cause };
+    return { kind: 'repli', rooms: await withBlood(), cause };
   }
 };
 
@@ -873,7 +885,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
             logger.error(
               'Préférences de confidentialité illisibles — repli sur la room restrictive, l\'événement part quand même',
               audience.cause,
-              { userId, attachmentId, room: audience.room }
+              { userId, attachmentId, rooms: audience.rooms }
             );
           }
           // La position SERVIE prime sur le rapport brut : `served` n'existe
@@ -887,7 +899,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
             && durationMs !== undefined && durationMs > 0
             ? Math.min(100, Math.round((servedPositionMs / durationMs) * 100))
             : undefined;
-          socketIOManager.getIO().to(audience.room).emit(SERVER_EVENTS.ATTACHMENT_STATUS_UPDATED, {
+          const statut = {
             attachmentId,
             messageId: attachment.messageId,
             conversationId: attachment.message.conversationId,
@@ -898,7 +910,8 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
             ...(durationMs !== undefined && { durationMs }),
             ...(percentage !== undefined && { percentage }),
             ...(served !== undefined && { complete: served.complete })
-          });
+          };
+          audience.rooms.forEach((room) => socketIOManager.getIO().to(room).emit(SERVER_EVENTS.ATTACHMENT_STATUS_UPDATED, statut));
         }
       } catch (socketError) {
         // Ce `catch` ne couvre plus qu'un incident de TRANSPORT — la lecture de

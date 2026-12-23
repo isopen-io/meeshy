@@ -78,7 +78,8 @@ public fun BubbleFileRow(
         BubbleContactCardRow(file, onColor, onClick, transfers, modifier)
         return
     }
-    val badge = rememberVideoAutoDownloadBadge(file, remember(file, transfers) { transfers.badgeOf(file) })
+    val upload = rememberPieceUpload(file.attachmentId)
+    val badge = rememberVideoAutoDownloadBadge(file, remember(file, transfers, upload) { transfers.badgeOf(file, upload) })
     val actionLabel = when (badge) {
         is PieceBadge.Downloading -> stringResource(R.string.bubble_file_cancel)
         PieceBadge.Failed -> stringResource(R.string.bubble_file_download_failed)
@@ -86,6 +87,7 @@ public fun BubbleFileRow(
         else -> stringResource(R.string.bubble_file_open)
     }
     val stateText = badgeStateText(badge)
+    val transferBytes = badge.reading?.let { reading -> reading.doneBytes?.let { transferBytesText(it, reading.totalBytes) } }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(MeeshyRadius.sm))
@@ -102,40 +104,51 @@ public fun BubbleFileRow(
             .sizeFollowsContent(LocalReduceMotion.current),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DocumentFileCard(file = file, onColor = onColor, trailing = { FileBadgeView(badge = badge, onColor = onColor) })
+        DocumentFileCard(file = file, onColor = onColor, transferBytes = transferBytes, trailing = { FileBadgeView(badge = badge, onColor = onColor) })
     }
 }
 
-/** Où en est le téléchargement de la vidéo que la rangée a lancé ELLE-MÊME (#14652). */
-private enum class VideoAutoDownload { IDLE, RUNNING, DONE }
+/** Où en est la copie locale de la vidéo : pas encore lue sur le disque, absente, en route (#14652), ou là. */
+private enum class VideoCopy { UNKNOWN, ABSENT, ARRIVING, PRESENT }
 
 /**
  * La rangée d'une vidéo que la politique laisse descendre seule (#14652) la met dans le cache du lecteur dès qu'elle
- * paraît, et le dit par son badge : progression, puis « prêt ». Hors politique, le badge de l'hôte est rendu tel quel.
+ * paraît, et le dit par son badge : progression, puis « prêt ».
+ *
+ * Une vidéo DÉJÀ sur l'appareil est prête quelle que soit la politique (#25952) : celle qu'on vient d'envoyer (la place la
+ * montrait depuis son fichier local, que l'accusé n'a peut-être pas encore rangé) comme celle que le disque garde. Tant que
+ * le disque n'a pas répondu, aucun poids n'est annoncé et rien ne part sur le réseau.
  */
 @Composable
 internal fun rememberVideoAutoDownloadBadge(file: BubbleFile, hostBadge: PieceBadge): PieceBadge {
     val starts = bubbleAutoDownloadsVideo(LocalBubbleMediaAutoDownload.current, file, hostBadge)
     val prefetcher = rememberBubbleVideoPrefetcher()
-    var progress by remember(file.attachmentId, file.url) { mutableStateOf(VideoAutoDownload.IDLE) }
+    val continuity = remember { SentPieceContinuity() }
+    val sentFromHere = continuity.follows(file.isOnDevice, file.url)
+    var copy by remember(file.attachmentId, file.url) { mutableStateOf(VideoCopy.UNKNOWN) }
     val url = file.url
-    if (starts && url != null) {
-        LaunchedEffect(url) {
-            if (progress != VideoAutoDownload.IDLE) return@LaunchedEffect
-            progress = VideoAutoDownload.RUNNING
-            progress = if (prefetcher.prefetch(url)) VideoAutoDownload.DONE else VideoAutoDownload.IDLE
+    val asksTheDisk = file.isVideo && hostBadge is PieceBadge.Idle && !sentFromHere
+    if (asksTheDisk && url != null) {
+        LaunchedEffect(url, starts) {
+            if (copy == VideoCopy.UNKNOWN) copy = if (prefetcher.isOnDevice(url)) VideoCopy.PRESENT else VideoCopy.ABSENT
+            if (copy == VideoCopy.PRESENT) return@LaunchedEffect
+            copy = if (starts) VideoCopy.ARRIVING else VideoCopy.ABSENT
+            if (starts) copy = if (prefetcher.prefetch(url)) VideoCopy.PRESENT else VideoCopy.ABSENT
         }
     }
-    if (hostBadge !is PieceBadge.Idle) return hostBadge
-    return when (progress) {
-        VideoAutoDownload.IDLE -> hostBadge
-        VideoAutoDownload.RUNNING -> PieceBadge.Downloading(null)
-        VideoAutoDownload.DONE -> PieceBadge.Ready
+    if (hostBadge !is PieceBadge.Idle || !file.isVideo) return hostBadge
+    if (sentFromHere) return PieceBadge.Ready
+    return when (copy) {
+        VideoCopy.UNKNOWN -> PieceBadge.Idle(null)
+        VideoCopy.ABSENT -> hostBadge
+        VideoCopy.ARRIVING -> PieceBadge.Downloading(null)
+        VideoCopy.PRESENT -> PieceBadge.Ready
     }
 }
 
 @Composable
 private fun badgeStateText(badge: PieceBadge): String? = when (badge) {
+    is PieceBadge.Uploading -> badge.reading?.percent?.let { stringResource(R.string.bubble_send_progress_a11y, it) }
     is PieceBadge.Downloading -> badge.percent?.let { stringResource(R.string.bubble_file_downloading, it) }
         ?: stringResource(R.string.bubble_file_downloading_unknown)
     PieceBadge.Ready -> stringResource(R.string.bubble_file_ready)
@@ -149,6 +162,7 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
     val kind = when (badge) {
         is PieceBadge.Idle -> 1
         is PieceBadge.Downloading -> 2
+        is PieceBadge.Uploading -> 5
         PieceBadge.Ready -> 3
         PieceBadge.Failed -> 4
         else -> 0
@@ -171,6 +185,7 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
                 Icon(MeeshyIcons.ArrowDown, null, tint = onColor, modifier = Modifier.size(16.dp))
             }
             2 -> DownloadProgressRing((badge as? PieceBadge.Downloading)?.percent, onColor)
+            5 -> DownloadProgressRing(badge.reading?.percent, onColor, cancellable = false)
             3 -> BadgeDisc(onColor) {
                 Icon(MeeshyIcons.Check, null, tint = onColor, modifier = Modifier.size(16.dp))
             }
@@ -201,7 +216,7 @@ private fun BadgeDisc(onColor: Color, content: @Composable () -> Unit) {
  * porte la croix d'annulation au centre. Décoratif : la rangée porte déjà son nom accessible.
  */
 @Composable
-private fun DownloadProgressRing(percent: Int?, onColor: Color) {
+private fun DownloadProgressRing(percent: Int?, onColor: Color, cancellable: Boolean = true) {
     MeeshyProgressRing(
         progress = percent?.let { it / 100f },
         label = null,
@@ -209,7 +224,7 @@ private fun DownloadProgressRing(percent: Int?, onColor: Color) {
         tint = MeeshyProgressRingTint.Solid(onColor),
         showsPercent = false,
         sweeps = percent == null,
-        center = if (percent != null) {
+        center = if (percent != null && cancellable) {
             { Icon(MeeshyIcons.Close, null, tint = onColor, modifier = Modifier.size(DOWNLOAD_RING_CROSS)) }
         } else {
             null

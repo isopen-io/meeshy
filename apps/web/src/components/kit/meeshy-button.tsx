@@ -33,6 +33,7 @@ const CLOCK_GLYPH = (
 
 export type MeeshyButtonProps = {
   readonly title: string;
+  readonly accessibilityLabel?: string | undefined;
   readonly onPress?: (() => void) | undefined;
   readonly glyph?: ReactNode;
   readonly trailing?: ReactNode;
@@ -41,6 +42,10 @@ export type MeeshyButtonProps = {
   readonly shape?: MeeshyButtonShape | undefined;
   readonly width?: MeeshyButtonWidth | undefined;
   readonly tint?: string | undefined;
+  /** L'encre lisible sur la teinte du fond plein de l'accent, donnée par l'hôte (`var(--accent-ink)`) ; sans elle, l'indigo profond. */
+  readonly tintInk?: string | undefined;
+  /** Une bascule : son état se dit par `aria-pressed` (le trait `.isSelected` de `MeeshyGlassButtonActivation.selected`, iOS). */
+  readonly toggled?: boolean | undefined;
   readonly isDestructive?: boolean | undefined;
   readonly isPending?: boolean | undefined;
   readonly pendingLabel?: string | undefined;
@@ -73,6 +78,7 @@ const describedBy = (ids: readonly (string | null)[]): string | undefined => {
 
 export function MeeshyButton({
   title,
+  accessibilityLabel,
   onPress,
   glyph,
   trailing,
@@ -81,6 +87,8 @@ export function MeeshyButton({
   shape = 'capsule',
   width = 'fit',
   tint,
+  tintInk,
+  toggled,
   isDestructive,
   isPending = false,
   pendingLabel,
@@ -100,10 +108,13 @@ export function MeeshyButton({
   const host = useMeeshyGlassHost();
   const hold = useHold(onHoldChange);
   const isHold = shape === 'hold';
-  const recipe = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive });
+  const isTinted = tint !== undefined;
+  const measured = meeshyButtonRecipe({ kind, size, shape, scheme, isPressed, isEnabled: !disabled, isPending, isDeferred, isDestructive, isTinted, hasTintInk: tintInk !== undefined });
+  /* Le verre de thème est clair en clair : l'encre blanche des médias y disparaîtrait. */
+  const recipe = measured.ink === 'onMedia' && host.tone === 'theme' ? { ...measured, ink: 'themeInk' as const } : measured;
   const glass =
     recipe.kind === 'glass'
-      ? meeshyGlassRecipe({ tone: host.tone, tint: null, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })
+      ? meeshyGlassRecipe({ tone: host.tone, tint: null, isTinted, isInteractive: recipe.isActionEnabled, isPressed: isPressed && recipe.isActionEnabled, isNested: host.nested, material: host.opaque ? 'opaque' : 'drawn' })
       : null;
   const reasonId = disabled && disabledReason !== undefined ? `${identity}-reason` : null;
   const busyId = isPending && pendingLabel !== undefined ? `${identity}-busy` : null;
@@ -159,28 +170,27 @@ export function MeeshyButton({
   };
 
   const classes = ['kit-button', ...(glass === null ? [] : [glass.className]), ...(className === undefined ? [] : [className])].join(' ');
-  const glyphSlot = isPending ? BUSY_GLYPH : glyph;
-  const hasGlyphSlot = glyphSlot !== undefined && glyphSlot !== null;
 
   return (
     <button
       type="button"
       {...(glass === null ? {} : glass.attributes)}
       className={classes}
-      style={meeshyButtonStyle(recipe, tint, width)}
+      style={meeshyButtonStyle(recipe, tint, width, tintInk)}
       data-kit-button=""
       data-kind={recipe.kind}
       data-shape={recipe.shape}
       data-size={recipe.shape === 'capsule' ? String(size ?? 50) : recipe.shape}
       data-width={width}
+      {...(glass !== null && isTinted ? { 'data-kit-button-tinted': '' } : {})}
       {...(isPressed && recipe.isActionEnabled ? { 'data-pressed': '' } : {})}
       {...(holdState === undefined ? {} : { 'data-hold-state': holdState })}
       aria-busy={isPending ? 'true' : undefined}
       aria-disabled={disabled ? 'true' : undefined}
-      aria-label={isNamedByLabel ? title : undefined}
+      aria-label={accessibilityLabel ?? (isNamedByLabel ? title : undefined)}
       aria-describedby={describedBy([reasonId, busyId, deferredId])}
       aria-keyshortcuts={shortcut}
-      aria-pressed={isHold ? heldNow : undefined}
+      aria-pressed={isHold ? heldNow : toggled}
       onClick={onClick}
       onPointerDown={onPointerDown}
       onPointerUp={release}
@@ -191,20 +201,7 @@ export function MeeshyButton({
       onKeyUp={onKeyUp}
       {...data}
     >
-      <span className="kit-button__veil" aria-hidden="true" />
-      <span className="kit-button__body">
-        {hasGlyphSlot ? (
-          <span className="kit-button__glyph" aria-hidden="true" {...(isPending ? { 'data-kit-button-busy': '' } : {})}>
-            {glyphSlot}
-          </span>
-        ) : null}
-        {shape === 'capsule' ? <span className="kit-button__title">{title}</span> : null}
-        {trailing === undefined || trailing === null ? null : (
-          <span className="kit-button__trailing" aria-hidden="true">
-            {trailing}
-          </span>
-        )}
-      </span>
+      <MeeshyButtonLabel title={shape === 'capsule' ? title : null} glyph={isPending ? BUSY_GLYPH : glyph} isBusy={isPending} trailing={trailing} />
       {isDeferred ? (
         <span className="kit-button__deferred" aria-hidden="true" data-kit-button-deferred="">
           {CLOCK_GLYPH}
@@ -228,6 +225,63 @@ export function MeeshyButton({
     </button>
   );
 }
+
+export type MeeshyButtonLabelProps = {
+  readonly title: string | null;
+  readonly glyph?: ReactNode;
+  readonly trailing?: ReactNode;
+  readonly isBusy?: boolean | undefined;
+};
+
+/** Le voile d'appui et le corps du bouton — glyphe, titre, fin —, que `MeeshyButton` pose et qu'un lien habillé par `meeshyButtonLinkProps` reprend. */
+export function MeeshyButtonLabel({ title, glyph, trailing, isBusy = false }: MeeshyButtonLabelProps) {
+  return (
+    <>
+      <span className="kit-button__veil" aria-hidden="true" />
+      <span className="kit-button__body">
+        {glyph === undefined || glyph === null ? null : (
+          <span className="kit-button__glyph" aria-hidden="true" {...(isBusy ? { 'data-kit-button-busy': '' } : {})}>
+            {glyph}
+          </span>
+        )}
+        {title === null ? null : <span className="kit-button__title">{title}</span>}
+        {trailing === undefined || trailing === null ? null : (
+          <span className="kit-button__trailing" aria-hidden="true">
+            {trailing}
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
+export type MeeshyButtonLinkInput = {
+  readonly kind?: MeeshyButtonKind | undefined;
+  readonly size?: MeeshyButtonSize | undefined;
+  readonly width?: MeeshyButtonWidth | undefined;
+  readonly tint?: string | undefined;
+  readonly scheme?: 'dark' | 'light' | undefined;
+  readonly className?: string | undefined;
+};
+
+/**
+ * LA TENUE DU BOUTON POSÉE SUR UN LIEN (#25804) — une navigation reste un lien
+ * (`<a>`, le `Link` du routeur), mais se dessine comme la capsule du kit : mêmes
+ * classes, mêmes rôles, mêmes mesures. Le genre `glass` n'y est pas offert : le
+ * verre se demande au composant, jamais à une tenue.
+ */
+export const meeshyButtonLinkProps = ({ kind, size, width = 'fit', tint, scheme, className }: MeeshyButtonLinkInput) => {
+  const recipe = meeshyButtonRecipe({ kind: kind === 'glass' ? 'tinted' : kind, size, scheme, isTinted: tint !== undefined });
+  return {
+    className: className === undefined ? 'kit-button' : `kit-button ${className}`,
+    style: meeshyButtonStyle(recipe, tint, width),
+    'data-kit-button': '',
+    'data-kind': recipe.kind,
+    'data-shape': recipe.shape,
+    'data-size': String(size ?? 50),
+    'data-width': width,
+  } as const;
+};
 
 export type MeeshyButtonPairProps = {
   readonly primary: ReactNode;

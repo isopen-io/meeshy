@@ -39,9 +39,14 @@ extension OutboxDispatcher {
     func reconcileSuccessfulMessageSend(
         clientMessageId: String,
         serverId: String,
-        conversationId: String
+        conversationId: String,
+        uploaded: [TusUploadResult] = []
     ) async {
         let store = await persistence()
+        await bestEffort("outbox.settleAttachments", category: .messages) {
+            try await store.settleSentAttachments(
+                localId: clientMessageId, uploaded: uploaded.map { $0.toMessageAttachment(uploadedBy: "") })
+        }
         do {
             _ = try await store.applyEvent(
                 localId: clientMessageId,
@@ -181,7 +186,7 @@ extension OutboxDispatcher {
                 }
 
                 let uploader = await replayUploader(baseURL: baseURL, for: item.clientMessageId, stored: pendingAudioPaths)
-                var uploadedIds: [String] = []
+                var uploaded: [TusUploadResult] = []
                 var firstUploadErrorAudio: Error?
 
                 for (index, stored) in pendingAudioPaths.enumerated() {
@@ -192,11 +197,11 @@ extension OutboxDispatcher {
                     }
                     do {
                         let tusResult = try await uploader.uploadFile(
-                            fileURL: URL(fileURLWithPath: absolutePath),
-                            mimeType: "audio/mp4",
-                            credential: credential, provenance: item.mediaProvenance(at: index), fileName: item.originalMediaName(at: index)
+                            fileURL: URL(fileURLWithPath: absolutePath), mimeType: "audio/mp4",
+                            credential: credential, provenance: item.mediaProvenance(at: index), fileName: item.originalMediaName(at: index),
+                            progressTag: PieceTransferLaw.uploadKey(ofFile: URL(fileURLWithPath: absolutePath)), keepsLocalCopy: item.keepsLocalCopies
                         )
-                        uploadedIds.append(tusResult.id)
+                        uploaded.append(tusResult)
                     } catch {
                         logger.error("Audio track TUS upload failed (best-effort skip): \(error.localizedDescription, privacy: .public)")
                         if firstUploadErrorAudio == nil { firstUploadErrorAudio = error }
@@ -204,15 +209,15 @@ extension OutboxDispatcher {
                 }
 
                 try Self.requireCompleteUpload(
-                    uploadedIds: uploadedIds, firstUploadError: firstUploadErrorAudio,
+                    uploadedIds: uploaded.map(\.id), firstUploadError: firstUploadErrorAudio,
                     emptyDescription: "No audio track uploaded for offline audio dispatch")
 
-                let serverId = try await replayUploadedAttachments(item, uploadedIds: uploadedIds, kind: "audio")
+                let serverId = try await replayUploadedAttachments(item, uploadedIds: uploaded.map(\.id), kind: "audio")
 
                 await reconcileSuccessfulMessageSend(
                     clientMessageId: item.clientMessageId,
                     serverId: serverId,
-                    conversationId: item.conversationId
+                    conversationId: item.conversationId, uploaded: uploaded
                 )
                 return
             }
@@ -238,7 +243,7 @@ extension OutboxDispatcher {
                 }
 
                 let uploader = await replayUploader(baseURL: baseURL, for: item.clientMessageId, stored: pendingMediaPaths)
-                var uploadedIds: [String] = []
+                var uploaded: [TusUploadResult] = []
                 var firstUploadErrorMedia: Error?
 
                 for (index, stored) in pendingMediaPaths.enumerated() {
@@ -251,11 +256,11 @@ extension OutboxDispatcher {
                         let mime = MimeTypeResolver.mimeType(
                             forExtension: URL(fileURLWithPath: absolutePath).pathExtension)
                         let tusResult = try await MessageAttachmentUpload.uploadMessageAttachment(
-                            with: uploader, fileURL: URL(fileURLWithPath: absolutePath),
-                            mimeType: mime,
-                            credential: credential, provenance: item.mediaProvenance(at: index), fileName: item.originalMediaName(at: index)
+                            with: uploader, fileURL: URL(fileURLWithPath: absolutePath), mimeType: mime,
+                            credential: credential, provenance: item.mediaProvenance(at: index), fileName: item.originalMediaName(at: index),
+                            progressTag: PieceTransferLaw.uploadKey(ofFile: URL(fileURLWithPath: absolutePath)), keepsLocalCopy: item.keepsLocalCopies
                         )
-                        uploadedIds.append(tusResult.id)
+                        uploaded.append(tusResult)
                     } catch {
                         logger.error("Media TUS upload failed (best-effort skip): \(error.localizedDescription, privacy: .public)")
                         if firstUploadErrorMedia == nil { firstUploadErrorMedia = error }
@@ -263,15 +268,15 @@ extension OutboxDispatcher {
                 }
 
                 try Self.requireCompleteUpload(
-                    uploadedIds: uploadedIds, firstUploadError: firstUploadErrorMedia,
+                    uploadedIds: uploaded.map(\.id), firstUploadError: firstUploadErrorMedia,
                     emptyDescription: "No media uploaded for offline media dispatch")
 
-                let serverId = try await replayUploadedAttachments(item, uploadedIds: uploadedIds, kind: "media")
+                let serverId = try await replayUploadedAttachments(item, uploadedIds: uploaded.map(\.id), kind: "media")
 
                 await reconcileSuccessfulMessageSend(
                     clientMessageId: item.clientMessageId,
                     serverId: serverId,
-                    conversationId: item.conversationId
+                    conversationId: item.conversationId, uploaded: uploaded
                 )
                 return
             }

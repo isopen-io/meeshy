@@ -12,11 +12,14 @@ import { usePops } from '@/lib/view/use-pops';
 import '@/styles/kit-motion.css';
 import '@/styles/viewer-chrome.css';
 
-import { PeerAvatar } from './peer-avatar';
+import { DeferredPeerAvatar } from './deferred-peer-avatar';
 import type { SoundCreditControl } from './background-sound-credit';
 import { CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph, GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
+import { preloadImager, useImagerGesture } from './imager-wand';
+import { MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
+import { meeshyGlassRecipe } from './kit/meeshy-glass-recipe';
 import { PersonName } from './person-name';
 import { RollingCount } from './toggle-pop';
 
@@ -45,8 +48,12 @@ const BackgroundSoundCredit = lazy(() => import('./background-sound-credit'));
  * coupure, « Répondre » tapé dans le tiers droit ferait AUSSI avancer.
  */
 
-/** La matière de tout ce qui flotte SUR le média — le verre sombre mesuré AA contre du blanc pur (`glass.css`). */
-export const VIEWER_GLASS = 'glass-call';
+/**
+ * La matière de tout ce qui flotte SUR le média et n'est pas un disque
+ * (capsules, traînée, anneau) — le verre du kit au ton `onLight`, celui du pire
+ * cas d'une visionneuse : du blanc pur passant dessous (#21548).
+ */
+export const VIEWER_GLASS = meeshyGlassRecipe({ tone: 'onLight' });
 
 type Placement = 'overlay' | 'corridor' | 'floating';
 
@@ -117,7 +124,7 @@ export function ViewerIdentity({
   );
   return (
     <div data-viewer-identity="" className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2" onPointerDown={stop}>
-      <PeerAvatar
+      <DeferredPeerAvatar
         presenceKey={identity.presenceKey}
         ringRef={identity.ringRef}
         initials={identity.initials}
@@ -162,9 +169,7 @@ export function ViewerExitButton({ exit }: { readonly exit: ViewerExit }) {
       {...HALT}
       className={`${CHROME_ACTION_HIT_CLASS} pointer-events-auto`}
     >
-      <span className={`${VIEWER_GLASS} viewer-disc grid place-items-center rounded-full`}>
-        {exit.kind === 'close' ? <Glyph name="x" size={16} /> : <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />}
-      </span>
+      <ViewerDisc glyph={exit.kind === 'close' ? <Glyph name="x" size={16} /> : <Glyph name="caretLeft" size={20} className="rtl:-scale-x-100" />} />
     </button>
   );
 }
@@ -176,6 +181,8 @@ export type ViewerAction = {
   readonly glyph: ReactNode;
   /** Absent ⇒ le bouton n'est pas rendu (loi 4). */
   readonly onPress?: (() => void) | undefined;
+  /** « Imager rapide » (#25596) : l'appui long, le clic droit, la touche menu ou Maj+F10 — `useImagerGesture`. */
+  readonly onPressQuick?: (() => void) | undefined;
   /** Bascule (réaction posée, muet) — `aria-pressed`, jamais un libellé qui change. */
   readonly pressed?: boolean | undefined;
   readonly busy?: boolean | undefined;
@@ -212,11 +219,71 @@ function DiscEffects({ glow, contour }: { readonly glow: string | undefined; rea
   );
 }
 
+/** La capsule posée sur le disque (code langue, vitesse) — `aria-hidden`, au coin de début. */
+export function ViewerDiscBadge({ text }: { readonly text: string }) {
+  return (
+    <span
+      data-viewer-badge=""
+      aria-hidden="true"
+      className="absolute -top-1 -start-1 rounded-menu px-1 text-mini font-semibold leading-tight tabular-nums text-ios-on-brand"
+      style={{ background: 'var(--accent, var(--color-ios-brand))' }}
+    >
+      {text}
+    </span>
+  );
+}
+
+/**
+ * **LE DISQUE DES VISIONNEUSES EST LA FACE DE VERRE DU KIT** (#21548, #21632)
+ * — 40 de verre dans 44 de cible (la marge et la `::before` du kit), posé en
+ * ENFANT DIRECT de son bouton : il s'enfonce sous le doigt par la règle du kit,
+ * jamais par une règle d'ici. Ton `onLight` : le pire cas d'une visionneuse,
+ * du blanc pur passant dessous, garde le glyphe au-dessus d'AA.
+ */
+export function ViewerDisc({
+  glyph,
+  ink,
+  busy = false,
+  pops = 0,
+  glow,
+  contour,
+  badge,
+}: {
+  readonly glyph: ReactNode;
+  readonly ink?: string | undefined;
+  readonly busy?: boolean | undefined;
+  /** Change ⇒ le disque rebondit (`usePops`). */
+  readonly pops?: number;
+  readonly glow?: string | undefined;
+  readonly contour?: string | undefined;
+  readonly badge?: string | null | undefined;
+}) {
+  return (
+    <MeeshyGlassButtonFace
+      key={pops}
+      size={40}
+      tone="onLight"
+      glyph={glyph}
+      glyphTint={ink}
+      disabled={busy}
+      className={`viewer-disc${pops === 0 ? '' : ' viewer-disc-pop'}`}
+      data={{ 'data-viewer-disc': '', ...(pops === 0 ? {} : { 'data-viewer-pop': '' }), ...(glow === undefined ? {} : { 'data-viewer-glow': '' }) }}
+      decor={
+        <>
+          <DiscEffects glow={glow} contour={contour} />
+          {badge === undefined || badge === null ? null : <ViewerDiscBadge text={badge} />}
+        </>
+      }
+    />
+  );
+}
+
 export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
   const pops = usePops(item.glow !== undefined || item.contour !== undefined || item.ink !== undefined);
+  const gesture = useImagerGesture({ onImager: item.onPress, onImagerQuick: item.onPress === undefined ? undefined : item.onPressQuick });
   if (item.onPress === undefined) return null;
   const count = shownCount(item.count);
-  const onPress = item.onPress;
+  const { onPointerDown, onPointerUp, ...quick } = gesture.quick;
   return (
     <button
       ref={item.buttonRef}
@@ -227,36 +294,23 @@ export function ViewerActionButton({ item }: { readonly item: ViewerAction }) {
       {...(item.pressed === undefined ? {} : { 'aria-pressed': item.pressed })}
       {...(item.busy === true ? { 'aria-busy': true } : {})}
       disabled={item.busy === true}
+      {...(item.action === 'imager' ? { onPointerDownCapture: preloadImager } : {})}
+      {...quick}
       onClick={(event) => {
         event.stopPropagation();
-        onPress();
+        gesture.onClick();
       }}
-      {...HALT}
+      onPointerDown={(event) => {
+        stop(event);
+        onPointerDown?.(event);
+      }}
+      onPointerUp={(event) => {
+        stop(event);
+        onPointerUp?.(event);
+      }}
       className="pointer-events-auto flex min-w-11 flex-col items-center gap-1 rounded-chip"
     >
-      <span className="grid size-11 place-items-center">
-        <span
-          key={pops}
-          data-viewer-disc=""
-          {...(item.glow === undefined ? {} : { 'data-viewer-glow': '' })}
-          {...(pops === 0 ? {} : { 'data-viewer-pop': '' })}
-          className={`${VIEWER_GLASS} viewer-disc relative grid place-items-center rounded-full${pops === 0 ? '' : ' viewer-disc-pop'}`}
-          style={{ ...(item.ink === undefined ? {} : { color: item.ink }), ...(item.busy === true ? { opacity: 0.5 } : {}) }}
-        >
-          <DiscEffects glow={item.glow} contour={item.contour} />
-          {item.glyph}
-          {item.badge === undefined || item.badge === null ? null : (
-            <span
-              data-viewer-badge=""
-              aria-hidden="true"
-              className="absolute -top-1 -start-1 rounded-menu px-1 text-mini font-semibold leading-tight tabular-nums text-ios-on-brand"
-              style={{ background: 'var(--accent, var(--color-ios-brand))' }}
-            >
-              {item.badge}
-            </span>
-          )}
-        </span>
-      </span>
+      <ViewerDisc glyph={item.glyph} ink={item.ink} busy={item.busy} pops={pops + gesture.quickCount} glow={item.glow} contour={item.contour} badge={item.badge} />
       {count === undefined ? null : (
         <>
           <span className="sr-only">{item.label}</span>

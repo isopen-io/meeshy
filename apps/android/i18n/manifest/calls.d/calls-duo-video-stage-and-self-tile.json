@@ -5,48 +5,76 @@
       "resDir": "feature/calls/src/main/res",
       "entries": [
         {
+          "catalog": "app",
+          "iosKey": "call.video.remoteOff",
           "androidName": "call_stage_remote_off",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_stage_remote_connecting",
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.video.active",
           "androidName": "call_stage_remote_live",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.status.peer.muted",
           "androidName": "call_stage_peer_muted",
+          "status": "adopted"
+        },
+        {
+          "androidName": "call_stage_network_lost",
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.status.peer.network",
           "androidName": "call_stage_peer_network",
+          "status": "adopted"
+        },
+        {
+          "androidName": "call_stage_peer_reconnecting",
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.status.signaling",
           "androidName": "call_stage_signaling",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.pip.swap",
           "androidName": "call_stage_tile_swap",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.pip.swap.hint",
           "androidName": "call_stage_tile_swap_hint",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.pip.size.small",
           "androidName": "call_stage_tile_small",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.pip.size.medium",
           "androidName": "call_stage_tile_medium",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
+          "catalog": "app",
+          "iosKey": "call.pip.size.large",
           "androidName": "call_stage_tile_large",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "androidName": "call_stage_video_paused",

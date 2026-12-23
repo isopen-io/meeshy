@@ -17,7 +17,10 @@ struct PostDetailView: View {
     /// du parent puis défile jusqu'à ce fil (la réponse y apparaît).
     var targetParentCommentId: String?
 
-    @State var showsReactionPalette = false
+    @State var reactionPalette = ReactionPaletteState()
+    @Environment(\.accessibilityReduceMotion) var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @StateObject var viewModel = PostDetailViewModel()
     /// Autocomplétion @mention pour le composer de commentaire — contexte `.post`,
     /// donc le backend suggère l'auteur du post, les personnes ayant commenté, puis
@@ -367,7 +370,7 @@ struct PostDetailView: View {
     }
 
     var body: some View {
-        detailPresentations(heartLiveSync(detailScreen))
+        detailPresentations(heartLiveSync(detailScreen)).modifier(MediaZoomScope())
     }
 
     private var detailScreen: some View {
@@ -478,20 +481,22 @@ struct PostDetailView: View {
                     Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                 }, onRemove: nil)
             } else {
-                PostDetailLinkMenuItems(post: displayPost, sent: $sentPost) { await mintShareLink() }
-                // Dans un MENU, c'est le NOM qui porte l'état du favori — un lecteur
-                // d'écran y entend des commandes, pas des interrupteurs (253i, #4266) ;
-                // la barre d'action de ce fichier varie sur ces mêmes clés.
-                PostSaveMenuItems(
-                    title: canSaveMedia
-                        ? String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main)
-                        : (isPostBookmarked
-                            ? String(localized: "a11y.post.bookmark_remove", defaultValue: "Retirer des favoris", bundle: .main)
-                            : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)),
-                    systemImage: canSaveMedia ? "arrow.down.to.line" : (isPostBookmarked ? "bookmark.fill" : "bookmark"),
-                    save: { canSaveMedia ? requestSaveMedia() : toggleDetailBookmark() },
-                    post: displayPost, coordinator: mediaSaveCoordinator
-                )
+                PostDetailLinkMenuItems { await mintShareLink() }
+                // Le favori, « Envoyer » et « Imager » ont leur bouton dans la barre
+                // d'action : le ⋯ ne garde que « Sauvegarder » le média et « Ajouter
+                // au Kernel » (#21859).
+                let keepInKernel = displayPost.flatMap { PostSaveAction.keepInKernelAction(for: $0, coordinator: mediaSaveCoordinator) }
+                if canSaveMedia {
+                    PostSaveMenuItems(
+                        title: String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main),
+                        systemImage: "arrow.down.to.line",
+                        save: requestSaveMedia,
+                        imager: nil,
+                        keepInKernel: keepInKernel
+                    )
+                } else {
+                    KernelKeepMenuButton(action: keepInKernel)
+                }
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
                     Button {
@@ -526,12 +531,12 @@ struct PostDetailView: View {
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(theme.textPrimary)
                 .frame(width: 36, height: 36)
-                .background(Circle().fill(theme.inputBackground.opacity(0.6)))
+                .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
                 .meeshyTapTarget()
                 .padding(-MeeshyTapTarget.inset(forVisualSide: 36))
         }
         .accessibilityLabel(String(localized: "a11y.post.more_options", defaultValue: "Plus d'options", bundle: .main))
-        .accessibilityHint(String(localized: "a11y.post.more_options.hint", defaultValue: "Copier le lien, partager, signaler", bundle: .main))
+        .accessibilityHint(String(localized: "a11y.post.more_options.hint", defaultValue: "Copier le lien, sauvegarder, signaler", bundle: .main))
     }
 
 

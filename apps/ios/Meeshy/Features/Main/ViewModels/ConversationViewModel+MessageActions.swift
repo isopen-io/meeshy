@@ -256,14 +256,8 @@ extension ConversationViewModel {
 
     func evictViewOnceMedia(message: Message) {
         for attachment in message.attachments {
-            let urls = [attachment.fileUrl, attachment.thumbnailUrl].compactMap { $0 }.filter { !$0.isEmpty }
-            for urlStr in urls {
-                Task {
-                    let resolved = MeeshyConfig.resolveMediaURL(urlStr)?.absoluteString ?? urlStr
-                    await CacheCoordinator.shared.images.remove(for: resolved)
-                    await CacheCoordinator.shared.video.remove(for: resolved)
-                    await CacheCoordinator.shared.audio.remove(for: resolved)
-                }
+            for address in [attachment.fileUrl, attachment.thumbnailUrl].compactMap({ $0 }) where !address.isEmpty {
+                Task { await CacheCoordinator.shared.forgetMedia(at: address) }
             }
         }
     }

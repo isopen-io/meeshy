@@ -8,6 +8,9 @@ import { leagueFriendsFixture, leagueWeekFixture } from '@/lib/api/game-v2-queri
 import { buttonNamed, createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { ProgressionError } from '@/routes/progression-parts';
+
+import { GameArchiveRetry } from './game-archive';
 import { GameFriendsLeague } from './game-friends-league';
 import { GameLeague, type GameLeagueProps } from './game-league';
 
@@ -52,6 +55,10 @@ const props = (patch: Partial<GameLeagueProps> = {}): GameLeagueProps => ({
  */
 describe('une ligue ouverte', () => {
   const page = renderToStaticMarkup(<GameLeague {...props()} />);
+
+  test('comme iOS : la semaine en titre de carte (#25400)', () => {
+    expect(page).toMatch(/id="game-league-title" class="text-body font-bold"/);
+  });
 
   test('la gemme, le nom de la ligue, le rang et la zone', () => {
     expect(page).toContain('data-game-league-gem="jade"');
@@ -99,6 +106,16 @@ describe('les états d’attente', () => {
     const html = renderToStaticMarkup(<GameLeague {...props({ week: { status: 'loading' } })} />);
     expect(html).toContain('data-game-skeleton');
     expect(html).not.toContain('data-game-standing=');
+  });
+
+  test('le classement et la ligue entre amis attendent en squelettes du kit (#25400)', () => {
+    const host = document.createElement('div');
+    host.innerHTML =
+      renderToStaticMarkup(<GameLeague {...props({ week: { status: 'loading' } })} />) +
+      renderToStaticMarkup(<GameFriendsLeague state={{ status: 'loading' }} names={new Map()} now={NOW} onRetry={() => undefined} />);
+    const skeletons = [...host.querySelectorAll('[data-game-skeleton]')];
+    expect(skeletons).toHaveLength(2);
+    for (const skeleton of skeletons) expect(skeleton.querySelectorAll('[data-kit-skeleton]').length).toBeGreaterThan(2);
   });
 
   test('le classement en erreur : le message et « Réessayer »', async () => {
@@ -158,11 +175,13 @@ describe('le nom choisi est FERMÉ tant que la modération ne l’est pas (confo
     expect(host.querySelector('#game-league-pseudonym') === null).toBe(true);
     expect(host.querySelector('[data-game-pseudonym-submit]') === null).toBe(true);
     expect(host.querySelector('[data-game-league-leave]') === null).toBe(false);
+    expect(host.querySelector('[data-game-league-leave]')?.getAttribute('data-kind')).toBe('text');
   });
 
   test('hors ligne, rejoindre reste suspendu', async () => {
     const host = await mount(<GameLeague {...asking} online={false} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-pseudonym-submit]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('data-kind')).toBe('glass');
   });
 });
 
@@ -200,7 +219,8 @@ describe('le consentement et le pseudonyme (nom choisi ouvert)', () => {
 
   test('hors ligne : le geste est suspendu et le dit', async () => {
     const host = await mount(<GameLeague {...asking} online={false} />);
-    expect(host.querySelector<HTMLButtonElement>('[data-game-pseudonym-submit]')?.disabled).toBe(true);
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('aria-disabled')).toBe('true');
+    expect(host.querySelector('[data-game-pseudonym-submit]')?.getAttribute('data-kind')).toBe('glass');
     expect(host.textContent).toContain('Hors ligne');
   });
 
@@ -242,5 +262,30 @@ describe('la ligue entre amis', () => {
   test('seul dans la ligue : on invite à ajouter des amis', () => {
     const solo = { ...leagueFriendsFixture(), entries: leagueFriendsFixture().entries.filter((entry) => entry.isMe) };
     expect(text(renderToStaticMarkup(<GameFriendsLeague state={{ status: 'ready', data: solo }} names={names} now={NOW} onRetry={() => undefined} />))).toContain('Ajoute des amis');
+  });
+});
+
+describe('« Réessayer » est un bouton du kit, partout dans le Jeu (#25400)', () => {
+  const host = (html: string): HTMLElement => {
+    const node = document.createElement('div');
+    node.innerHTML = html;
+    return node;
+  };
+
+  test('le classement, la ligue entre amis et les archives : un bouton de verre du kit', () => {
+    const shown = host(
+      renderToStaticMarkup(<GameLeague {...props({ week: { status: 'error', message: 'panne' } })} />) +
+        renderToStaticMarkup(<GameFriendsLeague state={{ status: 'error', message: 'panne' }} names={new Map()} now={NOW} onRetry={() => undefined} />) +
+        renderToStaticMarkup(<GameArchiveRetry id="archive" message="panne" onRetry={() => undefined} />),
+    );
+    const retries = [...shown.querySelectorAll('[role="alert"] button')];
+    expect(retries).toHaveLength(3);
+    for (const retry of retries) expect({ kit: retry.getAttribute('data-kit-button'), kind: retry.getAttribute('data-kind') }).toEqual({ kit: '', kind: 'glass' });
+    expect(shown.querySelector('[data-game-archive-retry]')?.getAttribute('data-kind')).toBe('glass');
+  });
+
+  test('l’erreur de Progression : le bouton principal du kit', () => {
+    const shown = host(renderToStaticMarkup(<ProgressionError message="panne" online onRetry={() => undefined} />));
+    expect(shown.querySelector('button')?.getAttribute('data-kind')).toBe('primary');
   });
 });

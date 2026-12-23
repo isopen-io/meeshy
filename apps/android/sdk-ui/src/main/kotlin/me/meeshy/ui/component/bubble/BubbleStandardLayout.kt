@@ -1,5 +1,7 @@
 package me.meeshy.ui.component.bubble
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,8 +23,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -43,11 +47,14 @@ import me.meeshy.sdk.model.BubbleSecondaryPanel
 import me.meeshy.sdk.model.RetryBarState
 import me.meeshy.sdk.model.BubbleSkinLaw
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.chat.ThreadSettleCurve
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.layout.LocalMeeshyWindowInfo
 import me.meeshy.ui.layout.bubbleWidthCap
 import me.meeshy.ui.layout.currentWindowWidthClass
+import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -338,7 +345,7 @@ private fun hasReactionsOverlay(content: BubbleContent): Boolean =
 /**
  * Pose la bande de réactions HORS de la bulle, à cheval sur son bord bas (iOS
  * `BubbleReactionsOverlay`) : coin bas côté centre — à droite d'une bulle reçue, à gauche d'une
- * bulle envoyée — décalée de 4 dp vers l'extérieur et de 18 dp vers le bas.
+ * bulle envoyée — ou à gauche dès qu'elle porte le smiley d'ajout (#25759), décalée de 4 dp vers l'extérieur et de 18 dp vers le bas.
  */
 @Composable
 private fun BubbleReactionsAnchor(
@@ -347,14 +354,20 @@ private fun BubbleReactionsAnchor(
     callbacks: BubbleCallbacks,
     bubble: @Composable () -> Unit,
 ) {
-    if (!hasReactionsOverlay(content)) {
-        bubble()
-        return
-    }
-    val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
+    val showsAdd = !content.isDeleted && !content.isOutgoing && content.isLastReceivedMessage
+    val addPresence = rememberAddButtonPresence(showsAdd)
+    // Le (+) qui part reste peint le temps de son fondu : la bande garde sa géométrie jusqu'au bout.
+    val holdsAdd = !addPresence.isGone
+    val startsLeft = content.isOutgoing || showsAdd
+    // Sans (+), les pastilles d'une bulle reçue rejoignent le coin droit : elles y glissent, elles n'y sautent pas.
+    val side by animateFloatAsState(
+        targetValue = if (startsLeft) -1f else 1f,
+        animationSpec = meeshySpec(LocalReduceMotion.current, tween(ThreadSettleCurve.DURATION_MILLIS, easing = ThreadSettleEasing)),
+        label = "reactions-side",
+    )
     Box {
         bubble()
-        ReactionStrip(
+        if (hasReactionsOverlay(content) || holdsAdd) ReactionStrip(
             reactions = content.reactions,
             accent = accent,
             showsAddButton = showsAdd,
@@ -363,14 +376,15 @@ private fun BubbleReactionsAnchor(
             onAddReaction = callbacks.onAddReaction,
             messageId = content.messageId,
             onOpenReactPicker = callbacks.onOpenReactPicker,
-            expandsAddHit = showsAdd,
+            expandsAddHit = holdsAdd,
+            addPresence = addPresence,
             modifier = Modifier
-                .align(if (content.isOutgoing) Alignment.BottomStart else Alignment.BottomEnd)
+                .align(BiasAlignment(horizontalBias = side, verticalBias = 1f))
                 .offset(
-                    x = if (content.isOutgoing) (-4).dp else 4.dp,
+                    x = 4.dp * side - if (showsAdd) AddHitInset else 0.dp,
                     // La cible de 40 dp du smiley grandit la bande d'autant au-dessus ET au-dessous : la descendre de
                     // ce surplus garde son centre là où iOS le pose (7 dp sous le bord), sous l'heure (#21927).
-                    y = if (showsAdd) ReactionsRestingOffset + AddHitOverflow else ReactionsRestingOffset,
+                    y = if (holdsAdd) ReactionsRestingOffset + AddHitOverflow else ReactionsRestingOffset,
                 ),
         )
     }

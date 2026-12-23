@@ -8,6 +8,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useAutoDownload } from '@/lib/media/use-auto-download';
 import { firstFrameSrc, localAwarePreload } from '@/lib/media/local-media';
 import { useRememberSeenAttachment } from '@/lib/media/recent-media-scope';
+import { useHeldVideo } from '@/lib/media/use-held-video';
 import { useServedVideoSrc } from '@/lib/media/served-video';
 import { PIECE_RATIO_ATTRIBUTE, pieceAspectRatio } from '@/lib/view/message-preview';
 import {
@@ -20,12 +21,17 @@ import {
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
 
+import '@/styles/kit-motion.css';
+import '@/styles/video-tile.css';
+
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { Glyph, GlyphSvg } from './glyph';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { MEDIA_GLYPHS } from './glyphs-media';
 import { MEDIA_TRANSPORT_GLYPHS } from './glyphs-media-transport';
 import { THREAD_STATES_GLYPHS } from './glyphs-thread-states';
+import { PieceTransfer, type TransferPlacement } from './transfer-badge';
 
 /** `duration` en MILLISECONDES (même convention que `VoiceAttachment`) → `m:ss`. */
 const durationLabelOf = (durationMs: number | undefined): string | undefined =>
@@ -59,8 +65,14 @@ const intrinsicRatio = (attachment: Attachment): number | undefined =>
     ? attachment.width / attachment.height
     : undefined;
 
-/** Le diamètre des deux petits contrôles de tête (son, plein écran) — `28 × 28` d'iOS (`MeeshyVideoPlayer+Controls.swift`, `topBar`). */
-const HEAD_CONTROL_PX = 28;
+/**
+ * Les deux contrôles de tête (plein écran, son) sont le bouton de verre du kit
+ * en 36, la plus petite face que tiennent les trois miroirs ; le kit porte la
+ * cible à 44 (#21550, décision porteur du 2026-12-22, qui préfère la face du
+ * kit aux `28 × 28` du `topBar` iOS de `MeeshyVideoPlayer+Controls.swift`).
+ */
+const HEAD_CONTROL_SIZE = 36;
+const HEAD_GLYPH_PX = 16;
 
 /**
  * `VideoTile` (#6221, #8234) — LA VIDÉO REÇUE DANS LE FIL, miroir de
@@ -112,10 +124,13 @@ export function VideoTile({
   attachment,
   solo,
   onExpand,
+  transfer,
 }: {
   readonly attachment: Attachment;
   readonly solo: boolean;
   readonly onExpand: () => void;
+  /** OÙ se lit l'envoi / l'enregistrement de cette vidéo (#25141) — la grille pose le sien sur ses cases. */
+  readonly transfer?: TransferPlacement;
 }) {
   /**
    * `report` (#7225, W6) — LA VIDÉO AUSSI reprend et rapporte : le lot est
@@ -126,10 +141,20 @@ export function VideoTile({
    * vivent à côté d'eux sur le même objet.
    */
   const consumption = attachment.currentUserConsumption;
+  const servedPoster = attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== '' ? attachmentSrc(attachment.thumbnailUrl) : undefined;
+  /* La position au moment d'ouvrir le plein écran se lit sur l'ÉLÉMENT : le
+     moteur ne la suit pas hors visionneuse (`tracksTime`), et la tuile n'a pas
+     à se re-rendre chaque seconde pour un chiffre qu'elle ne montre pas. Un
+     `ref` STABLE : un rappel neuf à chaque rendu délierait puis relierait
+     l'élément, et `bind(null)` ramène la lecture à `idle`. */
+  const elementRef = useRef<HTMLMediaElement | null>(null);
+  /* La fin de l'envoi garde le lecteur, son image et sa lecture (#25951). */
+  const { held, release } = useHeldVideo({ id: attachment.id, fileUrl: attachment.fileUrl, poster: servedPoster, element: elementRef });
   const { status, muted, buffering, toggle, setMuted, bind } = useMediaPlayback({
-    attachmentId: attachment.id,
+    attachmentId: held?.playerId ?? attachment.id,
     sharesMute: true,
     report: {
+      ...(held === null ? {} : { attachmentId: attachment.id }),
       kind: 'watched',
       ...(attachment.duration !== undefined ? { durationMs: attachment.duration } : {}),
       ...(consumption != null
@@ -137,12 +162,6 @@ export function VideoTile({
         : {}),
     },
   });
-  /* La position au moment d'ouvrir le plein écran se lit sur l'ÉLÉMENT : le
-     moteur ne la suit pas hors visionneuse (`tracksTime`), et la tuile n'a pas
-     à se re-rendre chaque seconde pour un chiffre qu'elle ne montre pas. Un
-     `ref` STABLE : un rappel neuf à chaque rendu délierait puis relierait
-     l'élément, et `bind(null)` ramène la lecture à `idle`. */
-  const elementRef = useRef<HTMLMediaElement | null>(null);
   const [element, setElement] = useState<HTMLMediaElement | null>(null);
   const bindElement = useCallback(
     (bound: HTMLMediaElement | null) => {
@@ -154,12 +173,12 @@ export function VideoTile({
   );
   /* Vue, une vidéo de message se relit hors ligne — si la bulle la déclare standard (#12052). */
   const servedSrc = useServedVideoSrc(attachment);
-  const videoSrc = firstFrameSrc(servedSrc);
+  const videoSrc = firstFrameSrc(held?.src ?? servedSrc);
   /* Sous 100 Ko, la vidéo arrive avec la bulle, hors ligne excepté (#14639) ; au-delà, la
      politique de l'appareil décide (#6333) ; des octets locaux (un envoi en attente, #15111)
      chargent toujours leur première image. */
   const preload = localAwarePreload(videoSrc, useAutoDownload('video', attachment.fileSize) ? 'auto' : 'none');
-  useRememberSeenAttachment({ element, attachmentId: attachment.id, src: servedSrc, active: true });
+  useRememberSeenAttachment({ element, attachmentId: attachment.id, src: servedSrc, active: held === null });
   /* La durée d'une vidéo pas encore servie se lit sur l'élément (#15111). */
   const [probedMs, setProbedMs] = useState<number | undefined>(undefined);
   const onMetadata = useCallback((event: { readonly currentTarget: HTMLMediaElement }) => {
@@ -178,7 +197,7 @@ export function VideoTile({
      ensuite, en pause comme en lecture. Au repos, le poster et son ▶︎ seuls. */
   const started = status === 'playing' || status === 'paused';
   const language = currentInterfaceLanguage();
-  const posterUrl = attachment.thumbnailUrl !== undefined && attachment.thumbnailUrl !== '' ? attachmentSrc(attachment.thumbnailUrl) : undefined;
+  const posterUrl = held === null ? servedPoster : held.poster;
 
   const expand = (): void => {
     const element = elementRef.current;
@@ -187,12 +206,6 @@ export function VideoTile({
     }
     if (isPlaying) toggle();
     onExpand();
-  };
-
-  const headControlStyle = {
-    width: HEAD_CONTROL_PX,
-    height: HEAD_CONTROL_PX,
-    backgroundColor: 'var(--color-scrim)',
   };
 
   return (
@@ -215,12 +228,14 @@ export function VideoTile({
     >
       {/* `key={videoSrc}` (même dispositif que `VoiceAttachment`) —
           une source qui change REMONTE l'élément, jamais une réutilisation
-          silencieuse d'un `<video>` déjà lié à une autre piste. */}
+          silencieuse d'un `<video>` déjà lié à une autre piste. La fin de
+          l'envoi n'est pas une autre piste : `useHeldVideo`. */}
       <video
         key={videoSrc}
         ref={bindElement}
         preload={preload}
         onLoadedMetadata={onMetadata}
+        onError={release}
         playsInline
         {...(posterUrl !== undefined ? { poster: posterUrl } : {})}
         src={videoSrc}
@@ -252,7 +267,7 @@ export function VideoTile({
           data-play-diameter={diameter}
           onClick={toggle}
           aria-label={translate(language, isPlaying ? 'media.video.pause' : 'media.video.play')}
-          className="tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
+          className="video-tile-play tap-target-34 absolute inset-0 m-auto grid place-items-center rounded-full"
           style={{
             width: diameter,
             height: diameter,
@@ -269,28 +284,26 @@ export function VideoTile({
 
       {started ? (
         <>
-          <button
-            type="button"
-            data-video-control="expand"
-            data-video-edge="start"
-            onClick={expand}
-            aria-label={translate(language, 'media.viewer.open_fullscreen')}
-            className="tap-target-34 absolute start-1.5 top-1.5 grid place-items-center rounded-full text-on-media"
-            style={headControlStyle}
-          >
-            <GlyphSvg glyph={MEDIA_GLYPHS.arrowsOutSimple} size={13} />
-          </button>
-          <button
-            type="button"
-            data-video-control="mute"
-            data-video-edge="end"
-            onClick={() => setMuted(!muted)}
-            aria-label={translate(language, muted ? 'media.video.unmute' : 'media.video.mute')}
-            className="tap-target-34 absolute end-1.5 top-1.5 grid place-items-center rounded-full text-on-media"
-            style={headControlStyle}
-          >
-            <GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={13} />
-          </button>
+          <span data-video-head="" className="video-tile-head absolute start-1.5 top-1.5">
+            <MeeshyGlassButton
+              label={translate(language, 'media.viewer.open_fullscreen')}
+              size={HEAD_CONTROL_SIZE}
+              tone="deep"
+              onPress={expand}
+              data={{ 'data-video-control': 'expand', 'data-video-edge': 'start' }}
+              glyph={<GlyphSvg glyph={MEDIA_GLYPHS.arrowsOutSimple} size={HEAD_GLYPH_PX} />}
+            />
+          </span>
+          <span data-video-head="" className="video-tile-head absolute end-1.5 top-1.5">
+            <MeeshyGlassButton
+              label={translate(language, muted ? 'media.video.unmute' : 'media.video.mute')}
+              size={HEAD_CONTROL_SIZE}
+              tone="deep"
+              onPress={() => setMuted(!muted)}
+              data={{ 'data-video-control': 'mute', 'data-video-edge': 'end' }}
+              glyph={<GlyphSvg glyph={muted ? MEDIA_TRANSPORT_GLYPHS.speakerSlash : MEDIA_TRANSPORT_GLYPHS.speakerHigh} size={HEAD_GLYPH_PX} />}
+            />
+          </span>
         </>
       ) : durationLabel !== undefined ? (
         <span
@@ -303,6 +316,7 @@ export function VideoTile({
       ) : null}
 
       <AttachmentReactionBadge attachment={attachment} />
+      {transfer === undefined ? null : <PieceTransfer attachmentId={attachment.id} placement={transfer} />}
 
       {isError ? (
         <div

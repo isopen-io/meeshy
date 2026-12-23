@@ -14,7 +14,18 @@ public sealed interface MediaUploadProgress {
     public data object Idle : MediaUploadProgress
 
     /** In flight. Both numbers are shown (« 4,8 / 14,2 Mo »): a percentage alone says neither ten seconds nor ten minutes. */
-    public data class Uploading(val sent: Long, val total: Long) : MediaUploadProgress
+    public data class Uploading(val sent: Long, val total: Long) : MediaUploadProgress {
+        /**
+         * The same reading with [sent] rounded down to a multiple of [stepBytes] (the last byte is never hidden): what
+         * a tile observes so that it recomposes on a visible change, not on every chunk the transport reports. The
+         * step never exceeds one percent of [total], so a small file still advances smoothly instead of freezing at 0.
+         */
+        public fun quantized(stepBytes: Long): Uploading {
+            if (stepBytes <= 0L || total <= 0L || sent >= total) return this
+            val step = minOf(stepBytes, (total / 100L).coerceAtLeast(1L))
+            return copy(sent = sent / step * step)
+        }
+    }
 
     /** On the gateway: the publication only references [mediaId]. */
     public data class Ready(val mediaId: String) : MediaUploadProgress

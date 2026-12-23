@@ -10,8 +10,8 @@ import {
   decodeError,
   decodeIceRefresh,
   decodeIceServers,
+  decodeIceTtl,
   decodeInitiated,
-  decodeMediaToggled,
   decodeParticipantJoined,
   decodeParticipantLeft,
   decodeSessionMembers,
@@ -27,11 +27,13 @@ import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-
 import {
   adoptJoinedSession,
   callStore,
+  CONNECT_TIMEOUT,
   isCallLive,
   meshPhase,
   patchMember,
   withMember,
   withoutMember,
+  withoutPeerReconnecting,
   type ActiveCall,
   type CallEndReason,
   type CallMedia,
@@ -43,17 +45,22 @@ import { feedbackActions, feedbackPromptFor, type CallFeedbackIssue, type CallFe
 import { withMediaJournal } from './call-journal-notes';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import type { playCue, primeTones, startTone, stopTone } from './call-tones';
+import { canRetry } from './call-view';
 import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import { callErrorEffect } from './engine-call-error';
 import { createEngineDepartures } from './engine-departures';
 import type { EngineQuality, EngineQualityDeps } from './engine-quality';
+import type { EngineConnectWatch, EngineConnectWatchDeps } from './engine-connect-watch';
 import { createEngineReconnect } from './engine-reconnect';
+import { createTurnCredentials, iceServersOrFallback } from './engine-turn-credentials';
 import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
 import { videoCodecProbe } from './call-codec-probe';
-import { createEnginePreview } from './engine-preview';
+import type { CallPreviewConsentStore } from './call-preview-consent';
+import type { EnginePreview, EnginePreviewDeps } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
@@ -86,8 +93,8 @@ export const ACK_TIMEOUT_MS = 10_000;
 /** Décrocher (P17) : caméra coupée (« Sans vidéo »), micro coupé — choisis AVANT de décrocher, rien ne part avant. */
 export type AcceptOptions = { readonly audioOnly?: boolean; readonly micMuted?: boolean };
 export const HEARTBEAT_INTERVAL_MS = 10_000;
-export const ENDED_SCREEN_MS = 2_500;
-export const ENDED_RETRY_SCREEN_MS = 8_000;
+export const ENDED_SCREEN_MS = 1_500;
+export const ENDED_RETRY_SCREEN_MS = 12_000;
 /** Un duo dont le lien est perdu attend le retour du pair le temps de la grâce du serveur, plus une marge (#9111). */
 export const REJOIN_GIVE_UP_MS = CALL_REJOIN_GRACE_MS + 15_000;
 
@@ -101,7 +108,8 @@ export type StartCallRequest = {
   readonly peerKey?: string | null;
 };
 
-export type JoinCallRequest = StartCallRequest & { readonly callId: string | null };
+/** `resuming` : la bannière « Reprendre l'appel » — un appel que la passerelle tient encore pour le lecteur (#24459). */
+export type JoinCallRequest = StartCallRequest & { readonly callId: string | null; readonly resuming?: boolean };
 
 /**
  * Un pair revenu (rechargé, relancé, reconnecté) offre depuis un lien NEUF,
@@ -122,9 +130,15 @@ export type CallEngineDeps = {
   readonly mediaGranted?: (video: boolean) => Promise<boolean>;
   /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
   readonly ringWarmup?: boolean;
+  /** Ce que l'appelant laisse voir et entendre avant le décroché (#8796) ; le navigateur par défaut, un témoin y met la mémoire. */
+  readonly previewConsents: CallPreviewConsentStore;
+  /** L'aperçu avant décroché (#8796) — un chunk à part (`call_engine_preview`), chargé dès que le moteur se construit. */
+  readonly createPreview: (ctx: EnginePreviewDeps) => EnginePreview;
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
+  /** Le micro par défaut, repris quand sa piste se termine en cours d'appel (#25568) ; absent, le micro est coupé et dit. */
+  readonly acquireMicrophone?: () => Promise<MediaStreamTrack>;
   /** La caméra choisie a répondu : elle devient la préférée (#8046). */
   readonly rememberCamera: (deviceId: string) => void;
   /** La piste de l'écran choisi (#8063) — rejette quand l'utilisateur annule le choix. */
@@ -153,6 +167,8 @@ export type CallEngineDeps = {
   readonly createQuality: (ctx: EngineQualityDeps) => EngineQuality;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
   readonly createCaptions: (ctx: CaptionsContext) => CaptionsPort;
+  /** Le guet de « Connexion… » (#24459) — un chunk à part, chargé dès que le moteur se construit. */
+  readonly createConnectWatch: (ctx: EngineConnectWatchDeps) => EngineConnectWatch;
   /** Les effets de ma vidéo (#8442) — la caméra passe par eux avant de partir. */
   readonly cameraEffects?: CameraEffectsPort;
   /** Ce que montrent les contrôles d'un appel (#8433, #8438, #8439) — les magasins de l'application par défaut. */
@@ -187,8 +203,11 @@ export type CallEngine = {
   /** La note d'après-appel (#8072) : part par `call:quality-feedback` et ferme la demande. */
   readonly rate: (rating: CallFeedbackRating, issues: readonly CallFeedbackIssue[]) => void;
   readonly skipRating: () => void;
-  /** L'appelé active le son de l'aperçu (#8627) : la sonnerie se tait. */
-  readonly hearPreview: () => void;
+  /** L'appelé active (la sonnerie se tait, #8627) ou coupe le son de l'aperçu ; l'appelant l'apprend (#8796). */
+  readonly hearPreview: (audible: boolean) => void;
+  /** L'appelant choisit, pour CE correspondant, d'être entendu / vu avant le décroché (#8796). */
+  readonly setPreviewAudio: (sends: boolean) => void;
+  readonly setPreviewVideo: (sends: boolean) => void;
   /** Faire sonner un ami dans l'appel en cours (#8433). */
   readonly invite: (person: DecodedPerson) => Promise<void>;
   /** Couper le micro d'un participant, quand on modère l'appel (#8438). */
@@ -225,6 +244,25 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     }
   };
 
+  const turn = createTurnCredentials({ schedule: deps.schedule, cancel: deps.cancel, request: (callId) => emit(CLIENT_EVENTS.CALL_REQUEST_ICE_SERVERS, { callId }) });
+  /** Des serveurs reçus (accusé, rafraîchissement), comme iOS les applique (#24464) : tenus, poussés aux liens, ICE relancé en douceur sur chaque lien établi d'un appel connecté (un lien en reprise a déjà sa relance, #17955), échéance réarmée. Une liste vide garde ceux qu'on tient et se redemande. */
+  const adoptServers = (servers: readonly RTCIceServer[], ttl: number | null): void => {
+    const callId = read()?.callId ?? null;
+    if (callId === null) return;
+    turn.adopt(callId, servers, ttl);
+    if (servers.length === 0) return;
+    session.iceServers = servers;
+    for (const link of session.links.values()) link.setIceServers(servers);
+    const call = read();
+    if (call?.phase.kind !== 'connected') return;
+    for (const [userId, link] of session.links) if (call.members[userId]?.link === 'connected') link.restartIce();
+  };
+  /** Des identifiants frais avant toute relance de reprise : l'ICE relancé collecte avec eux, pas avec ceux qui expirent. */
+  const refreshTurn = (): void => {
+    const callId = read()?.callId ?? null;
+    if (callId !== null) turn.request(callId);
+  };
+
   const clear = (handle: unknown): null => {
     if (handle !== null) deps.cancel(handle);
     return null;
@@ -234,6 +272,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.ringTimer = clear(session.ringTimer);
     session.waitTimer = clear(session.waitTimer);
     session.lostTimer = clear(session.lostTimer);
+    connectWatch.stop();
     if (session.heartbeat !== null) deps.stopRepeat(session.heartbeat);
     session.heartbeat = null;
     if (session.qualityTimer !== null) deps.stopRepeat(session.qualityTimer);
@@ -245,6 +284,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.alertTimers.clear();
     session.recordingPeers.clear();
     session.captions?.stop(false);
+    turn.stop();
     ring.stopTimer();
     extras.reset();
   };
@@ -280,6 +320,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     write(null);
   };
 
+  /** Un autre appareil du compte a décroché (#25701, iOS `yieldsToAnotherDevice`) : fin EN SILENCE pour le serveur — ni départ ni `call:analytics` (iOS `reportsAnalytics: false`), jointures en vol comprises ; la PERSONNE voit le panneau « Appel terminé » (#25744). */
+  const yieldToOtherDevice = (callId: string): void => {
+    joinFlights.renounce(callId);
+    generation += 1;
+    finish('remote', null, null, false);
+  };
+
   /**
    * Toute fin passe ici : sons coupés, liens fermés, écran de fin tenu un instant.
    *
@@ -302,23 +349,23 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
    * `call:leave` en groupe) n'est pas écrasée — `abandon` ne rend `true` qu'avec une
    * jointure COURANTE.
    */
-  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null): void => {
+  const finish = (reason: CallEndReason, detail: string | null = null, durationSec: number | null = null, reported = true): void => {
     const call = read();
     if (call === null || call.phase.kind === 'ended') return;
     joinFlights.abandon(CLIENT_EVENTS.CALL_END);
     const retry = session.retry;
-    if (call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
+    if (reported && call.callId !== null) deps.reports.final(session.telemetry, { callId: call.callId, now: deps.now(), isVideo: call.media === 'video', endReason: reason, platform: deps.platform() }, (payload) => emit(CLIENT_EVENTS.CALL_ANALYTICS, payload));
     stopTimers();
     teardownMedia();
     deps.tones.stop();
     if (call.phase.kind === 'connected' || call.phase.kind === 'reconnecting') deps.tones.cue('ended');
     const elapsed = durationSec ?? (call.connectedAt === null ? null : Math.max(0, Math.round((deps.now() - call.connectedAt) / 1000)));
-    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false };
+    const ended: ActiveCall = { ...call, phase: { kind: 'ended', reason, detail }, endedDurationSec: elapsed, localStream: null, cameraPreview: null, remoteStreams: {}, screenSharing: false, members: withoutPeerReconnecting(call.members) };
     write(ended);
     const feedback = feedbackPromptFor({ call, reason, durationSec: elapsed, troubled: session.troubled, random: (deps.random ?? Math.random)() });
     if (feedback !== null) store.setState({ feedback });
     session = { ...emptySession(), retry };
-    const retryable = retry !== null && (reason === 'failed' || reason === 'connectionLost' || reason === 'missed' || reason === 'busy');
+    const retryable = retry !== null && canRetry(ended);
     endedTimer = clear(endedTimer);
     endedTimer = deps.schedule(() => {
       endedTimer = null;
@@ -327,6 +374,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const startHeartbeat = (callId: string): void => {
+    connectWatch.start();
     if (session.heartbeat !== null) return;
     session.heartbeat = deps.repeat(() => emit(CLIENT_EVENTS.CALL_HEARTBEAT, { callId }), HEARTBEAT_INTERVAL_MS);
   };
@@ -386,6 +434,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const dropLink = (userId: string): void => {
     session.links.get(userId)?.close();
     session.links.delete(userId);
+    session.heldRemote.delete(userId);
+    session.heldJoined.delete(userId);
   };
 
   const dropPeer = (userId: string): void => {
@@ -407,6 +457,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const callId = call.callId;
     if (callId !== null && state === 'reconnecting' && before === 'connected') {
       session.telemetry = markReconnecting(session.telemetry);
+      refreshTurn();
       emit(CLIENT_EVENTS.CALL_RECONNECTING, { callId, participantId: deps.viewerId(), attempt: 1 });
     }
     if (callId !== null && state === 'connected' && before === 'reconnecting') {
@@ -429,7 +480,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const existing = session.links.get(userId);
     if (existing !== undefined) return existing;
     const call = read();
-    const held = call?.phase.kind === 'incoming';
+    /* La sonnerie, ou le décroché dont le micro s'ouvre encore : le lien se garde, `pickUp` lui donne ses pistes et sa réponse. */
+    const held = call?.phase.kind === 'incoming' || localStream === null;
     const stream = held ? ring.heldStream() : localStream;
     if (call === null || call.callId === null || stream === null) return null;
     const callId = call.callId;
@@ -437,9 +489,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const link = deps.createLink({
       localUserId: deps.viewerId(),
       remoteUserId: userId,
-      iceServers: session.iceServers,
+      iceServers: iceServersOrFallback(session.iceServers),
       localStream: stream,
       ...(held ? { holdAnswer: true } : {}),
+      ...(call.isGroup ? { cadence: 'mesh' as const } : {}),
       send: (signal: OutgoingSignal) => {
         if (token !== generation) return;
         const payload = { callId, signal: { ...signal, from: deps.viewerId(), to: userId } };
@@ -460,7 +513,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       onChannel: (channel) => (token === generation ? captions()?.attach(userId, channel) : undefined),
       onRelayMissing: () => {
         if (token !== generation || read()?.phase.kind === 'ended') return;
-        leaveServer();
+        leaveServer(CLIENT_EVENTS.CALL_END, 'failed');
         finish('failed', RELAY_REQUIRED);
       },
     });
@@ -468,13 +521,13 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return link;
   };
 
-  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop });
+  const preview = deps.createPreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => iceServersOrFallback(session.iceServers), silenceRing: deps.tones.stop, consents: deps.previewConsents });
 
-  const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
+  const leaveServer = (event: string = CLIENT_EVENTS.CALL_END, reason?: string): void => {
     if (joinFlights.abandon(event)) return;
     const callId = read()?.callId ?? null;
     if (callId === null) return;
-    void request(event, { callId });
+    void request(event, reason === undefined ? { callId } : { callId, reason });
   };
 
   const hangupWith = (reason: CallEndReason, event?: string): void => {
@@ -482,8 +535,26 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     finish(reason);
   };
 
-  const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream });
+  const quality = deps.createQuality({ deps, read, update, emit, session: () => session, stream: () => localStream, refreshTurn });
   const startQuality = quality.start;
+
+  /** « Connexion… » a une limite (#24459, iOS `evaluateConnecting`) : une relance ICE à 12 s, l'échec à 25 s, l'offre attendue 30 s. */
+  const connectWatch = deps.createConnectWatch({
+    now: deps.now,
+    repeat: deps.repeat,
+    stopRepeat: deps.stopRepeat,
+    read,
+    answered: () => session.answeredBy.size > 0,
+    resuming: () => session.resuming,
+    restartIce: () => {
+      refreshTurn();
+      for (const link of session.links.values()) link.restartIce({ firstNegotiation: true });
+    },
+    fail: () => {
+      leaveServer();
+      finish('failed', CONNECT_TIMEOUT);
+    },
+  });
 
   /** Le contrôleur des sous-titres de CET appel (#8048), construit au premier besoin : un segment, le bouton, un canal de données. */
   const captions = (): CaptionsPort | null => {
@@ -519,6 +590,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       for (const track of stream.getAudioTracks()) track.enabled = !micMuted();
       for (const camera of stream.getVideoTracks()) swapTrack(stream, camera, await withEffects(camera));
       if (token === generation) localStream = stream;
+      extras.watch();
       return stream;
     } catch (error) {
       if (!quiet && token === generation) finish(mediaFailureOf(error) === 'permission' ? 'permission' : 'failed', 'media');
@@ -534,7 +606,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       else finish('failed', ack.code);
       return false;
     }
-    session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
+    adoptServers(decodeIceServers(ack.data.iceServers) ?? [], decodeIceTtl(ack.data.ttl));
     for (const member of decodeSessionMembers(ack.data.callSession)) remember(member, member.participantId, member.flags);
     update((call) => adoptJoinedSession(call, decodeSessionPlace(ack.data.callSession)));
     return true;
@@ -565,6 +637,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const current = read();
     const settled = joinFlights.settle(ticket, ack, current !== null && isCallLive(current) ? current.callId : null);
     if (settled.depart !== null) void departures.pay(callId, settled.depart);
+    if (settled.kind === 'current' && !ack.ok) session.joinRefusal = { callId, code: ack.code };
     return settled.kind === 'current' ? ack : null;
   };
 
@@ -600,6 +673,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.retry = callRequest;
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(callRequest, 'outgoing', { kind: 'outgoing' }));
+    preview.begin();
     const [stream, liveId] = await Promise.all([acquire(callRequest.media === 'video', 'user'), deps.fetchActiveCallId(callRequest.conversationId).catch(() => null)]);
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
@@ -638,8 +712,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       finish('failed', 'NO_CALL_ID');
       return;
     }
-    session.iceServers = decodeIceServers(ack.data.iceServers) ?? [];
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
+    adoptServers(decodeIceServers(ack.data.iceServers) ?? [], decodeIceTtl(ack.data.ttl));
     deps.tones.start('ringback');
     startHeartbeat(callId);
     armOutgoingRing({ deps, session: () => session, read, update, unanswered: () => hangupWith('missed') }, callId);
@@ -659,6 +733,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     generation += 1;
     const token = generation;
     session.retry = joinRequest;
+    session.resuming = joinRequest.resuming === true;
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(joinRequest, 'outgoing', { kind: 'connecting' }));
     const callId = joinRequest.callId ?? (await deps.fetchActiveCallId(joinRequest.conversationId).catch(() => null));
@@ -696,9 +771,14 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   const onJoined = (payload: unknown): void => {
     const joined = decodeParticipantJoined(payload);
     const call = read();
-    if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended' || call.phase.kind === 'incoming') return;
+    if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended') return;
     if (joined.person.userId === deps.viewerId()) return;
-    if (joined.iceServers !== null) session.iceServers = joined.iceServers;
+    /* Sonnerie, ou décroché dont le micro n'est pas encore là : on lui offrira une fois le média ouvert (#25357, iOS `pendingArrivals`). */
+    if (call.phase.kind === 'incoming' || localStream === null) {
+      if (call.isGroup) session.heldJoined.set(joined.person.userId, payload);
+      return;
+    }
+    if (joined.iceServers !== null && joined.iceServers.length > 0) session.iceServers = joined.iceServers;
     const existing = session.links.get(joined.person.userId);
     const sameRow = joined.participantId !== null && session.currentRows.get(joined.person.userId) === joined.participantId;
     const stillNegotiating = existing !== undefined && call.members[joined.person.userId]?.link === 'connecting';
@@ -747,7 +827,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ENDED: {
         const ended = decodeEnded(payload);
         if (ended === null) return;
-        if (store.getState().waiting?.callId === ended.callId) store.setState({ waiting: null });
+        ring.waitingEnded(ended.callId);
         const call = read();
         if (call === null || call.callId !== ended.callId) return;
         if (call.phase.kind === 'incoming') {
@@ -762,10 +842,11 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ALREADY_ANSWERED: {
         const callId = decodeCallId(payload);
         if (callId === null) return;
-        if (store.getState().waiting?.callId === callId) store.setState({ waiting: null });
+        ring.waitingEnded(callId);
         const call = read();
         if (call?.callId !== callId) return;
         if (call.phase.kind === 'incoming') resetToIdle();
+        else if (event === SERVER_EVENTS.CALL_ALREADY_ANSWERED && call.phase.kind === 'connecting') yieldToOtherDevice(callId);
         else if (event === SERVER_EVENTS.CALL_MISSED && call.phase.kind === 'outgoing') finish('missed');
         return;
       }
@@ -778,65 +859,53 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       case SERVER_EVENTS.CALL_ERROR: {
         const error = decodeError(payload);
         const call = read();
-        if (error === null || call === null || error.callId !== call.callId) return;
-        if (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting') finish('failed', error.code);
-        return;
-      }
-      case SERVER_EVENTS.CALL_MEDIA_TOGGLED: {
-        const toggled = decodeMediaToggled(payload);
-        const call = read();
-        if (toggled === null || call === null || call.callId !== toggled.callId) return;
-        const userId = userOf(toggled.userId, toggled.participantId);
-        if (userId === null) return;
-        const patch = toggled.mediaType === 'audio' ? { micMuted: !toggled.enabled } : toggled.mediaType === 'screen' ? { screenSharing: toggled.enabled } : { cameraOn: toggled.enabled };
-        update((current) => patchMember(current, userId, patch));
+        if (error === null || call === null) return;
+        const effect = callErrorEffect(error, call, session.joinRefusal);
+        if (effect === 'echo') session.joinRefusal = null;
+        else if (effect === 'reset') resetToIdle();
+        else if (effect === 'end') finish('remote');
+        else if (effect === 'fail') finish('failed', error.code);
+        else if (effect === 'notice') showNotice(controlState.notices, { kind: 'call-error', code: error.code });
         return;
       }
       case SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED: {
         const refresh = decodeIceRefresh(payload);
-        if (refresh === null || read()?.callId !== refresh.callId) return;
-        session.iceServers = refresh.iceServers;
-        for (const link of session.links.values()) link.setIceServers(refresh.iceServers);
+        if (refresh !== null && read()?.callId === refresh.callId) adoptServers(refresh.iceServers, refresh.ttl);
         return;
       }
       case SERVER_EVENTS.CALL_TRANSLATED_SEGMENT:
       case SERVER_EVENTS.CALL_TRANSCRIPTION_ACTIVE:
         captions()?.receive(event, payload);
         return;
-      case SERVER_EVENTS.CALL_QUALITY_ALERT:
-      case SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT:
-        extras.onPeerAlert(event, payload);
-        return;
-      case SERVER_EVENTS.CALL_RECORDING_STARTED:
-      case SERVER_EVENTS.CALL_RECORDING_STOPPED:
-        extras.onRecordingNote(event, payload);
-        return;
-      case SERVER_EVENTS.CALL_CONVERSATION_CHANGED:
-      case SERVER_EVENTS.CALL_PARTICIPANT_INVITED:
-      case SERVER_EVENTS.CALL_INVITE_DECLINED:
-      case SERVER_EVENTS.CALL_INVITE_EXPIRED:
-      case SERVER_EVENTS.CALL_MUTED_BY_MODERATOR:
-      case SERVER_EVENTS.CALL_REACTION_RECEIVED:
-        extras.receive(event, payload);
-        return;
       case SERVER_EVENTS.CALL_PREVIEW_REQUESTED:
       case SERVER_EVENTS.CALL_PREVIEW_SIGNAL:
         preview.receive(event, payload);
         return;
+      /* Le reste (médias et alertes des pairs, enregistrement, contrôles) est aux extras, qui ignorent ce qu'ils ne connaissent pas. */
       default:
-        return;
+        extras.receive(event, payload);
     }
   };
+
+  /** Dit aux pairs qu'un média de l'appel en cours s'ouvre ou se coupe. */
+  const announce = (event: string) => (enabled: boolean): void => {
+    const callId = read()?.callId ?? null;
+    if (callId !== null) emit(event, { callId, enabled });
+  };
+  const announceScreen = announce(CLIENT_EVENTS.CALL_TOGGLE_SCREEN);
 
   const toggleMic = (): void => {
     const call = read();
     if (call === null || !isCallLive(call)) return;
     const muted = !call.micMuted;
+    /* Une sonnerie n'a rejoint personne : couper le micro n'y est qu'un CHOIX, que le décroché applique (#25889). */
+    if (call.phase.kind === 'incoming') return update((current) => ({ ...current, micMuted: muted }));
     for (const track of localStream?.getAudioTracks() ?? []) track.enabled = !muted;
     update((current) => ({ ...current, micMuted: muted }));
     if (call.phase.kind === 'outgoing') session.mutedWhileRinging = muted;
     session.captions?.micChanged();
-    if (call.callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_AUDIO, { callId: call.callId, enabled: !muted });
+    announce(CLIENT_EVENTS.CALL_TOGGLE_AUDIO)(!muted);
+    if (!muted) extras.watch();
   };
 
   const controlState = deps.controlState ?? { reactions: callReactionStore, notices: callNoticeStore };
@@ -858,49 +927,15 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     effects,
     acquireCamera: deps.acquireCamera,
     acquireCameraDevice: deps.acquireCameraDevice,
+    acquireMicrophone: deps.acquireMicrophone,
     acquireDisplay: deps.acquireDisplay,
     placeVideo,
     setCamera,
-    announce: (enabled) => {
-      const callId = read()?.callId ?? null;
-      if (callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId, enabled });
-    },
+    announce: announce(CLIENT_EVENTS.CALL_TOGGLE_VIDEO),
     failed: (failure) => showNotice(controlState.notices, { kind: 'camera-failed', failure }),
     remember: deps.rememberCamera,
+    createStream: deps.createStream,
   });
-
-  const announceScreen = (enabled: boolean): void => {
-    const callId = read()?.callId ?? null;
-    if (callId !== null) emit(CLIENT_EVENTS.CALL_TOGGLE_SCREEN, { callId, enabled });
-  };
-
-  const replaceMicrophone = async (track: MediaStreamTrack, muted: boolean): Promise<void> => {
-    const stream = localStream;
-    if (stream === null) return;
-    for (const old of stream.getAudioTracks()) {
-      stream.removeTrack(old);
-      old.stop();
-    }
-    track.enabled = !muted;
-    stream.addTrack(track);
-    await Promise.all([...session.links.values()].map((link) => link.setAudioTrack(track).catch(() => undefined)));
-    update((call) => ({ ...call, localStream: deps.createStream(stream.getTracks()) }));
-  };
-
-  const replaceInput = async (kind: 'camera' | 'microphone', track: MediaStreamTrack): Promise<void> => {
-    const call = read();
-    const usable = call !== null && isCallLive(call) && call.phase.kind !== 'incoming' && localStream !== null && (kind === 'microphone' || call.cameraOn);
-    if (!usable) {
-      track.stop();
-      return;
-    }
-    if (kind === 'microphone') {
-      await replaceMicrophone(track, call.micMuted);
-      return;
-    }
-    await setCamera(track);
-    update((current) => ({ ...current, facing: 'user' }));
-  };
 
   const ring = createEngineRing({
     deps,
@@ -911,10 +946,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session: () => session,
     generation: () => generation,
     bump: () => (generation += 1),
-    request,
     emit,
     resetToIdle,
     leaveServer,
+    refuse: (callId) => void departures.pay(callId, CLIENT_EVENTS.CALL_END, 'rejected'),
     acquire,
     releaseStale,
     requestJoin,
@@ -924,6 +959,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     mediaSettings,
     remember,
     ringing: preview.ringing,
+    joined: onJoined,
   });
   const { incoming, accept, decline, answerWaiting, declineWaiting } = ring;
 
@@ -964,7 +1000,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     switchCamera: extras.switchCamera,
     selectCamera: extras.selectCamera,
     toggleScreen: extras.toggleScreen,
-    replaceInput,
+    replaceInput: extras.replaceInput,
     setDisplay: (display) => update((call) => ({ ...call, display })),
     toggleCaptions: () => captions()?.toggle(),
     refreshEffects,
@@ -978,6 +1014,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     },
     ...feedbackActions({ store, emit }),
     hearPreview: preview.hear,
+    setPreviewAudio: preview.setAudio,
+    setPreviewVideo: preview.setVideo,
     invite: extras.invite,
     muteParticipant: extras.muteParticipant,
     react: extras.react,
@@ -989,6 +1027,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     reauthenticated: () => undefined,
     dispose: () => {
       unlisten();
+      ring.forgetWaiting();
       resetToIdle();
     },
   };

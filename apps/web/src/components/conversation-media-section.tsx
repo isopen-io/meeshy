@@ -110,7 +110,7 @@ export function ConversationMediaSection({
         <span id={openLabelId} className="flex-1 text-body font-medium">
           {translate(language, 'conversation.details.media.more')}
         </span>
-        <Glyph name="caretDown" size={14} style={{ color: 'var(--color-ios-ink-3)', transform: 'rotate(-90deg)' }} />
+        <Glyph name="caretDown" size={14} className="-rotate-90 rtl:rotate-90" style={{ color: 'var(--color-ios-ink-3)' }} />
       </button>
 
       {openedKey !== null && items !== undefined ? (

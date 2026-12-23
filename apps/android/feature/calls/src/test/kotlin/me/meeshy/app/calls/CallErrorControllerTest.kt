@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import me.meeshy.sdk.model.call.CallEndReason
 import me.meeshy.sdk.model.call.CallErrorSignal
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallState
@@ -72,5 +73,43 @@ class CallErrorControllerTest {
         resuming = true
         controller.handle(host, CallErrorSignal("NOT_A_PARTICIPANT", "c1", null))
         assertThat(dispatched).isEmpty()
+    }
+
+    @Test
+    fun `CALL_STATE_CONFLICT during a rejoin is transient - two crossing joins, the next one rules (iOS CallResumePolicy)`() {
+        resuming = true
+        controller.handle(host, CallErrorSignal("CALL_STATE_CONFLICT", "c1", null))
+        assertThat(dispatched).isEmpty()
+        verify(exactly = 0) { host.endMedia() }
+    }
+
+    @Test
+    fun `CALL_STATE_CONFLICT outside a rejoin still ends the call`() {
+        controller.handle(host, CallErrorSignal("CALL_STATE_CONFLICT", "c1", "conflict"))
+        assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("conflict"))
+    }
+
+    @Test
+    fun `a media setup failure after the answer tells the gateway it failed`() {
+        every { host.callState } returns CallState.Connecting
+        controller.setupFailed(host, "relay required")
+        assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("relay required"))
+        verify(exactly = 1) { host.endOnWire("failed") }
+    }
+
+    @Test
+    fun `a caller whose media setup fails while it still rings tells the gateway too`() {
+        every { host.callState } returns CallState.Ringing(isOutgoing = true)
+        controller.setupFailed(host, "relay required")
+        assertThat(dispatched).containsExactly(CallEvent.ConnectionFailed("relay required"))
+        verify(exactly = 1) { host.endOnWire("failed") }
+    }
+
+    @Test
+    fun `a media setup failure after the call already ended neither rewrites its end nor says it twice`() {
+        every { host.callState } returns CallState.Ended(CallEndReason.Local)
+        controller.setupFailed(host, "relay required")
+        assertThat(dispatched).isEmpty()
+        verify(exactly = 0) { host.endOnWire(any()) }
     }
 }

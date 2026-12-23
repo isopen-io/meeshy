@@ -49,6 +49,32 @@ public struct StickerNearbyPlacesKey: EnvironmentKey {
     public static let defaultValue: StickerNearbyPlacesProvider? = nil
 }
 
+// MARK: - L'aperçu d'un lien, injecté par l'app (#25072)
+
+/// **Ce qu'une adresse annonce** — le titre de sa page. Injecté par l'app, qui
+/// tient le cache des aperçus ; le SDK ne parle pas au réseau pour décider
+/// d'une UX. Sa présence décide aussi de la famille LIEN : seules les scènes
+/// l'injectent, et un outil non servi est absent (loi 4).
+public nonisolated struct StickerSceneLinkPreview {
+    public typealias Title = @MainActor (URL) async -> String?
+
+    private let titleProvider: Title
+
+    public init(title: @escaping Title) {
+        self.titleProvider = title
+    }
+
+    /// Le titre de la page, ou `nil` : la carte montre alors l'hôte seul.
+    @MainActor
+    public func title(for url: URL) async -> String? {
+        await titleProvider(url)
+    }
+}
+
+public struct StickerSceneLinkPreviewKey: EnvironmentKey {
+    public static let defaultValue: StickerSceneLinkPreview? = nil
+}
+
 // MARK: - L'horloge
 
 /// **L'horloge de la palette — injectable, donc le gel est TESTABLE.**
@@ -115,6 +141,18 @@ extension EnvironmentValues {
         get { self[StickerPaletteClockKey.self] }
         set { self[StickerPaletteClockKey.self] = newValue }
     }
+
+    public var stickerSceneLinkPreview: StickerSceneLinkPreview? {
+        get { self[StickerSceneLinkPreviewKey.self] }
+        set { self[StickerSceneLinkPreviewKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sert la famille LIEN à la palette de cette scène (#25072).
+    public func stickerSceneLinksProvided(_ preview: StickerSceneLinkPreview?) -> some View {
+        environment(\.stickerSceneLinkPreview, preview)
+    }
 }
 
 // MARK: - Les onglets de la palette
@@ -135,6 +173,9 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
     case emoji
     /// Les MOTS de l'auteur dans un cadre (#4822).
     case text
+    /// Un LIEN posé sur la scène (#25072) — servi là où l'hôte sait prévisualiser
+    /// une adresse (`stickerSceneLinksProvided`), donc les scènes, jamais la conversation.
+    case link
     case love
     case joy
     case surprise
@@ -165,7 +206,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
     /// qu'elles ne dépendent de rien ; « Mes stickers » ferme la marche parce
     /// que c'est le seul onglet dont le contenu appartient à l'utilisateur.
     public static let canonicalOrder: [StickerPaletteTab] = [
-        .emoji, .text, .love, .joy, .surprise, .mood, .greeting, .reaction, .party,
+        .emoji, .text, .link, .love, .joy, .surprise, .mood, .greeting, .reaction, .party,
         .availability, .cheer, .answer, .nature, .food, .sport,
         .travel, .work, .music,
         .time, .weather, .place, .library,
@@ -195,6 +236,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
         case .time:         return .time
         case .weather:      return .weather
         case .place:   return .location
+        case .link:    return .link
         case .emoji, .library: return nil
         }
     }
@@ -224,6 +266,7 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
         case .time:    return "clock"
         case .weather: return "cloud.sun"
         case .place:   return MeeshySymbol.pin
+        case .link:    return "link"
         case .library: return "square.stack"
         }
     }
@@ -257,11 +300,16 @@ public enum StickerPaletteTab: String, CaseIterable, Identifiable, Sendable {
     ///   Le paramètre RESTE au contrat : il gouverne toujours ce que la section
     ///   PEUT faire (les puces de lieu, et l'activation de la grille). Le
     ///   retirer aurait fait croire que la palette ignore la position.
-    public static func offered(hasLibrary: Bool, hasNearbyPlaces: Bool) -> [StickerPaletteTab] {
+    /// - Parameter hasSceneLinks: l'hôte sait-il prévisualiser une adresse
+    ///   (#25072) ? Le lien n'a de sens que sur une scène de post, de réel ou
+    ///   de story ; sans fournisseur, la famille est absente (loi 4).
+    public static func offered(hasLibrary: Bool, hasNearbyPlaces: Bool,
+                               hasSceneLinks: Bool = false) -> [StickerPaletteTab] {
         _ = hasNearbyPlaces
         return canonicalOrder.filter { onglet in
             switch onglet {
             case .library: return hasLibrary
+            case .link:    return hasSceneLinks
             case .place:   return true
             case .emoji, .text, .love, .joy, .surprise, .mood, .greeting, .reaction,
                  .party, .availability, .nature, .cheer, .answer, .food, .sport,

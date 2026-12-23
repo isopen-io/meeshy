@@ -52,6 +52,29 @@ final class ComposerBarMetricsTests: XCTestCase {
         XCTAssertEqual(Self.height(of: placeholder), ComposerBarMetrics.controlSide, accuracy: 0.5)
     }
 
+    /// #25933 — au focus, le champ gagne 20 % de hauteur ; les contrôles se recentrent sur lui.
+    @MainActor func test_fieldLineBox_focused_isTwentyPercentTaller() {
+        let field = TextField("", text: .constant(""), axis: .vertical)
+            .font(MeeshyFont.relative(ComposerBarMetrics.textSize))
+            .modifier(ComposerFieldLineBox(focused: true))
+        XCTAssertEqual(ComposerBarMetrics.fieldHeight(focused: true), ComposerBarMetrics.fieldMinHeight * 1.2, accuracy: 0.01)
+        XCTAssertEqual(Self.height(of: field), ComposerBarMetrics.fieldHeight(focused: true), accuracy: 0.5)
+    }
+
+    func test_controlLift_centersTheControls_onlyWhenFocused() {
+        XCTAssertEqual(ComposerBarMetrics.controlLift(focused: false), 0)
+        XCTAssertEqual(ComposerBarMetrics.controlSide + 2 * ComposerBarMetrics.controlLift(focused: true),
+                       ComposerBarMetrics.fieldHeight(focused: true), accuracy: 0.01)
+    }
+
+    /// #25932 — une seule forme : aucun hôte ne règle les lignes du champ.
+    func test_fieldLines_areTheSameForEveryHost() throws {
+        let host = try AppSourceGuard.unit("Meeshy/Features/Contacts/ProfileQuickComposer.swift")
+        XCTAssertFalse(host.contains("textLineRange"))
+        let field = try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift")
+        XCTAssertTrue(field.contains(".lineLimit(ComposerBarMetrics.textLines)"))
+    }
+
     @MainActor func test_fieldLineBox_threeLines_grows() {
         let field = TextField("", text: .constant("un\ndeux\ntrois"), axis: .vertical)
             .font(MeeshyFont.relative(ComposerBarMetrics.textSize))
@@ -74,49 +97,46 @@ final class ComposerBarMetricsTests: XCTestCase {
         }
     }
 
-    /// Retour porteur du 2026-12-18 (#24651) : le micro et la caméra sont deux disques de verre du KIT, à la
-    /// hauteur de la pastille de langue ; leur cible garde 44 pt de haut.
-    @MainActor func test_micAndCamera_areKitGlassDiscs_ofTheLanguagePillHeight() throws {
-        let pill = Self.height(of: ComposerLanguagePillLabel(flag: "🇫🇷", code: "fr", showsFlag: false))
-        XCTAssertEqual(ComposerFieldGlassDisc.pillSide, pill, accuracy: 1, "le disque a la hauteur de la pastille de langue")
+    /// #25386 (qui sort du champ les disques de #24651) : le micro et la caméra sont deux boutons ronds de verre
+    /// du KIT, de la cote de (+), à côté du champ ; leur cible fait 44 pt.
+    @MainActor func test_micAndCamera_areKitGlassDiscs_ofThePlusSide() throws {
+        XCTAssertEqual(ComposerFieldGlassDisc.side, ComposerBarMetrics.controlSide, "le disque a la cote de (+)")
         XCTAssertEqual(Self.width(of: ComposerMicHoldDoor(tint: .blue, onStart: {})),
                        Self.width(of: ComposerCameraDoorButton(tint: .blue, onInteraction: nil, onCamera: {}, onLongPress: nil)), accuracy: 0.5,
                        "micro et caméra ont la même cote")
+        XCTAssertEqual(Self.width(of: ComposerMicHoldDoor(tint: .blue, onStart: {})), MeeshyControlSize.tapTarget, accuracy: 0.5,
+                       "la cible fait 44 pt de large")
         let toolbar = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift"))
         guard let start = toolbar.range(of: "struct ComposerFieldGlassDisc: View {") else { return XCTFail("ComposerFieldGlassDisc introuvable") }
         let disc = toolbar[start.upperBound...].prefix(900)
         XCTAssertTrue(disc.contains(".meeshyGlass(in: Circle(), tone: .theme"), "le disque est le verre adaptatif du kit, jamais un verre posé à la main")
-        XCTAssertTrue(disc.contains("@ScaledMetric(relativeTo: .caption2)"), "il suit Dynamic Type comme la pastille")
         XCTAssertTrue(disc.contains("height: MeeshyControlSize.tapTarget"), "la cible garde 44 pt de haut")
         XCTAssertTrue(toolbar.contains(".buttonStyle(MeeshyGlassPressStyle())"), "l'appui de la caméra est celui du kit")
     }
 
-    /// Le micro se pose au début du champ, juste avant la baguette ; la caméra reste au bout (#24651).
-    func test_mic_sitsAtTheFieldStart_justBeforeTheWand() throws {
+    /// #25386 — la baguette seule ouvre le champ ; le micro et la caméra sont à côté de lui, hors de son verre.
+    func test_field_opensWithTheWandOnly_micAndCameraSitBesideIt() throws {
         let field = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
-        guard let mic = field.range(of: "if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording)"),
-              let wand = field.range(of: "if placement.wand == .field { wandButton", range: mic.upperBound..<field.endIndex) else {
-            return XCTFail("le micro doit précéder la baguette au début du champ")
+        XCTAssertFalse(field.contains("ComposerMicHoldDoor("), "plus de micro dans le champ")
+        XCTAssertTrue(field.contains("if placement.wand == .field {"))
+        XCTAssertTrue(field.contains("{ fieldEnd }"), "le bout du champ porte la langue")
+        XCTAssertTrue(field.contains("fieldTextArea(leadingDoor: placement.wand == .field)"))
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"))
+        guard let input = layout.range(of: "textInputField"), let beside = layout.range(of: "besideDoor(.trailing)", range: input.upperBound..<layout.endIndex),
+              let trailing = layout.range(of: "ComposerTrailingActions(", range: beside.upperBound..<layout.endIndex) else {
+            return XCTFail("la caméra se pose entre le champ et le sticker")
         }
-        XCTAssertLessThan(mic.lowerBound, wand.lowerBound)
-        XCTAssertTrue(field.contains("{ fieldEnd }"), "le bout du champ porte la photo ou la langue")
-        XCTAssertTrue(field.contains("fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)"))
+        XCTAssertLessThan(beside.lowerBound, trailing.lowerBound)
     }
 
-    /// Le micro au début et la photo au bout laissent le même écart jusqu'au bord du champ, au moins celui
-    /// du dessus et du dessous : ils ne collent plus à la bordure (retour porteur du 2026-12-18, #24699).
-    @MainActor func test_fieldEdgeDoors_breatheEquallyFromTheFieldEdge() throws {
+    /// La baguette s'écarte du bord du champ plus que du dessus et du dessous : elle ne colle pas à la bordure (#24699).
+    @MainActor func test_fieldStartDoor_breathesFromTheFieldEdge() throws {
         let discInset = (ComposerBarMetrics.fieldDoorWidth - ComposerBarMetrics.fieldDiscSide) / 2
         let verticalGap = (ComposerBarMetrics.fieldMinHeight - ComposerBarMetrics.fieldDiscSide) / 2
         XCTAssertGreaterThan(ComposerBarMetrics.fieldEdgeDoorGap, verticalGap)
         XCTAssertEqual(ComposerBarMetrics.fieldStartDoorPadding + discInset, ComposerBarMetrics.fieldEdgeDoorGap, accuracy: 0.01)
-        XCTAssertEqual(ComposerBarMetrics.fieldEndDoorPadding + MeeshySpacing.xs + discInset, ComposerBarMetrics.fieldEdgeDoorGap, accuracy: 0.01)
-        XCTAssertEqual(ComposerFieldGlassDisc.pillSide, ComposerBarMetrics.fieldDiscSide)
         let field = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift"))
-        XCTAssertTrue(field.contains(".padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)"), "les portes du début s'écartent du bord")
-        let end = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift"))
-        XCTAssertEqual(end.components(separatedBy: ".padding(.trailing, ComposerBarMetrics.fieldEndDoorPadding)").count - 1, 2,
-                       "la photo, caméra ou photothèque, s'écarte du bord")
+        XCTAssertTrue(field.contains(".padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)"), "la porte du début s'écarte du bord")
     }
 
     @MainActor

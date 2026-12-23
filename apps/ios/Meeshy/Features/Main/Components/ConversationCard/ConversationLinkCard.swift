@@ -57,6 +57,8 @@ struct ConversationLinkCard: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 ConversationLinkCardBody(card: card, isDark: isDark)
                     .equatable()
+                    .contentShape(Rectangle())
+                    .modifier(OpensCard(isEnabled: CardTapEffect.opensConversationCard(model.actions)) { model.open() })
                 ConversationLinkCardActionsRow(
                     actions: model.actions,
                     isExpired: card.isLinkExpired,

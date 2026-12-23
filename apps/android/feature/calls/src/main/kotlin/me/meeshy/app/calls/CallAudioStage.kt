@@ -38,6 +38,7 @@ import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallAudioStageLayout
 import me.meeshy.sdk.model.call.CallStateIcon
 import me.meeshy.sdk.model.call.CallStateIcons
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -61,6 +62,7 @@ internal fun CallAudioStage(
     peer: CallPeerVisual,
     modifier: Modifier = Modifier,
     signalingDegraded: Boolean = false,
+    networkLost: Boolean = false,
     /** D'où vient « le pair parle » : l'anneau et le halo de sa couleur n'existent qu'à la parole (P9). */
     peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
 ) {
@@ -82,7 +84,7 @@ internal fun CallAudioStage(
             color = CallPalette.Ink,
         )
         state.durationLabel?.let { clock -> CallStageDuration(clock, state.durationSeconds, live = state.hasLiveClock) }
-        CallStagePills(state, signalingDegraded)
+        CallStagePills(state, signalingDegraded, networkLost = networkLost)
     }
 }
 
@@ -157,11 +159,14 @@ internal fun CallStagePills(
     state: CallUiState,
     signalingDegraded: Boolean,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    networkLost: Boolean = false,
 ) {
     val icons = CallStateIcons.stage(
+        isNetworkLost = networkLost,
         isReconnecting = state.status == CallStatus.RECONNECTING,
         isPeerMuted = state.isPeerMuted,
         isSignalingDegraded = signalingDegraded,
+        isPeerReconnecting = state.isPeerReconnecting,
     )
     if (icons.isEmpty()) return
     Row(
@@ -170,7 +175,10 @@ internal fun CallStagePills(
     ) {
         icons.forEach { icon ->
             val tint = callStateIconTint(icon)
-            CallStateIconBadge(icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA))
+            CallStateIconBadge(
+                icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA),
+                peerName = state.peerReconnectingName,
+            )
         }
     }
 }
@@ -187,8 +195,9 @@ internal fun CallStateIconBadge(
     background: Color,
     modifier: Modifier = Modifier,
     size: Dp = STATE_ICON_BADGE,
+    peerName: String = "",
 ) {
-    val speech = callStateIconSpeech(icon, reconnectAttempt)
+    val speech = callStateIconSpeech(icon, reconnectAttempt, peerName)
     Box(
         modifier = modifier
             .size(size)
@@ -201,23 +210,28 @@ internal fun CallStateIconBadge(
 }
 
 internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon) {
+    CallStateIcon.NETWORK_LOST -> MeeshyIcons.WifiOff
     CallStateIcon.RECONNECTING -> Icons.Filled.Sync
     CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
     CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff
+    CallStateIcon.PEER_RECONNECTING -> Icons.Filled.Sync
 }
 
 /** La phrase que l'icône remplace à l'écran, et que TalkBack lit toujours. */
 @Composable
-internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int): String = when (icon) {
+internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int, peerName: String = ""): String = when (icon) {
+    CallStateIcon.NETWORK_LOST -> stringResource(R.string.call_stage_network_lost)
     CallStateIcon.RECONNECTING -> stringResource(R.string.call_status_reconnecting, reconnectAttempt)
     CallStateIcon.SIGNALING_DEGRADED -> stringResource(R.string.call_stage_signaling)
     CallStateIcon.PEER_MUTED -> stringResource(R.string.call_stage_peer_muted)
+    CallStateIcon.PEER_RECONNECTING -> stringResource(R.string.call_stage_peer_reconnecting, peerName)
 }
 
 /** La teinte d'un état : l'ambre d'alerte pour le lien, l'encre secondaire pour le micro de l'autre (iOS `CallStateIcon.tone`). */
 @Composable
 internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
-    CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED -> MeeshyTheme.tokens.warning
+    CallStateIcon.NETWORK_LOST, CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED, CallStateIcon.PEER_RECONNECTING ->
+        MeeshyTheme.tokens.warning
     CallStateIcon.PEER_MUTED -> CallPalette.InkSecondary
 }
 

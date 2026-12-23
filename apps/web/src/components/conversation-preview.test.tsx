@@ -80,6 +80,12 @@ describe('le geste de la bannière', () => {
     if (card === null) throw new Error('carte absente');
     await drag(card, 10, 80);
     expect(conversationPreviewStore.getState().conversationId).toBe('c1');
+    /* Elle s'efface par sa SORTIE ANIMÉE (82107439a1e, #21983) : l'hôte ne la retire qu'une fois la carte remontée. */
+    expect(card.hasAttribute('data-banner-leaving')).toBe(true);
+    expect(dismissed.length).toBe(0);
+    await act(async () => {
+      card.dispatchEvent(Object.defineProperty(new Event('transitionend', { bubbles: true }), 'propertyName', { value: 'transform' }));
+    });
     expect(dismissed.length).toBe(1);
     expect(host).toBeDefined();
   });

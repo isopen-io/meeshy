@@ -2,9 +2,9 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Les feuilles d'un message : « Plus… », détail d'appel, réaction, partage, fil
+// MARK: - Les feuilles d'un message : « Plus… », détail d'appel, réaction, fil
 //
-// Extrait de `ConversationView.swift` (cohésion). Cinq feuilles, une seule
+// Extrait de `ConversationView.swift` (cohésion). Quatre feuilles, une seule
 // source de présentation (`ConversationOverlayState`) et un seul message visé :
 // elles se lisent d'un tenant. Ce que la feuille « Plus… » DÉCLENCHE hors de
 // son périmètre (citer, éditer, supprimer, exporter, armer la sélection) reste
@@ -65,11 +65,10 @@ struct ConversationMessageSheets: ViewModifier {
                     translatedAudios: UnencryptedMessageGate.translatedAudios(of: msg, in: viewModel),
                     editRevisions: viewModel.editRevisions(for: msg.id),
                     onReply: { actions.reply(msg) },
-                    // #4021 — transférer ARME la sélection multiple au lieu d'ouvrir directement
-                    // le picker pour ce seul message : l'utilisateur peut revenir cocher d'autres
-                    // messages, ou transférer juste celui-ci via le bouton de la barre de
-                    // sélection (qui, lui, ouvre réellement le picker).
-                    onForward: { actions.beginSelection(msg.id) },
+                    // #25346 — « Envoyer » ouvre la feuille d'envoi (décision du porteur
+                    // sur #21305), où vit « Partager ». La sélection multiple reste à
+                    // « Sélectionner » et au glissé (#4021).
+                    onForward: { actions.forward([msg]) },
                     onThread: {
                         overlayState.replyThreadParentId = msg.id
                         overlayState.showReplyThread = true
@@ -84,7 +83,7 @@ struct ConversationMessageSheets: ViewModifier {
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
                     onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
-                    onShare: { if MessageExitTransport.mayShare(msg) { overlayState.shareMessage = msg } }, onImagine: { actions.export(msg, false) },
+                    onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },
                     onSelectTranslation: { translation in
                         viewModel.setActiveTranslation(for: msg.id, translation: translation)
@@ -137,10 +136,6 @@ struct ConversationMessageSheets: ViewModifier {
             .sheet(item: $overlayState.fullReactionPickerMessage) { msg in
                 fullReactionPicker(for: msg)
             }
-            .sheet(item: $overlayState.shareMessage) { msg in
-                ShareSheet(activityItems: [UnencryptedMessageGate.preferredTranslation(of: msg, in: viewModel)?.translatedContent ?? msg.content])
-                    .presentationDetents([.medium, .large])
-            }
             .sheet(isPresented: $overlayState.showReplyThread) {
                 if let parentId = overlayState.replyThreadParentId,
                    let parent = viewModel.messages.first(where: { $0.id == parentId }) {
@@ -165,7 +160,8 @@ struct ConversationMessageSheets: ViewModifier {
             MeeshyGlassButton(
                 systemImage: "xmark",
                 label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
-                size: .s36
+                size: .s36,
+                tone: .theme
             ) {
                 overlayState.fullReactionPickerMessage = nil
             }

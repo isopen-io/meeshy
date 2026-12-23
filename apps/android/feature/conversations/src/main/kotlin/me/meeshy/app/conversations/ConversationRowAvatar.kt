@@ -1,11 +1,9 @@
 package me.meeshy.app.conversations
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +37,7 @@ import me.meeshy.ui.component.phonereachability.AvatarDeviceCorner
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.R as UiR
+import me.meeshy.ui.component.avatar.avatarRimBehind
 
 internal const val ROW_AVATAR_TEST_TAG = "conversation-row-avatar"
 internal const val ROW_AVATAR_BAND_TEST_TAG = "conversation-row-avatar-band"
@@ -99,7 +98,7 @@ internal fun ConversationRowAvatar(
         Box(
             modifier = Modifier
                 .size(LentilleMetrics.Avatar.size + ring * 2)
-                .border(ring, accent.copy(alpha = LentilleMetrics.Avatar.ringOpacity), CircleShape)
+                .avatarRimBehind(ring, accent.copy(alpha = LentilleMetrics.Avatar.ringOpacity))
                 .then(if (touchable) Modifier.lastSeenAccessibilityAction(lastSeen) else Modifier),
             contentAlignment = Alignment.Center,
         ) {

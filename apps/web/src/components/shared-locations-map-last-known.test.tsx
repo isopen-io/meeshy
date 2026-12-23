@@ -99,9 +99,17 @@ describe('l’épingle d’un ami, hors ligne (#22712)', () => {
     expect(stamp(old)?.textContent).toMatch(/^à \d{2}:\d{2}$/);
   });
 
-  test('en ligne, aucune étiquette d’âge, rien de « dernière position connue »', async () => {
-    const node = await mount(view({ offline: false }));
+  test('en ligne et en direct, aucune étiquette d’âge, rien de « dernière position connue »', async () => {
+    const node = await mount(view({ offline: false, location: located({ updatedAt: new Date(NOW - 30_000).toISOString() }) }));
     expect(stamp(node)).toBeNull();
+    expect(named(node)).not.toContain('dernière position connue');
+    expect(pin(node)?.querySelector('[data-kit-map-pin] [data-stale]')).toBeNull();
+  });
+
+  test('en ligne mais posée depuis 12 min (#25271) : son âge, sans « dernière position connue » ni grisé', async () => {
+    const node = await mount(view({ offline: false }));
+    expect(stamp(node)?.textContent).toBe('il y a 12 min');
+    expect(named(node)).toMatch(/ · il y a 12 min$/);
     expect(named(node)).not.toContain('dernière position connue');
     expect(pin(node)?.querySelector('[data-kit-map-pin] [data-stale]')).toBeNull();
   });

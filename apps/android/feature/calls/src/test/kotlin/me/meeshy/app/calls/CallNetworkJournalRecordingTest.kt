@@ -2,10 +2,13 @@ package me.meeshy.app.calls
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.call.CallDataProfile
 import me.meeshy.sdk.model.call.CallEndReason
+import me.meeshy.sdk.model.call.CallMediaFault
 import me.meeshy.sdk.model.call.CallNetworkEvent
 import me.meeshy.sdk.model.call.CallNetworkEventKind
 import me.meeshy.sdk.model.call.CallNetworkLink
@@ -25,6 +28,8 @@ class CallNetworkJournalRecordingTest {
 
     private val links = MutableStateFlow<CallNetworkLink?>(null)
     private val readings = MutableStateFlow<CallQualityReading?>(null)
+    private val profiles = MutableStateFlow<CallDataProfile?>(null)
+    private val faults = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private val written = mutableListOf<Written>()
     private var clock = 1_000L
 
@@ -87,6 +92,56 @@ class CallNetworkJournalRecordingTest {
         links.value = CallNetworkLink.CONNECTED
 
         assertThat(written).isEmpty()
+    }
+
+    private fun recording(scope: kotlinx.coroutines.CoroutineScope) = CallNetworkJournalRecording(
+        readings = readings,
+        links = links,
+        sink = { events, callId, startedAtMs -> written += Written(callId, startedAtMs, events) },
+        scope = scope,
+        now = { clock },
+        profiles = profiles,
+        faults = faults,
+    )
+
+    @Test
+    fun `a data profile change lands as one line, a repeat as none`() = runTest(UnconfinedTestDispatcher()) {
+        val recording = recording(backgroundScope)
+        recording.onTransition(CallState.Idle, CallState.Connecting, session)
+        recording.onTransition(CallState.Connecting, CallState.Connected, session)
+
+        profiles.value = CallDataProfile.WIFI
+        profiles.value = CallDataProfile.DEGRADED
+
+        assertThat(kinds()).containsExactly(
+            CallNetworkEventKind.Profile("wifi"),
+            CallNetworkEventKind.Profile("degraded"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `a media fault lands as a fault line bounded to 120 characters`() = runTest(UnconfinedTestDispatcher()) {
+        val recording = recording(backgroundScope)
+        recording.onTransition(CallState.Idle, CallState.Connecting, session)
+        recording.onTransition(CallState.Connecting, CallState.Connected, session)
+
+        faults.tryEmit(CallMediaFault.reason("camera", "x".repeat(400)))
+
+        val fault = kinds().filterIsInstance<CallNetworkEventKind.MediaFault>().single()
+        assertThat(fault.reason).hasLength(120)
+        assertThat(fault.reason).startsWith("camera: ")
+    }
+
+    @Test
+    fun `a media fault before the call is active or after its end is not recorded`() = runTest(UnconfinedTestDispatcher()) {
+        val recording = recording(backgroundScope)
+        faults.tryEmit("camera: early")
+        recording.onTransition(CallState.Idle, CallState.Connecting, session)
+        recording.onTransition(CallState.Connecting, CallState.Connected, session)
+        recording.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local), session)
+        faults.tryEmit("camera: late")
+
+        assertThat(kinds().filterIsInstance<CallNetworkEventKind.MediaFault>()).isEmpty()
     }
 
     @Test

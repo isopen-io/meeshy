@@ -1,7 +1,11 @@
 package me.meeshy.sdk.model.call
 
-/** What the call in flight said of its media, to say again when the signalling socket comes back. */
-data class CallRejoinMedia(val isMuted: Boolean, val isCameraOn: Boolean)
+/**
+ * What the call in flight said of its media, to say again when the signalling socket comes back. [isCameraOn] is the
+ * user's choice; [isCameraSuspended] is the call itself holding the capture (system, background, hold), iOS
+ * `isVideoSuspendedByCaptureInterruption || isVideoSuspendedByHold`.
+ */
+data class CallRejoinMedia(val isMuted: Boolean, val isCameraOn: Boolean, val isCameraSuspended: Boolean = false)
 
 /** One thing a rejoined call does, in the order [CallSignalingRejoinLaw.plan] lists them. */
 sealed interface CallRejoinStep {
@@ -40,8 +44,9 @@ object CallSignalingRejoinLaw {
 
     /**
      * What follows the join ACK. A call already ended server-side settles with its real cause (a transient one
-     * keeps « Réessayer »); any other refusal or silence proceeds anyway, as iOS. A camera that is off is not
-     * announced, and the microphone always is — it overwrites whatever the peer believed.
+     * keeps « Réessayer »); any other refusal or silence proceeds anyway, as iOS. A camera the user turned off is not
+     * announced, one the call suspended is said OFF (its EFFECTIVE state), and the microphone always is — it
+     * overwrites whatever the peer believed.
      */
     fun plan(result: CallJoinResult, media: CallRejoinMedia): List<CallRejoinStep> {
         if (result is CallJoinResult.Failure && result.code == CALL_ENDED) {
@@ -49,7 +54,7 @@ object CallSignalingRejoinLaw {
         }
         val servers = (result as? CallJoinResult.Success)?.iceServers.orEmpty()
         return listOfNotNull(
-            CallRejoinStep.AnnounceVideo(enabled = true).takeIf { media.isCameraOn },
+            CallRejoinStep.AnnounceVideo(enabled = !media.isCameraSuspended).takeIf { media.isCameraOn },
             CallRejoinStep.AnnounceAudio(enabled = !media.isMuted),
             CallRejoinStep.RefreshIceServers(servers).takeIf { servers.isNotEmpty() },
         )

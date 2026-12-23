@@ -67,7 +67,7 @@ struct OnboardingPrismIllustration: View {
             guard !reduce else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(1800)) } catch { return }
-                withAnimation(.spring(response: 0.7, dampingFraction: 0.75)) { flipped.toggle() }
+                withAnimation(MeeshyMotion.animation(.flip, reduce: false)) { flipped.toggle() }
             }
         }
     }
@@ -159,7 +159,7 @@ struct OnboardingGlobalIllustration: View {
         .opacity(appeared ? 1 : 0)
         .onboardingMotion { reduce in
             guard !reduce else { appeared = true; return }
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.7)) { appeared = true }
+            withAnimation(MeeshyMotion.animation(.rise, reduce: false)) { appeared = true }
         }
     }
 
@@ -231,7 +231,7 @@ struct OnboardingFriendsIllustration: View {
             HStack(spacing: -18) {
                 ForEach(Array(names.prefix(3).enumerated()), id: \.offset) { _, name in
                     MeeshyAvatar(name: name, context: .conversationList, isDark: isDark)
-                        .overlay(Circle().stroke(isDark ? MeeshyColors.indigo950 : Color.white, lineWidth: 3))
+                        .avatarCutout(isDark ? MeeshyColors.indigo950 : Color.white, width: 2)
                         .allowsHitTesting(false)
                 }
             }
@@ -298,8 +298,9 @@ struct OnboardingNotificationIllustration: View {
         }
         .onboardingMotion { reduce in
             guard !reduce else { return }
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.25).delay(0.3)) { ring = true }
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.5).delay(0.7)) { ring = false }
+            withAnimation(MeeshyMotion.animation(.morph, reduce: false)?.delay(MeeshyMotion.delay(index: 3))) { ring = true }
+            withAnimation(MeeshyMotion.animation(.morph, reduce: false)?
+                .delay(MeeshyMotion.delay(index: 3) + Double(MeeshyMotionRecipe.resolve(token: .morph).durationMilliseconds) / 1000)) { ring = false }
         }
     }
 }
@@ -334,7 +335,7 @@ struct OnboardingTrophyIllustration: View {
         .scaleEffect(appeared ? 1 : 0.6)
         .onboardingMotion { reduce in
             guard !reduce else { appeared = true; return }
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.55)) { appeared = true }
+            withAnimation(MeeshyMotion.animation(.morph, reduce: false)) { appeared = true }
         }
     }
 }

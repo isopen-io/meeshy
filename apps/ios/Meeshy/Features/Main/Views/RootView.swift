@@ -61,7 +61,12 @@ struct RootView: View {
     // 0x8BADF00D. RootView ne se ré-évalue donc plus à chaque tick d'appel.
     @ObservedObject var notifications: RootNotificationSource  // #7010 — le compteur SEUL est observé ; cf. RootNotificationSource.
     @EnvironmentObject private var deepLinkRouter: DeepLinkRouter
-    @Environment(\.accessibilityReduceMotion) var reduceMotionEnabled
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    /// « Réduire les animations » du système OU de l'app (#25461) : l'ouverture
+    /// des réels lisait le seul réglage système, et le disque sautait quand le
+    /// réglage de l'app seul était posé.
+    var reduceMotionEnabled: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var showFeed = false
     @State private var feedWasVisibleBeforeNav = false
     @State private var showMenu = false
@@ -229,23 +234,13 @@ struct RootView: View {
                     feedButtonPositionRaw: feedButtonPosition,
                     floatingGeometry: floatingGeometry,
                     reduceMotion: reduceMotionEnabled,
-                    content: { safeArea in
-                        if let failure = launch.failure, let postId = launch.startId {
-                            ReelOpenFailureView(
-                                failure: failure,
-                                onRetry: {
-                                    await notificationNavigator.revealReelFromNotification(postId: postId, commentId: launch.commentId,
-                                                                     parentCommentId: launch.parentCommentId)
-                                },
-                                onClose: { closeReels() }
-                            )
-                        } else {
-                            reelsPlayer(launch, safeArea: safeArea)
-                        }
-                    }
+                    origin: reelsPresenter.origin,
+                    content: { reelsContent(launch, safeArea: $0) }
                 )
                 .id(launch.id)
                 .zIndex(60)
+                // Le lecteur anime lui-même son entrée ; un fondu en plus la voilerait.
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 .onAppear { openReels() }
             }
 
@@ -739,7 +734,7 @@ struct RootView: View {
         return RootConversationOpener(router: router, knownConversations: { list.conversations })
     }
 
-    private var notificationNavigator: RootNotificationNavigator {
+    var notificationNavigator: RootNotificationNavigator {
         RootNotificationNavigator(router: router, conversationOpener: conversationOpener)
     }
 

@@ -52,7 +52,7 @@ const CALL_ROOM = `call:${CALL_ID}`;
 type Scenario = {
   readonly status?: string;
   readonly statusAfterUpdate?: string | null;
-  readonly participants?: ReadonlyArray<{ participantId: string; leftAt: Date | null; participant: { userId: string } }>;
+  readonly participants?: ReadonlyArray<{ id?: string; participantId: string; leftAt: Date | null; participant: { userId: string } }>;
 };
 
 const activeParticipant = () => ({ participantId: PARTICIPANT_ID, leftAt: null, participant: { userId: USER_ID } });
@@ -108,6 +108,23 @@ describe('call:peer-reconnecting / call:peer-reconnected (#24471)', () => {
       { callId: CALL_ID, participantId: PARTICIPANT_ID, userId: USER_ID, attempt: 2 },
     ]);
     expect(broadcastToAll(SERVER_EVENTS.CALL_PEER_RECONNECTING)).toEqual([]);
+  });
+
+  it('carries CallParticipant.participantId, never the row id call:participant-left carries — clients match by userId (#25359)', async () => {
+    const ROW_ID = 'call-participant-row-1';
+    const participants = [{ ...activeParticipant(), id: ROW_ID }];
+    const lost = setup({ participants });
+    const back = setup({ participants, status: 'reconnecting', statusAfterUpdate: 'active' });
+
+    await lost.handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: PARTICIPANT_ID, attempt: 1 });
+    await back.handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: PARTICIPANT_ID });
+
+    const frames = [...lost.relayed(SERVER_EVENTS.CALL_PEER_RECONNECTING), ...back.relayed(SERVER_EVENTS.CALL_PEER_RECONNECTED)];
+    expect(frames).toHaveLength(2);
+    frames.forEach((frame) => {
+      expect(frame).toMatchObject({ participantId: PARTICIPANT_ID, userId: USER_ID });
+      expect(frame.participantId).not.toBe(ROW_ID);
+    });
   });
 
   it('relays nothing when the caller is not an active participant of THIS call', async () => {
@@ -166,6 +183,35 @@ describe('call:peer-reconnecting / call:peer-reconnected (#24471)', () => {
     await handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: PARTICIPANT_ID });
 
     expect(relayed(SERVER_EVENTS.CALL_PEER_RECONNECTED)).toEqual([]);
+  });
+
+  it('#25850 — relays neither half in a call with more than two live participants: the call-wide event cannot say WHICH link failed', async () => {
+    const participants = [
+      activeParticipant(),
+      { participantId: 'participant-2', leftAt: null, participant: { userId: 'user-2' } },
+      { participantId: 'participant-3', leftAt: null, participant: { userId: 'user-3' } },
+    ];
+    const lost = setup({ participants });
+    const back = setup({ participants, status: 'reconnecting', statusAfterUpdate: 'active' });
+
+    await lost.handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: PARTICIPANT_ID, attempt: 1 });
+    await back.handlers[CALL_EVENTS.RECONNECTED]({ callId: CALL_ID, participantId: PARTICIPANT_ID });
+
+    expect(lost.relayed(SERVER_EVENTS.CALL_PEER_RECONNECTING)).toEqual([]);
+    expect(back.relayed(SERVER_EVENTS.CALL_PEER_RECONNECTED)).toEqual([]);
+  });
+
+  it('#25850 — still relays in a group call down to two live participants: one link, no ambiguity', async () => {
+    const participants = [
+      activeParticipant(),
+      { participantId: 'participant-2', leftAt: null, participant: { userId: 'user-2' } },
+      { participantId: 'participant-3', leftAt: new Date(0), participant: { userId: 'user-3' } },
+    ];
+    const { handlers, relayed } = setup({ participants });
+
+    await handlers[CALL_EVENTS.RECONNECTING]({ callId: CALL_ID, participantId: PARTICIPANT_ID, attempt: 1 });
+
+    expect(relayed(SERVER_EVENTS.CALL_PEER_RECONNECTING)).toHaveLength(1);
   });
 
   it('relays no end to a non participant', async () => {

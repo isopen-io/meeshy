@@ -14,6 +14,8 @@ import { PersonName } from '@/components/person-name';
 import { GlyphSvg } from '@/components/glyph';
 import { CommentReactionBar } from '@/components/comment-reaction-bar';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
+import { preloadImager, useImagerGesture } from '@/components/imager-wand';
+import { PopOn } from '@/components/toggle-pop';
 import type {
   CommentGestureIssue,
   CommentGestureMessageKey,
@@ -93,9 +95,10 @@ export type CommentGestureHandlers = {
    * « IMAGER » (#8693) — le commentaire ET le texte que la rangée en AFFICHE
    * (le Prisme, ou l'original que le lecteur a demandé) : la carte montre ce
    * qu'on lit. `withReplies` (#8734) : une racine emporte ses réponses sous
-   * elle. Absent ⇒ aucune entrée.
+   * elle. `quick` (#25596) : « Imager rapide », l'appui long de la cible.
+   * Absent ⇒ aucune entrée.
    */
-  readonly onImage?: (comment: PostComment, servedText: string, options: { readonly withReplies: boolean; readonly showsOriginal?: boolean }) => void;
+  readonly onImage?: (comment: PostComment, servedText: string, options: { readonly withReplies: boolean; readonly showsOriginal?: boolean; readonly quick?: boolean }) => void;
   /**
    * LE COMMENTAIRE D'UN POST (#9687) — « Imager » compose la carte (post en
    * tête, fil jusqu'à une réponse, réponses choisies) : l'hôte dit si un mode
@@ -182,6 +185,7 @@ function GestureBar({
   onPick,
   onReply,
   onImage,
+  onImageQuick,
 }: {
   readonly comment: PostComment;
   readonly language: InterfaceLanguage;
@@ -193,6 +197,8 @@ function GestureBar({
   readonly onReply: (() => void) | undefined;
   /** « IMAGER » (#16541) — l'icône seule dans le rail ; absent ⇒ aucun bouton. */
   readonly onImage: (() => void) | undefined;
+  /** « IMAGER RAPIDE » (#25596) — l'appui long de la même icône, comme `CommentImagerTarget.swift`. */
+  readonly onImageQuick: (() => void) | undefined;
 }) {
   const busy = gestures.busyOf(comment.id);
 
@@ -231,21 +237,30 @@ function GestureBar({
       {/* **« IMAGER », L'ICÔNE SEULE** (#16541) — à découvert dans le rail,
           plus dans le « … » ; le libellé vit sur `aria-label` et `title`. */}
       <span aria-hidden="true" className="flex-1" />
-      {onImage === undefined ? null : (
-        <button
-          type="button"
-          data-comment-rail-image=""
-          onClick={onImage}
-          aria-label={translate(language, 'comments.action.image')}
-          title={translate(language, 'comments.action.image')}
-          className={GESTURE_BUTTON}
-          style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-3)', outlineColor: 'var(--color-ios-brand)' }}
-        >
-          <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={16} />
-        </button>
-      )}
+      {onImage === undefined ? null : <CommentImageButton language={language} onImage={onImage} onImageQuick={onImageQuick} />}
       <CommentRowMenu entries={menuEntries} language={language} authorName={authorName} triggerRef={menuRef} onPick={onPick} />
     </div>
+  );
+}
+
+function CommentImageButton({ language, onImage, onImageQuick }: { readonly language: InterfaceLanguage; readonly onImage: () => void; readonly onImageQuick: (() => void) | undefined }) {
+  const { quick, onClick, quickCount } = useImagerGesture({ onImager: onImage, onImagerQuick: onImageQuick });
+  return (
+    <button
+      type="button"
+      data-comment-rail-image=""
+      onPointerDownCapture={preloadImager}
+      {...quick}
+      onClick={onClick}
+      aria-label={translate(language, 'comments.action.image')}
+      title={translate(language, 'comments.action.image')}
+      className={GESTURE_BUTTON}
+      style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-3)', outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <PopOn value={quickCount} className="grid place-items-center">
+        <GlyphSvg glyph={THREAD_MENU_GLYPHS.imageSquare} size={16} />
+      </PopOn>
+    </button>
   );
 }
 
@@ -553,6 +568,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
     commentImageable({ comment, servedText: lu.text, canImage: true, ...(composed === null ? {} : { postComposition: { imageable: composed } }) })
       ? () => actionable.onImage?.(comment, lu.text, { withReplies: false, showsOriginal: showingOriginal })
       : undefined;
+  const railImageQuick = railImage === undefined ? undefined : () => actionable?.onImage?.(comment, lu.text, { withReplies: false, showsOriginal: showingOriginal, quick: true });
   const pick = (choice: CommentMenuPick) => {
     switch (choice.entry) {
       case 'copy':
@@ -695,6 +711,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                 onPick={pick}
                 onReply={reply}
                 onImage={railImage}
+                onImageQuick={railImageQuick}
               />
             ) : null}
             {actionable !== undefined && failure !== undefined ? (

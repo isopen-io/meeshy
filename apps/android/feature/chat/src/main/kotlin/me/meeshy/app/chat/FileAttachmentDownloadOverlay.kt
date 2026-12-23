@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import me.meeshy.app.chat.fileviewer.FileViewerRequest
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.media.AlreadyInPhonePrompt
+import me.meeshy.sdk.media.AlreadyInPhoneRequest
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
@@ -63,6 +65,12 @@ internal fun FileAttachmentDownloadOverlay(
     val savedMessage = stringResource(R.string.chat_piece_saved)
 
     LaunchedEffect(download?.state, download?.attachmentId) {
+        val present = download?.state as? FileAttachmentDownloadState.AlreadyPresent
+        if (present != null) {
+            AlreadyInPhonePrompt.show(AlreadyInPhoneRequest(present.existingUri, present.mimeType, present.saveCopy))
+            onDismiss()
+            return@LaunchedEffect
+        }
         val completed = (download?.state as? FileAttachmentDownloadState.Completed) ?: return@LaunchedEffect
         if (download.saveOnly) {
             Toast.makeText(context, savedMessage, Toast.LENGTH_SHORT).show()
@@ -165,7 +173,7 @@ private fun FileAttachmentDownloadStatusIcon(state: FileAttachmentDownloadState)
             contentDescription = null,
             tint = MeeshyTheme.tokens.error,
         )
-        is FileAttachmentDownloadState.Completed -> Unit
+        is FileAttachmentDownloadState.Completed, is FileAttachmentDownloadState.AlreadyPresent -> Unit
     }
 }
 
@@ -182,7 +190,7 @@ private fun fileAttachmentDownloadLabel(download: FileAttachmentDownloadUiState)
         FileAttachmentDownloadFailure.NetworkError -> stringResource(R.string.chat_file_download_failed_network)
         FileAttachmentDownloadFailure.ServerError -> stringResource(R.string.chat_file_download_failed_server)
     }
-    is FileAttachmentDownloadState.Completed -> ""
+    is FileAttachmentDownloadState.Completed, is FileAttachmentDownloadState.AlreadyPresent -> ""
 }
 
 /**
@@ -191,7 +199,7 @@ private fun fileAttachmentDownloadLabel(download: FileAttachmentDownloadUiState)
  */
 internal object FileDownloadBanner {
     fun shows(download: FileAttachmentDownloadUiState): Boolean = when (download.state) {
-        is FileAttachmentDownloadState.Completed -> false
+        is FileAttachmentDownloadState.Completed, is FileAttachmentDownloadState.AlreadyPresent -> false
         is FileAttachmentDownloadState.InProgress -> download.saveOnly
         is FileAttachmentDownloadState.Failed -> true
     }

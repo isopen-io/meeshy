@@ -20,6 +20,7 @@ import { meeshyGlassRecipe, useMeeshyGlassHost, type MeeshyGlassTint, type Meesh
 import { MeeshyProgressRing } from './meeshy-progress-ring';
 
 export {
+  MEESHY_GLASS_BUTTON_CORNER_SIZES,
   MEESHY_GLASS_BUTTON_KINDS,
   MEESHY_GLASS_BUTTON_LONG_PRESS,
   MEESHY_GLASS_BUTTON_LONG_PRESS_SHORTCUTS,
@@ -52,19 +53,21 @@ type DiscProps = {
   readonly tone: MeeshyGlassTone | undefined;
   readonly tint: MeeshyGlassTint | undefined;
   readonly glyphTint: string | undefined;
+  readonly fill?: string | undefined;
   readonly enabled: boolean;
   readonly pressed: boolean;
   readonly glyph: ReactNode;
   readonly badge: ReactNode;
+  readonly decor?: ReactNode;
   readonly className: string | undefined;
   readonly attributes: Readonly<Record<string, unknown>>;
 };
 
-function Disc({ as: Tag, kind, size, tone, tint, glyphTint, enabled, pressed, glyph, badge, className, attributes }: DiscProps) {
+function Disc({ as: Tag, kind, size, tone, tint, glyphTint, fill, enabled, pressed, glyph, badge, decor, className, attributes }: DiscProps) {
   const host = useMeeshyGlassHost();
   const resolvedTone = tone ?? host.tone;
   const material = host.opaque ? 'opaque' : 'drawn';
-  const input = { kind, size, tone: resolvedTone, material, isNested: host.nested, isEnabled: enabled, glyphTint: glyphTint ?? null } as const;
+  const input = { kind, size, tone: resolvedTone, material, isNested: host.nested, isEnabled: enabled, glyphTint: glyphTint ?? null, fill } as const;
   const recipe = meeshyGlassButtonRecipe(input);
   const isHeld = pressed && enabled;
   const glass =
@@ -76,6 +79,7 @@ function Disc({ as: Tag, kind, size, tone, tint, glyphTint, enabled, pressed, gl
     <Tag {...attributes} {...recipe.attributes} {...(glass === null ? (isHeld ? { 'data-pressed': '' } : {}) : glass.attributes)} className={classes} style={meeshyGlassButtonStyle(input)}>
       <span className="kit-btn__fill" aria-hidden="true" />
       <span className="kit-btn__veil" aria-hidden="true" />
+      {decor}
       <span className="kit-btn__glyph" aria-hidden="true">
         {glyph}
       </span>
@@ -95,15 +99,36 @@ export type MeeshyGlassButtonFaceProps = {
   readonly tone?: MeeshyGlassTone | undefined;
   readonly tint?: MeeshyGlassTint | undefined;
   readonly glyphTint?: string | undefined;
+  /** Le fond d'un disque plein pris à l'hôte (extension du web, #25804). */
+  readonly fill?: string | undefined;
   readonly pressed?: boolean | undefined;
   readonly disabled?: boolean | undefined;
   readonly badge?: ReactNode;
+  /** Les couches de l'hôte posées sur le disque, sous le glyphe (halo, anneau, capsule) — l'hôte les place et les tait. */
+  readonly decor?: ReactNode;
   readonly className?: string | undefined;
+  /** Les prises de l'hôte (`data-*`), posées sur le disque. */
+  readonly data?: MeeshyGlassButtonData | undefined;
 };
 
-export function MeeshyGlassButtonFace({ glyph, kind = 'normal', size = 44, tone, tint, glyphTint, pressed = false, disabled = false, badge, className }: MeeshyGlassButtonFaceProps) {
+export function MeeshyGlassButtonFace({ glyph, kind = 'normal', size = 44, tone, tint, glyphTint, fill, pressed = false, disabled = false, badge, decor, className, data }: MeeshyGlassButtonFaceProps) {
   return (
-    <Disc as="span" kind={kind} size={size} tone={tone} tint={tint} glyphTint={glyphTint} enabled={!disabled} pressed={pressed} glyph={glyph} badge={badge} className={className} attributes={{}} />
+    <Disc
+      as="span"
+      kind={kind}
+      size={size}
+      tone={tone}
+      tint={tint}
+      glyphTint={glyphTint}
+      fill={fill}
+      enabled={!disabled}
+      pressed={pressed}
+      glyph={glyph}
+      badge={badge}
+      decor={decor}
+      className={className}
+      attributes={data ?? {}}
+    />
   );
 }
 

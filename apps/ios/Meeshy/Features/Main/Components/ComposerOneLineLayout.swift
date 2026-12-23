@@ -10,7 +10,8 @@ import MeeshyUI
 /// - **long** : le micro part, la baguette monte au-dessus de (+), l'emoji devient le sticker à droite ;
 /// - **très long** : @ monte à son tour, le champ ne porte plus que du texte.
 ///
-/// **Au focus, le champ ne porte que FR/EN** (#24546) : micro, baguette, emoji et @
+/// **Le focus seul ne change aucun contrôle** (#25933) : le champ grandit (`ComposerBarMetrics.fieldHeight`), ses
+/// icônes restent. **Dès la première frappe, le champ ne porte que FR/EN** (#24546) : baguette, emoji et @
 /// le quittent ; la baguette puis @ reviennent au-dessus de (+) dès que le champ, en grandissant, leur fait
 /// la place (`aboveAddRoom`), et le sticker à droite au palier long.
 ///
@@ -93,6 +94,11 @@ nonisolated enum ComposerOneLineLayout {
 
     // MARK: - Placement (A1–A4, B1–B3, I9, I12)
 
+    /// On RÉDIGE : le champ a le focus et du texte (#25933). Le focus d'un champ vide garde la ligne au repos.
+    private static func writing(_ context: Context) -> Bool {
+        context.fieldFocused && context.hasText && !context.recording
+    }
+
     /// Où une icône se pose.
     enum Spot: Equatable, Sendable {
         case field
@@ -100,11 +106,9 @@ nonisolated enum ComposerOneLineLayout {
         case absent
     }
 
-    /// Ce que porte la fin du champ.
+    /// Ce que porte la fin du champ : la langue, dès la première frappe (#25933). La caméra en est sortie (#25386).
     enum FieldEnd: Equatable, Sendable {
-        /// Sans focus : toucher ouvre la caméra, l'appui long la photothèque (A2).
-        case photo
-        /// Avec le focus, jusqu'à dix mots (A3, A4).
+        /// En rédigeant, jusqu'à dix mots (A3, A4).
         case language
         case none
     }
@@ -116,11 +120,15 @@ nonisolated enum ComposerOneLineLayout {
     }
 
     struct Placement: Equatable, Sendable {
+        /// Le micro, bouton rond À CÔTÉ du champ, hors de son verre (#25386).
         let mic: Bool
+        /// La caméra, bouton rond à côté du champ, au repos comme au focus (#25386) : toucher ouvre la caméra,
+        /// l'appui long la photothèque (A2) ; pendant une prise, la photothèque (I5).
+        let camera: Bool
         let wand: Spot
         let mention: Spot
         let fieldEnd: FieldEnd
-        /// L'emoji du champ est devenu le sticker à droite du champ (B2, C1).
+        /// Le sticker à droite du champ, au repos comme au focus (#25386 ; était le palier B2, C1).
         let stickerOnRight: Bool
 
         /// La colonne au-dessus de (+), dans l'ordre où elle se lit du haut vers le bas (B3).
@@ -130,32 +138,36 @@ nonisolated enum ComposerOneLineLayout {
 
         /// Le champ ne porte plus que du texte (B3).
         var fieldHasNoIcon: Bool {
-            !mic && wand != .field && mention != .field && fieldEnd == .none
+            wand != .field && mention != .field && fieldEnd == .none
         }
+
+        /// Les boutons ronds posés à côté du champ.
+        var besideDoors: Int { (camera ? 1 : 0) + (mic ? 1 : 0) }
     }
 
     static func placement(_ context: Context) -> Placement {
         let offer = context.offer
         let short = context.stage == .short
         let veryLong = context.stage == .veryLong
-        let focused = context.fieldFocused && !context.recording
-        let risen = focused ? focusedAboveAdd(context) : []
+        let writing = writing(context)
+        let risen = writing ? writingAboveAdd(context) : []
         return Placement(
-            mic: offer.voice && short && !focused && !context.recording && !(context.audioAttached && context.hasText),
-            wand: offer.effects ? spot(.wand, focused: focused, risen: risen, resting: short ? .field : .aboveAdd) : .absent,
-            mention: offer.mentions ? spot(.mention, focused: focused, risen: risen, resting: veryLong ? .aboveAdd : .field) : .absent,
+            mic: offer.voice && short && !context.recording && !(context.audioAttached && context.hasText),
+            camera: offer.camera,
+            wand: offer.effects ? spot(.wand, writing: writing, risen: risen, resting: short ? .field : .aboveAdd) : .absent,
+            mention: offer.mentions ? spot(.mention, writing: writing, risen: risen, resting: veryLong ? .aboveAdd : .field) : .absent,
             // Très long, le champ n'a plus d'icône — sauf la langue d'un message qu'on modifie (H2).
             fieldEnd: veryLong && !(context.editing && context.fieldFocused) ? .none : fieldEnd(context),
-            stickerOnRight: offer.emoji && !short)
+            stickerOnRight: offer.emoji)
     }
 
-    private static func spot(_ item: AboveAdd, focused: Bool, risen: [AboveAdd], resting: Spot) -> Spot {
-        guard focused else { return resting }
+    private static func spot(_ item: AboveAdd, writing: Bool, risen: [AboveAdd], resting: Spot) -> Spot {
+        guard writing else { return resting }
         return risen.contains(item) ? .aboveAdd : .absent
     }
 
-    /// Au focus, ce qui tient au-dessus de (+) : la baguette d'abord, la plus proche de (+), puis @.
-    private static func focusedAboveAdd(_ context: Context) -> [AboveAdd] {
+    /// En rédigeant, ce qui tient au-dessus de (+) : la baguette d'abord, la plus proche de (+), puis @.
+    private static func writingAboveAdd(_ context: Context) -> [AboveAdd] {
         let byPriority: [AboveAdd] = (context.offer.effects ? [.wand] : []) + (context.offer.mentions ? [.mention] : [])
         return Array(byPriority.prefix(max(0, context.aboveAddRoom)))
     }
@@ -168,7 +180,7 @@ nonisolated enum ComposerOneLineLayout {
 
     private static func fieldEnd(_ context: Context) -> FieldEnd {
         let offer = context.offer
-        guard context.fieldFocused, !context.recording else { return offer.camera ? .photo : .none }
+        guard writing(context) else { return .none }
         let languageOpen = context.editing || context.wordCount <= languageWordLimit
         return offer.language && languageOpen ? .language : .none
     }

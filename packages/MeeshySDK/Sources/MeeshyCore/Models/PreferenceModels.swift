@@ -26,6 +26,12 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
     public var autoEncryptNewConversations: Bool
     public var showEncryptionStatus: Bool
     public var warnOnUnencrypted: Bool
+    /// Les quatre clés de trace du mode fantôme (#25120). `nil` = jamais réglée : elle HÉRITE (`sharesTrace`) et ne
+    /// part pas sur le fil, pour que la passerelle garde ce qu'elle porte déjà. Ne jamais leur donner de défaut.
+    public var showDeliveryReceipts: Bool?
+    public var showStoryViews: Bool?
+    public var showConversationPresence: Bool?
+    public var showMediaConsumption: Bool?
     public var extras: [String: CodableValue]
 
     public static let defaults = PrivacyPreferences(
@@ -45,7 +51,10 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         shareUsageData: Bool = false, blockScreenshots: Bool = false, hideProfileFromSearch: Bool = false,
         notifyContactsOnReturn: Bool = true, attachCityToPublications: Bool = true,
         encryptionPreference: EncryptionPreference = .optional, autoEncryptNewConversations: Bool = false,
-        showEncryptionStatus: Bool = true, warnOnUnencrypted: Bool = false, extras: [String: CodableValue] = [:]
+        showEncryptionStatus: Bool = true, warnOnUnencrypted: Bool = false,
+        showDeliveryReceipts: Bool? = nil, showStoryViews: Bool? = nil,
+        showConversationPresence: Bool? = nil, showMediaConsumption: Bool? = nil,
+        extras: [String: CodableValue] = [:]
     ) {
         self.showOnlineStatus = showOnlineStatus; self.showLastSeen = showLastSeen
         self.showReadReceipts = showReadReceipts; self.showTypingIndicator = showTypingIndicator
@@ -57,6 +66,8 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         self.attachCityToPublications = attachCityToPublications
         self.encryptionPreference = encryptionPreference; self.autoEncryptNewConversations = autoEncryptNewConversations
         self.showEncryptionStatus = showEncryptionStatus; self.warnOnUnencrypted = warnOnUnencrypted
+        self.showDeliveryReceipts = showDeliveryReceipts; self.showStoryViews = showStoryViews
+        self.showConversationPresence = showConversationPresence; self.showMediaConsumption = showMediaConsumption
         self.extras = extras
     }
 
@@ -66,6 +77,7 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         case saveMediaToGallery, allowAnalytics, shareUsageData
         case blockScreenshots, hideProfileFromSearch, notifyContactsOnReturn, attachCityToPublications
         case encryptionPreference, autoEncryptNewConversations, showEncryptionStatus, warnOnUnencrypted
+        case showDeliveryReceipts, showStoryViews, showConversationPresence, showMediaConsumption
         case extras
     }
 
@@ -89,6 +101,10 @@ public struct PrivacyPreferences: Codable, Equatable, Sendable {
         autoEncryptNewConversations = try c.decodeIfPresent(Bool.self, forKey: .autoEncryptNewConversations) ?? Self.defaults.autoEncryptNewConversations
         showEncryptionStatus = try c.decodeIfPresent(Bool.self, forKey: .showEncryptionStatus) ?? Self.defaults.showEncryptionStatus
         warnOnUnencrypted = try c.decodeIfPresent(Bool.self, forKey: .warnOnUnencrypted) ?? Self.defaults.warnOnUnencrypted
+        showDeliveryReceipts = try c.decodeIfPresent(Bool.self, forKey: .showDeliveryReceipts)
+        showStoryViews = try c.decodeIfPresent(Bool.self, forKey: .showStoryViews)
+        showConversationPresence = try c.decodeIfPresent(Bool.self, forKey: .showConversationPresence)
+        showMediaConsumption = try c.decodeIfPresent(Bool.self, forKey: .showMediaConsumption)
         extras = try c.decodeIfPresent([String: CodableValue].self, forKey: .extras) ?? [:]
     }
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import { AuthBrandFooter, AuthRefusal, AuthSubmitButton } from '@/components/auth-chrome';
@@ -12,15 +12,18 @@ import { createKeepChoice } from '@/lib/api/keep-choice';
 import { sessionStore } from '@/lib/api/session';
 import { useOnline } from '@/lib/net/online';
 import { holdPendingVerification } from '@/lib/pending-verification';
+import { canContinueLogin, resolveLoginDoor } from '@/lib/login-door';
 import { isEmailValid } from '@/lib/signup-form';
 import { useSearch } from '@/lib/router';
 import { landingAfterSession, safeNextPath } from '@/lib/session-guard';
 import { placeLoginFailure } from '@/lib/view/auth-feedback';
 import { resolveMagicLinkRequest } from '@/lib/view/magic-link';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useShortViewport } from '@/lib/view/short-viewport';
+import { Glyph } from '@/components/glyph';
 import { Link, href, navigate } from '@/routes/route-table';
 import { PasswordInput } from '@/components/password-input';
-import { DeviceAccountList } from '@/components/device-account-list';
+import { DeviceAccountFace, DeviceAccountList } from '@/components/device-account-list';
 import type { AccountSwitcher, AccountVault, DeviceAccount } from '@/lib/api/accounts';
 import { accountSwitcher, accountVault } from '@/lib/api/device-accounts';
 import { translate } from '@/lib/i18n-catalog';
@@ -40,7 +43,11 @@ import { AuthSiteFooter } from '@/components/auth-site-footer';
  *  - mot de passe vide, identifiant qui est une adresse e-mail ⇒ un code et un
  *    lien partent, et le code se saisit SUR PLACE (`MagicLinkPanel`, l'état
  *    d'attente que `/auth/magic-link` partage) ;
- *  - mot de passe vide, pseudo ou numéro ⇒ une erreur de champ, courte.
+ *  - mot de passe commencé, ou pseudo / numéro sans mot de passe ⇒ « Me
+ *    connecter » attend, inactif ; le toucher dit ce qui manque.
+ *
+ * LE BOUTON DIT LA PORTE QU'IL OUVRE (#25911, `lib/login-door.ts`) : un e-mail
+ * seul annonce « Envoyer un lien de connexion par e-mail ».
  *
  * Il n'y a plus de porte à choisir : D-69 ouvrait `/login` sur le lien par
  * e-mail et rangeait le mot de passe derrière `?methode=password`. Ce
@@ -50,9 +57,11 @@ import { AuthSiteFooter } from '@/components/auth-site-footer';
  *
  * « Rester connecté » (#24012, D-253) est UNE ligne, cochée, sous les champs.
  *
- * La liste des comptes de l'appareil (#8286) précède le formulaire — elle
- * ouvre un compte GARDÉ sans mot de passe, et préremplit l'identifiant des
- * autres. Le second facteur se lit sur le MAGASIN DE SESSION partagé
+ * La liste des comptes de l'appareil (#8286) REMPLACE le formulaire, comme
+ * le sélecteur de `LoginView` (#25365) : elle ouvre un compte GARDÉ sans mot
+ * de passe, préremplit l'identifiant des autres, et « Autre compte » ouvre le
+ * formulaire, que « Comptes sauvegardés » referme. Retirer un compte passe
+ * par le ⋯ de sa ligne. Le second facteur se lit sur le MAGASIN DE SESSION partagé
  * (`session.status === 'pending2fa'`), jamais un état local dupliqué : c'est la
  * MÊME source que `SessionGate` (`main.tsx`).
  */
@@ -181,12 +190,22 @@ export function LoginForm({
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [focused, setFocused] = useState<'username' | 'password' | 'code' | null>(null);
+  const otherAccountRef = useRef<HTMLButtonElement | null>(null);
+  const [usernameAwaitsFocus, setUsernameAwaitsFocus] = useState(false);
+  useEffect(() => {
+    if (!usernameAwaitsFocus) return;
+    setUsernameAwaitsFocus(false);
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected) document.getElementById('login-username')?.focus();
+  }, [usernameAwaitsFocus]);
   const [isSubmitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   /** Pseudo ou numéro sans mot de passe : dit SOUS le champ qu'il concerne. */
   const [passwordError, setPasswordError] = useState<string | null>(null);
   /** « Mot de passe oublié ? » ne paraît qu'après un refus de mot de passe. */
   const [passwordRefused, setPasswordRefused] = useState(false);
+  /** Un compte SANS mot de passe (#25979) : rien n'est faux, le lien est offert. */
+  const [passwordNotSet, setPasswordNotSet] = useState(false);
   /** Le code est parti : sa saisie remplace le formulaire, sur place. */
   const [codeSent, setCodeSent] = useState<{ readonly email: string; readonly sent: MagicLinkSent } | null>(null);
   /* MOINS DE 13 ANS (#9928) : un 403 `AGE_BELOW_MINIMUM` n'est pas un échec à réessayer. */
@@ -195,6 +214,9 @@ export function LoginForm({
   const language = useInterfaceLanguage();
   const shortViewport = useShortViewport();
   const [deviceAccounts, setDeviceAccounts] = useState<readonly DeviceAccount[]>(() => accounts.vault.list());
+  const [showsForm, setShowsForm] = useState(() => email !== null || accounts.vault.list().length === 0);
+  const [formReturned, setFormReturned] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<DeviceAccount | null>(null);
   /** « RESTER CONNECTÉ » (#24012, D-253) : cochée par défaut, au premier
    * compte du navigateur comme à un compte supplémentaire ; elle voyage en
    * `rememberDevice` avec le mot de passe comme avec la demande de code. */
@@ -202,6 +224,8 @@ export function LoginForm({
   const applyKeepChoice = createKeepChoice({ store: sessionStore, switcher: accounts.switcher });
 
   const requires2FA = session.status === 'pending2fa';
+  const formOpen = showsForm || deviceAccounts.length === 0;
+  const showsPicker = !requires2FA && codeSent === null && !formOpen;
   const showsBrand = !shortViewport && codeSent === null;
   /** Le blason « (logo) Meeshy », sur UNE ligne (#24012) : quand il paraît,
    * l'en-tête tait sa marque — elle ne se dit pas deux fois. */
@@ -232,11 +256,24 @@ export function LoginForm({
     setErrorMessage(null);
     setPasswordError(null);
     setPasswordRefused(false);
+    setPasswordNotSet(false);
+    openForm(true);
+    setSelectedAccount(account);
+  }
+
+  function openForm(open: boolean) {
+    setShowsForm(open);
+    setFormReturned(true);
+    setSelectedAccount(null);
   }
 
   function forgetAccount(account: DeviceAccount) {
     accounts.vault.forget(account.user.id);
-    setDeviceAccounts(accounts.vault.list());
+    const remaining = accounts.vault.list();
+    setDeviceAccounts(remaining);
+    if (remaining.length > 0) return;
+    setFormReturned(true);
+    setUsernameAwaitsFocus(true);
   }
 
   function typePassword(value: string) {
@@ -263,18 +300,35 @@ export function LoginForm({
     });
   }
 
+  /** LE LIEN, EN UN GESTE (#25979) : l'adresse tapée reçoit le code et le lien,
+   * la demande et la saisie sont celles du mot de passe vide. */
+  async function sendLinkInstead(address: string) {
+    if (isSubmitting) return;
+    setErrorMessage(null);
+    setPasswordNotSet(false);
+    setSubmitting(true);
+    await requestCode(address);
+    setSubmitting(false);
+  }
+
+  function sayWhatIsMissing() {
+    setPasswordError(translate(language, 'login.password.requiredOrEmail'));
+  }
+
   async function handleLoginSubmit(event: FormEvent) {
     event.preventDefault();
     const identifier = username.trim();
     if (identifier === '' || isSubmitting) return;
     setErrorMessage(null);
     setPasswordError(null);
-    if (password === '' && !isEmailValid(identifier)) {
-      setPasswordError(translate(language, 'login.password.requiredOrEmail'));
+    setPasswordNotSet(false);
+    const door = resolveLoginDoor(identifier, password);
+    if (door === 'needsPasswordOrEmail') {
+      sayWhatIsMissing();
       return;
     }
     setSubmitting(true);
-    if (password === '') {
+    if (door === 'emailCode') {
       await requestCode(identifier);
       setSubmitting(false);
       return;
@@ -288,7 +342,9 @@ export function LoginForm({
     }
     if (!result.ok) {
       setErrorMessage(placeLoginFailure(result, language).message);
-      setPasswordRefused(result.code === 'INVALID_CREDENTIALS' || result.status === 401);
+      const withoutPassword = result.code === 'PASSWORD_NOT_SET';
+      setPasswordNotSet(withoutPassword);
+      setPasswordRefused(!withoutPassword && (result.code === 'INVALID_CREDENTIALS' || result.status === 401));
       return;
     }
     /* UN E-MAIL INCONNU DEVIENT UN COMPTE (#8034, contrat #8033) : la
@@ -327,6 +383,7 @@ export function LoginForm({
     sessionStore.getState().clearSession();
     setTwoFactorCode('');
     setErrorMessage(null);
+    setFormReturned(true);
   }
 
   if (ageBlocked) {
@@ -362,24 +419,18 @@ export function LoginForm({
         )}
 
         {!online ? (
-          <p className="w-full rounded-field px-4 py-2 text-center text-caption" style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' }}>
+          <p
+            role="status"
+            data-login-offline
+            className="w-full rounded-field px-4 py-2 text-center text-caption"
+            {...layerMotion(false, { '--layer-shift': '0 -6px', backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' } as CSSProperties)}
+          >
             {translate(language, 'login.offline')}
           </p>
         ) : null}
 
-        {!requires2FA && deviceAccounts.length > 0 ? (
-          <DeviceAccountList
-            language={language}
-            accounts={deviceAccounts}
-            activeId={null}
-            isPreserved={accounts.vault.hasPreservedSession}
-            onChoose={chooseAccount}
-            onForget={forgetAccount}
-          />
-        ) : null}
-
         {requires2FA ? (
-          <form onSubmit={handleTwoFactorSubmit} className="grid w-full gap-4" noValidate>
+          <form onSubmit={handleTwoFactorSubmit} className="grid w-full gap-4" noValidate {...layerMotion(false, INFORM_FADE)}>
             <div className="grid gap-1 text-center">
               <h2 className="text-title font-bold" style={{ color: 'var(--color-ios-ink)' }}>
                 {translate(language, 'login.twoFactor.title')}
@@ -420,7 +471,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={cancelTwoFactor}
-              className="py-2 text-center text-title font-semibold"
+              className="btn-press py-2 text-center text-title font-semibold"
               style={{ color: 'var(--color-ios-ink-2)', minHeight: 44 }}
             >
               {translate(language, 'login.twoFactor.cancel')}
@@ -436,34 +487,80 @@ export function LoginForm({
             initialEmail={codeSent.email}
             sent={codeSent.sent}
             rememberDevice={rememberDevice}
-            onCancel={() => setCodeSent(null)}
+            onCancel={() => {
+              setCodeSent(null);
+              setFormReturned(true);
+            }}
           />
-        ) : (
-          <form onSubmit={handleLoginSubmit} className="grid w-full" style={{ gap: FORM_GAP }} noValidate>
-            <Field
-              id="login-username"
-              label={translate(language, 'login.username.label')}
-              icon="user"
-              tint={FOCUS_TINT}
-              focused={focused === 'username'}
+        ) : showsPicker ? (
+          <div className="grid w-full grid-cols-1 gap-3" {...(formReturned ? layerMotion(false, INFORM_FADE) : {})}>
+            <DeviceAccountList
+              language={language}
+              accounts={deviceAccounts}
+              activeId={null}
+              isPreserved={accounts.vault.hasPreservedSession}
+              onChoose={chooseAccount}
+              onForget={forgetAccount}
+              forgetPlacement="menu"
+              focusFallback={() => otherAccountRef.current}
+            />
+            <button
+              ref={otherAccountRef}
+              type="button"
+              data-login-other-account
+              onClick={() => openForm(true)}
+              className="btn-press justify-self-center px-4 text-title font-semibold"
+              style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
             >
-              {({ id }) => (
-                <input
-                  id={id}
-                  type="text"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  value={username}
-                  onInput={(e) => setUsername(e.currentTarget.value)}
-                  onFocus={() => setFocused('username')}
-                  onBlur={() => setFocused(null)}
-                  className="w-full bg-transparent py-3 text-input outline-none"
-                  style={{ color: 'var(--color-ios-ink)' }}
-                />
-              )}
-            </Field>
+              {translate(language, 'login.otherAccount')}
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={handleLoginSubmit}
+            className="grid w-full"
+            noValidate
+            {...(formReturned ? layerMotion(false, { ...INFORM_FADE, gap: FORM_GAP } as CSSProperties) : { style: { gap: FORM_GAP } })}
+          >
+            {selectedAccount !== null ? (
+              <SelectedAccountRow language={language} account={selectedAccount} onBack={() => openForm(false)} />
+            ) : deviceAccounts.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => openForm(false)}
+                className="btn-press flex items-center gap-1 justify-self-start pe-3 text-body font-semibold"
+                style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+              >
+                <Glyph name="caretLeft" size={18} className="rtl:-scale-x-100" />
+                {translate(language, 'login.savedAccounts')}
+              </button>
+            ) : null}
+            {selectedAccount !== null ? null : (
+              <Field
+                id="login-username"
+                label={translate(language, 'login.username.label')}
+                icon="user"
+                tint={FOCUS_TINT}
+                focused={focused === 'username'}
+              >
+                {({ id }) => (
+                  <input
+                    id={id}
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    value={username}
+                    onInput={(e) => setUsername(e.currentTarget.value)}
+                    onFocus={() => setFocused('username')}
+                    onBlur={() => setFocused(null)}
+                    className="w-full bg-transparent py-3 text-input outline-none"
+                    style={{ color: 'var(--color-ios-ink)' }}
+                  />
+                )}
+              </Field>
+            )}
 
             <Field
               id="login-password"
@@ -481,22 +578,47 @@ export function LoginForm({
                   onValue={typePassword}
                   describedBy={describedBy}
                   invalid={passwordError !== null}
+                  autoFocus={selectedAccount !== null}
                   onFocus={() => setFocused('password')}
                   onBlur={() => setFocused(null)}
                 />
               )}
             </Field>
 
-            {errorMessage !== null ? <AuthRefusal>{errorMessage}</AuthRefusal> : null}
-
             <KeepSignedIn language={language} checked={rememberDevice} onChange={setRememberDevice} />
 
+            {errorMessage !== null ? <AuthRefusal>{errorMessage}</AuthRefusal> : null}
+
             <AuthSubmitButton
-              disabled={username.trim() === '' || !online}
+              disabled={!canContinueLogin(username, password) || !online}
               isSubmitting={isSubmitting}
-              label={translate(language, 'login.continue')}
+              label={translate(language, resolveLoginDoor(username, password) === 'emailCode' ? 'login.sendEmailLink' : 'login.continue')}
+              {...(online && username.trim() !== '' ? { onInactivePress: sayWhatIsMissing } : {})}
               busyLabel={translate(language, 'login.submit.busy')}
             />
+
+            {passwordNotSet ? (
+              isEmailValid(username) ? (
+                <button
+                  type="button"
+                  data-login-send-link
+                  onClick={() => void sendLinkInstead(username.trim())}
+                  className="btn-press inline-flex items-center justify-self-center font-medium text-title"
+                  {...layerMotion(false, { '--layer-shift': '0 -6px', minHeight: 44, color: 'var(--color-ios-ink-2)' } as CSSProperties)}
+                >
+                  {translate(language, 'login.sendEmailLink')}
+                </button>
+              ) : (
+                <Link
+                  to="magicLink"
+                  data-login-send-link
+                  className="btn-press inline-flex items-center justify-self-center font-medium text-title"
+                  {...layerMotion(false, { '--layer-shift': '0 -6px', minHeight: 44, color: 'var(--color-ios-ink-2)' } as CSSProperties)}
+                >
+                  {translate(language, 'login.sendEmailLink')}
+                </Link>
+              )
+            ) : null}
 
             {/* « MOT DE PASSE OUBLIÉ ? » NE PARAÎT QU'APRÈS UN REFUS (#23997) :
                 au repos, personne n'a encore oublié quoi que ce soit. Une ancre,
@@ -505,9 +627,9 @@ export function LoginForm({
               <Link
                 to="forgotPassword"
                 search={{ [EMAIL_PARAM]: isEmailValid(username) ? username.trim() : undefined }}
-                className="inline-flex items-center justify-self-center font-medium text-title"
-                style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+                className="btn-press inline-flex items-center justify-self-center font-medium text-title"
                 aria-label={translate(language, 'login.forgotPassword.label')}
+                {...layerMotion(false, { '--layer-shift': '0 -6px', minHeight: 44, color: 'var(--color-ios-ink-2)' } as CSSProperties)}
               >
                 {translate(language, 'login.forgotPassword')}
               </Link>
@@ -515,19 +637,21 @@ export function LoginForm({
           </form>
         )}
 
-        <Link
-          to="signup"
-          search={nextSearch}
-          data-login-signup
-          className="flex w-full items-center justify-center text-title font-semibold"
-          style={{ minHeight: 44 }}
-        >
-          <span style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
-            {translate(language, 'login.createAccount')}
-          </span>
-        </Link>
+        {codeSent !== null ? null : (
+          <Link
+            to="signup"
+            search={nextSearch}
+            data-login-signup
+            className="btn-press flex w-full items-center justify-center text-title font-semibold"
+            style={{ minHeight: 44 }}
+          >
+            <span style={{ background: TITLE_GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}>
+              {translate(language, 'login.createAccount')}
+            </span>
+          </Link>
+        )}
 
-        {serverLabel === null ? null : (
+        {serverLabel === null || codeSent !== null ? null : (
           <p data-login-server className="font-mono text-caption" style={{ color: 'var(--color-ios-ink-3)' }}>
             {translate(language, 'login.server_origin', { origin: serverLabel })}
           </p>
@@ -537,5 +661,23 @@ export function LoginForm({
       </div>
       <AuthSiteFooter />
     </AuthColumn>
+  );
+}
+
+function SelectedAccountRow({ language, account, onBack }: { readonly language: InterfaceLanguage; readonly account: DeviceAccount; readonly onBack: () => void }) {
+  return (
+    <div data-login-selected-account className="flex items-center gap-3">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label={translate(language, 'login.savedAccounts')}
+        className="btn-press grid shrink-0 place-items-center rounded-full focus-visible:outline-2"
+        style={{ width: 44, height: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <Glyph name="caretLeft" size={18} className="rtl:-scale-x-100" />
+      </button>
+      <DeviceAccountFace account={account} />
+      <input type="text" autoComplete="username" hidden readOnly value={account.user.username} />
+    </div>
   );
 }

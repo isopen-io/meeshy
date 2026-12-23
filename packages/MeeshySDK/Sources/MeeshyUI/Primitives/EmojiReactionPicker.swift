@@ -99,10 +99,15 @@ public struct EmojiReactionPicker: View {
     public var onTileFrames: (([Int: CGRect]) -> Void)?
 
     @State private var reactedEmoji: String?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     /// Pilote l'entree en vague sinusoidale des tuiles : `false` au montage,
     /// passe a `true` dans `onAppear` ce qui declenche, tuile par tuile et
     /// avec un decalage croissant, la montee de chaque emoji.
     @State private var hasEntered = false
+    /// La largeur du défilement, mesurée par `onGeometryChange` : un `GeometryReader` à fermeture dans le masque
+    /// serait atteignable depuis un candidat de `ViewThatFits`, qu'iOS 26 appelle sur le rendu asynchrone.
+    @State private var stripViewportWidth: CGFloat = 0
 
     public init(
         quickEmojis: [String] = ["❤️", "😂", "😮", "🔥", "😢", "👏"],
@@ -168,8 +173,8 @@ public struct EmojiReactionPicker: View {
             Text(emoji)
                 .font(.system(size: (reactedEmoji == emoji ? 28 : 22) * scale))
                 .scaleEffect(tileScale(for: index, reactedTo: emoji))
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: reactedEmoji)
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)
+                .meeshyMotion(.morph, value: reactedEmoji)
+                .meeshyMotion(.morph, value: highlightedIndex)
                 .background(tileFrameReader(index: index))
         }
         // Entree en vague sinusoidale : la tuile `index` apparait
@@ -193,7 +198,7 @@ public struct EmojiReactionPicker: View {
                         .foregroundColor(style == .dark ? .white.opacity(MeeshyOpacity.intense) : .gray)
                 }
                 .scaleEffect(highlightedIndex == quickEmojis.count ? 1.35 : 1.0)
-                .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)
+                .meeshyMotion(.morph, value: highlightedIndex)
                 .background(tileFrameReader(index: quickEmojis.count))
             }
             .accessibilityLabel(String(localized: "reaction.picker.more.a11y", bundle: .module))
@@ -255,24 +260,22 @@ public struct EmojiReactionPicker: View {
     private var scrollableQuickEmojiStrip: some View {
         // Layout : emojis dans un ScrollView horizontal qui occupe toute
         // la place restante, bouton "+" fige a droite hors du ScrollView
-        // pour qu'il reste accessible meme apres avoir scrolle. Un fade
-        // mask sur le bord droit du ScrollView indique visuellement qu'il
-        // y a plus de contenu apres.
-        chromed(
+        // pour qu'il reste accessible meme apres avoir scrolle. Le fondu
+        // se pose aux DEUX bords (#25182) : les emojis restent DANS la
+        // pilule, ils s'effacent avant son bord arrondi des deux côtés.
+        let fade = ReactionStripEdgeFade.fadeWidth(scale: scale)
+        return chromed(
             HStack(spacing: 6 * scale) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     emojiList
                         .padding(.vertical, 6 * scale)
-                        .padding(.leading, 10 * scale)
-                        .padding(.trailing, 4 * scale)
+                        .padding(.horizontal, fade)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripViewportWidth = $0 }
                 .mask(
                     LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: 0.92),
-                            .init(color: .black.opacity(0.0), location: 1.0)
-                        ],
+                        stops: ReactionStripEdgeFade.stops(viewportWidth: stripViewportWidth, fadeWidth: fade)
+                            .map { Gradient.Stop(color: .black.opacity($0.opacity), location: $0.location) },
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -288,7 +291,8 @@ public struct EmojiReactionPicker: View {
     }
 
     private func reactToEmoji(_ emoji: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { reactedEmoji = emoji }
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        meeshyWithMotion(.morph, reduceMotion: reduce) { reactedEmoji = emoji }
         onReact?(emoji)
     }
 
@@ -306,6 +310,32 @@ public struct EmojiReactionPicker: View {
     }
 }
 
+// MARK: - Le fondu des deux bords de la rangée défilante (#25182)
+
+/// **Le fondu de la rangée défilante, aux DEUX bords.** Une largeur en POINTS —
+/// le rembourrage de la rangée —, jamais une fraction : au repos, le premier
+/// emoji commence où le fondu s'arrête et n'est pas atténué ; en défilant, les
+/// emojis s'effacent avant le bord arrondi de la pilule, à gauche comme à droite.
+public nonisolated enum ReactionStripEdgeFade {
+    public struct Stop: Equatable, Sendable {
+        public let location: CGFloat
+        public let opacity: Double
+    }
+
+    public static func fadeWidth(scale: CGFloat) -> CGFloat { 10 * scale }
+
+    public static func stops(viewportWidth: CGFloat, fadeWidth: CGFloat) -> [Stop] {
+        guard viewportWidth > 0 else { return [Stop(location: 0, opacity: 1), Stop(location: 1, opacity: 1)] }
+        let inner = min(max(0, fadeWidth), viewportWidth / 2)
+        return [
+            Stop(location: 0, opacity: 0),
+            Stop(location: inner / viewportWidth, opacity: 1),
+            Stop(location: (viewportWidth - inner) / viewportWidth, opacity: 1),
+            Stop(location: 1, opacity: 0),
+        ]
+    }
+}
+
 // MARK: - Quick-reaction capsule chrome (Liquid Glass on iOS 26)
 
 /// Floating chrome of the quick-reaction capsule (the pill behind the emoji
@@ -320,32 +350,16 @@ public struct EmojiReactionPicker: View {
 private struct QuickReactionStripChrome: ViewModifier {
     let style: EmojiReactionPicker.Style
 
+    /// Le verre du kit (#25399) : Liquid Glass sur iOS 26, verre dessiné
+    /// dessous. Le ton `.deep` garde sombres les contextes forcés en `.dark`.
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
-                .adaptiveGlass(in: Capsule())
-                .shadow(
-                    color: .black.opacity(style == .dark ? 0.3 : 0.08),
-                    radius: style == .dark ? 12 : 8,
-                    y: style == .dark ? 4 : 2
-                )
-        } else {
-            content.background(legacyBackground)
-        }
-    }
-
-    @ViewBuilder
-    private var legacyBackground: some View {
-        if style == .dark {
-            Capsule().fill(.ultraThinMaterial)
-                .overlay(Capsule().fill(Color.black.opacity(0.2)))
-                .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 12, y: 4)
-        } else {
-            Capsule().fill(.regularMaterial)
-                .overlay(Capsule().stroke(Color.gray.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                .shadow(color: .black.opacity(MeeshyOpacity.subtle), radius: 8, y: 2)
-        }
+        content
+            .meeshyGlass(in: Capsule(), tone: style == .dark ? .deep : .theme)
+            .shadow(
+                color: .black.opacity(style == .dark ? 0.3 : 0.08),
+                radius: style == .dark ? 12 : 8,
+                y: style == .dark ? 4 : 2
+            )
     }
 }
 
@@ -366,7 +380,7 @@ public extension View {
 ///
 /// Quand la barre s'ouvre, `hasEntered` passe a `true` ; chaque tuile joue
 /// alors son animation d'entree avec un delai proportionnel a son `index`
-/// (~0.045s/tuile) — d'ou l'apparition en cascade gauche -> droite. La courbe
+/// (`ReactionStripWave.step`, plafonne) — d'ou l'apparition en cascade gauche -> droite. La courbe
 /// d'entree combine fade + montee verticale (la tuile arrive depuis le bas),
 /// l'easing `.spring` rebondissant donnant l'ondulation "wave-like" propre a
 /// chaque tuile au moment de se poser.
@@ -374,10 +388,13 @@ public extension View {
 /// tuile de l'hôte) qui entre avec les premières tuiles plutôt qu'après la
 /// dernière (#18812).
 nonisolated enum ReactionStripWave {
-    static let step = 0.045
+    /// À 45 ms par tuile sans plafond, la quinzième partait à 0,63 s : la barre
+    /// paraissait lente à s'ouvrir (#25984). La vague reste, elle ne retient plus.
+    static let step = 0.015
+    static let rankCap = 6
     static let trailingRankCap = 2
 
-    static func delay(rank: Int) -> Double { Double(max(rank, 0)) * step }
+    static func delay(rank: Int) -> Double { Double(min(max(rank, 0), rankCap)) * step }
 
     static func trailingRank(quickCount: Int) -> Int { min(max(quickCount, 0), trailingRankCap) }
 }
@@ -388,6 +405,8 @@ private struct WaveTileModifier: ViewModifier {
 
     /// `t` va de 0 (tuile cachee, sous la ligne) a 1 (tuile posee).
     @State private var t: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var staggerDelay: Double { ReactionStripWave.delay(rank: index) }
 
@@ -418,10 +437,8 @@ private struct WaveTileModifier: ViewModifier {
         // Ressort rebondissant declenche apres le delai de cascade : le
         // rebond de la tuile, decale d'une tuile a l'autre, dessine la
         // vague sinusoidale qui parcourt la barre de gauche a droite.
-        withAnimation(
-            .spring(response: 0.42, dampingFraction: 0.62)
-                .delay(staggerDelay)
-        ) {
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+        withAnimation(MeeshyMotion.animation(.rise, reduce: reduce)?.delay(reduce ? 0 : staggerDelay)) {
             t = 1
         }
     }

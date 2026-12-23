@@ -170,7 +170,7 @@ struct ConversationMediaGalleryView: View {
     /// n'y existe pas (loi 4), au lieu d'un bouton qui ne ferait rien.
     var replyableMedia: ((MessageAttachment) -> Bool)?
 
-    /// **« Créer avec ce média » existe-t-il sur CETTE pièce ?** (#6709) `nil` ⇒ sur
+    /// **« Post it » existe-t-il sur CETTE pièce ?** (#6709, #25188) `nil` ⇒ sur
     /// toutes. Un post offre la pièce qu'on REGARDE — une scène et son média, jamais
     /// un média de commentaire : sans cible, pas de bouton (loi 4).
     var composableMedia: ((MessageAttachment) -> Bool)?
@@ -205,6 +205,7 @@ struct ConversationMediaGalleryView: View {
     let lotShape: GalleryLotShape
 
     @Environment(\.dismiss) var dismiss
+    @Environment(\.mediaZoomFocus) var zoomFocus // ce qui a ouvert la galerie se referme vers la pièce montrée (#25934)
     /// Les marges sûres de la fenêtre qui porte la vue, mesurées par sa racine (hors de `body`).
     @Environment(\.sceneSafeAreaInsets) var sceneSafeAreaInsets
     /// Publiées par la racine, sinon MESURÉES hors de `body` (`GallerySafeArea`, #12422).
@@ -250,6 +251,8 @@ struct ConversationMediaGalleryView: View {
     /// la lecture ; la règle est au SDK, `+Transport.swift` la peint.
     @State var playPauseFade = FullscreenPlayPauseFade()
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.meeshyForceReduceMotion) var forcedReduceMotion
+    var motionReduced: Bool { MeeshyMotion.shouldReduce(system: reduceMotion, userForced: forcedReduceMotion) }
 
     /// **La pièce à laquelle la barre RÉPOND** — `nil` au repos, ce qui
     /// est l'état nominal : le visualiseur est NU tant qu'on n'a pas demandé à
@@ -432,7 +435,7 @@ struct ConversationMediaGalleryView: View {
         .onReceive(videoManager.$player) { videoManagerPlayer = $0 }
         .onReceive(videoManager.$isPlaying) {
             videoManagerIsPlaying = $0
-            playPauseFade = playPauseFade.playback(isPlaying: $0)
+            syncPlayPauseFade()
         }
         .task(id: playPauseFade) { await fadePlayPauseAfterDelay() }
         .sheet(isPresented: $showFullEmojiPicker) { fullEmojiPickerSheet }
@@ -472,8 +475,8 @@ struct ConversationMediaGalleryView: View {
             }
         }
         .allowsHitTesting(chrome)
-        .animation(.easeInOut(duration: 0.2), value: stagePresentation)
-        .animation(.easeInOut(duration: 0.2), value: overlays)
+        .meeshyMotion(.rise, value: stagePresentation)
+        .meeshyMotion(.rise, value: overlays)
     }
 
     /// **Ce que le visualiseur a monté au-dessus de la scène — site UNIQUE**
@@ -514,6 +517,7 @@ struct ConversationMediaGalleryView: View {
         .adaptiveOnChange(of: currentPageID) { oldID, newID in
             handlePageChange(from: oldID, to: newID)
         }
+        .adaptiveOnChange(of: scenePlaying) { _, _ in syncPlayPauseFade() }
         // Le pager vit autant que la galerie : toute sortie, même venue de
         // l'hôte, rend la piste — ou la laisse à la fenêtre PiP qui la joue.
         .onDisappear { stopActiveVideoAudio() }
@@ -561,6 +565,7 @@ struct ConversationMediaGalleryView: View {
                 accentColor: accentColor,
                 isActive: distance == 0,
                 isWindowed: GalleryRenderWindow.rendersFullPixels(distance: distance),
+                accessibilityLabel: videoAccessibilityLabel(attachment),
                 onEnterStage: { onEnterStage($0) },
                 onCacheActivation: { cacheAttachment(attachment) },
                 onDismiss: { dismiss() }
@@ -598,7 +603,7 @@ struct ConversationMediaGalleryView: View {
                 // ses deux transports vivent dans `+Menu.swift`.
                 overflowMenu
             }
-            .padding(.horizontal, MediaGalleryStage.gutter + 2)
+            .padding(.horizontal, MediaGalleryStage.topCorridorInset)
             .frame(height: MediaGalleryStage.topCorridorHeight)
 
             // LE CADRE, puis LES DEUX BANDES DU COULOIR BAS. Ce qui se pose sur
@@ -661,15 +666,14 @@ struct ConversationMediaGalleryView: View {
                         isExpanded: captionExpanded,
                         maxExpandedHeight: cadreCaptionMaxHeight,
                         onToggle: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            meeshyWithMotion(.rise, reduceMotion: motionReduced) {
                                 captionExpanded.toggle()
                             }
                         }
                     )
                     .id(att.id)
                 } else if let caption = servedCaption(att.id) {
-                    captionLanguageRow(att.id)
-                    captionOverlay(caption, links: captionLinks[att.id] ?? [:])
+                    captionOverlay(caption, links: captionLinks[att.id] ?? [:], accessory: captionTranslationRow(att.id))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -704,14 +708,8 @@ struct ConversationMediaGalleryView: View {
     var cadreActionColumn: some View {
         FullscreenActionRail {
             if currentIndex < allAttachments.count {
+                // #12420, #25188 — la loi des actions d'un média ; Enregistrer et Transférer restent aussi dans le ⋯.
                 mediaActions(allAttachments[currentIndex])
-                // #12420 — Enregistrer et Transférer : dans le rail ET dans le ⋯.
-                GalleryRailExitActions(contentId: allAttachments[currentIndex].id,
-                                       offersSave: currentSaveSubject != nil,
-                                       offersForward: currentOffersForward,
-                                       onSave: requestSaveCurrent,
-                                       onForward: forwardCurrent,
-                                       onImager: GalleryImagerOffer.action(for: currentAttachment, onImagerMedia, offered: imageableMedia))
             }
             cadreTransportRail // #9577 — le son se range sous les actions
         }

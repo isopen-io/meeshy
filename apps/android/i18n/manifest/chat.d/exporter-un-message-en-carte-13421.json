@@ -6,54 +6,6 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "export.card.tab.styles",
-          "androidName": "export_card_tab_styles",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.format",
-          "androidName": "export_card_tab_format",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.frame",
-          "androidName": "export_card_tab_frame",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.palette",
-          "androidName": "export_card_tab_palette",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.typeface",
-          "androidName": "export_card_tab_typeface",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.link",
-          "androidName": "export_card_tab_link",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.details",
-          "androidName": "export_card_tab_details",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.tab.language",
-          "androidName": "export_card_tab_language",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "export.card.aspect.auto",
           "androidName": "export_card_aspect_auto",
           "status": "adopted"
@@ -300,18 +252,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "export.card.part.quote",
-          "androidName": "export_card_part_quote",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.part.link",
-          "androidName": "export_card_part_link",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "export.card.part.reply",
           "androidName": "export_card_part_reply",
           "status": "adopted"
@@ -332,12 +272,6 @@
           "catalog": "app",
           "iosKey": "export.card.random",
           "androidName": "export_card_random",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.default.current",
-          "androidName": "export_card_default_current",
           "status": "adopted"
         },
         {

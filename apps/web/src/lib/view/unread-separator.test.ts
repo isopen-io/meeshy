@@ -101,3 +101,42 @@ describe('threadOpenScrollDecision — une ouverture ANCRÉE sur un message (#92
     expect(decision).toEqual({ kind: 'pin-to-bottom' });
   });
 });
+
+/**
+ * #25129 — HORS OUVERTURE, LE FIL NE SUIT SA QUEUE QUE SI LE LECTEUR LA REGARDE, OU S'IL VIENT D'ÉCRIRE. Avant ce lot
+ * la décision rendait `pin-to-bottom` à chaque nouvelle queue : un message reçu arrachait le lecteur à l'historique
+ * qu'il lisait, et la pastille « N nouveaux » se remettait à zéro aussitôt.
+ */
+describe('threadOpenScrollDecision — hors ouverture, suivre la queue est une décision (#25129)', () => {
+  const session = { isInitialOpen: false, unreadBoundary: null, placed: placedOf(['m-1', 'm-2', 'm-3']) } as const;
+
+  test('loin du bas + message REÇU ⇒ le fil ne bouge pas', () => {
+    expect(threadOpenScrollDecision({ ...session, nearBottom: false, tailIsMine: false, tailIsNew: true })).toEqual({ kind: 'stay' });
+  });
+
+  test('près du bas + message reçu ⇒ le fil suit', () => {
+    expect(threadOpenScrollDecision({ ...session, nearBottom: true, tailIsMine: false, tailIsNew: true })).toEqual({ kind: 'pin-to-bottom' });
+  });
+
+  test('loin du bas + MON envoi ⇒ le fil revient en bas', () => {
+    expect(threadOpenScrollDecision({ ...session, nearBottom: false, tailIsMine: true, tailIsNew: true })).toEqual({ kind: 'pin-to-bottom' });
+  });
+
+  test('loin du bas + une queue qui redevient un de MES anciens messages (la dernière rangée a disparu) ⇒ le fil ne bouge pas', () => {
+    expect(threadOpenScrollDecision({ ...session, nearBottom: false, tailIsMine: true, tailIsNew: false })).toEqual({ kind: 'stay' });
+  });
+
+  test('à l’OUVERTURE, la proximité ne décide de rien : ancrage en bas, séparateur et ancre inchangés', () => {
+    const far = { nearBottom: false, tailIsMine: false, tailIsNew: true } as const;
+    expect(threadOpenScrollDecision({ ...session, ...far, isInitialOpen: true })).toEqual({ kind: 'pin-to-bottom' });
+    expect(threadOpenScrollDecision({ ...session, ...far, isInitialOpen: true, unreadBoundary: { firstUnreadId: 'm-2', unreadCount: 2 } })).toEqual({
+      kind: 'jump-to-separator',
+      index: 1,
+    });
+    expect(threadOpenScrollDecision({ ...session, ...far, isInitialOpen: true, anchorMessageId: 'm-1' })).toEqual({ kind: 'jump-to-message', messageId: 'm-1' });
+  });
+
+  test('un appelant qui ne dit rien de la proximité garde l’ancrage en bas', () => {
+    expect(threadOpenScrollDecision(session)).toEqual({ kind: 'pin-to-bottom' });
+  });
+});

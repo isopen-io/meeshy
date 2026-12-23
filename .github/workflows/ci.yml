@@ -480,6 +480,12 @@ jobs:
           # d'identité, donc une session laissée posée est un état permanent.
           node scripts/check-test-singleton-restoration.mjs --self-test
           node scripts/check-test-singleton-restoration.mjs
+          # #25833 — le QUATRIÈME volet : l'horloge simulée de bun fige
+          # `Date.now`, `performance.now` et le délai des témoins. Laissée
+          # posée, elle arrête le run au premier témoin qui attend une
+          # minuterie. Chaque `useFakeTimers()` est couvert par un crochet de
+          # sortie ou un `finally`, et `bunfig.toml` précharge le filet.
+          node scripts/check-test-fake-clock-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -511,6 +517,10 @@ jobs:
           # le disque » était annoncée par `vite.config.ts` sans être appliquée
           # par `dist/sw.js`. Lit `dist/sw.js`, donc après le build ci-dessus.
           node scripts/check-sw-api-cache.mjs
+          # #25664 — le précache ne porte que le socle hors ligne, sous les
+          # plafonds de `budgets.json › precache`, et aucun écran
+          # d'administration. Lit `dist/sw.js`, donc après le build ci-dessus.
+          node scripts/check-precache.mjs
           # #18986 — les condensats de la politique de sécurité du contenu
           # (`nginx.conf`) sont EXACTEMENT ceux des scripts en ligne des
           # documents construits : un script changé sans eux casserait la page
@@ -845,6 +855,11 @@ jobs:
       - name: Staging deploy verdict self-test
         run: node infrastructure/scripts/staging-deploy-verdict.mjs --self-test
 
+      # #19249, #12235 — la lecture de la paire élue d'un appel forcé en relais
+      # (le verdict de la recette TURN de staging) : logique pure, sans navigateur.
+      - name: TURN relay call probe witnesses
+        run: node --test infrastructure/scripts/turn-relay-call/pair.test.mjs infrastructure/scripts/turn-relay-call/probe.test.mjs
+
       # #9668 — la sauvegarde nocturne publie son verdict (etat.json) en succès
       # ET en échec, y compris hors de tout `|| fail` ; la dernière réussite
       # survit à un échec ; ni chemin d'hôte ni secret. `docker`, `df`, `flock`
@@ -1087,6 +1102,16 @@ jobs:
           cd apps/web
           node scripts/check-floating-clearance.mjs
 
+      # #25904 — la recherche générale couvre le bandeau du joueur, comme le
+      # fullScreenCover d'iOS : au centre de la bannière et de l'écran le doigt
+      # atteint la recherche, le clavier n'atteint pas le bandeau, son en-tête
+      # se pose sous l'encoche nue, et la bannière revient à la fermeture.
+      - name: Gate recherche générale par-dessus le bandeau du haut
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-search-cover.mjs
+
       # #6456 — le disque du Flux bascule Flux ↔ conversations sans saut (nom,
       # adresse et marque suivent la destination), son appui long (souris,
       # doigt, Maj+F10) ouvre les Réels sans navigation ni clic au relâché, un
@@ -1259,6 +1284,41 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-calls-captions.mjs
+
+      # #25672 — un appel en cours ne remonte pas son étage quand la coquille se
+      # repeint, sur le build Preact : le chunk de l'étage retenu, la coquille
+      # le monte avec son secours ; libéré, l'appel se connecte et ses commandes
+      # se rangent ; deux navigations repeignent la coquille, et c'est le même
+      # <dialog data-call-stage>, un seul jamais inséré, commandes toujours
+      # rangées. Horloge en pause, clair et sombre, 390 × 844.
+      - name: Gate étage d'appel (identité conservée quand la coquille se repeint)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-stage-identity.mjs
+
+      # #25568 — un micro ou une caméra qui disparaît en cours d'appel est repris
+      # ou dit coupé : getUserMedia enveloppé retient les pistes et refuse le
+      # micro sur demande ; la piste du micro se termine, un micro est redemandé
+      # et le pair de fixtures reçoit de nouveau du son ; refusé, le micro passe
+      # à « coupé » (call:toggle-audio enabled false) et la plaque le dit ; la
+      # caméra perdue s'éteint (call:toggle-video enabled false). Clair et sombre.
+      - name: Gate capture perdue en cours d'appel (micro repris, caméra éteinte)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-capture-loss.mjs
+
+      # #18397 — « En attente » quand le système reprend le micro : la piste du
+      # micro passe muette (muted puis `mute`, comme un appel GSM), la pastille
+      # monte dans la pile du haut et le pair de fixtures reçoit
+      # call:toggle-video enabled false ; au `unmute` elle repart et la vidéo
+      # revient ; rallumer la caméra pendant l'attente est refusé et dit.
+      - name: Gate « En attente » quand le système reprend le micro
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-calls-hold.mjs
 
       # #6363 / #6321 — découvrir des personnes : trois onglets (Découvrir,
       # Demandes, Bloqués), chaque relation par son geste, accepter/refuser
@@ -1492,6 +1552,14 @@ jobs:
           cd apps/web
           node scripts/check-list-actions.mjs
 
+      # #21773 — le menu de l'aperçu tenu se voit : au cran compact la poignée et
+      # trois actions, étendu toutes, dans l'écran, à 390×844 et 1280×900.
+      - name: Gate menu de l'aperçu de conversation (dans l'écran)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-conversation-peek.mjs
+
       # #8694 — une section repliée porte le compte de non-lus qu'elle cache,
       # à jour sans la déplier (le câblage, que les témoins `bun test` ne voient pas).
       - name: Gate section repliée (compte de non-lus)
@@ -1499,6 +1567,14 @@ jobs:
         run: |
           cd apps/web
           node scripts/check-list-folded-unread.mjs
+
+      # #25569 — la pastille de retour en bas : un vocal arrivé sous la fenêtre s'y écoute
+      # sans faire défiler, puis l'appel manqué y montre son glyphe (fixture c-live).
+      - name: Gate pastille de retour en bas (vocal et appel)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
+        run: |
+          cd apps/web
+          node scripts/check-thread-unread-pill.mjs
 
       # #12885 — la liste virtualisée ne se fige pas sous « animations réduites » :
       # une cale ne s'anime jamais, chaque saut de défilement reste où on l'a posé.
@@ -1639,7 +1715,11 @@ jobs:
           cd apps/web
           node scripts/check-phone-frame.mjs
 
-      - name: Gate dist de la coque Capacitor (variante B)
+      # #25751 — ce pas porte aussi la mesure de POIDS de la coque :
+      # `check-shell-dist` passe son `dist-capacitor` à `measure-weight.mjs`
+      # (MEESHY_TARGET=capacitor), sans seconde construction. Le
+      # `measure-weight` du job `quality` ne mesure que le web.
+      - name: Gate dist de la coque Capacitor (variante B, plafonds de poids)
         if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
@@ -3034,7 +3114,7 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Upload results
-        uses: github/codeql-action/upload-sarif@v4.39.6
+        uses: github/codeql-action/upload-sarif@v4.39.7
         if: always()
         continue-on-error: true
         with:

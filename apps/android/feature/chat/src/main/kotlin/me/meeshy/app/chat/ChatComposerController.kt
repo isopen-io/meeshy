@@ -10,12 +10,14 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.composer.ComposerSendGate
@@ -40,6 +42,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.ArrivalGreeting
 import me.meeshy.sdk.model.composer.EndToEndSendRestoration
+import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.SendPlaceTileLaw
 import me.meeshy.sdk.model.AttachmentMessageType
 import me.meeshy.sdk.model.ComposerLanguageState
@@ -60,6 +63,7 @@ import me.meeshy.sdk.model.isWorthPersisting
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.outbox.OutboxFlushWorker
+import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.reaction.RecentEmojiStore
 import me.meeshy.sdk.session.AnonymousSessionStore
 import me.meeshy.sdk.session.SessionRepository
@@ -97,6 +101,7 @@ internal class ChatComposerController(
     private val endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
     private val pendingPreviews: PendingMediaPreviewing = PendingMediaPreviewing.None,
     readMentionOpenness: suspend (String) -> Boolean? = { null },
+    private val newUploadCmid: () -> String = OutboxIds::cmid,
 ) {
 
     private val mentions = MentionLookupDriver(
@@ -471,12 +476,18 @@ internal class ChatComposerController(
         val gesture = mediaUploadQueue.ticket()
         scope.launch(gesture.asCoroutineContext()) {
             try {
-                val sentLanguage = ComposeLanguageDetector.originalLanguageAtSend(
-                    text = text,
-                    manual = manualLanguage,
-                    senderLanguage = LanguageResolver.resolveUserLanguage(user),
-                    identifier = languageIdentifier,
-                )
+                val senderLanguage = LanguageResolver.resolveUserLanguage(user)
+                // Une pièce sans légende n'a aucun texte à identifier : sa bulle ne passe pas derrière l'identifieur.
+                val sentLanguage = if (batch != null && text.isBlank()) {
+                    manualLanguage ?: senderLanguage
+                } else {
+                    ComposeLanguageDetector.originalLanguageAtSend(
+                        text = text,
+                        manual = manualLanguage,
+                        senderLanguage = senderLanguage,
+                        identifier = languageIdentifier,
+                    )
+                }
                 // Un lieu qui voyage avec des pièces ou un collage part en message à lui, d'abord :
                 // le texte et les pièces gardent leur envoi, le lieu n'est jamais perdu.
                 val placeAlone = place != null && (batch != null || clipboard != null)
@@ -658,9 +669,9 @@ internal class ChatComposerController(
     }
 
     /**
-     * Envoie le plateau en UN message : chaque fichier de travail est lu, mis en file
-     * d'envoi durable (même chaîne que le presse-papiers), puis le message part avec tous
-     * ses cmids. Un fichier de travail disparu est signalé et ne fait pas partir de pièce vide.
+     * Envoie le plateau en UN message : la bulle optimiste paraît d'abord, peinte depuis les fichiers de travail ; c'est
+     * derrière elle que chaque fichier est scellé dans la file d'envoi durable (cette écriture est passée à
+     * [MessageRepository.sendOptimistic], qui ne pose la ligne d'envoi qu'ensuite), puis le message part avec tous ses cmids. Un fichier de travail disparu est signalé et ne fait pas partir de pièce vide.
      */
     private suspend fun sendStagedBatch(
         tray: ComposerTrayController?,
@@ -673,31 +684,14 @@ internal class ChatComposerController(
         textOrigin: ContentOrigin?,
     ) {
         if (tray == null) return
-        val uploaded = batch.items.mapNotNull { item ->
+        val pieces = batch.items.mapNotNull { item ->
             val name = item.fileName?.trim()?.ifBlank { null } ?: DEFAULT_ATTACHMENT_NAME
             val mime = MimeTypeResolver.resolve(item.mimeType, name)
             val upload = tray.uploadItem(item, name, mime) ?: return@mapNotNull null
-            val cmid = mediaUploadQueue.enqueue(upload, conversationId = conversationId, provenance = item.provenance)
-            pendingPreviews.keepSharp(cmid, upload, effects)
-            cmid to ApiMessageAttachment(
-                id = cmid,
-                fileName = name,
-                originalName = name,
-                mimeType = mime,
-                fileSize = upload.sizeBytes.toInt(),
-                fileUrl = pendingPreviews.keepPlayable(cmid, upload, effects),
-                thumbnailUrl = pendingPreviews.keep(cmid, item.thumbnailPath, effects),
-                width = item.width,
-                height = item.height,
-                duration = item.durationMs?.toInt(),
-                effectFlags = effects.flags,
-                origin = item.provenance.origin?.wire,
-                audioKind = item.provenance.audioKind?.wire,
-                voicemailCallId = item.provenance.declaredVoicemailCallId,
-            )
+            StagedPiece(item, upload, newUploadCmid())
         }
-        tray.release(batch)
-        if (uploaded.isEmpty()) {
+        if (pieces.isEmpty()) {
+            tray.release(batch)
             check(text.isNotBlank()) { "attachment unavailable" }
             messageRepository.sendOptimistic(
                 conversationId = conversationId,
@@ -710,7 +704,28 @@ internal class ChatComposerController(
             )
             return
         }
-        val types = uploaded.map { AttachmentMessageType.forMime(it.second.mimeType) }.distinct()
+        val attachments = pieces.map { piece ->
+            val name = piece.upload.fileName
+            pendingPreviews.keepSharp(piece.cmid, piece.upload, effects)
+            ApiMessageAttachment(
+                id = piece.cmid,
+                fileName = name,
+                originalName = name,
+                mimeType = piece.upload.mimeType,
+                fileSize = piece.upload.sizeBytes.toInt(),
+                fileUrl = pendingPreviews.keepPlayable(piece.cmid, piece.upload, effects),
+                thumbnailUrl = pendingPreviews.keep(piece.cmid, piece.item.thumbnailPath, effects),
+                width = piece.item.width,
+                height = piece.item.height,
+                duration = piece.item.durationMs?.toInt(),
+                effectFlags = effects.flags,
+                origin = piece.item.provenance.origin?.wire,
+                audioKind = piece.item.provenance.audioKind?.wire,
+                voicemailCallId = piece.item.provenance.declaredVoicemailCallId,
+            )
+        }
+        val types = attachments.map { AttachmentMessageType.forMime(it.mimeType) }.distinct()
+        val bubbleCid = OutboxIds.cid()
         messageRepository.sendOptimistic(
             conversationId = conversationId,
             content = text,
@@ -719,11 +734,36 @@ internal class ChatComposerController(
             replyToId = replyToId,
             effects = effects,
             messageType = types.singleOrNull() ?: AttachmentMessageType.FILE,
-            attachmentUploadCmids = uploaded.map { it.first },
-            attachments = uploaded.map { it.second },
+            attachmentUploadCmids = pieces.map { it.cmid },
+            attachments = attachments,
+            clientMessageId = bubbleCid,
             origin = textOrigin,
+            beforeQueueing = { sealAndRelease(tray, batch, pieces, bubbleCid) },
         )
     }
+
+    /** Scelle les octets de chaque pièce dans la file durable, sous la bulle [bubbleCid] ; sur échec, rien n'y reste. */
+    private suspend fun sealAndRelease(tray: ComposerTrayController, batch: StagedBatch, pieces: List<StagedPiece>, bubbleCid: String) {
+        val sealed = mutableListOf<String>()
+        try {
+            pieces.forEach { piece ->
+                mediaUploadQueue.enqueueAs(
+                    piece.cmid,
+                    piece.upload,
+                    conversationId = conversationId,
+                    messageCid = bubbleCid,
+                    provenance = piece.item.provenance,
+                )
+                sealed += piece.cmid
+            }
+        } catch (failure: Exception) {
+            withContext(NonCancellable) { sealed.forEach { mediaUploadQueue.cancel(it) } }
+            throw failure
+        }
+        tray.release(batch)
+    }
+
+    private class StagedPiece(val item: PendingAttachment, val upload: MediaUploadItem, val cmid: String)
 
     /** Present the composer's message-effects picker sheet. */
     fun openEffectsPicker() {

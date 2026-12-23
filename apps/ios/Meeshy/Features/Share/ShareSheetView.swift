@@ -13,12 +13,21 @@ struct ShareSheetHostActions {
     var onImageDiscussion: (() -> Void)?
     /// « Enregistrer » la pièce désignée, par la loi de sortie de l'hôte.
     var onSave: (() -> Void)?
+    /// « Partager » hors de Meeshy quand ce qui part est un MÉDIA (#25184) :
+    /// l'hôte prépare le fichier — cache d'abord, réseau sinon — et rend ce que
+    /// la feuille système reçoit, ou `nil` quand il n'a pas pu le préparer.
+    var onShareOut: (@MainActor () async -> [Any]?)?
     /// L'extension de partage sans session : « Connectez-vous pour envoyer »
     /// remplace la zone « À qui » et la barre Envoyer (fragment 3).
     var signIn: ShareSignInPrompt?
     /// Le titre de l'hôte quand il diffère du plan (« Envoyer avec Meeshy »
     /// dans l'extension de partage).
     var navigationTitle: String?
+    /// Ce qui part peut-il aller DANS Meeshy (#25346) ? Faux quand la loi de
+    /// transfert le refuse mais que le message sort hors de Meeshy : l'écran
+    /// ne montre alors ni destinataires ni barre d'envoi, et garde ce qu'on
+    /// peut en faire — « Partager » en tête.
+    var sendsInMeeshy = true
 }
 
 /// Le fragment « Connectez-vous pour envoyer » — le partage est gardé.
@@ -44,11 +53,19 @@ struct ShareSheetView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var searchText = ""
     @State var pendingCapture: PublicationTarget?
     @State var openNoteID: String?
     /// Le lien d'une story frappé au geste « Partager hors de Meeshy » (#12644).
     @State var outgoingLink: ShareOutgoingLink?
+    /// Le fichier préparé par l'hôte et sa légende, prêts à sortir (#25184).
+    @State var outgoingItems: ShareOutgoingItems?
+    @State var isPreparingShareOut = false
+    /// La copie qui vient de partir : sa puce le dit par une coche, le temps d'un regard (règle 3).
+    @State var copiedTool: ShareAction?
     @State private var toastFired = false
 
     var isDark: Bool { colorScheme == .dark }
@@ -78,13 +95,13 @@ struct ShareSheetView: View {
                         LazyVStack(alignment: .leading, spacing: MeeshySpacing.lg, pinnedViews: []) {
                             ShareContentZone(model: model, plan: plan, accentColor: accentColor, isDark: isDark)
                             actionsZone(plan)
-                            recipientsZone
+                            if actions.sendsInMeeshy { recipientsZone }
                         }
                         .padding(.vertical, MeeshySpacing.md)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom) {
-                        if actions.signIn == nil {
+                        if actions.signIn == nil && actions.sendsInMeeshy {
                             ShareSendBar(model: model, plan: plan, accentColor: accentColor, onSend: send)
                         }
                     }
@@ -103,7 +120,7 @@ struct ShareSheetView: View {
                     }
                 }
             }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: ShareSheetCopy.searchPrompt)
+            .modifier(ShareRecipientSearch(isOffered: actions.sendsInMeeshy, text: $searchText))
             .adaptiveOnChange(of: searchText) { _, value in Task { await model.search(value) } }
         }
         .task { await model.load() }
@@ -122,6 +139,9 @@ struct ShareSheetView: View {
         }
         .sheet(item: $outgoingLink) { link in
             ShareOutActivityView(activityItems: [link.url]) { outgoingLink = nil }
+        }
+        .sheet(item: $outgoingItems) { outgoing in
+            ShareOutActivityView(activityItems: outgoing.items) { outgoingItems = nil }
         }
     }
 
@@ -262,7 +282,7 @@ struct ShareSheetView: View {
     }
 
     private func toggle(_ recipient: ShareRecipient) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.toggle(recipient) }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { model.toggle(recipient) }
     }
 
     // MARK: - Déconnecté (fragment 3)
@@ -288,25 +308,11 @@ struct ShareSheetView: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MeeshySpacing.md) {
                 if let compose = actions.onCompose {
-                    Button { close(); compose() } label: {
-                        Text(ShareSheetCopy.studioShort)
-                            .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                            .foregroundColor(accent)
-                            .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.buttonHeight)
-                            .background(Capsule().stroke(accent.opacity(0.4), lineWidth: 1))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+                    MeeshyButton(ShareSheetCopy.studioShort, kind: .outline, size: .s50, width: .fill, tint: accent,
+                                 action: { close(); compose() })
                 }
-                Button(action: prompt.onOpenApp) {
-                    Text(ShareSheetCopy.openMeeshy)
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.buttonHeight)
-                        .background(Capsule().fill(accent))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
+                MeeshyButton(ShareSheetCopy.openMeeshy, kind: .accent, size: .s50, width: .fill, tint: accent,
+                             action: prompt.onOpenApp)
                 .accessibilityIdentifier("share.sheet.open-app")
             }
         }
@@ -369,6 +375,22 @@ struct ShareSheetView: View {
         } else if model.deliveries.contains(where: { $0.key.hasPrefix("pub:") && $0.value == .sent }) {
             toastFired = true
             ShareSheetHostBridge.announce(ShareSheetCopy.published, open: nil)
+        }
+    }
+}
+
+/// La recherche d'un destinataire n'existe que là où l'on peut envoyer dans
+/// Meeshy (#25346) : sans destinataire à trouver, le champ serait inerte.
+private struct ShareRecipientSearch: ViewModifier {
+    let isOffered: Bool
+    @Binding var text: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOffered {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: ShareSheetCopy.searchPrompt)
+        } else {
+            content
         }
     }
 }

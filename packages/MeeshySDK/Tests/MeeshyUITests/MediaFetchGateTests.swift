@@ -80,4 +80,18 @@ final class MediaFetchGateTests: XCTestCase {
     func test_localImagePresence_unknownURL_isNotOnDevice() {
         XCTAssertFalse(LocalImagePresence.isOnDevice(resolvedURL: "https://never.example/\(UUID().uuidString).jpg"))
     }
+
+    /// #25254 — un chargement forcé ne pose PAS la question du disque : elle coûte un ou deux `stat` sur le fil
+    /// principal, à chaque apparition de tuile, pour une réponse qui ne change rien.
+    func test_shouldSkip_forcedLoad_neverAsksTheDiskNorThePolicy() {
+        var asked = 0
+        let skip = MediaFetchGate.shouldSkipNetworkFetch(
+            autoLoad: true, isLocalFileURL: false,
+            hasLocalCacheHit: { asked += 1; return false }(),
+            policyAllowsAutoLoad: { asked += 1; return false }()
+        )
+
+        XCTAssertFalse(skip)
+        XCTAssertEqual(asked, 0)
+    }
 }

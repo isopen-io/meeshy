@@ -275,7 +275,7 @@ describe('ResetPasswordFlow parle la langue d’interface', () => {
       await Promise.resolve();
     });
     expect(el.querySelector('h2')?.textContent).toBe('Password saved');
-    expect(el.textContent).toContain('You can now sign in with your new password.');
+    expect(el.textContent).not.toContain('You can now sign in with your new password.');
     expect(el.textContent).not.toMatch(/Mot de passe|connecter/u);
   });
 
@@ -481,5 +481,40 @@ describe('ResetPasswordFlow — le code 2FA quand la passerelle l’exige (#1086
     fill(el, 'reset-2fa-code', '000000');
     await send(el);
     expect(el.querySelector('[role="alert"]')?.textContent).toBe('Incorrect verification code.');
+  });
+});
+
+describe('ResetPasswordFlow — une seule sortie après l’enregistrement, la force se lit pendant la saisie (#25365)', () => {
+  const valid = () => ({
+    verifyResetToken: verifyTokenStub({ ok: true, data: { valid: true }, status: 200 }).verifyResetToken,
+    resetPassword: resetStub([{ ok: true, data: { message: 'ok' }, status: 200 }]).resetPassword,
+  });
+
+  test('« Mot de passe enregistré » : « Se connecter » est la seule sortie, le titre reste', async () => {
+    const el = await mount('abc123', valid());
+    fill(el, 'reset-password', 'Sup3r!Secret1');
+    fill(el, 'reset-password-confirm', 'Sup3r!Secret1');
+    await act(async () => {
+      submit(el);
+      await Promise.resolve();
+    });
+    expect(el.textContent).toContain('Mot de passe enregistré');
+    expect(el.querySelector('a[aria-label="Retour"]')).toBeNull();
+    expect([...el.querySelectorAll('a[href^="/login"]')].length).toBe(1);
+    expect(el.querySelector('h1')?.textContent).toBe('Nouveau mot de passe');
+  });
+
+  test('la force ne dit rien sur un champ vide, puis suit le score d’iOS', async () => {
+    const el = await mount('abc123', valid());
+    const meter = () => el.querySelector<HTMLElement>('[data-password-strength]');
+    expect(meter()?.textContent ?? '').toBe('');
+    fill(el, 'reset-password', 'abcdefgh');
+    expect(meter()?.querySelector('[aria-live="polite"]')?.textContent).toBe('Moyen');
+    expect(meter()?.querySelectorAll('[data-strength-segment="on"]').length).toBe(2);
+    fill(el, 'reset-password', 'Sup3r!Secret1');
+    expect(meter()?.querySelector('[aria-live="polite"]')?.textContent).toBe('Excellent');
+    expect(meter()?.querySelectorAll('[data-strength-segment="on"]').length).toBe(5);
+    const confirm = el.querySelector('#reset-password-confirm');
+    expect(meter() !== null && confirm !== null && (meter()!.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true);
   });
 });

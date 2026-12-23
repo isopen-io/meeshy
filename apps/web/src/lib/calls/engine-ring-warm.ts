@@ -7,12 +7,12 @@ import type { EffetDuRefus, JoinSettings } from './join-flights';
 
 /**
  * **LA SALLE REJOINTE ET L'OFFRE REÇUE PENDANT LA SONNERIE** (#24457, iso iOS :
- * `CallIncomingRing.startRingingPipeline`, `CallManager+IncomingSignal`).
+ * `CallIncomingRing.startRingingPipeline`, `CallManager+IncomingSignal`) ; un appel de
+ * GROUPE sonne de même (#25357) : chaque membre présent offre, chaque offre est retenue.
  *
  * Avant : le seul `call:join` de l'appelé partait au décroché, APRÈS
  * `getUserMedia` ; l'appelant n'offrait donc qu'à ce moment-là, et le décroché
- * payait salle + offre + réponse en série. Désormais, à la sonnerie d'un appel
- * direct :
+ * payait salle + offre + réponse en série. Désormais, à la sonnerie :
  *
  * - `call:join` part avec le marqueur additif `onRing` (la passerelle ne le
  *   prend pas pour un décroché) : l'appelant voit arriver l'appelé et offre ;
@@ -85,7 +85,8 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
     if (ack === null || !ack.ok || token !== deps.generation() || warmCallId !== callId) return;
     joined = true;
     const servers = decodeIceServers(ack.data.iceServers);
-    if (servers === null) return;
+    /* Une liste vide n'est pas une configuration : elle garderait le lien retenu sans relais ni STUN (#24464). */
+    if (servers === null || servers.length === 0) return;
     deps.session().iceServers = servers;
     for (const link of deps.session().links.values()) link.setIceServers(servers);
   };
@@ -96,7 +97,7 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
       joined = false;
       pending = null;
       held = null;
-      if (!deps.enabled || event.isGroup) return;
+      if (!deps.enabled) return;
       warmCallId = event.callId;
       const token = deps.generation();
       const video = event.media === 'video';
@@ -104,7 +105,7 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
       pending = openMedia(event.callId, token, video);
     },
 
-    holds: (call, from) => deps.enabled && call.callId !== null && call.callId === warmCallId && !call.isGroup && from === call.initiatorId,
+    holds: (call, from) => deps.enabled && call.callId !== null && call.callId === warmCallId && (call.isGroup || from === call.initiatorId),
 
     heldStream: () => (held ??= deps.createStream([])),
 
@@ -124,14 +125,13 @@ export function createRingWarm(deps: RingWarmDeps): RingWarm {
     },
 
     pickUp: (stream) => {
-      const link = deps.session().links.get(deps.read()?.initiatorId ?? '');
       if (held !== null) for (const track of stream.getTracks()) held.addTrack(track);
       held = null;
       for (const [userId, remote] of deps.session().heldRemote) {
         deps.update((call) => ({ ...call, remoteStreams: { ...call.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
       }
       deps.session().heldRemote.clear();
-      if (link !== undefined) void link.answer().catch(() => undefined);
+      for (const link of deps.session().links.values()) void link.answer().catch(() => undefined);
     },
 
     corrections: (callId, stream, micMuted) => {

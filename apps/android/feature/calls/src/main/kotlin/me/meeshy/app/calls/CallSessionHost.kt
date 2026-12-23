@@ -66,6 +66,12 @@ interface CallSessionHost {
     /** `true` once the call is proven to gather more than two people (a duo never is). */
     val isGroupCall: Boolean get() = false
 
+    /**
+     * `true` tant qu'un appel REPRIS ([CallResumeLedger]) n'a pas rétabli son média (iOS `isResumingCall`) : son budget
+     * de liaison est celui d'une reprise et son échec se tait ([me.meeshy.sdk.model.call.CallResumePolicy]).
+     */
+    val isResumingCall: Boolean get() = false
+
     /** `true` quand l'appelé a rejoint la salle PENDANT la sonnerie (préchauffage) : il y est participant sans avoir décroché. */
     val joinedAtRing: Boolean get() = false
 }
@@ -89,3 +95,6 @@ internal const val END_REASON_REJECTED = "rejected"
 
 /** Raison wire d'un délai de sonnerie de l'appelé : ce qu'il dit à la passerelle plutôt que de se taire. */
 internal const val END_REASON_MISSED = "missed"
+
+/** Raison wire d'un pair WebRTC impossible à ouvrir (web `failed`) : après le décroché, la passerelle ne grave pas « manqué ». */
+internal const val END_REASON_FAILED = "failed"

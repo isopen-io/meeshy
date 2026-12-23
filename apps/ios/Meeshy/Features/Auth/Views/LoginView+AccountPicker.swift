@@ -15,8 +15,6 @@ extension LoginView {
             }
         }
         .padding(.horizontal, MeeshySpacing.xxxl)
-        .opacity(showFields ? 1 : 0)
-        .offset(y: showFields ? 0 : MeeshySpacing.xxxl)
     }
 
     private var savedAccountsList: some View {
@@ -25,7 +23,7 @@ extension LoginView {
                 savedAccountRow(account)
                     .contextMenu {
                         Button(role: .destructive) {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                                 authManager.removeSavedAccount(userId: account.id)
                             }
                         } label: {
@@ -37,7 +35,7 @@ extension LoginView {
             errorRow
 
             Button {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
                     showNormalLogin = true
                 }
             } label: {
@@ -82,7 +80,7 @@ extension LoginView {
 
     func select(_ account: SavedAccount) {
         adoptEnvironment(of: account)
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+        meeshyWithMotion(.travel, reduceMotion: reduceMotion) {
             selectedAccount = account
             username = account.username
             accountPassword = Self.isSimulator ? (Self.debugAutofillPassword ?? "") : ""
@@ -111,24 +109,10 @@ extension LoginView {
         VStack(spacing: MeeshySpacing.lg) {
             // Back + selected account header
             HStack(spacing: MeeshySpacing.md) {
-                Button {
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                        selectedAccount = nil
-                        accountPassword = ""
-                    }
-                } label: {
-                    // Chrome de retour : glyphe centré dans un cadre de tap fixe 36×36
-                    // (doctrine 82i) — gardé figé pour ne pas déborder le cercle.
-                    Image(systemName: "chevron.backward")
-                        .font(MeeshyFont.relative(MeeshyFont.headlineSize - 1, weight: .semibold))
-                        .foregroundStyle(theme.textMuted)
-                        .meeshyTapTarget() // HIG minimum 44pt
-                        .background(
-                            Circle().fill(theme.inputBackground)
-                        )
+                loginBackButton(label: String(localized: "a11y.back", bundle: .main)) {
+                    selectedAccount = nil
+                    accountPassword = ""
                 }
-                .bounceOnTap(scale: 0.90)
-                .accessibilityLabel(String(localized: "a11y.back", bundle: .main))
 
                 accountAvatar(account, size: 40)
 
@@ -184,7 +168,7 @@ extension LoginView {
             errorRow
 
             // Login button
-            loginButton(action: attemptAccountLogin, disabled: accountPassword.isEmpty)
+            loginButton(action: attemptAccountLogin, disabled: !LoginDoor.acceptsPassword(accountPassword))
         }
     }
 }

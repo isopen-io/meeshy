@@ -58,9 +58,6 @@ struct UniversalComposerBar: View {
     var accentColor: String = MeeshyColors.indigo400Hex
     var secondaryColor: String = MeeshyColors.indigo600Hex
     var maxLength: Int? = nil
-    /// Les lignes que le champ montre, de vide à plein (#21921) : la fiche d'un membre l'ouvre plus haut, la
-    /// conversation garde 1 à 5.
-    var textLineRange: ClosedRange<Int> = 1...5
     var showVoice: Bool = true
     var showLocation: Bool = true
     var showAttachment: Bool = true
@@ -237,6 +234,8 @@ struct UniversalComposerBar: View {
     /// Les assets déjà dans la zone d'attachement, dérivés d'elle par l'hôte :
     /// la grille les marque et refuse de les reprendre (#9683).
     var recentAttachedAssetIds: [String] = []
+    /// L'hôte qui sait envoyer attend ici ses pièces en préparation : « Envoyer (n) » de la Galerie existe (#25154).
+    var awaitHostPreparations: (@MainActor () async -> Void)? = nil
 
     /// Called when the user opens the full photo library from the recent-media
     /// strip, carrying the asset identifiers already multi-selected there so

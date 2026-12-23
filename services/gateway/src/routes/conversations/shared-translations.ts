@@ -143,6 +143,7 @@
  * (`SHARED_TRANSLATION_READ_RATE_LIMIT`).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types/errors';
@@ -164,7 +165,6 @@ import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normali
 import { messageProtection, type MessageProtectionInput } from '@meeshy/shared/utils/message-protection';
 import { SHARED_TRANSLATION_ORIGINAL_SOURCE } from '@meeshy/shared/utils/shared-translation-eligibility';
 
-import { PRIVACY_PREFERENCES_DEFAULTS } from '../../config/user-preferences-defaults';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { historyReaderFromAuthContext, type HistoryReader } from '../../services/historyFloor';
 import {
@@ -345,9 +345,9 @@ const isProtectedMessage = (message: MessageProtectionInput): boolean => {
  * traduction, une lecture révélée ne se reprend pas.
  */
 async function sharerShowsReadReceipts(prisma: PrismaClient, reader: HistoryReader): Promise<boolean> {
-  if (reader.kind === 'anonymous') return PRIVACY_PREFERENCES_DEFAULTS.showReadReceipts;
+  if (reader.kind === 'anonymous') return sharesTrace(undefined, 'read');
   const stored = await loadPrivacyPreferencesCached(prisma, [reader.userId]);
-  return stored.get(reader.userId)?.showReadReceipts !== false;
+  return sharesTrace(stored.get(reader.userId), 'read');
 }
 
 /**

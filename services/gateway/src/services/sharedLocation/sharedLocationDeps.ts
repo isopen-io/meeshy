@@ -13,19 +13,18 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
 import { buildLocationShareEndedPush } from '../notifications/liveActivityApns';
+import { liveActivityTokenIsDead } from '../pushFailureClassification';
 import { purgeSharedLocationLiveActivityTokens, sharedLocationArrivalPusherOf, sharedLocationEndPusherOf, type SharedLocationEndPush } from './sharedLocationLiveActivity';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { sharedLocationNoticesOf } from './sharedLocationNotices';
 import type { SharedLocationRequestDeps } from './sharedLocationRequest';
 import type { LocationGhostState } from '@meeshy/shared/types/shared-location';
-import { setLocationGhost } from './locationGhost';
+import { ghostEntryForgetAudience, setLocationGhost } from './locationGhost';
 import { forgetKnownPositionsAfterGhostOf, settleKnownPositionsAfter } from '../locationAsk/locationAskDeps';
 import { exportSharedLocationEnds, type SharedLocationEnd } from './sharedLocationEnds';
 import { lazySharedLocationCache as lazyCache } from './sharedLocationLazyCache';
 import { refreshBatteryForReaders } from '../battery/batteryDeps';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { amisAcceptes } from '../friendship';
-import { teamPeerCandidates } from '../relations/teamPeers';
 import { forgetSharedLocationBetween, forgetSharedLocationFor, type SharedLocationForgetDeps } from './sharedLocationForget';
 import {
   captureSharedLocationAccess,
@@ -59,9 +58,9 @@ const endPushOf = (prisma: PrismaClient): SharedLocationEndPush => ({
   liveActivityEnd: async (target, state) => {
     await getPushNotificationService(prisma).sendLiveActivityEnd(target, state);
   },
-  liveActivityUpdate: async (target, state, options) => {
-    await getPushNotificationService(prisma).sendLiveActivityUpdate(target, state, options);
-  },
+  liveActivityUpdate: async (target, state, options) => ({
+    tokenDead: liveActivityTokenIsDead(await getPushNotificationService(prisma).sendLiveActivityUpdate(target, state, options)),
+  }),
 });
 
 /**
@@ -192,10 +191,9 @@ export async function exportSharedLocationEndsOf(userId: string, report: (error:
  * lèvent jamais après l'écriture du compte (`setLocationGhost`).
  */
 export async function setLocationGhostAfter(params: RefreshParams, userId: string, ghost: boolean): Promise<LocationGhostState> {
-  // #24979 — à l'entrée, chaque ami ou collègue de l'équipe (#24988) qui détient une trace l'oublie ; la sortie ne la rend pas.
+  // #24979 — à l'entrée, chaque ami ou collègue de l'équipe (#24988) qui détient une trace l'oublie, sauf le Sang qui tient le verrou (#25222) ; la sortie ne la rend pas.
   const forgotten = async (emitterId: string): Promise<void> => {
-    const [friends, colleagues] = await Promise.all([amisAcceptes(params.prisma, emitterId), teamPeerCandidates(params.prisma, emitterId)]);
-    await forgetSharedLocationFor(sharedLocationForgetDepsOf(params), { emitterId, readerIds: [...friends, ...colleagues] });
+    await forgetSharedLocationFor(sharedLocationForgetDepsOf(params), { emitterId, readerIds: await ghostEntryForgetAudience(params.prisma, emitterId) });
   };
   const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report, forgotten }, userId, ghost);
   // #23174 — l'entrée en fantôme efface les dernières positions connues laissées : la sortie ne les fait pas revenir.

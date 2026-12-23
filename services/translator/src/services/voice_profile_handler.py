@@ -68,6 +68,16 @@ def normalized_audio_extension(audio_format: Any) -> Optional[str]:
     return extension if extension in ACCEPTED_AUDIO_FORMATS else None
 
 
+NEUTRAL_AUDIO_EXTENSION = 'wav'
+
+
+def lenient_audio_extension(audio_format: Any) -> str:
+    if not isinstance(audio_format, str):
+        return NEUTRAL_AUDIO_EXTENSION
+    subtype = audio_format.split(';', 1)[0].strip()
+    return normalized_audio_extension(subtype) or NEUTRAL_AUDIO_EXTENSION
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # RESPONSE DATACLASSES
 # ═══════════════════════════════════════════════════════════════════════════

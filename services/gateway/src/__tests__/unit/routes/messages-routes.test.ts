@@ -149,6 +149,7 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
     shouldShowReadReceipts: (...args: any[]) => mockShouldShowReadReceipts(...args),
+    readersWithholdingTrace: async () => new Set<string>(),
   })),
 }));
 const mockResolveForTargets = jest.fn<any>();
@@ -1044,9 +1045,9 @@ describe('GET /conversations/:id/messages', () => {
     const reply = makeReply();
     await getMessagesHandler()(makeRequest(), reply);
     // L'identifiant RÉSOLU, pas celui de l'URL : la route accepte aussi un
-    // identifiant lisible (lien de partage), et le service interroge des tables
-    // qui ne connaissent que l'ObjectId.
-    expect(mockGetConversationReadStatuses).toHaveBeenCalledWith('resolved-conv-id', [MSG_ID]);
+    // identifiant lisible (lien de partage), et le service ne connaît que
+    // l'ObjectId. Et le LECTEUR : sans lui, les compteurs qu'il retient lui parviendraient (#25121).
+    expect(mockGetConversationReadStatuses).toHaveBeenCalledWith('resolved-conv-id', [MSG_ID], null, { viewerUserId: USER_ID });
   });
 
   it('mappe receivedCount→deliveredCount et totalMembers→recipientCount', async () => {

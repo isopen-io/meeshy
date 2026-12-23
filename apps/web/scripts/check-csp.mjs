@@ -20,11 +20,12 @@
  * Elle ne prouve PAS les en-têtes réellement servis par nginx et Traefik en
  * ligne (la recette sur staging le fait), ni Safari ni Firefox.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { launchChromium, reportOpenPages } from './lib/browser.mjs';
+import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { documentPolicy } from './lib/csp.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -40,7 +41,8 @@ const check = (ok, label) => {
   if (!ok) failures.push(label);
 };
 
-const bridgeChunk = readdirSync(join(DIST, 'assets')).find((name) => /^libsignal-bridge-[A-Za-z0-9_-]+\.js$/.test(name));
+/* Son nom se lit dans le manifeste de construction : l'URL n'en porte plus que l'empreinte (#25747). */
+const bridgeChunk = readChunkManifest(DIST).filesDesignatedBy(/^assets\/libsignal-bridge-[A-Za-z0-9_-]+\.js$/)[0];
 if (bridgeChunk === undefined) {
   console.error('  dist/assets ne porte pas le chunk du pont libsignal — lancer `bun run build`.');
   process.exit(1);
@@ -116,7 +118,7 @@ try {
     } catch (error) {
       return { error: String(error) };
     }
-  }, `/assets/${bridgeChunk}`);
+  }, `/${bridgeChunk}`);
   check(bridge.identityKeyLength === 33, `le pont libsignal s’instancie et tire une identité (${JSON.stringify(bridge)})`);
 
   const evaluated = await page.evaluate(

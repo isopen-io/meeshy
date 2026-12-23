@@ -25,13 +25,13 @@ enum MiniAudioPlayerBarStyle {
     static var secondaryForeground: Color { Color.white.opacity(0.72) }
 }
 
-/// **L'avancement du mini-lecteur est un anneau autour de lecture / pause**
-/// (#21526) : la barre linéaire sous le nom a disparu, l'anneau du kit (K09) la
-/// remplace dans le cadre de 44 pt du bouton. Aucun pourcentage touchable ici :
-/// le mini-lecteur n'a pas de plein écran à ouvrir.
+/// **L'avancement du mini-lecteur est l'anneau du kit autour de lecture / pause**
+/// (#21526, #21831) : le même contrôle que la bulle (`AudioPlayerPlayControl`),
+/// au plus petit disque du kit, dans le cadre de 44 pt. L'anneau y suffit : ni
+/// pourcentage écrit, ni minuteur (#25948) ; VoiceOver dit toujours la valeur.
 enum MiniAudioPlayerProgressRule {
-    /// Le diamètre de l'anneau, dans le cadre de toucher de 44 pt.
-    static let ringDiameter: CGFloat = 32
+    /// Le diamètre du disque, dans le cadre de toucher de 44 pt.
+    static let ringDiameter: CGFloat = CGFloat(MeeshyGlassButtonSize.s32.diameter)
 
     /// La progression que la feuille compare : celle de la recette commune,
     /// bornée et arrondie au pas. Le tic du moteur (20 Hz) ne redessine
@@ -46,22 +46,34 @@ enum MiniAudioPlayerProgressRule {
     }
 }
 
-/// Le glyphe lecture / pause dans son anneau d'avancement. Une feuille : elle
-/// ne se redessine qu'au changement d'état ou au franchissement d'un pas.
+/// Lecture / pause du mini-lecteur : l'atome du kit, à l'identique de la bulle. Une feuille : elle ne se
+/// redessine qu'au changement d'état ou au franchissement d'un pas.
 struct MiniAudioPlayerPlayGlyph: View, Equatable {
     let isPlaying: Bool
     let progress: Double
+    var onPlay: () -> Void = {}
+
+    static func == (lhs: MiniAudioPlayerPlayGlyph, rhs: MiniAudioPlayerPlayGlyph) -> Bool {
+        lhs.isPlaying == rhs.isPlaying && lhs.progress == rhs.progress
+    }
 
     var body: some View {
-        ZStack {
-            MeeshyProgressRing(
-                progress: progress, label: nil, diameter: MiniAudioPlayerProgressRule.ringDiameter,
-                tint: .solid(MiniAudioPlayerBarStyle.primaryForeground), showsPercent: false, tone: .deep
-            )
-            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                .font(.footnote.weight(.bold))
-                .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
-        }
+        AudioPlayerPlayControl(
+            availability: .ready,
+            isCompact: true,
+            isDark: true,
+            accent: MiniAudioPlayerBarStyle.primaryForeground,
+            isPlaying: isPlaying,
+            isLoading: false,
+            fileSize: 0,
+            playbackFraction: progress,
+            isLive: true,
+            percent: nil,
+            onPlay: onPlay,
+            onDownload: nil,
+            onOpenFullscreen: nil,
+            size: .s32
+        )
     }
 }
 
@@ -270,19 +282,10 @@ struct MiniAudioPlayerBar: View {
                 )
                 .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(context.senderName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
-                        .lineLimit(1)
-                    Text(context.conversationName)
-                        .font(.caption2)
-                        .foregroundColor(MiniAudioPlayerBarStyle.secondaryForeground)
-                        .lineLimit(1)
-                }
+                MiniAudioTrackLines(lines: context.displayLines, isFileTitle: context.title != nil)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(nowPlayingAccessibilityLabel(for: context))
+            .accessibilityLabel(Self.nowPlayingAccessibilityLabel(for: context))
             .accessibilityValue(progressAccessibilityValue)
             .accessibilityHint(openConversationAccessibilityHint)
             .accessibilityAddTraits(.isButton)
@@ -302,17 +305,10 @@ struct MiniAudioPlayerBar: View {
             // Keeping both would cost the single-line, truncating track title
             // another 20 pt of width for no visual gain.
             HStack(spacing: 0) {
-                Button(action: { coordinator.togglePlayPause() }) {
-                    MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress)
-                        .equatable()
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(
-                    coordinator.isPlaying
-                        ? String(localized: "mini_player.pause", defaultValue: "Mettre en pause", bundle: .main)
-                        : String(localized: "mini_player.play", defaultValue: "Lecture", bundle: .main)
-                )
+                MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress,
+                                         onPlay: { coordinator.togglePlayPause() })
+                    .equatable()
+                    .frame(width: 44, height: 44)
 
                 Button(action: { coordinator.playNext() }) {
                     Image(systemName: "forward.fill")
@@ -382,10 +378,18 @@ struct MiniAudioPlayerBar: View {
         }
     }
 
-    private func nowPlayingAccessibilityLabel(for context: ActiveAudioContext) -> String {
-        String(
-            localized: "mini_player.a11y.now-playing",
-            defaultValue: "Lecture audio de \(context.senderName), \(context.conversationName)",
+    /// Ce que VoiceOver dit de la piste : ce que la barre MONTRE, le titre d'un fichier son compris (#21694).
+    static func nowPlayingAccessibilityLabel(for context: ActiveAudioContext) -> String {
+        guard let title = context.title else {
+            return String(
+                localized: "mini_player.a11y.now-playing",
+                defaultValue: "Lecture audio de \(context.senderName), \(context.conversationName)",
+                bundle: .main
+            )
+        }
+        return String(
+            localized: "mini_player.a11y.now-playing.file",
+            defaultValue: "Lecture de \(title), envoyé par \(context.senderName), \(context.conversationName)",
             bundle: .main
         )
     }
@@ -415,5 +419,26 @@ struct MiniAudioPlayerBar: View {
     func simulateTapBodyForTesting() {
         guard let context = displayedContext else { return }
         openConversation(for: context)
+    }
+}
+
+/// Les deux lignes du mini-lecteur (#21694) : un fichier son par son TITRE, tronqué au milieu pour garder son
+/// extension, puis son expéditeur ; tout autre audio par son expéditeur, puis sa conversation.
+private struct MiniAudioTrackLines: View {
+    let lines: (primary: String, secondary: String)
+    let isFileTitle: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(lines.primary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(MiniAudioPlayerBarStyle.primaryForeground)
+                .lineLimit(1)
+                .truncationMode(isFileTitle ? .middle : .tail)
+            Text(lines.secondary)
+                .font(.caption2)
+                .foregroundColor(MiniAudioPlayerBarStyle.secondaryForeground)
+                .lineLimit(1)
+        }
     }
 }

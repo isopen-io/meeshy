@@ -67,9 +67,9 @@ struct SharePlanTests {
         Row(label: "un message entier à plusieurs pièces : ses pièces se retirent",
             entry: .messages([message(pieces: [image("p1"), image("p2")])]),
             expected: [.send, .caption, .reorder, .publishPost, .publishStory, .publishReel, .studio, .save, .imager, .copyText, .shareOut]),
-        Row(label: "un message texte", entry: .messages([message()]), expected: [.send, .caption, .imager, .copyText]),
+        Row(label: "un message texte — il se partage hors de Meeshy (#25346)", entry: .messages([message()]), expected: [.send, .caption, .imager, .copyText, .shareOut]),
         Row(label: "plusieurs messages", entry: .messages([message(id: "a"), message(id: "b")]),
-            expected: [.send, .caption, .reorder, .imager, .copyText]),
+            expected: [.send, .caption, .reorder, .imager, .copyText, .shareOut]),
         Row(label: "une publication — s'enregistre (#21306)", entry: .card(.post, url: "https://meeshy.me/p/1"),
             expected: [.send, .caption, .publishPost, .publishStory, .save, .copyLink, .shareOut]),
         Row(label: "une story — republiable et recomposable (D14, #12644)", entry: .card(.story, url: "https://meeshy.me/s/1"),
@@ -132,6 +132,7 @@ struct SharePlanTests {
         #expect(plan.withheld.map(\.reason).contains(.flame))
         #expect(plan.withheld.map(\.action).contains(.imager))
         #expect(plan.withheld.map(\.action).contains(.copyText))
+        #expect(plan.withheld.map(\.action).contains(.shareOut), "une flamme ne sort pas de Meeshy, même par « Partager » (#25346)")
     }
 
     @Test func viewOnceInASelectionIsWithdrawnAndTheRestKeepsItsOrder() {

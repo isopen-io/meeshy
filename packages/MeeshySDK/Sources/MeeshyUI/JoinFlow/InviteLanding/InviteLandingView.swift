@@ -73,18 +73,8 @@ public struct InviteLandingView: View {
 
     private var header: some View {
         HStack {
-            Button {
-                onClose()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                    .foregroundStyle(isDark ? MeeshyColors.indigo200 : MeeshyColors.indigo600)
-                    .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
-                    .background(Circle().fill(isDark ? MeeshyColors.indigo900.opacity(0.7) : Color.white))
-                    .shadow(color: MeeshyColors.indigo900.opacity(isDark ? 0 : 0.1), radius: 8, y: 4)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(InviteLandingCopy.close)
+            MeeshyGlassButton(systemImage: "xmark", label: InviteLandingCopy.close, size: .s36, tone: .theme,
+                              action: { onClose() })
             Spacer()
             Text(InviteLandingCopy.headerTitle)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .bold))
@@ -93,7 +83,10 @@ public struct InviteLandingView: View {
                 .foregroundStyle(isDark ? MeeshyColors.indigo300 : MeeshyColors.indigo500)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Color.clear.frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            // L'espaceur symétrique suit le disque du ✕ : le titre reste centré.
+            Color.clear.frame(width: CGFloat(MeeshyGlassButtonSize.s36.diameter),
+                              height: CGFloat(MeeshyGlassButtonSize.s36.diameter))
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, MeeshySpacing.xl)
         .padding(.top, MeeshySpacing.md)

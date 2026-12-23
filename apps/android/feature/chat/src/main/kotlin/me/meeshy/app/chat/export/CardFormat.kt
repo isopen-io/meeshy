@@ -7,6 +7,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import me.meeshy.sdk.model.imagine.CardLinkForm
+import me.meeshy.sdk.model.imagine.CardLinkPlace
+import me.meeshy.sdk.model.imagine.CardMediaArrangement
+import me.meeshy.sdk.model.imagine.CardMediaPlace
 
 /** Le FORMAT de l'image : `auto` garde la carte adaptative, les quatre autres FIXENT la toile. */
 enum class CardAspect(val key: String, val width: Double, val fixedHeight: Double?) {
@@ -58,6 +62,12 @@ data class CardFormat(
     /** La maquette dont ce format est habillé ([CardModels]) — `null` : une combinaison libre. */
     val model: String? = null,
     val decor: CardDecor = CardDecor.NONE,
+    val headerOrientation: CardHeaderOrientation = CardHeaderOrientation.HORIZONTAL,
+    val mediaPlace: CardMediaPlace = CardMediaPlace.ABOVE,
+    val mediaArrangement: CardMediaArrangement = CardMediaArrangement.MOSAIC,
+    /** La forme VOULUE d'une adresse ; celle qui se peint dépend de son aperçu ([CardLinkForm.painted]). */
+    val linkForm: CardLinkForm = CardLinkForm.DEFAULT,
+    val linkPlace: CardLinkPlace = CardLinkPlace.DEFAULT,
 ) {
     operator fun get(toggle: CardToggle): Boolean = when (toggle) {
         CardToggle.SHOW_CONVERSATION_TITLE -> showConversationTitle
@@ -79,20 +89,28 @@ data class CardFormat(
         CardToggle.USE_HANDLES -> copy(useHandles = value)
     }
 
-    /** Les options de « Détails » : le titre s'il existe, l'anonymat seulement pour un nom PEINT. */
-    fun offeredToggles(hasConversationTitle: Boolean, hasQuote: Boolean): List<CardToggle> = buildList {
+    /** À côté des éléments du corps : le titre s'il existe, la date, les heures. */
+    fun elementToggles(hasConversationTitle: Boolean): List<CardToggle> = buildList {
         if (hasConversationTitle) add(CardToggle.SHOW_CONVERSATION_TITLE)
-        add(CardToggle.SHOW_AUTHORS)
-        if (showAuthors && hasQuote) add(CardToggle.ANONYMIZE_QUOTED)
-        if (showAuthors) add(CardToggle.ANONYMIZE_REPLY)
-    }
-
-    /** Les options de « Frame » : la date, les heures, et le pseudo quand un nom est peint et connu. */
-    fun frameToggles(hasHandles: Boolean): List<CardToggle> = buildList {
         add(CardToggle.SHOW_DATE)
         add(CardToggle.SHOW_TIMES)
-        if (showAuthors && hasHandles) add(CardToggle.USE_HANDLES)
     }
+
+    /** Les noms, puis ce qui n'a d'effet que sur un nom PEINT : le pseudo s'il est connu, l'anonymat. */
+    fun nameToggles(hasQuote: Boolean, hasHandles: Boolean): List<CardToggle> = buildList {
+        add(CardToggle.SHOW_AUTHORS)
+        if (!showAuthors) return@buildList
+        if (hasHandles) add(CardToggle.USE_HANDLES)
+        if (hasQuote) add(CardToggle.ANONYMIZE_QUOTED)
+        add(CardToggle.ANONYMIZE_REPLY)
+    }
+
+    /** Un template hors des liaisons de la maquette l'en fait sortir : la carte n'est plus « Bulles » avec un filet. */
+    fun dressed(next: CardTemplateId): CardFormat =
+        copy(template = next, model = model.takeIf { CardModels.model(it)?.accepts(next.link) == true })
+
+    /** Au hasard : la maquette choisie garde sa liaison, seule chose qui la définit. */
+    fun shuffled(drawn: CardTemplateId): CardFormat = dressed(drawn.with(link = CardModels.model(model)?.link ?: drawn.link))
 
     val serialized: String
         get() = buildJsonObject {
@@ -107,6 +125,11 @@ data class CardFormat(
             put("aspect", aspect.key)
             put("authorPlacement", authorPlacement.key)
             put("tilt", tilt.key)
+            put("headerOrientation", headerOrientation.key)
+            put("mediaLayout", mediaPlace.id)
+            put("mediaArrangement", mediaArrangement.id)
+            put("linkForm", linkForm.id)
+            put("linkPlace", linkPlace.id)
             model?.let { put("model", it) }
             if (!decor.isNone) {
                 put("alignment", decor.alignment.key)
@@ -145,6 +168,11 @@ data class CardFormat(
                     frame = CardDecor.Frame.entries.firstOrNull { it.key == text("frame") } ?: CardDecor.Frame.NONE,
                     ornament = CardDecor.Ornament.entries.firstOrNull { it.key == text("ornament") } ?: CardDecor.Ornament.NONE,
                 ),
+                headerOrientation = CardHeaderOrientation.entries.firstOrNull { it.key == text("headerOrientation") } ?: CardHeaderOrientation.HORIZONTAL,
+                mediaPlace = CardMediaPlace.of(text("mediaLayout")) ?: CardMediaPlace.ABOVE,
+                mediaArrangement = CardMediaArrangement.of(text("mediaArrangement")) ?: CardMediaArrangement.MOSAIC,
+                linkForm = CardLinkForm.of(text("linkForm")) ?: CardLinkForm.DEFAULT,
+                linkPlace = CardLinkPlace.of(text("linkPlace")) ?: CardLinkPlace.DEFAULT,
             )
         }
 

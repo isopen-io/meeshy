@@ -54,6 +54,7 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
   const painted: MessageCardInput[] = [];
   const loaded: (readonly MessageCardMediaItem[])[] = [];
   const delivered: string[] = [];
+  const announced: string[] = [];
   const ports: PublicationSheetPorts = {
     paint: async (input) => {
       painted.push(input);
@@ -76,6 +77,7 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
       request={request}
       handle="moi"
       onClose={() => undefined}
+      announce={(message) => void announced.push(message)}
       ports={ports}
       renderScene={(_scene, signal) => render(signal)}
       createObjectURL={() => 'blob:scene-render'}
@@ -83,16 +85,22 @@ const mountSheet = async (request: PublicationImageRequest, render: (signal: Abo
     />,
   );
   await mounter.settle();
-  return { host, painted, loaded, delivered };
+  return { host, painted, loaded, delivered, announced };
 };
 
 describe('PublicationImageSheet — « Imager » une publication dans l’atelier de carte (#16393)', () => {
-  test('une œuvre composée ouvre l’atelier TOUT DE SUITE, en préparation : rien ne part avant son rendu', async () => {
+  test('une œuvre composée ouvre l’atelier TOUT DE SUITE, en préparation : un envoi est retenu et part avec son rendu', async () => {
     const pending = deferred<RenderedSceneFile | null>();
-    const { painted } = await mountSheet(requestOf(SCENE), () => pending.promise);
+    const { painted, delivered } = await mountSheet(requestOf(SCENE), () => pending.promise);
     expect(painted.at(-1)?.reply.text).toBe('Mon réel');
     expect(document.body.textContent).toContain('Chargement des médias');
-    expect(document.querySelector<HTMLButtonElement>('[data-export-save]')?.getAttribute('aria-disabled')).toBe('true');
+    await mounter.click(document.querySelector('[data-export-save]'));
+    await mounter.settle();
+    expect(delivered.length).toBe(0);
+    pending.resolve({ blob: new Blob(['v'], { type: 'video/webm' }), mimeType: 'video/webm' });
+    for (let turn = 0; turn < 6; turn += 1) await mounter.settle();
+    expect(painted.at(-1)?.media?.length).toBe(1);
+    expect(delivered.length).toBe(1);
   });
 
   test('une œuvre composée arrive avec son RENDU comme média de la carte, en tête', async () => {
@@ -114,8 +122,8 @@ describe('PublicationImageSheet — « Imager » une publication dans l’atelie
   });
 
   test('un rendu impossible se DIT, la carte reste celle du texte', async () => {
-    await mountSheet(requestOf(SCENE), async () => null);
+    const { announced } = await mountSheet(requestOf(SCENE), async () => null);
     await mounter.settle();
-    expect(document.querySelector('[data-publication-image-status]')?.textContent).not.toBe('');
+    expect(announced).toContain('Impossible de créer l’image');
   });
 });

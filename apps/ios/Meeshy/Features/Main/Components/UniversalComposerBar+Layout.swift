@@ -52,7 +52,9 @@ extension UniversalComposerBar {
             if showAttachOptions { closeAttachMenu() }
         }
         .onDisappear { if showAttachOptions { ComposerAddPanelPresence.announce(isOpen: false) } }
-        // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560).
+        // La prise vocale appartient au parent, qui possède son `AVAudioRecorder` (#4560) ; la barre la voit
+        // basculer et en joue les deux voix, quel que soit le chemin qui la démarre ou l'arrête (#25289).
+        .recordingHaptics(isRecording: effectiveIsRecording)
     }
 
     /// Clavier fermé, au moins un bouton d'air sous la barre (#11565).
@@ -69,31 +71,24 @@ extension UniversalComposerBar {
     /// couvre la bande d'onde et la rangée ; verrouillée ou relâchée, la prise les rend (#24624, #24717).
     private var composerRow: some View {
         ZStack(alignment: .bottom) {
-            // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
-            // pose la barre de format AU-DESSUS de la rangée.
+            // Gras, italique, souligné, barré vivent dans le menu système de la sélection (#25078).
             VStack(spacing: 0) {
                 // Une prise y pose son onde (I1, I2) ; pendant le maintien, la plaque la couvre avec la rangée (#24717).
                 if effectiveIsRecording { voiceBand }
-                if showsFormatBar {
-                    ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
-                        .padding(.horizontal, MeeshySpacing.md)
-                        .padding(.top, MeeshySpacing.xsPlus)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
                 HStack(alignment: .bottom, spacing: ComposerBarMetrics.rowSpacing) {
                     // Ce qui monte quand le texte grandit, au-dessus de (+) (B2, B3) ; glisser (+) vers le bas réduit (D1),
                     // et (+) seul, jamais le sticker ni Envoyer (#24546).
                     VStack(spacing: MeeshySpacing.xs) {
-                        aboveAddColumn
+                        aboveAddColumn.modifier(ComposerFloatingGlass())
                         // (+) reste (+) pendant la prise : le ■ du spectre l'arrête déjà (#24927).
                         if resolvedShowAttachment { attachButton.modifier(plusHold).modifier(reduceSwipe) }
-                    }
-
+                    }.padding(.bottom, focusLift).padding(.trailing, ComposerBarMetrics.addFieldGap - ComposerBarMetrics.rowSpacing) // (+) s'écarte du champ (#25491)
+                    besideDoor(.leading).padding(.bottom, focusLift) // le micro, à gauche du champ (#25553)
                     // Le champ : texte, puis (@) et (FR) en colonne (loi 10) ; panneau ouvert, toucher le texte rend le clavier.
                     // Sa hauteur dit combien de portes tiennent au-dessus de (+) au focus.
                     textInputField
-                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }
-
+                        .onGeometryChange(for: Int.self) { ComposerOneLineLayout.aboveAddRoom(fieldHeight: $0.size.height) } action: { oneLine.aboveAddRoom = $0 }.frame(maxWidth: .infinity)
+                    besideDoor(.trailing).padding(.bottom, focusLift) // la caméra, à sa droite (#25386)
                     // Loi 11, #23151 et C1 : le sticker à droite, Envoyer dès qu'il y a du contenu, le compteur au-dessus (B4).
                     VStack(spacing: MeeshySpacing.xxs) {
                         ComposerCharacterCounter(budget: characterBudget, mutedColor: mutedColor)
@@ -102,8 +97,8 @@ extension UniversalComposerBar {
                             sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onLiveStickers: liveStickerOpener,
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
                             scalesText: mode?.scalesText ?? !hideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
-                    }
-                }
+                    }.padding(.bottom, focusLift)
+                }.meeshyMotion(.morph, value: lineFocused) // le champ grandit au focus (#25933)
                 .meeshyMotion(.rise, value: shownSticker?.sticker.id)
                 // Le sticker suit le texte à la pause de frappe (retour 13) ; offre et récents comptent dans la clé.
                 .task(id: stickerKey) {
@@ -184,7 +179,7 @@ extension UniversalComposerBar {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .adaptiveLiquidGlass(in: Self.panelShape, tint: panelGlassTint)
+        .modifier(ComposerPlate(context: plateContext, shape: Self.panelShape, tint: panelGlassTint)) // transparente, sauf sous une bande ou un panneau (#25712)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { panelKeyboard.probe.observe(barMaxY: $0) }
         .padding(.horizontal, ComposerPanelSpan.horizontalInset(panelOpen: showAttachOptions, resting: MeeshySpacing.sm)) // toute la largeur, #24592
         .padding(.bottom, MeeshySpacing.xs)
@@ -203,9 +198,7 @@ extension UniversalComposerBar {
                 attachments = draft.attachments
             }
         }
-        .adaptiveOnChange(of: selectedLanguage) { _, newValue in
-            currentLanguage = newValue
-        }
+        .adaptiveOnChange(of: selectedLanguage) { _, newValue in currentLanguage = newValue }
         .adaptiveOnChange(of: storyId) { oldId, newId in
             if let oldId {
                 if effectiveIsRecording { forceStopRecording() }
@@ -273,9 +266,7 @@ extension UniversalComposerBar {
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
                 text += emoji
-                DispatchQueue.main.async {
-                    injectedEmoji.wrappedValue = ""
-                }
+                DispatchQueue.main.async { injectedEmoji.wrappedValue = "" }
             }
         }
     }
@@ -318,7 +309,7 @@ extension UniversalComposerBar {
     // MARK: - Panneau de verre
     // ========================================================================
 
-    /// **Toute la barre repose sur UN panneau de verre** (#7884) — réel sur iOS 26, fait maison avant. Il remplace le
+    /// **Ce qui s'ouvre avec la barre repose sur UN panneau de verre** (#7884, #25712) — réel sur iOS 26, fait maison avant. Il remplace le
     /// fond transparent de #3920 ; les éléments posés dessus (champ, (+),
     /// enregistrement, pastille de langue) sont du verre aussi.
     static let panelShape = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)

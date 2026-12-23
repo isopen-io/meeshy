@@ -119,6 +119,8 @@ public struct UserProfileSheet: View {
     /// Nos directes lues dans le cache de la liste (#19646) : la pastille d'« Écrire », relue à chaque réécriture du cache,
     /// et si une directe existe déjà ; rien tant qu'elles ne sont pas lues.
     @State var directDigest: ProfileDirectDigest = .empty
+    /// La carte « N actions en attente » est montée sous la fiche (`ProfilePendingCardMountedKey`).
+    @State private var pendingCardMounted = false
     /// La connectivité observée par l'app (#18857) ; `nil` sans elle.
     @Environment(\.profileNetworkIsOffline) var networkIsOffline
 
@@ -261,13 +263,15 @@ public struct UserProfileSheet: View {
         heroScrollView(
             VStack(spacing: 0) {
                 if case .shown(let fallback?) = phase {
-                    ProfileCacheFallbackBanner(fallback: fallback, onRetry: { retryFromState() })
+                    ProfileCacheFallbackBanner(fallback: fallback, pendingCardMounted: pendingCardMounted,
+                                               onRetry: { retryFromState() })
                         .padding(.top, MeeshySpacing.lg)
                 }
 
                 // La fiche se pose sur le THÈME : sans ce ton, le kit peint ses cartes en encre claire (#19925).
                 MeeshyRevealZone(isRevealed: phase != .skeleton) { faceContent } placeholder: { ProfileSkeletonFace() }
                     .meeshyGlassTone(.theme)
+                    .onPreferenceChange(ProfilePendingCardMountedKey.self) { pendingCardMounted = $0 }
                     .padding(.top, MeeshySpacing.lg)
 
                 Color.clear.frame(height: showsFaceSelector ? MeeshySpacing.xxl * 3 : 40)

@@ -342,6 +342,7 @@ extension ConversationViewModel {
 
     var endToEndSealer: EndToEndSendSealer { EndToEndSendSealer(self) }
     var endToEndPieceRefusal: EndToEndSendRefusal? { endToEndSealer.pieceRefusal }
+    func optimisticRowPointsToLocalFile(tempId: String) -> Bool { OptimisticRowLocality.pointsToLocalFile(tempId, serverId: pendingServerIds[tempId], in: messages) }
 
     // MARK: Transport
 
@@ -379,6 +380,7 @@ extension ConversationViewModel {
 
     private func finalizeAcknowledged(_ receipt: SentMessageReceipt, outgoing: OutgoingMessage, context: SendAttemptContext) async {
         guard case .acknowledged(let serverId, let at, let via) = receipt.delivery else { return }
+        await sendCoordinator.settleAttachments(localId: receipt.clientMessageId.rawValue, uploaded: outgoing.attachments.previews ?? [])
         await finalizeSuccessfulSend(
             tempId: receipt.clientMessageId.rawValue,
             serverId: serverId.rawValue,
@@ -500,10 +502,9 @@ extension ConversationViewModel {
         attachments: [MeeshyMessageAttachment],
         messageType: Message.MessageType,
         replyToId: String?,
-        storyReplyToId: String? = nil,
-        replyReference: ReplyReference? = nil,
+        storyReplyToId: String? = nil, replyReference: ReplyReference? = nil,
         originalLanguage: String? = nil,
-        sticker: MessageSticker? = nil,
+        sticker: MessageSticker? = nil, location: SharedPlace? = nil,
         protection: MessageProtectionIntent
     ) {
         noteUserActed(.sendAttachment)
@@ -523,7 +524,7 @@ extension ConversationViewModel {
                 replyReference: makeReplyReference(storyReplyReference: replyReference, replyToId: replyToId),
                 originalLanguage: originalLanguage ?? Self.composeLanguage(for: content, preferred: preferredLanguages),
                 sticker: sticker,
-                protection: protection
+                protection: protection, location: location
             ),
             author: optimisticAuthor
         )

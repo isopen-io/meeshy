@@ -10,9 +10,7 @@ extension CommentsSheetView {
 
     func commentReplyBanner(_ reply: FeedComment) -> some View {
         CommentReplyBanner(reply: reply, accentColor: accentColor) {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                replyingTo = nil
-            }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { replyingTo = nil }
         }
     }
 
@@ -115,7 +113,6 @@ extension CommentsSheetView {
 
     func startCommentRecording() {
         audioRecorder.startRecording()
-        HapticFeedback.medium()
     }
 
     /// Stoppe l'enregistrement et dépose l'audio (vrai fichier `.m4a`) dans la tray

@@ -116,6 +116,45 @@ final class RenderedScreen {
         return true
     }()
 
+    private static var processusPret = false
+
+    /// **Le PREMIER écran monté dans un processus reste incomplet (#25765).**
+    ///
+    /// L'arbre d'accessibilité vient d'être activé quand il se monte : son en-tête parle, le contenu de son
+    /// `ScrollView` jamais, même après vingt secondes. Le même écran monté ensuite est complet. Le premier témoin
+    /// d'un run ciblé tombait donc, et passait dans la suite entière où un autre écran l'avait précédé.
+    ///
+    /// Le harnais sacrifie une SONDE à ce premier montage, et recommence tant que le contenu défilant de la sonde
+    /// ne parle pas. Un échec reste silencieux : l'attente du vrai montage dira si l'arbre est muet.
+    private static func preparerLeProcessus() {
+        guard !processusPret else { return }
+        processusPret = true
+        _ = arbreAccessibiliteActive
+        _ = sondeParle()
+        for _ in 0..<5 {
+            if sondeParle() { return }
+        }
+    }
+
+    /// Monte une sonde défilante dans sa propre fenêtre, dit si son contenu parle, puis la retire.
+    private static func sondeParle() -> Bool {
+        let identifiant = "rendered-screen.probe"
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let fenetre = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)
+        fenetre.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        fenetre.rootViewController = UIHostingController(
+            rootView: ScrollView { Button("probe") {}.accessibilityIdentifier(identifiant) }
+        )
+        fenetre.makeKeyAndVisible()
+        fenetre.layoutIfNeeded()
+        defer {
+            fenetre.rootViewController = nil
+            fenetre.isHidden = true
+        }
+        return attendre(borne: 1) { noeuds(fenetre).contains { $0.identifier == identifiant } }
+    }
+
     init(
         _ vue: some View,
         size: CGSize = CGSize(width: 402, height: 874),
@@ -124,7 +163,7 @@ final class RenderedScreen {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        _ = RenderedScreen.arbreAccessibiliteActive
+        RenderedScreen.preparerLeProcessus()
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: .zero)

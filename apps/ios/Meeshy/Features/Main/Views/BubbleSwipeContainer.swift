@@ -58,6 +58,9 @@ struct BubbleSwipeContainer<Content: View>: View {
     /// reactions, copy, delete, …). The container fires the haptic so each
     /// caller doesn't have to.
     let onLongPress: () -> Void
+    /// Le MENU Meeshy du message (#25118, #25301) : le double toucher l'ouvre,
+    /// comme l'appui long, à la place du menu système.
+    var onMenu: (() -> Void)? = nil
     /// `false` (iOS 26+) désactive le `LongPressGesture` custom : le cell
     /// attache alors un `.contextMenu` NATIF (Liquid Glass) qui possède la
     /// pression. `true` (< iOS 26) garde le long-press → overlay custom.
@@ -71,8 +74,8 @@ struct BubbleSwipeContainer<Content: View>: View {
     var isSelectionModeActive: Bool = false
     var isSelected: Bool = false
     var onToggleSelection: (() -> Void)? = nil
-    /// **Les opérations primaires du menu SYSTÈME, ouvert au double tap**
-    /// (le menu natif liquid glass s'ouvre au double tap, le menu Meeshy au longpress).
+    /// **Les opérations primaires du menu SYSTÈME**, ouvert au double tap
+    /// seulement quand la rangée ne remet pas `onMenu` (#25301).
     ///
     /// Vide ⇒ le double tap ne présente rien : `EditMenuHostView.present`
     /// refuse un menu sans action, et un geste qui ouvrirait une barre vide
@@ -208,7 +211,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                 // pression ; ce geste custom est retiré pour éviter le
                 // double déclenchement (overlay custom + menu natif).
                 .modifier(ConditionalBubbleLongPress(enabled: enableLongPress && !isSelectionModeActive, action: onLongPress))
-                // **Le double tap ouvre le menu SYSTÈME**, posé ICI —
+                // **Le double tap ouvre le menu Meeshy** (#25301), posé ICI —
                 // sur le conteneur qui enveloppe les cellules des TROIS peaux
                 // (`.bubbles`, `.script`, `.focal`) — et non à l'intérieur
                 // d'une bulle : posé dans `ThemedMessageBubble`, il n'existerait pas
@@ -224,7 +227,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                 // profil) — le captent avant ce conteneur : SwiftUI donne la
                 // main à la vue la plus profonde.
                 .modifier(NativeMessageEditMenu(isEnabled: !isSelectionModeActive,
-                                                actions: editMenuActions))
+                                                actions: editMenuActions, meeshyMenu: onMenu))
             // **Capteur de sélection.** Par-dessus TOUT — fonctionne
             // quel que soit ce que fait la bulle en dessous (traduction,
             // carrousel média…). Un tap qui aurait ouvert une action dans la
@@ -265,7 +268,7 @@ struct BubbleSwipeContainer<Content: View>: View {
         ForEach(offer.accessibilityActions, id: \.self) { action in
             Button(action.accessibilityName) { perform(action) }
         }
-        Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) { onLongPress() }
+        Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) { (onMenu ?? onLongPress)() }
     }
 
     private func perform(_ action: MessageRowOffer.Action) {
@@ -287,9 +290,9 @@ struct BubbleSwipeContainer<Content: View>: View {
                 if isOverThreshold {
                     // Past the commit threshold — the action icon REPLACES
                     // the date stamp. Reply (curved arrow back) for reply
-                    // direction, forward (curved arrow forward) for the
-                    // opposite. Crossfade transition keeps the swap subtle.
-                    Image(systemName: isReplyDir ? "arrowshape.turn.up.left.fill" : "arrowshape.turn.up.right.fill")
+                    // direction, « Transférer » (the menu's forward arrow,
+                    // #25759) for the opposite. Crossfade keeps the swap subtle.
+                    Image(systemName: isReplyDir ? "arrowshape.turn.up.left.fill" : MessageActionVerb.forward.filledSymbol)
                         .font(MeeshyFont.relative(MeeshyIconSize.xxl, weight: .semibold))
                         .foregroundStyle(Color(hex: accentHex))
                         .meeshyPopTransition()
@@ -389,6 +392,11 @@ private struct BubbleGestureOwnership: ViewModifier {
         content
             .onPreferenceChange(BubbleInlinePagingPreferenceKey.self) { inlinePaging = $0 }
             .onPreferenceChange(MediaScrubbingPreferenceKey.self) { mediaScrubbing = $0 }
+            // Le bouton lecture ou la puce de vitesse tient la pression (#25948) :
+            // le menu de la rangée, qui part un instant après, s'efface.
+            .adaptiveOnChange(of: mediaScrubbing) { _, scrubbing in
+                if scrubbing { MessagePressClaim.claim(.playback) }
+            }
             .adaptiveOnChange(of: isDragTracked) { _, tracked in
                 if !tracked { MessageSwipeClaim.release() }
             }

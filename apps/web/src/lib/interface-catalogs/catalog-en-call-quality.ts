@@ -58,9 +58,10 @@ const enCallQuality = {
   'callJournal.event.profile': 'Network: {profile} · voice {bitrate}',
   'callJournal.event.relay': 'Relayed through the server',
   'callJournal.event.direct': 'Direct connection',
-  'call.video.frozen': 'Weak network: your video is slowed down',
   'call.video.suspended': 'Weak network: your video is paused, audio continues',
+  'call.hold': 'On hold',
   'call.alert.weakNetwork': '{name}’s connection is unstable',
+  'call.alert.peerReconnecting': '{name} is reconnecting…',
   'call.alert.screenshot': '{name} took a screenshot',
   'call.alert.screenRecording': '{name} is recording the screen',
 } as const;

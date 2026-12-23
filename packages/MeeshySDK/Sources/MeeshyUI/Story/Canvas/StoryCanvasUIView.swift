@@ -241,7 +241,7 @@ public final class StoryCanvasUIView: UIView {
     // MARK: - Internal layers
 
     let rootLayer = CALayer()
-    let itemsContainer = CALayer()
+    let itemsContainer = StoryCanvasItemsLayer()
     let editOverlayLayer = CALayer()
 
     /// **L'objet SÉLECTIONNÉ, et ce qu'on en dit** (vue `1c`).

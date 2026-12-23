@@ -6,7 +6,7 @@ import { MEMBER_EXTRAS } from '@/lib/admin/member-fixture';
 import type { AdminUserDetail } from '@/lib/api/admin-user-detail';
 import type { HttpRequest } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
-import { loadAdminInterfaceCatalog } from '@/lib/i18n-admin-catalog';
+import { loadAdminInterfaceCatalog, translateAdmin } from '@/lib/i18n-admin-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -83,7 +83,7 @@ const CANDIDATES = [
 ];
 
 async function monter(
-  options: { readonly actuel?: Partial<AdminUserDetail>; readonly candidates?: readonly unknown[]; readonly refus?: boolean; readonly lecturesEnPanne?: number; readonly enLigne?: () => boolean; readonly panne?: { now: boolean } } = {},
+  options: { readonly actuel?: Partial<AdminUserDetail>; readonly candidates?: readonly unknown[]; readonly refus?: boolean; readonly lecturesEnPanne?: number; readonly enLigne?: () => boolean; readonly panne?: { now: boolean }; readonly retenue?: boolean } = {},
 ) {
   let pannes = options.lecturesEnPanne ?? 0;
   const t = routedTransport((req: HttpRequest) => {
@@ -96,6 +96,7 @@ async function monter(
       return { ok: true, data: lignes, pagination: { total: lignes.length, offset: 0, limit: 30, hasMore: false } };
     }
     if (req.method === 'PUT' && pathOf(req).startsWith('/api/v1/admin/users/u-alice/profile-images/')) {
+      if (options.retenue === true) return new Promise(() => undefined);
       if (options.refus) return { ok: false, status: 400, error: 'refus', code: 'PROFILE_IMAGE_NOT_ELIGIBLE' };
       const corps = req.body as { source: string; mediaId?: string };
       const url = corps.source === 'media' ? CANDIDATES.find((c) => c.id === corps.mediaId)?.fileUrl ?? '' : '';
@@ -208,6 +209,27 @@ describe('choisir parmi les images publiques du membre', () => {
   });
 });
 
+describe('ce que la grille dit d’elle-même (#25402)', () => {
+  test('l’image posée est pressée et cochée ; les autres non', async () => {
+    const { host } = await monter({ actuel: { avatar: '/p/1.jpg' } });
+    const un = host.querySelector('[data-admin-image-candidate="m-1"]');
+    const deux = host.querySelector('[data-admin-image-candidate="m-2"]');
+    expect(un?.getAttribute('aria-pressed')).toBe('true');
+    expect(un?.querySelector('[data-admin-image-chosen]')).not.toBeNull();
+    expect(deux?.getAttribute('aria-pressed')).toBe('false');
+    expect(deux?.querySelector('[data-admin-image-chosen]')).toBeNull();
+  });
+
+  test('la vignette en vol tourne l’anneau du kit et se dit occupée', async () => {
+    const { host } = await monter({ retenue: true });
+    await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-image-candidate="m-2"]'));
+    const deux = host.querySelector('[data-admin-image-candidate="m-2"]');
+    expect(deux?.getAttribute('aria-busy')).toBe('true');
+    expect(deux?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(host.querySelector('[data-admin-image-candidate="m-1"]')?.hasAttribute('aria-busy')).toBe(false);
+  });
+});
+
 describe('retirer l’image', () => {
   test('n’est offert que quand une image est posée, et pose `none`', async () => {
     const sans = await monter();
@@ -216,6 +238,9 @@ describe('retirer l’image', () => {
 
     const avec = await monter({ actuel: { avatar: '/actuel.jpg' } });
     await mounter.click(avec.host.querySelector<HTMLButtonElement>('[data-admin-image-remove]'));
+    expect(document.querySelector('[data-admin-confirm]')?.textContent).toContain(translateAdmin('fr', 'admin.images.removeConfirm'));
+    expect(avec.calls().filter((req) => req.method === 'PUT')).toEqual([]);
+    await mounter.click(document.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]'));
 
     expect(avec.calls().find((req) => req.method === 'PUT')?.body).toEqual({ source: 'none' });
     expect(avec.annonces).toContain('Image retirée');
@@ -225,6 +250,7 @@ describe('retirer l’image', () => {
     const { host, calls } = await monter({ actuel: { avatar: '/actuel.jpg' }, enLigne: () => false });
 
     await mounter.click(host.querySelector<HTMLButtonElement>('[data-admin-image-remove]'));
+    await mounter.click(document.querySelector<HTMLButtonElement>('[data-admin-confirm] [data-admin-action="confirm"]'));
 
     expect(calls().filter((req) => req.method === 'PUT')).toEqual([]);
     expect(host.querySelector('[data-admin-image-refused]')?.getAttribute('data-admin-image-refused')).toBe('offline');

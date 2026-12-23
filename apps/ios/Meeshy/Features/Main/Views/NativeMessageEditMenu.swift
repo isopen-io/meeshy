@@ -301,6 +301,9 @@ struct NativeMessageEditMenu: ViewModifier {
 
     let isEnabled: Bool
     let actions: [MessageEditMenuAction]
+    /// Le menu Meeshy du message (#25118, #25301) : le double toucher l'ouvre
+    /// à la place du menu système. `nil` ⇒ le menu système.
+    var meeshyMenu: (() -> Void)? = nil
 
     @State private var host: EditMenuHostView?
 
@@ -312,8 +315,9 @@ struct NativeMessageEditMenu: ViewModifier {
             .gesture(
                 SpatialTapGesture(count: 2)
                     .onEnded { value in
-                        guard isEnabled, let host else { return }
-                        host.present(at: value.location)
+                        guard isEnabled else { return }
+                        if let meeshyMenu { return meeshyMenu() }
+                        host?.present(at: value.location)
                     },
                 including: isEnabled ? .all : .subviews
             )

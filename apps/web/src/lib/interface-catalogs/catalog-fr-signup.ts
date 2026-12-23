@@ -5,7 +5,7 @@
  * ce qui se passe, et le lien de connexion en un geste.
  */
 const frSignup = {
-  'signup.emailTaken.message': 'Un compte existe déjà avec cette adresse.',
+  'signup.emailTaken.message': 'Cette adresse ne peut pas être utilisée. Saisissez-en une autre, ou connectez-vous.',
   'signup.emailTaken.sendLink': 'Recevoir un lien de connexion',
   'signup.emailTaken.forgotPassword': 'Mot de passe oublié ?',
   'signup.emailTaken.isItYou': 'Est-ce vous ?',
@@ -41,7 +41,7 @@ const frSignup = {
   'signup.referral.checking': 'Vérification du code…',
   'signup.offline': 'Hors ligne — la création de compte n’est pas possible pour l’instant.',
   'signup.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
-  'signup.error.phoneConflict': 'Ce numéro est déjà rattaché à un compte. Saisissez-en un autre, ou connectez-vous.',
+  'signup.error.phoneConflict': 'Ce numéro ne peut pas être utilisé. Saisissez-en un autre, ou connectez-vous.',
   'signup.error.usernameRule': 'De {min} à {max} caractères : lettres sans accent, chiffres, - et _.',
   'signup.error.rateLimited': 'Trop de tentatives d’inscription. Réessayez plus tard.',
   'signup.error.rateLimitedIn.one': 'Trop de tentatives d’inscription. Réessayez dans une minute.',
@@ -50,7 +50,7 @@ const frSignup = {
   'signup.legal': 'En continuant, vous acceptez les {terms} et la {privacy}.',
   'signup.legal.terms': 'conditions d’utilisation',
   'signup.legal.privacy': 'politique de confidentialité',
-  'signup.haveAccount': 'J’ai déjà un compte',
+  'signup.haveAccount': 'Je me connecte à mon compte',
   'signup.country.title': 'Pays',
   'signup.country.search': 'Rechercher un pays',
   'signup.country.none': 'Aucun pays ne correspond à « {query} ».',

@@ -146,6 +146,8 @@
 }
 
 .kit-button__title {
+  /* L'interligne du bouton vaut 1 : sans celui-ci, `overflow` rogne les jambages (« g », « p »). */
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: clip;
 }
@@ -247,4 +249,11 @@
 .kit-button-pair__secondary > .kit-button {
   inline-size: 100%;
   min-block-size: var(--kit-button-h);
+}
+
+.kit-button[data-kind='glass'][data-kit-button-tinted] {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--kit-button-tint) var(--glass-wash, 16%), transparent),
+    color-mix(in srgb, var(--kit-button-tint) var(--glass-wash, 16%), transparent)
+  );
 }

@@ -51,11 +51,11 @@ describe('planShare — entrées × actions (contenu ordinaire), la matrice de l
       { kind: 'messages', messages: [withPieces([image('p1'), image('p2')])] },
       ['send', 'caption', 'reorder', 'publish-post', 'publish-story', 'publish-reel', 'studio', 'save', 'imager', 'copy-text', 'share-out'],
     ],
-    ['un message texte', { kind: 'messages', messages: [message()] }, ['send', 'caption', 'imager', 'copy-text']],
+    ['un message texte — il se partage hors de Meeshy (#25346)', { kind: 'messages', messages: [message()] }, ['send', 'caption', 'imager', 'copy-text', 'share-out']],
     [
       'plusieurs messages',
       { kind: 'messages', messages: [message({ id: 'a' }), message({ id: 'b' })] },
-      ['send', 'caption', 'reorder', 'imager', 'copy-text'],
+      ['send', 'caption', 'reorder', 'imager', 'copy-text', 'share-out'],
     ],
     ['une publication', { kind: 'post', url: 'https://meeshy.me/p/1' }, ['send', 'caption', 'publish-post', 'publish-story', 'save', 'copy-link', 'share-out']],
     [
@@ -107,7 +107,7 @@ describe('planShare — nature du contenu × actions', () => {
     expect(sorted(plan.actions)).toEqual(sorted(['send', 'caption']));
     expect(plan.flame).toEqual({ maxDurationSeconds: 3600 });
     expect(plan.withheld.map((entry) => entry.reason)).toEqual(expect.arrayContaining(['flame']));
-    expect(plan.withheld.map((entry) => entry.action)).toEqual(expect.arrayContaining(['imager', 'copy-text']));
+    expect(plan.withheld.map((entry) => entry.action)).toEqual(expect.arrayContaining(['imager', 'copy-text', 'share-out']));
   });
 
   it('vue unique dans une sélection : retirée avec son motif, le reste part dans l’ordre (D6, V3)', () => {

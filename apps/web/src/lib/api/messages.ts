@@ -12,7 +12,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 
 import { nextMessagesCursor, pageOfMessages, threadWindowOf } from './messages-pages';
-import { cachedOlderThreadPage, firstThreadPage } from './messages-revalidation';
+import { cachedOlderThreadPage, firstThreadPage, withKnownRowKeys } from './messages-revalidation';
 import type { MessagesInfiniteData, MessagesPage, MessagesPageParam } from './messages-pages';
 import type { Message } from './types';
 import { seedMineFromPage, snapshotMine } from './reactions-mine';
@@ -166,10 +166,12 @@ export function messagesInfiniteOptions(deps: ConversationsDeps, conversationId:
   return {
     queryKey: messagesQueryKey(conversationId),
     /* LA PAGE 1 SEULE à la relecture d'un fil déjà chargé, recollée au présent
-       tenu, les pages anciennes reprises du cache (#18918, `messages-revalidation.ts`). */
+       tenu, les pages anciennes reprises du cache (#18918, `messages-revalidation.ts`).
+       Toute page venue du réseau garde la clé de rangée que le cache connaît (#25130). */
     queryFn: async ({ pageParam, signal, client }: { readonly pageParam?: MessagesPageParam; readonly signal?: AbortSignal; readonly client?: QueryClient }) => {
-      if (pageParam == null) return firstThreadPage({ client, conversationId, cached: cachedOf(client), served: await load(undefined, signal) });
-      return cachedOlderThreadPage({ client, conversationId, cached: cachedOf(client), cursor: pageParam }) ?? load(pageParam, signal);
+      const cached = cachedOf(client);
+      if (pageParam == null) return firstThreadPage({ client, conversationId, cached, served: withKnownRowKeys(cached, await load(undefined, signal)) });
+      return cachedOlderThreadPage({ client, conversationId, cached, cursor: pageParam }) ?? withKnownRowKeys(cached, await load(pageParam, signal));
     },
     initialPageParam: undefined as MessagesPageParam,
     getNextPageParam: nextMessagesCursor,

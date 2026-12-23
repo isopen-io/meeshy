@@ -139,6 +139,9 @@
     <string name="link_switch_title">Aprire un altro account?</string>
     <string name="login_account_row_signed_in">Connesso</string>
     <string name="login_button">Accedi</string>
+    <string name="login_error_locked">Questo account è temporaneamente bloccato. Contatta l’assistenza.</string>
+    <string name="login_error_locked_until">Questo account è temporaneamente bloccato. Riprova dopo %1$s.</string>
+    <string name="login_error_password_not_set">Questo account non ha ancora una password. Ricevi un link di accesso via e-mail.</string>
     <string name="login_forgot_password">Password dimenticata?</string>
     <string name="login_keep_signed_in">Resta connesso su questo dispositivo</string>
     <string name="login_magic_link">Accedi con email</string>
@@ -146,6 +149,7 @@
     <string name="login_password_label">Password</string>
     <string name="login_remove_account">Rimuovi questo account</string>
     <string name="login_saved_accounts">Account salvati</string>
+    <string name="login_send_email_link">Invia un link di accesso via e-mail</string>
     <string name="login_server_origin">Connesso a: %1$s</string>
     <string name="login_signup_link">Voglio creare un account!</string>
     <string name="logout_in_progress">Disconnessione in corso...</string>
@@ -301,7 +305,7 @@
     <string name="signup_email_taken">Esiste già un account con questo indirizzo.</string>
     <string name="signup_error_network">Nessuna connessione. Controlla la rete e riprova.</string>
     <string name="signup_error_rejected">La registrazione è stata rifiutata — riprova tra un momento.</string>
-    <string name="signup_have_account">Ho già un account</string>
+    <string name="signup_have_account">Accedere al mio account</string>
     <string name="signup_identity_display_name">Nome visualizzato</string>
     <string name="signup_identity_username">Nome utente</string>
     <string name="signup_language_picker_title">Lingua di lettura</string>

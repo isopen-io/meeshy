@@ -214,7 +214,7 @@ struct RiverBubbleView: View, Equatable {
     private var menuAccessibilityAction: some View {
         if let onLongPress {
             Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) {
-                onLongPress(content.bubble.messageId)
+                MessagePressIntent.openMenu { onLongPress(content.bubble.messageId) }
             }
         }
     }
@@ -609,17 +609,15 @@ struct RiverBubbleView: View, Equatable {
             RiverQuotedMediaFace(media: media, tint: laneColor, audioTint: metaTint, isArmed: onQuotedMediaTap != nil)
                 .equatable()
                 .contentShape(Rectangle())
-                .onTapGesture { openQuotedMedia(media.reference) }
-                .accessibilityAddTraits(.isButton)
+                .modifier(CardFrankTap(onOpen: { openQuotedMedia(media.reference) }))
                 .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: media.reference))
-                .accessibilityAction { openQuotedMedia(media.reference) }
                 .padding(.leading, MeeshySpacing.sm)
                 .padding(.top, MeeshySpacing.xs)
             Spacer(minLength: 0)
         }
         .fixedSize(horizontal: false, vertical: true)
         .contentShape(Rectangle())
-        .onTapGesture { followQuote() }
+        .modifier(OpensCard(onOpen: followQuote))
         .accessibilityAction(named: Text(String(localized: "bubble.reply.go_to_quoted", defaultValue: "Aller au message cité", bundle: .main))) { followQuote() }
     }
 

@@ -13,7 +13,7 @@ struct SleepConsentSettingsSection: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             SettingsSectionHeader(
                 title: SleepWording.sectionTitle,
-                icon: SleepWording.settingsIconName, color: MeeshyColors.tileAmethystHex
+                icon: "bed.double.fill", color: MeeshyColors.tileAmethystHex
             )
             SettingsCard(tint: MeeshyColors.tileAmethystHex) {
                 SettingsRow(
@@ -30,7 +30,6 @@ struct SleepConsentSettingsSection: View {
                         .labelsHidden()
                         .tint(Color(hex: accentColor))
                         .accessibilityLabel(SleepWording.globalTitle)
-                        .accessibilityHint(SleepWording.consentWhat)
                         .accessibilityIdentifier("sleep.consent.toggle")
                     }
                 }
@@ -74,6 +73,7 @@ private struct SleepManualRow: View {
                     button(for: state)
                 }
             }
+            .meeshyMotion(.morph, value: selected)
         }
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.bottom, MeeshySpacing.md)
@@ -83,14 +83,10 @@ private struct SleepManualRow: View {
 
     private func button(for state: SleepStateValue) -> some View {
         let isSelected = selected == state
-        return Button { report(state) } label: {
-            Label(SleepWording.manualLabel(state), systemImage: SleepWording.iconName(for: state))
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
+        return MeeshyButton(SleepWording.manualLabel(state), systemImage: SleepWording.iconName(for: state),
+                            kind: isSelected ? .accent : .tinted, size: .s44, width: .fill, tint: tint) {
+            report(state)
         }
-        .buttonStyle(.bordered)
-        .tint(isSelected ? tint : Color.secondary)
-        .accessibilityLabel(SleepWording.manualLabel(state))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("sleep.manual.\(state.rawValue)")
     }

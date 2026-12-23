@@ -142,10 +142,6 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
                 "bord de la carte d'humeur",
             ".shadow(color: .black.opacity(0.25), radius: 12, y: 6)":
                 "ombre de la carte d'humeur",
-            ".font(MeeshyFont.relative(17, weight: .bold))":
-                "glyphe du bouton d'envoi de la réponse",
-            ".frame(width: 44, height: 44)":
-                "cible tactile du bouton d'envoi de la réponse",
         ],
         "apps/ios/Meeshy/Features/Stories/Views/StoryEntryMetrics.swift": [
             "static let labelWidth: CGFloat = 96":
@@ -160,22 +156,12 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
                 "points du nombre de stories, sous l'anneau : une décoration du rail, hors de la loi",
             ".offset(y: 28)":
                 "points du nombre de stories, sous l'anneau : une décoration du rail, hors de la loi",
-            ".stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 3)":
-                "piste de l'anneau de progression d'un ENVOI de story : une vignette d'envoi, pas un avatar",
             ".frame(width: 50, height: 50)":
-                "anneau de progression d'un envoi de story, de dimension fixe",
+                "anneau d'échec d'un envoi de story, de dimension fixe",
+            "MeeshyProgressRing(progress: displayedProgress, label: nil, diameter: 50,":
+                "anneau du kit (K09) d'un envoi de story, du diamètre de l'anneau d'échec qu'il remplace : une vignette d'envoi, pas un avatar",
             ".stroke(MeeshyColors.error, lineWidth: 3)":
                 "anneau d'échec d'un envoi de story",
-            "style: StrokeStyle(lineWidth: 3, lineCap: .round)":
-                "arc de progression d'un envoi de story",
-            ".font(.system(size: 12, weight: .bold))":
-                "pourcentage figé dans l'anneau d'un envoi de story",
-            ".font(.system(size: 10, weight: .bold))":
-                "compte « +N » des envois empilés, figé dans son cercle",
-            ".frame(width: 18, height: 18)":
-                "pastille « +N » des envois empilés, posée sur la vignette d'envoi : pas sur un avatar",
-            ".overlay(Circle().stroke(Color.black.opacity(MeeshyOpacity.medium), lineWidth: 1))":
-                "bord de la pastille « +N » des envois empilés",
         ],
     ]
 

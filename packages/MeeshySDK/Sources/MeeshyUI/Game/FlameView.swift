@@ -27,7 +27,9 @@ public struct FlameView: View {
     private let flickers: Bool
     private let accessibilityLabel: String?
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var flickerPhase = false
     /// Faux quand la flamme a quitté la zone visible (défilement) — voir `GameOnScreen`.
     @State private var onScreen = true

@@ -74,7 +74,7 @@ internal fun SelectedAccountForm(
         KeepSignedInToggle(state = state, onChange = viewModel::onKeepSignedInChange)
 
         AuthErrorMessage(
-            text = state.errorRes?.let { stringResource(it) } ?: state.errorMessage,
+            text = state.errorText(),
             modifier = Modifier.padding(top = MeeshySpacing.md),
         )
 
@@ -150,12 +150,12 @@ internal fun NormalLoginForm(
     KeepSignedInToggle(state = state, onChange = viewModel::onKeepSignedInChange)
 
     AuthErrorMessage(
-        text = state.errorRes?.let { stringResource(it) } ?: state.errorMessage,
+        text = state.errorText(),
         modifier = Modifier.padding(top = MeeshySpacing.md),
     )
 
     AuthActionButton(
-        title = stringResource(R.string.login_continue),
+        title = stringResource(state.continueLabelRes),
         onClick = viewModel::continueLogin,
         enabled = state.canContinue,
         isLoading = state.isSubmitting,
@@ -196,3 +196,8 @@ internal fun LoginSignupLink(enabled: Boolean, onSignUp: () -> Unit, modifier: M
         )
     }
 }
+
+/** La phrase d'erreur de l'écran : celle du catalogue, avec son argument s'il en a un (#25978), sinon la raison servie. */
+@Composable
+internal fun AuthUiState.errorText(): String? =
+    errorRes?.let { res -> errorArg?.let { stringResource(res, it) } ?: stringResource(res) } ?: errorMessage

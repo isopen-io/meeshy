@@ -28,6 +28,11 @@ public struct AudioPlayerView: View {
     /// L'app le décide (un talkie le demande).
     public var animatesWaveWithLevel: Bool = false
 
+    /// #25948 — `false` : ni pourcentage, ni minuteur ; l'anneau et l'onde
+    /// suffisent à dire l'avancement. L'app le décide (hors conversation,
+    /// commentaire et plein écran).
+    public var showsProgressText: Bool = true
+
     public var accentColor: String = MeeshyColors.brandPrimaryHex
     public var transcription: MessageTranscription? = nil
     public var translatedAudios: [MessageTranslatedAudio] = []
@@ -96,6 +101,8 @@ public struct AudioPlayerView: View {
     // to keep the registry clean — see `AudioPlaybackManager.init(registerWithCoordinator:)`.
     @StateObject private var ownedPlayer: AudioPlaybackManager
     @StateObject private var waveformAnalyzer = AudioWaveformAnalyzer()
+    /// Le spectre d'un talkie, analysé sur la piste JOUÉE (#21694) ; vide pour les autres formes.
+    @StateObject private var spectrogram = AudioSpectrogram()
     // External engine, when provided by a parent coordinator. Wrapping it
     // in `@ObservedObject` is required so SwiftUI re-renders the body on
     // `@Published` changes coming from the externally-owned engine.
@@ -134,6 +141,7 @@ public struct AudioPlayerView: View {
     // it (see `ThemeManager.syncWithSystem`).
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     /// « Réduire les animations », système ou forcé par l'app : lu par les
     /// bascules de ce fichier et de AudioPlayerView+Transcription.swift.
@@ -168,6 +176,8 @@ public struct AudioPlayerView: View {
     /// `seekToTime` est muet sans moteur chargé : le toucher lance la lecture
     /// et la position s'applique quand la lecture part.
     @State private var pendingSegmentStart: Double?
+    /// La vitesse réglée avant que le moteur partagé ne joue ce vocal (#25943).
+    @State internal var pendingSpeed: PlaybackSpeed?
     /// Tenue CARTE seule : la transcription longue est-elle dépliée ? Le
     /// chevron la bascule sur place, la bulle ayant la place de s'étendre.
     /// Internal — read by `body` (`.animation(value:)`) here AND by
@@ -238,6 +248,7 @@ public struct AudioPlayerView: View {
         progressOnly: Bool = false,
         framed: Bool = true,
         animatesWaveWithLevel: Bool = false,
+        showsProgressText: Bool = true,
         accentColor: String = MeeshyColors.brandPrimaryHex, transcription: MessageTranscription? = nil,
         translatedAudios: [MessageTranslatedAudio] = [],
         initialTranscriptionLanguage: String? = nil,
@@ -259,6 +270,7 @@ public struct AudioPlayerView: View {
         self.progressOnly = progressOnly
         self.framed = framed
         self.animatesWaveWithLevel = animatesWaveWithLevel
+        self.showsProgressText = showsProgressText
         self.accentColor = accentColor
         self.transcription = transcription; self.translatedAudios = translatedAudios
         self.initialTranscriptionLanguage = initialTranscriptionLanguage
@@ -378,7 +390,7 @@ public struct AudioPlayerView: View {
         // le fournisseur capture une valeur, pas une référence, donc il faut le
         // reposer à chaque bascule.
         .adaptiveOnChange(of: selectedAudioLanguage) { _, _ in
-            publishConsumedLanguage()
+            audioLanguageDidChange()
         }
         .adaptiveOnChange(of: player.isPlaying) { _, playing in followPlayback(playing) }
         .adaptiveOnChange(of: externalLanguage?.wrappedValue) { _, newLang in
@@ -401,6 +413,12 @@ public struct AudioPlayerView: View {
         }
     }
 
+    /// La langue affichée a changé : le moteur rapporte la nouvelle, et le spectre suit la piste jouée (#21694).
+    private func audioLanguageDidChange() {
+        publishConsumedLanguage()
+        loadSpectrum()
+    }
+
     /// La lecture part ou s'arrête : l'hôte l'apprend, l'onde se décode, et le
     /// moteur ne mesure son niveau de sortie que pour une onde vive (#21889).
     private func followPlayback(_ playing: Bool) {
@@ -408,6 +426,10 @@ public struct AudioPlayerView: View {
         guard playing else { return }
         loadWaveformSamples()
         player.meteringEnabled = animatesWaveWithLevel
+        if let speed = pendingSpeed, usesExternalPlayer {
+            pendingSpeed = nil
+            player.setSpeed(speed)
+        }
         if let start = pendingSegmentStart {
             pendingSegmentStart = nil
             player.seekToTime(start)
@@ -472,7 +494,8 @@ public struct AudioPlayerView: View {
             }
 
             if let heading = kindPresentation.heading {
-                AudioKindHeading(heading: heading, accent: accent, isDark: isDark)
+                AudioKindHeading(heading: heading, accent: accent, isDark: isDark,
+                                 onOpenFullscreen: fullscreenDoor == .title ? openFullscreen : nil)
                     .padding(.horizontal, chromePlan.showsCardBackground ? (context.isCompact ? 10 : 14) : 0)
                     .padding(.top, chromePlan.showsCardBackground ? MeeshySpacing.sm : MeeshySpacing.xs)
             }
@@ -480,12 +503,20 @@ public struct AudioPlayerView: View {
             HStack(alignment: .center, spacing: context.isCompact ? 8 : 10) {
                 playButton
                 waveformProgress
+                if showsProgressText, kindPresentation.ornaments.showsRemainingClock {
+                    AudioRemainingClock(total: estimatedDuration, elapsed: displayedProgress.counterElapsed,
+                                        isCompact: context.isCompact, isDark: isDark)
+                        .equatable()
+                }
                 if chromePlan.showsSpeedChip(forcesSpeed: kindPresentation.forcesSpeed) {
                     speedChip
                 }
-                if chromePlan.showsOnlyProgress {
+                if showsProgressText, chromePlan.showsOnlyProgress, !kindPresentation.ornaments.showsRemainingClock {
                     AudioWaveformTotalDuration(total: estimatedDuration, isCompact: context.isCompact, isDark: isDark)
                         .equatable()
+                }
+                if !showsProgressText, kindPresentation.track != .progressCapsule, let onFullscreen {
+                    AudioExpandButton(isDark: isDark, action: onFullscreen)
                 }
                 contextActions
             }
@@ -533,7 +564,7 @@ public struct AudioPlayerView: View {
 
     // MARK: - Play Button
     /// La commande du kit (K02 + K09, `AudioPlayerPlayControl`, #18421) : le
-    /// bouton, l'anneau d'avancement autour de lui et son pourcentage à midi
+    /// bouton, l'anneau d'avancement autour de lui et son pourcentage à six heures
     /// (#21526). L'ancre de l'aperçu d'appui long reste le cadre du disque seul
     /// (#11339) : l'anneau et le pourcentage en débordent sans l'agrandir.
     private var playButton: some View {
@@ -547,17 +578,42 @@ public struct AudioPlayerView: View {
             fileSize: attachment.fileSize,
             playbackFraction: displayedProgress.fraction,
             isLive: displayedProgress.isLive,
-            percent: AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration),
+            percent: ringPercent,
+            showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing,
             anchorAttachmentId: attachment.id,
             onPlay: { handlePlayTap() },
             onDownload: onDownload.map { download in
                 { download() }
             },
-            onOpenFullscreen: onFullscreen.map { open in
-                { open() }
-            },
-            belowClearance: belowClearance
+            onOpenFullscreen: openFullscreen,
+            belowClearance: belowClearance,
+            adjustment: player.playbackAdjustment(for: attachment.id, onSpeed: changeSpeed)
         )
+    }
+
+    /// Le pourcentage de l'anneau, tu là où l'anneau suffit (`showsProgressText`).
+    private var ringPercent: Int? {
+        guard showsProgressText else { return nil }
+        return AudioWaveformChipLaw.ringPercent(fraction: displayedProgress.fraction, total: estimatedDuration)
+    }
+
+    /// La porte visible vers le plein écran (#21831) : le pourcentage quand il s'écrit, sinon le titre d'un fichier
+    /// son ; jamais les deux à la fois.
+    private var fullscreenDoor: AudioFullscreenDoor {
+        let written = AudioProgressRingRecipe.writtenPercent(
+            availability: availability, isLoading: player.isLoading, isLive: displayedProgress.isLive,
+            percent: ringPercent, showsPlaybackRing: kindPresentation.ornaments.showsPlaybackRing)
+        return AudioProgressRingRecipe.fullscreenDoor(
+            titleCanOpen: kindPresentation.ornaments.titleOpensFullscreen, percentIsWritten: written != nil,
+            hasFullscreen: onFullscreen != nil, inFullscreen: false)
+    }
+
+    /// L'ouverture du plein écran, une seule fermeture pour ses deux portes : le pourcentage sous l'anneau et le titre
+    /// d'un fichier son (#21694).
+    private var openFullscreen: (() -> Void)? {
+        onFullscreen.map { open in
+            { open() }
+        }
     }
 
     /// La marge déjà laissée sous le disque avant le bloc suivant : celle de la
@@ -666,12 +722,17 @@ public struct AudioPlayerView: View {
     /// la position « 0:05 sur 0:09 », réglable par pas comme l'onde du kit.
     private var waveformProgress: some View {
         let shown = displayedProgress
+        let track = kindPresentation.track
+        let isRightToLeft = track == .progressCapsule && layoutDirection == .rightToLeft
         return AudioWaveformTrack(
+            track: track,
             heights: waveformHeights,
-            fraction: shown.fraction,
-            playedColor: accent.opacity(AudioProgressRingRecipe.tintOpacity(isLive: shown.isLive)),
+            fraction: shown.isLive ? shown.fraction : 0,
+            heardFraction: max(restingProgress, shown.fraction),
+            playedColor: accent,
             isDark: isDark,
-            drawsProgressBar: kindPresentation.track == .progressBar
+            isRightToLeft: isRightToLeft,
+            spectrum: spectrumInput
         )
         .equatable()
         .overlay(
@@ -692,12 +753,12 @@ public struct AudioPlayerView: View {
                                 state = true
                             }
                             .onChanged { value in
-                                player.seek(to: Self.scrubFraction(
-                                    locationX: value.location.x, width: geo.size.width))
+                                player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
+                                    locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
                             }
                             .onEnded { value in
-                                player.seek(to: Self.scrubFraction(
-                                    locationX: value.location.x, width: geo.size.width))
+                                player.seek(to: AudioProgressCapsuleGeometry.scrubFraction(
+                                    locationX: value.location.x, width: geo.size.width, isRightToLeft: isRightToLeft))
                             }
                     )
             }
@@ -707,61 +768,34 @@ public struct AudioPlayerView: View {
         // le conteneur de swipe de la bulle désengage reply/forward tant que le
         // doigt manipule la waveform.
         .preference(key: MediaScrubbingPreferenceKey.self, value: isUserScrubbing)
-        .overlay(alignment: .center) { waveformCounter }
+        .overlay(alignment: .center) { if showsProgressText, kindPresentation.ornaments.showsCenterCounter { waveformCounter } }
+        .environment(\.layoutDirection, track == .progressCapsule ? .leftToRight : layoutDirection)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "media.audio.position", defaultValue: "Position de lecture", bundle: .module))
         .accessibilityValue(MeeshyWavePlayerWords.position(duration: estimatedDuration, progress: shown.fraction))
         .modifier(MeeshyWaveAdjustable(isActive: availability == .ready, progress: shown.fraction, onScrub: { player.seek(to: $0) }))
+        .modifier(AudioFullscreenAccessibilityAction(open: track == .progressCapsule ? openFullscreen : nil))
+    }
+
+    /// Ce que le spectre lit : les trames de la piste jouée et la tête de lecture vive.
+    private var spectrumInput: AudioSpectrumInput {
+        guard kindPresentation.track == .spectrum else { return .empty }
+        return AudioSpectrumInput(frames: spectrogram.frames, restingFrame: spectrogram.restingFrame,
+                                  hop: spectrogram.hop, elapsed: player.currentTime,
+                                  isPlaying: player.isPlaying, rate: Double(player.speed.rawValue))
     }
 
     // MARK: - Waveform Counter
     private var waveformCounter: some View {
         AudioWaveformCounter(
             total: estimatedDuration,
-            elapsed: displayedProgress.elapsed,
-            fraction: displayedProgress.fraction,
+            elapsed: displayedProgress.counterElapsed,
+            fraction: displayedProgress.isLive ? displayedProgress.fraction : 0,
             isCompact: context.isCompact,
             isDark: isDark,
             countsDownOnly: chromePlan.showsOnlyProgress
         )
         .equatable()
-    }
-
-    // MARK: - Speed Chip
-    private var speedChip: some View {
-        AudioPlayerSpeedChip(
-            speed: player.speed,
-            isCompact: context.isCompact,
-            isDark: isDark,
-            accent: accent,
-            onCycleSpeed: { player.cycleSpeed() }
-        )
-    }
-
-    // MARK: - Context Actions
-    @ViewBuilder
-    private var contextActions: some View {
-        if context == .composerAttachment {
-            HStack(spacing: MeeshySpacing.xs) {
-                if let onEdit = onEdit {
-                    Button { onEdit() } label: {
-                        Image(systemName: "waveform.and.magnifyingglass")
-                            .font(.system(size: MeeshyIconSize.xs))
-                            .foregroundColor(isDark ? .white.opacity(0.45) : .black.opacity(0.35))
-                            .frame(width: 26, height: 26)
-                    }
-                    .accessibilityLabel(String(localized: "media.audio.edit", bundle: .module))
-                }
-                if let onDelete = onDelete {
-                    Button { onDelete() } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .meeshyScaledFont(MeeshyIconSize.sm)
-                            .foregroundStyle(MeeshyColors.error)
-                    }
-                    .accessibilityLabel(String(localized: "common.delete", bundle: .module))
-                }
-            }
-        }
     }
 
     // MARK: - Language Selector
@@ -779,15 +813,6 @@ public struct AudioPlayerView: View {
     }
 
     // MARK: - Helpers
-    private var playerBackground: some View {
-        RoundedRectangle(cornerRadius: context.cornerRadius)
-            .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
-            .overlay(
-                RoundedRectangle(cornerRadius: context.cornerRadius)
-                    .stroke(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.05), lineWidth: MeeshyBorder.hairline)
-            )
-    }
-
     /// Bar heights in points, by `AudioWaveformStripLayout` (#18526) : the
     /// normalized amplitude climbs a pronounced perceptual curve so quiet
     /// passages stay visible next to a few loud peaks. Falls back to the law's
@@ -798,7 +823,10 @@ public struct AudioPlayerView: View {
         return AudioLiveWaveLaw.heights(base: base, level: player.outputLevel)
     }
 
+    /// L'analyse que la forme demande : les échantillons de l'onde, le spectre de la piste jouée, rien pour la
+    /// capsule (#21694).
     private func loadWaveformSamples() {
+        loadSpectrum()
         guard waveformAnalyzer.samples.isEmpty, kindPresentation.track == .waveform else { return }
         // Decode at a higher resolution than we render so the perceived detail
         // stays crisp; `AudioWaveformStripLayout.barHeights` down-maps bar index → sample index.
@@ -808,6 +836,28 @@ public struct AudioPlayerView: View {
             if let data = try? await CacheCoordinator.shared.audio.data(for: resolved) {
                 waveformAnalyzer.analyze(data: data, barCount: barCount)
             }
+        }
+    }
+
+    /// Le spectre analyse la piste JOUÉE — la traduction élue par le Prisme quand elle sonne —, et se recalcule quand
+    /// la langue change.
+    private func loadSpectrum() {
+        guard kindPresentation.track == .spectrum else { return }
+        spectrogram.analyze(urlString: currentAudioUrl)
+    }
+}
+
+/// L'ouverture du plein écran, dite au lecteur d'écran quand aucun pourcentage ne la porte (#21694).
+private struct AudioFullscreenAccessibilityAction: ViewModifier {
+    let open: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let open {
+            content.accessibilityAction(named: Text(String(localized: "media.audio.open.fullscreen.action",
+                                                           defaultValue: "Ouvrir en plein écran", bundle: .module)),
+                                        open)
+        } else {
+            content
         }
     }
 }

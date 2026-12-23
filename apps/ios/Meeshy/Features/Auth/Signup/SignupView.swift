@@ -83,15 +83,11 @@ struct SignupView: View {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
     }
 
-    /// Une phase qui paraît : un ressort vif, ou un fondu sous « Réduire les
-    /// animations ».
-    private var phaseAnimation: Animation {
-        reducesMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.8)
-    }
-
-    private var phaseTransition: AnyTransition {
-        reducesMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.97))
-    }
+    /// Une phase qui paraît : elle monte d'en bas (le jeton `rise` de K26, posé
+    /// par `.meeshyMotion`), ou se fond sous « Réduire les animations »
+    /// (`meeshyTransition` lit les deux moitiés de la préférence).
+    private static let phaseTransition: AnyTransition =
+        .opacity.combined(with: .move(edge: .bottom)).combined(with: .scale(scale: 0.97))
 
     var body: some View {
         ZStack {
@@ -109,17 +105,17 @@ struct SignupView: View {
                         phoneField
                         if viewModel.progress.emailShown {
                             emailField
-                                .transition(phaseTransition)
+                                .meeshyTransition(Self.phaseTransition)
                         }
                         if viewModel.progress.cardShown {
                             accountSection
-                                .transition(phaseTransition)
+                                .meeshyTransition(Self.phaseTransition)
                         }
                         submitSection
                         switchToLoginRow
                     }
-                    .animation(phaseAnimation, value: viewModel.progress)
-                    .animation(phaseAnimation, value: viewModel.phase)
+                    .meeshyMotion(.rise, value: viewModel.progress)
+                    .meeshyMotion(.rise, value: viewModel.phase)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.top, MeeshySpacing.xxl)
                     .padding(.bottom, MeeshySpacing.xxxl)
@@ -239,7 +235,7 @@ struct SignupView: View {
                 accountChips
                 if showsIdentityEditor {
                     identityEditor
-                        .transition(phaseTransition)
+                        .meeshyTransition(Self.phaseTransition)
                 }
             }
         case .awaitingCode, .verified:
@@ -264,7 +260,7 @@ struct SignupView: View {
     /// partira. La toucher déplie le nom affiché, le pseudo et le mot de passe.
     private var identityChip: some View {
         Button {
-            withAnimation(phaseAnimation) { isIdentityEditorOpen.toggle() }
+            meeshyWithMotion(.rise, reduceMotion: reducesMotion) { isIdentityEditorOpen.toggle() }
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Text(verbatim: identityChipTitle)
@@ -431,8 +427,8 @@ struct SignupView: View {
 
     private var legalNotice: some View {
         Text(legalSentence)
-            .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-            .foregroundStyle(theme.textMuted)
+            .font(MeeshyFont.relative(MeeshyFont.bodySize))
+            .foregroundStyle(theme.textSecondary)
             .tint(MeeshyColors.indigo500)
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.openURL, OpenURLAction { url in
@@ -467,12 +463,12 @@ struct SignupView: View {
         Button {
             onSwitchToLogin?(viewModel.loginEmail)
         } label: {
-            Text(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
+            Text(String(localized: "auth.signup.haveAccount", defaultValue: "Je me connecte à mon compte", bundle: .main))
                 .foregroundStyle(MeeshyColors.indigo500)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .accessibilityLabel(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
+        .accessibilityLabel(String(localized: "auth.signup.haveAccount", defaultValue: "Je me connecte à mon compte", bundle: .main))
     }
 
     // MARK: - Action

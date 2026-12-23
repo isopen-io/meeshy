@@ -17,6 +17,12 @@
           "status": "android-only"
         },
         {
+          "catalog": "app",
+          "iosKey": "auth.login.sendEmailLink",
+          "androidName": "login_send_email_link",
+          "status": "adopted"
+        },
+        {
           "androidName": "signup_identity_chip",
           "status": "android-only"
         },

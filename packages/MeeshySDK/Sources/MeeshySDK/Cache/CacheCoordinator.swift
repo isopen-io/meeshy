@@ -112,6 +112,7 @@ public actor CacheCoordinator {
     public let audio: DiskCacheStore
     public let video: DiskCacheStore
     public let thumbnails: DiskCacheStore
+    public let documents: DiskCacheStore
 
     // MARK: - In-Memory Translation Cache (keyed by messageId)
 
@@ -220,6 +221,7 @@ public actor CacheCoordinator {
         self.audio = DiskCacheStore(policy: .mediaAudio, memoryBudgetBytes: 8 * 1024 * 1024, networkTransfer: .streamedToFile)
         self.video = DiskCacheStore(policy: .mediaVideo, memoryBudgetBytes: 8 * 1024 * 1024, networkTransfer: .streamedToFile, readsWhileDownloading: true)
         self.thumbnails = DiskCacheStore(policy: .thumbnails)
+        self.documents = DiskCacheStore(policy: .mediaDocuments, memoryBudgetBytes: 8 * 1024 * 1024, networkTransfer: .streamedToFile)
     }
 
     public func start() {
@@ -320,10 +322,7 @@ public actor CacheCoordinator {
         for store in allGRDBStores {
             await store.invalidateAll()
         }
-        await images.invalidateAll()
-        await audio.invalidateAll()
-        await video.invalidateAll()
-        await thumbnails.invalidateAll()
+        for store in allMediaStores { await store.invalidateAll() }
         await UserColorCache.shared.invalidateAll()
         // cache-07 — mapping username→displayName construit depuis les
         // conversations du compte sortant : RAM pure, aucun autre appelant de
@@ -402,10 +401,7 @@ public actor CacheCoordinator {
         for store in allGRDBStores {
             await store.invalidateAll()
         }
-        await images.invalidateAll()
-        await audio.invalidateAll()
-        await video.invalidateAll()
-        await thumbnails.invalidateAll()
+        for store in allMediaStores { await store.invalidateAll() }
         await UserColorCache.shared.invalidateAll()
         translationCache.removeAll()
         translationInsertionOrder.removeAll()

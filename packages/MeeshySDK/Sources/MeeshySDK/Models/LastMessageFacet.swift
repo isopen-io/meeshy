@@ -324,4 +324,16 @@ public extension MeeshyConversation {
         lastMessageNature = nil
         return true
     }
+
+    /// `adoptLastMessage`, puis l'épingle que le payload PORTE vraiment — les
+    /// trois émetteurs la hissent depuis `metadata.location` du message qu'ils
+    /// nomment. Elle s'écrit AVEC l'identité et jamais seule : `nil` efface
+    /// l'épingle du message précédent quand un texte le remplace. Pour le MÊME
+    /// message, une clé `location` absente ne dit rien du lieu (les émetteurs
+    /// l'omettent, jamais `null`) : l'effacer rendait muette la ligne d'une
+    /// position (#25185). Les deux fusions de la liste, celle du store et celle
+    /// de `ConversationListViewModel`, passent par ici.
+    mutating func adoptLastMessage(id: String, location: SharedPlace?) {
+        if adoptLastMessage(id: id) || location != nil { lastMessageLocation = location }
+    }
 }

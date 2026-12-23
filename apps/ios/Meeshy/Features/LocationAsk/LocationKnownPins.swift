@@ -46,7 +46,7 @@ struct LocationKnownPinView: View, Equatable {
                 MeeshyAvatar(name: pin.name, context: .custom(Self.avatarSize),
                              accentColor: DynamicColorGenerator.colorForName(pin.name), avatarURL: pin.avatarURL, ring: pin.ring)
                     .padding(3)
-                    .overlay(Circle().strokeBorder(MeeshyColors.indigo500,
+                    .background(Circle().strokeBorder(MeeshyColors.indigo500,
                                                    style: StrokeStyle(lineWidth: 2, dash: [4, 3])))
                 Image(systemName: "clock.fill")
                     .font(.caption2.weight(.bold))
@@ -125,18 +125,12 @@ struct LocationKnownPinMenu {
 enum LocationAskGestures {
     static func ask(_ userId: String, asker: LocationAsking = LocationAskCenter.live) async {
         let note = await askedNote(userId, asker: asker)
-        if note.isSent {
-            FeedbackToastManager.shared.showSuccess(note.text)
-        } else {
-            FeedbackToastManager.shared.showError(note.text)
-        }
+        GestureOutcomePill.show(note.text, succeeded: note.isSent)
     }
 
-    /// La même demande, son issue rendue à l'écran qui la dit à côté du geste (la fiche d'un ami, #23315).
+    /// La même demande, son issue en valeur : la pilule joue l'haptique et l'annonce.
     static func askedNote(_ userId: String, asker: LocationAsking = LocationAskCenter.live) async -> LocationAskNote {
-        let note = LocationAskNote(await asker.ask(userId: userId))
-        if note.isSent { HapticFeedback.light() }
-        return note
+        LocationAskNote(await asker.ask(userId: userId))
     }
 
     static func withdraw(_ userId: String, asker: LocationAsking = LocationAskCenter.live) async {

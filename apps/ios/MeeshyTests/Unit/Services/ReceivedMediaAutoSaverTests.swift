@@ -237,6 +237,131 @@ final class ReceivedMediaAutoSaverTests: XCTestCase {
         XCTAssertTrue(code.contains("preferences.privacy.saveMediaToGallery"))
         XCTAssertTrue(code.contains("$0.saveMediaToGallery ="))
     }
+
+    // MARK: - #25142 — coupé par défaut, réglé par type (photo / vidéo)
+
+    func test_types_parDéfaut_rienNEstEnregistré() {
+        XCTAssertEqual(GallerySaveLaw.autoSaveTypes(master: false, photos: nil, videos: nil), .off)
+        XCTAssertFalse(GalleryAutoSaveTypes.off.savesAny)
+    }
+
+    func test_types_préférenceServeurCoupée_lEmporteSurUnChoixLocal() {
+        XCTAssertEqual(GallerySaveLaw.autoSaveTypes(master: false, photos: true, videos: true), .off)
+    }
+
+    func test_types_préférenceServeurSeule_vautPhotosEtVidéos() {
+        XCTAssertEqual(GallerySaveLaw.autoSaveTypes(master: true, photos: nil, videos: nil), .all,
+                       "un compte qui avait l'interrupteur unique garde les deux")
+    }
+
+    func test_types_chaqueTypeASonInterrupteur() {
+        XCTAssertEqual(GallerySaveLaw.autoSaveTypes(master: true, photos: true, videos: false),
+                       GalleryAutoSaveTypes(photos: true, videos: false))
+        XCTAssertEqual(GallerySaveLaw.autoSaveTypes(master: true, photos: false, videos: true),
+                       GalleryAutoSaveTypes(photos: false, videos: true))
+    }
+
+    func test_types_laLoiTrieParType() {
+        let photosOnly = GalleryAutoSaveTypes(photos: true, videos: false)
+
+        XCTAssertTrue(GallerySaveLaw.autoSaves(isVideo: false, types: photosOnly))
+        XCTAssertFalse(GallerySaveLaw.autoSaves(isVideo: true, types: photosOnly))
+        XCTAssertFalse(GallerySaveLaw.autoSaves(isVideo: false, types: .off))
+    }
+
+    private func typedSUT(_ types: GalleryAutoSaveTypes) -> (ReceivedMediaAutoSaver, SpyAlbumWriter) {
+        let writer = SpyAlbumWriter(outcome: .saved)
+        let sut = ReceivedMediaAutoSaver(isActive: true,
+                                         setting: StubTypedAutoSaveSetting(types: types),
+                                         registry: AutoSavedAttachmentRegistry(defaults: UserDefaults(suiteName: "autosave-\(UUID().uuidString)")!),
+                                         writer: writer, downloadAllowed: { _ in true },
+                                         installation: FixedInstallationDate(.distantPast))
+        return (sut, writer)
+    }
+
+    func test_consider_photosSeules_laVidéoNEstPasEnregistrée_niRéservée() async {
+        let (sut, writer) = typedSUT(GalleryAutoSaveTypes(photos: true, videos: false))
+
+        sut.consider([message([photo(), video()])])
+        await settle()
+
+        XCTAssertEqual(writer.savedIds, ["p1"])
+    }
+
+    func test_consider_vidéosSeules_laPhotoNEstPasEnregistrée() async {
+        let (sut, writer) = typedSUT(GalleryAutoSaveTypes(photos: false, videos: true))
+
+        sut.consider([message([photo(), video()])])
+        await settle()
+
+        XCTAssertEqual(writer.savedIds, ["v1"])
+    }
+
+    func test_consider_typeRallumé_laPièceÉcartéeRepartÀLaProchaineRéception() async {
+        let setting = StubTypedAutoSaveSetting(types: GalleryAutoSaveTypes(photos: true, videos: false))
+        let writer = SpyAlbumWriter(outcome: .saved)
+        let sut = ReceivedMediaAutoSaver(isActive: true, setting: setting,
+                                         registry: AutoSavedAttachmentRegistry(defaults: UserDefaults(suiteName: "autosave-\(UUID().uuidString)")!),
+                                         writer: writer, downloadAllowed: { _ in true },
+                                         installation: FixedInstallationDate(.distantPast))
+        sut.consider([message([video()])])
+        await settle()
+
+        setting.types = .all
+        sut.consider([message([video()])])
+        await settle()
+
+        XCTAssertEqual(writer.savedIds, ["v1"], "écartée par le réglage, la vidéo n'avait pas été réservée")
+    }
+
+    func test_userSetting_litLeChoixParType_sousLaPréférenceServeur() {
+        let defaults = UserDefaults(suiteName: "autosave-types-\(UUID().uuidString)")!
+        var privacy = PrivacyPreferences.defaults
+        let sut = ReceivedMediaAutoSaveUserSetting(privacy: { privacy }, defaults: defaults)
+        XCTAssertEqual(sut.types, .off)
+
+        privacy.saveMediaToGallery = true
+        XCTAssertEqual(sut.types, .all)
+
+        defaults.set(false, forKey: GalleryAutoSaveChoice.videosKey)
+        XCTAssertEqual(sut.types, GalleryAutoSaveTypes(photos: true, videos: false))
+
+        privacy.saveMediaToGallery = false
+        XCTAssertEqual(sut.types, .off)
+    }
+
+    func test_réglagesMédias_portentUnInterrupteurParType() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Settings/Views/MediaDownloadSettingsView.swift")
+        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+
+        XCTAssertTrue(code.contains("\"settings.media.autosave.photos\""))
+        XCTAssertTrue(code.contains("\"settings.media.autosave.videos\""))
+        XCTAssertTrue(code.contains("GallerySaveLaw.autoSaveTypes("))
+    }
+
+    func test_catalogue_lesChaînesDeLaGalerieExistentDansLesSeptLangues() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Localizable.xcstrings")
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: Any])
+        let keys = ["media.save.alreadyInPhone.title", "media.save.alreadyInPhone.message",
+                    "media.save.alreadyInPhone.viewInPhotos", "media.save.alreadyInPhone.saveCopy",
+                    "media.tile.inPhone.a11y", "settings.media.autosave.photos", "settings.media.autosave.videos"]
+
+        for key in keys {
+            let entry = try XCTUnwrap(strings[key] as? [String: Any], key)
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: Any], key)
+            XCTAssertEqual(Set(localizations.keys), ["ar", "de", "en", "es", "fr", "it", "pt-BR"], key)
+        }
+        let title = try XCTUnwrap(((strings["media.save.alreadyInPhone.title"] as? [String: Any])?["localizations"]
+            as? [String: [String: [String: String]]])?["fr"]?["stringUnit"]?["value"])
+        XCTAssertEqual(title, "Déjà dans votre téléphone")
+    }
 }
 
 @MainActor
@@ -273,4 +398,11 @@ private final class SpyAlbumWriter: ReceivedMediaAlbumWriting, @unchecked Sendab
         var ids: [String] { lock.withLock { stored } }
         func append(_ id: String) { lock.withLock { stored.append(id) } }
     }
+}
+
+@MainActor
+private final class StubTypedAutoSaveSetting: ReceivedMediaAutoSaveSetting {
+    var types: GalleryAutoSaveTypes
+    var isEnabled: Bool { types.savesAny }
+    init(types: GalleryAutoSaveTypes) { self.types = types }
 }

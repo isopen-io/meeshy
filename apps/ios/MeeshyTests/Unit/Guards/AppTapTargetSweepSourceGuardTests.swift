@@ -36,7 +36,6 @@ final class AppTapTargetSweepSourceGuardTests: XCTestCase {
         "Features/Main/Views/PostDetailView+TextZone.swift",
         "Features/Main/Views/PostTranslationSheet.swift",
         "Features/Main/Views/Bubble/BubbleReactionsOverlay.swift",
-        "Features/Main/Components/ComposerFormatBar.swift",
         "Features/Main/Components/ConversationInfoSheet+Pinned.swift",
         "Features/Main/Components/MemberManagementSection.swift",
         "Features/Main/Components/MessageMoreSheet.swift",
@@ -297,20 +296,12 @@ final class AppTapTargetSweepSourceGuardTests: XCTestCase {
         }
     }
 
-    private static let namedDenseException = "Features/Settings/Views/NotificationSettingsView.swift"
-
     func test_perimetreHorsMain_chaqueControleSous44PorteSaCible() throws {
-        let sources = try AppSourceScan.allSources().filter { $0.path != Self.namedDenseException }
+        let sources = try AppSourceScan.allSources()
         let offenders = sources.flatMap { source in
             Self.violations(in: source.text).map { "\(source.path):\($0.line) \($0.reason)" }
         }
         XCTAssertEqual(offenders, [], "contrôle sous 44 pt sans cible tactile hors Features/Main")
-    }
-
-    func test_lExceptionDeLaRangeeDenseResteJustifiee() throws {
-        let source = try Self.source(of: Self.namedDenseException)
-        XCTAssertFalse(Self.violations(in: source).isEmpty,
-                       "l'exception nommée n'a plus de contrôle sous 44 pt : la retirer")
     }
 
     func test_scanner_recognisesEveryCoverageMarker() {

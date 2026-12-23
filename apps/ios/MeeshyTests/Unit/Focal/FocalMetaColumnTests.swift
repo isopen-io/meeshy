@@ -181,17 +181,25 @@ final class FocalMetaColumnWidthTests: XCTestCase {
                        "la bulle en cours d'envoi et la bulle confirmée doivent garder la même mise en page")
     }
 
-    /// Le repli EMPILÉ tient dans la réserve : l'anneau passe sous l'heure au
-    /// lieu de déborder sur la photo.
-    func test_leRepliEmpile_tientDansLaReserve() {
-        let tempId = "cid_16672_\(UUID().uuidString)"
-        MessageUploadProgressStore.shared.begin([tempId])
-        MessageUploadProgressStore.shared.report(1, for: tempId)
-        defer { MessageUploadProgressStore.shared.end([tempId]) }
-        let row = FocalMetaRow(isMe: true, timeString: "23:59", deliveryStatus: .sending, isDark: false,
-                               fillsWidth: false, stacksDelivery: true)
-        XCTAssertLessThanOrEqual(width(of: row, upload: MessageUploadProgressStore.shared.progress(for: tempId)),
-                                 FocalMetrics.MetaColumn.reservedWidth)
+    /// #25458 — l'accusé se pose AVANT l'heure, sur UNE ligne : la méta d'un
+    /// envoi en cours n'est pas plus haute qu'une méta confirmée.
+    func test_uneSeuleLigne_lAccuseAvantLHeure() throws {
+        let enCours = height(of: column(.sending))
+        let lu = height(of: column(.read))
+        let sansAccuse = height(of: FocalMetaColumn(isMe: false, timeString: "23:59", deliveryStatus: nil, isDark: false))
+        XCTAssertLessThan(enCours, sansAccuse + 6, "l'accusé ne passe jamais sous l'heure : une seconde ligne ajouterait sa hauteur")
+        XCTAssertLessThan(lu, sansAccuse + 6)
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Focal/Row/FocalMetaRow.swift"))
+        let compact = source.filter { !$0.isWhitespace }
+        XCTAssertTrue(compact.contains("editedIndicatordeliverystamp}"), "les coches précèdent l'heure")
+        XCTAssertFalse(source.contains("VStack"), "aucun repli sur deux lignes")
+    }
+
+    private func height(of view: some View) -> CGFloat {
+        let host = UIHostingController(rootView: view
+            .environmentObject(FocalTimestampRevealState())
+            .fixedSize())
+        return host.sizeThatFits(in: CGSize(width: 1_000, height: 1_000)).height
     }
 
     private func column(_ status: Message.DeliveryStatus) -> FocalMetaColumn {
@@ -204,5 +212,32 @@ final class FocalMetaColumnWidthTests: XCTestCase {
             .environmentObject(FocalTimestampRevealState())
             .fixedSize())
         return host.sizeThatFits(in: CGSize(width: 1_000, height: 1_000)).width
+    }
+
+    // MARK: - Le sablier hors ligne paraît en Focal (#25135)
+
+    func test_metaRow_equality_seesTheOfflineState() {
+        let online = FocalMetaRow(isMe: true, timeString: "23:59", deliveryStatus: .sending, isDark: false)
+        var offline = online
+        offline.isOffline = true
+        XCTAssertNotEqual(online, offline)
+
+        let column = FocalMetaColumn(isMe: true, timeString: "23:59", deliveryStatus: .sending, isDark: false)
+        var offlineColumn = column
+        offlineColumn.isOffline = true
+        XCTAssertNotEqual(column, offlineColumn)
+    }
+
+    func test_focalSurfaces_neHardCodentPlusLeHorsLigne() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Focal/Row")
+        for name in ["FocalMetaRow.swift", "FocalFocusChrome.swift"] {
+            let source = try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertFalse(source.contains("BubbleDeliveryCheck(status: status, isOffline: false"), name)
+        }
+        let row = try String(contentsOf: root.appendingPathComponent("FocalRow.swift"), encoding: .utf8)
+        XCTAssertTrue(row.contains("isOffline: !NetworkMonitor.shared.isOnline"), "FocalRow doit relayer l'état réseau à la colonne")
     }
 }

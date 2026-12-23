@@ -87,6 +87,14 @@ final class SettingsLayoutTests: XCTestCase {
                        [.lentilleList, .readingModes, .riviereMode])
     }
 
+    /// #25301 — tenir et deux touchers ouvrent le menu, bêta ou non :
+    /// l'interrupteur « Nouveaux gestes des messages » n'avait plus d'effet,
+    /// il a quitté les Réglages avec son bloc Bêta.
+    func test_destinations_noMessageGesturesToggleNorBetaBlockRemains() {
+        XCTAssertFalse(SettingsDestination.allCases.map(\.rawValue).contains("messageGestures"))
+        XCTAssertFalse(SettingsLayout.blocks.map(\.id.rawValue).contains("beta"))
+    }
+
     func test_voice_isASingleRow() {
         XCTAssertEqual(SettingsLayout.block(containing: .voiceProfile)?.destinations, [.voiceProfile])
     }

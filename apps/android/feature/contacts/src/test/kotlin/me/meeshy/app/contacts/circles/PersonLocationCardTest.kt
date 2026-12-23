@@ -28,6 +28,12 @@ import me.meeshy.sdk.model.relation.SharedLocationCircle
 import me.meeshy.sdk.model.relation.SharedLocationMotion
 import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.sdk.model.relation.SharedLocationPrecision
+import me.meeshy.sdk.model.relation.UnifiedMapCardVitals
+import me.meeshy.sdk.model.UserPresence
+import me.meeshy.sdk.model.dailyactivity.DailyActivityContract
+import me.meeshy.sdk.model.dailyactivity.DailyActivityState
+import me.meeshy.sdk.model.unwell.UnwellState
+import java.time.Instant
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -83,6 +89,7 @@ class PersonLocationCardTest {
         updatedAtMillis: Long? = now - 30_000L,
         arrival: SharedLocationArrival? = null,
         nowMillis: Long = now,
+        vitals: UnifiedMapCardVitals = UnifiedMapCardVitals(),
     ) {
         compose.setContent {
             Frame {
@@ -94,6 +101,7 @@ class PersonLocationCardTest {
                     onDirections = onDirections,
                     onAuthorizeLocation = onAuthorize,
                     nowMillis = nowMillis,
+                    vitals = vitals,
                 )
             }
         }
@@ -307,4 +315,80 @@ class PersonLocationCardTest {
         assertThat(compose.onAllNodesWithTag(PersonCardTags.ARRIVAL, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
         assertThat(spoken()).doesNotContain("Arrive")
     }
+
+    private fun steps(count: Int) = DailyActivityState(
+        userId = "u2",
+        day = "2027-01-15",
+        steps = count,
+        distanceMeters = null,
+        updatedAtMillis = now,
+        expiresAtMillis = now + DailyActivityContract.GRACE_AFTER_MIDNIGHT_MS + 60 * minute,
+    )
+
+    private val lived = UnifiedMapCardVitals(
+        unwell = UnwellState("u2", sinceMillis = now - 30 * minute, expiresAtMillis = now + 60 * minute),
+        activity = steps(6_400),
+        presence = UserPresence(isOnline = false, lastActiveAt = Instant.ofEpochMilli(now - 12 * minute).toString()),
+    )
+
+    @Test
+    fun `un Sang servi dit son malaise, ses pas et sa derniere presence sous l age, la voix en phrases entieres (#25270)`() {
+        show(circle = SharedLocationCircle.BLOOD, vitals = lived)
+
+        compose.onNodeWithTag(PersonCardTags.VITALS, useUnmergedTree = true).assertExists()
+        assertThat(top(PersonCardTags.VITALS)).isGreaterThan(top(PersonCardTags.AGE))
+        assertThat(spoken()).contains("Ne se sent pas bien depuis")
+        assertThat(spoken()).contains("pas aujourd'hui")
+        assertThat(spoken()).contains("Vu il y a 12 min")
+    }
+
+    @Test
+    fun `le malaise vient avant les pas dans la voix, comme sur la ligne (#25270)`() {
+        show(circle = SharedLocationCircle.BLOOD, vitals = lived)
+
+        val said = spoken()
+        assertThat(said.indexOf("Ne se sent pas bien")).isLessThan(said.indexOf("pas aujourd'hui"))
+    }
+
+    @Test
+    fun `un cercle qui ne l ouvre pas tait le malaise et les pas, meme servis (#25270)`() {
+        show(circle = SharedLocationCircle.FRIEND, vitals = lived.copy(presence = null))
+
+        compose.onNodeWithTag(PersonCardTags.VITALS, useUnmergedTree = true).assertDoesNotExist()
+        assertThat(spoken()).doesNotContain("Ne se sent pas bien")
+    }
+
+    @Test
+    fun `sans rien de servi, la ligne des signaux ne se monte pas (#25270)`() {
+        show()
+
+        compose.onNodeWithTag(PersonCardTags.VITALS, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `Tu vas bien et Dispo pour un appel vivent derriere le menu et partent d un toucher (#25270)`() {
+        var wellbeing = 0
+        var call = 0
+        show(actions = everything.copy(onAskWellbeing = { wellbeing++ }, onAskCall = { call++ }))
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+        compose.onNodeWithText("Tu vas bien ?", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_WELLBEING)).performClick()
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_CALL)).performClick()
+
+        assertThat(wellbeing).isEqualTo(1)
+        assertThat(call).isEqualTo(1)
+    }
+
+    @Test
+    fun `une demande que l application n offre pas est absente du menu (#25270)`() {
+        show()
+
+        compose.onNodeWithTag(PersonCardTags.MORE).performClick()
+
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_WELLBEING)).assertDoesNotExist()
+        compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_CALL)).assertDoesNotExist()
+    }
 }
+

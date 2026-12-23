@@ -648,7 +648,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     /* #9294 — l'adresse qui nomme un message (`?message=`) ouvre le fil sur lui, par le saut de la citation. */
     anchorMessageId: preview === undefined ? threadAnchorOf(route?.search) : null,
     onAnchor: jump.requestJump,
-    followTail: threadData.around.target === null,
+    followTail: threadData.around.target === null, nearBottom: chrome.nearBottom, viewerId: viewer.id ?? '',
   });
 
   /**
@@ -663,7 +663,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    */
   const inPreview = preview !== undefined;
   if (threadData.status === 'refused') return <ThreadRefused preview={inPreview} />;
-  if (threadData.status === 'error') return <ThreadError onRetry={threadData.refetch} preview={inPreview} />;
+  if (threadData.status === 'error') return <ThreadError onRetry={threadData.refetch} isPending={threadData.refetching} preview={inPreview} />;
   if (threadData.status === 'pending' || conversation === undefined) return <ThreadSkeleton preview={inPreview} />;
 
   const title = titleOf(conversation, viewer.id ?? '');
@@ -921,20 +921,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
           l'enveloppe (bascule micro → champ, ouverture du tiroir de pièces
           jointes) ne désengage rien.
         */
-        /* `glass-prominent` — LE MATÉRIAU DU SITE UNIQUE (#7143, D-51), posé
-            par `ThreadComposerChrome` : la bande au téléphone, le dock de la
-            colonne sur ordinateur (#10101). Cette
-            bande flotte depuis #6213 et n'a JAMAIS rien porté : le fil
-            transitait dessous et ses bulles restaient lisibles sous le rail et
-            la pilule « Message… ». D-50 l'interdit déjà pour tout le chrome
-            flottant (« aucun flottant ne recouvre un texte au repos »), et
-            `glass-prominent` est la densité que D-51 réserve à « ce qui se pose
-            SUR un contenu qu'on lit » — l'en-tête, lui, porte `glass`.
-            La classe, jamais une couleur : aucune densité écrite ici, aucune
-            seconde source à côté de `styles/glass.css` (D-4). Et jamais un
-            dégradé de masquage — le porteur a fait retirer ces voiles
-            (#6537, « supprimer ces voiles, non pas simplement les rendre
-            invisible, mais permettre qu'on manipule les éléments entre »). */
+        /* La barre est transparente ; sa plaque de verre ne paraît que sous une bande ou un panneau (#25712,
+           `ThreadComposerChrome`). Jamais un dégradé de masquage (#6537). */
         <ThreadWriteLock conversationId={conversationId} conversation={conversation} messages={threadData.messages} viewerId={viewer.id ?? ''} title={title}>
         <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }}>
           <MessageEditDock edit={compose.edit}>

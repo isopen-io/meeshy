@@ -44,6 +44,23 @@ final class ComposerWholeGalleryTests: XCTestCase {
         XCTAssertNil(state.composerHost(safeAreaTop: 62, isPreview: true), "l'aperçu n'a pas d'en-tête à recouvrir")
     }
 
+    /// La flamme pend SOUS l'avatar replié, hors de la bande mesurée : la zone s'arrête sous elle (#25194).
+    @MainActor
+    func test_composerHost_flameHangingBelowTheBand_bottomIsUnderTheFlame() throws {
+        var state = ConversationHeaderState()
+        state.bandHeight = 66
+        state.hangingBottom = 84
+        XCTAssertEqual(try XCTUnwrap(state.composerHost(safeAreaTop: 62, isPreview: false)).bottom, 146)
+    }
+
+    @MainActor
+    func test_composerHost_hangingInsideTheBand_keepsTheBandBottom() throws {
+        var state = ConversationHeaderState()
+        state.bandHeight = 66
+        state.hangingBottom = 40
+        XCTAssertEqual(try XCTUnwrap(state.composerHost(safeAreaTop: 62, isPreview: false)).bottom, 128)
+    }
+
     @MainActor
     func test_hostCover_publishesOnlyAChange() {
         let cover = ComposerPanelHostCover()

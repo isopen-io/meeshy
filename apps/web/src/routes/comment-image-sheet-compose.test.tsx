@@ -69,9 +69,12 @@ const mountSheet = async (value: CommentImageRequest) => {
       request={value}
       handle="moi"
       onClose={() => undefined}
-      paint={async (input) => {
-        painted.push(input);
-        return { blob: new Blob(['x'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] };
+      announce={() => undefined}
+      ports={{
+        paint: async (input) => {
+          painted.push(input);
+          return { blob: new Blob(['x'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] };
+        },
       }}
     />,
   );
@@ -79,20 +82,28 @@ const mountSheet = async (value: CommentImageRequest) => {
   return painted;
 };
 
+/** Ouvre la facette « Composition » : Contenu, puis sa puce s'il y en a plusieurs. */
+const openCompose = async () => {
+  await mounter.click(document.querySelector('[data-export-section="content"]'));
+  const facet = document.querySelector<HTMLElement>('[data-export-facet="compose"]');
+  if (facet !== null) await mounter.click(facet);
+  await mounter.settle();
+};
 const chip = (selector: string) => document.querySelector<HTMLButtonElement>(`[data-export-compose] ${selector}`);
 const last = (painted: readonly MessageCardInput[]) => painted[painted.length - 1];
 
 describe('un commentaire de premier niveau', () => {
   test('s’ouvre sur « Post + commentaire », et « Commentaire seul » retire le post d’un toucher', async () => {
     const painted = await mountSheet(request(root, []));
-    expect(chip('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-pressed')).toBe('true');
+    await openCompose();
+    expect(chip('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
     expect(chip('[data-export-compose-post]')).toBeNull();
     expect(last(painted)?.quoted?.text).toBe('Le coucher de soleil à Dakar');
     expect(last(painted)?.reply.text).toBe('texte root');
 
     await mounter.click(chip('[data-export-compose-mode="commentAlone"]'));
     await mounter.settle();
-    expect(chip('[data-export-compose-mode="commentAlone"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(chip('[data-export-compose-mode="commentAlone"]')?.getAttribute('aria-checked')).toBe('true');
     expect(last(painted)?.quoted).toBeNull();
     expect(last(painted)?.reply.text).toBe('texte root');
   });
@@ -101,6 +112,7 @@ describe('un commentaire de premier niveau', () => {
 describe('une réponse', () => {
   test('s’ouvre sur le fil jusqu’ici ; « Post en tête » l’ajoute ; les cases choisissent les réponses', async () => {
     const painted = await mountSheet(request(r2, [root, r1, r2, r3]));
+    await openCompose();
     expect([...document.querySelectorAll('[data-export-compose-mode]')].map((element) => element.getAttribute('data-export-compose-mode'))).toEqual([
       'threadToHere',
       'postRootAndReply',
@@ -139,33 +151,35 @@ describe('une réponse', () => {
 
   test('les puces sont un groupe nommé, lisible au lecteur d’écran', async () => {
     await mountSheet(request(r2, [root, r1, r2, r3]));
-    expect(document.querySelector('[data-export-compose] [role="group"]')?.getAttribute('aria-label')).toBe('Composition');
+    await openCompose();
+    expect(document.querySelector('[data-export-compose] [role="radiogroup"]')?.getAttribute('aria-label')).toBe('Composition');
   });
 });
 
-describe('les choix de contenu vivent dans le rail d’options (#16393)', () => {
-  test('« Contenu » est le PREMIER onglet, ouvert d’emblée, et porte les choix : rien ne reste au-dessus de l’aperçu', async () => {
+describe('la composition est une facette de « Contenu » (#16393, #25965)', () => {
+  test('elle vient en tête de la section, et ne montre ses choix qu’ouverte', async () => {
     await mountSheet(request(r2, [root, r1, r2, r3]));
-    const tabs = [...document.querySelectorAll('[data-export-tab]')].map((element) => element.getAttribute('data-export-tab'));
-    expect(tabs[0]).toBe('content');
-    expect(document.querySelector('[data-export-tab="content"]')?.textContent).toContain('Contenu');
-    expect(document.querySelector('[data-export-tab="content"]')?.getAttribute('aria-selected')).toBe('true');
-    expect(document.querySelector('[role="tabpanel"] [data-export-content] [data-export-compose]')).not.toBeNull();
-    expect([...document.querySelectorAll('[data-export-compose]')].every((element) => element.closest('[role="tabpanel"]') !== null)).toBe(true);
-  });
-
-  test('un autre onglet range les choix ; « Contenu » les rend, intacts', async () => {
-    await mountSheet(request(r2, [root, r1, r2, r3]));
-    await mounter.click(document.querySelector('[data-export-tab="styles"]'));
     expect(document.querySelector('[data-export-compose]')).toBeNull();
-    await mounter.click(document.querySelector('[data-export-tab="content"]'));
-    expect(chip('[data-export-compose-mode="threadToHere"]')?.getAttribute('aria-pressed')).toBe('true');
+    await mounter.click(document.querySelector('[data-export-section="content"]'));
+    expect(document.querySelector('[data-export-facet]')?.getAttribute('data-export-facet')).toBe('compose');
+    expect(document.querySelector('[data-export-compose]')).not.toBeNull();
   });
 
-  test('une carte sans choix de contenu n’a pas d’onglet « Contenu »', async () => {
-    await mounter.mount(<CommentImageSheet request={{ comment: root, servedText: root.content, parent: null }} handle="moi" onClose={() => undefined} paint={async () => ({ blob: new Blob(['c'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] })} />);
+  test('une autre section range les choix ; « Contenu » les rend, intacts', async () => {
+    await mountSheet(request(r2, [root, r1, r2, r3]));
+    await openCompose();
+    await mounter.click(chip('[data-export-compose-mode="postRootAndReply"]'));
+    await mounter.click(document.querySelector('[data-export-section="style"]'));
+    expect(document.querySelector('[data-export-compose]')).toBeNull();
+    await mounter.click(document.querySelector('[data-export-section="content"]'));
+    expect(chip('[data-export-compose-mode="postRootAndReply"]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('une carte sans rien à composer n’offre pas la facette', async () => {
+    await mounter.mount(<CommentImageSheet request={{ comment: root, servedText: root.content, parent: null }} handle="moi" onClose={() => undefined} announce={() => undefined} ports={{ paint: async () => ({ blob: new Blob(['c'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] }) }} />);
     await mounter.settle();
-    expect(document.querySelector('[data-export-tab="content"]')).toBeNull();
-    expect(document.querySelector('[data-export-tab]')?.getAttribute('data-export-tab')).toBe('styles');
+    await mounter.click(document.querySelector('[data-export-section="content"]'));
+    expect(document.querySelector('[data-export-facet="parts"]')).not.toBeNull();
+    expect(document.querySelector('[data-export-facet="compose"]')).toBeNull();
   });
 });

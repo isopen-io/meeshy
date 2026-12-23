@@ -484,19 +484,21 @@ final class KernelKeepTests: XCTestCase {
 
     func test_reelCard_offersKeepRightAfterSave_insideTheOnlineBlock() throws {
         try assertInOrder(["if !PendingPublicationMarker.isPending(postId: post.id) {", "\"feed.reel.save_media\"",
-                           "KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post", "ImagerMenuButton("],
+                           "KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post"],
                           in: try source("Meeshy/Features/Main/Views/ReelFeedCard.swift"), "ReelFeedCard")
     }
 
     func test_feedCard_passesKeepToTheSharedSaveItems() throws {
-        try assertInOrder(["PostSaveMenuItems(", "save:", "keepInKernel: PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)",
-                           "PublicationViewersMenuButton"],
+        try assertInOrder(["let keepInKernel = PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)",
+                           "PostSaveMenuItems(", "save:", "keepInKernel: keepInKernel",
+                           "KernelKeepMenuButton(action: keepInKernel)", "PublicationViewersMenuButton"],
                           in: try source("Meeshy/Features/Main/Views/FeedPostCard+Header.swift"), "FeedPostCard+Header")
     }
 
     func test_postDetail_offersKeepOnlyOutsideAPendingPublication() throws {
-        try assertInOrder(["if PendingPublicationMarker.isPending(postId: postId) {", "} else {", "PostSaveMenuItems(",
-                           "post: displayPost, coordinator: mediaSaveCoordinator"],
+        try assertInOrder(["if PendingPublicationMarker.isPending(postId: postId) {", "} else {",
+                           "PostSaveAction.keepInKernelAction(for: $0, coordinator: mediaSaveCoordinator)", "PostSaveMenuItems(",
+                           "keepInKernel: keepInKernel", "KernelKeepMenuButton(action: keepInKernel)"],
                           in: try source("Meeshy/Features/Main/Views/PostDetailView.swift"), "PostDetailView")
         try assertInOrder(["keepInKernel: post.flatMap { PostSaveAction.keepInKernelAction(for: $0, coordinator: coordinator) }"],
                           in: try source("Meeshy/Features/Export/PostSaveMenuItems.swift"), "PostSaveMenuItems.init(post:)")
@@ -661,7 +663,8 @@ final class KernelKeepTests: XCTestCase {
         let end = try XCTUnwrap(strip.range(of: "private func edit(", range: start.upperBound..<strip.endIndex))
         let body = String(strip[start.lowerBound..<end.lowerBound])
         XCTAssertTrue(body.contains("RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,"))
-        XCTAssertTrue(body.contains("selection = exit.applied(to: selection)"))
+        XCTAssertTrue(body.contains("session.selection = exit.applied(to: session.selection)"),
+                      "la sélection vit dans la session de la Galerie (#25154)")
         XCTAssertFalse(body.contains("exitSelection()"))
         XCTAssertFalse(body.contains("selection.clear()"))
         XCTAssertTrue(body.contains("RecentMediaKernelKeepDelivery.after("))

@@ -5131,3 +5131,51 @@ socket jusqu'au client.
 4. #23569 et #23558 attendent une décision produit.
 5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 158 — 2026-12-20 (#25046 : la transcription du traducteur refuse en 400 fixe un base64 illisible et un format hors liste, la tâche de téléchargement TTS est retenue)
+
+- **Base** : `origin/dev` @ `6dbd09f66`, refusionnée avant la PR (`84565fdd2`, aucun commit de `dev` ne touche `services/translator`). **Branche** : `claude/determined-volta-19p5jz`. `lot-libre.mjs 25046 --chemins audio_api.py tts_models_api.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 157 est fusionnée et #25045 est fermée. `dev-verte` est VERT (`78af9fe7`).
+- **Livré** :
+  - `audio_api.py`, route `POST /audio/transcriptions` : `audio_format` est validé AVANT le `try` contre `ACCEPTED_AUDIO_FORMATS` (`voice_profile_handler.py`, une seule liste pour le traducteur), en minuscules ; hors liste ⇒ 400 « Unsupported audio_format ». Il était interpolé dans le chemin du fichier temporaire (`../outputs/evil` sortait d'`UPLOAD_DIR`). `audio_base64` est décodé strict (`validate=True`, espaces tolérés) avant le `try` ; illisible ⇒ 400 « Invalid audio_base64 », `from None`, rien du contenu dans la réponse ni le journal. Branche morte `if not audio_format` et `except HTTPException: raise` retirés.
+  - `tts_models_api.py` : la tâche de téléchargement d'arrière-plan est gardée dans `BACKGROUND_DOWNLOAD_TASKS` et retirée par `add_done_callback`.
+  - Compatibilité : aucun appelant de la route dans le dépôt (grep TS/Swift/Kotlin/Python ; la passerelle passe par ZMQ pour l'audio). La liste est celle du profil vocal, donc flac/opus/aac/mp4/caf/3gp restent admis (réserve R3 de la QA, soldée dans le lot).
+- **Tests** : `test_transcription_input_validation.py` (30), `test_tts_background_download_task_is_retained.py` (2), `test_transcription_base64_is_strict.py` (5, QA). Rouge `ca4743609` (14 failed, 12 passed), vert `fef56fa56` ; formats du profil rouge `7 failed`, vert. Rejoué par l'orchestrateur : 103 passed (fastapi 0.162.5) et 121 passed (fastapi 0.128.0, versions `uv.lock`, avec `test_service_token_hardening`).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 10 mutations, toutes tuées après le témoin QA. 15 suites voisines : 362 verts sous 0.128 ; sous 0.162 un rouge préexistant (#24958). R1 (fusion de `dev`) faite. R4 : un base64 fait d'espaces écrit un fichier vide et rend 500, comme avant.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25046.
+1. Vérifier si `audio_format` reçu par ZMQ est interpolé dans un chemin côté traducteur (piste de l'agent, non vérifiée) ; ouvrir l'issue si oui.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458 (même FastAPI en CI et dans l'image).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 159 — 2026-12-20 (#25100 : la transcription ZMQ du traducteur n'écrit son fichier temporaire que dans son dossier, sous un nom aléatoire)
+
+- **Base** : `origin/dev` @ `74cd01cd7`, refusionnée avant la PR (aucun commit nouveau). **Branche** : `claude/determined-volta-e4a3jt`. `lot-libre.mjs 25100 --chemins zmq_transcription_handler.py` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 158 (#25080) est fusionnée et #25046 est fermée. `dev-verte` est VERT (`615c4156`).
+- **Piste du cycle 158 vérifiée : oui.** `_handle_transcription_only_request` nommait le fichier temporaire `transcription_temp/trans_{taskId}.{audioFormat}`, deux champs du message ZMQ non authentifié, puis l'`unlink()` en fin de traitement. La QA a précisé la gravité : sans dossier `trans_<préfixe>` pré-existant, une traversée échoue en `FileNotFoundError` ; le défaut exploitable mesuré est un lien symbolique pré-posé au nom prévisible (victime écrasée), plus la collision de deux requêtes au même `taskId`.
+- **Livré** :
+  - `voice_profile_handler.py` : `lenient_audio_extension()` retire les paramètres MIME (`;…`), normalise contre `ACCEPTED_AUDIO_FORMATS` (une seule liste) et se replie sur `wav` (le défaut d'avant pour un format absent ; la transcription sonde le contenu).
+  - `zmq_transcription_handler.py` : `_transcription_temp_path()` partagé par les modes binaire et base64, nom `trans_{uuid4().hex}.{ext}`, garde « enfant direct du dossier » (raison fixe). Ni le chemin ni l'`audioFormat` brut ne sont plus journalisés. Le `taskId` ne sert plus qu'à publier.
+  - `test_transcription_audio_path_mode.py` : le témoin #18599 affirmait le nom `trans_{taskId}.wav` (la faille) ; il vérifie désormais confinement, présence pendant l'appel, nettoyage et `taskId` publié.
+- **Compatibilité** : la passerelle (`ZmqRequestSender.sendTranscriptionOnlyRequest`) n'émet que {wav, mpeg, mp4, ogg, webm, aac, flac}, tous dans la liste, extension identique. Aucune transcription légitime refusée.
+- **Tests** : `test_transcription_temp_path_confinement.py` (38) + `_qa.py` (44, QA). Rouge `dd1ff131a` (36 failed), vert `2335fe647`, QA `93b28b04a`. Production de `dev` contre les témoins : 38 failed / 3 passed. Rejoué par l'orchestrateur : 82 passed (les deux fichiers), 192 passed (lot + voisins).
+- **QA** (`qa-regression`) : **favorable avec réserves**. 88 valeurs hostiles (binaire et base64), 10 mutations toutes tuées. 33 suites voisines : 602 verts identiques sur `dev` et la branche. Suite entière : aucun rouge introduit (rouges préexistants : dépendances ML absentes du venv).
+- **Réserves** : R1 gravité (ci-dessus) ; R2 → **#25101** (dossier remplacé par un lien, création sans `O_EXCL|O_NOFOLLOW`) ; R3 la garde n'est atteignable qu'en forçant l'uuid (défense en profondeur).
+- **Hors lot, relevé par la QA** : `multi_speaker_processor.py:927` et `tts/synthesizer.py:357-493` nomment des fichiers à partir de `messageId` (traversée sans condition) — déjà suivi par #22157 ; le texte de #18729 sous-estime ces deux sites.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #25100.
+1. #22157 (`messageId` dans les noms de fichiers du TTS et du multi-locuteur : traversée sans condition, P1 sécurité), puis #25101.
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites). #21466/#21458.
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

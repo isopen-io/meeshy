@@ -172,6 +172,8 @@ extension ComposerMediaSeeding {
 /// montent désormais le MÊME meuble ; une porte qui composerait l'origine
 /// elle-même devrait demander « d'où viens-tu ? » à sa cible, c'est-à-dire
 /// refaire le `switch` que ces trois fabriques viennent de trancher.
+/// Ses champs lourds vivent sur le tas : la cible attend en `@State` dans la couche galerie de CHAQUE carte du fil et
+/// dans le lecteur de story, et le code générique de SwiftUI réserve la taille de la vue sur la pile (#24909).
 struct ComposerSeedTarget: Identifiable {
 
     /// L'identité pour `.fullScreenCover(item:)`. Préfixée par la surface : deux
@@ -181,7 +183,7 @@ struct ComposerSeedTarget: Identifiable {
     let id: String
 
     /// Ce que le porteur sème : le canvas ET la description, ensemble.
-    let plan: ComposableAttachment.SeedPlan
+    @Indirect var plan: ComposableAttachment.SeedPlan
 
     /// D'où la porte est ouverte — le contexte que le meuble transporte, jamais
     /// une donnée de décision (cf. `ComposerOrigin`).
@@ -190,12 +192,12 @@ struct ComposerSeedTarget: Identifiable {
     /// **La scène ENTIÈRE d'une story** (#9994) — `nil` pour un message ou un
     /// post, que leur `plan` suffit à semer. Quand elle est là, c'est elle que la
     /// porte matérialise, et le plan n'en garde que la description.
-    let recomposition: StoryRecomposition?
+    @Indirect var recomposition: StoryRecomposition?
 
     /// **La carte Imager que « Composer » pose au premier plan** (#23013) —
     /// `nil` pour « Post it » et les autres surfaces. Quand elle est là, la
     /// porte la peint et le studio s'ouvre caméra armée pour le fond.
-    var card: ComposerCardSeed? = nil
+    @Indirect var card: ComposerCardSeed? = nil
 
     /// La pièce à poser, pour les lecteurs qui n'ont besoin que d'elle.
     /// `nil` pour un porteur sans média composable.
