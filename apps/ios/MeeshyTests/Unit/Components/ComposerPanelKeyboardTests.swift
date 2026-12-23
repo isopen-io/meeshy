@@ -115,6 +115,20 @@ final class ComposerPanelKeyboardTests: XCTestCase {
         XCTAssertEqual(closes, [.ridesKeyboard, .rises], "Le délai de la demande en cours la conclut")
     }
 
+    /// #26168 : le panneau et son fond s'effacent quand le clavier DEMANDÉ monte, une seule fois, jamais pour un autre.
+    @MainActor
+    func test_driver_risingKeyboard_fadesTheWaitingPanelOnce() async {
+        let clock = ManualClock()
+        var fades = 0
+        let driver = ComposerPanelKeyboardDriver(sleep: clock.sleep)
+        driver.keyboardWillShow(rising: { fades += 1 }) { _ in }
+        XCTAssertEqual(fades, 0, "aucun panneau n'attend ce clavier")
+        driver.awaitKeyboard(waits: true) { _ in }
+        driver.keyboardWillShow(rising: { fades += 1 }) { _ in }
+        driver.keyboardWillShow(rising: { fades += 1 }) { _ in }
+        XCTAssertEqual(fades, 1)
+    }
+
     @MainActor
     func test_driver_keyboardLanding_cancelsTheRisingCap() async {
         let clock = ManualClock()

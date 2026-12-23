@@ -38,6 +38,7 @@ extension MessageListView: Equatable {
         let isDirect: Bool
         let bottomInset: CGFloat
         let bottomInsetTransition: ListInsetTransition?
+        let keyboardCover: CGFloat
         let topInset: CGFloat
         let headerBandHeight: CGFloat
         let scrollToBottomTrigger: Int
@@ -62,6 +63,7 @@ extension MessageListView: Equatable {
             isDirect: isDirect,
             bottomInset: bottomInset,
             bottomInsetTransition: bottomInsetTransition,
+            keyboardCover: keyboardCover,
             topInset: topInset,
             headerBandHeight: headerBandHeight,
             scrollToBottomTrigger: scrollToBottomTrigger,

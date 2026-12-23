@@ -7,12 +7,14 @@
 import { BUBBLE_INSETS, glideBubble, snapBubble, type BubbleEdge, type BubblePlacement, type Point, type Size } from './call-bubble';
 import { awayFromEdge, becomesPill, edgeOvershoot, edgePillFrame, edgePose, pullOffProgress, pushProgress } from './call-edge-pill';
 import { dockFrame, dockProgress, elasticVerticalTranslation, fallbackBand, lastBand, predictedOffset, vignetteFaceOpacity, vignetteRelease, type Frame } from './call-reduced-form';
-import type { BubbleLift } from './use-bubble-drag';
 
 /** Le rayon de `rounded-card`, d'où partent les coins de la pilule de bord. */
 const CARD_RADIUS = 16;
 
 type Origin = { readonly left: number; readonly top: number };
+
+/** Le trajet d'un glissé lâché : le déplacement, l'élan des derniers instants, et celui lu jusqu'au lâcher. */
+export type BubbleLift = { readonly moved: Point; readonly velocity: Point; readonly atLift: Point };
 
 export function bubblePose({ origin, size, viewport, drag, pill, edge, ending }: {
   readonly origin: Origin;

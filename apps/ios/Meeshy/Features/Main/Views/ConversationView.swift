@@ -566,7 +566,7 @@ struct ConversationView: View {
             // inchangé). 0 en preview (`.sheet` déjà sous la status bar, #8822).
             insets: ConversationListInsets(
                 bottom: composerHeight + 16 + (previewMode ? 0 : windowInsets.bottom),
-                bottomTransition: listInsetTransition,
+                bottomTransition: listInsetTransition, keyboard: keyboardTransition?.cover ?? 0,
                 top: previewMode ? 0 : windowInsets.top,
                 headerBand: headerState.bandHeight
             ),

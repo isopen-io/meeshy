@@ -263,9 +263,18 @@ struct MeeshyAddPanelTests {
 
     @Test("une page ne descend sous la bande que si son onglet sert des filtres")
     func pageTopInset_onlyUnderServedFilters() {
-        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: 36) == 36)
+        let chip = MeeshyChipRowSize.compact.height
+        let band = MeeshyAddPanelRule.filtersBandHeight(chipHeight: chip)
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: band) - MeeshySpacing.xs - chip == MeeshySpacing.md)
         #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: false, bandHeight: 36) == 0)
-        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: -4) == 0)
+        #expect(MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: -4) == MeeshyAddPanelRule.pageTopInset(hasFilters: true, bandHeight: 0))
+    }
+
+    @Test("le panneau ne pose aucune matière à lui : le fond de l'hôte porte le titre, les filtres et les pages")
+    func panel_paintsNoMaterialOfItsOwn() throws {
+        let source = try KitAtomVectors.code("MeeshyAddPanel.swift")
+        #expect(!source.contains("Material"))
+        #expect(source.contains(".mask { pageFade }"))
     }
 
     @Test("les filtres flottent sur le haut des pages, et chaque page monte sa marge, pas le pager")

@@ -138,6 +138,9 @@ class MessageListCell: UICollectionViewCell {
 final class MessageListCollectionView: UICollectionView {
     nonisolated deinit {}
 
+    /// La part de la réserve basse que le clavier couvre (#26168), posée par `applyBottomInset`.
+    var keyboardCover: CGFloat = 0
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else { return nil }
         return Self.overflowHit(point, in: self, cells: visibleCells, with: event) ?? super.hitTest(point, with: event)

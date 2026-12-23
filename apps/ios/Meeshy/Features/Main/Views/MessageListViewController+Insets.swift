@@ -45,41 +45,23 @@ extension MessageListViewController {
     /// view's coordinate space. Same flip applies to the scroll indicator
     /// inset so the bar isn't hidden under the composer.
     func applyBottomInset(_ inset: CGFloat) {
-        guard collectionView != nil else { return }
-        if collectionView.contentInset.top != inset {
-            collectionView.contentInset.top = inset
-            collectionView.verticalScrollIndicatorInsets.top = inset
-        }
+        applyBottomInset(inset, transition: nil)
     }
 
-    /// La MÊME réserve, posée SUR la courbe de l'appelant (#4944).
+    /// La MÊME réserve, posée SUR la courbe de l'appelant (#4944), avec la place du clavier (#26168).
     ///
-    /// L'API sèche ci-dessus reste le chemin par défaut et n'est pas touchée :
-    /// `transition == nil` y retombe mot pour mot, une seule règle de pose
-    /// pour les deux entrées. Ce qui change, quand une transition est donnée,
-    /// est que la variation d'inset appartient à la MÊME animation que ce qui
-    /// l'a causée — le flux et la barre arrivent ensemble.
+    /// `transition == nil` pose en un pas sec. Sinon la variation appartient à
+    /// la MÊME animation que ce qui l'a causée : le fil et la barre arrivent
+    /// ensemble. `beginFromCurrentState` : deux changements qui se chevauchent
+    /// (le clavier qui monte pendant que le composeur gagne une ligne)
+    /// reprennent depuis la valeur PRÉSENTÉE, et `allowUserInteraction` laisse
+    /// le doigt garder la main sur le fil.
     ///
-    /// `beginFromCurrentState` : deux changements qui se chevauchent (le
-    /// clavier qui monte pendant que le composeur gagne une ligne) reprennent
-    /// depuis la valeur PRÉSENTÉE au lieu de sauter à celle du modèle, et
-    /// `allowUserInteraction` laisse le doigt garder la main sur le flux — le
-    /// rouleau n'appartient qu'à lui.
-    func applyBottomInset(_ inset: CGFloat, transition: ListInsetTransition?) {
-        guard let transition else {
-            applyBottomInset(inset)
-            return
-        }
-        guard collectionView != nil, collectionView.contentInset.top != inset else { return }
-        UIView.animate(
-            withDuration: transition.duration,
-            delay: 0,
-            options: [transition.curve, .beginFromCurrentState, .allowUserInteraction],
-            animations: { [weak self] in
-                guard let self, self.collectionView != nil else { return }
-                self.collectionView.contentInset.top = inset
-                self.collectionView.verticalScrollIndicatorInsets.top = inset
-            }
-        )
+    /// Le fil court derrière le clavier : quand celui-ci paraît ou part, ce
+    /// qu'on lisait se déplace de sa hauteur, comme avant quand la liste entière
+    /// rétrécissait. Sous le doigt, rien ne bouge : seule la réserve change, et
+    /// ce que le clavier découvre était déjà là.
+    func applyBottomInset(_ inset: CGFloat, keyboard: CGFloat = 0, transition: ListInsetTransition?) {
+        MessageListBottomReserve.apply(composer: inset, keyboard: keyboard, to: collectionView as? MessageListCollectionView, transition: transition)
     }
 }
