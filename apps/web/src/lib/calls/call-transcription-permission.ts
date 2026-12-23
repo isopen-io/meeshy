@@ -15,12 +15,6 @@ export type TranscriptionPermission = 'authorized' | 'denied' | 'notDetermined';
 
 export type TranscriptionPermissionRoute = 'capture' | 'unsupported' | 'askSystem' | 'askInPlaque' | 'none';
 
-/** L'identifiant de la plaque : une seule demande à la fois, la reposer remplace ses mots. */
-export const TRANSCRIPTION_PERMISSION_PLAQUE_ID = 'transcription.permission';
-
-/** Le symbole de la plaque, celui d'iOS (`TranscriptionPermissionRoute.swift` : `captions.bubble`) ; `call-plaque-row.tsx` le dessine. */
-export const TRANSCRIPTION_PERMISSION_SYMBOL = 'captions.bubble';
-
 export function transcriptionPermissionRoute(params: { readonly permission: TranscriptionPermission; readonly localPanelOpen: boolean; readonly supported: boolean }): TranscriptionPermissionRoute {
   const { permission, localPanelOpen, supported } = params;
   if (!supported) return localPanelOpen ? 'unsupported' : 'none';
