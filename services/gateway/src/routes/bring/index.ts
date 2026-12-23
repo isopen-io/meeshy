@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { BRING_RING_WINDOW_MS } from '@meeshy/shared/types/bring';
+import { BRING_RING_WINDOW_MS, BRING_STOP_REPLIES, type BringStopBody } from '@meeshy/shared/types/bring';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { getCacheStore } from '../../services/CacheStore';
@@ -68,8 +68,8 @@ export function bringDepsOf(fastify: FastifyInstance, quota: BringQuota): BringD
     criticalAlerts: criticalAlertsGranted(),
     enabled: bringServiceEnabled(),
     report: (message, error) => logError(fastify.log, message, error),
-    onRecipientStop: (pair) => {
-      void announceFineAfterBringStop(relationCheckDepsOf({ prisma: fastify.prisma }), pair).catch((error: unknown) =>
+    onRecipientStop: (stop) => {
+      void announceFineAfterBringStop(relationCheckDepsOf({ prisma: fastify.prisma }), stop).catch((error: unknown) =>
         logError(fastify.log, 'Bring fine answer error:', error),
       );
     },
@@ -108,6 +108,15 @@ const bringIdParams = {
   type: 'object',
   required: ['bringId'],
   properties: { bringId: { type: 'string', maxLength: 64 } },
+} as const;
+
+/** `nullable` : un client d'avant arrête SANS corps, que Fastify présente au schéma comme `null` (#26024). */
+const stopBody = {
+  type: 'object',
+  nullable: true,
+  properties: {
+    reply: { type: 'string', enum: BRING_STOP_REPLIES, description: 'The recipient answers "I am fine" while stopping. No effect from the sender.' },
+  },
 } as const;
 
 /**
@@ -178,14 +187,15 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
     }
   });
 
-  fastify.delete<{ Params: { bringId: string } }>('/:bringId', {
+  fastify.delete<{ Params: { bringId: string }; Body: BringStopBody | null | undefined }>('/:bringId', {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, stops.middleware()],
     schema: {
-      description: 'Stop a Bring: the recipient (one gesture) or the sender (cancel). Stops every device of the recipient.',
+      description: 'Stop a Bring: the recipient (one gesture) or the sender (cancel). Stops every device of the recipient. An optional reply from the recipient is told to the sender.',
       tags: ['bring'],
       summary: 'Stop a Bring',
       params: bringIdParams,
+      body: stopBody,
       response: {
         200: envelope({ type: 'object', properties: { bringId: { type: 'string' }, stopped: { type: 'boolean' } } }),
         403: errorResponseSchema,
@@ -193,9 +203,9 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
       },
       security: [{ bearerAuth: [] }],
     },
-  }, async (request: FastifyRequest<{ Params: { bringId: string } }>, reply: FastifyReply) => {
+  }, async (request: FastifyRequest<{ Params: { bringId: string }; Body: BringStopBody | null | undefined }>, reply: FastifyReply) => {
     try {
-      return reply$(reply, await stopBring(deps(), request.user!.userId, request.params.bringId.toLowerCase()));
+      return reply$(reply, await stopBring(deps(), request.user!.userId, request.params.bringId.toLowerCase(), request.body?.reply));
     } catch (error) {
       logError(fastify.log, 'Stop Bring error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');

@@ -28,6 +28,7 @@ import {
   BRING_PUSH_TYPES,
   type BringPushData,
   type BringStopReason,
+  type BringStopReply,
   type BringStoppedPushData,
 } from '@meeshy/shared/types/bring';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
@@ -98,9 +99,12 @@ export function buildBringStoppedPushes(params: {
   readonly bringId: string;
   readonly toUserId: string;
   readonly reason: BringStopReason;
+  readonly reply?: BringStopReply | undefined;
   readonly language?: string | undefined;
 }): SendPushOptions[] {
-  const data: BringStoppedPushData = { type: BRING_PUSH_TYPES.STOPPED, bringId: params.bringId, reason: params.reason };
+  const data: BringStoppedPushData = {
+    type: BRING_PUSH_TYPES.STOPPED, bringId: params.bringId, reason: params.reason, ...(params.reply ? { reply: params.reply } : {}),
+  };
   return [
     // iOS : une ALERTE `passive` (ni son, ni écran allumé) qui REMPLACE la bannière de la
     // sonnerie par son `apns-collapse-id`. Un push d'arrière-plan n'atteint pas une app

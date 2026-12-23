@@ -11,7 +11,9 @@ import {
   bringPushDataSchema,
   bringRingEventSchema,
   bringSentSchema,
+  bringStopBodySchema,
   bringStoppedEventSchema,
+  bringStoppedPushDataSchema,
   relationPersonSettingsUpdateSchema,
 } from '../types/bring';
 import { SERVER_EVENTS } from '../types/socketio-events';
@@ -87,6 +89,24 @@ describe('le contrat du Bring', () => {
     expect(bringSentSchema.parse({ bringId: 'b', toUserId: 'u', sentAt: at, expiresAt: at, perDay: null, remainingToday: null, ...extra })).not.toHaveProperty('futur');
     expect(bringRingEventSchema.parse({ bringId: 'b', fromUserId: 'f', toUserId: 'u', sentAt: at, expiresAt: at, ...extra })).not.toHaveProperty('futur');
     expect(bringStoppedEventSchema.parse({ bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: at, ...extra })).not.toHaveProperty('futur');
+  });
+
+  it('#26024 — l’arrêt accepte `reply: "ok"`, optionnel, et rien d’autre', () => {
+    expect(bringStopBodySchema.parse({})).toEqual({});
+    expect(bringStopBodySchema.parse({ reply: 'ok' })).toEqual({ reply: 'ok' });
+    ['later', '', null, 1].forEach((reply) => expect(bringStopBodySchema.safeParse({ reply }).success).toBe(false));
+  });
+
+  it('#26024 — l’événement et le push portent la réponse ; absente ou inconnue, l’arrêt se lit quand même', () => {
+    const event = { bringId: 'b', fromUserId: 'f', toUserId: 'u', reason: 'recipient', stoppedAt: '2026-12-23T10:00:00.000Z' };
+    const push = { type: 'bring_stopped', bringId: 'b', reason: 'recipient' };
+    [{ schema: bringStoppedEventSchema, charge: event }, { schema: bringStoppedPushDataSchema, charge: push }].forEach(({ schema, charge }) => {
+      expect(schema.parse(charge)).toEqual(charge);
+      expect(schema.parse({ ...charge, reply: 'ok' })).toEqual({ ...charge, reply: 'ok' });
+      const future = schema.parse({ ...charge, reply: 'later' });
+      expect(future.reply).toBeUndefined();
+      expect(future).toMatchObject(charge);
+    });
   });
 
   it('la charge push porte des chaînes seulement — aucun audio, aucune position', () => {

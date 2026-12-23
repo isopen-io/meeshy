@@ -348,6 +348,13 @@ describe('relation check — un Bring arrêté dit « Je vais bien »', () => {
     expect(m.notices).toEqual([{ kind: 'answer', check: 'wellbeing', recipientId: AMI, answererId: MINA, answer: 'fine', via: 'bring' }]);
   });
 
+  it('#26024 — la réponse donnée en arrêtant voyage avec l’annonce, qui reste unique', async () => {
+    const m = monde();
+    await announceFineAfterBringStop(m.deps, { fromUserId: AMI, toUserId: MINA, reply: 'ok' });
+
+    expect(m.notices).toEqual([{ kind: 'answer', check: 'wellbeing', recipientId: AMI, answererId: MINA, answer: 'fine', via: 'bring', bringReply: 'ok' }]);
+  });
+
   it('un échec de notification est rapporté, jamais levé', async () => {
     const failure = new Error('push');
     const reports: unknown[] = [];
