@@ -6714,3 +6714,10 @@ Les témoins de la table (`routes/admin-screens-served-under-adm.test.ts`, `lib/
 **Le cadrage.** Il se fait dans l'aperçu (glisser, pincer, double toucher, molette, clavier). La carte se peint en direct pendant le geste ; l'image à livrer ne se repeint qu'une fois le doigt posé.
 
 **Limites assumées.** L'aperçu d'un lien ne lit que les publications publiques de Meeshy : un site externe refuse la lecture depuis un navigateur, et la voie serveur est une décision produit ouverte (#25968). La transcription, le minuteur et l'extrait d'un son ne sont pas offerts sur le web.
+
+## D-278 — Un micro déjà repris au décroché se dit « En attente » à la connexion : le moteur relit la piste en passant à « connecté » (2026-12-23, #26039 ; complète #18397)
+
+Un appel GSM déjà en cours livre une piste micro muette dès son acquisition : aucun `mute` ne sera plus émis, et l'attente ne se pose pas avant la connexion. Le passage à « connecté » (`engine.ts`, `refreshPhase`) rappelle donc `extras.watch()` : la pastille monte, la vidéo sortante se suspend (`call:toggle-video`, aucun événement nouveau), et tout repart au `unmute`. Le signal reste la seule piste muette ; un micro rendu avant la connexion ne pose rien.
+
+**Écart avec Android, assumé.** `CallHoldController` applique l'attente à tout appel vivant, sonnerie et « Connexion… » comprises (`active = next.isActive`). Le web ne la pose qu'à la connexion : aucun média ne part avant elle, et la pastille n'a rien à dire d'un appel qui n'est pas établi. Dans l'autre sens, Android ne pose rien quand sa demande de focus audio est refusée au décroché et que Telecom ne dit rien (`CallAudioSession.route` ignore le résultat de `focus.request()`) : ce miroir n'est pas modifié par ce lot.
+
