@@ -125,11 +125,7 @@ struct ConversationRowItem: View {
     var deviceText: ConversationPreviewDeviceText? = nil
 
     var body: some View {
-        SwipeableRow(
-            leadingActions: leadingActions,
-            trailingActions: trailingActions,
-            allowsFullSwipe: true
-        ) {
+        SwipeableRow(leadingActions: leadingActions, trailingActions: trailingActions, allowsFullSwipe: true) {
             if #available(iOS 26.0, *), ConversationRowMenuRoute.current == .native {
                 // Menu contextuel NATIF (Liquid Glass) : le système possède le
                 // long-press, la preview et l'exposition VoiceOver ; l'avatar
