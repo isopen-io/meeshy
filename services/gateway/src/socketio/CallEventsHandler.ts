@@ -44,7 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
-import { PeerReconnectionAnnouncer, tookPart } from './call-peer-reconnection';
+import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
@@ -3993,7 +3993,7 @@ export class CallEventsHandler {
               ? DISCONNECT_GRACE_MS
               : CallEventsHandler.PRE_ANSWER_GRACE_MS
           );
-          if (isAnswered && tookPart(participation)) this.peerReconnection.socketDropped(io, { callId, participantId: participation.participantId, userId });
+          if (isAnswered) this.peerReconnection.socketDropped(io, { callId, participantId: participation.participantId, userId }, participation);
         }
       } catch (error) {
         logger.error('❌ Socket: Error handling disconnect for calls', error);

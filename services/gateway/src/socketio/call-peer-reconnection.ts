@@ -1,4 +1,5 @@
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { tookPart, type CallRosterLine } from '../services/calls/answeredCallRoster';
 import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
 
 /**
@@ -11,9 +12,11 @@ import type { MeeshyIOServer, MeeshySocket } from './typed-socket';
  *   exclu, après avoir ADMIS la transition de statut.
  * - #25850 — le réseau tombé emporte la socket, donc rien ne part du client :
  *   c'est le SERVEUR qui le dit quand la grâce de rejointe s'arme (appel
- *   répondu, ligne `tookPart`, aucune socket du compte restée dans la room), puis dit le retour
- *   quand le `call:join` revient dans la fenêtre. L'expiration ne dit rien :
- *   `call:participant-left` ou la fin de l'appel s'en chargent.
+ *   répondu, ligne qui a pris part — `tookPart`, la loi de
+ *   `answeredCallRoster.ts` (#26036) —, aucune socket du compte restée dans
+ *   la room), puis dit le retour quand le `call:join` revient dans la
+ *   fenêtre. L'expiration ne dit rien : `call:participant-left` ou la fin de
+ *   l'appel s'en chargent.
  *
  * Le registre retient ce qui a été annoncé pour (appel, utilisateur) : une
  * chute ne redouble pas l'annonce que le client avait faite juste avant de
@@ -47,19 +50,6 @@ export type LiveRoster = {
   readonly participants: ReadonlyArray<{ readonly leftAt: Date | null }>;
 };
 
-export type DroppedLine = {
-  readonly role?: string | null;
-  readonly answeredAt?: Date | null;
-};
-
-/**
- * #26036 — on ne « se reconnecte » qu'à un appel où l'on est entré : la ligne
- * de l'initiateur, ou une ligne répondue (`answeredAt`, réponse SDP). Un membre
- * de groupe dont l'appareil sonne encore tient une ligne vivante dans un appel
- * déjà `active` : le statut de l'appel ne dit rien de lui.
- */
-export const tookPart = (line: DroppedLine): boolean => line.role === 'initiator' || Boolean(line.answeredAt);
-
 const ANNOUNCEMENT_TTL_MS = 60 * 60 * 1000;
 
 const identified = (peer: PeerReconnectionSender): boolean => Boolean(peer.participantId && peer.userId);
@@ -89,8 +79,8 @@ export class PeerReconnectionAnnouncer {
     socket.to(ROOMS.call(sender.callId)).emit(SERVER_EVENTS.CALL_PEER_RECONNECTED, stamped(sender));
   }
 
-  socketDropped(io: Pick<MeeshyIOServer, 'to'>, peer: PeerReconnectionSender): void {
-    if (!identified(peer) || !this.remember(peer)) return;
+  socketDropped(io: Pick<MeeshyIOServer, 'to'>, peer: PeerReconnectionSender, line: CallRosterLine): void {
+    if (!identified(peer) || !tookPart(line) || !this.remember(peer)) return;
     io.to(ROOMS.call(peer.callId)).emit(SERVER_EVENTS.CALL_PEER_RECONNECTING, { ...stamped(peer), attempt: 1 });
   }
 
