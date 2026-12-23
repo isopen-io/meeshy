@@ -12,17 +12,28 @@ import kotlinx.serialization.json.Json
  *
  * Les propriétés sont déclarées dans l'ordre alphabétique de leurs clés : c'est l'ordre dans lequel
  * `kotlinx.serialization` les écrit, donc le `sortedKeys` de l'encodeur Swift.
+ *
+ * Les pièces jointes ([attachments], #13047) et le lieu fixe ([location], #12526) sont des clés facultatives de la VERSION 1 :
+ * un appareil déjà publié acquitte puis perd une version qu'il ne lit pas (#13048), alors qu'il ignore une clé inconnue. [text]
+ * est alors un repli OBLIGATOIRE qui dit à ce lecteur ce qu'il ne montre pas, et [caption] porte ce que l'auteur a écrit. Ce
+ * qui s'affiche se lit par [displayText], jamais par [text].
  */
 @Serializable
 public data class E2eeContent(
+    /** Les pièces chiffrées sur l'appareil ; absent d'un contenu sans pièce, jamais une liste vide. */
+    val attachments: List<E2eeAttachmentPointer>? = null,
     /** L'appareil auteur, posé par le scelleur (#12976). Absent chez un client plus ancien. */
     val authorDeviceId: Int? = null,
     val authorUserId: String? = null,
+    /** Le texte de l'auteur, quand le contenu porte des pièces ou un lieu ; absent s'il n'a rien écrit. */
+    val caption: String? = null,
     /** L'identifiant client du message, DANS le chiffré : libsignal ne lie pas le chiffré au message que le serveur lui associe. */
     val clientMessageId: String? = null,
     /** La conversation, DANS le chiffré : un serveur compromis ne range pas un message dans une autre conversation. */
     val conversationId: String? = null,
     val language: String? = null,
+    /** Le lieu fixe, DANS le chiffré ; jamais à côté. */
+    val location: E2eeSealedPlace? = null,
     val replyTo: String? = null,
     /** L'instant de composition, en millisecondes depuis 1970. */
     val sentAt: Long,
@@ -42,8 +53,34 @@ public data class E2eeContent(
     /** Un contenu qui ne nomme pas sa conversation ne se range nulle part. */
     public fun belongsTo(conversationId: String): Boolean = this.conversationId == conversationId
 
-    /** JSON canonique, UTF-8. */
-    public fun encoded(): ByteArray = canonicalJson.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8)
+    /** Ce que ce contenu porte à côté du texte et que cet appareil sait lire : des pièces, ou un lieu. */
+    public val carriesPieces: Boolean get() = attachments != null || location != null
+
+    /** Le texte à AFFICHER : la légende d'un contenu dont on montre les pièces ou le lieu, sinon le texte (repli compris). */
+    public val displayText: String? get() = if (carriesPieces) caption else text
+
+    /** Le même contenu, l'auteur ayant réécrit son texte : la légende change, le repli des anciens lecteurs reste. */
+    public fun rewritten(text: String): E2eeContent = if (carriesPieces) copy(caption = text) else copy(text = text)
+
+    /**
+     * JSON canonique, UTF-8. Refuse d'écrire ce qu'un lecteur ferait tomber, ou des pièces et un lieu sans leur texte de
+     * repli : un lecteur antérieur, qui les ignore, n'afficherait qu'une bulle vide.
+     */
+    public fun encoded(): ByteArray {
+        requireWritable()
+        return encodedUnchecked()
+    }
+
+    private fun requireWritable() {
+        require(caption == null || carriesPieces) { "a caption accompanies attachments or a place" }
+        require(attachments == null || attachments.isNotEmpty()) { "attachments are absent, never empty" }
+        require(!carriesPieces || !text.isNullOrBlank()) { "attachments and places carry a fallback text for older readers" }
+        require(location == null || location.isWithinContract) { "place outside the sealed contract" }
+        attachments.orEmpty().flatMap { listOfNotNull(it.key, it.digest, it.thumbnail?.key, it.thumbnail?.digest) }
+            .forEach { require(isStandardBase64(it)) { "attachment key or digest outside the sealed contract" } }
+    }
+
+    private fun encodedUnchecked(): ByteArray = canonicalJson.encodeToString(serializer(), this).toByteArray(Charsets.UTF_8)
 
     public companion object {
         public const val CURRENT_VERSION: Int = 1
@@ -56,7 +93,11 @@ public data class E2eeContent(
             conversationId: String?,
             clientMessageId: String?,
             sentAtMillis: Long,
+            attachments: List<E2eeAttachmentPointer> = emptyList(),
+            caption: String? = null,
         ): E2eeContent = E2eeContent(
+            attachments = attachments.takeIf { it.isNotEmpty() },
+            caption = caption?.takeIf { attachments.isNotEmpty() && it.isNotBlank() },
             clientMessageId = clientMessageId,
             conversationId = conversationId,
             language = language,

@@ -61,8 +61,8 @@ public object E2eePlaintextReader {
     public const val SIGNAL_VERSION: Long = 1
 
     /**
-     * La profondeur d'imbrication la plus grande qu'un clair peut avoir (audit de #19077, P1) : un contenu en a 1, un signal
-     * 2. Au-delà, le clair est illisible AVANT toute analyse — un pair ne fait jamais déborder la pile du lecteur. Le contrat
+     * La profondeur d'imbrication la plus grande qu'un clair peut avoir (audit de #19077, P1) : un contenu en a 4 au plus (l'objet, ses
+     * pièces, une pièce, son affiche), un signal 2. Au-delà, le clair est illisible AVANT toute analyse — un pair ne fait jamais déborder la pile du lecteur. Le contrat
      * commun ne borne pas encore la profondeur : cette borne y est proposée (#19112).
      */
     public const val MAX_DEPTH: Int = 64
@@ -146,15 +146,22 @@ public object E2eePlaintextReader {
             is ObjectReading.Read -> reading
         }
         versionVerdict(payload, fields["v"], CONTENT_VERSION, text)?.let { return it }
+        // Les pièces et le lieu se lisent TOLÉRANTS, comme le contrat commun : hors contrat, ils tombent et le texte de repli s'affiche.
+        val attachments = E2eeAttachmentPointer.listOf(fields["attachments"])
+        val location = E2eeSealedPlace.of(fields["location"])
+        val caption = (fields["caption"] as? JsonPrimitive)?.takeIf { it.isString && (attachments != null || location != null) }?.content
         return try {
             val reader = Fields(fields)
             E2eeOpening.Message(
                 E2eeContent(
+                    attachments = attachments,
                     authorDeviceId = reader.optionalDevice("authorDeviceId"),
                     authorUserId = reader.optionalString("authorUserId"),
+                    caption = caption,
                     clientMessageId = reader.optionalString("clientMessageId"),
                     conversationId = reader.optionalString("conversationId"),
                     language = reader.optionalString("language"),
+                    location = location,
                     replyTo = reader.optionalString("replyTo"),
                     sentAt = reader.int64("sentAt"),
                     text = reader.optionalString("text"),
@@ -235,6 +242,15 @@ internal class Fields(private val fields: Map<String, JsonElement>) {
 
     /** Un appareil auteur d'un CONTENU : un `UInt32` ; un numéro qu'aucun appareil ne porte (au-delà d'un `Int`) n'est l'auteur de personne. */
     fun optionalDevice(key: String): Int? = optionalUint32(key)?.let { if (it > Int.MAX_VALUE) NO_DEVICE else it.toInt() }
+
+    /** Un entier JSON sûr (`z.number().int()`), requis. */
+    fun safeInteger(key: String): Long = optionalSafeInteger(key) ?: throw InvalidField()
+
+    fun optionalSafeInteger(key: String): Long? = fields[key]?.let { it.safeInteger() ?: throw InvalidField() }
+
+    fun base64(key: String): String = string(key).also { if (!isStandardBase64(it)) throw InvalidField() }
+
+    fun optionalObject(key: String): Fields? = fields[key]?.let(::fieldsOf)
 
     fun strings(key: String): List<String> {
         val array = fields[key] as? JsonArray ?: throw InvalidField()
