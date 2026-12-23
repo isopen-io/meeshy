@@ -111,11 +111,14 @@ describe('CallJournalPanel', () => {
     expect(toggle.tagName).toBe('BUTTON');
     expect(toggle.textContent).toBe('Journal');
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(toggle.style.background).toBe('var(--color-on-media)');
-    expect(toggle.style.color).toBe('var(--ios-indigo-950)');
-    expect(toggle.className).toContain('min-h-11');
-    expect(toggle.firstElementChild?.tagName.toLowerCase()).toBe('svg');
-    expect(toggle.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    /* #24206 (`CallJournalButtonMetrics`, iOS) : cible tactile de 44 px autour d’un disque visible de 26 px. */
+    expect(toggle.className.split(' ')).toContain('min-h-11');
+    const disc = toggle.querySelector('[data-call-journal-disc]') as HTMLElement;
+    expect(disc.className.split(' ')).toContain('h-[26px]');
+    expect(disc.style.background).toBe('var(--color-on-media)');
+    expect(disc.style.color).toBe('var(--ios-indigo-950)');
+    expect(disc.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    expect(disc.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
     const foot = toggle.closest('[data-call-journal-foot]') as HTMLElement;
     expect(foot.parentElement?.lastElementChild).toBe(foot);
     expect(view.find('[data-call-journal]')?.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

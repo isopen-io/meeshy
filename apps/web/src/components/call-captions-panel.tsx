@@ -30,15 +30,15 @@ import '@/styles/call-captions.css';
  * referme (#17964, `call-journal-toggle.tsx`). En duo
  * comme en groupe, la même bande : deux phrases, un filet, ce bouton (#17933). Ils vivent DANS la pilule, au-dessus de
  * sa rangée de base, dans le même verre (`surface="inset"` : le verre est celui
- * de la pilule, jamais un verre sur du verre) ; `(…)` les range, refermer les
- * actions les rend. Ils ne prennent un verre à eux (`surface="glass"`) que
+ * de la pilule, jamais un verre sur du verre) ; `(…)` ouvert les garde (#24206),
+ * une option de la pilule ou le journal prennent leur place. Ils ne prennent un verre à eux (`surface="glass"`) que
  * pilule rangée d'un toucher, ou sous un mode (Effets, Montage). Chunk à part :
  * l'écran d'appel n'en paie que l'`import()` ; il le monte dès que l'appel vit
  * (et le précharge de toute façon quand le navigateur souffle).
  *
  * RIEN NE PART D'UN COUP (#17406) : `CallCaptionsSlot` pose les sous-titres à leur
  * place (dans la pilule, ou seuls à sa place) et les y RETIENT le temps d'un fondu
- * vers la rangée de base quand `(…)` les range ou que la pilule revient — inertes,
+ * vers la rangée de base quand une option les remplace ou que la pilule revient — inertes,
  * cachés au lecteur d'écran, à la largeur du verre qui porte du texte. L'écran
  * d'appel ne fait que les garder montés : la sortie vit ici, hors de son chunk.
  *

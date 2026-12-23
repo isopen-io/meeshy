@@ -2,8 +2,8 @@ import { STOW_REDUCED_MS } from './call-pill-motion';
 import type { ExitTiming } from './use-rail-presence';
 
 /**
- * **RIEN NE DISPARAÎT D'UN COUP** (#17406, #17479) — les sous-titres que `(…)`
- * range, et les sous-titres seuls quand la pilule revient, restent à leur place
+ * **RIEN NE DISPARAÎT D'UN COUP** (#17406, #17479) — les sous-titres qu'une option
+ * de `(…)` remplace (#24206), et les sous-titres seuls quand la pilule revient, restent à leur place
  * le temps d'un fondu vers la rangée de base, l'inverse de leur arrivée
  * (`call-motion.css`, `call-pill-text-out`), touchables (loi 17.11) ; sous « Réduire
  * les animations », le temps de leur fondu court (`--reduced-fade`, loi 17.10).

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { NO_RAIL_CLEARANCE, RAIL_MIN_BAND, RAIL_TILE_GAP, railLength, railsClearance } from './call-rails-clearance';
+import { NO_RAIL_CLEARANCE, RAIL_MIN_BAND, RAIL_TILE_GAP, railLength, railsClearance, railsFoot } from './call-rails-clearance';
 import { RAIL_YIELD, SCREEN_SELF_TILE, SELF_TILE_MARGIN, selfTileBox, selfTileFootprint, selfTileRailShift, selfTileSize, type SelfTileCorner, type TileFootprint } from './call-self-tile';
 
 /**
@@ -250,5 +250,40 @@ describe('selfTileFootprint', () => {
   test('ni appel vocal, ni grille', () => {
     expect(selfTileFootprint({ ...base, layout: 'portrait' })).toBeNull();
     expect(selfTileFootprint({ ...base, layout: 'grid' })).toBeNull();
+  });
+});
+
+/**
+ * #24206 — (…) ouvert garde les sous-titres DANS la pilule : elle monte, et les rails s’arrêtent au-dessus d’elle
+ * au lieu de les recouvrir (mesuré à 390×844 et 320×568).
+ */
+describe('railsFoot — le pied des rails suit la pilule qui porte les sous-titres', () => {
+  const stage = { left: 0, right: 390, bottom: 844 };
+
+  test('sans mesure, le pied d’origine : 104 debout, le pied de l’écran dès 35 rem', () => {
+    expect(railsFoot({ pill: null, stage, viewport: phone })).toBe(104);
+    expect(railsFoot({ pill: null, stage: { left: 0, right: 900, bottom: 500 }, viewport: { width: 900, height: 500 } })).toBe(0);
+  });
+
+  test('la pilule au repos garde le pied d’origine', () => {
+    expect(railsFoot({ pill: { left: 40, right: 350, top: 750 }, stage, viewport: phone })).toBe(104);
+  });
+
+  test('la pilule qui porte les sous-titres les repousse au-dessus d’elle', () => {
+    expect(railsFoot({ pill: { left: 12, right: 378, top: 610 }, stage, viewport: phone })).toBe(844 - 610 + RAIL_TILE_GAP);
+  });
+
+  test('entre les deux rails, elle ne les repousse pas ; sous eux, si', () => {
+    const wide = { width: 900, height: 700 };
+    expect(railsFoot({ pill: { left: 170, right: 730, top: 500 }, stage: { left: 0, right: 900, bottom: 700 }, viewport: wide })).toBe(0);
+    const narrow = { width: 600, height: 700 };
+    expect(railsFoot({ pill: { left: 20, right: 580, top: 500 }, stage: { left: 0, right: 600, bottom: 700 }, viewport: narrow })).toBe(700 - 500 + RAIL_TILE_GAP);
+  });
+
+  test('ma vignette se mesure dans la zone qu’il reste', () => {
+    const mine = tile('top-right', small);
+    const lifted = railsClearance({ tile: mine, viewport: small, rtl: false, lengths, foot: 300 });
+    expect(lifted.trailing.inline).toBeGreaterThan(0);
+    expect(lifted.trailing.bottom).toBe(0);
   });
 });
