@@ -140,7 +140,7 @@ const sourcesOfTree = () =>
  * La pastille de suppression d'une page du studio passe par `MeeshyDeleteDot` du kit (#25840) : 490 et 10 sur
  * l'arbre fusionné avec dev (dda7a4c841c).
  */
-const PLAFOND = { mute: 490, durations: 10 } as const;
+const PLAFOND = { mute: 488, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
