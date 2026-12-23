@@ -147,9 +147,13 @@ nonisolated enum MessageCardMediaLoader {
 
     private static func sound(_ file: URL?) async -> MessageCardLoadedSound {
         guard let file else { return MessageCardLoadedSound(samples: [], duration: nil, file: nil) }
-        let seconds = try? await AVURLAsset(url: file).load(.duration).seconds
-        let duration = seconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        return MessageCardLoadedSound(samples: await samples(of: file), duration: duration, file: file)
+        return MessageCardLoadedSound(samples: await samples(of: file), duration: await duration(of: file), file: file)
+    }
+
+    /// La durée que le fichier dit de lui-même — `nil` : illisible.
+    static func duration(of file: URL?) async -> Double? {
+        guard let file, let seconds = try? await AVURLAsset(url: file).load(.duration).seconds else { return nil }
+        return seconds.isFinite && seconds > 0 ? seconds : nil
     }
 
     static func localURL(_ string: String) -> URL? {

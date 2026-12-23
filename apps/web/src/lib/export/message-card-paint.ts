@@ -1,7 +1,10 @@
 import '@/styles/story-fonts.css';
 
 import { CENTERED_FRAMING, framedBox, type CardBox, type CardFraming, type CardPixels } from './message-card-framing';
+import { glyphPathOf } from './message-card-glyphs';
+import { maskParticles } from './imager-identity';
 import { layoutMessageCard, type CardLayout, type CardOp, type CardRegion, type MessageCardInput } from './message-card-layout';
+import type { CardTextMask } from './message-card-ops';
 import { opsBetween } from './message-card-scroll';
 import { measuredInput } from './message-card-sticker';
 import { MEESHY_PNG_METADATA, withPngMetadata } from './png-metadata';
@@ -51,6 +54,12 @@ export type Paintable = Pick<
   | 'closePath'
   | 'clip'
   | 'drawImage'
+  | 'scale'
+  | 'getTransform'
+  | 'shadowColor'
+  | 'shadowBlur'
+  | 'shadowOffsetX'
+  | 'shadowOffsetY'
 > & { direction: CanvasDirection; lineCap: CanvasLineCap };
 
 /** Une source de pixels : une image décodée, ou la vidéo elle-même (sa frame COURANTE). */
@@ -186,11 +195,78 @@ function paintWave(ctx: Paintable, op: Extract<CardOp, { kind: 'wave' }>, progre
   });
 }
 
+const fontPixels = (font: string): number => Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 0);
+/** La hauteur de la ligne d'un nom rapportée à son corps (44 pour 30). */
+const NAME_LINE = 44 / 30;
+/** Assez loin pour que le mot net ne touche jamais la carte : seule son ombre floue s'y pose. */
+const OFF_STAGE = 8192;
+
+/**
+ * Un nom masqué (`docs/product/imager-vue-finale.md` § 7) — le mot peint est
+ * déjà « Anonyme ». Le flou passe par l'OMBRE du mot : `ctx.filter` manque à
+ * Safari avant la version 18. Une ombre se décale en pixels d'écran, d'où la
+ * lecture de la transformation courante.
+ */
+function paintMask(ctx: Paintable, mask: CardTextMask, word: string, box: { readonly x: number; readonly baseline: number; readonly width: number; readonly size: number; readonly color: string }): void {
+  const tall = box.size * NAME_LINE;
+  const middle = box.baseline - box.size * 0.35;
+  ctx.save();
+  ctx.fillStyle = box.color;
+  switch (mask.kind) {
+    case 'strike':
+      ctx.beginPath();
+      ctx.roundRect(box.x, middle - tall * 0.36, box.width, tall * 0.72, 6);
+      ctx.fill();
+      break;
+    case 'blur': {
+      const { a, b } = ctx.getTransform();
+      ctx.shadowColor = box.color;
+      ctx.shadowBlur = 2 * tall * 0.28 * Math.hypot(a, b);
+      ctx.shadowOffsetX = OFF_STAGE * a;
+      ctx.shadowOffsetY = OFF_STAGE * b;
+      ctx.fillText(word, box.x - OFF_STAGE, box.baseline);
+      break;
+    }
+    case 'particles':
+      for (const grain of maskParticles(box.width, tall)) {
+        ctx.globalAlpha = grain.alpha;
+        ctx.beginPath();
+        ctx.arc(box.x + grain.x, middle - tall / 2 + grain.y, grain.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+  }
+  ctx.restore();
+}
+
+/** Une ligne à noms masqués : ses morceaux se posent un à un, dans son sens de lecture. */
+function paintMaskedText(ctx: Paintable, op: Extract<CardOp, { kind: 'text' }>, masks: readonly CardTextMask[]): void {
+  const until = (index: number) => ctx.measureText(op.text.slice(0, index)).width;
+  const total = until(op.text.length);
+  const left = op.align === 'left' ? op.x : op.align === 'right' ? op.x - total : op.x - total / 2;
+  const at = (from: number, to: number) => (op.direction === 'rtl' ? left + total - until(to) : left + until(from));
+  const written = (from: number, to: number) => {
+    if (from < to) ctx.fillText(op.text.slice(from, to), at(from, to), op.y);
+  };
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  const end = masks.reduce((from, mask) => {
+    written(from, mask.from);
+    paintMask(ctx, mask, op.text.slice(mask.from, mask.to), { x: at(mask.from, mask.to), baseline: op.y, width: until(mask.to) - until(mask.from), size: fontPixels(op.font), color: op.color });
+    return mask.to;
+  }, 0);
+  written(end, op.text.length);
+}
+
 function paintText(ctx: Paintable, op: Extract<CardOp, { kind: 'text' }>): void {
   ctx.font = op.font;
   ctx.fillStyle = op.color;
   ctx.textAlign = op.align;
   ctx.direction = op.direction;
+  if (op.rotate === undefined && op.masks !== undefined && op.masks.length > 0) {
+    paintMaskedText(ctx, op, op.masks);
+    return;
+  }
   if (op.rotate === undefined) {
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(op.text, op.x, op.y);
@@ -253,6 +329,29 @@ function paintChain(ctx: Paintable, op: Extract<CardOp, { kind: 'chain' }>, stro
   ctx.restore();
 }
 
+const GLYPH_BOX = 256;
+
+function paintGlyph(ctx: Paintable, op: Extract<CardOp, { kind: 'glyph' }>): void {
+  const path = glyphPathOf(op.glyph);
+  if (path === null) return;
+  ctx.save();
+  ctx.translate(op.x - op.size / 2, op.y - op.size / 2);
+  ctx.scale(op.size / GLYPH_BOX, op.size / GLYPH_BOX);
+  ctx.fillStyle = op.color;
+  ctx.fill(path);
+  ctx.restore();
+}
+
+function paintFade(ctx: Paintable, op: Extract<CardOp, { kind: 'fade' }>): void {
+  const gradient = ctx.createLinearGradient(0, op.y, 0, op.y + op.height);
+  gradient.addColorStop(0, op.from);
+  gradient.addColorStop(1, op.to);
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.roundRect(op.x, op.y, op.width, op.height, [...op.corners]);
+  ctx.fill();
+}
+
 function paintOp(ctx: Paintable, op: CardOp, options: ResolvedOptions): void {
   if (options.progress !== null && (op.kind === 'dot' || op.kind === 'play') && op.still === true) return;
   switch (op.kind) {
@@ -264,6 +363,12 @@ function paintOp(ctx: Paintable, op: CardOp, options: ResolvedOptions): void {
       return;
     case 'wave':
       paintWave(ctx, op, options.progress);
+      return;
+    case 'glyph':
+      paintGlyph(ctx, op);
+      return;
+    case 'fade':
+      paintFade(ctx, op);
       return;
     case 'play': {
       const half = op.size / 2;
@@ -305,15 +410,22 @@ function paintOp(ctx: Paintable, op: CardOp, options: ResolvedOptions): void {
   }
 }
 
-/** Le visuel EN FOND (#9236) : toute la carte en « cover », sous le voile de la palette — droit, comme le fond. */
-function paintBackdrop(ctx: Paintable, layout: CardLayout, sources: readonly (CardSource | null)[]): void {
+/** Ce qui est EN FOND (#9236) : un visuel en « cover », le lecteur d'un son, puis UN voile — droits, comme le fond. */
+function paintBackdrop(ctx: Paintable, layout: CardLayout, options: ResolvedOptions): void {
   const { backdrop } = layout;
-  if (backdrop === null) return;
+  const sound = layout.soundBackdrop ?? null;
+  if (backdrop !== null) paintBackdropVisual(ctx, layout, backdrop, options.sources);
+  for (const op of sound?.ops ?? []) paintOp(ctx, op, options);
+  const veil = sound?.veil ?? backdrop?.veil;
+  if (veil === undefined) return;
+  ctx.fillStyle = veil;
+  ctx.fillRect(0, 0, layout.width, layout.height);
+}
+
+function paintBackdropVisual(ctx: Paintable, layout: CardLayout, backdrop: NonNullable<CardLayout['backdrop']>, sources: readonly (CardSource | null)[]): void {
   const source = sources[backdrop.index] ?? null;
   const size = source === null ? null : sizeOf(source);
   if (source !== null && size !== null && size.width > 0 && size.height > 0) drawFramed(ctx, source, size, backdrop, { x: 0, y: 0, width: layout.width, height: layout.height });
-  ctx.fillStyle = backdrop.veil;
-  ctx.fillRect(0, 0, layout.width, layout.height);
 }
 
 export function paintMessageCard(ctx: Paintable, layout: CardLayout, template: MessageCardTemplate, options: PaintOptions = {}): void {
@@ -323,8 +435,8 @@ export function paintMessageCard(ctx: Paintable, layout: CardLayout, template: M
     return;
   }
   paintBackground(ctx, layout, template.palette);
-  paintBackdrop(ctx, layout, options.sources ?? []);
   const resolved: ResolvedOptions = { sources: options.sources ?? [], progress: options.progress ?? null, strokeFloor: options.strokeFloor ?? 0 };
+  paintBackdrop(ctx, layout, resolved);
   for (const op of layout.fixed ?? []) paintOp(ctx, op, resolved);
   paintWatermark(ctx, layout, template.palette);
   if (layout.tilt === 0) {
@@ -344,7 +456,7 @@ function paintScrollFrame(ctx: Paintable, frame: CardLayout, layout: CardLayout,
   const offset = Math.max(0, Math.min(layout.height - frame.height, options.scrollOffset ?? 0));
   const resolved: ResolvedOptions = { sources: options.sources ?? [], progress: options.progress ?? null, strokeFloor: options.strokeFloor ?? 0 };
   paintBackground(ctx, frame, template.palette);
-  paintBackdrop(ctx, frame, resolved.sources);
+  paintBackdrop(ctx, frame, resolved);
   for (const op of layout.fixed ?? []) paintOp(ctx, op, resolved);
   paintWatermark(ctx, frame, template.palette);
   ctx.save();

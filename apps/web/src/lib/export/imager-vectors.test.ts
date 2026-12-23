@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 
+import clips from '../../../../../packages/shared/fixtures/imager/clip.vectors.json';
 import facets from '../../../../../packages/shared/fixtures/imager/facets.vectors.json';
 import framing from '../../../../../packages/shared/fixtures/imager/framing.vectors.json';
+import identities from '../../../../../packages/shared/fixtures/imager/identity.vectors.json';
+import kinds from '../../../../../packages/shared/fixtures/imager/kind.vectors.json';
 import links from '../../../../../packages/shared/fixtures/imager/link.vectors.json';
 import parts from '../../../../../packages/shared/fixtures/imager/parts.vectors.json';
+import { clipLengths, clipWindow, defaultClipLength, trimClip, type CardClipLength, type CardClipOutput } from './imager-clip';
 import { facetOfTouch, imagerSections, sectionOf, settledFacet, type ImagerFacet, type ImagerFacts, type ImagerTouch } from './imager-facets';
+import { identityOfLegacy, maskParticles, offeredIdentities, paintedName, revealsAuthor, type CardIdentity } from './imager-identity';
+import { cardKindOf, paintedKind, type CardKind, type CardKindBadge } from './imager-kind';
 import { cardLinkFace, cardLinkOf, offeredLinkForms, paintedLinkForm, paintedText, type CardLinkForm } from './imager-link';
 import { offeredParts, pickVisual, togglePart, visibleParts, type ImagerPart } from './imager-parts';
 import { framedBox, pannedFraming, zoomedFraming, type CardBox, type CardFraming } from './message-card-framing';
@@ -86,4 +92,46 @@ describe('cadrer un visuel', () => {
   };
   for (const vector of framing.pans) test(vector._label, () => moved(pannedFraming(vector.framing, vector, vector.pixels, vector.frame), vector));
   for (const vector of framing.zooms) test(vector._label, () => moved(zoomedFraming(vector.framing, vector, vector.pixels, vector.frame), vector));
+});
+
+describe('nommer un auteur, ou le taire', () => {
+  for (const vector of identities.offered) test(vector._label, () => expect(offeredIdentities(vector.handle) as unknown).toEqual(vector.expected));
+  for (const vector of identities.names) {
+    test(vector._label, () => {
+      const painted = paintedName(vector, vector.identity as CardIdentity, identities.anonymousLabel);
+      expect(painted as unknown).toEqual(vector.painted);
+      expect(revealsAuthor(vector.identity as CardIdentity)).toBe(vector.reveals);
+      if (!vector.reveals) expect(JSON.stringify(painted)).not.toContain(vector.name);
+    });
+  }
+  for (const vector of identities.legacy) test(vector._label, () => expect(identityOfLegacy(vector) as string).toBe(vector.expected));
+  test('les particules : le même semis à chaque peinture, dans leur cadre', () => {
+    const { width, height, count, smallest, largest } = identities.particles;
+    const grains = maskParticles(width, height);
+    expect(grains.length).toBe(count);
+    expect(maskParticles(width, height)).toEqual(grains);
+    expect(grains.every((grain) => grain.x >= 0 && grain.x <= width && grain.y >= 0 && grain.y <= height)).toBe(true);
+    expect(maskParticles(smallest.width, smallest.height).length).toBe(smallest.count);
+    expect(maskParticles(largest.width, largest.height).length).toBe(largest.count);
+  });
+});
+
+describe('dire le type du contenu', () => {
+  for (const vector of kinds.kinds) test(vector._label, () => expect(cardKindOf(vector) as unknown).toBe(vector.expected));
+  for (const vector of kinds.badges) test(vector._label, () => expect(paintedKind(vector.kind as CardKind | null, vector.badge as CardKindBadge) as unknown).toEqual(vector.expected));
+});
+
+describe('choisir le passage', () => {
+  for (const vector of clips.lengths) {
+    test(vector._label, () => {
+      expect(clipLengths(vector.output as CardClipOutput, vector.total) as unknown).toEqual(vector.expected);
+      expect(defaultClipLength(vector.output as CardClipOutput, vector.total) as string).toBe(vector.default);
+    });
+  }
+  for (const vector of clips.windows) {
+    test(vector._label, () => expect(clipWindow({ output: vector.output as CardClipOutput, total: vector.total, length: vector.length as CardClipLength, start: vector.start })).toEqual(vector.expected));
+  }
+  for (const vector of clips.trims) {
+    test(vector._label, () => expect(trimClip(vector.window, vector.handle as 'start' | 'end', vector.to, { output: vector.output as CardClipOutput, total: vector.total })).toEqual(vector.expected));
+  }
 });

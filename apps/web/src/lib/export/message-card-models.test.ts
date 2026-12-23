@@ -32,13 +32,13 @@ describe('les maquettes d’export (#18673)', () => {
   });
 
   test('appliquer une maquette garde ce qu’on montre et prend son allure, l’en-tête couché de « Bandeau » compris', () => {
-    const shown = { ...INITIAL_MESSAGE_CARD_FORMAT, showDate: true, anonymizeReply: true };
+    const shown = { ...INITIAL_MESSAGE_CARD_FORMAT, showDate: true, replyIdentity: 'blur' as const };
     const carnet = modelById('carnet');
     const bandeau = modelById('bandeau');
     if (carnet === null || bandeau === null) throw new Error('maquettes absentes');
     const format = applyModel(carnet, shown);
     expect(format.showDate).toBe(true);
-    expect(format.anonymizeReply).toBe(true);
+    expect(format.replyIdentity).toBe('blur');
     expect(format.model).toBe('carnet');
     expect(format.template).toBe('manuscrit.plume.fil');
     expect(format.authorsAt).toBe('end');

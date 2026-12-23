@@ -22,7 +22,7 @@ export function postImageRequestOf(model: PostImagingInput & Pick<FeedCardModel,
   if (imaging.kind === 'hidden') return null;
   return {
     key: `post:${model.id}`,
-    subject: imaging.subject,
+    subject: { ...imaging.subject, kind: model.isReel ? 'reel' : 'post' },
     scene: imaging.scene === null ? null : bare(postExportSubject({ id: model.id, isReel: model.isReel, scene: imaging.scene, author: model.author })),
   };
 }
@@ -41,7 +41,7 @@ export function storyImageRequestOf(story: StoryPlaybackStory | undefined, prefe
     text: caption?.text.trim() ?? '',
     handle: nonBlank(author?.username)?.replace(/^@+/, '') ?? null,
   };
-  return { key: `story:${story.id}`, subject: { quoted: null, reply, sentAt: new Date(story.createdAt), quotedAt: null, media: [] }, scene };
+  return { key: `story:${story.id}`, subject: { kind: 'story', quoted: null, reply, sentAt: new Date(story.createdAt), quotedAt: null, media: [] }, scene };
 }
 
 /** Le média d'un commentaire, ouvert en plein écran — la pièce seule, signée par l'auteur du commentaire. */
@@ -59,5 +59,5 @@ export function commentMediaImageRequestOf(params: {
   const media = authoredBy(servedCardMediaOf([params.piece], null), mediaAuthorOf(reply, false));
   if (media.length === 0) return null;
   const sentAt = params.createdAt === undefined || params.createdAt === null ? new Date() : new Date(params.createdAt);
-  return { key: `comment:${params.commentId}:${params.piece.id}`, subject: { quoted: null, reply, sentAt, quotedAt: null, media }, scene: null };
+  return { key: `comment:${params.commentId}:${params.piece.id}`, subject: { kind: 'comment', quoted: null, reply, sentAt, quotedAt: null, media }, scene: null };
 }

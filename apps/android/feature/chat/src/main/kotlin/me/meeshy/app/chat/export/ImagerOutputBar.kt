@@ -2,19 +2,26 @@ package me.meeshy.app.chat.export
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import java.text.NumberFormat
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.PermissionNature
@@ -22,6 +29,7 @@ import me.meeshy.ui.component.export.ExportAnnouncer
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyButtonPair
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshySegmented
 import me.meeshy.ui.component.kit.MeeshySegmentedOption
 import me.meeshy.ui.component.kit.MeeshySegmentedTone
@@ -52,27 +60,37 @@ internal fun ImagerNotice(state: CardExportState) {
 }
 
 /**
- * LA SORTIE — image ou vidéo quand la carte défile, puis partager ou enregistrer. Demandée avant que la carte soit prête, elle
- * est RETENUE et part d'elle-même : l'aperçu d'une adresse ne la retient jamais plus de deux secondes.
+ * LA SORTIE — image, GIF ou vidéo selon ce que la carte anime, puis partager ou enregistrer. Demandée avant que la carte soit prête, elle
+ * est RETENUE et part d'elle-même : l'aperçu d'une adresse ne la retient jamais plus de deux secondes. Une sortie
+ * animée dit où elle en est et s'annule.
  */
 @Composable
-internal fun ImagerOutputBar(state: CardExportState, permissions: PermissionFlow, announcer: ExportAnnouncer, onDismiss: () -> Unit) {
+internal fun ImagerOutputBar(
+    state: CardExportState,
+    card: ImagerCard,
+    permissions: PermissionFlow,
+    announcer: ExportAnnouncer,
+    onStart: () -> Unit,
+    job: suspend () -> CardMotionJob?,
+    onDismiss: () -> Unit,
+) {
+    val moving = state.movingOf(card)
     Column(Modifier.fillMaxWidth().padding(bottom = MeeshySpacing.md), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        if (state.scrollPlan != null) {
+        if (moving.outputs.size > 1) {
             MeeshySegmented(
                 label = stringResource(R.string.export_card_output_label),
-                selected = state.video,
-                onSelect = state::chooseVideo,
-                options = listOf(
-                    MeeshySegmentedOption(false, stringResource(R.string.export_card_output_image)),
-                    MeeshySegmentedOption(true, stringResource(R.string.export_card_output_video)),
-                ),
+                selected = moving.output,
+                onSelect = { state.chooseOutput(it, card) },
+                options = moving.outputs.map { MeeshySegmentedOption(it, CardLabels.output(it)) },
                 tone = MeeshySegmentedTone.Theme,
                 enabled = state.pending == null,
             )
         }
-        state.progress?.let { done -> LinearProgressIndicator(progress = { done.toFloat() }, modifier = Modifier.fillMaxWidth()) }
-        val send = rememberSend(state, permissions, announcer, onDismiss)
+        val send = rememberSend(state, moving.output, permissions, announcer, onStart, job, onDismiss)
+        if (state.pending != null && moving.animates) {
+            ExportProgress(state)
+            return@Column
+        }
         val enabled = state.pending == null && !state.failed
         MeeshyButtonPair(
             primary = { m ->
@@ -102,7 +120,33 @@ internal fun ImagerOutputBar(state: CardExportState, permissions: PermissionFlow
 }
 
 @Composable
-private fun rememberSend(state: CardExportState, permissions: PermissionFlow, announcer: ExportAnnouncer, onDismiss: () -> Unit): (CardOutcome) -> Unit {
+private fun ColumnScope.ExportProgress(state: CardExportState) {
+    val done = state.progress ?: 0.0
+    val percent = remember { NumberFormat.getPercentInstance(Locale.getDefault()) }
+    Text(
+        percent.format(done), color = MeeshyTheme.tokens.textPrimary, style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.align(Alignment.CenterHorizontally).clearAndSetSemantics { },
+    )
+    LinearProgressIndicator(progress = { done.toFloat() }, modifier = Modifier.fillMaxWidth())
+    MeeshyButton(
+        title = stringResource(R.string.imager_motion_cancel),
+        onClick = { state.exporting?.cancel() },
+        icon = MeeshyIcons.Close,
+        kind = MeeshyButtonKind.Tinted,
+        width = MeeshyButtonWidth.Fill,
+    )
+}
+
+@Composable
+private fun rememberSend(
+    state: CardExportState,
+    output: CardOutputKind,
+    permissions: PermissionFlow,
+    announcer: ExportAnnouncer,
+    onStart: () -> Unit,
+    job: suspend () -> CardMotionJob?,
+    onDismiss: () -> Unit,
+): (CardOutcome) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberMeeshyHaptics()
@@ -122,27 +166,47 @@ private fun rememberSend(state: CardExportState, permissions: PermissionFlow, an
         onDismiss()
     }
     suspend fun deliver(wanted: CardOutcome): Result<Unit> {
-        val input = state.inputFor(state.format)
-        val pictures = state.painted
+        val format = when (output) {
+            CardOutputKind.IMAGE -> {
+                val input = state.inputFor(state.format)
+                return if (wanted == CardOutcome.GALLERY) CardOutput.saveToGallery(context, input, state.painted) else CardOutput.share(context, input, shareTitle, state.painted)
+            }
+            CardOutputKind.GIF -> CardMotionFormat.GIF
+            CardOutputKind.VIDEO -> CardMotionFormat.VIDEO
+        }
+        val built = job() ?: return Result.failure(IllegalStateException("media"))
         val onProgress: (Double) -> Unit = { done -> scope.launch { if (state.pending != null) state.progress = done } }
-        val asVideo = state.video && state.scrollPlan != null
-        return when {
-            wanted == CardOutcome.GALLERY && asVideo -> CardVideoOutput.saveToGallery(context, input, state.speed, pictures, onProgress)
-            wanted == CardOutcome.GALLERY -> CardOutput.saveToGallery(context, input, pictures)
-            asVideo -> CardVideoOutput.share(context, input, state.speed, shareTitle, pictures, onProgress)
-            else -> CardOutput.share(context, input, shareTitle, pictures)
+        return if (wanted == CardOutcome.GALLERY) {
+            CardMotionOutput.saveToGallery(context, built, format, onProgress)
+        } else {
+            CardMotionOutput.share(context, built, format, shareTitle, onProgress)
         }
     }
     return { wanted ->
         state.pending = wanted
         state.outcome = null
-        scope.launch {
-            val allowed = wanted != CardOutcome.GALLERY || permissions.ensure(PermissionNature.PHOTO_LIBRARY_ADD, announcesRefusal = false)
-            when {
-                !allowed -> finish(CardOutcome.DENIED)
-                !state.awaitSendable() -> finish(CardOutcome.FAILED)
-                else -> finish(if (deliver(wanted).isSuccess) wanted else CardOutcome.FAILED)
+        onStart()
+        state.exporting = scope.launch {
+            try {
+                val allowed = wanted != CardOutcome.GALLERY || permissions.ensure(PermissionNature.PHOTO_LIBRARY_ADD, announcesRefusal = false)
+                when {
+                    !allowed -> finish(CardOutcome.DENIED)
+                    !state.awaitSendable() -> finish(CardOutcome.FAILED)
+                    else -> finish(if (attempted { deliver(wanted) }.isSuccess) wanted else CardOutcome.FAILED)
+                }
+            } finally {
+                state.pending = null
+                state.progress = null
             }
         }
     }
+}
+
+/** Un export qui casse se dit ; une annulation n'est pas un échec, elle remonte. */
+private suspend fun attempted(work: suspend () -> Result<Unit>): Result<Unit> = try {
+    work()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+    Result.failure(failure)
 }

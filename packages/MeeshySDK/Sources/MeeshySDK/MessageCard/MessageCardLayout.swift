@@ -30,12 +30,22 @@ public struct MessageCardPart: Equatable, Sendable {
     /// (#10915) — vide : un texte simple. `text` reste le texte entier (les
     /// entrées mises bout à bout) : il décide, lui, de ce que la carte montre.
     public let thread: [MessageCardThreadLine]
+    /// Le masque de l'auteur : `author` n'est alors que le mot du catalogue (#26087).
+    public let mask: ImagerNameMask?
+    /// `author` titre un fil (« Fil de commentaires ») : ce n'est le nom de personne.
+    public let heading: Bool
 
-    public init(author: String, text: String, handle: String? = nil, thread: [MessageCardThreadLine] = []) {
+    /// Le bloc porte une ligne de nom — vide : l'auteur est masqué.
+    var isNamed: Bool { !author.isEmpty }
+
+    public init(author: String, text: String, handle: String? = nil, thread: [MessageCardThreadLine] = [],
+                heading: Bool = false, mask: ImagerNameMask? = nil) {
         self.author = author
         self.text = text
         self.handle = MessageCardText.nonBlank(handle.map { String($0.drop(while: { $0 == "@" })) })
         self.thread = thread
+        self.heading = heading
+        self.mask = mask
     }
 }
 
@@ -69,6 +79,8 @@ public struct MessageCardInput: Equatable, Sendable {
     public var framings: [String: MessageCardFraming] = [:]
     /// Le lien de la réponse, peint à part et déjà retiré de son texte (#25964) — `nil` : aucun.
     public var webLink: MessageCardWebLink?
+    /// La pastille du type, en tête de carte (#26087) — `nil` : aucune.
+    public var kind: MessageCardKindMark?
 
     public init(quoted: MessageCardPart?, reply: MessageCardPart, template: MessageCardTemplateID, handle: String?,
                 title: String? = nil, date: String? = nil, showAuthors: Bool = true,
@@ -118,6 +130,7 @@ public struct MessageCardInput: Equatable, Sendable {
         copy.backdrop = backdrop
         copy.framings = framings
         copy.webLink = webLink
+        copy.kind = kind
         return copy
     }
 }
@@ -170,6 +183,13 @@ public struct MessageCardRectOp: Equatable, Sendable {
     public var corners: MessageCardCorners = .all
 }
 
+/// Un voile vertical : `color` contre un bord, rien contre l'autre.
+public struct MessageCardFadeOp: Equatable, Sendable {
+    public let rect: MessageCardRectOp
+    /// Le bord du haut porte la couleur ; sinon celui du bas.
+    public let fromTop: Bool
+}
+
 /// Un trait horizontal — interrompu par un cercle au milieu quand `radius` > 0.
 public struct MessageCardSeparatorOp: Equatable, Sendable {
     public let x1: Double
@@ -212,9 +232,10 @@ public struct MessageCardMediaOp: Equatable, Sendable {
 
 public enum MessageCardGlyph: String, Sendable {
     case play, note, chain
+    case post, reel, story, mood, comment, heart, bookmark
 }
 
-/// Un pictogramme dessiné (lecture, note, chaîne d'un lien) — centré sur (x, y), inscrit dans `size`.
+/// Un pictogramme (lecture, note, chaîne d'un lien, type d'un contenu, ses compteurs) — centré sur (x, y), inscrit dans `size`.
 public struct MessageCardGlyphOp: Equatable, Sendable {
     public let glyph: MessageCardGlyph
     public let x: Double
@@ -233,11 +254,15 @@ public struct MessageCardGroupOp: Equatable, Sendable {
 
 public enum MessageCardOp: Equatable, Sendable {
     case text(MessageCardTextOp)
+    /// Un nom masqué et ce que sa ligne écrit autour (#26087).
+    case mask(MessageCardMaskOp)
     /// Un filet plein, aux bouts arrondis.
     case bar(MessageCardRectOp)
     case separator(MessageCardSeparatorOp)
     /// Une bulle : un rectangle arrondi sous un bloc de texte.
     case panel(MessageCardRectOp)
+    /// Un voile qui s'éteint vers son autre bord.
+    case fade(MessageCardFadeOp)
     case dot(MessageCardDotOp)
     case media(MessageCardMediaOp)
     case glyph(MessageCardGlyphOp)
@@ -247,10 +272,11 @@ public enum MessageCardOp: Equatable, Sendable {
 /// Les PARTIES d'une carte qu'un geste peut désigner sur l'aperçu : l'en-tête,
 /// la citation, la liaison, la réponse, ses médias, la transcription d'un
 /// vocal (#8979), le lien peint à part (`webLink`, #25964 — `link` est la
-/// liaison) — et le fond, partout ailleurs. Le filigrane n'en est pas une : il
+/// liaison), la pastille du type et les deux lignes de nom (#26087) — et le
+/// fond, partout ailleurs. Le filigrane n'en est pas une : il
 /// signe toujours la carte.
 public enum MessageCardPartID: String, CaseIterable, Sendable {
-    case header, quote, link, reply, media, transcript, webLink, background
+    case header, quote, link, reply, media, transcript, webLink, kind, author, quotedAuthor, background
 }
 
 /// La zone d'une partie, en pixels de la carte.
@@ -296,6 +322,8 @@ public struct MessageCardLayout: Equatable, Sendable {
     /// Une carte SANS PLAFOND (#18671) : la hauteur du format, la fenêtre sous
     /// laquelle la vidéo fait défiler la carte — `nil` pour une carte au format.
     public var viewportHeight: Double?
+    /// La ligne du nom de chaque bloc (#26087) — DANS la zone de son bloc, on la touche avant lui.
+    public var nameRegions: [MessageCardRegion] = []
 
     public static let cardWidth: Double = 1080
     public static let minHeight: Double = 1080
@@ -328,7 +356,7 @@ public struct MessageCardLayout: Equatable, Sendable {
             ops: ops.map { Self.legible($0, floor: floor) },
             regions: regions, watermark: watermark, truncated: truncated,
             crowdedByMedia: crowdedByMedia, mediaScaleLimit: mediaScaleLimit,
-            viewportHeight: viewportHeight
+            viewportHeight: viewportHeight, nameRegions: nameRegions
         )
     }
 

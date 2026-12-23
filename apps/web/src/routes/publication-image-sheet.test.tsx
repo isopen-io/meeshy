@@ -107,8 +107,13 @@ describe('PublicationImageSheet — « Imager » une publication dans l’atelie
     const { loaded, painted } = await mountSheet(requestOf(SCENE), async () => ({ blob: new Blob(['v'], { type: 'video/webm' }), mimeType: 'video/webm' }));
     await mounter.settle();
     const items = loaded.at(-1) ?? [];
-    expect(items.map((item) => [item.id, item.url, item.card.kind, item.hero])).toEqual([['scene-post:p1', 'blob:scene-render', 'video', true]]);
+    expect(items.map((item) => [item.id, item.url, item.card.kind, item.hero])).toEqual([['scene-post:p1', 'blob:scene-render', 'video', undefined]]);
     expect(painted.at(-1)?.media?.length).toBe(1);
+    await mounter.click(document.querySelector('[data-export-section="media"]'));
+    await mounter.click(document.querySelector('[data-export-media-layout="backdrop"]'));
+    await mounter.settle();
+    expect([painted.at(-1)?.mediaLayout, painted.at(-1)?.heroMedia]).toEqual(['backdrop', null]);
+    expect(document.querySelector('[data-export-output="video"]')).not.toBeNull();
   });
 
   test('un post simple s’ouvre prêt, sans rendu de scène', async () => {

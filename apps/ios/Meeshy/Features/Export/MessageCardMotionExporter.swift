@@ -6,12 +6,65 @@ import UIKit
 import MeeshySDK
 import MeeshyUI
 
-/// Où une carte animée trouve ce qui bouge : la vidéo dont chaque image
-/// remplace le poster, et la piste son posée sous la vidéo.
-struct MessageCardMotionSource: Sendable {
-    let videoFile: URL?
-    let videoID: String?
-    let audioFile: URL?
+/// Où une carte animée trouve ce qui bouge : ses vidéos, dont chaque image
+/// remplace le poster, et la piste posée sous la carte.
+nonisolated struct MessageCardMotionSource: Sendable {
+    nonisolated struct Video: Sendable {
+        let id: String
+        let file: URL
+        /// Elle suit l'extrait ; les autres bouclent sous lui, muettes.
+        let leads: Bool
+    }
+
+    let videos: [Video]
+    /// Ce qu'on entend — `nil` : la carte est muette.
+    let sound: URL?
+}
+
+/// Une vidéo de la carte, lue image par image. Le générateur n'est lu que par
+/// une tâche, une image après l'autre : jamais deux appels à la fois.
+nonisolated struct MessageCardMotionTrack {
+    let id: String
+    let generator: AVAssetImageGenerator
+    /// Où elle commence, en secondes.
+    let start: Double
+    /// La durée sur laquelle elle boucle — `nil` : elle suit l'extrait.
+    let loop: Double?
+
+    func moment(at time: Double) -> CMTime {
+        let seconds = start + time
+        return CMTime(seconds: loop.map { seconds.truncatingRemainder(dividingBy: $0) } ?? seconds, preferredTimescale: 600)
+    }
+
+    static func opened(_ source: MessageCardMotionSource, start: Double, framesPerSecond: Double, maxSize: CGSize) async -> [MessageCardMotionTrack] {
+        var tracks: [MessageCardMotionTrack] = []
+        for video in source.videos {
+            let asset = AVURLAsset(url: video.file)
+            var loop: Double?
+            if !video.leads {
+                guard let length = try? await asset.load(.duration), length.seconds.isFinite, length.seconds > 0 else { continue }
+                loop = length.seconds
+            }
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = maxSize
+            let tolerance = CMTime(seconds: 0.5 / framesPerSecond, preferredTimescale: 600)
+            generator.requestedTimeToleranceBefore = tolerance
+            generator.requestedTimeToleranceAfter = tolerance
+            tracks.append(MessageCardMotionTrack(id: video.id, generator: generator, start: video.leads ? start : 0, loop: loop))
+        }
+        return tracks
+    }
+
+    static func pictures(of tracks: [MessageCardMotionTrack], at time: Double, over pictures: MessageCardPictures) async -> MessageCardPictures {
+        var painted = pictures
+        for track in tracks {
+            if let still = await MessageCardMotionExporter.still(from: track.generator, at: track.moment(at: time)) {
+                painted = painted.replacing(track.id, with: still)
+            }
+        }
+        return painted
+    }
 }
 
 /// **UNE CARTE « IMAGINE » QUI BOUGE** (#8692, premier jet) — la même carte,
@@ -21,11 +74,14 @@ struct MessageCardMotionSource: Sendable {
 ///   l'image de la vidéo au même instant de l'EXTRAIT choisi ;
 /// - un SON fait avancer sa représentation au VRAI temps écoulé (les barres
 ///   jouées s'allument, le minuteur compte, le spectre danse, la phrase dite
-///   se surligne), et sa piste — coupée à l'extrait — est posée sous la vidéo (#8979).
+///   se surligne), et sa piste — coupée à l'extrait — est posée sous la vidéo (#8979) ;
+/// - une vidéo choisie en FOND joue sous le voile, cadrée ; quand un autre média
+///   mène l'extrait, elle boucle, muette (#26087).
 ///
 /// Un GIF est écrit par ImageIO, une vidéo par `AVAssetWriter` (H.264), puis
-/// assemblée avec sa piste par `AVAssetExportSession`. Toujours appelé HORS du
-/// MainActor ; l'annulation de la tâche arrête l'encodage à l'image suivante.
+/// assemblée avec sa piste par `AVAssetExportSession`. Chaque image est écrite
+/// puis oubliée. Hors du MainActor ; l'annulation de la tâche arrête l'encodage
+/// à l'image suivante et efface le fichier commencé.
 nonisolated enum MessageCardMotionExporter {
 
     enum Failure: Error {
@@ -35,7 +91,17 @@ nonisolated enum MessageCardMotionExporter {
         case mux(Error?)
     }
 
+    private nonisolated struct Film {
+        let input: MessageCardInput
+        let pictures: MessageCardPictures
+        let plan: MessageCardMotionPlan
+        let pixels: (width: Int, height: Int)
+        let tracks: [MessageCardMotionTrack]
+        let progress: @Sendable (Double) -> Void
+    }
+
     /// - Parameter progress: appelé à chaque image, de 0 à 1 — jamais sur le MainActor.
+    @concurrent
     static func export(
         input: MessageCardInput,
         pictures: MessageCardPictures,
@@ -44,31 +110,31 @@ nonisolated enum MessageCardMotionExporter {
         progress: @escaping @Sendable (Double) -> Void
     ) async throws -> URL {
         let size = MessageCardRenderer.size(of: input)
-        let pixels = plan.pixelSize(width: Double(size.width), height: Double(size.height))
-        let generator = source.videoFile.map { file -> AVAssetImageGenerator in
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 1080, height: 1080)
-            let tolerance = CMTime(seconds: 0.5 / plan.fps, preferredTimescale: 600)
-            generator.requestedTimeToleranceBefore = tolerance
-            generator.requestedTimeToleranceAfter = tolerance
-            return generator
-        }
-        switch plan.output {
-        case .gif:
-            return try await writeGIF(input: input, pictures: pictures, plan: plan, pixels: pixels, generator: generator, videoID: source.videoID, progress: progress)
-        case .video:
-            let silent = try await writeVideo(input: input, pictures: pictures, plan: plan, pixels: pixels, generator: generator, videoID: source.videoID, progress: progress)
-            guard let track = source.audioFile ?? source.videoFile else { return silent }
-            return try await mux(video: silent, soundFrom: track, startingAt: plan.start)
-        case .image:
-            throw Failure.unsupported
+        let film = Film(
+            input: input, pictures: pictures, plan: plan,
+            pixels: plan.pixelSize(width: Double(size.width), height: Double(size.height)),
+            tracks: await MessageCardMotionTrack.opened(source, start: plan.start, framesPerSecond: plan.fps, maxSize: CGSize(width: 1080, height: 1920)),
+            progress: progress
+        )
+        let url = temporaryURL(plan.output)
+        do {
+            switch plan.output {
+            case .image: throw Failure.unsupported
+            case .gif: try await writeGIF(film, to: url)
+            case .video: try await writeVideo(film, to: url)
+            }
+            guard plan.output == .video, let sound = source.sound else { return url }
+            let heard = try await mux(video: url, soundFrom: sound, startingAt: plan.start)
+            if heard != url { try? FileManager.default.removeItem(at: url) }
+            return heard
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
         }
     }
 
     // MARK: - Images
 
-    /// L'image `index` de la carte, à l'instant où elle s'affiche : la vidéo donne son image du même instant de l'extrait.
     /// Une image de la vidéo à `time`. Le générateur n'est lu que par la tâche
     /// d'encodage, une image après l'autre : jamais deux appels à la fois.
     static func still(from generator: AVAssetImageGenerator, at time: CMTime) async -> CGImage? {
@@ -76,26 +142,13 @@ nonisolated enum MessageCardMotionExporter {
         return try? await sequentialGenerator.image(at: time).image
     }
 
-    private static func frame(
-        _ index: Int,
-        input: MessageCardInput,
-        pictures: MessageCardPictures,
-        plan: MessageCardMotionPlan,
-        pixels: (width: Int, height: Int),
-        generator: AVAssetImageGenerator?,
-        videoID: String?
-    ) async throws -> CGImage {
+    /// L'image `index` de la carte, à l'instant où elle s'affiche : chaque vidéo donne son image du même instant.
+    private static func frame(_ index: Int, of film: Film) async throws -> CGImage {
         try Task.checkCancellation()
-        var painted = pictures
-        if let generator, let videoID {
-            let time = CMTime(seconds: plan.start + plan.time(ofFrame: index), preferredTimescale: 600)
-            if let still = await still(from: generator, at: time) {
-                painted = pictures.replacing(videoID, with: still)
-            }
-        }
-        let moment = input.at(time: plan.time(ofFrame: index))
+        let time = film.plan.time(ofFrame: index)
+        let painted = await MessageCardMotionTrack.pictures(of: film.tracks, at: time, over: film.pictures)
         let rendered = autoreleasepool {
-            MessageCardRenderer.frame(moment, pictures: painted, pixelWidth: pixels.width, pixelHeight: pixels.height)
+            MessageCardRenderer.frame(film.input.at(time: time), pictures: painted, pixelWidth: film.pixels.width, pixelHeight: film.pixels.height)
         }
         guard let rendered else { throw Failure.frame }
         return rendered
@@ -109,16 +162,8 @@ nonisolated enum MessageCardMotionExporter {
 
     // MARK: - GIF
 
-    private static func writeGIF(
-        input: MessageCardInput,
-        pictures: MessageCardPictures,
-        plan: MessageCardMotionPlan,
-        pixels: (width: Int, height: Int),
-        generator: AVAssetImageGenerator?,
-        videoID: String?,
-        progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> URL {
-        let url = temporaryURL(.gif)
+    private static func writeGIF(_ film: Film, to url: URL) async throws {
+        let plan = film.plan
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, plan.frameCount, nil) else {
             throw Failure.writer(nil)
         }
@@ -126,26 +171,17 @@ nonisolated enum MessageCardMotionExporter {
         CGImageDestinationSetProperties(destination, loop as CFDictionary)
         let delay = [kCGImagePropertyGIFDictionary as String: [kCGImagePropertyGIFDelayTime as String: 1 / plan.fps]]
         for index in 0..<plan.frameCount {
-            let image = try await frame(index, input: input, pictures: pictures, plan: plan, pixels: pixels, generator: generator, videoID: videoID)
+            let image = try await frame(index, of: film)
             CGImageDestinationAddImage(destination, image, delay as CFDictionary)
-            progress(Double(index + 1) / Double(plan.frameCount))
+            film.progress(Double(index + 1) / Double(plan.frameCount))
         }
         guard CGImageDestinationFinalize(destination) else { throw Failure.writer(nil) }
-        return url
     }
 
     // MARK: - Vidéo
 
-    private static func writeVideo(
-        input: MessageCardInput,
-        pictures: MessageCardPictures,
-        plan: MessageCardMotionPlan,
-        pixels: (width: Int, height: Int),
-        generator: AVAssetImageGenerator?,
-        videoID: String?,
-        progress: @escaping @Sendable (Double) -> Void
-    ) async throws -> URL {
-        let url = temporaryURL(.video)
+    private static func writeVideo(_ film: Film, to url: URL) async throws {
+        let pixels = film.pixels
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         writer.shouldOptimizeForNetworkUse = true
         let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -168,29 +204,26 @@ nonisolated enum MessageCardMotionExporter {
         // Objective-C qu'aucun `catch` Swift ne rattrape (#7004).
         guard writer.startWriting() else { throw Failure.writer(writer.error) }
         writer.startSession(atSourceTime: .zero)
-        for index in 0..<plan.frameCount {
-            let image: CGImage
-            do {
-                image = try await frame(index, input: input, pictures: pictures, plan: plan, pixels: pixels, generator: generator, videoID: videoID)
-            } catch {
-                writer.cancelWriting()
-                throw error
+        do {
+            for index in 0..<film.plan.frameCount {
+                let image = try await frame(index, of: film)
+                while !writerInput.isReadyForMoreMediaData {
+                    guard writer.status == .writing else { throw Failure.writer(writer.error) }
+                    try await Task.sleep(for: .milliseconds(4))
+                }
+                guard let buffer = pixelBuffer(from: image, width: pixels.width, height: pixels.height) else { throw Failure.frame }
+                let time = CMTime(value: CMTimeValue(index), timescale: CMTimeScale(film.plan.fps.rounded()))
+                guard adaptor.append(buffer, withPresentationTime: time) else { throw Failure.writer(writer.error) }
+                film.progress(Double(index + 1) / Double(film.plan.frameCount))
             }
-            while !writerInput.isReadyForMoreMediaData {
-                try await Task.sleep(for: .milliseconds(4))
-            }
-            guard let buffer = pixelBuffer(from: image, width: pixels.width, height: pixels.height) else {
-                writer.cancelWriting()
-                throw Failure.frame
-            }
-            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(index), timescale: CMTimeScale(plan.fps.rounded())))
-            progress(Double(index + 1) / Double(plan.frameCount))
+        } catch {
+            writer.cancelWriting()
+            throw error
         }
         writerInput.markAsFinished()
-        writer.endSession(atSourceTime: CMTime(seconds: plan.duration, preferredTimescale: 600))
+        writer.endSession(atSourceTime: CMTime(seconds: film.plan.duration, preferredTimescale: 600))
         await writer.finishWriting()
         guard writer.status == .completed else { throw Failure.writer(writer.error) }
-        return url
     }
 
     static func pixelBuffer(from image: CGImage, width: Int, height: Int) -> CVPixelBuffer? {
@@ -247,8 +280,11 @@ nonisolated enum MessageCardMotionExporter {
         session.outputFileType = .mp4
         session.shouldOptimizeForNetworkUse = true
         await session.export()
-        guard session.status == .completed else { throw Failure.mux(session.error) }
-        try? FileManager.default.removeItem(at: video)
+        guard session.status == .completed, !Task.isCancelled else {
+            try? FileManager.default.removeItem(at: url)
+            try Task.checkCancellation()
+            throw Failure.mux(session.error)
+        }
         return url
     }
 }

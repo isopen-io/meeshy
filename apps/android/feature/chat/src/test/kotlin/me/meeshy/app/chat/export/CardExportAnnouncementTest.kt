@@ -28,7 +28,7 @@ class CardExportAnnouncementTest {
             .associate { it.name to it.readText() }
 
         sources.forEach { (name, text) -> assertWithMessage(name).that(text).doesNotContain("Toast.") }
-        assertThat(sources.getValue("CardExportSheet.kt")).contains("rememberExportAnnouncer()")
+        assertThat(sources.getValue("ImagerWorkshop.kt")).contains("rememberExportAnnouncer()")
     }
 
     @Test

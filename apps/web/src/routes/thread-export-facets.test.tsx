@@ -116,30 +116,61 @@ describe('Contenu', () => {
     expect(valuesOf(host, 'option')).toEqual(['showDate', 'showTimes']);
   });
 
-  test('chaque auteur s’anonymise séparément, et le filigrane reste', async () => {
+  test('chaque auteur se masque séparément, et le filigrane reste', async () => {
     const { host, harness } = await mountSheet();
-    await openFacet(host, 'names');
-    await tap(host, '[data-export-option="anonymizeQuoted"]');
+    await openFacet(host, 'quotedName');
+    await tap(host, '[data-export-identity="anonymous"]');
     expect([harness.painted.at(-1)?.quoted?.author, harness.painted.at(-1)?.reply.author]).toEqual(['Anonyme', 'Jacques']);
-    await tap(host, '[data-export-option="anonymizeReply"]');
+    await openFacet(host, 'names');
+    await tap(host, '[data-export-identity="anonymous"]');
     const both = harness.painted.at(-1);
     expect([both?.quoted?.author, both?.reply.author, both?.handle]).toEqual(['Anonyme', 'Anonyme', 'jacques']);
   });
 
-  test('sans citation, son anonymat ne s’offre pas ; sans les noms, aucun', async () => {
+  test('sans citation, son auteur ne se règle pas ; sans nom, la signature non plus', async () => {
     const alone = await mountSheet({ subject: { ...subject, quoted: null } });
     await openFacet(alone.host, 'names');
-    expect(valuesOf(alone.host, 'option')).toEqual(['showAuthors', 'usePseudonyms', 'anonymizeReply']);
-    await tap(alone.host, '[data-export-option="showAuthors"]');
-    expect(alone.harness.painted.at(-1)?.showAuthors).toBe(false);
-    expect(valuesOf(alone.host, 'option')).toEqual(['showAuthors']);
+    expect(facetsOf(alone.host)).toEqual(['parts', 'names', 'signature']);
+    expect(valuesOf(alone.host, 'identity')).toEqual(['name', 'handle', 'anonymous', 'blur', 'strike', 'particles', 'hidden']);
+    await tap(alone.host, '[data-export-identity="hidden"]');
+    expect(alone.harness.painted.at(-1)?.reply.author).toBe('');
     expect(facetsOf(alone.host)).toEqual(['parts', 'names']);
+  });
+
+  test('flouté, barré ou en particules : le nom peint n’est jamais le vrai', async () => {
+    const { host, harness } = await mountSheet();
+    await openFacet(host, 'names');
+    for (const mask of ['blur', 'strike', 'particles'] as const) {
+      await tap(host, `[data-export-identity="${mask}"]`);
+      expect(harness.painted.at(-1)?.reply.mask).toBe(mask);
+      expect(JSON.stringify(harness.painted.at(-1)?.reply)).not.toContain('Jacques');
+    }
+  });
+
+  test('sans pseudo connu, « Pseudo » ne s’offre pas', async () => {
+    const { host } = await mountSheet({ subject: { ...subject, reply: { ...subject.reply, handle: null } } });
+    await openFacet(host, 'names');
+    expect(valuesOf(host, 'identity')).not.toContain('handle');
+  });
+
+  test('une publication montre son type en icône, en mot ou les deux ; un message n’en a pas', async () => {
+    expect(facetsOf((await mountSheet()).host)).not.toContain('kind');
+    const { host, harness } = await mountSheet({ subject: { ...subject, kind: 'reel' } });
+    expect(harness.painted[0]?.kind).toBeUndefined();
+    await openFacet(host, 'kind');
+    expect(valuesOf(host, 'kind-badge')).toEqual(['none', 'label', 'icon', 'full']);
+    await tap(host, '[data-export-kind-badge="full"]');
+    expect(harness.painted.at(-1)?.kind).toEqual({ kind: 'reel', icon: true, label: 'Réel' });
+    await tap(host, '[data-export-kind-badge="icon"]');
+    expect(harness.painted.at(-1)?.kind).toEqual({ kind: 'reel', icon: true, label: null });
   });
 
   test('le pseudo au lieu du nom, et les noms signés à la fin', async () => {
     const { host, harness } = await mountSheet();
     await openFacet(host, 'names');
-    await tap(host, '[data-export-option="usePseudonyms"]');
+    await tap(host, '[data-export-identity="handle"]');
+    await openFacet(host, 'quotedName');
+    await tap(host, '[data-export-identity="handle"]');
     await openFacet(host, 'signature');
     await tap(host, '[data-export-authors-at="end"]');
     const last = harness.painted.at(-1);
@@ -273,11 +304,12 @@ describe('Médias', () => {
     expect(host.querySelector('[data-export-media-retry]')).not.toBeNull();
   });
 
-  test('le son : ses quatre représentations, sans rien d’autre à régler', async () => {
+  test('le son : ses quatre représentations, au-dessus, en dessous ou en fond', async () => {
     const { host, harness } = await mountSheet({ subject: withVoice });
     await openSection(host, 'media');
-    expect(openedFacet(host)).toBe('sound');
-    expect(host.querySelector('[data-export-media-layout]')).toBeNull();
+    expect(facetsOf(host)).toEqual(['mediaPlace', 'sound']);
+    expect(valuesOf(host, 'media-layout')).toEqual(['above', 'below', 'backdrop']);
+    await openFacet(host, 'sound');
     expect(valuesOf(host, 'audio-style')).toEqual(['onde', 'spectre', 'pastille', 'etiquette']);
     await tap(host, '[data-export-audio-style="pastille"]');
     expect(harness.painted.at(-1)?.audioStyle).toBe('pastille');
@@ -392,8 +424,8 @@ describe('les sorties', () => {
     };
     const { host } = await mountSheet({
       subject: twoClips,
-      recordMotion: async ({ item, index }) => {
-        recorded.push(`${item.id}@${index}`);
+      recordMotion: async ({ clip }) => {
+        recorded.push(`${clip?.item.id}@${clip?.index}`);
         return new Blob(['v'], { type: 'video/mp4' });
       },
     });
@@ -417,8 +449,8 @@ describe('les sorties', () => {
     const { host, harness } = await mountSheet({
       subject: withVoice,
       delivery: 'expired',
-      recordMotion: async ({ output, item }) => {
-        recorded.push(`${output}:${item.id}`);
+      recordMotion: async ({ output, clip }) => {
+        recorded.push(`${output}:${clip?.item.id}`);
         return new Blob(['v'], { type: 'video/mp4' });
       },
     });
@@ -501,8 +533,8 @@ describe('le fond choisi et la vidéo qui défile (#18672, #18671)', () => {
     await pickFile(host, new File(['x'], 'mer.mp4', { type: 'video/mp4' }));
     await mounter.click(host.querySelector('[data-export-output="video"]'));
     await tap(host, '[data-export-save]');
-    expect(harness.living[0]?.backdropVideoUrl).toBe('blob:card');
-    expect(harness.living[0]?.scrollDuration).toBeNull();
+    expect(harness.films[0]?.backdropVideoUrl).toBe('blob:card');
+    expect(harness.films[0]?.scrollDuration).toBeNull();
     expect(harness.delivered[0]?.endsWith('.mp4')).toBe(true);
   });
 
@@ -518,8 +550,8 @@ describe('le fond choisi et la vidéo qui défile (#18672, #18671)', () => {
     await mounter.click(host.querySelector('[data-export-scroll-speed="2"]'));
     expect(host.querySelector('[data-export-scroll-duration]')?.textContent).toContain('9');
     await tap(host, '[data-export-save]');
-    expect(harness.living[0]?.scrollDuration).toBeCloseTo(5, 5);
-    expect(harness.living[0]?.durationMs).toBeCloseTo(8500, 5);
-    expect(harness.living[0]?.backdropVideoUrl).toBeNull();
+    expect(harness.films[0]?.scrollDuration).toBeCloseTo(5, 5);
+    expect(harness.films[0]?.durationMs).toBeCloseTo(8500, 5);
+    expect(harness.films[0]?.backdropVideoUrl).toBeNull();
   });
 });

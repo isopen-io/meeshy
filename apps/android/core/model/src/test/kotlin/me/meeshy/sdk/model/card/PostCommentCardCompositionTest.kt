@@ -160,9 +160,28 @@ class PostCommentCardCompositionTest {
 
         assertThat(card?.quoted?.author).isEqualTo("Awa")
         assertThat(card?.thread).containsExactly(
-            PostCommentCardThreadLine("Bob : Magnifique !", 0),
-            PostCommentCardThreadLine("Bob : Sur la corniche", 1),
+            PostCommentCardThreadLine("Magnifique !", 0, "Bob", "bob"),
+            PostCommentCardThreadLine("Sur la corniche", 1, "Bob", "bob"),
         ).inOrder()
+        assertThat(card?.thread?.map { it.text }).containsExactly("Bob : Magnifique !", "Bob : Sur la corniche").inOrder()
+    }
+
+    @Test
+    fun `a comment card says whether its support is at the top`() {
+        assertThat(subject(source(root), POST_AND_COMMENT)?.content).isEqualTo(PostCommentCardContent("POST", supportPainted = true, comment = true))
+        assertThat(subject(source(root), COMMENT_ALONE)?.content).isEqualTo(PostCommentCardContent("POST", supportPainted = false, comment = true))
+    }
+
+    @Test
+    fun `the media of a line above the targeted reply is credited with the quote, the reply's with the reply`() {
+        fun picture(id: String) = listOf(PostCommentCardMedia(id, PostCommentCardMediaKind.IMAGE))
+        val opening = root.copy(media = picture("root-pic"))
+        val between = r1.copy(media = picture("line-pic"))
+        val targeted = r2.copy(media = picture("reply-pic"))
+        val card = subject(source(targeted, thread = listOf(opening, between, targeted)), THREAD_TO_HERE)
+
+        assertThat(card?.media?.map { it.media.id to it.author.quoted })
+            .containsExactly("root-pic" to true, "line-pic" to true, "reply-pic" to false).inOrder()
     }
 
     @Test

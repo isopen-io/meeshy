@@ -37,7 +37,8 @@ struct MessageCardDecorator {
             truncated: layout.truncated,
             crowdedByMedia: layout.crowdedByMedia,
             mediaScaleLimit: layout.mediaScaleLimit,
-            viewportHeight: layout.viewportHeight
+            viewportHeight: layout.viewportHeight,
+            nameRegions: layout.nameRegions
         )
     }
 
@@ -50,6 +51,8 @@ struct MessageCardDecorator {
         switch op {
         case let .text(text) where text.rotation == 0 && !text.pinned && Self.startsTheLine(text):
             return .text(MessageCardTextOp(text: text.text, x: x, y: text.y, font: text.font, color: text.color, align: .center, direction: text.direction))
+        case let .mask(line):
+            return .mask(line.centred(on: x))
         case let .bar(bar) where Self.isQuoteBar(bar, quote: quote):
             return nil
         case let .group(group):
