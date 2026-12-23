@@ -394,6 +394,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       preview.close();
       if (session.mutedWhileRinging && call.micMuted) toggleMic();
       session.mutedWhileRinging = false;
+      extras.watch();
       session.telemetry = markConnected(session.telemetry, deps.now());
       startQuality();
       return;

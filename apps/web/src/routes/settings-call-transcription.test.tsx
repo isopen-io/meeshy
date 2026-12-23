@@ -45,13 +45,17 @@ describe('Confidentialité › Appels › retirer l’accord de transcrire ma vo
     expect(host.querySelector('[data-call-transcription-consent]')).toBeNull();
   });
 
-  test('accord donné, retiré : la ligne sort en fondu et la plaque se repose au prochain appel', async () => {
+  test('accord donné, retiré : la ligne sort en fondu, l’appel en cours est prévenu et la plaque se repose', async () => {
     await give();
     const host = await mountSection();
+    let heard = 0;
+    const unwatch = browserTranscriptionConsent({ storage: storage(), scope: scope() }).watch(() => void (heard += 1));
     const button = withdraw(host);
     expect(button?.textContent).toBe('Retirer');
     expect(row(host)?.textContent).toContain('Transcrire ma voix en appel');
     await click(button);
+    unwatch();
+    expect(heard).toBe(1);
     expect(retainedTranscriptionConsent({ storage: storage(), scope: scope() })).toBe(false);
     expect(row(host)?.hasAttribute('data-leaving')).toBe(true);
     await afterExit();

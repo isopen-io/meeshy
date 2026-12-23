@@ -4,6 +4,8 @@ import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { browserCaptionsDeps } from './call-captions-runtime';
+import { transcriptionConsentScope, transcriptionConsentStorage } from './call-transcription-consent-scope';
+import { withdrawTranscriptionConsent } from './call-transcription-permission';
 
 /**
  * #25691 (D-270) — ce que le navigateur remet VRAIMENT au contrôleur : en plein appel, le micro est accordé et le
@@ -65,5 +67,16 @@ describe('l’accord de transcrire ma voix, tel que le navigateur le remet au co
     expect(probe.opened()).toBe(0);
     expect(consentKeys()).toHaveLength(1);
     expect(browserCaptionsDeps().permission?.()).toBe('authorized');
+  });
+
+  test('retiré depuis les réglages : le contrôleur d’un appel en cours l’apprend, et l’accord n’est plus lu (#26037)', async () => {
+    const deps = browserCaptionsDeps();
+    await deps.requestPermission?.();
+    let heard = 0;
+    const unwatch = deps.watchWithdrawal?.(() => void (heard += 1));
+    withdrawTranscriptionConsent({ storage: transcriptionConsentStorage(), scope: transcriptionConsentScope() });
+    unwatch?.();
+    expect(heard).toBe(1);
+    expect(deps.permission?.()).toBe('notDetermined');
   });
 });
