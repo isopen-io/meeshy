@@ -175,8 +175,17 @@ object CallRecordingRules {
         emitStopFor = callId to recordingId,
     )
 
+    /**
+     * Ce que l'appel avait retiré s'oublie avec lui (le contrôleur vit d'un appel à l'autre) : la
+     * passerelle ne démarre rien pour un demandeur parti. La numérotation des demandes, elle, continue.
+     */
     fun callEnded(state: CallRecordingState): CallRecordingReduction = CallRecordingReduction(
-        state = state.copy(phase = CallRecordingPhase.Idle, capturingRecordingId = null),
+        state = state.copy(
+            phase = CallRecordingPhase.Idle,
+            capturingRecordingId = null,
+            cancelledAsks = emptyMap(),
+            withdrawnRecordingIds = emptySet(),
+        ),
         capture = finishIfCapturing(state),
     )
 
