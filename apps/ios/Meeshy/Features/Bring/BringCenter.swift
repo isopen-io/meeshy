@@ -43,6 +43,8 @@ protocol BringPortraitResolving {
 protocol BringNoticing {
     /// Ces mots, une réponse ou le message d'un Bring, ne sont pas partis ; `retry` les renvoie.
     func notSent(_ text: String, retry: @escaping () -> Void)
+    /// Le compte a changé : ce qui restait à renvoyer n'est plus proposé.
+    func retryWithdrawn()
 }
 
 /// LE BRING SUR iOS (#13936, sous-lot `proche-bring@ios`, iso du web #16589) — l'état des Brings en vol, des deux
@@ -76,6 +78,10 @@ final class BringCenter: ObservableObject {
     private let ringer: BringRinging
     private let now: () -> Date
     private let alarms: BringAlarmCoordinator
+    /// Le compte sous lequel la prochaine requête partirait.
+    let account: @MainActor () -> String?
+    /// Le compte dont ce centre tient les Brings, reçus et envoyés.
+    private var owner: String?
     private let isAppActive: @MainActor () -> Bool
     private var seen: [String] = []
     private var timers: [String: Task<Void, Never>] = [:]
@@ -93,6 +99,8 @@ final class BringCenter: ObservableObject {
         ringEvents: AnyPublisher<BringRing, Never> = BringEvents.ring,
         stoppedEvents: AnyPublisher<BringStopped, Never> = BringEvents.stopped,
         alarms: BringAlarmCoordinator = .inert,
+        account: @escaping @MainActor () -> String? = PushTapAddressee.writingAccountId,
+        accounts: AnyPublisher<String?, Never> = Empty().eraseToAnyPublisher(),
         isAppActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
         now: @escaping () -> Date = { Date() }
     ) {
@@ -104,6 +112,7 @@ final class BringCenter: ObservableObject {
         self.ringer = ringer
         self.now = now
         self.alarms = alarms
+        self.account = account
         self.isAppActive = isAppActive
         let lane = OrderedEventLane()
         ringEvents
@@ -113,18 +122,21 @@ final class BringCenter: ObservableObject {
             .relay(through: lane) { [weak self] stopped in await self?.didStop(stopped.bringId) }
             .store(in: &cancellables)
         lane.store(in: &cancellables)
+        accounts.sink { [weak self] in self?.accountChanged(to: $0) }.store(in: &cancellables)
     }
 
     // MARK: - Recevoir
 
     /// Un Bring arrive (socket, ou push au premier plan). `name` / `avatarURL` : ce que le push a servi ; sans eux,
-    /// les caches nomment la personne.
+    /// les caches nomment la personne. Un Bring qui nomme un autre compte du téléphone ne sonne pas ici : y répondre
+    /// écrirait au nom du compte actif.
     func receive(_ ring: BringRing, name: String? = nil, avatarURL: String? = nil) {
-        guard !seen.contains(ring.bringId), incoming?.id != ring.bringId else { return }
+        guard !seen.contains(ring.bringId), incoming?.id != ring.bringId, isForActiveAccount(ring.toUserId) else { return }
         let deadline = ring.deadline(now: now())
         guard deadline > now() else { return remember(ring.bringId) }
         if let previous = incoming { remember(previous.id) }
         (isReplying, isOver) = (false, false)
+        owner = account()
         incoming = BringIncoming(ring: ring, name: name.flatMap { $0.isEmpty ? nil : $0 }, avatarURL: avatarURL, deadline: deadline)
         ringer.startRinging()
         HapticFeedback.warning()
@@ -153,7 +165,9 @@ final class BringCenter: ObservableObject {
         isReplying = false
         end(bringId)
         dismiss()
-        Task { await self.deliver(reply, bringId: bringId, to: ring.fromUserId, isOver: wasOver) }
+        let answer = Answer(reply: reply, bringId: bringId, userId: ring.fromUserId, isOver: wasOver,
+                            isMine: !ring.toUserId.isEmpty, author: account())
+        Task { await self.deliver(answer) }
     }
 
     // MARK: - Les réponses ouvertes
@@ -186,31 +200,50 @@ final class BringCenter: ObservableObject {
     }
 
     /// Les mêmes gestes sur la bannière, attendus : l'action s'exécute en arrière-plan, et le système ne la laisse vivre
-    /// que le temps de sa réponse. `nil` : « Arrêter ».
-    func stopAndWait(bringId: String, reply: BringStopReply?, from userId: String?) async {
+    /// que le temps de sa réponse. Un Bring adressé à un autre compte n'est ni arrêté ni répondu sous celui-ci.
+    func stopAndWait(_ banner: BringBannerAnswer) async {
+        guard isForActiveAccount(banner.toUserId) else { return }
         isReplying = false
-        end(bringId)
-        guard let reply else { return _ = try? await service.stop(bringId: bringId) }
-        await deliver(reply, bringId: bringId, to: userId, isOver: false)
+        end(banner.bringId)
+        guard let reply = banner.reply else { return _ = try? await service.stop(bringId: banner.bringId) }
+        await deliver(Answer(reply: reply, bringId: banner.bringId, userId: banner.fromUserId, isOver: false,
+                             isMine: banner.toUserId != nil, author: account()))
+    }
+
+    /// Une réponse, liée au compte qui l'a choisie. `isMine` : le Bring nommait ce compte.
+    private struct Answer {
+        let reply: BringStopReply
+        let bringId: String
+        let userId: String?
+        let isOver: Bool
+        let isMine: Bool
+        let author: String?
     }
 
     /// Une conversation en clair : la réponse part avec l'arrêt, et le serveur l'inscrit. Chiffrée, ou pas encore connue :
     /// l'arrêt part seul, sans attendre, puis la phrase suit comme un message, sous le régime de la conversation.
-    private func deliver(_ reply: BringStopReply, bringId: String, to userId: String?, isOver: Bool) async {
-        let text = BringPhrases.text(reply)
-        let known = isOver ? nil : await sealed(with: userId)
-        guard let words, let userId, known != false else {
-            do {
-                try await service.stop(bringId: bringId, reply: reply)
-            } catch {
-                notices?.notSent(text) { [weak self] in
-                    Task { await self?.deliver(reply, bringId: bringId, to: userId, isOver: isOver) }
-                }
-            }
+    /// Une panne n'empêche pas la phrase de suivre ; un refus définitif de l'arrêt, si. Le compte a changé : rien ne part.
+    private func deliver(_ answer: Answer) async {
+        guard answer.author == account() else { return }
+        let known = answer.isOver ? nil : await sealed(with: answer.userId)
+        guard answer.author == account() else { return }
+        guard let words, let userId = answer.userId, known != false else {
+            do { try await service.stop(bringId: answer.bringId, reply: answer.reply) } catch { offerAgain(answer) }
             return
         }
-        if !isOver { try? await service.stop(bringId: bringId) }
-        await send(.phrase(text, link: .reply(to: bringId))) { try await words.send($0, to: userId) }
+        if !answer.isOver {
+            do { try await service.stop(bringId: answer.bringId) } catch {
+                if BringStopRefusal.isFinal(error, isMine: answer.isMine) { return offerAgain(answer) }
+            }
+        }
+        await send(.phrase(BringPhrases.text(answer.reply), link: .reply(to: answer.bringId), author: answer.author)) {
+            try await words.send($0, to: userId)
+        }
+    }
+
+    private func offerAgain(_ answer: Answer) {
+        guard answer.author == account() else { return }
+        notices?.notSent(BringPhrases.text(answer.reply)) { [weak self] in Task { await self?.deliver(answer) } }
     }
 
     private func sealed(with userId: String?) async -> Bool? {
@@ -220,9 +253,11 @@ final class BringCenter: ObservableObject {
 
     /// La reprise renvoie les MÊMES mots : un message déjà arrivé ne se double pas.
     private func send(_ outgoing: BringWords, by send: @escaping @MainActor (BringWords) async throws -> Void) async {
+        guard outgoing.author == account() else { return }
         do {
             try await send(outgoing)
         } catch {
+            guard outgoing.author == account() else { return }
             notices?.notSent(outgoing.text) { [weak self] in Task { await self?.send(outgoing, by: send) } }
         }
     }
@@ -230,13 +265,15 @@ final class BringCenter: ObservableObject {
     // MARK: - Envoyer
 
     /// Le message qui accompagne la sonnerie, inscrit chiffré par l'app quand le serveur ne peut pas le lire.
-    func inscribe(_ message: BringMessage, of sent: BringSent) {
+    /// `author` : le compte qui a fait sonner.
+    func inscribe(_ message: BringMessage, of sent: BringSent, by author: String?) {
         guard let words else { return }
-        let outgoing = BringWords.phrase(BringPhrases.text(message), link: .sent(sent.bringId))
+        let outgoing = BringWords.phrase(BringPhrases.text(message), link: .sent(sent.bringId), author: author)
         Task { await self.send(outgoing) { try await words.sendIfSealed($0, to: sent.toUserId) } }
     }
 
     func didSend(_ sent: BringSent) {
+        owner = account()
         outgoing[sent.toUserId] = sent
         let deadline = BringInstant.parse(sent.expiresAt) ?? now().addingTimeInterval(BringContract.ringWindow)
         schedule(sent.bringId, at: deadline)
@@ -264,6 +301,21 @@ final class BringCenter: ObservableObject {
         outgoing.values
             .filter { (BringInstant.parse($0.expiresAt) ?? .distantPast) <= instant }
             .forEach { end($0.bringId) }
+    }
+
+    /// Un autre compte, ou plus aucun : les Brings du précédent quittent l'écran, et rien de lui ne se renvoie.
+    private func accountChanged(to account: String?) {
+        guard account != owner else { return }
+        notices?.retryWithdrawn()
+        isReplying = false
+        if let current = incoming { end(current.id) }
+        outgoing.values.map(\.bringId).forEach(end)
+        dismiss()
+    }
+
+    /// Un Bring qui ne nomme pas son destinataire (passerelle d'avant #21300) : le compte actif fait foi.
+    private func isForActiveAccount(_ recipient: String?) -> Bool {
+        CommentOwnership.identity(recipient).map { $0 == CommentOwnership.identity(account()) } ?? true
     }
 
     private func end(_ bringId: String) {
@@ -353,11 +405,26 @@ final class BringCenter: ObservableObject {
 
 // MARK: - Les pushes du Bring au premier plan
 
+extension BringRing {
+    /// Le push `bring` avec le compte que sa charge nomme, que le SDK ne lit pas.
+    nonisolated init?(push userInfo: [AnyHashable: Any], to recipient: String?) {
+        guard let ring = BringRing(push: userInfo) else { return nil }
+        self.init(bringId: ring.bringId, fromUserId: ring.fromUserId, toUserId: recipient ?? "", sentAt: ring.sentAt,
+                  expiresAt: ring.expiresAt, message: ring.message)
+    }
+}
+
 extension BringCenter {
     /// Les deux types de push que le centre consomme lui-même, sans bannière.
     nonisolated static func handlesPush(_ userInfo: [AnyHashable: Any]) -> Bool {
         guard let type = userInfo["type"] as? String else { return false }
         return type == BringContract.ringPushType || type == BringContract.stoppedPushType
+    }
+
+    /// Un Bring pour un AUTRE compte du téléphone : l'écran de sonnerie est celui du compte actif, il reste une bannière.
+    static func ringsAnotherAccount(_ userInfo: [AnyHashable: Any], activeUserId: String?) -> Bool {
+        userInfo["type"] as? String == BringContract.ringPushType
+            && !NotificationReplyFailure.isAddressed(to: activeUserId, userInfo: userInfo)
     }
 
     /// Le push `bring` ou `bring_stopped` reçu par l'app vivante (premier plan, ou un toucher sur la bannière).

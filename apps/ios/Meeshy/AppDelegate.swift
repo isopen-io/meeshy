@@ -495,6 +495,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         let userInfo = notification.request.content.userInfo
+        if BringCenter.ringsAnotherAccount(userInfo, activeUserId: PushTapAddressee.currentUserId()) { return completionHandler([.banner, .list, .sound]) }
         if BatteryCenter.routesForegroundPush(notification.request.content) || PhoneReachabilityCenter.routesForegroundPush(notification.request.content) || FallDetectionCenter.routesForegroundPush(userInfo) || UnwellCenter.routesForegroundPush(notification.request.content) || CallAvailabilityCenter.routesForegroundPush(notification.request.content) || routeBringPush(userInfo) { return completionHandler([]) }
         if routeTalkieWake(userInfo) { return completionHandler([]) }
         let convId = userInfo["conversationId"] as? String
@@ -616,8 +617,9 @@ extension AppDelegate {
     /// fait pas DEUX sonneries (dédoublonné avec `bring:ring`), et toucher sa bannière ouvre l'écran d'où UN geste
     /// l'arrête partout. Rend `false` pour tout autre push. Les valeurs sont ramenées `Sendable` avant le saut.
     fileprivate func routeBringPush(_ userInfo: [AnyHashable: Any]) -> Bool {
-        guard BringCenter.handlesPush(userInfo) else { return false }
-        let ring = BringRing(push: userInfo)
+        guard BringCenter.handlesPush(userInfo),
+              !BringCenter.ringsAnotherAccount(userInfo, activeUserId: PushTapAddressee.currentUserId()) else { return false }
+        let ring = BringRing(push: userInfo, to: PushTapAccountRoute.recipient(of: userInfo))
         let stopped = BringStopped(push: userInfo)
         let name = userInfo["fromName"] as? String
         let avatarURL = userInfo["fromAvatar"] as? String

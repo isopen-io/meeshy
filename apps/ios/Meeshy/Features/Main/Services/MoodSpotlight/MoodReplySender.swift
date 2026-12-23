@@ -23,6 +23,8 @@ nonisolated struct DirectReply: Sendable {
     var language: String?
     var storyId: String?
     var bringLink: BringLink?
+    /// Le compte qui l'a écrite (#26050) : sous un autre, elle ne part pas. `nil` : elle n'est liée à aucun.
+    var author: String?
     var clientMessageId = ClientMessageId.generate()
 }
 
@@ -36,6 +38,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     private let replyQueue: NotificationReplyQueueing
     private let injectedPersistence: OptimisticMessagePersisting?
     private let currentUserId: @MainActor () -> String?
+    private let writingAccount: @MainActor () -> String?
     private let injectedPrepareReplyQueue: (@MainActor () async -> Void)?
     // `@concurrent` écrit : sans isolement, sous NonisolatedNonsendingByDefault ce type devient
     // `nonisolated(nonsending)`, dont les métadonnées manquent au runtime d'iOS 16 et 17 (#8182).
@@ -60,6 +63,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         replyQueue: NotificationReplyQueueing = OfflineQueue.shared,
         messagePersistence: OptimisticMessagePersisting? = nil,
         currentUserId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
+        writingAccount: @escaping @MainActor () -> String? = PushTapAddressee.writingAccountId,
         prepareReplyQueue: (@MainActor () async -> Void)? = nil,
         composingLanguages: @escaping @concurrent @Sendable () async -> [String] = {
             // Défaut de COMPOSITION (langue proposée, repli « fr ») — pas une lecture (#11875).
@@ -74,6 +78,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         self.replyQueue = replyQueue
         self.injectedPersistence = messagePersistence
         self.currentUserId = currentUserId
+        self.writingAccount = writingAccount
         self.injectedPrepareReplyQueue = prepareReplyQueue
         self.composingLanguages = composingLanguages
     }
@@ -92,12 +97,20 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
                                                                         ledger: destinationGuard.ledger)
         let detected = ConversationViewModel.composeLanguage(for: reply.text, preferred: await composingLanguages())
         let language = reply.language ?? detected
-        guard await destinationGuard.seals(conversation.id, served: [conversation.encryptionMode]) else {
+        let isSealed = await destinationGuard.seals(conversation.id, served: [conversation.encryptionMode])
+        try requireAuthor(of: reply)
+        guard isSealed else {
             if !onlyIfSealed { try await sendThroughOutbox(reply, language: language, conversationId: conversation.id) }
             return conversation.id
         }
         try await sendSealed(reply, language: language, to: authorId, conversationId: conversation.id)
         return conversation.id
+    }
+
+    /// Le compte a changé pendant l'envoi : ces mots ne partent pas au nom d'un autre.
+    private func requireAuthor(of reply: DirectReply) throws {
+        guard let author = reply.author, author != writingAccount() else { return }
+        throw EndToEndSendRefusal.recipientUnsealable
     }
 
     /// **Le chiffrement suit le RÉGIME de la conversation, jamais
@@ -115,6 +128,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         guard await endToEnd.remember(content, from: senderUserId, as: [clientMessageId]) else {
             throw EndToEndSendRefusal.sessionUnavailable
         }
+        try requireAuthor(of: reply)
         let messages = messages
         let sent = try await endToEnd.deliver(content, from: senderUserId, to: peerUserId) { sealed in
             do {
@@ -123,6 +137,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
                     envelopes: sealed.envelopes, unapprovedOwnDevices: sealed.unapprovedOwnDevices
                 )
                 request.bringLink = reply.bringLink
+                try await self.requireAuthor(of: reply)
                 return try await messages.send(conversationId: conversationId, request: request)
             } catch let error as MeeshyError {
                 if case .rejected(let rejection) = error, let mismatch = rejection.e2eeMismatch { throw mismatch }
@@ -153,8 +168,10 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
             )
         }
         await prepareReplyQueue()
+        try requireAuthor(of: reply)
         let queued = (try? await replyQueue.enqueue(item)) != nil
         do {
+            try requireAuthor(of: reply)
             var request = SendMessageRequest(
                 content: reply.text,
                 originalLanguage: language,

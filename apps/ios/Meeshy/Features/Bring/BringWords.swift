@@ -9,10 +9,44 @@ nonisolated struct BringWords: Equatable, Sendable {
     /// La langue d'une phrase prête, celle de l'app ; `nil` : elle se lit dans le texte écrit.
     var language: String?
     let link: BringLink
+    /// Le compte qui les a écrits : sous un autre, ils ne partent pas.
+    var author: String?
     var clientMessageId = ClientMessageId.generate()
 
-    static func phrase(_ text: String, link: BringLink) -> BringWords {
-        BringWords(text: text, language: Bundle.main.preferredLocalizations.first.map { String($0.prefix(2)) }, link: link)
+    static func phrase(_ text: String, link: BringLink, author: String?) -> BringWords {
+        BringWords(text: text, language: Bundle.main.preferredLocalizations.first.map { String($0.prefix(2)) }, link: link, author: author)
+    }
+}
+
+/// Le geste fait sur la bannière d'un Bring. `reply` à `nil` : « Arrêter ». `toUserId` : le compte que la charge nomme.
+nonisolated struct BringBannerAnswer: Equatable, Sendable {
+    let bringId: String
+    let reply: BringStopReply?
+    let fromUserId: String?
+    let toUserId: String?
+}
+
+/// Ce qu'un arrêt refusé permet encore.
+nonisolated enum BringStopRefusal {
+    /// `true` : aucun message ne doit suivre. La passerelle rend le même 404 pour un Bring inconnu, celui d'un autre
+    /// compte et un Bring déjà fini ; seul un Bring qui nommait ce compte (`isMine`) se lit « déjà fini ».
+    static func isFinal(_ error: Error, isMine: Bool) -> Bool {
+        guard let refusal = error as? MeeshyError else { return false }
+        switch refusal {
+        case .forbidden, .auth: return true
+        case .server(let status, _): return isFinal(status, isMine: isMine)
+        case .rejected(let rejection): return isFinal(rejection.statusCode, isMine: isMine)
+        default: return false
+        }
+    }
+
+    private static func isFinal(_ status: Int, isMine: Bool) -> Bool {
+        switch status {
+        case 404: !isMine
+        case 408, 429: false
+        case 400..<500: true
+        default: false
+        }
     }
 }
 
@@ -81,6 +115,6 @@ final class BringWordsSender: BringWordsSending {
 
 private extension DirectReply {
     init(_ words: BringWords) {
-        self.init(text: words.text, language: words.language, bringLink: words.link, clientMessageId: words.clientMessageId)
+        self.init(text: words.text, language: words.language, bringLink: words.link, author: words.author, clientMessageId: words.clientMessageId)
     }
 }

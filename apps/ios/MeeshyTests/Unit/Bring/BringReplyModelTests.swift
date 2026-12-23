@@ -11,7 +11,10 @@ final class BringReplyModelTests: XCTestCase {
 
     private static let bringId = "00000000000000000000b126"
 
-    private final class Journal { var steps: [String] = [] }
+    private final class Journal {
+        var steps: [String] = []
+        var account: String? = "me"
+    }
 
     private struct Rig {
         let sut: BringReplyModel
@@ -26,7 +29,7 @@ final class BringReplyModelTests: XCTestCase {
         let journal = Journal()
         let sut = BringReplyModel(
             bring: BringRing(bringId: Self.bringId, fromUserId: "alice", toUserId: "me", sentAt: "", expiresAt: ""),
-            words: words, share: { share },
+            words: words, share: { share }, account: { journal.account },
             stop: { journal.steps.append("arrêt") }, finish: { journal.steps.append("fermé") },
             leave: { journal.steps.append("quitté") },
             open: { userId in
@@ -152,6 +155,28 @@ final class BringReplyModelTests: XCTestCase {
         XCTAssertEqual(rig.sut.composer.text, "Je finis")
     }
 
+    /// Texte, pièce, sticker, conversation : rien ne part ni ne s'arrête sous un autre compte que celui qui a commencé.
+    func test_accountChanged_nothingLeavesThePanel() async {
+        let rig = makeRig()
+        await rig.sut.composer.resolveRoute()
+        rig.words.error = EndToEndSendRefusal.sessionUnavailable
+        await rig.sut.send(text: "J’arrive")
+        rig.words.error = nil
+        let sent = rig.words.sent.count
+        rig.journal.steps = []
+        rig.journal.account = "autre"
+
+        await rig.sut.retry()
+        await rig.sut.send(sticker())
+        rig.sut.composer.add(photo())
+        await rig.sut.send(text: "Regarde")
+        await rig.sut.openConversation()
+
+        XCTAssertEqual(rig.words.sent.count, sent)
+        XCTAssertTrue(rig.share.requests.isEmpty)
+        XCTAssertTrue(rig.journal.steps.isEmpty)
+    }
+
     func test_openConversation_stopsWithoutAReply_thenOpensIt() async {
         let rig = makeRig()
 
@@ -211,7 +236,7 @@ final class BringWordsSenderTests: XCTestCase {
         let queue = EmptyQueue()
         let destination = EndToEndDestinationGuard.isolated(remembering: remembering)
         let messenger = MoodReplySender(conversations: conversations, messages: messages, endToEnd: endToEnd, replyQueue: queue,
-                                        messagePersistence: NoBubble(), currentUserId: { "me-1" }, prepareReplyQueue: {},
+                                        messagePersistence: NoBubble(), currentUserId: { "me-1" }, writingAccount: { "me-1" }, prepareReplyQueue: {},
                                         composingLanguages: { ["fr"] }, destinationGuard: destination)
         let list = cached.map { mode in
             [MeeshyConversation(id: Self.conversationId, identifier: Self.conversationId, type: .direct, encryptionMode: mode, participantUserId: "alice")]
@@ -250,6 +275,17 @@ final class BringWordsSenderTests: XCTestCase {
 
         XCTAssertNil(rig.messages.lastSendRequest?.content)
         XCTAssertTrue(rig.queue.items.isEmpty)
+    }
+
+    func test_wordsOfAnotherAccount_neverLeave() async {
+        for served in [nil, "e2ee"] as [String?] {
+            let rig = makeRig(served: served)
+            for (author, count) in [("autre", 0), ("me-1", 1)] {
+                try? await rig.sut.send(BringWords(text: "J’arrive", link: link, author: author), to: "alice")
+                XCTAssertEqual(rig.messages.lastSendRequest == nil ? 0 : 1, count)
+                XCTAssertEqual(rig.queue.items.count, served == nil ? count : 0)
+            }
+        }
     }
 
     func test_sealingFails_throws_andNothingLeaves() async {

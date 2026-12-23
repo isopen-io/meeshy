@@ -17,6 +17,8 @@ final class BringReplyModel: ObservableObject {
     private let finish: @MainActor () -> Void
     private let leave: @MainActor () -> Void
     private let open: @MainActor (String) async throws -> Void
+    /// Le compte qui répond est-il encore actif ?
+    private let isStillMine: @MainActor () -> Bool
     private var pendingSticker: PendingSticker?
     private var composerFollow: AnyCancellable?
 
@@ -26,11 +28,14 @@ final class BringReplyModel: ObservableObject {
     /// `leave` arrête et ferme.
     init(bring: BringRing, words: BringWordsSending,
          share: @escaping @MainActor () -> ShareDelivering = { LiveShareDispatcher() },
+         account: @escaping @MainActor () -> String? = PushTapAddressee.writingAccountId,
          stop: @escaping @MainActor () -> Void,
          finish: @escaping @MainActor () -> Void,
          leave: @escaping @MainActor () -> Void,
          open: @escaping @MainActor (String) async throws -> Void) {
-        let delivery = BringReplyDelivery(bring: bring, words: words, share: share, stop: stop)
+        let author = account()
+        let delivery = BringReplyDelivery(bring: bring, words: words, share: share, author: author, account: account, stop: stop)
+        isStillMine = { account() == author }
         self.bring = bring
         self.delivery = delivery
         self.stop = stop
@@ -74,7 +79,7 @@ final class BringReplyModel: ObservableObject {
 
     /// Ce qui ne se fait pas ici se fait dans la conversation : la sonnerie s'arrête sans réponse.
     func openConversation() async {
-        guard !isBusy else { return }
+        guard !isBusy, isStillMine() else { return }
         isBusy = true
         failure = nil
         stop()
@@ -95,19 +100,24 @@ final class BringReplyModel: ObservableObject {
 }
 
 /// L'envoi d'une réponse libre : la sonnerie s'arrête d'abord, sans réponse ; le texte part sous le régime de la
-/// conversation, une pièce ou un sticker par le chemin du partage, qui refuse une conversation chiffrée.
+/// conversation, une pièce ou un sticker par le chemin du partage, qui refuse une conversation chiffrée. Tout reste lié
+/// au compte qui a ouvert ce panneau : sous un autre, rien ne s'arrête ni ne part.
 @MainActor
 final class BringReplyDelivery: ShareDelivering {
     private let bring: BringRing
     private let words: BringWordsSending
     private let share: @MainActor () -> ShareDelivering
+    private let author: String?
+    private let account: @MainActor () -> String?
     private let stop: @MainActor () -> Void
     private var attempt: BringWords?
 
     nonisolated deinit {}
 
     init(bring: BringRing, words: BringWordsSending, share: @escaping @MainActor () -> ShareDelivering,
-         stop: @escaping @MainActor () -> Void) {
+         author: String?, account: @escaping @MainActor () -> String?, stop: @escaping @MainActor () -> Void) {
+        self.author = author
+        self.account = account
         self.bring = bring
         self.words = words
         self.share = share
@@ -119,14 +129,16 @@ final class BringReplyDelivery: ShareDelivering {
     }
 
     func deliver(_ request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
+        guard account() == author else { return .failed(reason: Self.failure) }
         stop()
         guard case .text(let text) = request.subject else {
             var linked = request
             linked.bringLink = .reply(to: bring.bringId)
+            linked.author = author
             return await share().deliver(linked, to: recipient)
         }
         let sent = attempt?.text == text ? attempt : nil
-        let outgoing = sent ?? BringWords(text: text, link: .reply(to: bring.bringId))
+        let outgoing = sent ?? BringWords(text: text, link: .reply(to: bring.bringId), author: author)
         attempt = outgoing
         do {
             try await words.send(outgoing, to: bring.fromUserId)
@@ -145,7 +157,7 @@ final class BringReplyDelivery: ShareDelivering {
             try? await StickerSendPipeline.prepare(pending.image, id: id, directory: directory)
         }
         guard let written else {
-            stop()
+            if account() == author { stop() }
             return .failed(reason: Self.failure)
         }
         let mimeType = pending.original?.mimeType ?? StickerSendPipeline.pngMimeType

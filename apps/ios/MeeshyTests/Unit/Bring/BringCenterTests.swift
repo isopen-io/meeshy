@@ -18,6 +18,21 @@ final class BringCenterTests: XCTestCase {
         let alarm: MockBringAlarmScheduler
         let portraits: FakeBringPortraits
         let notices: FakeBringNotices
+        let session: Session
+    }
+
+    /// Le compte actif du téléphone, et ses bascules.
+    @MainActor
+    final class Session {
+        var account: String? = "me"
+        let changes = PassthroughSubject<String?, Never>()
+
+        nonisolated deinit {}
+
+        func open(_ account: String?) {
+            self.account = account
+            changes.send(account)
+        }
     }
 
     final class Clock: @unchecked Sendable {
@@ -33,6 +48,7 @@ final class BringCenterTests: XCTestCase {
         let stops = PassthroughSubject<BringStopped, Never>()
         let alarm = MockBringAlarmScheduler()
         let notices = FakeBringNotices()
+        let session = Session()
         let sut = BringCenter(
             service: service,
             people: FakeCirclePeople(people),
@@ -43,11 +59,13 @@ final class BringCenterTests: XCTestCase {
             ringEvents: rings.eraseToAnyPublisher(),
             stoppedEvents: stops.eraseToAnyPublisher(),
             alarms: alarmsOn ? BringAlarmCoordinator(scheduler: alarm, enabled: true) : .inert,
+            account: { session.account },
+            accounts: session.changes.eraseToAnyPublisher(),
             isAppActive: { appIsActive },
             now: { clock.now }
         )
         return Rig(sut: sut, service: service, ringer: ringer, clock: clock, rings: rings, stops: stops, alarm: alarm,
-                   portraits: portraits, notices: notices)
+                   portraits: portraits, notices: notices, session: session)
     }
 
     private func ring(_ id: String = "b1", from: String = "alice", in seconds: TimeInterval = 120, clock: Clock) -> BringRing {
@@ -339,7 +357,7 @@ final class BringCenterTests: XCTestCase {
             let rig = makeRig()
             rig.sut.receive(ring(clock: rig.clock), name: "Alice")
 
-            await rig.sut.stopAndWait(bringId: "b1", reply: reply, from: "alice")
+            await rig.sut.stopAndWait(BringBannerAnswer(bringId: "b1", reply: reply, fromUserId: "alice", toUserId: "me"))
 
             XCTAssertNil(rig.sut.incoming)
             XCTAssertFalse(rig.ringer.isRinging)
@@ -595,11 +613,142 @@ final class BringCenterTests: XCTestCase {
     func test_theMessageOfMyBring_isInscribedByTheApp_whenTheServerCannotReadIt() async {
         let words = FakeBringWords(sealed: true)
         let rig = makeRig(words: words)
-        rig.sut.inscribe(.callMe, of: BringSent(bringId: "b9", toUserId: "bob", sentAt: "", expiresAt: "", perDay: 1, remainingToday: 0))
+        rig.sut.inscribe(.callMe, of: BringSent(bringId: "b9", toUserId: "bob", sentAt: "", expiresAt: "", perDay: 1, remainingToday: 0), by: "me")
         await settle()
 
         XCTAssertEqual(words.sentIfSealed.map(\.text), [BringPhrases.text(BringMessage.callMe)])
         XCTAssertEqual(words.sentIfSealed.first?.link, .sent("b9"))
         XCTAssertTrue(words.sent.isEmpty)
+    }
+
+    // MARK: - Plusieurs comptes sur le téléphone (#26050)
+
+    private func banner(_ reply: BringStopReply? = .coming, to recipient: String? = "me") -> BringBannerAnswer {
+        BringBannerAnswer(bringId: "b1", reply: reply, fromUserId: "alice", toUserId: recipient)
+    }
+
+    func test_anotherAccountsBanner_neitherStopsNorWrites() async {
+        for sealed in [true, false, nil] as [Bool?] {
+            let words = FakeBringWords(sealed: sealed)
+            let rig = makeRig(words: words)
+
+            await rig.sut.stopAndWait(banner(to: "autre"))
+
+            XCTAssertTrue(rig.service.stopped.isEmpty)
+            XCTAssertTrue(words.sent.isEmpty)
+        }
+    }
+
+    func test_anotherAccountsRing_neverTakesThisScreen() {
+        let rig = makeRig()
+        let mine = ring(clock: rig.clock)
+        rig.sut.receive(BringRing(bringId: "b2", fromUserId: "alice", toUserId: "autre", sentAt: mine.sentAt, expiresAt: mine.expiresAt))
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertFalse(rig.ringer.isRinging)
+        let push: [AnyHashable: Any] = ["type": "bring", "bringId": "b2", "recipientUserId": "autre"]
+        XCTAssertTrue(BringCenter.ringsAnotherAccount(push, activeUserId: "me"))
+        XCTAssertFalse(BringCenter.ringsAnotherAccount(push, activeUserId: "autre"))
+    }
+
+    /// Un 404 sur un Bring qui ne nommait pas ce compte : inconnu, ou celui d'un autre.
+    func test_aFinalRefusal_isFollowedByNoMessage() async {
+        let refusals: [(Error, String?)] = [
+            (MeeshyError.server(statusCode: 404, message: "Bring not found"), nil),
+            (MeeshyError.forbidden(reason: nil, body: nil), "me"),
+            (MeeshyError.server(statusCode: 400, message: ""), "me"),
+        ]
+        for (refusal, recipient) in refusals {
+            let words = FakeBringWords(sealed: true)
+            let rig = makeRig(words: words)
+            rig.service.stopError = refusal
+
+            await rig.sut.stopAndWait(banner(to: recipient))
+
+            XCTAssertTrue(words.sent.isEmpty)
+            XCTAssertEqual(rig.notices.notSent, [BringPhrases.text(.coming)], "l'échec se dit")
+        }
+    }
+
+    /// Le même 404 sur un Bring qui nommait ce compte : il est fini, la réponse suit comme un message.
+    func test_aBringOfMineAlreadyOver_stillLetsTheReplyFollow() async {
+        let words = FakeBringWords(sealed: true)
+        let rig = makeRig(words: words)
+        rig.service.stopError = MeeshyError.server(statusCode: 404, message: "Bring not found")
+
+        await rig.sut.stopAndWait(banner())
+
+        XCTAssertEqual(words.sent.map(\.text), [BringPhrases.text(.coming)])
+    }
+
+    func test_aNetworkFailure_letsTheReplyFollow() async {
+        let failures: [Error] = [URLError(.notConnectedToInternet), MeeshyError.network(.noConnection),
+                                 MeeshyError.server(statusCode: 503, message: "")]
+        for failure in failures {
+            let words = FakeBringWords(sealed: true)
+            let rig = makeRig(words: words)
+            rig.service.stopError = failure
+
+            await rig.sut.stopAndWait(banner())
+
+            XCTAssertEqual(words.sent.map(\.text), [BringPhrases.text(.coming)])
+        }
+    }
+
+    func test_accountChangedBeforeRetry_nothingLeaves() async {
+        for sealed in [true, false] {
+            let words = FakeBringWords(sealed: sealed)
+            words.error = EndToEndSendRefusal.sessionUnavailable
+            let rig = makeRig(words: words)
+            rig.service.stopError = sealed ? nil : URLError(.timedOut)
+            await rig.sut.stopAndWait(banner())
+            let (stops, sent) = (rig.service.stopped.count, words.sent.count)
+            XCTAssertNotNil(rig.notices.retry)
+
+            rig.session.open("autre")
+            rig.notices.retry?()
+            await settle()
+
+            XCTAssertEqual(rig.service.stopped.count, stops)
+            XCTAssertEqual(words.sent.count, sent)
+            XCTAssertEqual(rig.notices.withdrawals, 1)
+        }
+    }
+
+    func test_accountChangedWhileTheStopLeaves_thePhraseStays() async {
+        let words = FakeBringWords(sealed: true)
+        let rig = makeRig(words: words)
+        let session = rig.session
+        rig.service.onStop = { await session.open("autre") }
+
+        await rig.sut.stopAndWait(banner())
+
+        XCTAssertEqual(rig.service.stopped, ["b1"])
+        XCTAssertTrue(words.sent.isEmpty)
+    }
+
+    func test_accountChanged_clearsTheRingAndWhatIsOutgoing() {
+        let rig = makeRig()
+        rig.sut.receive(ring(clock: rig.clock), name: "Alice")
+        rig.sut.didSend(BringSent(bringId: "b9", toUserId: "bob", sentAt: "", expiresAt: "", perDay: 1, remainingToday: 0))
+        rig.sut.openReplies(to: "b1")
+
+        rig.session.open("autre")
+
+        XCTAssertNil(rig.sut.incoming)
+        XCTAssertFalse(rig.sut.isReplying)
+        XCTAssertTrue(rig.sut.outgoing.isEmpty)
+        XCTAssertTrue(rig.service.stopped.isEmpty)
+    }
+
+    func test_theMessageOfMyBring_isNeverInscribedByAnotherAccount() async {
+        let words = FakeBringWords(sealed: true)
+        let rig = makeRig(words: words)
+        rig.session.open("autre")
+
+        rig.sut.inscribe(.callMe, of: BringSent(bringId: "b9", toUserId: "bob", sentAt: "", expiresAt: "", perDay: 1, remainingToday: 0), by: "me")
+        await settle()
+
+        XCTAssertTrue(words.sentIfSealed.isEmpty)
     }
 }

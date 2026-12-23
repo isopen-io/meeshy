@@ -23,6 +23,7 @@ final class LiveShareDispatcher: ShareDispatching {
     private let conversationCreator: ConversationCreating
     private let postService: PostServiceProviding
     private let currentUserId: () -> String
+    private let writingAccount: @MainActor () -> String?
     private let destinationGuard: EndToEndDestinationGuard
 
     init(
@@ -33,6 +34,7 @@ final class LiveShareDispatcher: ShareDispatching {
         conversationCreator: ConversationCreating = ConversationCreator(),
         postService: PostServiceProviding = PostService.shared,
         currentUserId: @escaping () -> String = { AuthManager.shared.currentUser?.id ?? "" },
+        writingAccount: @escaping @MainActor () -> String? = PushTapAddressee.writingAccountId,
         destinationGuard: EndToEndDestinationGuard = EndToEndDestinationGuard()
     ) {
         self.forwardService = forwardService
@@ -42,6 +44,7 @@ final class LiveShareDispatcher: ShareDispatching {
         self.conversationCreator = conversationCreator
         self.postService = postService
         self.currentUserId = currentUserId
+        self.writingAccount = writingAccount
         self.destinationGuard = destinationGuard
     }
 
@@ -199,6 +202,7 @@ final class LiveShareDispatcher: ShareDispatching {
     private func sendIncomingMedia(_ incoming: ShareIncoming, request: ShareSendRequest, to recipient: ShareRecipient) async -> ShareDeliveryOutcome {
         guard let destination = await resolveConversation(recipient) else { return .failed(reason: Self.unreachable) }
         guard !destination.isEncrypted else { return .failed(reason: Self.encryptedDestinationRefusal) }
+        guard request.author == nil || request.author == writingAccount() else { return .failed(reason: Self.genericFailure) }
         let conversationId = destination.id
         let files = incoming.media.compactMap(\.fileURL)
         guard files.count == incoming.media.count, !files.isEmpty else { return .failed(reason: Self.genericFailure) }

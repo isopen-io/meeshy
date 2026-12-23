@@ -58,6 +58,8 @@ struct ShareSendRequest {
     var sticker: MessageSticker?
     /// Le Bring auquel cet envoi répond (#26050).
     var bringLink: BringLink?
+    /// Le compte qui l'a commencé (#26050) : sous un autre, rien ne part. `nil` : lié à aucun.
+    var author: String?
 }
 
 /// L'issue d'un envoi vers UN destinataire, telle que sa ligne la dit (V6).

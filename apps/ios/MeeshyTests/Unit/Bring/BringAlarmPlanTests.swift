@@ -205,7 +205,7 @@ final class BringStopActionTests: XCTestCase {
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
             openNotification: { _ in opened += 1 },
-            stopBring: { id, reply, _ in stopped.append(id); replies.append(reply) }
+            stopBring: { stopped.append($0.bringId); replies.append($0.reply) }
         )
 
         await sut.handle(
@@ -226,6 +226,31 @@ final class BringStopActionTests: XCTestCase {
         XCTAssertEqual(opened, 0)
     }
 
+    /// Deux comptes sur le téléphone : la bannière du compte B, touchée pendant que A est actif.
+    func test_everyAction_onAnotherAccountsBring_opensIt_andStopsNothing() async {
+        for action in [MeeshyNotificationAction.stopBring.rawValue] + BringPhrases.quickReplies.map(BringNotificationReply.identifier) {
+            for (active, opens) in [("compte-a", 1), ("compte-b", 0)] {
+                var answers: [BringBannerAnswer] = []
+                var opened = 0
+                let sut = NotificationActionHandler(
+                    backgroundTasks: InertBackgroundTasks(),
+                    authTokenProvider: { "jwt" },
+                    applyAuthToken: { _ in },
+                    currentUserId: { active },
+                    openNotification: { _ in opened += 1 },
+                    stopBring: { answers.append($0) }
+                )
+
+                await sut.handle(actionIdentifier: action,
+                                 userInfo: ["type": "bring", "bringId": "b1", "fromUserId": "alice", "recipientUserId": "compte-b"],
+                                 replyText: nil)
+
+                XCTAssertEqual(opened, opens)
+                XCTAssertEqual(answers.map(\.toUserId), opens == 1 ? [] : ["compte-b"])
+            }
+        }
+    }
+
     func test_stopAction_withoutABringId_doesNothing() async {
         var stopped: [String] = []
         var replies: [BringStopReply?] = []
@@ -233,7 +258,7 @@ final class BringStopActionTests: XCTestCase {
             backgroundTasks: InertBackgroundTasks(),
             authTokenProvider: { "jwt" },
             applyAuthToken: { _ in },
-            stopBring: { id, reply, _ in stopped.append(id); replies.append(reply) }
+            stopBring: { stopped.append($0.bringId); replies.append($0.reply) }
         )
 
         await sut.handle(actionIdentifier: MeeshyNotificationAction.stopBring.rawValue, userInfo: ["type": "bring"], replyText: nil)

@@ -26,13 +26,16 @@ struct BringRingHost: View {
 extension BringCenter {
     func replyModel(for ring: BringRing) -> BringReplyModel {
         let words = self.words ?? BringWordsSender()
+        let account = self.account
+        let author = account()
         return BringReplyModel(
-            bring: ring, words: words,
+            bring: ring, words: words, account: account,
             stop: { [weak self] in self?.stopToWrite(to: ring.bringId) },
-            finish: { [weak self] in self?.closeReplies() },
-            leave: { [weak self] in self?.stop(bringId: ring.bringId) },
+            finish: { [weak self] in if account() == author { self?.closeReplies() } },
+            leave: { [weak self] in if account() == author { self?.stop(bringId: ring.bringId) } },
             open: { userId in
                 let conversation = try await words.conversation(with: userId)
+                guard account() == author else { return }
                 NotificationCenter.default.post(name: .navigateToConversation, object: conversation,
                                                 userInfo: [Notification.composerDoorKey: ConversationComposerDoor.keyboard])
             })
