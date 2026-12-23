@@ -54,8 +54,19 @@ export const isBornMasked = (row: unknown): boolean => maskedReadersOf(row).size
 
 const NOBODY: ReadonlySet<string> = new Set();
 
+const WRITTEN_HIDDEN_FROM = Symbol('writtenHiddenFrom');
+
+/**
+ * La ligne qu'on vient d'écrire, masquée à `userId` (#26050) : ses diffuseurs le lisent par {@link maskedReadersOf}. Sous
+ * un symbole, qui suit les copies en mémoire et n'entre dans aucun JSON : la réponse faite à l'auteur n'en dit rien.
+ */
+export const writtenHiddenFrom = <T extends object>(row: T, userId: string | undefined): T =>
+  userId === undefined ? row : { ...row, [WRITTEN_HIDDEN_FROM]: userId };
+
 /** Les `User.id` qu'une ligne DÉJÀ lue déclare ; une ligne lue sans la relation n'en déclare aucun. */
 export function maskedReadersOf(row: unknown): ReadonlySet<string> {
+  const written = (row as { readonly [WRITTEN_HIDDEN_FROM]?: string } | null | undefined)?.[WRITTEN_HIDDEN_FROM];
+  if (written !== undefined) return new Set([written]);
   const deletions = (row as { readonly userDeletions?: unknown } | null | undefined)?.userDeletions;
   if (!Array.isArray(deletions) || deletions.length === 0) return NOBODY;
   return new Set(deletions.flatMap(({ userId }: { readonly userId?: unknown }) => (typeof userId === 'string' ? [userId] : [])));

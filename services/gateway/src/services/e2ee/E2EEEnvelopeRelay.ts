@@ -129,6 +129,8 @@ export class E2EEEnvelopeRelay {
 
   async persist(params: { messageId: string; conversationId: string; admitted: AdmittedRelay }): Promise<EnvelopeDelivery[]> {
     const { messageId, conversationId, admitted } = params;
+    // #26050 — masquée à son seul destinataire, une ligne peut n'avoir aucune enveloppe à ranger.
+    if (admitted.envelopes.length === 0) return [];
     await this.prisma.messageEnvelope.createMany({
       data: admitted.envelopes.map((envelope) => ({
         messageId,

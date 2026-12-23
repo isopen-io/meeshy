@@ -68,6 +68,7 @@ import { serverMayLearnReply } from './bringConversation';
 import { bringDayOf } from './bringDay';
 import { CANCELLED, NOT_ALLOWED, NOT_FOUND, QUOTA, UNAVAILABLE, judge, receptionPrefs, type BringLawDeps, type BringRefusal } from './bringLaw';
 import { buildBringRingPushes, buildBringStoppedPushes } from './bringPush';
+import { rememberLinkable } from './bringSendLink';
 import { markOf, takeSilenceMark, type TakenSilence } from './bringSilenceMark';
 
 export type BringDb = BringLawDeps['prisma'] & Pick<PrismaClient, 'conversation'>;
@@ -295,6 +296,11 @@ const spokenIn = ({ message }: Pick<BringState, 'message'>) => (message === unde
 /** Dit la phrase à qui l'écoute ; un rappel qui lève ne casse ni la sonnerie ni l'arrêt. */
 const say = (deps: BringDeps, spoken: BringSpokenPhrase): void => safely(() => deps.onPhrase?.(spoken));
 
+/** #26050 — posé APRÈS la sonnerie, qu'il ne retient pas, et AVANT la réponse : l'app envoie sa bulle dès le 201. */
+const letMessagesNameIt = (deps: BringDeps, { bringId, fromUserId, toUserId }: BringState, unheard = false): Promise<void> =>
+  rememberLinkable(deps.cache, { bringId, fromUserId, toUserId, ...(unheard ? { unheard: true } : {}) })
+    .catch((error: unknown) => deps.report('Bring not linkable to messages', error));
+
 const sentView = (state: BringState, remaining: number | null): BringSent => ({
   bringId: state.bringId,
   toUserId: state.toUserId,
@@ -488,6 +494,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
     criticalAlerts: deps.criticalAlerts,
     message: judged.showPreview ? (message ?? null) : null,
   }));
+  await letMessagesNameIt(deps, state);
   if (message) say(deps, { bringId: state.bringId, direction: 'sent', phrase: message, fromUserId, toUserId });
 
   return { ok: true, status: 201, data: sentView(state, counted.remaining) };
@@ -786,6 +793,7 @@ async function phantomBring(deps: BringDeps, previous: SilentState, message?: Br
     await restoreCancelled(deps, previous, state);
     return UNAVAILABLE;
   }
+  await letMessagesNameIt(deps, state, true);
   if (message) say(deps, { bringId: state.bringId, direction: 'sent', phrase: message, fromUserId: state.fromUserId, toUserId: state.toUserId, unheard: true });
   return { ok: true, status: 201, data: sentView(state, counted.remaining) };
 }
