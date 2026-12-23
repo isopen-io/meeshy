@@ -9,16 +9,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.sdk.model.imagine.CardBox
+import me.meeshy.sdk.model.imagine.CardClipOutput
+import me.meeshy.sdk.model.imagine.CardClipWindow
 import me.meeshy.sdk.model.imagine.CardFraming
 import me.meeshy.sdk.model.imagine.CardFramingMove
+import me.meeshy.sdk.model.imagine.CardKind
 import me.meeshy.sdk.model.imagine.CardPixels
 import me.meeshy.sdk.model.imagine.ImagerFacet
 import me.meeshy.sdk.model.imagine.ImagerFacets
@@ -47,6 +52,7 @@ internal class CardExportState(
     initialFormat: CardFormat,
 ) {
     var anonymousLabel: String = "Anonyme"
+    var kindLabel: (CardKind) -> String = { "" }
 
     var format by mutableStateOf(initialFormat)
     var choices by mutableStateOf(ImagerChoices())
@@ -88,6 +94,7 @@ internal class CardExportState(
     var linkPreview by mutableStateOf<CardLinkPreview?>(null)
         private set
     private var linkPicture by mutableStateOf<Bitmap?>(null)
+    private var linkAvatar by mutableStateOf<Bitmap?>(null)
     private var linkAnswered by mutableStateOf(false)
 
     /** Ce que la peinture reçoit : les médias de la carte, le fond choisi, l'image de l'adresse. */
@@ -95,13 +102,16 @@ internal class CardExportState(
         get() = pictures + listOfNotNull(
             backdropPicture?.let { CardBackdrop.MEDIA_ID to it },
             linkPicture?.let { CardWebLink.MEDIA_ID to it },
+            linkAvatar?.let { CardLinkContent.AVATAR_ID to it },
         )
 
-    /** La vidéo qui défile (#18671) : choisie, sa vitesse, son avancement pendant l'encodage. */
-    var video by mutableStateOf(false)
-        private set
+    /** Ce qui s'anime : la sortie voulue, l'extrait, les fichiers. */
+    val motion = CardMotionState()
+
+    /** La vitesse du texte qui défile (#18671), et l'avancement d'un export en cours, qui s'annule. */
     var speed by mutableStateOf(CardScrollSpeed.standard)
     var progress by mutableStateOf<Double?>(null)
+    var exporting by mutableStateOf<Job?>(null)
 
     /** La hauteur de la carte sans plafond et celle de sa fenêtre — `null` : elle tient dans son format, rien ne défile. */
     private var scroll by mutableStateOf<Pair<Double, Double>?>(null)
@@ -113,27 +123,41 @@ internal class CardExportState(
     val languages: List<CardLanguage> = source.languages
 
     /** Le contenu entier, dans la langue choisie. */
-    val subject: CardSubject? get() = source.subject(exportLanguage)
+    val subject: CardSubject? get() = source.subject(exportLanguage)?.let { from -> from.copy(sound = from.sound?.let(motion::heard)) }
     val link: ImagerLink? get() = subject?.let(ImagerCards::linkOf)
 
     val preparing: Boolean get() = source.preparing
 
     fun cardOf(from: CardSubject, shown: CardFormat = format): ImagerCard =
-        ImagerCards.of(from, choices, shown, linkImage = linkPicture != null, backdrop = backdrop != null)
+        ImagerCards.of(from, choices, shown, linkImage = linkPicture != null, backdrop = backdrop != null, linkContent = linkPreview?.content != null)
 
-    fun factsOf(card: ImagerCard): ImagerFacts = card.facts(format, title, languages.size + 1, scrolls = video && scrollPlan != null)
+    fun movingOf(card: ImagerCard): CardMoving = motion.moving(card, scrolls = scrollPlan != null, backdrop)
+
+    fun factsOf(card: ImagerCard): ImagerFacts = movingOf(card).let { moving ->
+        card.facts(format, title, languages.size + 1, scrolls = scrolls(moving), moving = moving.excerpt != null)
+    }
+
+    private fun scrolls(moving: CardMoving): Boolean = moving.output == CardOutputKind.VIDEO && scrollPlan != null
 
     private val contentKey: String
         get() = listOf(
             exportLanguage.orEmpty(), choices.hidden, choices.pick, painted.keys.sorted(), subject?.hero?.id.orEmpty(),
-            linkPreview?.title.orEmpty(), linkPreview?.description.orEmpty(), backdrop?.media?.url.orEmpty(), backdrop?.veil ?: 0.0,
+            linkPreview?.title.orEmpty(), linkPreview?.description.orEmpty(), linkPreview?.content != null,
+            subject?.sound?.durationSeconds ?: 0.0, subject?.sound?.levels?.size ?: 0, backdrop?.media?.url.orEmpty(), backdrop?.veil ?: 0.0,
         ).joinToString("|")
     private val layoutKey: String get() = "${format.serialized}|$contentKey"
-    val renderKey: String get() = "$layoutKey|${choices.framings}"
+    private val soundWindow: CardClipWindow? get() = subject?.let { movingOf(cardOf(it)).soundWindow }
+    val renderKey: String get() = "$layoutKey|${choices.framings}|$soundWindow"
 
     /** L'aperçu montre la carte telle qu'elle partira. */
     val ready: Boolean
-        get() = rendered != null && renderedKey == renderKey && picturesSettled && !preparing && (!video || scrollKey == layoutKey)
+        get() = rendered != null && renderedKey == renderKey && picturesSettled && !preparing && subject?.let { from ->
+            val moving = movingOf(cardOf(from))
+            !moving.animates || (scrollKey == layoutKey && motion.settled(moving))
+        } == true
+    /** Le passage montré : quand elle change, l'aperçu qui joue se tait. */
+    val previewKey: String
+        get() = subject?.let { from -> movingOf(cardOf(from)) }.let { "$layoutKey|${it?.output}|${it?.playable?.id}|${it?.excerpt?.window}" }
     val isDefault: Boolean get() = savedDefault == format
 
     /** L'aperçu peint ne diffère de la carte voulue que par un cadrage : il se repeint au doigt, sur place. */
@@ -144,8 +168,9 @@ internal class CardExportState(
         val base = CardInput.of(
             card.subject, next, handle = viewer.username, conversationTitle = title, anonymousLabel = anonymousLabel,
             formatDate = { dateFormat.format(Date(it)) }, formatTime = { timeFormat.format(Date(it)) },
+            kind = CardKindInput.of(card.kind, next, kindLabel), whole = from,
         )
-        return card.input(base, next, choices, linkPreview, backdrop)
+        return card.input(base, next, choices, linkPreview, backdrop).copy(clip = movingOf(card).soundWindow)
     }
 
     /** Peint l'aperçu hors du thread principal ; un résultat périmé par un nouveau choix est écarté. */
@@ -200,6 +225,11 @@ internal class CardExportState(
         choices = choices.framed(CardBackdrop.MEDIA_ID, CardFraming.CENTERED)
     }
 
+    fun answerLink(answer: CardLinkAnswer) {
+        linkAvatar = answer.avatar
+        answerLink(answer.preview, answer.picture, answer.settled)
+    }
+
     /** [settled] faux : le texte est là, son image arrive encore. */
     fun answerLink(preview: CardLinkPreview?, picture: Bitmap?, settled: Boolean = true) {
         linkPreview = preview
@@ -210,6 +240,7 @@ internal class CardExportState(
     fun forgetLink() {
         linkPreview = null
         linkPicture = null
+        linkAvatar = null
         linkAnswered = false
     }
 
@@ -243,10 +274,32 @@ internal class CardExportState(
         if (facet == ImagerFacet.FRAMING && part == CardPartId.BACKGROUND) aimed = card.background
     }
 
-    /** Une carte plus longue que son cadre défile en vidéo : sa vitesse et sa durée se règlent au moment où on la demande. */
-    fun chooseVideo(chosen: Boolean) {
-        video = chosen
-        if (chosen && scrollPlan != null) open(ImagerFacet.SCROLL)
+    /** Ce qui s'anime se règle au moment où on le demande : le passage d'un média, sinon la vitesse du défilement. */
+    fun chooseOutput(output: CardOutputKind, card: ImagerCard) {
+        motion.choose(output)
+        val offered = ImagerFacets.sections(factsOf(card)).flatMap { it.facets }
+        listOf(ImagerFacet.CLIP, ImagerFacet.SCROLL).firstOrNull { it in offered }?.let(::open)
+    }
+
+    /** Ce que la sortie animée emporte ; `null` : un fichier manque, ou son passage ne se découpe pas. */
+    suspend fun motionJob(passage: suspend (CardLocalMedia, CardClipWindow) -> File?): CardMotionJob? {
+        val card = cardOf(subject ?: return null)
+        val moving = movingOf(card)
+        val clip = moving.output.clip ?: return null
+        val playable = moving.playable
+        val window = moving.excerpt?.window
+        val local = playable?.let { motion.files[it.url]?.takeIf { file -> file.seconds != null } ?: return null }
+        val audio = if (clip == CardClipOutput.VIDEO && local != null && window != null) passage(local, window) else null
+        if (playable?.isVideo == false && audio == null) return null
+        val film = moving.backdrop?.let { shown -> motion.files[shown.url]?.let { CardMotionVideo(shown.id, it.file, it.seconds) } }
+        return CardMotionJob(
+            input = inputFor(format),
+            pictures = painted,
+            plan = CardMotionPlan.of(clip, window, scrollPlan, film?.seconds, films = film != null || playable?.isVideo == true),
+            video = playable?.takeIf { it.isVideo }?.let { CardMotionVideo(it.id, checkNotNull(local).file, local.seconds) },
+            backdrop = film,
+            audio = audio,
+        )
     }
 
     fun togglePart(card: ImagerCard, part: ImagerPart) {

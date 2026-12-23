@@ -200,6 +200,9 @@ extension MessageCardLayoutEngine {
         let block: ([MessageCardMediaSlot]) -> MessageCardMediaBlock? = { slots in
             mediaBlock(slots: slots, audio: audio, x: offset, width: blockWidth, columnWidth: width, scale: scale, transcriptLines: transcriptLines)
         }
+        if soundIsBehind {
+            return MessageCardMediaPlan(above: block([]), below: nil, beside: nil, besideIsLeft: false, backdrop: nil)
+        }
         if placement == .backdrop {
             return MessageCardMediaPlan(above: block([]), below: nil, beside: nil, besideIsLeft: false, backdrop: painted.first)
         }
@@ -235,6 +238,11 @@ extension MessageCardLayoutEngine {
     private func mediaBlock(slots: [MessageCardMediaSlot], audio: MessageCardMedia?, x: Double, width: Double, columnWidth: Double,
                             scale: Double, transcriptLines: Int) -> MessageCardMediaBlock? {
         guard !slots.isEmpty || audio != nil else { return nil }
+        if soundIsBehind {
+            guard transcriptLines > 0, let audio, let transcript = transcriptBlock(for: audio, width: columnWidth, lines: transcriptLines) else { return nil }
+            return MessageCardMediaBlock(x: x, width: width, scale: scale, slots: [], credit: nil, audio: nil, audioStyle: input.disposition.audioStyle,
+                                         audioTop: 0, audioHeight: 0, transcript: transcript, transcriptTop: 0, height: transcript.height)
+        }
         let style = input.disposition.audioStyle
         let placement = input.disposition.authorPlacement
         let creditLine = creditLine(scale)
@@ -388,6 +396,9 @@ extension MessageCardLayoutEngine {
         if let chosen = input.backdrop {
             return backdropOps(chosen.media, width: width, height: height, veilAlpha: chosen.veil)
         }
+        if soundIsBehind, let sound = input.media.first(where: { $0.kind == .audio }) {
+            return soundBackdropOps(sound, width: width, height: height) + [backdropVeil(width: width, height: height)]
+        }
         return (media.backdrop ?? input.webLink?.backdrop).map { backdropOps($0, width: width, height: height) } ?? []
     }
 
@@ -395,12 +406,17 @@ extension MessageCardLayoutEngine {
     /// le texte reste lisible, et la carte garde sa teinte.
     func backdropOps(_ media: MessageCardMedia, width: Double, height: Double, veilAlpha: Double? = nil) -> [MessageCardOp] {
         let base = palette.background.first?.color ?? MessageCardColor.hex("#000000")
-        let veil = MessageCardColor(red: base.red, green: base.green, blue: base.blue, alpha: veilAlpha ?? (palette.tone == .dark ? 0.6 : 0.72))
         return [
             .media(MessageCardMediaOp(mediaID: media.id, kind: media.kind, x: 0, y: 0, width: width, height: height, radius: 0, placeholder: base,
                                       framing: input.framings[media.id] ?? .centered)),
-            .panel(MessageCardRectOp(x: 0, y: 0, width: width, height: height, radius: 0, color: veil)),
+            backdropVeil(width: width, height: height, alpha: veilAlpha),
         ]
+    }
+
+    private func backdropVeil(width: Double, height: Double, alpha: Double? = nil) -> MessageCardOp {
+        let base = palette.background.first?.color ?? MessageCardColor.hex("#000000")
+        let veil = MessageCardColor(red: base.red, green: base.green, blue: base.blue, alpha: alpha ?? (palette.tone == .dark ? 0.6 : 0.72))
+        return .panel(MessageCardRectOp(x: 0, y: 0, width: width, height: height, radius: 0, color: veil))
     }
 
     /// L'en-tête en COLONNE : lettre à lettre de haut en bas, ou couché, qui

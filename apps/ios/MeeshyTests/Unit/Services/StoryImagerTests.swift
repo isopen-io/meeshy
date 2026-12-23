@@ -73,7 +73,7 @@ final class StoryImagerTests: XCTestCase {
         XCTAssertEqual(workshop.presented.count, 1)
         XCTAssertEqual(request.lead?.id, "scene:\(post.id)")
         XCTAssertEqual(request.subject.media.map(\.media.id), ["scene:\(post.id)"])
-        XCTAssertEqual(request.subject.heroID, "scene:\(post.id)")
+        XCTAssertNil(request.subject.heroID, "la scène rendue est la publication : elle se place comme toute vidéo (#26087)")
         XCTAssertEqual(exporter.prepareCallCount, 0, "le rendu attend l'atelier")
         XCTAssertTrue(photos.savedVideoURLs.isEmpty)
         XCTAssertTrue(photos.savedImageFileURLs.isEmpty)
@@ -225,7 +225,8 @@ final class StoryImagerTests: XCTestCase {
         let request = ImagerCardRequest.scene(scene, accentColor: "6366F1", service: sut)
 
         XCTAssertEqual(request.lead?.id, scene.id)
-        XCTAssertEqual(request.subject.heroID, scene.id)
+        XCTAssertEqual(request.subject.media.map(\.media.id), [scene.id])
+        XCTAssertNil(request.subject.heroID, "la scène rendue se place comme toute vidéo (#26087)")
         let rendered = await request.lead?.render()
         let file = try XCTUnwrap(rendered)
         defer { try? FileManager.default.removeItem(at: file) }

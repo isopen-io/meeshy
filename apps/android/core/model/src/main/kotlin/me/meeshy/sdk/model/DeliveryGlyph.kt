@@ -53,6 +53,12 @@ object DeliveryGlyphs {
     fun readShade(isDark: Boolean, onOverlay: Boolean): ReadShade =
         if (isDark || onOverlay) ReadShade.Indigo400 else ReadShade.Indigo600
 
+    /**
+     * #10794 : sur un aplat (bulle envoyée, voile d'un média) l'indigo ne se lit pas (1,41:1) ; la coche
+     * « lu » s'y pose sur une pastille claire. Aucun autre état n'en porte.
+     */
+    fun showsReadBadge(glyph: DeliveryGlyph, onFill: Boolean): Boolean = onFill && glyph.tone == DeliveryGlyphTone.Read
+
     /** Le bouton « Renvoyer » du pied : un échec, sauf si la bande orange de renvoi est déjà affichée. */
     fun footerShowsRetry(isFailed: Boolean, retryBandShown: Boolean): Boolean = isFailed && !retryBandShown
 }

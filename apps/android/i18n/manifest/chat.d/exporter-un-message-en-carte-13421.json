@@ -72,38 +72,14 @@
         },
         {
           "catalog": "app",
-          "iosKey": "export.card.option.authors",
-          "androidName": "export_card_option_authors",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "export.card.option.date",
           "androidName": "export_card_option_date",
           "status": "adopted"
         },
         {
           "catalog": "app",
-          "iosKey": "export.card.option.anonymizeQuoted",
-          "androidName": "export_card_option_anonymizeQuoted",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.option.anonymizeReply",
-          "androidName": "export_card_option_anonymizeReply",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "export.card.option.times",
           "androidName": "export_card_option_times",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "export.card.option.handles",
-          "androidName": "export_card_option_handles",
           "status": "adopted"
         },
         {

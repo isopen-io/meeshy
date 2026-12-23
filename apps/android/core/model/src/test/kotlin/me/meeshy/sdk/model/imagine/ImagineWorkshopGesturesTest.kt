@@ -5,8 +5,6 @@ import org.junit.Test
 
 class ImagineWorkshopGesturesTest {
 
-    private val excerpt = ImagineExcerpt(totalSeconds = 100.0, startSeconds = 20.0, windowSeconds = 30.0, soundId = "a")
-
     @Test
     fun `a pinch is bounded between half and double`() {
         assertThat(ImagineScales.Identity.pinched(ImaginePartId.REPLY, 5.0)).isEqualTo(2.0)
@@ -51,52 +49,6 @@ class ImagineWorkshopGesturesTest {
         assertThat(ImagineScales.fromStored(scales.stored())).isEqualTo(scales)
         assertThat(ImagineScales.fromStored(mapOf("nope" to 2.0, "reply" to Double.NaN))).isEqualTo(ImagineScales.Identity)
         assertThat(ImagineScales.fromStored(null).isIdentity).isTrue()
-    }
-
-    @Test
-    fun `the excerpt window is clamped inside the media`() {
-        assertThat(ImagineExcerptGesture.clamped(excerpt, -5.0)).isEqualTo(0.0)
-        assertThat(ImagineExcerptGesture.clamped(excerpt, 99.0)).isEqualTo(70.0)
-        assertThat(ImagineExcerptGesture.latestStart(excerpt)).isEqualTo(70.0)
-    }
-
-    @Test
-    fun `dragging moves the window by a fraction of the strip - left to right whatever the language`() {
-        assertThat(ImagineExcerptGesture.isLeftToRight).isTrue()
-        assertThat(ImagineExcerptGesture.dragged(excerpt, 20.0, 0.1)).isEqualTo(30.0)
-        assertThat(ImagineExcerptGesture.dragged(excerpt, 20.0, -0.5)).isEqualTo(0.0)
-    }
-
-    @Test
-    fun `a tap centres the window where it falls`() {
-        assertThat(ImagineExcerptGesture.tapped(excerpt, 0.5)).isEqualTo(35.0)
-        assertThat(ImagineExcerptGesture.isTap(0.001)).isTrue()
-        assertThat(ImagineExcerptGesture.isTap(0.2)).isFalse()
-    }
-
-    @Test
-    fun `a move that is too small does not repaint the card`() {
-        assertThat(ImagineExcerptGesture.committed(excerpt, 20.01)).isNull()
-        assertThat(ImagineExcerptGesture.committed(excerpt, 25.0)).isEqualTo(25.0)
-    }
-
-    @Test
-    fun `the accessibility step is five seconds and stops at the edges`() {
-        assertThat(ImagineExcerptGesture.stepped(excerpt, increase = true)).isEqualTo(25.0)
-        assertThat(ImagineExcerptGesture.stepped(excerpt, increase = false)).isEqualTo(15.0)
-        val atStart = excerpt.copy(startSeconds = 0.0)
-        assertThat(ImagineExcerptGesture.stepped(atStart, increase = false)).isNull()
-    }
-
-    @Test
-    fun `the strip levels are a ruler for a video and the resampled wave for a sound`() {
-        val video = excerpt.copy(soundId = null)
-        assertThat(ImagineExcerptGesture.levels(video, emptyList(), 4)).containsExactly(0.3, 0.3, 0.3, 0.3)
-        assertThat(ImagineExcerptGesture.levels(excerpt, listOf(0.0, 1.0, 0.5, 0.5), 2)).containsExactly(0.5, 0.5).inOrder()
-        val synthetic = ImagineExcerptGesture.levels(excerpt, emptyList(), 12)
-        assertThat(synthetic).hasSize(12)
-        assertThat(synthetic).isEqualTo(ImagineWaveform.synthetic("a", 12))
-        assertThat(synthetic.all { it in 0.18..1.0 }).isTrue()
     }
 
     @Test

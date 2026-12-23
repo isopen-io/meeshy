@@ -1,6 +1,7 @@
 import { arrangeVisuals, type CardMediaArrangement } from './message-card-arrangement';
 import type { CardAuthorPlacement } from './message-card-frame';
-import type { CardOp } from './message-card-ops';
+import type { CardNameMask } from './imager-identity';
+import { movedMasks, type CardOp, type CardTextMask } from './message-card-ops';
 import { isStickerMedia } from './message-card-sticker';
 import type { CardPalette } from './message-card-templates';
 import { textDirection, truncateLines, wrapText, type Measure } from './message-card-text';
@@ -33,6 +34,8 @@ export type CardVisualMedia = {
   readonly sticker?: boolean;
   /** Le nom de qui l'a posté, tel qu'il se peint — déjà anonymisé ou mis en @pseudo par l'appelant ; absent : la carte ne le dit pas. */
   readonly credit?: string | null;
+  /** Ce nom se masque — `credit` dit alors « Anonyme », jamais qui c'est. */
+  readonly creditMask?: CardNameMask | null;
 };
 export type CardAudioMedia = { readonly kind: 'audio'; readonly durationMs: number; readonly name: string; readonly peaks: readonly number[] };
 export type CardMedia = CardVisualMedia | CardAudioMedia;
@@ -74,15 +77,25 @@ export type CardMediaBlock = {
 
 const EMPTY_BLOCK: CardMediaBlock = { height: 0, place: () => [] };
 
+type Credit = { readonly text: string; readonly masks: readonly CardTextMask[] };
+const CREDIT_SEPARATOR = ' · ';
+
 /** Les noms de qui a posté les visuels peints, dans leur ordre, sans redite — `null` : aucun n'en porte. */
-function creditOf(media: readonly CardMedia[], painted: readonly number[]): string | null {
+function creditOf(media: readonly CardMedia[], painted: readonly number[]): Credit | null {
   const names = painted.flatMap((index) => {
     const item = media[index];
-    const credit = item === undefined || item.kind === 'audio' ? null : (item.credit?.trim() ?? '');
-    return credit === null || credit === '' ? [] : [credit];
+    const name = item === undefined || item.kind === 'audio' ? '' : (item.credit?.trim() ?? '');
+    return item === undefined || item.kind === 'audio' || name === '' ? [] : [{ name, mask: item.creditMask ?? null }];
   });
-  const distinct = names.filter((name, i) => names.indexOf(name) === i);
-  return distinct.length === 0 ? null : distinct.join(' · ');
+  const distinct = names.filter((one, i) => names.findIndex((other) => other.name === one.name && other.mask === one.mask) === i);
+  if (distinct.length === 0) return null;
+  return distinct.reduce<Credit>(
+    ({ text, masks }, { name, mask }) => {
+      const from = text === '' ? 0 : text.length + CREDIT_SEPARATOR.length;
+      return { text: text === '' ? name : `${text}${CREDIT_SEPARATOR}${name}`, masks: mask === null ? masks : [...masks, { kind: mask, from, to: from + name.length }] };
+    },
+    { text: '', masks: [] },
+  );
 }
 
 /**
@@ -102,13 +115,15 @@ export function layoutCardMedia(params: {
   readonly column: boolean;
   /** Où se signe le crédit — au-dessus des visuels, ou à leur fin ; `null` : jamais (un fond). */
   readonly creditAt: CardAuthorPlacement | null;
+  /** Le son se peint ailleurs (en fond) — absent : dans le bloc. */
+  readonly withoutSound?: boolean;
   readonly measure: Measure;
   readonly palette: CardPalette;
   readonly rtl: boolean;
   readonly font: (size: number, weight: number) => string;
 }): CardMediaBlock {
   const { media, painted, audioStyle, width, palette, rtl } = params;
-  const audio = media.find((item): item is CardAudioMedia => item.kind === 'audio') ?? null;
+  const audio = params.withoutSound === true ? null : (media.find((item): item is CardAudioMedia => item.kind === 'audio') ?? null);
   const audioHeight = audio === null ? 0 : AUDIO_HEIGHT[audioStyle];
   const names = params.creditAt === null ? null : creditOf(media, painted);
   const creditLine = names === null ? 0 : CREDIT_LINE;
@@ -159,7 +174,7 @@ function overflowOps(frame: { readonly x: number; readonly y: number; readonly w
 
 /** Le nom de qui a posté les visuels, mis en forme comme celui d'un message : au début de la ligne au-dessus d'eux, ou « — Nom » au bout, dessous. */
 function creditOp(params: {
-  readonly names: string;
+  readonly names: Credit;
   readonly at: CardAuthorPlacement;
   readonly x: number;
   readonly y: number;
@@ -168,11 +183,13 @@ function creditOp(params: {
   readonly measure: Measure;
   readonly font: string;
 }): CardOp {
-  const whole = params.at === 'top' ? params.names : `— ${params.names}`;
+  const dash = params.at === 'top' ? '' : '— ';
+  const whole = `${dash}${params.names.text}`;
   const [text = whole] = truncateLines(wrapText(whole, params.width, params.font, params.measure), 1, params.width, params.font, params.measure);
   const direction = textDirection(text);
+  const masks = movedMasks(params.names.masks, dash.length, text.length);
   const atStart = (params.at === 'top') === (direction === 'ltr');
-  return { kind: 'text', text, x: atStart ? params.x : params.x + params.width, y: params.y, font: params.font, color: params.ink, align: atStart ? 'left' : 'right', direction };
+  return { kind: 'text', text, x: atStart ? params.x : params.x + params.width, y: params.y, font: params.font, color: params.ink, align: atStart ? 'left' : 'right', direction, ...(masks.length === 0 ? {} : { masks }) };
 }
 
 const NAME_LIMIT = 32;

@@ -10,10 +10,11 @@ final class ImagerCardMemo {
         let choices: ImagerChoices
         let disposition: MessageCardDisposition
         let linkImage: Bool
+        let linkContent: Bool
         let backdrop: Bool
 
         var card: ImagerCard {
-            ImagerCard(whole, choices: choices, disposition: disposition, linkImage: linkImage, backdrop: backdrop)
+            ImagerCard(whole, choices: choices, disposition: disposition, linkImage: linkImage, linkContent: linkContent, backdrop: backdrop)
         }
     }
 

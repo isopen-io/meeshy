@@ -64,6 +64,7 @@ export function commentCardSubjectOf(params: {
   const quotedText = parent === null || maskedByEffects(parent.comment.effectFlags) ? '' : parent.servedText.trim();
   const reply = partOf(comment, text);
   return {
+    kind: 'comment',
     quoted: parent === null || quotedText === '' ? null : partOf(parent.comment, quotedText),
     reply,
     sentAt: new Date(comment.createdAt),

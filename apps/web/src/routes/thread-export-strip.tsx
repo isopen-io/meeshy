@@ -11,7 +11,8 @@ import { meeshyChipRowStyle } from '@/components/kit/meeshy-chip-row-style';
  * côté de l'ornement) les sépare d'un filet, jamais d'un titre.
  *
  * Ouvrir une facette montre d'abord le choix en cours : la ligne se centre sur
- * lui, sans animation, avant la première image.
+ * lui, sans animation, avant la première image — sauf `fromStart` : sa première
+ * pièce est l'outil lui-même (la bande d'un extrait), et se lit d'abord.
  */
 export type OptionGroup = {
   readonly id: string;
@@ -25,18 +26,19 @@ export type OptionGroup = {
 
 const STRIP_INSET = 12;
 
-export function OptionStrip({ name, items }: { readonly name: string; readonly items: readonly { readonly id: string; readonly node: ReactNode }[] }) {
+export function OptionStrip({ name, items, fromStart = false }: { readonly name: string; readonly fromStart?: boolean; readonly items: readonly { readonly id: string; readonly node: ReactNode }[] }) {
   const row = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   useMeeshyScrollEdges(row, track, true, items.length);
   useLayoutEffect(() => {
+    if (fromStart) return;
     const strip = row.current;
     const current = strip?.querySelector<HTMLElement>('[aria-checked="true"], [data-current]');
     if (strip === null || current === null || current === undefined) return;
     const frame = strip.getBoundingClientRect();
     const target = current.getBoundingClientRect();
     strip.scrollLeft += target.left + target.width / 2 - (frame.left + frame.width / 2);
-  }, [name]);
+  }, [name, fromStart]);
   return (
     <div ref={row} data-export-options={name} data-layout="scroll" className="kit-chip-row w-full" style={meeshyChipRowStyle({ size: 'regular', inset: STRIP_INSET })}>
       <div ref={track} className="kit-chip-row__track" style={{ gap: 12 }}>

@@ -31,6 +31,15 @@ struct FeedbackToastRevealTests {
         #expect(FeedbackToastReveal.notchOffset > 0)
     }
 
+    @Test("green, orange and red each say one thing (#26115)")
+    func each_outcome_has_its_own_color_and_icon() {
+        #expect(FeedbackToastType.success.color == MeeshyColors.success)
+        #expect(FeedbackToastType.warning.color == MeeshyColors.orange500)
+        #expect(FeedbackToastType.error.color == MeeshyColors.error)
+        let icons = [FeedbackToastType.success, .warning, .error, .info].map(\.defaultIcon)
+        #expect(Set(icons).count == icons.count)
+    }
+
     @Test("bursts from inside the Dynamic Island, and from under the notch elsewhere (#25932)")
     func pull_reaches_the_island_only_when_there_is_one() {
         #expect(FeedbackToastReveal.pull(safeAreaTop: 20) == FeedbackToastReveal.notchOffset)

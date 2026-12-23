@@ -5,6 +5,7 @@
       "_label": "un texte seul : trois sections",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -52,6 +53,7 @@
       "_label": "une réponse : la liaison apparaît",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": true,
         "header": false,
         "names": true,
@@ -84,6 +86,7 @@
           "facets": [
             "parts",
             "names",
+            "quotedName",
             "signature"
           ]
         },
@@ -100,6 +103,7 @@
       "_label": "noms masqués : leur place ne se règle plus",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": false,
@@ -146,6 +150,7 @@
       "_label": "un titre ou une date peints : leur sens se règle",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": true,
         "names": true,
@@ -194,6 +199,7 @@
       "_label": "une photo",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -248,6 +254,7 @@
       "_label": "trois photos en mosaïque",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -304,6 +311,7 @@
       "_label": "un seul visuel gardé sur trois : l’agencement s’efface, le choix reste pour les remettre",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -359,6 +367,7 @@
       "_label": "trois photos, une en fond : plus d’agencement",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -414,6 +423,7 @@
       "_label": "un sticker ne se cadre pas",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -467,6 +477,7 @@
       "_label": "un vocal",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -504,6 +515,7 @@
         {
           "section": "media",
           "facets": [
+            "mediaPlace",
             "sound"
           ]
         },
@@ -520,6 +532,7 @@
       "_label": "un vocal tiré en vidéo : son passage se choisit",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -557,6 +570,7 @@
         {
           "section": "media",
           "facets": [
+            "mediaPlace",
             "sound",
             "clip"
           ]
@@ -574,6 +588,7 @@
       "_label": "une vidéo tirée en GIF",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -629,6 +644,7 @@
       "_label": "un texte qui défile : une sortie animée sans média n’a pas de passage",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -677,6 +693,7 @@
       "_label": "un lien en carte",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -731,6 +748,7 @@
       "_label": "un lien laissé dans le texte n’a pas de place à choisir",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -784,6 +802,7 @@
       "_label": "un lien en fond garde la place de sa pastille",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -835,9 +854,166 @@
       ]
     },
     {
+      "_label": "une publication seule dit son type",
+      "facts": {
+        "composes": false,
+        "publication": true,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "kind",
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "une publication et son commentaire : deux auteurs, deux traitements",
+      "facts": {
+        "composes": true,
+        "publication": true,
+        "quote": true,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "connector",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "compose",
+            "kind",
+            "parts",
+            "names",
+            "quotedName",
+            "signature"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
+      "_label": "un son en fond : son lecteur couvre la carte",
+      "facts": {
+        "composes": false,
+        "publication": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 1,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "backdrop",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "sections": [
+        {
+          "section": "style",
+          "facets": [
+            "models",
+            "palette",
+            "backdrop",
+            "typeface",
+            "decor"
+          ]
+        },
+        {
+          "section": "content",
+          "facets": [
+            "parts",
+            "names",
+            "signature"
+          ]
+        },
+        {
+          "section": "media",
+          "facets": [
+            "mediaPlace",
+            "sound"
+          ]
+        },
+        {
+          "section": "format",
+          "facets": [
+            "aspect",
+            "tilt"
+          ]
+        }
+      ]
+    },
+    {
       "_label": "tout à la fois",
       "facts": {
         "composes": true,
+        "publication": true,
         "quote": true,
         "header": true,
         "names": true,
@@ -869,8 +1045,10 @@
           "section": "content",
           "facets": [
             "compose",
+            "kind",
             "parts",
             "names",
+            "quotedName",
             "signature",
             "language"
           ]
@@ -911,6 +1089,7 @@
       "part": "background",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -933,6 +1112,7 @@
       "part": "background",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -955,6 +1135,7 @@
       "part": "header",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": true,
         "names": true,
@@ -977,6 +1158,7 @@
       "part": "quote",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": true,
         "header": false,
         "names": true,
@@ -999,6 +1181,7 @@
       "part": "reply",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1021,6 +1204,7 @@
       "part": "replies",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1043,6 +1227,7 @@
       "part": "connector",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": true,
         "header": false,
         "names": true,
@@ -1065,6 +1250,7 @@
       "part": "media",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1087,6 +1273,7 @@
       "part": "media",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1109,6 +1296,7 @@
       "part": "media",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1131,6 +1319,7 @@
       "part": "transcript",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1153,6 +1342,7 @@
       "part": "link",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1169,6 +1359,98 @@
         "linkForm": "card"
       },
       "facet": "linkForm"
+    },
+    {
+      "_label": "la pastille du type",
+      "part": "kind",
+      "facts": {
+        "composes": false,
+        "publication": true,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "kind"
+    },
+    {
+      "_label": "la pastille du type, quand elle n’est plus offerte",
+      "part": "kind",
+      "facts": {
+        "composes": false,
+        "publication": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "parts"
+    },
+    {
+      "_label": "le nom de l’auteur",
+      "part": "author",
+      "facts": {
+        "composes": false,
+        "publication": false,
+        "quote": true,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "names"
+    },
+    {
+      "_label": "le nom de l’auteur cité",
+      "part": "quotedAuthor",
+      "facts": {
+        "composes": false,
+        "publication": false,
+        "quote": true,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "quotedName"
     }
   ],
   "settles": [
@@ -1177,6 +1459,7 @@
       "current": "palette",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1199,6 +1482,7 @@
       "current": "arrangement",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1221,6 +1505,7 @@
       "current": "framing",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1243,6 +1528,7 @@
       "current": "connector",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1265,6 +1551,7 @@
       "current": "signature",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": false,
@@ -1287,6 +1574,7 @@
       "current": "arrangement",
       "facts": {
         "composes": false,
+        "publication": false,
         "quote": false,
         "header": false,
         "names": true,
@@ -1303,6 +1591,29 @@
         "linkForm": "card"
       },
       "facet": "mediaPlace"
+    },
+    {
+      "_label": "la citation masquée, son auteur ne se règle plus",
+      "current": "quotedName",
+      "facts": {
+        "composes": false,
+        "publication": false,
+        "quote": false,
+        "header": false,
+        "names": true,
+        "visuals": 0,
+        "withdrawn": 0,
+        "framable": 0,
+        "audio": 0,
+        "languages": 1,
+        "moving": false,
+        "scrolls": false,
+        "link": false,
+        "mediaPlace": "above",
+        "arrangement": "mosaic",
+        "linkForm": "card"
+      },
+      "facet": "parts"
     }
   ]
 }

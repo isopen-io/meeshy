@@ -4,4 +4,4 @@
 
 **Rétrocompatibilité.** Aucun événement ni champ ajouté ou retiré. Une socket neuve (reconnexion, #9111, #11468) reprend ; au-delà de 30 s, un autre appareil peut reprendre l'appel en le rejoignant.
 
-**Limites.** La désignation vit en mémoire du processus, bornée à 2 000 appels et rendue par `call:end` (`forgetCall`) : après un redémarrage, ou entre deux nœuds, c'est de nouveau « last join wins ». Une socket née APRÈS le décroché et qui ne marque pas `onRing` (iOS) ne se distingue pas d'une reconnexion : le protocole ne porte aucune identité d'appareil.
+**Limites.** La désignation vivait en mémoire du processus ; #26106 la porte dans le magasin partagé. Une socket née APRÈS le décroché et qui ne marque pas `onRing` (iOS) ne se distingue pas d'une reconnexion : le protocole ne porte aucune identité d'appareil.
