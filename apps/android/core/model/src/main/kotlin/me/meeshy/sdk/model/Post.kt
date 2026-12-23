@@ -141,6 +141,7 @@ data class ApiRepostOf(
     val mentions: List<PostReference>? = null,
     @Serializable(with = TolerantPostServedRingSerializer::class)
     val authorRing: PostServedRing? = null,
+    val visibility: String? = null,
     /** Échéance du post SOURCE (statut, story éphémère) ; `null` = ne s'éteint pas. Miroir de `RepostContent.expiresAt`. */
     val expiresAt: String? = null,
     /** Le post SOURCE a fermé ses commentaires (#16541) : une republication hérite de la fermeture. Absent = ouverts. */

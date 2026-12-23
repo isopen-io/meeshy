@@ -275,10 +275,10 @@ object ImagineRequestBuilder {
     const val ANONYMOUS_AUTHOR = "Meeshy"
 
     /** Le nom du fichier : lisible dans une galerie, sans rien du contenu. */
-    fun fileName(epochMillis: Long, zoneOffsetSeconds: Int, output: ImagineOutput = ImagineOutput.IMAGE): String {
+    fun fileName(epochMillis: Long, zoneOffsetSeconds: Int, extension: String = "png"): String {
         val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
             .format(java.time.Instant.ofEpochMilli(epochMillis).atOffset(java.time.ZoneOffset.ofTotalSeconds(zoneOffsetSeconds)))
-        return "meeshy-$stamp.${output.fileExtension}"
+        return "meeshy-$stamp.$extension"
     }
 
     /** `MessageExit.IMAGINE` offre-t-il encore ce message ? Même question que le menu, une seule loi. */

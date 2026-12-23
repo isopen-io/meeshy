@@ -17,6 +17,7 @@ internal fun storyImagerRequest(
         author = PostCommentCardAuthor(id = state.authorUserId.orEmpty(), displayName = state.authorName),
         text = slide.text,
         createdAtMillis = isoToEpochMillisOrNull(item.createdAt) ?: 0L,
+        type = "STORY",
     )
     return PostImagerRequest(key = "story:${item.id}", card = card, render = { rendered -> export.renderCard(listOf(item to slide), rendered) })
 }

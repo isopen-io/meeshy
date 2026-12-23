@@ -160,9 +160,16 @@ class PostCommentCardCompositionTest {
 
         assertThat(card?.quoted?.author).isEqualTo("Awa")
         assertThat(card?.thread).containsExactly(
-            PostCommentCardThreadLine("Bob : Magnifique !", 0),
-            PostCommentCardThreadLine("Bob : Sur la corniche", 1),
+            PostCommentCardThreadLine("Magnifique !", 0, "Bob", "bob"),
+            PostCommentCardThreadLine("Sur la corniche", 1, "Bob", "bob"),
         ).inOrder()
+        assertThat(card?.thread?.map { it.text }).containsExactly("Bob : Magnifique !", "Bob : Sur la corniche").inOrder()
+    }
+
+    @Test
+    fun `a comment card says whether its support is at the top`() {
+        assertThat(subject(source(root), POST_AND_COMMENT)?.content).isEqualTo(PostCommentCardContent("POST", supportPainted = true, comment = true))
+        assertThat(subject(source(root), COMMENT_ALONE)?.content).isEqualTo(PostCommentCardContent("POST", supportPainted = false, comment = true))
     }
 
     @Test
