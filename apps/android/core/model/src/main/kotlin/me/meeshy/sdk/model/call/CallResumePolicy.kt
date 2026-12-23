@@ -63,6 +63,14 @@ object CallResumePolicy {
      */
     fun yieldsToADeclineElsewhere(state: CallState): Boolean = state == CallState.Ringing(isOutgoing = false)
 
+    /**
+     * `call:ended` `rejected` reçu pendant une sonnerie ENTRANTE (#26188) : seul le compte appelé refuse (l'appelant,
+     * lui, raccroche), c'est donc le refus d'un autre de ses appareils — la même cession que la push
+     * `declined_elsewhere`, quelle que soit la première arrivée. iOS `CallEndReasonMapper` : `rejected` ⇒ refusé.
+     */
+    fun isDeclineFromMyAccount(event: CallEvent, state: CallState): Boolean =
+        event == CallEvent.RemoteReject && yieldsToADeclineElsewhere(state)
+
     /** Les états d'un appel décroché et vivant — la passerelle `ANSWERED_LIVE_STATUSES` (`loneSurvivorGrace.ts`). */
     private val ANSWERED_LIVE_STATUSES = setOf("connecting", "active", "reconnecting")
 

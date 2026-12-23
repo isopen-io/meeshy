@@ -27,7 +27,8 @@ data class CallEndedSignal(
     val answeredElsewhere: Boolean = false,
     /**
      * `call_cancel` push with `reason=declined_elsewhere` (#25581): another device of the account refused [callId].
-     * The consumer yields only a call still ringing here, ends it as rejected and emits nothing on the wire.
+     * The consumer yields only a call still ringing here, ends it as rejected and emits nothing on the wire. The
+     * socket's `call:ended` `rejected` on an incoming ring takes the same path ([CallResumePolicy.isDeclineFromMyAccount]).
      */
     val declinedElsewhere: Boolean = false,
 )
