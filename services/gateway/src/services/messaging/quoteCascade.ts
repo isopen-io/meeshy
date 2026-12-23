@@ -81,10 +81,11 @@ const distinct = (ids: ReadonlyArray<string | null | undefined>): string[] =>
 async function loadAncestry(
   prisma: Pick<PrismaClient, 'message'>,
   startIds: readonly string[],
+  maxDepth: number = MAX_QUOTE_DEPTH,
 ): Promise<ReadonlyMap<string, AncestorRow>> {
   const nodes = new Map<string, AncestorRow>();
   let frontier = distinct(startIds);
-  for (let depth = 0; depth < MAX_QUOTE_DEPTH && frontier.length > 0; depth++) {
+  for (let depth = 0; depth < maxDepth && frontier.length > 0; depth++) {
     const found = (await prisma.message.findMany({
       where: { id: { in: frontier } },
       select: ANCESTOR_SELECT,
@@ -94,6 +95,11 @@ async function loadAncestry(
     frontier = distinct(found.map((row) => row.replyToId)).filter((id) => !nodes.has(id));
   }
   return nodes;
+}
+
+/** L'auteur (participant) de chacun de ces messages cités, sans remonter leur chaîne. */
+export async function loadQuotedAuthors(prisma: Pick<PrismaClient, 'message'>, ids: readonly string[]): Promise<ReadonlyMap<string, string | null>> {
+  return new Map([...(await loadAncestry(prisma, ids, 1))].map(([id, { senderId }]) => [id, senderId]));
 }
 
 /** La chaîne citée à partir de `startId`, dans l'ordre, sans boucle. */

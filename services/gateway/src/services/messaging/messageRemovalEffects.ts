@@ -30,7 +30,7 @@ import { eraseSharedTranslations } from './sharedTranslationErasure';
 import { purgeTranslationCacheFor } from '../message-translation/translationCacheRegistry';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import { togetherMediaOf } from '../together/togetherGate';
-import { BORN_MASKED_SELECT, isBornMasked, wasBornMasked } from '../../socketio/maskedReaders';
+import { BORN_MASKED_SELECT, bornMaskOf, isBornMasked } from '../../socketio/maskedReaders';
 import { advanceOwnClock } from '../conversations/ownClock';
 
 const log = enhancedLogger.child({ module: 'messageRemovalEffects' });
@@ -256,7 +256,9 @@ async function deactivateOrphanedTrackingLinks(
  */
 export async function recomputeConversationLastMessageAt(
   prisma: PrismaClient,
-  conversationId: string
+  conversationId: string,
+  /** Ne réécrit pas un rang déjà juste : l'écriture seule avancerait `updatedAt`, que l'autre lit (#26082). */
+  options: { readonly onlyIfMoved?: boolean } = {},
 ): Promise<void> {
   const conversation = await prisma.conversation.findUnique({
     where: { id: conversationId },
@@ -265,10 +267,12 @@ export async function recomputeConversationLastMessageAt(
   if (!conversation) return;
 
   const { shared } = await latestLines(prisma, conversationId);
+  const latest = shared ?? conversation.createdAt;
+  if (options.onlyIfMoved && latest.getTime() === conversation.lastMessageAt?.getTime()) return;
 
   await prisma.conversation.updateMany({
     where: { id: conversationId, lastMessageAt: conversation.lastMessageAt },
-    data: { lastMessageAt: shared ?? conversation.createdAt },
+    data: { lastMessageAt: latest },
   });
 }
 
@@ -368,10 +372,12 @@ export async function applyMessageRemovalEffects(
   // Aucune des deux moitiés ne couvrait l'autre. Il passe EN PREMIER parce
   // qu'il est le seul des quatre effets à lire des champs que le message porte
   // déjà en mémoire : il ne peut être invalidé par rien de ce qui suit.
-  const bornMasked = await wasBornMasked(prisma, message.id);
+  const bornMask = await bornMaskOf(prisma, message.id);
   try {
-    // #26042 — une ligne née masquée n'est jamais entrée dans les compteurs partagés.
-    if (!bornMasked) await conversationMessageStatsService.onMessageDeleted(
+    // #26042 — une ligne née masquée n'est jamais entrée dans les compteurs partagés. #26082 — sans savoir si celle-ci
+    // l'était, on ne soustrait pas : on recompte les lignes qui restent, ce qui est juste dans les deux cas.
+    if (bornMask === 'unreadable') await conversationMessageStatsService.recomputeIfTracked(prisma, message.conversationId);
+    if (bornMask === 'clear') await conversationMessageStatsService.onMessageDeleted(
       prisma,
       message.conversationId,
       statsAuthorKey(message.senderId, message.senderUserId),
@@ -402,7 +408,9 @@ export async function applyMessageRemovalEffects(
   }
 
   try {
-    await (bornMasked ? rewindOwnClock(prisma, message) : recomputeConversationLastMessageAt(prisma, message.conversationId));
+    await (bornMask === 'masked'
+      ? rewindOwnClock(prisma, message)
+      : recomputeConversationLastMessageAt(prisma, message.conversationId, { onlyIfMoved: bornMask === 'unreadable' }));
   } catch (err) {
     log.warn('message removal: lastMessageAt recompute failed', {
       messageId: message.id,
