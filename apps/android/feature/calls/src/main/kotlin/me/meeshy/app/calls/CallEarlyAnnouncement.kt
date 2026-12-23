@@ -24,9 +24,11 @@ import me.meeshy.ui.theme.MeeshySpacing
 internal fun CallEarlyAnnouncement(
     toasts: CallToastBus,
     modifier: Modifier = Modifier,
+    /** #24230 : au-dessus d'un mode (Effets, Montage), sans pilule, seules les questions se montrent. */
+    onlyQuestions: Boolean = false,
 ) {
     val plaques by toasts.plaques.collectAsStateWithLifecycle()
-    val plaque = plaques.current ?: return
+    val plaque = plaques.current?.takeIf { !onlyQuestions || it.holdsThePill } ?: return
     CallControlsGlass(
         modifier = modifier
             .padding(top = EARLY_ANNOUNCEMENT_TOP, start = MeeshySpacing.lg, end = MeeshySpacing.lg)

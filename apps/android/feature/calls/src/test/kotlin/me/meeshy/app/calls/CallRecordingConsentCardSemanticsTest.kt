@@ -9,7 +9,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.call.CallRecordingKind
-import me.meeshy.sdk.model.call.CallRecordingNotice
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -22,14 +21,14 @@ import org.robolectric.annotation.Config
 class CallRecordingConsentCardSemanticsTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun showCard(name: String = "Ana", kind: CallRecordingKind = CallRecordingKind.AUDIO, onAnswer: (Boolean) -> Unit = {}) =
+    private fun showQuestion(name: String = "Ana", kind: CallRecordingKind = CallRecordingKind.AUDIO, onAnswer: (Boolean) -> Unit = {}) =
         rule.setContent {
-            MeeshyTheme { CallRecordingConsentCard(name, kind, onAnswer = onAnswer) }
+            MeeshyTheme { CallRecordingConsentQuestion(name, kind, onAnswer = onAnswer) }
         }
 
     @Test
-    fun `the card is the question then the two answers, with no line of its own in between (R2_2)`() {
-        showCard()
+    fun `the question then the two answers, with no line of its own in between (R2_2)`() {
+        showQuestion()
         rule.onNodeWithText("Ana wants to record the call").assertIsDisplayed()
         rule.onNodeWithText("Recording only starts if everyone agrees, and it is then added to the conversation.").assertDoesNotExist()
         rule.onNodeWithText("Decline").assertIsDisplayed()
@@ -38,20 +37,20 @@ class CallRecordingConsentCardSemanticsTest {
 
     @Test
     fun `a video request says so`() {
-        showCard(kind = CallRecordingKind.VIDEO)
+        showQuestion(kind = CallRecordingKind.VIDEO)
         rule.onNodeWithText("Ana wants to record the call on video").assertIsDisplayed()
     }
 
     @Test
     fun `an unnamed requester reads as a participant`() {
-        showCard(name = "")
+        showQuestion(name = "")
         rule.onNodeWithText("A participant wants to record the call").assertIsDisplayed()
     }
 
     @Test
     fun `both answers are at least 48dp tall and reach the callback`() {
         val answers = mutableListOf<Boolean>()
-        showCard(onAnswer = { answers += it })
+        showQuestion(onAnswer = { answers += it })
 
         rule.onNodeWithText("Decline").assertHeightIsAtLeast(48.dp).performClick()
         rule.onNodeWithText("Accept").assertHeightIsAtLeast(48.dp).performClick()
@@ -74,18 +73,6 @@ class CallRecordingConsentCardSemanticsTest {
     }
 
     @Test
-    fun `a notice pill can be closed`() {
-        var dismissed = 0
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            MeeshyTheme { CallRecordingNoticePill(CallRecordingNotice.Stopped("refused", false), onDismiss = { dismissed++ }) }
-        }
-        rule.onNodeWithText("Recording declined").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Close").performClick()
-        assertThat(dismissed).isEqualTo(1)
-    }
-
-    @Test
     fun `the kind panel offers audio and video`() {
         val picked = mutableListOf<CallRecordingKind>()
         rule.setContent { MeeshyTheme { CallRecordingKindPanel(onPick = { picked += it }) } }
@@ -95,7 +82,7 @@ class CallRecordingConsentCardSemanticsTest {
     }
 
     @Test
-    fun `the kind panel says everyone must accept, and each wide chip starts the request at once`() {
+    fun `the kind panel says everyone must accept, and each chip starts the request at once`() {
         val picked = mutableListOf<CallRecordingKind>()
         rule.setContent { MeeshyTheme { CallRecordingKindPanel(onPick = { picked += it }) } }
         rule.onNodeWithText("Everyone must accept. Recording stops if someone joins.").assertIsDisplayed()

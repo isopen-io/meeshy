@@ -20,8 +20,12 @@ object CallRecordingPlaques {
 
     fun consent(phase: CallRecordingPhase, words: Words): CallPlaque? {
         if ((phase as? CallRecordingPhase.Pending)?.mustAnswer != true) return null
-        return plaque(CONSENT_ID, words.ask, CallPlaqueKind.Request(accept = words.accept, decline = words.refuse))
+        return question(words)
     }
+
+    /** La question seule, quand la phase l'a déjà décidée (feuille hors de l'écran d'appel). */
+    fun question(words: Words): CallPlaque =
+        plaque(CONSENT_ID, words.ask, CallPlaqueKind.Request(accept = words.accept, decline = words.refuse))
 
     fun waiting(phase: CallRecordingPhase, words: Words): CallPlaque? {
         val waits = phase is CallRecordingPhase.Asking || (phase as? CallRecordingPhase.Pending)?.mustAnswer == false

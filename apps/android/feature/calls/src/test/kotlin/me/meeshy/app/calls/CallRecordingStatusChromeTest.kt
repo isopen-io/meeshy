@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import io.mockk.mockk
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.sdk.call.CallRecordingCapturer
 import me.meeshy.sdk.call.CallRecordingController
 import me.meeshy.sdk.call.CallRecordingEncryptionGate
@@ -19,6 +19,7 @@ import me.meeshy.sdk.call.CallRecordingUploader
 import me.meeshy.sdk.model.call.CallChromeVisibility
 import me.meeshy.sdk.model.call.CallRecordingKind
 import me.meeshy.sdk.model.call.CallRecordingSocketEvent
+import me.meeshy.sdk.model.call.CallRecordingStarted
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -33,9 +34,12 @@ import java.io.File
 class CallRecordingStatusChromeTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun askingController(): CallRecordingController {
+    private fun recordingController(): CallRecordingController {
         val signals = object : CallRecordingSignals {
-            override val events: Flow<CallRecordingSocketEvent> = emptyFlow()
+            override val events: Flow<CallRecordingSocketEvent> =
+                MutableSharedFlow<CallRecordingSocketEvent>(replay = 1).apply {
+                    tryEmit(CallRecordingSocketEvent.Started(CallRecordingStarted("c1", "r1", "u2", CallRecordingKind.AUDIO)))
+                }
             override suspend fun request(callId: String, kind: CallRecordingKind): Result<String> = awaitCancellation()
             override suspend fun answer(callId: String, recordingId: String, accepted: Boolean) = Result.success(Unit)
             override suspend fun stop(callId: String, recordingId: String) = Result.success(Unit)
@@ -53,7 +57,6 @@ class CallRecordingStatusChromeTest {
         }
         val controller = CallRecordingController(signals, capturer, uploader, mockk(relaxed = true), { "me" }, encryption)
         controller.host = CallRecordingCallHost().apply { update("c1", "conv1", established = true) }
-        controller.request(CallRecordingKind.AUDIO)
         return controller
     }
 
@@ -72,21 +75,23 @@ class CallRecordingStatusChromeTest {
 
     @Test
     fun `the recording status goes with the chrome and comes back with it`() {
-        val overlay = CallRecordingStatusOverlay(askingController())
+        val controller = recordingController()
+        val overlay = CallRecordingStatusOverlay(controller)
         var chrome by mutableStateOf(CallChromeVisibility())
         rule.setContent {
             MeeshyTheme { overlay.Content(CallOverlayContext(connected(), Color.Black, chrome = chrome)) }
         }
-        val waiting = "Waiting for everyone’s consent…"
-        rule.onNodeWithText(waiting).assertIsDisplayed()
+        val recording = "Recording in progress"
+        rule.waitUntil(timeoutMillis = 5_000) { controller.state.value.phase.isRecording }
+        rule.onNodeWithText(recording).assertIsDisplayed()
 
         rule.runOnIdle { chrome = chrome.toggled() }
         rule.mainClock.advanceTimeBy(CallChromeVisibility.FADE_DURATION_MILLIS * 2)
         rule.waitForIdle()
-        rule.onNodeWithText(waiting).assertDoesNotExist()
+        rule.onNodeWithText(recording).assertDoesNotExist()
 
         rule.runOnIdle { chrome = chrome.toggled() }
         rule.waitForIdle()
-        rule.onNodeWithText(waiting).assertIsDisplayed()
+        rule.onNodeWithText(recording).assertIsDisplayed()
     }
 }

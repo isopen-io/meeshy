@@ -250,11 +250,15 @@ internal fun CallConnectedColumn(
     val plaques by toasts.plaques.collectAsStateWithLifecycle()
     val shownPlaque = plaques.current
 
+    // #24230 : une question ne se cache pas avec le chrome ; un mode (Effets, Montage) la montre en haut ([CallScreen]).
+    val isAsked = shownPlaque?.holdsThePill == true && !inPip && !chromeState.layer.freesTheScreen
+    val pillShown = controlsVisible || isAsked
+
     BoxWithConstraints(modifier) {
         val pillText = CallPillText.resolve(
             isCaptionsEnabled = state.captions.mode != CaptionsMode.Off,
             layer = chromeState.layer,
-            isChromeRevealed = controlsVisible,
+            isChromeRevealed = pillShown,
             hasCaptionLines = state.captions.hasLines,
         )
         var captionsHeightPx by remember { mutableIntStateOf(0) }
@@ -310,10 +314,10 @@ internal fun CallConnectedColumn(
             // son verre de sous-titres, qui reste (CallPillText.isOnStage).
             CallControlsBlock(
                 pillText = pillText,
-                controlsVisible = controlsVisible,
+                controlsVisible = pillShown,
                 onRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
                 onInteraction = chrome::onInteraction,
-                releasesRoom = !pillText.isOnStage(chromeState.isStageFullScreen),
+                releasesRoom = !pillText.isOnStage(chromeState.isStageFullScreen) && !isAsked,
                 bottomPadding = CallDuoAudioFit.blockBottomDp(compactAudio).dp,
             ) {
                 CallControlsPill(
