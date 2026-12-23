@@ -839,6 +839,32 @@ final class KernelKeepEverywhereTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "une pièce en attente reste dans la zone")
     }
 
+    /// Un partage venu d'une autre app (#26192) : ses fichiers sous leur nom d'origine, puis son lien en document texte.
+    func test_coordinator_anIncomingShare_opensTheSheetOnItsFilesThenItsText() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+        try Data("%PDF-1.7".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let link = "https://www.meeshy.me/blog"
+
+        await coordinator.keepInKernel(shared: ShareIncoming(
+            media: [ShareIncomingMedia(id: "s/0.pdf", mimeType: "application/pdf", bytes: 8, fileURL: file, originalName: "contrat.pdf")],
+            text: link))
+
+        let items = try XCTUnwrap(coordinator.kernelBatch).items
+        XCTAssertEqual(items.map(\.name), ["contrat.pdf", "meeshy.me blog.txt"])
+        XCTAssertEqual(items.map(\.mimeType), ["application/pdf", "text/plain"])
+        XCTAssertEqual(items.last?.data, Data(link.utf8))
+    }
+
+    func test_aSharedText_isNamedByItsFirstLine() {
+        XCTAssertEqual(KernelIncomingName.text("\n  Liste de courses\nlait"), "Liste de courses.txt")
+        XCTAssertEqual(KernelIncomingName.text("https://www.meeshy.me/blog/un?x=1"), "meeshy.me blog un x=1.txt")
+        XCTAssertEqual(KernelIncomingName.text(String(repeating: "a", count: 80)), String(repeating: "a", count: 48) + ".txt")
+        XCTAssertNil(KernelIncomingName.text("///"))
+        XCTAssertNil(KernelIncomingName.text(" \n "))
+    }
+
     func test_coordinator_aFetchedCopy_isKept_thenItsTemporaryIsErased() async throws {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)-son.m4a")
         try Data([1, 2, 3]).write(to: temporary)

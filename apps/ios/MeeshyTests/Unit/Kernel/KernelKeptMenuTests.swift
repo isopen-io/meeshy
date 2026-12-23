@@ -136,7 +136,7 @@ final class KernelKeptMenuTests: XCTestCase {
 
         XCTAssertEqual(keep?.title, MessageActionVerb.keepInKernel.label, "le mot du menu")
         host.state.closeForward()
-        keep?.perform()
+        keep?.perform(.text(""))
 
         XCTAssertNil(host.state.forwardMessage)
         XCTAssertEqual(host.state.pendingKernelKeep?.message.id, "m1")

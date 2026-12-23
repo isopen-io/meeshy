@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -13,6 +14,8 @@ import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.keep.KernelSharedText
 
 /** Ce que la lecture d'un média rend : ses octets EN MÉMOIRE, ou pourquoi la garde ne part pas. */
 sealed interface KernelKeepFetch {
@@ -183,5 +186,30 @@ class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
     private companion object {
         const val TIMEOUT_MS = 30_000
         val SUCCESS = 200..299
+    }
+}
+
+/** Un fichier déjà copié chez Meeshy, sous le nom et le type que l'app d'origine lui donnait. */
+class KernelSharedFile(val file: File, val name: String, val mimeType: String)
+
+/** Une pièce d'un partage entrant : ce qu'elle déclare, et sa lecture en mémoire. */
+internal class KernelSharedPiece private constructor(val request: KernelKeepRequest, val read: suspend () -> KernelKeepFetch) {
+    companion object {
+        fun of(shared: KernelSharedFile): KernelSharedPiece = KernelSharedPiece(request(shared.name, shared.mimeType)) {
+            withContext(Dispatchers.IO) {
+                try {
+                    shared.file.inputStream().use { KernelKeepReader.read(it, shared.file.length()) }
+                } catch (_: IOException) {
+                    KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+                }
+            }
+        }
+
+        fun of(text: String?): KernelSharedPiece? = text?.takeIf { it.isNotBlank() }?.let { body ->
+            KernelSharedPiece(request(KernelSharedText.name(body), KernelSharedText.MIME)) { KernelKeepFetch.Read(body.encodeToByteArray()) }
+        }
+
+        private fun request(name: String?, mimeType: String) =
+            KernelKeepRequest(url = "", source = KernelKeepSource.FILES, name = name, mimeType = mimeType)
     }
 }

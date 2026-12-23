@@ -174,7 +174,7 @@ extension ShareSheetView {
     }
 
     private func kernelChip(_ keep: ShareKernelKeep) -> some View {
-        Button { close(); keep.perform() } label: { toolLabel(keep.title, keep.symbol) }
+        Button { close(); keep.perform(model.subject) } label: { toolLabel(keep.title, keep.symbol) }
             .buttonStyle(.plain)
             .accessibilityIdentifier("share-sheet-keep-in-kernel")
     }

@@ -33,11 +33,12 @@ struct ShareSheetHostActions {
 }
 
 /// « Ajouter au Kernel », dans les mots et sous l'icône de l'hôte : l'extension de partage, qui compile cet écran, n'a
-/// pas de Kernel et n'en connaît pas le vocabulaire.
+/// pas de coffre et remet le geste à l'app.
 struct ShareKernelKeep {
     let title: String
     let symbol: String
-    let perform: () -> Void
+    /// Reçoit ce que l'écran montre ENCORE : une pièce que l'utilisateur a retirée ne part pas au Kernel.
+    let perform: (ShareSubject) -> Void
 }
 
 /// Le fragment « Connectez-vous pour envoyer » — le partage est gardé.

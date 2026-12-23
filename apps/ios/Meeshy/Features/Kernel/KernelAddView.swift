@@ -40,6 +40,19 @@ nonisolated enum KernelIncomingName {
         return free("\(word) \(stamp)", extension: fileExtension, taken: taken)
     }
 
+    /// Un texte ou un lien reçu d'une autre app (#26192, miroir de `KernelSharedText` d'Android) : sa première ligne, sans
+    /// protocole ni caractère qu'un nom de fichier refuse. `nil` quand rien n'en reste.
+    static func text(_ text: String) -> String? {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let line = lines.first(where: { !$0.isEmpty }) else { return nil }
+        let name = line
+            .replacingOccurrences(of: "^https?://(www\\.)?", with: "", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "[\\p{Cc}\\p{Cf}/\\\\:*?\"<>|\\s]+", with: " ", options: .regularExpression)
+        let edges = CharacterSet(charactersIn: " .")
+        let short = String(name.trimmingCharacters(in: edges).prefix(48)).trimmingCharacters(in: edges)
+        return short.isEmpty ? nil : "\(short).txt"
+    }
+
     /// Le même nom, numéroté avant son extension s'il est déjà pris (#26139). Une extension porte une lettre : les
     /// secondes d'un nom horodaté n'en sont pas une.
     static func free(_ name: String, taken: Set<String>) -> String {

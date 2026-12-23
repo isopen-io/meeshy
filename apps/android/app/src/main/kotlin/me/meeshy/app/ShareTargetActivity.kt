@@ -11,11 +11,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 import me.meeshy.app.chat.IncomingShareSheetHost
+import me.meeshy.app.composer.inbound.ComposerSeedLaunch
+import me.meeshy.app.composer.inbound.InboundShareIntake
+import me.meeshy.app.kernel.KernelKeepCoordinator
+import me.meeshy.app.kernel.KernelKeepPreparingIndicator
+import me.meeshy.app.kernel.KernelSharedFile
+import me.meeshy.app.push.MeeshyFcmService
 import me.meeshy.app.share.ShareIntakeReader
 import me.meeshy.app.share.ShareIntakeUiState
 import me.meeshy.app.share.ShareIntakeViewModel
@@ -24,13 +34,11 @@ import me.meeshy.app.share.canEditInStudio
 import me.meeshy.app.share.guestRefusalMessages
 import me.meeshy.app.share.shortfallMessages
 import me.meeshy.app.share.tooLargeMessages
-import me.meeshy.app.push.MeeshyFcmService
-import me.meeshy.app.composer.inbound.ComposerSeedLaunch
-import me.meeshy.app.composer.inbound.InboundShareIntake
+import me.meeshy.sdk.media.MediaUploadItem
+import me.meeshy.sdk.media.MediaUploadSource
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.theme.MeeshyTheme
-import javax.inject.Inject
 
 /**
  * `ACTION_SEND` / `ACTION_SEND_MULTIPLE` receiver — Android's share-sheet counterpart to iOS's
@@ -52,6 +60,9 @@ class ShareTargetActivity : ComponentActivity() {
 
     @Inject
     lateinit var inboundIntake: InboundShareIntake
+
+    @Inject
+    lateinit var kernelKeep: KernelKeepCoordinator
 
     private val intake: ShareIntakeViewModel by viewModels()
 
@@ -96,6 +107,16 @@ class ShareTargetActivity : ComponentActivity() {
             }
             return
         }
+        val kernelOffered by kernelKeep.isAvailable.collectAsStateWithLifecycle()
+        val preparing by kernelKeep.isPreparing.collectAsStateWithLifecycle()
+        var keeping by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) { kernelKeep.refresh() }
+        if (keeping) {
+            // Lu en mémoire (ou refusé, l'application le dit) : le code du Kernel se saisit dans Meeshy, et les copies s'effacent.
+            LaunchedEffect(preparing) { if (!preparing) openApp() }
+            KernelKeepPreparingIndicator(preparing)
+            return
+        }
         IncomingShareSheetHost(
             text = ready.text,
             items = ready.items,
@@ -104,7 +125,13 @@ class ShareTargetActivity : ComponentActivity() {
             onOpenConversation = ::openConversation,
             onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
             onSendAttempted = intake::onSendAttempted,
+            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> keeping = kernelKeep.keepShared(sharedFiles(items), text) }
+                .takeIf { kernelOffered && ready.guestRefusals.isEmpty() },
         )
+    }
+
+    private fun sharedFiles(items: List<MediaUploadItem>): List<KernelSharedFile> = items.mapNotNull { item ->
+        (item.source as? MediaUploadSource.OnDisk)?.let { KernelSharedFile(it.file, item.fileName, item.mimeType) }
     }
 
     /** La feuille se ferme ; les copies partent avec le partage ([ShareIntakeViewModel.onCleared]) ou après l'envoi. */
@@ -112,7 +139,7 @@ class ShareTargetActivity : ComponentActivity() {
         finish()
     }
 
-    /** Sans session, « Ouvrir Meeshy » mène à la connexion ; rien n'a été copié, l'utilisateur partagera à nouveau. */
+    /** Meeshy s'ouvre : sur la connexion sans session (rien n'a été copié), ou sur la feuille du Kernel qui l'attend. */
     private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         finish()

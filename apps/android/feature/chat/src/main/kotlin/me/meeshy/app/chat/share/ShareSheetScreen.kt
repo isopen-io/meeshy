@@ -80,6 +80,8 @@ internal data class ShareSheetHostCallbacks(
     val onDismiss: () -> Unit,
     /** « Modifier dans le studio » ; absent, rien n'est offert. */
     val onEditInStudio: (() -> Unit)? = null,
+    /** « Ajouter au Kernel » ce que la feuille montre encore (#26192) ; absent, rien n'est offert. */
+    val onKeepInKernel: (() -> Unit)? = null,
 )
 
 /**
@@ -180,6 +182,7 @@ private fun ColumnScope.ShareSheetZones(
             actions = ShareActionsZoneActions(
                 onTogglePublication = {},
                 onStudio = { host.onEditInStudio?.invoke() },
+                onKeepInKernel = host.onKeepInKernel,
                 onTool = { tool ->
                     when (tool) {
                         ShareTool.COPY_LINK -> ShareHostActions.copy(context, link)

@@ -83,7 +83,7 @@ extension Binding where Value == ConversationComposerState {
     func kernelKeep(menu: MessageMenuContext) -> ShareKernelKeep? {
         guard let message = wrappedValue.forwardMessage, wrappedValue.offersKernelKeep(menu: menu) else { return nil }
         let pieceId = wrappedValue.forwardPieceId
-        return ShareKernelKeep(title: MessageActionVerb.keepInKernel.label, symbol: MessageActionVerb.keepInKernel.symbol) {
+        return ShareKernelKeep(title: MessageActionVerb.keepInKernel.label, symbol: MessageActionVerb.keepInKernel.symbol) { _ in
             wrappedValue.pendingKernelKeep = (message, pieceId)
         }
     }

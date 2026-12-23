@@ -26,14 +26,18 @@ nonisolated struct ShareDirectorySnapshot: Codable, Equatable, Sendable {
     let savedAt: Date
     let conversations: [ShareRecipient]
     let people: [ShareRecipient]
+    /// L'app offre-t-elle « Ajouter au Kernel » à ce compte (#26192) ? Absent d'un cliché plus ancien : non.
+    var offersKernel: Bool? = nil
 
-    static func make(ownerUserId: String, savedAt: Date, conversations: [ShareRecipient], people: [ShareRecipient]) -> ShareDirectorySnapshot {
+    static func make(ownerUserId: String, savedAt: Date, conversations: [ShareRecipient], people: [ShareRecipient],
+                     offersKernel: Bool = false) -> ShareDirectorySnapshot {
         ShareDirectorySnapshot(
             v: currentVersion,
             ownerUserId: ownerUserId,
             savedAt: savedAt,
             conversations: Array(conversations.prefix(maxConversations)),
-            people: Array(people.prefix(maxPeople))
+            people: Array(people.prefix(maxPeople)),
+            offersKernel: offersKernel
         )
     }
 
