@@ -172,14 +172,13 @@ nonisolated struct ReelStripRoomKey: PreferenceKey {
 // MARK: - More Options Menu (top bar)
 
 /// Menu « … » — mêmes actions/libellés/icônes que `FeedPostCard`/`ReelFeedCard`
-/// (copier/partager/enregistrer/épingler/modifier/supprimer/signaler), parité
-/// du lecteur plein écran avec les cartes du feed. « Imager » est la baguette
-/// du rail, son seul chemin : le ⋯ ne la redit pas (#21864). Monté par la barre haute du
+/// (ouvrir/copier/sauvegarder/épingler/modifier/supprimer/signaler), parité
+/// du lecteur plein écran avec les cartes du feed. « Imager » et « Envoyer » sont
+/// au rail, leur seul chemin : le ⋯ ne les redit pas (#21864, #25982). Monté par la barre haute du
 /// lecteur (`FullscreenMoreMenu`, #8878), au bord de FIN comme dans la story.
 struct ReelMoreOptionsMenu: View {
     let viewModel: ReelsViewModel
     let reel: FeedPost
-    var onShare: () -> Void
     var onEdit: () -> Void
     var onOpenDetail: (() -> Void)?
     /// « Sauvegarder » est offert ssi `PostSaveRoute` a quelque chose à enregistrer
@@ -216,11 +215,7 @@ struct ReelMoreOptionsMenu: View {
         } label: {
             Label(String(localized: "feed.post.copy_text", defaultValue: "Copier le texte", bundle: .main), systemImage: "doc.on.doc")
         }
-        Button {
-            onShare()
-        } label: {
-            Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
-        }
+        // « Envoyer » est au rail (`reels.action.send`) : le ⋯ ne le redit pas (#25982).
         if canSaveMedia {
             Button {
                 onSaveMedia()
