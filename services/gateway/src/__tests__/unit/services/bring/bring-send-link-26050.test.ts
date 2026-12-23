@@ -32,7 +32,7 @@ async function scene({ blocked = false, allowed = async () => true, type = 'dire
     } as never,
     cache, allowed, report: () => undefined,
   };
-  const send = (author: string, request: Record<string, unknown>) => admitBringSend(deps, { request, conversationId: CONV, participantId: `p-${author}` });
+  const send = (author: string, request: Record<string, unknown>) => admitBringSend(deps, { request: { clientMessageId: 'cid_0', ...request }, conversationId: CONV, participantId: `p-${author}` });
   return { deps, cache, send, reads };
 }
 
@@ -79,18 +79,51 @@ describe('#26050 — l’indicateur ne se pose que si tout concorde', () => {
     if (first.kind === 'marked') await first.release();
     expect((await send(MOI, { bringSent: BRING, clientMessageId: 'cid_b' })).kind).toBe('marked');
   });
+
+  it('sans clientMessageId, le Bring nommé s’ignore : deux envois ne pourraient pas se distinguer', async () => {
+    const { send, reads, deps } = await scene({ blocked: true });
+    expect(await send(MOI, { bringSent: BRING, clientMessageId: undefined })).toEqual({ kind: 'none' });
+    expect(await bringSentGoesThrough(deps, { conversationId: CONV, userId: MOI, bringSent: BRING })).toBe(false);
+    expect(reads).toEqual([]);
+  });
+
+  it('seul l’envoi qui a pris la place la rend : son jumeau simultané qui échoue ne la libère pas', async () => {
+    const { send } = await scene();
+    await send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' });
+    const twin = await send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' });
+    if (twin.kind === 'marked') await twin.release();
+    expect(await send(MOI, { bringSent: BRING, clientMessageId: 'cid_b' })).toEqual({ kind: 'none' });
+  });
 });
 
 describe('#26050 — un blocage ne se devine pas', () => {
   const goes = async (scenery: Awaited<ReturnType<typeof scene>>, extra: Record<string, unknown> = {}, userId = MOI) =>
     bringSentGoesThrough(scenery.deps, { conversationId: CONV, userId, bringSent: BRING, clientMessageId: 'cid_a', ...extra });
 
-  it.each([['bloqué pendant la sonnerie', { blocked: true }], ['tenu dans le silence', { blocked: true, unheard: true }], ['le Bring seul est coupé', { unheard: true }]])(
+  it.each([['bloqué pendant la sonnerie', { blocked: true }], ['tenu dans le silence', { blocked: true, unheard: true }]])(
     '%s : la bulle de départ passe, masquée à l’autre', async (_name, options) => {
       const s = await scene(options);
       expect(await goes(s)).toBe(true);
       expect(await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' })).toMatchObject({ kind: 'marked', link: { direction: 'sent', hiddenFrom: AUTRE } });
     });
+
+  it('le Bring seul est coupé, sans blocage : la bulle arrive comme un message ordinaire, que rien n’a annoncé', async () => {
+    const s = await scene({ unheard: true });
+    const admitted = await s.send(MOI, { bringSent: BRING });
+    expect(admitted).toMatchObject({ kind: 'marked', link: { direction: 'sent', unannounced: true } });
+    expect(admitted.link).not.toHaveProperty('hiddenFrom');
+    expect((await (await scene()).send(MOI, { bringSent: BRING })).link).not.toHaveProperty('unannounced');
+    expect((await (await scene({ blocked: true, unheard: true })).send(MOI, { bringSent: BRING })).link).not.toHaveProperty('unannounced');
+  });
+
+  it('rejouée après le délai, la bulle déjà partie repasse la porte ; un autre message, non', async () => {
+    const s = await scene({ blocked: true });
+    await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' });
+    await s.cache.del(`bring:linkable:${BRING}`);
+    expect(await goes(s)).toBe(true);
+    expect(await goes(s, { clientMessageId: 'cid_b' })).toBe(false);
+    expect(await s.send(MOI, { bringSent: BRING, clientMessageId: 'cid_a' })).toEqual({ kind: 'blocked' });
+  });
 
   it('un second message n’en profite pas : refusé comme tout envoi', async () => {
     const s = await scene({ blocked: true });
@@ -108,7 +141,7 @@ describe('#26050 — un blocage ne se devine pas', () => {
   it('un blocage illisible ne laisse rien partir', async () => {
     const s = await scene();
     const deps = { ...s.deps, prisma: { ...s.deps.prisma, user: { findFirst: async () => { throw new Error('db'); } } } as never };
-    await expect(admitBringSend(deps, { request: { bringSent: BRING }, conversationId: CONV, participantId: `p-${MOI}` })).rejects.toThrow('db');
+    await expect(admitBringSend(deps, { request: { bringSent: BRING, clientMessageId: 'cid_a' }, conversationId: CONV, participantId: `p-${MOI}` })).rejects.toThrow('db');
   });
 });
 
@@ -131,7 +164,7 @@ describe('#26050 — le Bring se laisse nommer dès qu’il a sonné', () => {
     const blocked = { ...w.deps, prisma: { ...w.deps.prisma, user: { ...(w.deps.prisma.user as object), findFirst: async () => ({ id: AUTRE }) } } as never };
     const second = idOf(await sendBring(blocked, MOI, AUTRE));
     expect(second).not.toBe('');
-    const { send } = await scene({ rung: false, blocked: false, cache: w.cache });
+    const { send } = await scene({ rung: false, blocked: true, cache: w.cache });
     expect(await send(MOI, { bringSent: second })).toMatchObject({ kind: 'marked', link: { hiddenFrom: AUTRE } });
   });
 });

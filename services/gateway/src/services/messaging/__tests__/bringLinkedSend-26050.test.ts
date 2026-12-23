@@ -155,6 +155,20 @@ describe('#26050 — un blocage ne se devine pas', () => {
       expect([...maskedReadersOf(response.data)]).toEqual([BOB]);
     });
 
+  it('Bring seul coupé, sans blocage : le message arrive et se notifie comme un autre, l’expéditeur ne voit aucune différence', async () => {
+    const heard = await scene();
+    const visible = await heard.send(sealed({ bringSent: BRING }));
+    const cut = await scene({ unheard: true });
+    const response = await cut.send(sealed({ bringSent: BRING }));
+    expect(cut.messages[0].userDeletions).toBeUndefined();
+    expect(cut.store.collections.MessageEnvelope.rows).toHaveLength(1);
+    expect(shared(cut.writes)).not.toEqual([]);
+    expect(heard.others).toEqual([]);
+    expect(cut.others).toEqual(['createMessageNotification']);
+    const seen = ({ data }: { data?: unknown }) => { const served = JSON.parse(JSON.stringify(data)); return [Object.keys(served).sort(), served.metadata]; };
+    expect(seen(response)).toEqual(seen(visible));
+  });
+
   it('la réponse a les mêmes champs que celle d’une bulle visible', async () => {
     const visible = await (await scene()).send(sealed({ bringSent: BRING }));
     const masked = await (await scene({ blocked: true, unheard: true })).send(sealed({ bringSent: BRING }));
