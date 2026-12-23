@@ -18,6 +18,8 @@ import { describe, it, expect, beforeAll, afterAll, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
+jest.mock('../../../services/posts/deletedForReader', () => ({ wasDeletedForReader: async () => false }));
+
 jest.mock('../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     createPost: jest.fn(),

@@ -17,6 +17,8 @@ const mockGetPostById = jest.fn<any>();
 const mockUpdatePost = jest.fn<any>();
 const mockDeletePost = jest.fn<any>();
 
+jest.mock('../../../services/posts/deletedForReader', () => ({ wasDeletedForReader: async () => false }));
+
 jest.mock('../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     createPost: (...a: any[]) => mockCreatePost(...a),
