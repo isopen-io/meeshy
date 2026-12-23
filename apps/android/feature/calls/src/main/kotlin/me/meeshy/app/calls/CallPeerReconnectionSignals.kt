@@ -22,8 +22,9 @@ import javax.inject.Singleton
  * [None] is the behaviour of a call that never hears of it.
  *
  * [returned] is the OTHER way back: a peer whose socket died rejoins through a fresh `call:join`, and the gateway
- * announces it by `call:participant-joined` — never by `call:peer-reconnected`, which only follows a `call:reconnected`
- * (`CallEventsHandler`). Without it, « X se reconnecte… » would stay up for the whole grace over someone already back.
+ * announces it by `call:participant-joined` — a gateway older than #25850 sends nothing else, a newer one adds
+ * `call:peer-reconnected` when it had announced the drop itself (`call-peer-reconnection.ts`). Without [returned],
+ * « X se reconnecte… » would stay up for the whole grace over someone already back on an older gateway.
  */
 interface CallPeerReconnectionSignals {
     val reconnecting: Flow<CallPeerReconnectingPayload>
