@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadInterfaceCatalog } from '../i18n-catalog';
+import { loadInterfaceCatalog, type InterfaceCatalogKey } from '../i18n-catalog';
 import type { InterfaceLanguage } from '../interface-language';
 
 /**
@@ -29,7 +29,7 @@ const LANGUAGES: readonly { readonly web: InterfaceLanguage; readonly ios: strin
   { web: 'ar', ios: 'ar' },
 ];
 
-const PAIRS: readonly { readonly web: string; readonly ios: string }[] = [
+const PAIRS: readonly { readonly web: InterfaceCatalogKey; readonly ios: string }[] = [
   { web: 'login.error.passwordNotSet', ios: 'auth.login.error.passwordNotSet' },
   { web: 'login.error.locked', ios: 'auth.forgotPassword.error.locked' },
   { web: 'login.error.lockedUntil', ios: 'auth.login.error.lockedUntil' },
