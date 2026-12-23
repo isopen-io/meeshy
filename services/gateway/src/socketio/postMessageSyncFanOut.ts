@@ -16,7 +16,7 @@ import { toIsoOrNull } from './utils/lastMessagePreviewPrism';
 import { resolveLastMessagePreviewGroup } from './utils/lastMessagePreviewGroup';
 import type { QueuedPayloadFor } from './queuedEventContract';
 import { maskedReadersOf } from './maskedReaders';
-import { quotedDeathFor } from './quotedEphemeralAudience';
+import { quotedDeathFor, type SealedQuoteAudience } from './quotedEphemeralAudience';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 
@@ -74,7 +74,7 @@ export interface PostMessageSyncFanOutParams {
    */
   readonly liveAudience?: LiveAudienceAddress;
   /** #8686 — par clé de room personnelle, la mort de la chaîne citée : sa ligne de liste part « expirée ». */
-  readonly quotedDeaths?: ReadonlyMap<string, Date>;
+  readonly quotedDeaths?: SealedQuoteAudience;
 }
 
 /**

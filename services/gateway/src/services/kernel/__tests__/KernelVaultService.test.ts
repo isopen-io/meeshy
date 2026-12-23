@@ -339,6 +339,24 @@ describe('KernelVaultService — éléments et destruction', () => {
   });
 });
 
+describe('KernelVaultService — recréer n’efface jamais un coffre actif (#26091)', () => {
+  it('un setup/start resté en suspens pendant qu’un autre appareil recrée le coffre ne le remet pas à zéro', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.service.destroy(USER, 'USER_REQUEST', null);
+    const read = h.prisma.kernelVault.findUnique;
+    h.prisma.kernelVault.findUnique = async (args: unknown) => {
+      const stale = await read(args);
+      h.prisma.kernelVault.findUnique = read;
+      await h.create('777333');
+      return stale;
+    };
+    const late = opaque.client.startRegistration({ password: '111222' });
+    await expect(h.service.startSetup(USER, late.registrationRequest)).rejects.toMatchObject({ code: 'VAULT_EXISTS' });
+    expect((await h.attempt('777333')).ok).toBe(true);
+  });
+});
+
 describe('KernelVaultService — l’origine de l’écho kernel:state (#22450)', () => {
   const ORIGIN = 'Zk3pQ9vXbT2mL8rW5sYa1c';
 

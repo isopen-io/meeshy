@@ -7,11 +7,13 @@ import {
   kernelAttemptsBeforeNextConsequence,
   kernelMinimumTimeToDestroyMs,
   kernelNextFailureDestroys,
+  kernelOffersDestroy,
 } from '../kernel-attempt-policy';
 
 type Vectors = {
   policy: Array<{ _label: string; failures: number; destroyAt: number; expected: ReturnType<typeof kernelAttemptPolicy> }>;
   before: Array<{ _label: string; failures: number; destroyAt: number; expected: ReturnType<typeof kernelAttemptsBeforeNextConsequence> }>;
+  offersDestroy: Array<{ _label: string; failures: number; destroyAt: number; expected: boolean }>;
   minimumTimeToDestroyMs: Array<{ destroyAt: number; expected: number }>;
 };
 
@@ -26,6 +28,10 @@ describe('kernel-attempt-policy.vectors.json — la table rejouée par les trois
 
   it.each(vectors.before.map((v) => [v._label, v] as const))('avant la prochaine conséquence — %s', (_label, v) => {
     expect(kernelAttemptsBeforeNextConsequence(v.failures, v.destroyAt)).toEqual(v.expected);
+  });
+
+  it.each(vectors.offersDestroy.map((v) => [v._label, v] as const))('proposer d’effacer — %s', (_label, v) => {
+    expect(kernelOffersDestroy(v.failures, v.destroyAt)).toBe(v.expected);
   });
 
   it('le temps minimal jusqu’à la destruction : 157 h au 10e, 109 h au 9e', () => {
@@ -45,6 +51,13 @@ describe('kernelAttemptPolicy', () => {
   it('rejette les entrées absurdes sans conséquence', () => {
     expect(kernelAttemptPolicy(Number.NaN)).toEqual({ lockForMs: 0, email: null, destroy: false });
     expect(kernelAttemptPolicy(-3)).toEqual({ lockForMs: 0, email: null, destroy: false });
+  });
+
+  it('la proposition d’effacer commence au premier courriel qui la porte, et ne se retire plus', () => {
+    const firstMail = Array.from({ length: KERNEL_DESTROY_AT }, (_, i) => i + 1).find((n) => kernelAttemptPolicy(n).email === 'offer-destroy')!;
+    expect(kernelOffersDestroy(firstMail - 1)).toBe(false);
+    for (let n = firstMail; n <= KERNEL_DESTROY_AT; n++) expect(kernelOffersDestroy(n)).toBe(true);
+    expect(kernelOffersDestroy(Number.NaN)).toBe(false);
   });
 
   it('annonce le dernier avertissement juste avant la destruction', () => {

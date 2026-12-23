@@ -50,6 +50,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 import { broadcastMessageMutation } from '../broadcastMessageMutation';
 import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
+import { NO_SEALED_QUOTE } from '../quotedEphemeralAudience';
 
 const CONV = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const MSG = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -278,7 +279,7 @@ describe('le texte d’une édition ne part qu’à ceux qui peuvent lire le mes
 
     // L'invité est DANS l'audience scellée : sceller une citation ne l'autorise
     // pas à lire le message porteur.
-    await m.editer({ sealedQuoteAudience: new Map([['p-invite', new Date()]]) });
+    await m.editer({ sealedQuoteAudience: { ...NO_SEALED_QUOTE, deaths: new Map([['p-invite', new Date()]]) } });
 
     expect(atteint(m.editions(), ROOM_INVITE)).toEqual([]);
     expect(atteint(m.editions(), ROOMS.user('u-hote')).length).toBeGreaterThan(0);

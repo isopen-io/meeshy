@@ -33,9 +33,8 @@ import type { MeeshySocket, MeeshyIOServer } from '../typed-socket';
 import { clientDeclaredProtection } from './messageProtectionInput';
 import { sendProvenanceOf } from '../../validation/send-provenance';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { getCacheStore } from '../../services/CacheStore';
-import { isBlockedBetween } from '../../utils/blocking';
-import { blockCacheKey, BLOCK_CACHE_TTL_SECONDS } from '../../utils/block-cache';
+import { isDirectMessageBlocked } from '../../utils/direct-message-block';
+import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
 import { MessagingService } from '../../services/MessagingService';
 import { serveNewMessagePostReply } from '../../services/messaging/servedPostReply';
 import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/location/sharedPlace';
@@ -320,7 +319,8 @@ export class MessageHandler {
       }
 
       if (!isAnonymous && userId) {
-        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId);
+        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId)
+          && !(await bringSentGoesThrough(bringSendDepsOf(this.prisma), { ...validated, userId }));
         if (blocked) {
           this._sendError(
             callback,
@@ -431,7 +431,7 @@ export class MessageHandler {
           { ...corr, messageId: message.id }
         );
 
-        await this._notifyAgent(message);
+        if (maskedReadersOf(message).size === 0) await this._notifyAgent(message);
 
         // Le comptage du message n'est plus fait ici : il vit avec les trois
         // autres obligations post-commit, dans `runMessagePostSaveEffects`, que
@@ -504,7 +504,8 @@ export class MessageHandler {
       }
 
       if (!isAnonymous && userId) {
-        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId);
+        const blocked = await this._isDirectMessageBlocked(validated.conversationId, userId)
+          && !(await bringSentGoesThrough(bringSendDepsOf(this.prisma), { ...validated, userId }));
         if (blocked) {
           this._sendError(
             callback,
@@ -633,7 +634,7 @@ export class MessageHandler {
           { ...corr, messageId: message.id }
         );
 
-        await this._notifyAgent(message);
+        if (maskedReadersOf(message).size === 0) await this._notifyAgent(message);
 
         // Idem : le comptage — pièces jointes comprises — vit dans
         // `runMessagePostSaveEffects`, qui lit les MIME du message committé au
@@ -1264,7 +1265,7 @@ export class MessageHandler {
       // DB side-effect (cache warm-up for `conversation:stats`) and must
       // not block the emit. Previously awaited via Promise.allSettled which
       // added the full stats write latency (~10–50ms) to every broadcast.
-      conversationStatsService.updateOnNewMessage(
+      if (maskedReadersOf(message).size === 0) conversationStatsService.updateOnNewMessage(
         this.prisma,
         conversationId,
         message.originalLanguage || 'fr',
@@ -1420,7 +1421,7 @@ export class MessageHandler {
           broadcastPayload,
           userRoom: (key) => ROOMS.user(key),
           quoted: message.replyTo,
-          senderKeys: [senderUserId, message.senderId],
+          senderKeys: [senderUserId, message.senderId, (message as { senderParticipantId?: string }).senderParticipantId],
         });
 
       // L'émission — diffusion de room, masqués, filtre de langue opt-in
@@ -2057,41 +2058,7 @@ export class MessageHandler {
     conversationId: string,
     userId: string
   ): Promise<boolean> {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { id: conversationId },
-      select: {
-        type: true,
-        participants: {
-          where: { isActive: true },
-          select: { userId: true }
-        }
-      }
-    });
-    if (!conversation || (conversation.type !== 'direct' && conversation.type !== 'dm')) {
-      return false;
-    }
-    const otherMemberIds = conversation.participants
-      .map(p => p.userId)
-      .filter((id): id is string => id !== null && id !== userId);
-    if (otherMemberIds.length === 0) {
-      return false;
-    }
-    const cacheStore = getCacheStore();
-    for (const otherId of otherMemberIds) {
-      const cacheKey = blockCacheKey(userId, otherId);
-      const cached = await cacheStore.get(cacheKey);
-      let blocked: boolean;
-      if (cached !== null) {
-        blocked = cached === '1';
-      } else {
-        blocked = await isBlockedBetween(this.prisma, userId, otherId);
-        await cacheStore.set(cacheKey, blocked ? '1' : '0', BLOCK_CACHE_TTL_SECONDS);
-      }
-      if (blocked) {
-        return true;
-      }
-    }
-    return false;
+    return isDirectMessageBlocked(this.prisma, conversationId, userId);
   }
 
   /**

@@ -25,7 +25,8 @@ struct ConversationLockSheet: View {
     @State private var pin: String = ""
     @State private var confirmPin: String = ""
     @State private var step: Int = 0
-    @State private var errorMessage: String?
+    /// « Trop d'essais » : seul refus qui reste à l'écran, le temps de l'attente qu'il annonce (#26115).
+    @State private var waitMessage: String?
     @State private var shakeOffset: CGFloat = 0
     @State private var biometricKind: BiometricKind?
 
@@ -52,8 +53,8 @@ struct ConversationLockSheet: View {
         VStack(spacing: 28) {
             headerSection
             dotsRow
-            if let error = errorMessage {
-                Text(error)
+            if let waitMessage {
+                Text(waitMessage)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(MeeshyColors.error)
                     .meeshyPopTransition(scale: 0.9)
@@ -74,7 +75,7 @@ struct ConversationLockSheet: View {
         }
         .presentationDetents([.height(500)])
         .presentationDragIndicator(.visible)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: errorMessage)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: waitMessage)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: step)
         .task { await offerBiometricUnlock() }
     }
@@ -315,10 +316,11 @@ struct ConversationLockSheet: View {
     /// réessayer, et chaque essai rallonge l'attente.
     private func refusal(_ outcome: PinAttemptOutcome, incorrect: String) -> String {
         guard let wait = outcome.retryDelay, wait > 0 else { return incorrect }
-        return String(
+        waitMessage = String(
             format: String(localized: "conversation.lock.error.throttled", defaultValue: "Trop d'essais. Réessayez dans %@", bundle: .main),
             MediaFormat.duration(wait, style: .spoken)
         )
+        return waitMessage ?? incorrect
     }
 
     private func masterPinRefusal() -> String? {
@@ -335,7 +337,7 @@ struct ConversationLockSheet: View {
 
     private func appendDigit(_ digit: Int) {
         guard currentPin.count < pinLength else { return }
-        errorMessage = nil
+        waitMessage = nil
         if step == 2 {
             confirmPin += "\(digit)"
             if confirmPin.count == pinLength { handleComplete() }
@@ -458,8 +460,7 @@ struct ConversationLockSheet: View {
     }
 
     private func shakeAndReset(_ message: String) {
-        errorMessage = message
-        HapticFeedback.error()
+        if waitMessage == nil { FeedbackToastManager.shared.showNotice(message) } else { FeedbackToastManager.shared.showError(message) }
         withAnimation(.default.repeatCount(4, autoreverses: true).speed(8)) {
             shakeOffset = 8
         }

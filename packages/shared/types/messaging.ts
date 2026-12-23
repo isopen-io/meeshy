@@ -226,6 +226,9 @@ export interface MessageRequest {
    * n'est écrit que par elle, pour un transfert admis.
    */
   readonly origin?: unknown;
+  /** #26050 — le Bring que ce message porte ou auquel il répond : cf. `BringSendLink` (`bring.ts`). */
+  readonly bringSent?: unknown;
+  readonly bringReplyTo?: unknown;
 }
 
 // ===== RÉPONSE UNIFIÉE =====

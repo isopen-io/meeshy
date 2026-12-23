@@ -41,7 +41,8 @@ const SENDER_PARTICIPANT_ID = '507f1f77bcf86cd799439033';
 const SENDER_USER_ID = '507f1f77bcf86cd799439044';
 const EDITED_AT = new Date('2026-10-10T12:00:00.000Z');
 
-const prisma = {} as any;
+const noMasks = { findMany: async () => [] };
+const prisma = { userMessageDeletion: noMasks } as any;
 
 function editedMessage(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -181,7 +182,7 @@ describe('applyMessageEditEffects — traductions partagées', () => {
   const EARLIER_EDIT = '2026-10-09T08:30:00.000Z';
   const NEW_VERSION = EDITED_AT.toISOString();
   const prismaWith = (table: ReturnType<typeof sharedTranslationTable>) =>
-    ({ sharedTranslation: table.delegate }) as any;
+    ({ userMessageDeletion: noMasks, sharedTranslation: table.delegate }) as any;
 
   beforeEach(() => {
     mockReproduce.mockResolvedValue(1);

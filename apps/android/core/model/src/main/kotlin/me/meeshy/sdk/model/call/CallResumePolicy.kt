@@ -57,6 +57,12 @@ object CallResumePolicy {
     fun yieldsToAnotherDevice(state: CallState): Boolean =
         state == CallState.Ringing(isOutgoing = false) || state == CallState.Connecting
 
+    /**
+     * Un autre appareil du compte a REFUSÉ (#25581) : seule une sonnerie entrante s'efface. Un appel déjà décroché ici
+     * (`Connecting` compris) est un choix de cet appareil, qu'un refus donné ailleurs ne reprend pas.
+     */
+    fun yieldsToADeclineElsewhere(state: CallState): Boolean = state == CallState.Ringing(isOutgoing = false)
+
     /** Les états d'un appel décroché et vivant — la passerelle `ANSWERED_LIVE_STATUSES` (`loneSurvivorGrace.ts`). */
     private val ANSWERED_LIVE_STATUSES = setOf("connecting", "active", "reconnecting")
 

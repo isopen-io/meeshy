@@ -1,3 +1,4 @@
+import { KERNEL_DESTROY_AT, kernelAttemptPolicy, kernelOffersDestroy } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { composeKernelAlertEmail, type KernelAlertEmailData } from '../kernel-alert-email';
 
 const shell = { styles: '', footerHtml: '<i>pied</i>', footerText: 'pied' };
@@ -21,6 +22,19 @@ describe('composeKernelAlertEmail', () => {
     expect(html).toContain('href="https://meeshy.me/kernel/destroy?token=abc"');
     expect(text).toContain('Tout supprimer maintenant');
     expect(text).toContain('connecter');
+    expect(text).toContain('mot de passe de ton compte : à lui seul, il ne supprime rien');
+    const english = composeKernelAlertEmail({ ...base, language: 'en', kind: 'offer-destroy', destroyUrl: 'https://x/y' }, shell).text;
+    expect(english).toContain('enter your account password');
+  });
+
+  it('le bouton paraît exactement aux échecs où la loi partagée propose d’effacer (#26091)', () => {
+    for (let failures = 1; failures < KERNEL_DESTROY_AT; failures++) {
+      const kind = kernelAttemptPolicy(failures).email;
+      if (!kind) continue;
+      const { html, text } = composeKernelAlertEmail({ ...base, kind, consecutiveFailures: failures, destroyUrl: 'https://x/y' }, shell);
+      expect([failures, html.includes('Tout supprimer maintenant')]).toEqual([failures, kernelOffersDestroy(failures)]);
+      expect([failures, text.includes('https://x/y')]).toEqual([failures, kernelOffersDestroy(failures)]);
+    }
   });
 
   it('E4 : annonce que le prochain échec détruit le coffre', () => {

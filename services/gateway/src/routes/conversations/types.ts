@@ -78,6 +78,9 @@ export interface SendMessageBody {
   sticker?: unknown;
   // #21177 — origine DÉCLARÉE du texte, jugée à l'écriture (`resolveMessageOrigin`).
   origin?: unknown;
+  // #26050 — le Bring que ce message porte (`BringSendLink`), jugé à l'écriture.
+  bringSent?: unknown;
+  bringReplyTo?: unknown;
 }
 
 export interface MessagesQuery {

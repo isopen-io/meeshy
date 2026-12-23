@@ -112,6 +112,28 @@ export function kernelNextFailureDestroys(
   return Math.floor(consecutiveFailures) + 1 >= destroyAt;
 }
 
+/** Un courriel qui porte le bouton « Tout supprimer maintenant » (E2, E3, E4). */
+export function kernelEmailOffersDestroy(email: KernelAlertEmail | null): boolean {
+  return email === 'offer-destroy' || email === 'final-warning';
+}
+
+/**
+ * L'effacement se propose-t-il après `consecutiveFailures` échecs (#26091) ?
+ * Dérivé de l'échelle : dès le premier échec dont le courriel le propose (le 5e),
+ * puis sans se retirer, même à un échec sans courriel (le 6e). L'app et le
+ * courriel lisent cette loi ; avant, l'app ne montre rien.
+ */
+export function kernelOffersDestroy(
+  consecutiveFailures: number,
+  destroyAt: number = KERNEL_DESTROY_AT
+): boolean {
+  const failures = Math.min(Math.floor(consecutiveFailures), destroyAt);
+  for (let n = 1; n <= failures; n++) {
+    if (kernelEmailOffersDestroy(kernelAttemptPolicy(n, destroyAt).email)) return true;
+  }
+  return false;
+}
+
 /** Le temps minimal, en ms, pour atteindre la destruction depuis zéro échec. */
 export function kernelMinimumTimeToDestroyMs(destroyAt: number = KERNEL_DESTROY_AT): number {
   let total = 0;

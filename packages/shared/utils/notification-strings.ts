@@ -35,6 +35,7 @@ export const NOTIFICATION_STRING_KEYS = [
   'bring.ring.title', 'bring.ring.titleHidden', 'bring.ring.body', 'bring.action.stop', 'bring.stopped.title',
   'bring.message.call_me', 'bring.message.need_help', 'bring.message.where_are_you',
   'bring.reply.ok', 'bring.reply.available', 'bring.reply.coming', 'bring.reply.operational', 'bring.reply.yo_bro', 'bring.reply.yo_sis', 'bring.reply.yep',
+  'bring.reply.call_you_back', 'bring.reply.five_minutes', 'bring.reply.not_now', 'bring.reply.call_me', 'bring.reply.where_are_you',
   'bring.replyAction', 'bring.replyOkBody',
   'talkie.incoming.title', 'talkie.incoming.titleHidden', 'talkie.incoming.body',
   'contact.request', 'contact.accepted',

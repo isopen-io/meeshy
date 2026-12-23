@@ -149,13 +149,13 @@ extension MessageListViewController {
             guard self != nil else { return firing.invalidate() }
             Task { @MainActor in
                 guard let self else { return }
-                // F-086bis (WS-2) : RÉUTILISE ce timer de suivi de lecture,
-                // déjà en place, pour le `.tick` de la pilule jour·heure —
-                // aucun observateur/timer NEUF introduit pour la pilule.
+                // F-086bis (WS-2) : ce timer, déjà en place, porte aussi le `.tick`
+                // des révélés du défilement — aucun timer NEUF.
                 if self.readingMode != .bubbles {
                     self.scrollTimePillState.note(.tick(at: Double(Self.nowMs())))
                     self.timestampReveal.note(.tick(at: Double(Self.nowMs())))
                 }
+                self.mediaDurationScroll.note(.tick(at: Double(Self.nowMs())))
                 if self.wantsImmediateSeenFlush {
                     self.wantsImmediateSeenFlush = false
                     _ = self.drainSeenNow()

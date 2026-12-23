@@ -41,14 +41,13 @@ import { attachmentFullSelect, attachmentSocketSelect, MESSAGE_ATTACHMENT_ORDER,
 import { ANONYMOUS_SENDER_NAME_SELECT } from './anonymousSenderNameSelect';
 import { enhancedLogger, performanceLogger } from '../../utils/logger-enhanced';
 import { shouldProcessAudioAttachment } from '../../utils/transcription';
-import {
-  buildPostReplyTo,
-  POST_REPLY_SNAPSHOT_SELECT,
-  type PostReplyTo,
-} from './postReplySnapshot';
+import { capturePostReplyTo } from './capturePostReplyTo';
 import { clientDeclaredMetadata } from './clientDeclaredMetadata';
 import { E2EE_PLAINTEXT_LOCATION_WITHHELD } from '../location/sharedPlace';
 import { LIVE_MESSAGE_MARK } from './liveMessage';
+import { announcesAsBringReply, bornMaskedFor, bringMetadataOf, envelopesFor, notifyBringLinkReply } from './bringLinkedMessage';
+import type { AdmittedBringLink } from '../bring/bringSendLink';
+import { writtenHiddenFrom } from '../../socketio/maskedReaders';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { mapWithConcurrency } from '@meeshy/shared/utils/concurrency';
 import { findContentWindowDuplicate } from './messageDedupProjection';
@@ -306,6 +305,8 @@ export class MessageProcessor {
     e2eeRelay?: E2EERelayRequest;
     /** Couche appareil d'un envoi hybride (#14369) : admise comme `e2eeRelay`, à côté du clair scellé au repos. */
     deviceLayerRelay?: E2EEDeviceLayerRequest;
+    /** #26050 — le Bring que ce message porte, ADMIS par `admitBringSend` ; jamais ce que le client a envoyé. */
+    bringLink?: AdmittedBringLink;
   }): Promise<Message> {
     // #11216, #12518 — refusé AVANT tout le reste ; `endToEnd` éteint les pipelines serveur.
     const { regime, carriesCiphertext, endToEnd, relay, deviceLayer } = await admitSendUnderRegime(this.prisma, request);
@@ -384,7 +385,7 @@ export class MessageProcessor {
     // vignette. Le snapshot est rangé dans `metadata.postReplyTo` — réutilise
     // le champ `metadata Json?` existant (pas de colonne dédiée).
     const postReplyTo = data.storyReplyToId
-      ? await this.capturePostReplyTo(data.storyReplyToId)
+      ? await capturePostReplyTo(this.prisma, data.storyReplyToId)
       : null;
 
     // Tracking des URLs brutes du message : mapping `url → token` rangé dans
@@ -408,6 +409,7 @@ export class MessageProcessor {
           code: E2EE_PLAINTEXT_LOCATION_WITHHELD, field, conversationId: data.conversationId,
         }),
       }),
+      ...bringMetadataOf(request.bringLink),
     };
 
     // ÉTAPE 3: Créer le message avec le contenu traité et encryption.
@@ -445,6 +447,7 @@ export class MessageProcessor {
       isViewOnce: data.isViewOnce || false,
       maxViewOnceCount: data.maxViewOnceCount ?? null,
       ...LIVE_MESSAGE_MARK,
+      ...bornMaskedFor(request.bringLink),
       ...(data.clientMessageId ? { clientMessageId: data.clientMessageId } : {})
     } as const;
 
@@ -534,7 +537,7 @@ export class MessageProcessor {
     try {
       message = await performanceLogger.withTiming(
         'messaging.prismaMessageCreate',
-        () => (relay ? createMessageWithEnvelopes(this.prisma, { writeMessage: writeMessageRow, relay }) : writeMessageRow(this.prisma)),
+        () => (relay ? createMessageWithEnvelopes(this.prisma, { writeMessage: writeMessageRow, relay: envelopesFor(relay, request.bringLink) }) : writeMessageRow(this.prisma)),
         corr
       );
     } catch (e) {
@@ -583,7 +586,7 @@ export class MessageProcessor {
     // ÉTAPE 4: Gérer les attachments (Lier ou Copier pour forward)
     await performanceLogger.withTiming(
       'messaging.handleAttachments',
-      () => this.handleAttachments(data, message, { serverReads: !endToEnd, sealsAtRest: sealedAtRest }),
+      () => this.handleAttachments(data, message, { serverReads: !endToEnd && !request.bringLink?.hiddenFrom, sealsAtRest: sealedAtRest }),
       corrWithMsg
     );
 
@@ -664,10 +667,7 @@ export class MessageProcessor {
     // la base n'a reçu que le chiffré (ÉTAPE 3) et la notification (ÉTAPE 6) son placeholder.
     const opened = isSealedAtRest(message) ? servedClearAtRest(message, processedContent.trim()) : message;
     const served = await this.revealStored(opened);
-    return {
-      ...served,
-      timestamp: message.createdAt
-    } as Message;
+    return writtenHiddenFrom({ ...served, timestamp: message.createdAt } as Message, request.bringLink?.hiddenFrom);
   }
 
   /**
@@ -967,10 +967,12 @@ export class MessageProcessor {
    * (Mentions, Réponses, Messages réguliers)
    */
   private async handleMentionsAndNotifications(
-    data: { senderId: string; conversationId: string; mentionedUserIds?: readonly string[] },
+    data: { senderId: string; conversationId: string; mentionedUserIds?: readonly string[]; bringLink?: AdmittedBringLink },
     message: Message,
     processedContent: string
   ): Promise<void> {
+    // #26050 — la sonnerie a prévenu : la bulle qui l'accompagne ne prévient pas une seconde fois.
+    if (data.bringLink?.direction === 'sent' && !data.bringLink.unannounced) return;
     try {
       // 1. Gérer les mentions en DB (validation + création). Le court-circuit
       // « pas de `@`, pas de requête » vit dans l'unité, pas ici : c'est une
@@ -998,7 +1000,9 @@ export class MessageProcessor {
       // 2. Déclencher les notifications (Mentions, Réponses, Messages)
       if (this.notificationService) {
         // Fire-and-forget pour ne pas bloquer le retour API
-        this.triggerAllNotifications(message, data, processedContent, validatedMentionUserIds)
+        (announcesAsBringReply(data.bringLink, message)
+          ? notifyBringLinkReply(this.prisma, this.notificationService, data.bringLink, data.conversationId)
+          : this.triggerAllNotifications(message, data, processedContent, validatedMentionUserIds))
           .catch(err => logger.error('[MessageProcessor] Fire-and-forget notifications failed', err));
       }
     } catch (error) {
@@ -1085,24 +1089,5 @@ export class MessageProcessor {
    */
   containsLinks(content: string): boolean {
     return /https?:\/\/[^\s]+/.test(content);
-  }
-
-  /**
-   * Gèle un snapshot du post cité (`metadata.postReplyTo`) au moment de la
-   * réponse. Best-effort : en cas d'échec ou de post introuvable, retourne null
-   * (l'enrichissement GET retombe sur la résolution live de `storyReplyToId`).
-   */
-  private async capturePostReplyTo(postId: string): Promise<PostReplyTo | null> {
-    try {
-      const post = await this.prisma.post.findUnique({
-        where: { id: postId },
-        select: POST_REPLY_SNAPSHOT_SELECT,
-      });
-      if (!post) return null;
-      return buildPostReplyTo(post);
-    } catch (error) {
-      enhancedLogger.warn('capturePostReplyTo failed', { postId, error });
-      return null;
-    }
   }
 }

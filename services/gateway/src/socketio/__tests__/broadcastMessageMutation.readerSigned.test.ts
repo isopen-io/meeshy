@@ -11,6 +11,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
 import { broadcastMessageMutation } from '../broadcastMessageMutation';
 import { checkReaderFileToken, readSigningKeys } from '../../services/attachments/readerFileSignature';
+import { NO_SEALED_QUOTE } from '../quotedEphemeralAudience';
 
 const KEY = '2026/10/68f2a81417a557e8ce4ddfc1/photo_8b1f0c1e.jpg';
 const A = { id: 'cccccccccccccccccccccc01', userId: 'bbbbbbbbbbbbbbbbbbbbbb01' };
@@ -79,7 +80,7 @@ describe('broadcastMessageMutation — message:edited d’un message protégé',
       actorUserId: A.userId,
       messageId: 'msg-1',
       eventType: 'edited',
-      sealedQuoteAudience: new Map([[B.userId, new Date()]]),
+      sealedQuoteAudience: { ...NO_SEALED_QUOTE, deaths: new Map([[B.userId, new Date()]]) },
       payload: edited({ id: 'msg-1', content: 'corrigé', attachments: [piece], replyTo: { id: 'q', content: 'secret' } }),
     });
     const toB = emitted.find((e) => e.event === SERVER_EVENTS.MESSAGE_EDITED && e.room === `user:${B.userId}`);

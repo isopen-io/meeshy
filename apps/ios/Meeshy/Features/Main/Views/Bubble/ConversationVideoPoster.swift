@@ -88,6 +88,7 @@ struct ConversationVideoPoster: View {
                 .padding(.trailing, MeeshySpacing.xs)
                 .padding(.bottom, MeeshySpacing.xs)
             }
+            .revealedMediaDuration(isPlaying: false)
         }
     }
 }
