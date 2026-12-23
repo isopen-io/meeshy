@@ -83,6 +83,14 @@ class CallVignetteGlideTest {
     }
 
     @Test
+    fun `the vignette pulled out of the band aims at the place where it will rest, never in the header`() {
+        val short = CallVignetteGlide.bounds(400f, 400f, 90f, 160f, margin = 20f, headerBand = CallReducedForm.DOCK_ZONE_DP)
+        val pulledOut = CallReducedForm.UNDOCKED_VERTICAL_FRACTION * 400f
+        assertThat(short.rest(trailing = true, y = pulledOut)).isEqualTo(CallVignetteGlide.Landing(290f, 56f))
+        assertThat(short.rest(trailing = false, y = 150f)).isEqualTo(CallVignetteGlide.Landing(20f, 150f))
+    }
+
+    @Test
     fun `a pill swiped far enough either way collapses into the vignette`() {
         assertThat(CallVignetteGlide.collapses(79f)).isFalse()
         assertThat(CallVignetteGlide.collapses(80f)).isTrue()
