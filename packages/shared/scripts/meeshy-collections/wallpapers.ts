@@ -106,19 +106,19 @@ const LUCIOLES: AnimatedWallpaper = {
     { angle: 180, stops: [{ role: 'base', at: 0 }, { role: 'soft', at: 1 }], blobs: [{ x: 0.2, y: 0.85, r: 0.7, role: 'ink', opacity: 0.4 }] },
   ),
   film: () => {
-    const seconds = 12;
+    const seconds = 8;
     const frames = seconds * FPS;
     const flies: readonly (readonly [number, number, number, number])[] = [
       [40, 120, 0, 5], [300, 80, 0.21, 4], [180, 220, 0.47, 5.6], [90, 330, 0.68, 4.4], [270, 300, 0.12, 5], [150, 420, 0.83, 4], [320, 470, 0.36, 5.2],
       [60, 540, 0.58, 4.6], [220, 600, 0.04, 4], [130, 690, 0.29, 5], [300, 680, 0.75, 4.4], [20, 260, 0.91, 4], [250, 160, 0.52, 4.6], [110, 40, 0.16, 4.4],
       [200, 40, 0.63, 4], [340, 200, 0.44, 4.4], [30, 420, 0.08, 4.6], [230, 380, 0.71, 4], [330, 580, 0.26, 4.6], [90, 640, 0.95, 4], [190, 510, 0.39, 4.4],
     ];
-    const light: Profile = [[0, [0]], [0.18, [60]], [0.4, [15]], [0.62, [55]], [0.85, [0]], [1, [0]]];
+    const light: Profile = [[0, [5]], [0.14, [100]], [0.32, [20]], [0.5, [95]], [0.7, [10]], [0.86, [90]], [1, [5]]];
     return film(
       'lucioles',
       seconds,
       flies.map(([x, y, phase, r]) => {
-        const loop: Profile = [[0, [x, y]], [0.25, [x + 16, y - 12]], [0.5, [x + 6, y - 26]], [0.75, [x - 12, y - 12]], [1, [x, y]]];
+        const loop: Profile = [[0, [x, y]], [0.25, [x + 42, y - 30]], [0.5, [x + 14, y - 66]], [0.75, [x - 34, y - 30]], [1, [x, y]]];
         return stack([glow([0, 0], r * 3.2, '#F5B942', 0.55), art([ellipse([r, r])], [fill('#FCD34D', 90)])], {
           p: animated(cycle(loop, phase, frames)),
           o: animated(cycle(light, phase, frames)),
@@ -136,13 +136,13 @@ const VOILE_AURORE: AnimatedWallpaper = {
     { angle: 180, stops: [{ role: 'base', at: 0 }, { role: 'soft', at: 1 }], blobs: [{ x: 0.3, y: 0.2, r: 0.7, role: 'ink', opacity: 0.35 }] },
   ),
   film: () => {
-    const seconds = 16;
+    const seconds = 9;
     const drift = (from: P, to: P, via: P) => animated(keys([[0, from], [seconds / 3, via], [(2 * seconds) / 3, to], [seconds, from]]));
-    const veil = (hex: string, motion: ReturnType<typeof animated>) => stack([glow([0, 0], 230, hex, 0.2)], { p: motion });
+    const veil = (hex: string, motion: ReturnType<typeof animated>) => stack([glow([0, 0], 230, hex, 0.3)], { p: motion });
     return film('voile-aurore', seconds, [
-      veil('#2DD4BF', drift([60, 160], [140, 260], [20, 300])),
-      veil('#8B5CF6', drift([300, 420], [220, 340], [330, 560])),
-      veil('#F472B6', drift([120, 660], [260, 600], [60, 520])),
+      veil('#2DD4BF', drift([20, 120], [300, 300], [-20, 360])),
+      veil('#8B5CF6', drift([340, 460], [60, 300], [360, 640])),
+      veil('#F472B6', drift([80, 700], [320, 520], [0, 460])),
     ]);
   },
 };

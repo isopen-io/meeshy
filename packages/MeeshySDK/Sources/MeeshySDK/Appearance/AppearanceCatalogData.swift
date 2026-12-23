@@ -5234,9 +5234,9 @@ enum AppearanceCatalogData {
           },
           "fit": "fill",
           "lottie": {
-            "src": "596eb9017458ab53.json",
-            "bytes": 23133,
-            "sha256": "596eb9017458ab531689017d42f8da2efe17dd349459f1fbc2e8215ba8d755c9"
+            "src": "394d46ff38e0a76d.json",
+            "bytes": 26137,
+            "sha256": "394d46ff38e0a76db29a72126a7013a058031a4e9ef627105a6bd662be83b794"
           },
           "depth": {
             "layers": [
@@ -6186,9 +6186,9 @@ enum AppearanceCatalogData {
           },
           "fit": "fill",
           "lottie": {
-            "src": "6d42e8a1ee75dc4c.json",
-            "bytes": 38450,
-            "sha256": "6d42e8a1ee75dc4c28d379b2a2bd1aa06d54806928a270bf33c7a6ae2c4a7fe1"
+            "src": "7634bbbbcf2c2039.json",
+            "bytes": 39924,
+            "sha256": "7634bbbbcf2c203910b9483c306cebb5d812efbf660254caf2caa0f9b4758091"
           },
           "depth": {
             "layers": [
@@ -6292,9 +6292,9 @@ enum AppearanceCatalogData {
           },
           "fit": "fill",
           "lottie": {
-            "src": "2303e844e384560e.json",
-            "bytes": 2914,
-            "sha256": "2303e844e384560e5453a3e7abc55d08be435efc263c9e8543a28eb56f703d24"
+            "src": "2693b479aaf8281c.json",
+            "bytes": 2908,
+            "sha256": "2693b479aaf8281c66699d85e28170dce0df27fe7b21a940f610a7698e02f9f4"
           },
           "depth": {
             "layers": [
@@ -7401,9 +7401,9 @@ enum AppearanceCatalogData {
           },
           "fit": "fill",
           "lottie": {
-            "src": "30081190cf6adb59.json",
-            "bytes": 34726,
-            "sha256": "30081190cf6adb59b6c46dca365ccd3e37fc2a39d638fd401765a85f411abf78"
+            "src": "9115e7428426f27b.json",
+            "bytes": 42875,
+            "sha256": "9115e7428426f27b24f26d7b8615a70f779d248a093ecda89c55505fb89e591a"
           },
           "depth": {
             "layers": [

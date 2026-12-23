@@ -132,10 +132,10 @@ const BULB_COLORS = ['#EF4444', '#22C55E', '#FBBF24', '#60A5FA'] as const;
 
 /** Ampoules de Noël : une guirlande court en haut de l'écran, ses ampoules s'allument tour à tour ; huit reflets flottent. */
 const AMPOULES_DE_NOEL: ChristmasWallpaper['film'] = () => {
-  const seconds = 8;
+  const seconds = 6;
   const frames = seconds * FPS;
   const wire = (x: number): P => [x, 46 + 22 * Math.sin((x / W) * Math.PI * 3) ** 2];
-  const blink: Profile = [[0, [100]], [0.18, [35]], [0.5, [35]], [0.68, [100]], [1, [100]]];
+  const blink: Profile = [[0, [100]], [0.1, [15]], [0.25, [100]], [0.5, [100]], [0.6, [15]], [0.75, [100]], [1, [100]]];
   const bulbs = Array.from({ length: 9 }, (_, index) => {
     const [x, y] = wire(20 + index * 40);
     const hex = BULB_COLORS[index % BULB_COLORS.length]!;
@@ -145,7 +145,10 @@ const AMPOULES_DE_NOEL: ChristmasWallpaper['film'] = () => {
     });
   });
   const bokeh = ([[70, 260], [290, 380], [120, 520], [250, 640], [210, 190], [40, 420], [320, 530], [170, 720]] as const).map(([x, y], index) =>
-    stack([glow([0, 0], 34, BULB_COLORS[index % BULB_COLORS.length]!, 0.16)], { p: animated(cycle([[0, [x, y]], [0.5, [x + 14, y - 18]], [1, [x, y]]], index / 8, frames)) }),
+    stack([glow([0, 0], 34, BULB_COLORS[index % BULB_COLORS.length]!, 0.28)], {
+      p: animated(cycle([[0, [x, y]], [0.5, [x + 40, y - 60]], [1, [x, y]]], index / 8, frames)),
+      o: animated(cycle([[0, [40]], [0.5, [100]], [1, [40]]], index / 8, frames)),
+    }),
   );
   return film('ampoules-de-noel', seconds, [
     ...bokeh,

@@ -105,8 +105,8 @@ const BUILTIN: Readonly<Record<string, () => Promise<unknown>>> = {
   '8c4d314a163b814a.json': () => import('@meeshy/shared/design/appearance/lottie/8c4d314a163b814a.json'),
   '6797108991f2e383.json': () => import('@meeshy/shared/design/appearance/lottie/6797108991f2e383.json'),
   'ff9ce683d3827bb3.json': () => import('@meeshy/shared/design/appearance/lottie/ff9ce683d3827bb3.json'),
-  '6d42e8a1ee75dc4c.json': () => import('@meeshy/shared/design/appearance/lottie/6d42e8a1ee75dc4c.json'),
-  '2303e844e384560e.json': () => import('@meeshy/shared/design/appearance/lottie/2303e844e384560e.json'),
+  '7634bbbbcf2c2039.json': () => import('@meeshy/shared/design/appearance/lottie/7634bbbbcf2c2039.json'),
+  '2693b479aaf8281c.json': () => import('@meeshy/shared/design/appearance/lottie/2693b479aaf8281c.json'),
   'd98ca3bde1514987.json': () => import('@meeshy/shared/design/appearance/lottie/d98ca3bde1514987.json'),
   'bdc76691357c0bdd.json': () => import('@meeshy/shared/design/appearance/lottie/bdc76691357c0bdd.json'),
   'e129ca3e2c4c7a05.json': () => import('@meeshy/shared/design/appearance/lottie/e129ca3e2c4c7a05.json'),
@@ -122,7 +122,7 @@ const BUILTIN: Readonly<Record<string, () => Promise<unknown>>> = {
   '9f7c18dac8531b5e.json': () => import('@meeshy/shared/design/appearance/lottie/9f7c18dac8531b5e.json'),
   '5d822e86d44d6ca9.json': () => import('@meeshy/shared/design/appearance/lottie/5d822e86d44d6ca9.json'),
   '5459e007bcb79041.json': () => import('@meeshy/shared/design/appearance/lottie/5459e007bcb79041.json'),
-  '596eb9017458ab53.json': () => import('@meeshy/shared/design/appearance/lottie/596eb9017458ab53.json'),
+  '394d46ff38e0a76d.json': () => import('@meeshy/shared/design/appearance/lottie/394d46ff38e0a76d.json'),
   '4e41a07f9e5883d5.json': () => import('@meeshy/shared/design/appearance/lottie/4e41a07f9e5883d5.json'),
   // #19969 — les onze couches des cadres illustrés percés par `b560659a8`.
   // L'adressage est PAR CONTENU : percer le centre d'un anneau change son

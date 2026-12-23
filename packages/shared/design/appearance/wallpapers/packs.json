@@ -582,9 +582,9 @@
     },
     "preview": null,
     "contract": {
-      "src": "6b757806b26d136b.json",
+      "src": "8fd035106c2c1a51.json",
       "bytes": 51451,
-      "sha256": "6b757806b26d136b429fc41b2b83d11f26bb2514dd3e8ab70a5e6805652d6c7e"
+      "sha256": "8fd035106c2c1a51fd10e6e6c160c78c39fa8aeac2aa7c959328248046ffdbff"
     },
     "strings": {
       "fr": {
@@ -776,9 +776,9 @@
     },
     "preview": null,
     "contract": {
-      "src": "25f010cfb15f30db.json",
+      "src": "f24f288d15e289d0.json",
       "bytes": 54818,
-      "sha256": "25f010cfb15f30dbb23de09af1c692bda4d82bbb54c82fd3f06615da653a6026"
+      "sha256": "f24f288d15e289d0b35e8a951fd94cb03674cc565c62cad68d66114fe01cfbdb"
     },
     "strings": {
       "fr": {
@@ -970,9 +970,9 @@
     },
     "preview": null,
     "contract": {
-      "src": "2dd4db68aaac8748.json",
+      "src": "a7443b05e2733bea.json",
       "bytes": 63610,
-      "sha256": "2dd4db68aaac87484f9be280764fbd9b6ac4246251d1bbd6197ce51145afd07c"
+      "sha256": "a7443b05e2733bea23497e61d7193bb65031f5cab2c947e8dc1080d267bce250"
     },
     "strings": {
       "fr": {

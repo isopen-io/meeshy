@@ -7,7 +7,7 @@
  * VOIT : son encre de motif passe les 12 % d'un fond sans dépasser les 32 % d'une bannière, et son film peut être
  * franc. Repères : 360 × 760 pour un fond, 600 × 200 pour une bannière, comme les films existants.
  */
-import { LINEAR, type P, animated, art, ellipse, fill, keys, path, sharpShape, stack, still, stroke } from '../illustrated-rings/kit.js';
+import { LINEAR, type P, animated, art, cycle, ellipse, fill, glow, keys, path, sharpShape, stack, still, stroke } from '../illustrated-rings/kit.js';
 import type { WallpaperDesign } from '../meeshy-collections/wallpapers.js';
 import { FPS, bubblePiece, bubblesD, burstD, burstPiece, circlePath, clockD, confettiD, confettiPiece, coupeD, film, flakeD, flakePiece, polygonPath, sparklePiece, starPoints } from './draw.js';
 
@@ -99,16 +99,24 @@ export const FOND_CONFETTIS_VIF = gradient(
   ),
 );
 
+/** Une étoile filante : une traînée d'or qui traverse le ciel en un éclair, puis disparaît jusqu'au cycle suivant. */
+const shootingStar = ({ from: [x, y], phase, frames }: { readonly from: P; readonly phase: number; readonly frames: number }) =>
+  stack([art([path(sharpShape([[0, 0], [-46, -17]], false))], [stroke('#F59E0B', 2.2, 90)]), glow([0, 0], 8, '#FCD34D', 0.95)], {
+    p: animated(cycle([[0, [x, y]], [0.14, [x + 190, y + 70]], [1, [x + 190, y + 70]]], phase, frames), LINEAR),
+    o: animated(cycle([[0, [0]], [0.02, [100]], [0.11, [100]], [0.14, [0]], [1, [0]]], phase, frames)),
+  });
+
 export const FOND_MINUIT_VIF = gradient(
   'fond-minuit-vif',
   { light: { base: '#F4F6FC', ink: '#DCE3F5', soft: '#E9EDF8' }, dark: { base: '#060915', ink: '#151C3A', soft: '#0B1022' } },
   still3(0.05),
-  wallFilm('fond-minuit-vif', 12, (frames) =>
-    ([[40, 90, 5], [120, 50, 3.5], [210, 130, 6], [310, 70, 4], [70, 260, 3.5], [280, 300, 5], [170, 420, 4], [40, 520, 5.5], [320, 600, 3.5], [140, 680, 4.5], [230, 560, 3], [100, 360, 3],
+  wallFilm('fond-minuit-vif', 8, (frames) => [
+    ...([[40, 90, 5], [120, 50, 3.5], [210, 130, 6], [310, 70, 4], [70, 260, 3.5], [280, 300, 5], [170, 420, 4], [40, 520, 5.5], [320, 600, 3.5], [140, 680, 4.5], [230, 560, 3], [100, 360, 3],
       [180, 30, 4], [260, 210, 3.5], [20, 180, 4], [340, 430, 4.5], [110, 170, 3], [250, 710, 4], [60, 440, 3.5], [210, 480, 3]] as const).map(([x, y, size], index, all) =>
-      sparklePiece({ at: [x, y], size, hex: index % 3 === 0 ? '#FDE68A' : '#A5B4FC', phase: ((index * 7) % all.length) / all.length, frames, low: 8, high: 55 }),
+      sparklePiece({ at: [x, y], size: size * 2.2, hex: index % 3 === 0 ? '#F59E0B' : '#818CF8', phase: ((index * 7) % all.length) / all.length, frames, low: 30, high: 100 }),
     ),
-  ),
+    ...([[30, 60, 0], [150, 230, 0.2], [60, 420, 0.4], [180, 520, 0.6], [20, 300, 0.8]] as const).map(([x, y, phase]) => shootingStar({ from: [x, y], phase, frames })),
+  ]),
 );
 
 export const FOND_CHAMPAGNE_VIF = gradient(

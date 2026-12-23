@@ -213,10 +213,13 @@ describe('registres d’apparence générés', () => {
     });
   });
 
-  it('les fonds densifiés (#26001) gardent servis contrats, couvertures et films d’avant : un client qui les a embarqués les lit encore', () => {
+  it.each([
+    ['densifiés', '-avant-26001', 19],
+    ['animés rendus plus vivants', '-avant-26033', 7],
+  ] as const)('les fonds %s gardent servis contrats, couvertures et films d’avant : un client qui les a embarqués les lit encore', (_label, suffix, count) => {
     const retained = JSON.parse(readFileSync(join(DESIGN, 'packs/retained.json'), 'utf8')) as Record<string, readonly string[]>;
-    const before = Object.entries(retained).filter(([key]) => key.endsWith('-avant-26001')).flatMap(([, files]) => files);
-    expect(before).toHaveLength(19);
+    const before = Object.entries(retained).filter(([key]) => key.endsWith(suffix)).flatMap(([, files]) => files);
+    expect(before).toHaveLength(count);
     before.forEach((src) => {
       expect(existsSync(join(ASSETS, src))).toBe(true);
       expect({ src, served: index.isServedAsset(src) }).toEqual({ src, served: true });
