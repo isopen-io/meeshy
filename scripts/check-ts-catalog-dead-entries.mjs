@@ -586,9 +586,6 @@ const PENDING_CLIENT_ENTRIES = {
   'me.kernelUnlockAbort': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelUnlockFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.kernelUnlockStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  // Les dossiers gardés du Kernel (#26055) : la passerelle range un message gardé sans savoir ce que c'est avant
-  // qu'iOS, puis Android et le web, ne chiffrent et ne déposent leur copie.
-  'me.kernelFolders': { issue: 26055, reason: 'POST /me/kernel/folders — ouvrir le dossier gardé, avant que les clients n\'y déposent' },
   'me.mediaLibrary': { issue: 21489, reason: 'GET /me/media-library — la source « Scènes » de la feuille Sources' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
