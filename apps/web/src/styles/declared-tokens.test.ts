@@ -85,11 +85,14 @@ const referenced = (): ReadonlyMap<string, string> => {
   return sites;
 };
 
+/** Lus une fois, au chargement : relus par chaque témoin, ils dépassaient son délai sur une machine chargée. */
+const DECLARED = declared();
+const REFERENCED = referenced();
+
 describe('les jetons de couleur référencés par le code sont DÉCLARÉS par une feuille', () => {
   test('aucun `var(--color-…)` fantôme', () => {
-    const connus = declared();
-    const fantomes = [...referenced().entries()]
-      .filter(([name]) => !connus.has(name))
+    const fantomes = [...REFERENCED.entries()]
+      .filter(([name]) => !DECLARED.has(name))
       .map(([name, site]) => `${name} (${site})`);
     expect(fantomes).toEqual([]);
   });
@@ -97,8 +100,8 @@ describe('les jetons de couleur référencés par le code sont DÉCLARÉS par un
   /** CONTRE-ÉPREUVE : la garde saurait le dire. Sans elle, une liste vide
    * pourrait tout aussi bien signifier « la lecture n'a rien lu ». */
   test('la garde LIT bien quelque chose — des jetons déclarés et des jetons référencés', () => {
-    expect(declared().size).toBeGreaterThan(20);
-    expect(referenced().size).toBeGreaterThan(20);
-    expect(declared().has('--color-ios-card')).toBe(true);
+    expect(DECLARED.size).toBeGreaterThan(20);
+    expect(REFERENCED.size).toBeGreaterThan(20);
+    expect(DECLARED.has('--color-ios-card')).toBe(true);
   });
 });

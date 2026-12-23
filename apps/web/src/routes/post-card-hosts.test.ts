@@ -58,13 +58,14 @@ function handWrittenSources(): readonly string[] {
   return walk(SRC);
 }
 
+/** Lues une fois, au chargement : relues par chaque témoin, elles dépassaient son délai sur une machine chargée. */
+const SOURCES = handWrittenSources().map((path) => ({ path, source: readFileSync(path, 'utf8') }));
+
 const MOUNTS_CARD = /<FeedPostCard\b/;
 
 describe('le compteur de commentaires est offert partout où la carte est montée', () => {
   test('chaque hôte de `FeedPostCard` câble `onComment` — aucun chiffre inerte', () => {
-    const manquants = handWrittenSources()
-      .map((path) => ({ path, source: readFileSync(path, 'utf8') }))
-      .filter(({ source }) => MOUNTS_CARD.test(source) && !source.includes('onComment'))
+    const manquants = SOURCES.filter(({ source }) => MOUNTS_CARD.test(source) && !source.includes('onComment'))
       .map(({ path }) => path.slice(SRC.length + 1));
 
     expect(manquants).toEqual([]);
@@ -77,9 +78,8 @@ describe('le compteur de commentaires est offert partout où la carte est monté
    * deviendrait verte pour toujours en ayant cessé de regarder.
    */
   test('l’inventaire VOIT bien les hôtes de la carte — une liste vide serait un inventaire mort', () => {
-    const hotes = handWrittenSources()
-      .filter((path) => MOUNTS_CARD.test(readFileSync(path, 'utf8')))
-      .map((path) => path.slice(SRC.length + 1))
+    const hotes = SOURCES.filter(({ source }) => MOUNTS_CARD.test(source))
+      .map(({ path }) => path.slice(SRC.length + 1))
       .sort();
 
     expect(hotes.length).toBeGreaterThanOrEqual(5);
@@ -99,9 +99,7 @@ describe('le compteur de commentaires est offert partout où la carte est monté
  */
 describe('le bouton de repartage est offert partout où la carte est montée', () => {
   test('chaque hôte de `FeedPostCard` câble `onRepost` — aucun chiffre inerte', () => {
-    const manquants = handWrittenSources()
-      .map((path) => ({ path, source: readFileSync(path, 'utf8') }))
-      .filter(({ source }) => MOUNTS_CARD.test(source) && !source.includes('onRepost'))
+    const manquants = SOURCES.filter(({ source }) => MOUNTS_CARD.test(source) && !source.includes('onRepost'))
       .map(({ path }) => path.slice(SRC.length + 1));
 
     expect(manquants).toEqual([]);
@@ -133,9 +131,7 @@ describe('le bouton de repartage est offert partout où la carte est montée', (
  */
 describe('le geste d’ouverture est offert partout où la carte est montée', () => {
   test('seule la FICHE, page ou feuille, se déclare destination — aucun autre hôte ne retire le geste', () => {
-    const retirent = handWrittenSources()
-      .map((path) => ({ path, source: readFileSync(path, 'utf8') }))
-      .filter(({ source }) => MOUNTS_CARD.test(source) && source.includes('isDetail'))
+    const retirent = SOURCES.filter(({ source }) => MOUNTS_CARD.test(source) && source.includes('isDetail'))
       .map(({ path }) => path.slice(SRC.length + 1))
       .sort();
 
@@ -210,9 +206,8 @@ describe('toute caisse qui peint une carte est atteinte par le registre', () => 
   const PAINTS_CARD = /<(FeedPostCard|ReelPage)\b/;
 
   test('les hôtes de la carte sont EXACTEMENT ceux que la table déclare', () => {
-    const hotes = handWrittenSources()
-      .filter((path) => PAINTS_CARD.test(readFileSync(path, 'utf8')))
-      .map((path) => path.slice(SRC.length + 1))
+    const hotes = SOURCES.filter(({ source }) => PAINTS_CARD.test(source))
+      .map(({ path }) => path.slice(SRC.length + 1))
       .sort();
 
     expect(hotes).toEqual(Object.keys(PAINTS_FROM).sort());

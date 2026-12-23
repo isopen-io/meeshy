@@ -53,8 +53,8 @@ const sources = (dir: string): readonly string[] =>
     return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
   });
 
-const tree = (): readonly SourceFile[] =>
-  sources(SRC).map((path) => ({ file: relative(SRC, path), text: readFileSync(path, 'utf8') }));
+/** Lu une fois, au chargement : relu par un témoin, il dépassait son délai sur une machine chargée. */
+const TREE: readonly SourceFile[] = sources(SRC).map((path) => ({ file: relative(SRC, path), text: readFileSync(path, 'utf8') }));
 
 const isPageOriginRead = (file: string, line: string, reads: readonly PageOriginRead[]): boolean =>
   reads.some((read) => read.file === file && read.line === line.trim());
@@ -91,11 +91,11 @@ const staleReads = (files: readonly SourceFile[], reads: readonly PageOriginRead
 
 describe("l'origine d'un lien partagé", () => {
   test("aucune lecture de location.origin n'échappe à webOriginOf", () => {
-    expect(rawOriginReads(tree(), PAGE_ORIGIN_READS)).toEqual([]);
+    expect(rawOriginReads(TREE, PAGE_ORIGIN_READS)).toEqual([]);
   });
 
   test("une lecture de l'origine de la page inscrite désigne exactement une ligne d'un fichier qui ne compose aucun lien : sinon elle sort de la liste", () => {
-    expect(staleReads(tree(), PAGE_ORIGIN_READS)).toEqual([]);
+    expect(staleReads(TREE, PAGE_ORIGIN_READS)).toEqual([]);
   });
 
   test("une inscription morte ou ambiguë fait tomber le témoin", () => {
