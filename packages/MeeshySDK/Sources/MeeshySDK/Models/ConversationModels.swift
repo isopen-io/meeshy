@@ -107,13 +107,15 @@ public struct APIConversationLastMessage: Decodable, Sendable {
     public let attachmentSummary: LastMessageAttachmentSummary?
     /// Sticker hissé de `metadata.sticker` (#10752) — sa présence fait du message un sticker.
     public let sticker: ConversationPreviewSticker?
+    /// Indicateur Bring hissé de `metadata` (#26042).
+    public let bring: BringMark?
 
     enum CodingKeys: String, CodingKey {
         case id, content, senderId, createdAt, messageType, sender, attachments
         case _count
         case isBlurred, isViewOnce, expiresAt, location
         case effectFlags, ephemeralDuration, isEncrypted, isForwarded
-        case systemEvent, callSummary, attachmentSummary, sticker
+        case systemEvent, callSummary, attachmentSummary, sticker, bring
     }
 
     /// La nature telle que le serveur la sert ; `nil` sur un serveur antérieur.
@@ -127,7 +129,8 @@ public struct APIConversationLastMessage: Decodable, Sendable {
             systemEvent: systemEvent,
             callSummary: callSummary,
             attachmentSummary: attachmentSummary,
-            sticker: sticker
+            sticker: sticker,
+            bring: bring
         )
         return nature.isEmpty ? nil : nature
     }

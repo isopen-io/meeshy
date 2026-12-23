@@ -77,6 +77,7 @@ public extension ReplyReference {
         copy.quotedAudioKindWire = quotedAudioKindWire
         copy.quotedPieceCount = quotedPieceCount
         copy.authorIsAnonymous = authorIsAnonymous
+        copy.quotedBring = quotedBring
         return copy
     }
 
