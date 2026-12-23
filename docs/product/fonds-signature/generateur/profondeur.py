@@ -9,6 +9,8 @@ La tuile d'origine reste intacte : un client qui ne connaît pas `depth` peint l
 
 écrit un fichier `<clé>.json` par fond ; `packages/shared/scripts/compose-wallpaper-depth.ts` les pose dans le catalogue.
 Tout est déterministe : la graine de chaque couche dérive de la clé du fond.
+Les quinze fonds que la mesure du vide a trouvés clairsemés (#26001) ont une couche médiane plus serrée, parfois sur une
+tuile plus petite (moins de caractères pour la même densité) : les mêmes motifs, plus nombreux.
 """
 import json
 import math
@@ -520,15 +522,15 @@ RECIPES = {
     'aurore': (None, [S(['sparkle', 'dot'], 40, (2, 5), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=FAR), W(4, 26, [ACC, NXT, PRV], [0.08, 0.1], tile=(512, 400), drift=MID, width=2.4)]),
     'maille': (None, [S('ring', 12, (40, 80), [INK, ACC], 0.06, tile=(500, 500), scale=1.4, drift=FAR, width=1.2), S('hexagon', 34, (9, 15), [INK, NXT], [0.07, 0.09], drift=MID, width=1.1)]),
     'signature-prisme': ('prism', [S('shard', 18, (22, 44), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['sparkle', 'diamond'], 30, (4, 8), [INK, ACC], [0.08, 0.1], drift=MID)]),
-    'signature-alphabets': ('halo', [far_echo(2.2, 0.06), S(['dot', 'plus'], 44, (2.5, 5), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.2)]),
+    'signature-alphabets': ('halo', [far_echo(2.2, 0.06), S(['dot', 'plus'], 110, (2.5, 5), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.2, gap=14)]),
     'signature-facettes': ('prism', [far_echo(2.4, 0.06), S('shard', 26, (10, 20), [ACC, NXT, PRV], [0.07, 0.09], drift=MID)]),
     'signature-bulles': ('halo', [S('bubble', 12, (30, 60), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S(['dot', 'ring'], 40, (3, 7), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.2)]),
     'signature-voix': ('dusk', [W(5, 34, [INK, ACC], 0.06, tile=(512, 512), scale=1.4, drift=FAR, width=2), S(['dot', 'ring'], 30, (3, 8), [ACC, NXT], [0.08, 0.1], drift=MID)]),
     'signature-diffusion': ('halo', [S('scallop', 10, (44, 80), [ACC, NXT], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.6), S(['sparkle', 'dot'], 34, (3, 7), [INK, ACC, PRV], [0.08, 0.1], drift=MID)]),
     'signature-trame': ('well', [far_echo(2.4, 0.06), S(['plus', 'dot'], 36, (3, 6), [ACC, NXT], [0.08, 0.1], drift=MID, width=1.2)]),
     'signature-constellation': ('sky', [S(['dot', 'sparkle'], 90, (1.2, 3.4), [INK, INK, ACC], [0.08, 0.1], tile=(460, 460), drift=0.05, gap=22), S('sparkle', 18, (5, 10), [ACC, NXT, INK], [0.1, 0.12], drift=MID)]),
-    'signature-plume': ('dusk', [far_echo(2.4, 0.06), S(['leaf', 'dot'], 28, (4, 10), [ACC, NXT, INK], [0.08, 0.1], drift=MID)]),
-    'signature-routes': ('sky', [S('ring', 8, (60, 110), [INK, ACC], 0.06, tile=(512, 512), scale=1.5, drift=0.05, width=1.2), S(['dot', 'plus'], 36, (2.5, 6), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.2)]),
+    'signature-plume': ('dusk', [far_echo(2.4, 0.06), S(['leaf', 'dot'], 90, (4, 10), [ACC, NXT, INK], [0.08, 0.1], drift=MID, gap=16)]),
+    'signature-routes': ('sky', [S('ring', 12, (60, 110), [INK, ACC], 0.06, tile=(512, 512), scale=1.5, drift=0.05, width=1.2), S(['dot', 'plus'], 110, (2.5, 6), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.2, gap=14)]),
     'signature-aurore': (None, [S(['sparkle', 'dot'], 46, (2, 5), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=FAR), W(4, 30, [ACC, NXT, PRV], [0.08, 0.1], tile=(512, 420), drift=MID, width=2.6)]),
     # Héritages
     'art-deco': ('dusk', [far_echo(3), S('fan', 16, (16, 26), [ACC, NXT], [0.07, 0.09], drift=MID, width=1.2)]),
@@ -545,15 +547,15 @@ RECIPES = {
     'baobab': ('sky', [S(['dot', 'sparkle'], 70, (1.2, 3.2), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=0.04, gap=24), S(['leaf', 'dot'], 18, (4, 9), [ACC, NXT], [0.07, 0.09], drift=0.08)]),
     # Animés (dégradé + film)
     'brume-vivante': (None, [BOKEH((ACC, NXT, PRV), n=9, size=(50, 100)), S(['dot', 'ring'], 30, (3, 8), [INK, ACC], [0.07, 0.09], drift=MID)]),
-    'bulles-legeres': (None, [S('bubble', 12, (30, 60), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S(['ring', 'dot'], 36, (3, 8), [ACC, NXT], [0.08, 0.1], drift=MID, width=1.2)]),
-    'pluie-de-petales': (None, [S('petal', 12, (26, 46), [ACC, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['petal', 'dot'], 34, (4, 9), [ACC, NXT, INK], [0.08, 0.1], drift=MID)]),
+    'bulles-legeres': (None, [S('bubble', 18, (30, 60), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S(['ring', 'dot'], 110, (3, 8), [ACC, NXT], [0.08, 0.1], drift=MID, width=1.2, gap=15)]),
+    'pluie-de-petales': (None, [S('petal', 18, (26, 46), [ACC, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['petal', 'dot'], 100, (4, 9), [ACC, NXT, INK], [0.08, 0.1], drift=MID, gap=16)]),
     # Noël
     'flocons-cristal': ('sky', [S('snowflake', 10, (30, 54), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S('dot', 70, (1.5, 3.5), [INK, ACC], [0.08, 0.1], drift=MID, gap=20)]),
     'guirlande-etoilee': ('dusk', [S('star', 12, (24, 44), [ACC, NXT], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['sparkle', 'dot'], 36, (3, 7), [ACC, INK, PRV], [0.08, 0.1], drift=MID)]),
     'sucre-d-orge-raye': ('halo', [X(5, [ACC, NXT], 0.06, tile=(400, 400), scale=1.5, drift=FAR, width=6, both=False), S(['sparkle', 'heart'], 26, (4, 8), [ACC, PRV, INK], [0.08, 0.1], drift=MID)]),
-    'neige-de-noel': (None, [S('snowflake', 10, (30, 54), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S('dot', 70, (1.5, 3.5), [INK, ACC], [0.08, 0.1], drift=MID, gap=20)]),
-    'ampoules-de-noel': (None, [BOKEH((ACC, NXT, PRV), n=10, size=(36, 70)), S('bulb', 22, (6, 10), [ACC, NXT, PRV], [0.08, 0.1], drift=MID)]),
-    'etincelles-atelier': (None, [S('star', 10, (24, 44), [ACC, NXT], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['sparkle', 'plus'], 40, (3, 7), [ACC, INK, PRV], [0.08, 0.1], drift=MID, width=1.2)]),
+    'neige-de-noel': (None, [S('snowflake', 16, (30, 54), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S('dot', 150, (2.2, 4.6), [ACC, NXT, INK], [0.08, 0.1], tile=(340, 340), drift=MID, gap=11)]),
+    'ampoules-de-noel': (None, [BOKEH((ACC, NXT, PRV), n=16, size=(36, 70)), S(['bulb', 'dot'], 100, (4, 9), [ACC, NXT, PRV], [0.08, 0.1], tile=(380, 380), drift=MID, gap=14)]),
+    'etincelles-atelier': (None, [S('star', 16, (24, 44), [ACC, NXT], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['sparkle', 'plus', 'dot'], 110, (3, 7), [ACC, INK, PRV], [0.08, 0.1], drift=MID, width=1.2, gap=15)]),
     # Meeshy
     'soie': (None, [W(5, 40, [INK, ACC], 0.06, tile=(512, 512), scale=1.4, drift=FAR, width=3), W(4, 22, [ACC, NXT, PRV], [0.08, 0.1], tile=(480, 400), drift=MID, width=1.6)]),
     'pointille': ('halo', [S('dot', 14, (14, 30), [ACC, NXT], 0.06, tile=(480, 480), scale=1.5, drift=FAR), S(['ring', 'dot'], 30, (3, 7), [INK, ACC], [0.08, 0.1], drift=MID, width=1.2)]),
@@ -561,19 +563,19 @@ RECIPES = {
     'cannage': ('well', [X(5, [INK, ACC], 0.06, tile=(420, 420), scale=1.5, drift=FAR, width=1.6), S('diamond', 26, (5, 10), [ACC, NXT, PRV], [0.08, 0.1], drift=MID)]),
     'terrazzo': ('prism', [S('shard', 18, (20, 40), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['shard', 'dot'], 40, (4, 9), [ACC, INK, NXT], [0.08, 0.1], drift=MID)]),
     'crepuscule': (None, [S(['dot', 'sparkle'], 60, (1.2, 3.2), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=0.04, gap=24), W(3, 30, [ACC, PRV], [0.07, 0.09], tile=(512, 420), drift=MID, width=2.4)]),
-    'lucioles': (None, [BOKEH((ACC, NXT), n=10, size=(36, 70)), S('dot', 40, (2, 5), [ACC, NXT, INK], [0.08, 0.1], drift=MID)]),
+    'lucioles': (None, [BOKEH((ACC, NXT), n=16, size=(36, 70)), S('dot', 130, (2, 5), [ACC, NXT, INK], [0.08, 0.1], drift=MID, gap=14)]),
     'voile-aurore': (None, [S(['sparkle', 'dot'], 46, (2, 5), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=FAR), W(4, 30, [ACC, NXT, PRV], [0.08, 0.1], tile=(512, 420), drift=MID, width=2.6)]),
-    'neige-douce': (None, [S('dot', 22, (8, 18), [INK, ACC], 0.06, tile=(480, 480), scale=1.5, drift=FAR), S('dot', 70, (1.5, 3.5), [INK, ACC], [0.08, 0.1], drift=MID, gap=20)]),
-    'ondes': (None, [S('ring', 10, (40, 90), [ACC, NXT], 0.06, tile=(512, 512), scale=1.5, drift=FAR, width=1.4), S('scallop', 20, (10, 18), [INK, ACC], [0.07, 0.09], drift=MID, width=1.2)]),
+    'neige-douce': (None, [S('dot', 34, (8, 18), [INK, ACC], 0.06, tile=(480, 480), scale=1.5, drift=FAR), S('dot', 150, (2.2, 4.6), [ACC, NXT, INK], [0.08, 0.1], tile=(340, 340), drift=MID, gap=11)]),
+    'ondes': (None, [S('ring', 14, (40, 90), [ACC, NXT], 0.06, tile=(512, 512), scale=1.5, drift=FAR, width=1.4), S(['scallop', 'ring', 'dot'], 95, (5, 14), [PRV, ACC, NXT], [0.07, 0.09], drift=MID, width=1.2, gap=17)]),
     # Nouvel an
     'fond-artifice': ('sky', [S('burst', 8, (36, 64), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S(['sparkle', 'dot'], 36, (3, 7), [ACC, INK, NXT], [0.08, 0.1], drift=MID)]),
     'fond-confettis': ('halo', [S('confetti', 16, (14, 24), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['confetti', 'dot'], 40, (3, 7), [ACC, NXT, PRV, INK], [0.08, 0.1], drift=MID)]),
     'fond-minuit': ('sky', [S(['dot', 'sparkle'], 80, (1.2, 3.2), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=0.05, gap=22), S(['crescent', 'star'], 10, (8, 14), [ACC, NXT], [0.08, 0.1], drift=MID, gap=90)]),
     'fond-champagne': ('dusk', [S('bubble', 12, (24, 48), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.3), S(['ring', 'dot'], 44, (2, 6), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.1)]),
-    'fond-artifice-vif': (None, [S('burst', 8, (36, 64), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S(['sparkle', 'dot'], 36, (3, 7), [ACC, INK, NXT], [0.08, 0.1], drift=MID)]),
-    'fond-confettis-vif': (None, [S('confetti', 16, (14, 24), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['confetti', 'dot'], 40, (3, 7), [ACC, NXT, PRV, INK], [0.08, 0.1], drift=MID)]),
-    'fond-minuit-vif': (None, [S(['dot', 'sparkle'], 80, (1.2, 3.2), [INK, ACC], [0.08, 0.1], tile=(460, 460), drift=0.05, gap=22), S(['crescent', 'star'], 10, (8, 14), [ACC, NXT], [0.08, 0.1], drift=MID, gap=90)]),
-    'fond-champagne-vif': (None, [S('bubble', 12, (24, 48), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.3), S(['ring', 'dot'], 44, (2, 6), [ACC, NXT, INK], [0.08, 0.1], drift=MID, width=1.1)]),
+    'fond-artifice-vif': (None, [S('burst', 12, (36, 64), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.4), S(['sparkle', 'dot'], 110, (3, 7), [ACC, INK, NXT], [0.08, 0.1], drift=MID, gap=15)]),
+    'fond-confettis-vif': (None, [S('confetti', 24, (14, 24), [ACC, NXT, PRV], 0.06, tile=(500, 500), scale=1.5, drift=FAR), S(['confetti', 'dot'], 110, (3, 7), [ACC, NXT, PRV, INK], [0.08, 0.1], drift=MID, gap=15)]),
+    'fond-minuit-vif': (None, [S(['dot', 'sparkle'], 170, (2, 4.2), [ACC, NXT, INK], [0.08, 0.1], tile=(400, 400), drift=0.05, gap=13), S(['crescent', 'star'], 34, (8, 14), [ACC, NXT], [0.08, 0.1], drift=MID, gap=50)]),
+    'fond-champagne-vif': (None, [S('bubble', 18, (24, 48), [INK, ACC], 0.06, tile=(500, 500), scale=1.5, drift=FAR, width=1.3), S(['ring', 'dot'], 110, (2.5, 6), [ACC, NXT, INK], [0.08, 0.1], tile=(360, 360), drift=MID, width=1.1, gap=12)]),
 }
 
 

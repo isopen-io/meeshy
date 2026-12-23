@@ -8,6 +8,8 @@
  *   sorties  services/gateway/assets/packs/<sha16>.{webp,json}      (adressés par contenu)
  *            packages/shared/design/appearance/{wallpapers,banners,avatar-rings,banner-frames}/packs.json   (registres)
  *            packages/shared/design/packs/samples/wallpaper.json    (UN pack payant d'exemple, lu sous PACK_SAMPLES=1)
+ *   servis   packages/shared/design/appearance/wallpapers/served/<slug>.json  (packs de fonds OFFICIELS gratuits, jamais
+ *            embarqués dans les clients, #26002 : leurs noms voyagent avec eux, et ils rejoignent le registre des fonds)
  *
  * Les couvertures se rasterisent depuis `designToSvg` / `avatarRingSvg` (shared)
  * par sharp : la même référence visuelle que les clients. Les contrats sont des
@@ -28,6 +30,7 @@ import { parsePackIndex } from '@meeshy/shared/types/content-pack-index';
 import { avatarRingSvg, designToSvg } from '@meeshy/shared/utils/appearance-svg';
 import { bannerFrameSvg } from '@meeshy/shared/utils/banner-frame-svg';
 import { effectiveEventWindow, type PackEventDeclaration } from '@meeshy/shared/utils/decoration-event-window';
+import { readServedWallpaperPacks } from '../../../packages/shared/scripts/compose-nous-deux-wallpapers';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const DESIGN = join(ROOT, 'packages/shared/design');
@@ -182,9 +185,18 @@ mkdirSync(ASSETS, { recursive: true });
 for (const name of readdirSync(join(APPEARANCE, 'lottie'))) copyFileSync(join(APPEARANCE, 'lottie', name), join(ASSETS, name));
 mkdirSync(join(DESIGN, 'packs/samples'), { recursive: true });
 
+/** Les packs de fonds SERVIS (#26002) : officiels, gratuits, hors du catalogue embarqué ; leurs noms viennent d'eux-mêmes. */
+const servedWallpaperEntries = () =>
+  Promise.all(
+    readServedWallpaperPacks().map((pack) =>
+      buildEntry(KINDS[0], pack, { origin: 'official' }, pack.names, (language, key) => pack.designNames[language as keyof typeof pack.designNames]?.[key] ?? key),
+    ),
+  );
+
 for (const kind of KINDS) {
   const source = readJson<{ packs: readonly SourcePack<unknown>[] }>(join(APPEARANCE, kind.source));
-  const entries = await Promise.all(source.packs.map((pack) => buildEntry(kind, pack)));
+  const embedded = await Promise.all(source.packs.map((pack) => buildEntry(kind, pack)));
+  const entries = kind.domain === 'wallpaper' ? [...embedded, ...(await servedWallpaperEntries())] : embedded;
   const parsed = parsePackIndex(entries);
   if (parsed.rejected > 0) throw new Error(`${kind.domain} : ${parsed.rejected} entrée(s) refusée(s) par PackIndexEntrySchema`);
   writeFileSync(join(APPEARANCE, kind.out), `${JSON.stringify(entries, null, 2)}\n`);

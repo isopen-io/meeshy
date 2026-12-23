@@ -98,7 +98,7 @@ export const SIGNATURE_WALLPAPERS: readonly WallpaperDesign[] = [SOIE, POINTILLE
 
 const film = (name: string, seconds: number, pieces: readonly unknown[]) => filmOf(name, seconds, W, H, pieces);
 
-/** Lucioles : quatorze points ambrés dérivent en boucles lentes et s'allument tour à tour. */
+/** Lucioles : vingt et un points ambrés dérivent en boucles lentes et s'allument tour à tour. */
 const LUCIOLES: AnimatedWallpaper = {
   ...gradient(
     'lucioles',
@@ -111,6 +111,7 @@ const LUCIOLES: AnimatedWallpaper = {
     const flies: readonly (readonly [number, number, number, number])[] = [
       [40, 120, 0, 5], [300, 80, 0.21, 4], [180, 220, 0.47, 5.6], [90, 330, 0.68, 4.4], [270, 300, 0.12, 5], [150, 420, 0.83, 4], [320, 470, 0.36, 5.2],
       [60, 540, 0.58, 4.6], [220, 600, 0.04, 4], [130, 690, 0.29, 5], [300, 680, 0.75, 4.4], [20, 260, 0.91, 4], [250, 160, 0.52, 4.6], [110, 40, 0.16, 4.4],
+      [200, 40, 0.63, 4], [340, 200, 0.44, 4.4], [30, 420, 0.08, 4.6], [230, 380, 0.71, 4], [330, 580, 0.26, 4.6], [90, 640, 0.95, 4], [190, 510, 0.39, 4.4],
     ];
     const light: Profile = [[0, [0]], [0.18, [60]], [0.4, [15]], [0.62, [55]], [0.85, [0]], [1, [0]]];
     return film(
@@ -146,7 +147,7 @@ const VOILE_AURORE: AnimatedWallpaper = {
   },
 };
 
-/** Neige douce : seize flocons gris-bleu tombent sans hâte en se balançant. */
+/** Neige douce : vingt-six flocons gris-bleu tombent sans hâte en se balançant. */
 const NEIGE_DOUCE: AnimatedWallpaper = {
   ...gradient(
     'neige-douce',
@@ -159,6 +160,7 @@ const NEIGE_DOUCE: AnimatedWallpaper = {
     const flakes: readonly (readonly [number, number, number])[] = [
       [30, 0, 7], [95, 0.27, 5], [160, 0.06, 8], [220, 0.44, 5.6], [290, 0.19, 7.2], [340, 0.61, 5], [60, 0.73, 6], [130, 0.52, 8],
       [200, 0.86, 5], [260, 0.34, 6.6], [320, 0.93, 6], [10, 0.4, 5], [180, 0.67, 5.6], [110, 0.12, 5], [245, 0.79, 7], [305, 0.55, 5.4],
+      [45, 0.85, 5], [120, 0.33, 6], [150, 0.96, 5.4], [205, 0.23, 6.4], [275, 0.65, 5], [330, 0.08, 5.6], [75, 0.49, 5.2], [235, 0.02, 5.8], [350, 0.29, 5], [165, 0.71, 6.2],
     ];
     return film(
       'neige-douce',
@@ -171,7 +173,7 @@ const NEIGE_DOUCE: AnimatedWallpaper = {
   },
 };
 
-/** Ondes : des cercles indigo naissent de deux points et s'élargissent jusqu'à s'effacer. */
+/** Ondes : des cercles indigo naissent de trois points et s'élargissent jusqu'à s'effacer. */
 const ONDES: AnimatedWallpaper = {
   ...gradient(
     'ondes',
@@ -191,7 +193,7 @@ const ONDES: AnimatedWallpaper = {
         { ty: 'tr', p: still([0, 0]), a: still([0, 0]), s: still([100, 100]), r: still(0), o: still(100), sk: still(0), sa: still(0) },
       ],
     });
-    return film('ondes', seconds, [...[0, 1 / 3, 2 / 3].map((phase) => ring([80, 210], phase)), ...[1 / 6, 1 / 2, 5 / 6].map((phase) => ring([280, 560], phase))]);
+    return film('ondes', seconds, [...[0, 1 / 3, 2 / 3].map((phase) => ring([80, 210], phase)), ...[1 / 6, 1 / 2, 5 / 6].map((phase) => ring([280, 560], phase)), ...[1 / 12, 5 / 12, 3 / 4].map((phase) => ring([300, 110], phase))]);
   },
 };
 

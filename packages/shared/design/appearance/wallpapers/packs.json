@@ -16,9 +16,9 @@
     },
     "preview": null,
     "contract": {
-      "src": "22337a852af00a08.json",
-      "bytes": 295214,
-      "sha256": "22337a852af00a0833eb4e3f8d3f776b35d401df5b3bc03f29096f2a5b3eefa1"
+      "src": "73e1d5ff8a367b8d.json",
+      "bytes": 311547,
+      "sha256": "73e1d5ff8a367b8d2ec5c6664768309a3e3ae3b03209ec722f16e2b9aaa686a0"
     },
     "strings": {
       "fr": {
@@ -58,7 +58,7 @@
       }
     },
     "downloadBytes": {
-      "story": 295214,
+      "story": 311547,
       "square": null
     },
     "names": {
@@ -388,9 +388,9 @@
     },
     "preview": null,
     "contract": {
-      "src": "b109aa0f8bc3ddd5.json",
-      "bytes": 18289,
-      "sha256": "b109aa0f8bc3ddd59975366509067775b6be2e0f46bb01ddad7f160f9b35e5e2"
+      "src": "ea2f8da804fca1fe.json",
+      "bytes": 34252,
+      "sha256": "ea2f8da804fca1fe5bda882b2243d546723c7bf1efa7f6481f302b424599b70f"
     },
     "strings": {
       "fr": {
@@ -430,7 +430,7 @@
       }
     },
     "downloadBytes": {
-      "story": 18289,
+      "story": 34252,
       "square": null
     },
     "names": {
@@ -576,15 +576,15 @@
     "hidden": false,
     "contractSchema": 1,
     "cover": {
-      "src": "e981586fd4c7b2e5.webp",
-      "bytes": 1036,
-      "sha256": "e981586fd4c7b2e5daeff765905d52510041cb6701ad4e4e3a94749e5f0a235b"
+      "src": "7f810448f4b12253.webp",
+      "bytes": 1724,
+      "sha256": "7f810448f4b122533326dff0db5f578f244209d620b348e015f8b4ef67665912"
     },
     "preview": null,
     "contract": {
-      "src": "cd37e99c0a27ce60.json",
-      "bytes": 22610,
-      "sha256": "cd37e99c0a27ce606a8203fbe14ffc1be30f1845bb729f175ddd3f0eb37da59e"
+      "src": "6b757806b26d136b.json",
+      "bytes": 51451,
+      "sha256": "6b757806b26d136b429fc41b2b83d11f26bb2514dd3e8ab70a5e6805652d6c7e"
     },
     "strings": {
       "fr": {
@@ -624,7 +624,7 @@
       }
     },
     "downloadBytes": {
-      "story": 22610,
+      "story": 51451,
       "square": null
     },
     "names": {
@@ -770,15 +770,15 @@
     "hidden": false,
     "contractSchema": 1,
     "cover": {
-      "src": "d11086d78674fd2f.webp",
-      "bytes": 952,
-      "sha256": "d11086d78674fd2fcb23c7d7801ee44e98b7e54be6ca2b95d6ea513213e4a1eb"
+      "src": "73cd1a83ae48b7d1.webp",
+      "bytes": 1476,
+      "sha256": "73cd1a83ae48b7d14dbc0f99f979a373acb9c289daf4029fc7e8a227767285c7"
     },
     "preview": null,
     "contract": {
-      "src": "051d9e86bc2e66af.json",
-      "bytes": 26730,
-      "sha256": "051d9e86bc2e66af5894efdacfb261f07acb38e2dacc1e286927eb3f3d1277d3"
+      "src": "25f010cfb15f30db.json",
+      "bytes": 54818,
+      "sha256": "25f010cfb15f30dbb23de09af1c692bda4d82bbb54c82fd3f06615da653a6026"
     },
     "strings": {
       "fr": {
@@ -818,7 +818,7 @@
       }
     },
     "downloadBytes": {
-      "story": 26730,
+      "story": 54818,
       "square": null
     },
     "names": {
@@ -964,15 +964,15 @@
     "hidden": false,
     "contractSchema": 1,
     "cover": {
-      "src": "a9f08bd4be2926bb.webp",
-      "bytes": 1142,
-      "sha256": "a9f08bd4be2926bb9309df5fa33cbee0bf02f86a74e3caf65c3e09871fa9bc55"
+      "src": "f1f0f8c932905e8c.webp",
+      "bytes": 1612,
+      "sha256": "f1f0f8c932905e8cab418b71fa81ee31a63530fea4a20ec149657308ea532042"
     },
     "preview": null,
     "contract": {
-      "src": "48798e68fcb7740f.json",
-      "bytes": 30508,
-      "sha256": "48798e68fcb7740f52826780da11ba6ebe7f272f9fba2d1a563e00498e31d45a"
+      "src": "2dd4db68aaac8748.json",
+      "bytes": 63610,
+      "sha256": "2dd4db68aaac87484f9be280764fbd9b6ac4246251d1bbd6197ce51145afd07c"
     },
     "strings": {
       "fr": {
@@ -1012,7 +1012,7 @@
       }
     },
     "downloadBytes": {
-      "story": 30508,
+      "story": 63610,
       "square": null
     },
     "names": {
@@ -1052,6 +1052,99 @@
     "event": {
       "id": "new-year",
       "recurrence": "yearly"
+    }
+  },
+  {
+    "slug": "nous-deux",
+    "domain": "wallpaper",
+    "origin": "official",
+    "version": 1,
+    "order": 1100,
+    "installedByDefault": false,
+    "removable": true,
+    "hidden": false,
+    "contractSchema": 1,
+    "cover": {
+      "src": "4821387879dd01aa.webp",
+      "bytes": 4012,
+      "sha256": "4821387879dd01aad5c3c6877f6727a0e9073f3ee2c20e7d693029cf78011744"
+    },
+    "preview": null,
+    "contract": {
+      "src": "8c77c049323237b5.json",
+      "bytes": 345731,
+      "sha256": "8c77c049323237b561facf854ea03b7cdb2d8a4ee4a2cf51761cecd44f2ccb04"
+    },
+    "strings": {
+      "fr": {
+        "src": "e9f1556f0b9fbd1a.json",
+        "bytes": 619,
+        "sha256": "e9f1556f0b9fbd1ae330f1f28b429125860f11cacade3723571a8c503e33033a"
+      },
+      "en": {
+        "src": "ea5229890b951bc4.json",
+        "bytes": 614,
+        "sha256": "ea5229890b951bc4ab072d7d2491b9e340f309dca0e7bfc7dd6d26ff659bc28c"
+      },
+      "es": {
+        "src": "02c53bbe41d0ef4f.json",
+        "bytes": 619,
+        "sha256": "02c53bbe41d0ef4f47734e815b638a9c69b1891b37fe1b72cb41da8c8ea0ce65"
+      },
+      "pt": {
+        "src": "9211e31fc235bd2c.json",
+        "bytes": 595,
+        "sha256": "9211e31fc235bd2cb8cc50a86249120288453f0902250c8da938d292fc2da2a9"
+      },
+      "de": {
+        "src": "73fe901c3f67823c.json",
+        "bytes": 633,
+        "sha256": "73fe901c3f67823cd79eca7bd19fb54747b8c3c76854b386b90903575391d39d"
+      },
+      "it": {
+        "src": "a353d50f18aeb8e0.json",
+        "bytes": 618,
+        "sha256": "a353d50f18aeb8e05314a7364534e215f19690efed27397f9b8ce3bad1c6d2f6"
+      },
+      "ar": {
+        "src": "2948b550b60ce5e2.json",
+        "bytes": 753,
+        "sha256": "2948b550b60ce5e2b2af6dd013369799bed489999e6586bfecf1cb934acedba0"
+      }
+    },
+    "downloadBytes": {
+      "story": 345731,
+      "square": null
+    },
+    "names": {
+      "fr": {
+        "name": "Nous deux",
+        "description": "Un couple vêtu de blanc doré et paré d’or, de la savane aux aurores boréales : dix-sept fonds illustrés."
+      },
+      "en": {
+        "name": "The two of us",
+        "description": "A couple in golden white, adorned with gold, from the savanna to the northern lights: seventeen illustrated wallpapers."
+      },
+      "es": {
+        "name": "Nosotros dos",
+        "description": "Una pareja vestida de blanco dorado y adornada de oro, de la sabana a la aurora boreal: diecisiete fondos ilustrados."
+      },
+      "pt": {
+        "name": "Nós dois",
+        "description": "Um casal vestido de branco dourado e adornado de ouro, da savana à aurora boreal: dezessete fundos ilustrados."
+      },
+      "de": {
+        "name": "Wir zwei",
+        "description": "Ein Paar in goldenem Weiß, mit Gold geschmückt, von der Savanne bis zum Nordlicht: siebzehn illustrierte Hintergründe."
+      },
+      "it": {
+        "name": "Noi due",
+        "description": "Una coppia vestita di bianco dorato e ornata d’oro, dalla savana all’aurora boreale: diciassette sfondi illustrati."
+      },
+      "ar": {
+        "name": "نحن الاثنان",
+        "description": "زوجان بالأبيض الذهبي ومزيّنان بالذهب، من السافانا إلى الشفق القطبي: سبع عشرة خلفية مرسومة."
+      }
     }
   }
 ]
