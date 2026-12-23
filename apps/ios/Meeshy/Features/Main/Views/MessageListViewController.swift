@@ -809,7 +809,7 @@ final class MessageListViewController: UIViewController {
         // `contentInset.top`) et `applyTopInset` (bande îlot, côté
         // `contentInset.bottom`).
         collectionView.contentInsetAdjustmentBehavior = .never
-        collectionView.keyboardDismissMode = .interactive
+        collectionView.keyboardDismissMode = .none
         // Inverted axis: newest messages appear at the bottom while data flows
         // from top of the array. The cell's contentView is counter-flipped in
         // the SwiftUI host so visual content stays right-side-up.

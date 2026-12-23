@@ -47,7 +47,6 @@ extension MessageListViewController: UICollectionViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let offset = scrollView.contentOffset.y
         setScrollingActive(scrollView.isDragging || scrollView.isDecelerating)
-        keyboardFirst.noteScroll(offsetY: offset, isTracking: scrollView.isTracking)
         // Chrome caché tant que le doigt est posé, puis tant que la décélération est LOIN de son offset d'arrivée (`FocalChromeReturn`).
         setChromeHiddenForScroll(FocalChromeReturn.isHidden(
             isTracking: scrollView.isTracking,
@@ -115,6 +114,7 @@ extension MessageListViewController: UICollectionViewDelegate {
     /// reste à parcourir décide du retour du chrome (`FocalChromeReturn`).
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
         decelerationTargetOffsetY = targetContentOffset.pointee.y
+        keyboardFirst.gestureEnded(velocityY: velocity.y)
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -159,7 +159,7 @@ extension MessageListViewController: UICollectionViewDelegate {
     /// jamais par-dessus un geste.
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         scrollSettleTarget = nil
-        keyboardFirst.gestureBegan(offsetY: scrollView.contentOffset.y)
+        keyboardFirst.gestureBegan()
     }
 
     /// **Adopter ce que le fil MESURE** (#4041) — à la POSE uniquement.

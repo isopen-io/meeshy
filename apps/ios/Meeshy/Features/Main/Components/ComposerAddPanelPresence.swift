@@ -2,8 +2,8 @@ import Foundation
 
 /// **Le panneau d'ajout du (+) se dit ouvert, et le fil peut le fermer**
 /// (barre-de-saisie-vue-finale, décision 15) : plus aucun glissé sur la barre ;
-/// le défilement franc du fil (`KeyboardFirstScrollGate`) cache le clavier ET
-/// le panneau, qui occupe sa place.
+/// un lancé fort du fil vers le bas (`KeyboardFirstScrollGate`) cache le clavier
+/// ET le panneau, qui occupe sa place.
 nonisolated enum ComposerAddPanelPresence {
     static let didChange = Notification.Name("meeshy.composer.addPanel.didChange")
     static let close = Notification.Name("meeshy.composer.addPanel.close")
