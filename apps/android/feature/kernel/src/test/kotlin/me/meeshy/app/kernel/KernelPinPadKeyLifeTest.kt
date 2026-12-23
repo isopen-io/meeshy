@@ -1,6 +1,10 @@
 package me.meeshy.app.kernel
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
@@ -62,6 +66,20 @@ class KernelPinPadKeyLifeTest {
         val rest = keyWidth()
 
         assertThat(widthsAfterABriefTap().toSet()).containsExactly(rest)
+    }
+
+    @Test
+    fun `a refusal leaves the keys under the finger`() {
+        var warning by mutableStateOf<String?>(null)
+        compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = {}, warning = warning) } }
+        fun keyTop() = compose.onNodeWithContentDescription("5").fetchSemanticsNode().boundsInRoot.top
+        val before = keyTop()
+
+        warning = "Code incorrect."
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Code incorrect.").assertExists()
+        assertThat(keyTop()).isEqualTo(before)
     }
 
     private companion object {
