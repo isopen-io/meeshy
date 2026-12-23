@@ -10,7 +10,7 @@ const retryBefore = callEngineFailureStore.getState().retry;
 
 afterEach(() => {
   resetCallTransportForTests();
-  forgetCallEngineFailure();
+  callEngineFailureStore.setState({ retry: null });
 });
 
 afterAll(() => callEngineFailureStore.setState({ retry: retryBefore }));
